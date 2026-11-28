@@ -732,7 +732,7 @@
       if (d.format !== "asteria-world") throw new Error("탄드렐 세계 저장 파일이 아닙니다");
       d = migrate(d);
       const w = new World(d.seed);
-      w.defs = d.defs || { jobs: [], works: [] }; applyDefs(w); w.jobSeen = d.jobSeen || {}; w.weather = d.weather || null; w.appts = d.appts || []; w.apptSeq = d.apptSeq || 0; w.trips = d.trips || []; w.tripSeq = d.tripSeq || 0; w.rites = d.rites || []; w.riteSeq = d.riteSeq || 0; w.realm = d.realm || null; w.waiting = d.waiting || []; w.holiday = d.holiday || null; w.festivalToday = d.festivalToday || {}; w.lifeDone = d.lifeDone || 0; w.lastGenesis = d.lastGenesis ?? null; w.raceGone = d.raceGone || [];
+      w.defs = d.defs || { jobs: [], works: [] }; renameDefs(w.defs); applyDefs(w); w.jobSeen = d.jobSeen || {}; w.weather = d.weather || null; w.appts = d.appts || []; w.apptSeq = d.apptSeq || 0; w.trips = d.trips || []; w.tripSeq = d.tripSeq || 0; w.rites = d.rites || []; w.riteSeq = d.riteSeq || 0; w.realm = d.realm || null; w.waiting = d.waiting || []; w.holiday = d.holiday || null; w.festivalToday = d.festivalToday || {}; w.lifeDone = d.lifeDone || 0; w.lastGenesis = d.lastGenesis ?? null; w.raceGone = d.raceGone || [];
       w.worldId = d.worldId;
       w.name = d.name || "탄드렐";
       for (const def of d.founded || []) addTown(w, def); // 저장된 마을 상태를 덮어쓰기 전에 세운 나라의 마을을 만든다
@@ -2527,19 +2527,34 @@
     craft:     { k: "{s} 공예", job: "{s} 공예가", work: "{s} 공예품 만들기", prod: "공예품", shape: "urn" },
     heat:      { k: "{s} 달구기", job: "{s} 장인", work: "{s} 달구어 빚기", prod: "구이", shape: "bowl" },
     art:       { k: "{s} 꾸미기", job: "{s} 장식가", work: "{s} 장식 만들기", prod: "장식", shape: "flower" },
-    nature:    { k: "{s} 기르기", job: "{s} 지기", work: "{s} 돌보며 거두기" },
+    nature:    { k: "{s} 기르기", job: "{s} 재배꾼", work: "{s} 돌보며 거두기" },
     care:      { k: "{s} 돌보기", job: "{s} 의원", work: "{s} 돌보기" },
     knowledge: { k: "{s} 읽기", job: "{s} 학자", work: "{s} 풀어 주기" },
     magic:     { k: "{s} 부리기", job: "{s} 술사", work: "{s}의 힘 빌려주기" },
     social:    { k: "{s} 흥정", job: "{s} 중개인", work: "{s} 거래 잇기" },
     language:  { k: "{s}", job: "{s} 통역가", work: "{s} 옮겨 주기" },
-    body:      { k: "{s} 솜씨", job: "{s} 꾼", work: "{s} 일 맡기" },
+    body:      { k: "{s} 솜씨", job: "{s} 일꾼", work: "{s} 일 맡기" },
   };
   const subjectOf = (id) => {
     if (id.startsWith("race:")) { const r = RACES[id.slice(5)]; return r ? { id, name: r.name + "말", race: r.id, kind: "race", doms: ["language"], color: (r.look && r.look.skin || ["#c8a080"])[0] } : null; }
     if (id.startsWith("env:")) { const e = ENVS[id.slice(4)]; return e ? { id, name: e.land, kind: "env", doms: ["nature", "knowledge", "body"], names: e.names, color: e.color } : null; }
     return (CONTENT.subjects || []).find((s) => s.id === id) || null;
   };
+  /** 예전 저장의 틀로 지은 어색한 이름(흙 지기, 고기 의원 같은)을 대상별 이름으로 바꾼다 */
+  const OLD_JOB = { nature: "{s} 지기", body: "{s} 꾼" };
+  function renameDefs(d) {
+    for (const K of (d && d.knowledge) || []) {
+      const S = K.subject && subjectOf(K.subject), dom = (K.domain || [])[0], D = DOM[dom], nm = S && (S.names || {})[dom];
+      if (!D || !nm || K.jobName === nm[1]) continue;
+      const oldJob = [D.job, OLD_JOB[dom]].filter(Boolean).map((t) => fill(t, { s: S.name }));
+      if (!oldJob.includes(K.jobName)) continue;
+      const oldWork = K.workName, newWork = nm[2] || oldWork;
+      for (const j of d.jobs || []) if (j.needKnow === K.id || j.name === K.jobName) j.name = nm[1];
+      for (const x of d.works || []) if (x.name === oldWork) x.name = newWork;
+      for (const it of Object.values(d.items || {})) if (it.hint) it.hint = it.hint.replace(K.jobName + jo(K.jobName, "이/가").slice(K.jobName.length), nm[1] + jo(nm[1], "이/가").slice(nm[1].length));
+      Object.assign(K, { name: nm[0], jobName: nm[1], workName: newWork });
+    }
+  }
   function gainExp(n, dom, subj, k = 1) { n.exp = n.exp || {}; const t = dom + ":" + subj; n.exp[t] = (n.exp[t] || 0) + k; }
   /** 경험에서 지식 정의를 만든다 (데이터만) */
   function makeKnowledge(w, dom, S) {
@@ -3267,6 +3282,6 @@
   }
 
   const _ = { RNG, maxBy, clamp, adjust, power, related, rWork, rJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent };
-  root.Asteria = { SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  root.Asteria = { SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -790,6 +790,14 @@
       const [ox, oy] = G.TOWN_POS[other], fx = ox, fy = oy + 12, [hx, hy] = G.TOWN_POS[p.town];
       t.check(G.MAP.getT(fx, fy) === G.T.FIELD && !G.canTill(W, fx, fy) && G.canTill(W, hx + 1, hy + 12), "내 마을 공동 밭은 갈고, 남의 마을 공동 밭은 갈 수 없다");
     } },
+    { id: "jobnames", name: "새 지식의 직업 이름: 흙 지기 같은 틀 이름 없이 대상별로 자연스럽게, 예전 저장도 고친다", run(t) {
+      const W = t.w, bad = [];
+      for (const S of A.CONTENT.subjects || []) for (const dom of S.doms) { const K = A.makeKnowledge(W, dom, S); if (/ (지기|꾼|의원|공예가|학자)$/.test(K.jobName) && !(S.names || {})[dom]) bad.push(K.jobName); if (/ 지기$/.test(K.jobName)) bad.push(K.jobName); }
+      t.check(!bad.length, "어색한 직업 이름: " + bad.join(", "));
+      const d = { knowledge: [{ id: "x_nature_soil", name: "흙 기르기", jobName: "흙 지기", workName: "흙 돌보며 거두기", domain: ["nature"], subject: "soil" }], jobs: [{ id: "gj1", name: "흙 지기", needKnow: "x_nature_soil" }], works: [{ id: "gw1", name: "흙 돌보며 거두기" }] };
+      A.renameDefs(d);
+      t.check(d.knowledge[0].jobName === "거름꾼" && d.jobs[0].name === "거름꾼" && d.works[0].name === "땅심 돋워 주기", "예전 저장의 흙 지기 → " + d.jobs[0].name);
+    } },
     { id: "early", name: "첫 사흘: 이웃이 빵을 들고 인사 오고, 선배가 들여다보고, 이웃이 작은 부탁을 한다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       e.missions = e.missions.filter((m) => m.type !== "story"); const m = S.beginStory(W);
