@@ -790,6 +790,26 @@
       const [ox, oy] = G.TOWN_POS[other], fx = ox, fy = oy + 12, [hx, hy] = G.TOWN_POS[p.town];
       t.check(G.MAP.getT(fx, fy) === G.T.FIELD && !G.canTill(W, fx, fy) && G.canTill(W, hx + 1, hy + 12), "내 마을 공동 밭은 갈고, 남의 마을 공동 밭은 갈 수 없다");
     } },
+    { id: "early", name: "첫 사흘: 이웃이 빵을 들고 인사 오고, 선배가 들여다보고, 이웃이 작은 부탁을 한다", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      e.missions = e.missions.filter((m) => m.type !== "story"); const m = S.beginStory(W);
+      t.check(e.early && e.early.day === W.day, "새 삶을 시작하면 첫 사흘 이웃 방문이 잡힌다");
+      const [cx, cy] = G.TOWN_POS[p.town]; W.ppos = { x: cx + 0.5, y: cy + 1.5 };
+      for (const n of W.residents(p.town, true)) if (n.controller !== "player") { n.ill = null; n.trip = null; n.away = null; G.walkers.set(n.id, { x: cx + 3, y: cy + 3, inside: false, town: p.town, path: [] }); }
+      const runVisit = (h, day) => { W.day = day; W.clock = (h - 6) * 60; e.early.pending = null; S.earlyVisits(W); const pd = e.early.pending; const k = pd && G.walkers.get(pd.who); if (!k || !k.seek) return null; const f = k.seek; k.seek = null; const keep = S.onOpenTalk; let lines = null; S.onOpenTalk = (id, op) => { const s = S.talk(W, id, op); lines = s; }; f(); S.onOpenTalk = keep; return { who: W.npcs[pd.who], s: lines, kind: pd.kind }; };
+      const d0 = e.early.day, bread0 = e.inv.bread || 0;
+      const v1 = runVisit(11, d0);
+      t.check(v1 && v1.kind === "welcome" && (e.inv.bread || 0) + (e.inv.apple || 0) > bread0, v1 ? `첫날 낮 ${v1.who.name}: ${v1.s.lines.filter((l) => l.who === "npc").map((l) => l.text).join(" / ").slice(0, 120)}` : "인사 온 사람이 없다");
+      S.endTalk(W, v1.s);
+      const v2 = runVisit(9, d0 + 1);
+      t.check(v2 && v2.kind === "checkin" && v2.who.id === m.mentor, v2 ? `이튿날 아침 선배 ${v2.who.name}: ${v2.s.lines.filter((l) => l.who === "npc").map((l) => l.text).join(" / ").slice(0, 120)}` : "선배가 오지 않았다");
+      S.endTalk(W, v2.s);
+      const v3 = runVisit(14, d0 + 1);
+      t.check(v3 && v3.kind === "favor" && v3.s.options.some((o) => /맡겨/.test(o.label)), v3 ? `이튿날 오후 ${v3.who.name}: ${v3.s.lines.filter((l) => l.who === "npc").map((l) => l.text).pop()}` : "부탁하러 온 사람이 없다");
+      v3.s.options.find((o) => /맡겨/.test(o.label)).go();
+      t.check(e.missions.some((x) => !x.done && x.type === "fetch" && x.from === v3.who.id), "부탁을 받아들이면 미션이 된다");
+      S.endTalk(W, v3.s);
+    } },
     { id: "rites", name: "혼례와 장례: 풍습대로 치르고, 먼 마을의 가족이 찾아온다", run(t) {
       const W = t.w, T = t.town();
       const far = Object.values(W.towns).find((u) => u.id !== T && !u.fallen && A.routeOf(W, T, u.id) && A.routeOf(W, T, u.id).len <= 400);
