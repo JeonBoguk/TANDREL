@@ -2542,13 +2542,14 @@
   };
   /** 예전 저장의 틀로 지은 어색한 이름(흙 지기, 고기 의원 같은)을 대상별 이름으로 바꾼다 */
   const OLD_JOB = { nature: "{s} 지기", body: "{s} 꾼" };
+  const OLD_NAMES = new Set(["곡식 농부", "곡식 감별사", "담금질 장인", "쇠 세공사", "소목장", "산지기", "약재꾼", "갈무리꾼", "불맛 요리사", "거름꾼", "짐승 박사", "마차 주선인", "골동 감정사", "약술사", "도편수"]); // 한때 쓰던 이름
   function renameDefs(d) {
     for (const K of (d && d.knowledge) || []) {
       const S = K.subject && subjectOf(K.subject), dom = (K.domain || [])[0], D = DOM[dom], nm = S && (S.names || {})[dom];
       if (!D || !nm || K.jobName === nm[1]) continue;
       const oldJob = [D.job, OLD_JOB[dom]].filter(Boolean).map((t) => fill(t, { s: S.name }));
-      if (!oldJob.includes(K.jobName)) continue;
-      const oldWork = K.workName, newWork = nm[2] || oldWork;
+      if (!oldJob.includes(K.jobName) && !OLD_NAMES.has(K.jobName)) continue;
+      const oldWork = K.workName, newWork = nm[2] || fill(D.work, { s: S.name });
       for (const j of d.jobs || []) if (j.needKnow === K.id || j.name === K.jobName) j.name = nm[1];
       for (const x of d.works || []) if (x.name === oldWork) x.name = newWork;
       for (const it of Object.values(d.items || {})) if (it.hint) it.hint = it.hint.replace(K.jobName + jo(K.jobName, "이/가").slice(K.jobName.length), nm[1] + jo(nm[1], "이/가").slice(nm[1].length));

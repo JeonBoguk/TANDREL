@@ -796,7 +796,7 @@
       t.check(!bad.length, "어색한 직업 이름: " + bad.join(", "));
       const d = { knowledge: [{ id: "x_nature_soil", name: "흙 기르기", jobName: "흙 지기", workName: "흙 돌보며 거두기", domain: ["nature"], subject: "soil" }], jobs: [{ id: "gj1", name: "흙 지기", needKnow: "x_nature_soil" }], works: [{ id: "gw1", name: "흙 돌보며 거두기" }] };
       A.renameDefs(d);
-      t.check(d.knowledge[0].jobName === "거름꾼" && d.jobs[0].name === "거름꾼" && d.works[0].name === "땅심 돋워 주기", "예전 저장의 흙 지기 → " + d.jobs[0].name);
+      t.check(d.knowledge[0].jobName === "밭갈이꾼" && d.jobs[0].name === "밭갈이꾼" && d.works[0].name === "밭 갈아 주기", "예전 저장의 흙 지기 → " + d.jobs[0].name);
     } },
     { id: "early", name: "첫 사흘: 이웃이 빵을 들고 인사 오고, 선배가 들여다보고, 이웃이 작은 부탁을 한다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
