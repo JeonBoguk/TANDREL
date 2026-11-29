@@ -125,7 +125,7 @@
     if (["career", "treasure", "drought"].includes(kind)) return "살림·장사";
     return "사람들";
   }
-  function afterTick(w) { checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); earlyVisits(w); }
+  function afterTick(w) { checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); farmChores(w); choreTick(w); earlyVisits(w); }
   /* ---------------------------------------------------------------- 첫 사흘: 사람이 먼저 찾아온다
    *  첫날 낮: 마음씨 좋은 이웃이 먹을 것을 들고 인사하러 온다 · 이튿날 아침: 선배(없으면 촌장)가 어떻게 지내는지 들여다본다 ·
    *  이튿날~사흘째 오후: 이웃이 작은 부탁을 한다. ext.early = { day, done: {welcome, checkin, favor} }. 다가올 사람은 걸어와서 말을 건다(walker.seek) */
@@ -335,6 +335,32 @@
       done: (w) => w.player.gold >= 40, goal: (w) => place(w, w.player.town, "market", "시장"),
       say: "번 돈은 조금씩 모아 둬. 금화 마흔 닢이면 앓아누워도 버틸 수 있어." },
   ];
+  /* 농부의 기다림: 순무가 자라는 나흘 동안 아침마다 선배·이웃이 짧은 일을 하나씩 준다 (미션 type chore).
+   *  감자 씨앗 사서 두 이랑 더 심기 → 이웃 밭 김매기(손으로 '밭 가꾸기') → 산딸기 따다 주기. 받고 안 해도 그만 */
+  const myCrops = (w) => Object.values(EX(w).farm || {}).filter((f) => f.crop && f.owner === w.player.id).length;
+  const CHORES = [
+    { kind: "plant", title: () => "감자 씨앗 사서 두 이랑 더 심기", need: 2, now: (w) => myCrops(w), goal: (w) => (G.has(w, "seed_potato", 1) ? place(w, w.player.home, "fields", "공동 밭 빈 이랑") : place(w, w.player.home, "market", "감자 씨앗 사기 (시장)")),
+      say: (n) => `순무만 보고 있으면 심심하지? 감자도 심어 봐. 시장에서 씨앗 두 개면 돼. 순무보다 오래 걸리지만 값이 더 나가.`, reward: 6 },
+    { kind: "weed", title: (w, m) => `${w.npcs[m.from] ? w.npcs[m.from].name : "이웃"}의 밭 김매기 (공동 밭에서 ‘밭 가꾸기’ 한 번)`, need: 1, now: (w) => ((EX(w).works || {}).tend_field || {}).n || 0, goal: (w) => place(w, w.player.home, "fields", "공동 밭"),
+      say: () => `우리 이랑에 잡초가 무성하네. 김 좀 같이 매 줄래? 공동 밭에서 ‘밭 가꾸기’를 직접 해 보면 돼. 손에 익으면 품삯도 더 받아.`, reward: 8 },
+    { kind: "fetch", say: () => `산딸기잼을 담그려는데 손이 모자라. 숲가 덤불에서 산딸기 네 개만 따다 줄래?` },
+  ];
+  function farmChores(w) {
+    const p = w.player, e = EX(w); if (!p || !p.alive || p.job !== "farmer" || p.asleep || p.trip || p.jail > 0) return;
+    const st = e.missions.find((m) => m.type === "story" && !m.done && m.job === "farmer"); if (!st || st.step !== 2) return;
+    const h = G.hour(w); if (w.day <= st.day || h < 7 || h >= 11 || (e.chore && e.chore.day === w.day)) return; // 첫날은 이미 바쁘니 이튿날 아침부터
+    const k = (e.chore && e.chore.n) || 0; if (k >= CHORES.length) return;
+    e.chore = { day: w.day, n: k + 1 };
+    const c = CHORES[k], who = w.residents(p.town, true).filter((n) => n.controller !== "player" && A.isAdult(n) && !n.trip && !n.away && n.id !== st.mentor && (n.job === "farmer" || k === 2)).sort((a, b) => b.traits.kindness - a.traits.kindness)[0];
+    const from = k === 0 ? st.mentor : who ? who.id : st.mentor, nm = from !== null && from !== undefined && w.npcs[from] ? w.npcs[from].name : "이웃";
+    if (c.kind === "fetch") { if (!obtainable(w, p.town, "berry")) return; addMission(w, { type: "fetch", item: "berry", n: 4, from, reward: 10 }); }
+    else addMission(w, { type: "chore", kind: c.kind, from, base: c.now(w), reward: c.reward });
+    G.log(w, `${nm}: “${c.say()}”`, "good");
+  }
+  function choreTick(w) {
+    const e = EX(w);
+    for (const m of e.missions) if (!m.done && m.type === "chore") { const c = CHORES.find((x) => x.kind === m.kind); if (c && c.now(w) - m.base >= c.need) completeMission(w, m, `${c.title(w, m)}: 해냈다.`); }
+  }
   function bestFriend(w, min = -1e9) {
     const p = w.player;
     return w.residents(p.town, true).filter((n) => n.controller !== "player" && A.isAdult(n) && opinion(n, p.id) >= min).sort((a, b) => opinion(b, p.id) - opinion(a, p.id))[0] || null;
@@ -668,6 +694,7 @@
     const N = (id) => (w.npcs[id] ? w.npcs[id].name : "누군가");
     switch (m.type) {
       case "story": { const st = startsOf(m.job)[m.step]; return st ? `첫 걸음 ${m.step + 1}/${startsOf(m.job).length}: ${stText(w, st, m)}` : "첫 걸음"; }
+      case "chore": { const c = CHORES.find((x) => x.kind === m.kind); return c ? `${c.title(w, m)} (${Math.min(c.need, Math.max(0, c.now(w) - m.base))}/${c.need})` : "잔일"; }
       case "arc": { const g = arcNext(w, m); return g ? `자리 잡기 ${m.doneG.length + 1}/${m.goals.length}: ${g.text(w, m)}` : "자리 잡기"; }
       case "hunt": return `${G.ANIMAL[m.animal].name} ${m.n}마리 잡아오기 (${Math.min(m.got || 0, m.n)}/${m.n})`;
       case "fetch": return `${G.ITEMS[m.item].name} ${m.n}개 ${m.from !== null && m.from !== undefined ? N(m.from) + "에게" : "길드에"} 가져다주기 (${Math.min(G.ext(w).inv[m.item] || 0, m.n)}/${m.n})`;
@@ -683,7 +710,7 @@
     return "미션";
   }
   function missionWhere(w, m) {
-    if (m.type === "story" || m.type === "arc") return w.player && w.towns[w.player.town] ? w.towns[w.player.town].name : "";
+    if (m.type === "story" || m.type === "arc" || m.type === "chore") return w.player && w.towns[w.player.town] ? w.towns[w.player.town].name : "";
     const id = m.type === "build" ? m.from : m.type === "visit" || m.type === "appt" ? m.to : m.type === "message" || m.type === "parcel" ? m.to : m.type === "match" ? m.b : m.type === "beat" || m.type === "bounty" ? m.target : m.type === "fetch" && m.from !== null && m.from !== undefined ? m.from : null;
     if (id === null || id === undefined) return m.type === "hunt" ? "들판과 숲" : m.board ? `${w.towns[m.board].name} 길드` : "";
     const n = w.npcs[id];
@@ -748,6 +775,7 @@
     switch (m.type) {
       case "story": { const st = startsOf(m.job)[m.step]; return st && st.goal ? st.goal(w, m) : null; }
       case "arc": { const g = arcNext(w, m); return g && g.goal ? g.goal(w, m) : null; }
+      case "chore": { const c = CHORES.find((x) => x.kind === m.kind); return c ? c.goal(w, m) : null; }
       case "fetch": {
         if ((e.inv[m.item] || 0) >= m.n) return m.from !== null && m.from !== undefined ? npcAt(m.from, `${N(m.from)}에게 건네기`) : place(m.board, "guild", "길드에 내기");
         return gatherGoal(w, m.item) || place(here, "market", `${G.ITEMS[m.item].name} 사기 (시장)`);
@@ -1787,7 +1815,7 @@
     return out.sort((a, b) => b.e.imp - a.e.imp || b.e.day - a.e.day).slice(0, n);
   }
 
-  const Story = { setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, earlyVisits, storyTick, arcTick, beginArc, ARC, STARTS, takeBoard, deliverToBoard, refreshBoard,
+  const Story = { setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, earlyVisits, storyTick, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, STARTS, takeBoard, deliverToBoard, refreshBoard,
     onKill, onItem, onHitNPC, onArrest, onEnterTown, talk, toMenu, endTalk, tone, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
     onEpisode: null, onOpenTalk: null, onMission: null };
   root.Story = Story;

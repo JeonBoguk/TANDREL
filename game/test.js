@@ -790,6 +790,33 @@
       const [ox, oy] = G.TOWN_POS[other], fx = ox, fy = oy + 12, [hx, hy] = G.TOWN_POS[p.town];
       t.check(G.MAP.getT(fx, fy) === G.T.FIELD && !G.canTill(W, fx, fy) && G.canTill(W, hx + 1, hy + 12), "내 마을 공동 밭은 갈고, 남의 마을 공동 밭은 갈 수 없다");
     } },
+    { id: "chores", name: "농부의 기다림: 순무가 자라는 동안 아침마다 짧은 일 (감자 더 심기 → 이웃 밭 김매기 → 산딸기 따다 주기)", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      e.missions = []; e.chore = null; p.job = "farmer"; const m = S.beginStory(W); m.step = 2;
+      const morning = () => { W.clock = (8 - 6) * 60; };
+      morning(); S.farmChores(W);
+      t.check(!e.missions.some((x) => x.type === "chore"), "첫날은 잔일을 주지 않는다");
+      W.day += 1; morning(); S.farmChores(W);
+      const c1 = e.missions.find((x) => x.type === "chore" && !x.done);
+      t.check(c1 && c1.kind === "plant" && /감자/.test(S.missionTitle(W, c1)) && /씨앗 사기/.test((S.missionGoal(W, c1) || {}).label), `첫날 아침: ${c1 && S.missionTitle(W, c1)} → ${c1 && (S.missionGoal(W, c1) || {}).label}`);
+      S.farmChores(W); t.check(e.missions.filter((x) => x.type === "chore").length === 1, "하루에 하나만");
+      e.farm = e.farm || {}; e.farm["9001"] = { crop: { type: "potato", g: 0 }, owner: p.id }; e.farm["9002"] = { crop: { type: "potato", g: 0 }, owner: p.id };
+      const g0 = p.gold; S.choreTick(W);
+      t.check(c1.done && p.gold === g0 + c1.reward, `감자를 두 이랑 더 심었다 (금화 ${c1.reward})`);
+      delete e.farm["9001"]; delete e.farm["9002"];
+      W.day += 1; morning(); S.farmChores(W);
+      const c2 = e.missions.find((x) => x.type === "chore" && !x.done);
+      t.check(c2 && c2.kind === "weed" && /김매기/.test(S.missionTitle(W, c2)), `이튿날: ${c2 && S.missionTitle(W, c2)}`);
+      e.works = e.works || {}; e.works.tend_field = { n: ((e.works.tend_field || {}).n || 0) + 1, best: 0.5 }; S.choreTick(W);
+      t.check(c2 && c2.done, "밭 가꾸기를 한 번 하면 김매기 끝");
+      W.day += 1; morning(); S.farmChores(W);
+      const c3 = e.missions.find((x) => !x.done && x.type === "fetch" && x.item === "berry");
+      t.check(c3 && c3.from !== null, `사흘째: ${c3 && S.missionTitle(W, c3)}`);
+      W.day += 1; morning(); const n0 = e.missions.length; S.farmChores(W);
+      t.check(e.missions.length === n0, "세 가지가 끝나면 더 주지 않는다");
+      m.step = 3; e.chore = null; W.day += 1; morning(); S.farmChores(W);
+      t.check(e.missions.length === n0, "기다리는 단계가 아니면 주지 않는다");
+    } },
     { id: "merchant", name: "상인 첫 걸음: 주점에서 다른 마을 시세 듣기 → 가진 돈으로 살 만한 것 사 두기 → 그 마을에 가서 팔기 → 장사로 금화 남기기", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       e.missions = []; e.stockSeen = {}; p.job = "merchant"; p.gold = 10;
