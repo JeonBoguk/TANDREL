@@ -285,8 +285,8 @@
       beginArc(w, m.mentor);
     }
   }
-  /* 두 번째 이야기 '한 사람 몫': 첫 걸음 뒤 한 주쯤 붙잡을 목표 넷. 순서 없이 아무것부터 해도 되고, 미션 칸에는 아직 안 한 것 하나가 보인다.
-   *  이웃 하나와 가까워지기 · 좋은 솜씨 한 번 · 마을 부탁 셋 · 내 방 손보기(목수가 없으면 금화 모으기). 다 하면 마을이 한 사람 몫으로 쳐 준다 */
+  /* 두 번째 이야기 '마을에 자리 잡기': 첫 걸음 뒤 한 주쯤 붙잡을 목표 넷. 순서 없이 아무것부터 해도 되고, 미션 칸에는 아직 안 한 것 하나가 보인다.
+   *  이웃 하나와 가까워지기 · 좋은 솜씨 한 번 · 마을 부탁 셋 · 내 방 손보기(목수가 없으면 금화 모으기). 다 하면 마을이 제 사람으로 쳐 준다 */
   const isSide = (m) => m.type !== "story" && m.type !== "arc";
   const stepWorks = (p) => A.worksOf(p.job).filter((x) => x.steps);
   const ARC = [
@@ -333,13 +333,13 @@
     for (const g of arcGoals(w, m)) if (!m.doneG.includes(g.id) && g.done(w, m)) {
       m.doneG.push(g.id); p.gold += 8; p.fame += 1;
       const next = arcNext(w, m), who = m.mentor !== null && w.npcs[m.mentor] ? w.npcs[m.mentor].name : "촌장";
-      if (next) G.log(w, `한 사람 몫: ‘${g.text(w, m).replace(/ \(.*\)$/, "")}’ 해냈다 (금화 8, 명성 +1). ${who}: “${next.say}”`, "good");
+      if (next) G.log(w, `자리 잡기: ‘${g.text(w, m).replace(/ \(.*\)$/, "")}’ 해냈다 (금화 8, 명성 +1). ${who}: “${next.say}”`, "good");
       else {
         m.done = true; p.fame += 3;
         if (m.mentor !== null && w.npcs[m.mentor]) adjust(w.npcs[m.mentor], p.id, 10);
         for (const n of w.residents(p.town, true)) if (n.controller !== "player" && A.isAdult(n)) adjust(n, p.id, 3);
-        w.record("quest", `${jo(p.name, "이/가")} ${w.towns[p.town].name}에서 한 사람 몫을 하게 되었다`, { actor: p.id, town: p.town, imp: 4, sent: 4, wr: 0.3 });
-        G.log(w, `한 사람 몫을 다 해냈다! (명성 +3) ${who}: “이제 누가 물어도 ${w.towns[p.town].name} 사람이라고 하겠어. 다음은 네가 정해. 큰 꿈이 있으면 그 쪽으로 가 봐.”`, "good");
+        w.record("quest", `${jo(p.name, "이/가")} ${w.towns[p.town].name}에 자리를 잡았다`, { actor: p.id, town: p.town, imp: 4, sent: 4, wr: 0.3 });
+        G.log(w, `마을에 자리를 잡았다! (명성 +3) ${who}: “이제 누가 물어도 ${w.towns[p.town].name} 사람이라고 하겠어. 다음은 네가 정해. 큰 꿈이 있으면 그 쪽으로 가 봐.”`, "good");
       }
     }
   }
@@ -634,7 +634,7 @@
   const MAX_MS = 6;
   function addMission(w, m) {
     const e = EX(w);
-    if (e.missions.filter((x) => !x.done && isSide(x)).length >= MAX_MS) return null; // 첫 걸음·한 사람 몫 이야기는 칸을 차지하지 않는다
+    if (e.missions.filter((x) => !x.done && isSide(x)).length >= MAX_MS) return null; // 첫 걸음·자리 잡기 이야기는 칸을 차지하지 않는다
     m.id = ++e.msSeq; m.got = m.got || 0; m.day = w.day; m.done = false;
     e.missions.push(m);
     G.log(w, `새 미션: ${missionTitle(w, m)}`, "quiet"); // 미션 칸에 바로 보이므로 알림은 띄우지 않는다
@@ -644,7 +644,7 @@
     const N = (id) => (w.npcs[id] ? w.npcs[id].name : "누군가");
     switch (m.type) {
       case "story": { const st = startsOf(m.job)[m.step]; return st ? `첫 걸음 ${m.step + 1}/${startsOf(m.job).length}: ${st.text}` : "첫 걸음"; }
-      case "arc": { const g = arcNext(w, m); return g ? `한 사람 몫 ${m.doneG.length + 1}/${m.goals.length}: ${g.text(w, m)}` : "한 사람 몫"; }
+      case "arc": { const g = arcNext(w, m); return g ? `자리 잡기 ${m.doneG.length + 1}/${m.goals.length}: ${g.text(w, m)}` : "자리 잡기"; }
       case "hunt": return `${G.ANIMAL[m.animal].name} ${m.n}마리 잡아오기 (${Math.min(m.got || 0, m.n)}/${m.n})`;
       case "fetch": return `${G.ITEMS[m.item].name} ${m.n}개 ${m.from !== null && m.from !== undefined ? N(m.from) + "에게" : "길드에"} 가져다주기 (${Math.min(G.ext(w).inv[m.item] || 0, m.n)}/${m.n})`;
       case "message": return `${N(m.to)}에게 ${N(m.from)}의 안부 전하기`;
