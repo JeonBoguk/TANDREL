@@ -1576,6 +1576,7 @@
       case "priest":
         if (!npc) { p.health = Math.min(10, p.health + 2); return out("스스로를 위해 기도했다. 체력 +2", 20, 6); }
         npc.health = Math.min(10, npc.health + 4); adjust(npc, p.id, 8); p.fame += npc.health < 6 ? 1 : 0;
+        e.tally = e.tally || {}; e.tally.heal = (e.tally.heal || 0) + 1;
         w.record("bless", `${jo(p.name, "이/가")} ${jo(npc.name, "을/를")} 위해 치유의 기도를 올렸다`, { actor: p.id, target: npc.id, town: p.town, imp: 2, sent: 3, wr: 0.3 });
         return out(`${npc.name}의 상처를 어루만져 주었다. 고마워한다.`, 20, 8);
       case "alchemist": {
@@ -1587,6 +1588,7 @@
         const guilty = w.events.slice(-1500).some((ev) => ev && ev.actor === npc.id && ["theft", "caught", "revenge", "murder", "duel", "assault"].includes(ev.kind) && w.day - ev.day < 40);
         if (!guilty) { adjust(npc, p.id, -10); return out(`${jo(npc.name, "은/는")} 죄가 없다며 화를 냈다.`, 5, 3); }
         npc.jail = Math.max(npc.jail, 5); p.fame += 2;
+        e.tally = e.tally || {}; e.tally.arrest = (e.tally.arrest || 0) + 1;
         w.record("report", `경비병 ${jo(p.name, "이/가")} ${jo(npc.name, "을/를")} 체포했다`, { actor: p.id, target: npc.id, town: p.town, imp: 4, sent: -8, wr: 0.5 });
         if (root.Story) root.Story.onArrest(w, npc);
         return out(`${jo(npc.name, "을/를")} 체포했다.`, 20, 8);
@@ -1698,6 +1700,7 @@
     if (typeof wk === "string") wk = [...A.worksOf(p.job), ...(p.side ? A.worksOf(p.side) : [])].find((x) => x.id === wk);
     if (!wk) return { text: "할 수 없는 일이다" };
     const lack = Object.entries(wk.needs || {}).filter(([id, n]) => !has(w, id, n));
+    if (!lack.length && (hour(w) >= 19.5 || hour(w) < 5)) { const e = ext(w); e.tally = e.tally || {}; e.tally.night = (e.tally.night || 0) + 1; } // 밤일 (경비병의 밤 순찰)
     if (!lack.length) { const e = ext(w); e.tally = e.tally || {}; e.tally.work = (e.tally.work || 0) + 1; e.tally.wk = e.tally.wk || {}; e.tally.wk[wk.id] = (e.tally.wk[wk.id] || 0) + 1; const td = A.dayOf(p, w); td.worked = (td.worked || 0) + (wk.mins || 60) / 60; } // 내가 일한 시간도 공동 밭에 보탠다
     if (lack.length) return { text: "재료가 모자라다" };
     const auto = !scores && !grade;

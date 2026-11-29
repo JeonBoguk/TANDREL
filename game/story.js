@@ -183,7 +183,7 @@
    * 새 삶을 시작하면 그 직업의 선배(같은 마을의 같은 일 하는 사람, 없으면 길드)가 처음 할 일을 일러 준다. 단계는 차례로 열리고,
    * 미션 칸 맨 위에 '첫 걸음'으로 보이며 길 안내가 켜져 있다. 셈은 ext.tally(일·수확·판매·사냥)와 이미 있는 기록(만난 사람·밭·유적·의뢰)
    * 단계: { text, done(w, m, d) d = 시작 때와의 차이, goal(w, m), reward, say(선배의 한마디) } */
-  const tallyOf = (w) => { const e = EX(w), t = e.tally || {}; return { work: t.work || 0, harvest: t.harvest || 0, sold: t.sold || 0, soldMade: t.soldMade || 0, bought: t.bought || 0, soldAway: t.soldAway || 0, buyGold: t.buyGold || 0, sellGold: t.sellGold || 0, kill: t.kill || 0, met: Object.keys(e.met || {}).length, looted: Object.keys(e.looted || {}).length, quests: e.missions.filter((m) => m.done && !m.gaveUp && m.type !== "story" && m.type !== "arc" && m.type !== "appt").length, planted: Object.values(e.farm || {}).filter((f) => f.crop).length }; };
+  const tallyOf = (w) => { const e = EX(w), t = e.tally || {}; return { work: t.work || 0, harvest: t.harvest || 0, sold: t.sold || 0, soldMade: t.soldMade || 0, bought: t.bought || 0, soldAway: t.soldAway || 0, heal: t.heal || 0, arrest: t.arrest || 0, taught: t.taught || 0, night: t.night || 0, buyGold: t.buyGold || 0, sellGold: t.sellGold || 0, kill: t.kill || 0, met: Object.keys(e.met || {}).length, looted: Object.keys(e.looted || {}).length, quests: e.missions.filter((m) => m.done && !m.gaveUp && m.type !== "story" && m.type !== "arc" && m.type !== "appt").length, planted: Object.values(e.farm || {}).filter((f) => f.crop).length }; };
   const place = (w, town, kind, label) => { const pl = town && G.placeOf(town, kind); return pl ? { x: pl.x + 0.5, y: pl.y + 0.5, label } : null; };
   function openGround(w) { // 마을 밖 가까운 풀밭 (밭을 일굴 자리)
     const t = w.player.home, [cx, cy] = G.TOWN_POS[t] || [w.ppos.x, w.ppos.y];
@@ -214,8 +214,27 @@
         goal: (w, m) => { const d = dealOf(w, m, true); return d ? place(w, w.player.town, "market", `${G.ITEMS[d.id].name} 사기 → ${w.towns[d.to].name}에 팔기`) : place(w, w.player.town, "tavern", "주점 (시세 묻기)"); }, reward: 10,
         say: "봤지? 한 번 오가면 감이 와. 돌아오는 길에도 빈 수레로 오지 마. 그 마을에서 싼 걸 사 와서 여기 팔아. 금화 스무 닢만 남기면 너도 상인이야." },
     ],
+    guard: [
+      { text: "순찰 돌기 해 보기", done: (w) => wkCount(w, "patrol") >= 1, goal: workPlace, reward: 5, say: "경비는 발로 하는 거야. 일터에서 ‘순찰 돌기’부터 해 봐. 거리마다 누가 사는지 눈에 익혀." },
+      { text: "주민 셋에게 수상한 일 없는지 묻기", done: (w, d) => d.met >= 3 || G.knownCrimes(w).length > 0, goal: unmet, reward: 5, say: "얼굴을 익혀 둬야 낯선 놈이 눈에 띄지. 인사하면서 요즘 별일 없냐고 물어봐." },
+      { text: "밤 순찰 한 번 (저녁 8시 넘어 ‘순찰 돌기’)", done: (w, d) => d.night > 0 && wkCount(w, "patrol") >= 2, goal: workPlace, reward: 8, say: "도둑은 밤에 다녀. 오늘 저녁 여덟 시 넘어서 한 바퀴 더 돌아 봐. 잠은 그다음에 자고." },
+      { text: (w) => { const c = G.knownCrimes(w)[0]; return c ? `범인 붙잡기: ${w.npcs[c.e.actor].name} (직업 기술로 체포)` : "범인 하나 붙잡거나 현상금·의뢰 하나 마치기"; },
+        done: (w, d) => d.arrest > 0 || d.quests > 0,
+        goal: (w) => { const c = G.knownCrimes(w)[0], k = c && G.walkers.get(c.e.actor); if (k) return { x: k.x, y: k.y, label: `${w.npcs[c.e.actor].name} (체포)` }; const m = EX(w).missions.find((x) => !x.done && isSide(x) && x.type !== "appt"); return m ? missionGoal(w, m) : place(w, w.player.town, "guild", "길드 게시판 (현상금)"); }, reward: 12,
+        say: "들은 얘기 중에 죄지은 놈이 있으면 붙잡아. 손에 ‘체포’를 들고 다가가면 돼. 죄 없는 사람을 잡으면 원망만 사니 조심하고. 없으면 길드 현상금이나 의뢰 하나 해결해." },
+    ],
+    priest: [
+      { text: "축복 기도 해 보기", done: (w) => wkCount(w, "bless") >= 1, goal: workPlace, reward: 5, say: "신전에 오는 사람을 위해 ‘축복 기도’부터 올려 봐. 마음이 편해지면 몸도 따라 나아." },
+      { text: (w) => { const n = sickest(w); return n ? `아픈 이웃 돌보기: ${n.name} (치유의 기도)` : "아픈 이웃 돌보기 (치유의 기도)"; }, done: (w, d) => d.heal > 0,
+        goal: (w) => { const n = sickest(w), k = n && G.walkers.get(n.id); return k ? { x: k.x, y: k.y, label: `${n.name} (치유의 기도)` } : unmet(w); }, reward: 6,
+        say: "신전에 못 오는 사람도 있어. 몸이 성치 않은 이웃을 찾아가서 손에 ‘치유의 기도’를 들고 다가가 써 봐." },
+      { text: (w) => { const n = unlettered(w); return n ? `글 모르는 이웃에게 글 가르치기: ${n.name}` : "이웃에게 아는 것 하나 가르치기"; }, done: (w, d) => d.taught > 0,
+        goal: (w) => { const n = unlettered(w), k = n && G.walkers.get(n.id); return k ? { x: k.x, y: k.y, label: `${n.name} (글 가르치기)` } : unmet(w); }, reward: 8,
+        say: "글을 아는 건 사제의 몫이기도 해. 글 모르는 이웃에게 ‘내가 아는 걸 알려 줄게요’ 하고 가르쳐 줘. 한 시간이면 돼." },
+      { text: "주민의 부탁이나 길드 의뢰 하나 들어주기", done: (w, d) => d.quests > 0, goal: (w) => { const m = EX(w).missions.find((x) => !x.done && isSide(x) && x.type !== "appt"); return m ? missionGoal(w, m) : place(w, w.player.town, "guild", "길드 게시판"); }, reward: 10, say: "사제는 마을 사람들 곁에 있어야 해. 부탁 하나 들어주고 나면 다들 너를 믿을 거야." },
+    ],
     adventurer: [
-      { text: "길드 게시판에서 의뢰 하나 받기", done: (w) => EX(w).missions.some((m) => m.board), goal: (w) => place(w, w.player.town, "guild", "길드 게시판"), reward: 5, say: "모험가는 길드에서 시작하지. 게시판 의뢰부터 하나 받아 와." },
+      { text: "길드 게시판에서 의뢰 하나 받기", done: (w) => EX(w).missions.some((m) => m.board), goal: (w) => place(w, w.player.town, "guild", "길드 게시판"), reward: 5, say: "모험가는 길드에서 시작하지. 게시판 의뢰부터 하나 받아 와. 맨손으론 토끼도 못 잡으니 내가 쓰던 돌창 하나 줄게. 공격은 F야." },
       { text: "사냥감 하나 잡기", done: (w, d) => d.kill > 0, goal: (w) => huntGround(w, "rabbit"), reward: 8, say: "마을 밖 들판엔 토끼가 많아. 몸부터 풀어 봐." },
       { text: "옛 유적이나 수상한 흙더미 살펴보기", done: (w, d) => d.looted > 0, goal: nearRuin, reward: 10, say: "들판 곳곳에 옛 유적이 있어. 운이 좋으면 두루마리도 나오지." },
       { text: "의뢰 하나 마치기", done: (w, d) => d.quests > 0, goal: (w) => { const m = EX(w).missions.find((x) => !x.done && isSide(x)); return m ? missionGoal(w, m) : place(w, w.player.town, "guild", "길드 게시판"); }, reward: 15, say: "받은 의뢰는 끝까지 해내야 이름이 나." },
@@ -256,6 +275,10 @@
     ]);
   }
   const startsOf = (job) => STARTS[job] || craftStarts(job) || STARTS._;
+  /** 사제가 돌볼 사람: 앓는 사람, 없으면 가장 몸이 성치 않은 어른 */
+  function sickest(w) { const p = w.player; const ns = w.residents(p.town, true).filter((n) => n.controller !== "player" && n.alive && !n.trip && !n.away); return ns.find((n) => n.ill) || ns.filter((n) => n.health < A.healthCap(n)).sort((a, b) => a.health - b.health)[0] || null; }
+  /** 글 모르는 어른 (나와 사이가 나쁘지 않은) */
+  function unlettered(w) { const p = w.player; if (!A.knows(p, "letters")) return null; return w.residents(p.town, true).filter((n) => n.controller !== "player" && A.isAdult(n) && !A.knows(n, "letters") && opinion(n, p.id) > -10 && !n.trip && !n.away).sort((a, b) => opinion(b, p.id) - opinion(a, p.id))[0] || null; }
   const stText = (w, st, m) => (typeof st.text === "function" ? st.text(w, m) : st.text);
   /** 상인의 첫 거래: 아는 마을 가운데 가장 남는 물건 (정하면 미션에 적어 둔다). again이면 지금 있는 곳 기준으로 다시 */
   function dealOf(w, m, again) {
@@ -285,6 +308,7 @@
     e.missions.unshift(m); e.nav = m.id;
     e.early = { day: w.day, done: {} }; // 첫 사흘: 이웃이 먼저 찾아온다
     if (p.job === "merchant") p.gold += 15; // 선배가 내주는 밑천
+    if (p.job === "adventurer" && !Object.keys(EX(w).inv).some((id) => (G.ITEMS[id] || {}).weapon)) G.give(w, "stone_spear", 1, "선배에게 받기", mentor ? mentor.name : "길드"); // 맨손으론 사냥을 못 한다
     const kit = (startsOf(p.job)[0] || {}).kit; if (kit) for (const [id, k] of Object.entries(kit)) G.give(w, id, k, "선배에게 받기", mentor ? mentor.name : "촌장"); // 첫 일의 재료
     // 첫날 저녁: 선배가 주점에서 밥을 사며 마을 사람들 얘기를 해 준다 (약속 → 미션)
     G.log(w, `${senior ? `${A.JOBS[p.job].name} 선배 ${senior.name}: ` : mentor ? `${chief.title} ${mentor.name}: ` : "길드 사람: "}“${startsOf(p.job)[0].say}”`, "good");
@@ -1279,7 +1303,7 @@
     s.say("me", "제가 아는 걸 하나 알려 줄게요.");
     if (opinion(n, p.id) < -10) { s.say("npc", "당신한테 배울 건 없어요."); toMenu(w, s); return; }
     s.options = [...list.map((k) => O(`‘${A.KNOW(k).name}’ 가르치기`, A.KNOW(k).lost ? "잊힌 비술이다. 세상에 퍼지면 무엇이 생길지 모른다" : "1시간", () => {
-      A.learn(n, k); s.mins += 60; adjust(n, p.id, 8 + (A.KNOW(k).lost ? 8 : 0)); p.fame += A.KNOW(k).lost ? 2 : 0;
+      A.learn(n, k); s.mins += 60; adjust(n, p.id, 8 + (A.KNOW(k).lost ? 8 : 0)); { const e = EX(w); e.tally = e.tally || {}; e.tally.taught = (e.tally.taught || 0) + 1; } p.fame += A.KNOW(k).lost ? 2 : 0;
       w.record("learn", `${jo(p.name, "이/가")} ${n.name}에게 ‘${A.KNOW(k).name}’${jo(A.KNOW(k).name, "을/를").slice((A.KNOW(k).name).length)} 가르쳐 주었다`, { actor: p.id, target: n.id, town: n.town, imp: A.KNOW(k).lost ? 6 : 2, sent: 4, wr: 0.3, data: { skill: k } });
       s.say("npc", A.KNOW(k).lost ? pick(w, ["이, 이런 게 세상에 있었다니…!", "평생 잊지 않을게요. 이건 정말 대단한 거예요."]) : pick(w, ["오, 그렇게 하는 거군요!", "고마워요. 써먹을게요."])); toMenu(w, s);
     })), back(w, s)];

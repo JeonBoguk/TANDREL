@@ -790,6 +790,42 @@
       const [ox, oy] = G.TOWN_POS[other], fx = ox, fy = oy + 12, [hx, hy] = G.TOWN_POS[p.town];
       t.check(G.MAP.getT(fx, fy) === G.T.FIELD && !G.canTill(W, fx, fy) && G.canTill(W, hx + 1, hy + 12), "내 마을 공동 밭은 갈고, 남의 마을 공동 밭은 갈 수 없다");
     } },
+    { id: "advkit", name: "모험가는 첫 걸음에서 돌창을 받는다 (맨손으론 사냥을 못 한다)", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      e.missions = []; p.job = "adventurer"; for (const id of Object.keys(e.inv)) if ((G.ITEMS[id] || {}).weapon) delete e.inv[id];
+      S.beginStory(W);
+      t.check(e.inv.stone_spear === 1 && e.hot.includes("stone_spear"), `받은 무기: ${Object.keys(e.inv).filter((id) => (G.ITEMS[id] || {}).weapon).join(", ")}`);
+    } },
+    { id: "guardpriest", name: "경비병·사제의 첫 걸음: 순찰 → 수상한 일 묻기 → 밤 순찰 → 체포 / 축복 기도 → 아픈 이웃 돌보기 → 글 가르치기 → 부탁", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      // 경비병
+      e.missions = []; p.job = "guard"; let m = S.beginStory(W);
+      t.check(/순찰 돌기 해 보기/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
+      e.tally = e.tally || {}; e.tally.wk = e.tally.wk || {}; e.tally.wk.patrol = 1; S.storyTick(W);
+      t.check(m.step === 1 && /수상한 일/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
+      e.met = e.met || {}; for (const n of t.npcs((x) => A.isAdult(x)).slice(0, 3)) e.met[n.id] = W.day; S.storyTick(W);
+      t.check(m.step === 2 && /밤 순찰/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
+      e.tally.wk.patrol = 2; S.storyTick(W); t.check(m.step === 2, "낮 순찰로는 밤 순찰이 끝나지 않는다");
+      W.clock = (21 - 6) * 60; p.energy = 100; const gp = G.MAP.places.find((q) => q.town === p.town && G.buildingMenu(W, q).some((o) => o.id === "wk:patrol"));
+      G.finishWork(W, gp, "patrol", null); S.storyTick(W);
+      t.check(m.step === 3, `밤 9시 순찰 → ${S.missionTitle(W, m)}`);
+      const crook = t.npcs((x) => A.isAdult(x))[0]; W.record("theft", `${crook.name}이 남의 집 서랍을 뒤졌다`, { actor: crook.id, town: p.town, imp: 3 });
+      W.remember(p, W.events[W.events.length - 1], true); const ttl = S.missionTitle(W, m);
+      t.check(new RegExp(crook.name).test(ttl), `아는 범인이 있으면 이름이 나온다: ${ttl}`);
+      e.tally.arrest = (e.tally.arrest || 0) + 1; S.storyTick(W);
+      t.check(m.done, "체포하면 첫 걸음을 마친다");
+      // 사제
+      e.missions = e.missions.filter((x) => x.type !== "arc"); p.job = "priest"; A.learn(p, "letters"); m = S.beginStory(W);
+      t.check(/축복 기도/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
+      e.tally.wk.bless = 1; S.storyTick(W);
+      const sick = t.npcs((x) => A.isAdult(x))[1]; sick.health = 3;
+      t.check(m.step === 1 && /아픈 이웃 돌보기/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
+      e.tally.heal = (e.tally.heal || 0) + 1; S.storyTick(W);
+      const pupil = t.npcs((x) => A.isAdult(x) && !A.knows(x, "letters"))[0];
+      t.check(m.step === 2 && (!pupil || /글 가르치기/.test(S.missionTitle(W, m))), S.missionTitle(W, m));
+      if (pupil) { const tk = S.talk(W, pupil.id); const o = tk.options.find((x) => x.label.startsWith("내가 아는 걸 알려 줄게요")); o && o.go(); const o2 = tk.options.find((x) => /글/.test(x.label)); o2 && o2.go(); S.endTalk(W, tk); S.storyTick(W);
+        t.check(A.knows(pupil, "letters") && m.step === 3, `${pupil.name}에게 글을 가르쳤다 → ${S.missionTitle(W, m)}`); }
+    } },
     { id: "workev", name: "일터의 작은 일: 구경꾼의 팁, 손님의 주문, 잘 풀리는 날, 연장 말썽, 옆자리 소문 — 같은 것이 연달아 나오지 않는다", run(t) {
       const W = t.w, p = t.p(), e = t.e(), town = W.towns[p.town];
       p.job = "baker"; const wk = A.worksOf("baker").find((x) => x.id === "bake");
