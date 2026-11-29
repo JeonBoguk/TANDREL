@@ -120,6 +120,7 @@
   // ------------------------------------------------------------ 한국어 조사
   function batchim(w) {
     const c = w.charCodeAt(w.length - 1);
+    if (c >= 48 && c <= 57) return [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][c - 48]; // 숫자는 읽는 소리로 (영·일·이·삼…: 6을, 3이)
     return c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 : 0;
   }
   function jo(w, pair) {
@@ -274,7 +275,7 @@
   function applyEffects(w, n, wk, q, client) {
     const fx = wk.effects || {}, out = [], g = gradeOf(q);
     if (fx.gold) { const v = Math.round((fx.gold[0] + (fx.gold[1] - fx.gold[0]) * q) * 10) / 10, payer = client && client.gold >= v ? client : null; if (payer) payer.gold -= v; n.gold += v; out.push(`금화 ${v}닢`); }
-    if (fx.heal && client) { const h0 = client.health; client.health = Math.min(healthCap(client), client.health + fx.heal * (0.4 + q)); treat(w, client, 2 + Math.round(q * 2)); out.push(`${client.name}의 체력 +${Math.round((client.health - h0) * 10) / 10}`); }
+    if (fx.heal && client) { const h0 = client.health; client.health = Math.min(healthCap(client), client.health + fx.heal * (0.4 + q)); treat(w, client, 2 + Math.round(q * 2)); const dh = Math.round((client.health - h0) * 10) / 10; out.push(dh > 0 ? `${client.name}의 체력 +${dh}` : `${jo(client.name, "은/는")} 이미 몸이 성해 마음만 편해졌다`); }
     if (fx.rel && client) { adjust(client, n.id, Math.round(fx.rel * (0.3 + q))); out.push(`${client.name}의 마음이 열렸다`); }
     if (fx.bond && client) {
       const k = Math.round(fx.bond * q);

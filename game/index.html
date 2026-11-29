@@ -323,7 +323,11 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 @media (max-width: 760px) {
   :root { --tap: 40px; }
   .tl { width: auto; max-width: calc(100% - 150px); left: 8px; top: max(8px, env(safe-area-inset-top, 0px)); }
-  .quests, .here { display: none; }
+  .here { display: none; }
+  .quests .title, .quests .q ~ .q, .quests .q .where, .quests .muted { display: none; } /* 휴대폰: 지금 미션 한 줄만 */
+  .quests .body { padding: 2px; }
+  .quests .q { padding: 4px 8px; min-height: 0; }
+  .quests .q .qt { font-size: var(--fs-1); }
   .clock { padding: 4px 8px; gap: 6px; }
   .clock .time { font-size: var(--fs-4); }
   .clock .date { font-size: var(--fs-1); }

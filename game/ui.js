@@ -1080,7 +1080,7 @@ function winBorn() {
   }
   if (iv.step === "job") {
     const jobs = (mode === "new" ? A.CONTENT.jobs.filter((j) => !j.emerge) : W.openJobs()).filter((j) => G.SKILL[j.id]);
-    return [say(`좋소, ${iv.name}. 이 마을에서 먹고살려면 일이 있어야 하오. 무슨 일에 자신이 있소?`), h("div", { class: "opts" }, jobs.map((j) => btn(JOB_ASK_WORD[j.id] || `${j.name} 일`, `${j.name} · ${G.SKILL[j.id].name}`, () => next({ job: j.id, step: "done" })))), back];
+    return [say(`좋소, ${iv.name}. 이 마을에서 먹고살려면 일이 있어야 하오. 무슨 일에 자신이 있소?`), h("div", { class: "opts" }, jobs.map((j) => btn(JOB_ASK_WORD[j.id] || `${j.name} 일`, `${j.name} · ${j.skill ? G.SKILL[j.id].name : (A.worksOf(j.id).find((x) => x.steps) || {}).name || ""}`, () => next({ job: j.id, step: "done" })))), back];
   }
   // 6) 마무리: 누구에게 배울지 일러 주고 방을 내준다
   const J = A.JOBS[iv.job] || {}, senior = W.residents(iv.town, true).filter((x) => x.controller !== "player" && A.isAdult(x) && x.job === iv.job && x !== c).sort((a, b) => b.fame - a.fame)[0];

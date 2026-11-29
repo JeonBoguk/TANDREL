@@ -790,6 +790,29 @@
       const [ox, oy] = G.TOWN_POS[other], fx = ox, fy = oy + 12, [hx, hy] = G.TOWN_POS[p.town];
       t.check(G.MAP.getT(fx, fy) === G.T.FIELD && !G.canTill(W, fx, fy) && G.canTill(W, hx + 1, hy + 12), "내 마을 공동 밭은 갈고, 남의 마을 공동 밭은 갈 수 없다");
     } },
+    { id: "tutorial", name: "첫 걸음 막힘 없애기: 첫날 게시판, 받은 빵 팔기는 '만든 것' 아님, 만든 연장은 팔 수 있음, 모자란 재료가 나는 곳, 숫자 조사", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      e.board = {}; e.missions = e.missions.filter((m) => m.type !== "story"); p.job = "blacksmith";
+      const m = S.beginStory(W);
+      t.check((e.board[p.town] || []).length > 0, "새 삶 첫날에도 길드 게시판에 의뢰가 있다");
+      m.step = 3; m.base = { ...m.base, soldMade: 0, sold: 0, quests: 0 };
+      const mk = t.placeOf("market"); G.give(W, "bread", 2, "선물"); G.doBuilding(W, mk, "sell:bread"); S.storyTick(W);
+      t.check(m.step === 3 && !m.done, "받은 빵을 팔아서는 '만든 것 팔기'가 끝나지 않는다");
+      e.inv.axe = 1; delete (e.made || {}).axe;
+      t.check(!G.buildingMenu(W, mk).some((o) => o.id === "sell:axe"), "손에 쥔(만들지 않은) 연장은 시장 목록에 없다");
+      const fg = t.placeOf("forge") || G.MAP.places.find((q) => q.town === p.town && G.buildingMenu(W, q).some((o) => o.id === "wk:forge_axe"));
+      e.inv.wood = 9; e.inv.stone = 9;
+      G.finishWork(W, fg, "forge_axe", null);
+      const so = G.buildingMenu(W, mk).find((o) => o.id === "sell:axe");
+      t.check(so && /×1/.test(so.label), `내가 만든 도끼만 판다: ${so && so.label}`);
+      G.doBuilding(W, mk, "sell:axe"); S.storyTick(W);
+      t.check(m.done && e.inv.axe === 1, `만든 도끼를 팔아 첫 걸음을 마쳤고 쓰던 도끼는 남았다 (도끼 ${e.inv.axe})`);
+      p.job = "jeweler"; delete e.inv.rough_gem;
+      const jw = G.MAP.places.find((q) => q.town === p.town && G.buildingMenu(W, q).some((o) => o.id === "wk:cut_gem"));
+      const cg = jw && G.buildingMenu(W, jw).find((o) => o.id === "wk:cut_gem");
+      t.check(cg && !cg.ok && /바위/.test(cg.why), `모자란 재료가 어디서 나는지: ${cg && cg.why}`);
+      t.check(A.jo("식량 6", "을/를") === "식량 6을" && A.jo("3", "이/가") === "3이" && A.jo("2", "이/가") === "2가", "숫자 뒤 조사");
+    } },
     { id: "jobnames", name: "새 지식의 직업 이름: 흙 지기 같은 틀 이름 없이 대상별로 자연스럽게, 예전 저장도 고친다", run(t) {
       const W = t.w, bad = [];
       for (const S of A.CONTENT.subjects || []) for (const dom of S.doms) { const K = A.makeKnowledge(W, dom, S); if (/ (지기|꾼|의원|공예가|학자)$/.test(K.jobName) && !(S.names || {})[dom]) bad.push(K.jobName); if (/ 지기$/.test(K.jobName)) bad.push(K.jobName); }
