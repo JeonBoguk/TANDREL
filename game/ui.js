@@ -716,7 +716,7 @@ function missionNeeds(m) {
 }
 function winMissions() {
   const e = G.ext(W), act = e.missions.filter((m) => !m.done), done = e.missions.filter((m) => m.done).slice(-10).reverse();
-  return [h("h3", null, `진행 중 ${act.length}/6`), act.length ? h("div", { class: "mlist" }, act.map((m) => {
+  return [h("h3", null, `진행 중 ${act.filter((m) => m.type !== "story" && m.type !== "arc").length}/6`), act.length ? h("div", { class: "mlist" }, act.map((m) => {
       const needs = missionNeeds(m);
       return h("section", { class: "mcard" },
         h("div", { class: "mhead" }, h("b", null, S.missionTitle(W, m)), h("span", { class: "muted small" }, [S.missionWhere(W, m), m.reward ? `금화 ${m.reward}` : ""].filter(Boolean).join(" · "))),

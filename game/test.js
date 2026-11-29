@@ -790,6 +790,31 @@
       const [ox, oy] = G.TOWN_POS[other], fx = ox, fy = oy + 12, [hx, hy] = G.TOWN_POS[p.town];
       t.check(G.MAP.getT(fx, fy) === G.T.FIELD && !G.canTill(W, fx, fy) && G.canTill(W, hx + 1, hy + 12), "내 마을 공동 밭은 갈고, 남의 마을 공동 밭은 갈 수 없다");
     } },
+    { id: "arc", name: "두 번째 이야기 '한 사람 몫': 첫 걸음이 끝나면 목표 넷이 이어지고, 아무것부터 해도 되고, 다 하면 마을이 알아준다", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      e.missions = []; const m = S.beginStory(W);
+      m.step = S.STARTS.farmer.length - 1; m.base = { ...m.base, soldMade: -1 }; S.storyTick(W);
+      const a = e.missions.find((x) => x.type === "arc" && !x.done);
+      t.check(m.done && a && e.nav === a.id && /^한 사람 몫 1\/4/.test(S.missionTitle(W, a)), `첫 걸음 뒤: ${a && S.missionTitle(W, a)}`);
+      t.check(a && a.goals.includes("craft") && !a.goals.includes("beast"), `농부의 목표: ${a && a.goals.join(", ")}`);
+      // 순서 없이: 부탁 셋을 먼저
+      for (let i = 0; i < 3; i++) e.missions.push({ type: "fetch", done: true, id: 900 + i, day: W.day });
+      const g0 = p.gold; S.arcTick(W);
+      t.check(a.doneG.includes("favors") && p.gold === g0 + 8, "부탁 셋을 먼저 해도 된다 (금화 8)");
+      t.check(S.missionGoal(W, a) !== undefined, `다음 길 안내: ${(S.missionGoal(W, a) || {}).label}`);
+      const n = t.npcs((x) => A.isAdult(x))[0]; n.rel[p.id] = 35; S.arcTick(W);
+      t.check(a.doneG.includes("friend"), `이웃 하나와 가까워졌다: ${n.name}`);
+      e.works = e.works || {}; e.works.tend_field = { n: 3, best: 0.75 }; S.arcTick(W);
+      t.check(a.doneG.includes("craft"), "좋은 솜씨를 한 번 냈다");
+      const room = a.goals.includes("room");
+      if (room) e.reno = { id: "floor_wood", town: p.home, builder: t.ensureBuilder().id, until: W.day + 1, paid: 20 }; else p.gold = 50;
+      const f0 = p.fame; S.arcTick(W);
+      t.check(a.done && p.fame >= f0 + 4 && !e.missions.some((x) => x.type === "arc" && !x.done), `한 사람 몫을 다 했다 (${room ? "방 손보기" : "금화 모으기"}, 명성 +${p.fame - f0})`);
+      t.check(W.todayLog.some((l) => /한 사람 몫을 다 해냈다/.test(l.text)), "마무리 말");
+      // 일거리 칸은 차지하지 않는다
+      e.missions = e.missions.filter((x) => x.type !== "fetch"); S.beginArc(W, null);
+      t.check(e.missions.filter((x) => x.type === "arc").length === 1, "한 사람 몫은 한 번만");
+    } },
     { id: "tutorial", name: "첫 걸음 막힘 없애기: 첫날 게시판, 받은 빵 팔기는 '만든 것' 아님, 만든 연장은 팔 수 있음, 모자란 재료가 나는 곳, 숫자 조사", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       e.board = {}; e.missions = e.missions.filter((m) => m.type !== "story"); p.job = "blacksmith";
