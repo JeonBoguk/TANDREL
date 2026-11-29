@@ -1633,6 +1633,52 @@
     steps: () => null,
   };
   function registerSim(id, fn) { SIMS[id] = fn; }
+  /* 일터의 작은 일: 같은 일을 되풀이해도 가끔 다른 일이 끼어든다. 열에 셋쯤, 같은 종류가 연달아 나오지 않게.
+   *  구경꾼의 칭찬과 팁 · 손님의 주문(만든 물건을 갖다주면 시장보다 후하게) · 손이 잘 풀리는 날(솜씨) · 연장 말썽(20분 늦음) · 옆자리의 소문 */
+  const WORK_EVENTS = {
+    tip(w, wk, town, g) {
+      if (g && g.id === "rough") return null; // 서툰 솜씨에 칭찬은 없다
+      const p = w.player, n = pick(w, w.residents(town.id, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.trip && !x.away && A.opinion(x, p.id) >= 0 && x.gold >= 3)); if (!n) return null;
+      n.gold -= 2; p.gold += 2; adjust(n, p.id, 3);
+      const say = g && (g.id === "good" || g.id === "master") ? "솜씨 좋네" : w.rng.choice(["부지런하네", "수고가 많네", "보기 좋다"]);
+      return `${jo(n.name, "이/가")} 지나가다 한참 구경하더니 “${say}” 하고 금화 2닢을 놓고 갔다.`;
+    },
+    order(w, wk, town) {
+      const p = w.player, e = ext(w), out = Object.keys(wk.gives || {}).find((id) => ITEMS[id] && ITEMS[id].sell); if (!out || !root.Story) return null;
+      if (e.missions.some((m) => !m.done && m.order)) return null;
+      const n = pick(w, w.residents(town.id, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.trip && !x.away && x.job !== p.job)); if (!n) return null;
+      const reward = Math.max(6, Math.round(ITEMS[out].sell * 2));
+      const m = root.Story.addMission(w, { type: "fetch", item: out, n: 1, from: n.id, reward, order: true }); if (!m) return null;
+      return `구경하던 ${jo(n.name, "이/가")} 물었다. “다음에 ${ITEMS[out].name} 하나 갖다줄 수 있어요? 금화 ${reward}닢 줄게요.”`;
+    },
+    knack(w, wk) {
+      const p = w.player, sk = wk.skill || ((JOBS[p.job] || {}).teaches || [])[0]; if (!sk) return null;
+      A.addXp(p, sk, 4); return "손이 잘 풀리는 날이었다. 솜씨가 조금 늘었다.";
+    },
+    snag(w, wk) {
+      const tool = { blacksmith: "망치 자루", baker: "화덕 문", farmer: "괭이 날", jeweler: "줄칼", alchemist: "약탕기 뚜껑", cook: "솥 손잡이", guard: "창끝", priest: "향로 줄", merchant: "저울추" }[w.player.job] || "연장";
+      const how = w.rng.choice(["말썽이라 손보느라", "헐거워져 다시 조이느라", "빠지는 바람에 다시 끼우느라"]);
+      return { text: `${jo(tool, "이/가")} ${how} 20분 늦어졌다.`, mins: 20 };
+    },
+    gossip(w, wk, town) {
+      const p = w.player, n = pick(w, w.residents(town.id, true).filter((x) => x.controller !== "player" && A.isAdult(x) && x.job === p.job && !x.trip && !x.away)); if (!n) return null;
+      const news = n.mem.filter((m) => !p.known.has(m.e) && w.events[m.e] && w.events[m.e].imp >= 3 && !/평온한/.test(w.events[m.e].text)); if (!news.length) return null; // 들을 만한 일만
+      const ev = w.events[maxBy(news, (m) => w.events[m.e].imp * m.s).e]; w.remember(p, ev, false, n.id); adjust(n, p.id, 1);
+      return `옆에서 같이 일하던 ${jo(n.name, "이/가")} 들려준 이야기: “${ev.text}”`;
+    },
+  };
+  const pick = (w, a) => (a.length ? w.rng.choice(a) : null);
+  function workEvent(w, wk, town, g) {
+    const e = ext(w), recent = Array.isArray(e.workEvs) ? e.workEvs : [];
+    if (!town || w.rng.next() > 0.3) return { text: "", mins: 0 };
+    const kinds = Object.keys(WORK_EVENTS).filter((k) => !recent.includes(k)); // 최근 두 번 안에 나온 것은 쉰다
+    for (const k of w.rng.shuffle ? w.rng.shuffle(kinds) : kinds.sort(() => w.rng.next() - 0.5)) {
+      const r = WORK_EVENTS[k](w, wk, town, g); if (!r) continue;
+      e.workEvs = [...recent, k].slice(-2); const o = typeof r === "string" ? { text: r, mins: 0 } : r;
+      return { text: " " + o.text, mins: o.mins || 0, kind: k };
+    }
+    return { text: "", mins: 0 };
+  }
   /** 플레이어의 반나절 품삯 (계산은 engine의 playerWage) */
   function shiftPay(w, p, town) {
     const r = A.playerWage(w, p, town.id), e = ext(w), why = r.why && e.payWhy !== r.why ? r.why : ""; // 같은 사정은 한 번만 말한다
@@ -1670,7 +1716,7 @@
       w.record("masterwork", `${jo(p.name, "이/가")} ${wk.name}에서 걸작을 내놓았다`, { actor: p.id, town: town.id, imp: 3, wr: 0.2, data: { work: wk.id, q: Math.round(q * 100) / 100 } });
     }
     const text = `${wk.name}${auto ? "(손에 익은 대로)" : ""}: ${g.name} 솜씨${client ? `, 손님 ${client.name}` : ""}. ${got.length ? `${got.join(", ")}를 만들었다.` : ""}${fx.length ? ` ${fx.join(", ")}.` : got.length ? "" : "일을 마쳤다."}`.replace(/\s+/g, " ").trim();
-    if (pl) return finish(w, text, wk.mins, wk.energy);
+    if (pl) { const ev = workEvent(w, wk, town, g); return finish(w, text + ev.text, wk.mins + ev.mins, wk.energy); }
     return { text, q, grade: g };
   }
 
@@ -1978,6 +2024,7 @@
     if (id.startsWith("wk:") && def.work.steps) return { sim: def.work }; // 조작 화면을 연다 (ui → Sims.run → finishWork)
     if (id.startsWith("wk:")) {
       text = SIMS[def.work.sim](w, def.work, { town, pl });
+      if (def.work.sim !== "steps" && text) { const ev = workEvent(w, def.work, town); text += ev.text; if (ev.mins) spend(w, ev.mins, 0); }
       e.tally = e.tally || {}; e.tally.work = (e.tally.work || 0) + 1;
     } else if (id.startsWith("job:")) {
       const j = JOBS[id.slice(4)], old = JOBS[p.job].name, from = p.job;
@@ -2181,7 +2228,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    buyPrice, STOCKED, bestDeal, hearPrices, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

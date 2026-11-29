@@ -790,6 +790,31 @@
       const [ox, oy] = G.TOWN_POS[other], fx = ox, fy = oy + 12, [hx, hy] = G.TOWN_POS[p.town];
       t.check(G.MAP.getT(fx, fy) === G.T.FIELD && !G.canTill(W, fx, fy) && G.canTill(W, hx + 1, hy + 12), "내 마을 공동 밭은 갈고, 남의 마을 공동 밭은 갈 수 없다");
     } },
+    { id: "workev", name: "일터의 작은 일: 구경꾼의 팁, 손님의 주문, 잘 풀리는 날, 연장 말썽, 옆자리 소문 — 같은 것이 연달아 나오지 않는다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = W.towns[p.town];
+      p.job = "baker"; const wk = A.worksOf("baker").find((x) => x.id === "bake");
+      for (const n of t.npcs((x) => A.isAdult(x))) { n.gold = Math.max(n.gold, 20); n.rel[p.id] = 10; }
+      const g0 = p.gold, tip = G.WORK_EVENTS.tip(W, wk, town, { id: "good" });
+      t.check(tip && p.gold === g0 + 2, `구경꾼: ${tip}`);
+      e.missions = e.missions.filter((m) => m.type === "story");
+      const od = G.WORK_EVENTS.order(W, wk, town), om = e.missions.find((m) => m.order && !m.done);
+      t.check(od && om && om.item === "bread" && om.reward >= 6, `주문: ${od} → ${om && S.missionTitle(W, om)}`);
+      t.check(G.WORK_EVENTS.order(W, wk, town) === null, "주문은 한 번에 하나만");
+      const xp0 = JSON.stringify(p.skills || p.xp || {}); const kn = G.WORK_EVENTS.knack(W, wk);
+      t.check(kn && JSON.stringify(p.skills || p.xp || {}) !== xp0, `잘 풀리는 날: ${kn}`);
+      const sn = G.WORK_EVENTS.snag(W, wk);
+      t.check(sn && sn.mins === 20 && /화덕 문/.test(sn.text), `연장 말썽: ${sn.text}`);
+      // 같은 종류가 연달아 나오지 않는다 (확률을 잠시 1로)
+      const nx = W.rng.next.bind(W.rng); let seq = [];
+      W.rng.next = () => 0; e.workEvs = [];
+      for (let i = 0; i < 12; i++) { const r = G.workEvent(W, wk, town); seq.push(r.kind || "-"); }
+      W.rng.next = nx;
+      t.check(seq.every((k, i) => k === "-" || !seq.slice(Math.max(0, i - 2), i).includes(k)), `최근 두 번 안에 같은 일 없음: ${seq.join(" ")}`);
+      t.check(G.WORK_EVENTS.tip(W, wk, town, { id: "rough" }) === null, "거친 솜씨엔 칭찬하는 구경꾼이 없다");
+      e.workEvs = []; const plain = []; for (let i = 0; i < 40; i++) plain.push(G.workEvent(W, wk, town).text ? 1 : 0);
+      const rate = plain.reduce((a, b) => a + b, 0) / 40;
+      t.check(rate > 0.05 && rate < 0.6, `평소에는 가끔 (${Math.round(rate * 100)}%)`);
+    } },
     { id: "chores", name: "농부의 기다림: 순무가 자라는 동안 아침마다 짧은 일 (감자 더 심기 → 이웃 밭 김매기 → 산딸기 따다 주기)", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       e.missions = []; e.chore = null; p.job = "farmer"; const m = S.beginStory(W); m.step = 2;
