@@ -794,9 +794,14 @@
       const W = t.w, bad = [];
       for (const S of A.CONTENT.subjects || []) for (const dom of S.doms) { const K = A.makeKnowledge(W, dom, S); if (/ (지기|꾼|의원|공예가|학자)$/.test(K.jobName) && !(S.names || {})[dom]) bad.push(K.jobName); if (/ 지기$/.test(K.jobName)) bad.push(K.jobName); }
       t.check(!bad.length, "어색한 직업 이름: " + bad.join(", "));
+      // 농부의 곡식 기르기 + 흙 다루기 경험이 섞여도 새 직업이 되지 않는다 (그건 농사다)
+      const far = W.alive().find((n) => A.isAdult(n) && n.controller !== "player");
+      const job0 = far.job; far.job = "farmer"; far.side = null; far.exp = { "nature:grain": 999, "body:soil": 999 };
+      const ppl = W.alive; W.alive = () => [far]; for (let i = 0; i < 400; i++) A.experienceBirth(W); W.alive = ppl; far.job = job0;
+      t.check(!(W.defs.knowledge || []).some((k) => k.id === "x_nature_soil" || k.id === "x_body_grain"), "농부 경험끼리 섞여 새 직업이 생기지 않는다");
       const d = { knowledge: [{ id: "x_nature_soil", name: "흙 기르기", jobName: "흙 지기", workName: "흙 돌보며 거두기", domain: ["nature"], subject: "soil" }], jobs: [{ id: "gj1", name: "흙 지기", needKnow: "x_nature_soil" }], works: [{ id: "gw1", name: "흙 돌보며 거두기" }] };
       A.renameDefs(d);
-      t.check(d.knowledge[0].jobName === "밭갈이꾼" && d.jobs[0].name === "밭갈이꾼" && d.works[0].name === "밭 갈아 주기", "예전 저장의 흙 지기 → " + d.jobs[0].name);
+      t.check(d.knowledge[0].jobName === "거름 장수" && d.jobs[0].name === "거름 장수" && d.works[0].name === "거름 만들어 팔기", "예전 저장의 흙 지기 → " + d.jobs[0].name);
     } },
     { id: "early", name: "첫 사흘: 이웃이 빵을 들고 인사 오고, 선배가 들여다보고, 이웃이 작은 부탁을 한다", run(t) {
       const W = t.w, p = t.p(), e = t.e();

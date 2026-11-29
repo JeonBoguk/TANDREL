@@ -2542,7 +2542,7 @@
   };
   /** 예전 저장의 틀로 지은 어색한 이름(흙 지기, 고기 의원 같은)을 대상별 이름으로 바꾼다 */
   const OLD_JOB = { nature: "{s} 지기", body: "{s} 꾼" };
-  const OLD_NAMES = new Set(["곡식 농부", "곡식 감별사", "담금질 장인", "쇠 세공사", "소목장", "산지기", "약재꾼", "갈무리꾼", "불맛 요리사", "거름꾼", "짐승 박사", "마차 주선인", "골동 감정사", "약술사", "도편수"]); // 한때 쓰던 이름
+  const OLD_NAMES = new Set(["곡식 농부", "곡식 감별사", "담금질 장인", "쇠 세공사", "소목장", "산지기", "약재꾼", "갈무리꾼", "불맛 요리사", "거름꾼", "짐승 박사", "마차 주선인", "골동 감정사", "약술사", "도편수", "밭갈이꾼"]); // 한때 쓰던 이름
   function renameDefs(d) {
     for (const K of (d && d.knowledge) || []) {
       const S = K.subject && subjectOf(K.subject), dom = (K.domain || [])[0], D = DOM[dom], nm = S && (S.names || {})[dom];
@@ -2586,7 +2586,7 @@
       if (!deep.length) continue;
       let [tag, v] = w.rng.choice(deep);
       if (own.has(tag)) {
-        const other = deep.filter(([t2]) => t2 !== tag);
+        const other = deep.filter(([t2]) => t2 !== tag && !own.has(t2)); // 두 경험이 다 제 일에서 온 것이면 그건 제 일일 뿐이다 (농부의 곡식+흙 = 농사)
         if (!other.length) continue;
         const [t2, v2] = w.rng.choice(other); // 분야는 한 경험에서, 대상은 다른 경험에서
         tag = tag.slice(0, tag.indexOf(":")) + ":" + t2.slice(t2.indexOf(":") + 1); v = Math.min(v, v2);
