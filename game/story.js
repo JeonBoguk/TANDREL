@@ -163,7 +163,7 @@
       if (p.job === "farmer" && m && m.step >= 2) {
         const mine = Object.values(e.farm || {}).filter((f) => f.crop && f.owner === p.id), dry = mine.filter((f) => f.watered !== w.day && f.watered !== w.day - 1);
         say("npc", mine.length ? (dry.length ? "밭 좀 봤는데, 어제 물을 안 줬더라. 비 오는 날 말고는 날마다 줘야 자라." : "밭 봤어. 물도 잘 줬더라. 그렇게만 하면 돼.") : "씨앗은 심었어? 공동 밭 빈 이랑에 심으면 돼.");
-      } else if (st) { const g = st.goal && st.goal(w, m); say("npc", m.step === 0 ? `어제 잘 지냈어? 아직 첫 일은 안 해 봤구나. ${g ? `${g.label}에 가서 ` : ""}해 봐. 처음엔 다 서툴러.` : `어제 잘 지냈어? 첫 일은 해 봤다며. 다음은 ‘${st.text.replace(/ \(.*\)$/, "")}’야. 막히면 언제든 물어봐.`); }
+      } else if (st) { const g = st.goal && st.goal(w, m); say("npc", m.step === 0 ? `어제 잘 지냈어? 아직 첫 일은 안 해 봤구나. ${g ? `${g.label}에 가서 ` : ""}해 봐. 처음엔 다 서툴러.` : `어제 잘 지냈어? 첫 일은 해 봤다며. 다음은 ‘${stText(w, st, m).replace(/ \(.*\)$/, "")}’야. 막히면 언제든 물어봐.`); }
       else say("npc", "어제 잘 지냈어? 낯선 마을이라 고생이 많지. 필요한 거 있으면 말해.");
       if (p.gold < 6) { p.gold += 5; say("npc", "주머니가 비었지? 이거 받아. 갚는 건 나중에 해도 돼."); say("sys", "금화 5닢을 받았다."); }
       adjust(n, p.id, 4);
@@ -183,7 +183,7 @@
    * 새 삶을 시작하면 그 직업의 선배(같은 마을의 같은 일 하는 사람, 없으면 길드)가 처음 할 일을 일러 준다. 단계는 차례로 열리고,
    * 미션 칸 맨 위에 '첫 걸음'으로 보이며 길 안내가 켜져 있다. 셈은 ext.tally(일·수확·판매·사냥)와 이미 있는 기록(만난 사람·밭·유적·의뢰)
    * 단계: { text, done(w, m, d) d = 시작 때와의 차이, goal(w, m), reward, say(선배의 한마디) } */
-  const tallyOf = (w) => { const e = EX(w), t = e.tally || {}; return { work: t.work || 0, harvest: t.harvest || 0, sold: t.sold || 0, soldMade: t.soldMade || 0, kill: t.kill || 0, met: Object.keys(e.met || {}).length, looted: Object.keys(e.looted || {}).length, quests: e.missions.filter((m) => m.done && !m.gaveUp && m.type !== "story" && m.type !== "arc" && m.type !== "appt").length, planted: Object.values(e.farm || {}).filter((f) => f.crop).length }; };
+  const tallyOf = (w) => { const e = EX(w), t = e.tally || {}; return { work: t.work || 0, harvest: t.harvest || 0, sold: t.sold || 0, soldMade: t.soldMade || 0, bought: t.bought || 0, soldAway: t.soldAway || 0, buyGold: t.buyGold || 0, sellGold: t.sellGold || 0, kill: t.kill || 0, met: Object.keys(e.met || {}).length, looted: Object.keys(e.looted || {}).length, quests: e.missions.filter((m) => m.done && !m.gaveUp && m.type !== "story" && m.type !== "arc" && m.type !== "appt").length, planted: Object.values(e.farm || {}).filter((f) => f.crop).length }; };
   const place = (w, town, kind, label) => { const pl = town && G.placeOf(town, kind); return pl ? { x: pl.x + 0.5, y: pl.y + 0.5, label } : null; };
   function openGround(w) { // 마을 밖 가까운 풀밭 (밭을 일굴 자리)
     const t = w.player.home, [cx, cy] = G.TOWN_POS[t] || [w.ppos.x, w.ppos.y];
@@ -200,6 +200,19 @@
       { text: "공동 밭 빈 이랑을 갈고 내 씨앗 심기", done: (w, d) => d.planted > 0, goal: (w) => place(w, w.player.town, "fields", "공동 밭") || openGround(w), reward: 6, say: "잘했어. 이제 네 몫이야. 내가 쓰던 괭이랑 물뿌리개, 순무 씨앗을 줄게. 빈 이랑을 갈고 심어 봐." },
       { text: "날마다 물을 주어 첫 수확 거두기", done: (w, d) => d.harvest > 0, goal: myFarm, reward: 10, say: "순무는 하루 한 번 물을 주면 나흘이면 자라. 비 오는 날은 하늘이 대신 줘. 그동안 공동 밭 일로 품삯을 벌어 둬." },
       { text: "거둔 작물을 시장에 팔기", done: (w, d) => d.soldMade > 0, goal: (w) => place(w, w.player.town, "market", "시장"), reward: 8, say: "첫 수확은 시장에 내 봐. 마을에 모자란 건 값을 더 쳐 줘." },
+    ],
+    merchant: [
+      { text: "다른 마을 시세 알아보기 (주점 길손이나 짐꾼·마부에게)", done: (w, d, m) => !!dealOf(w, m) || Object.keys(EX(w).stockSeen || {}).filter((t) => t !== w.player.home).length >= 4, /* 남는 거래를 찾거나, 여러 마을을 알아봤으면 */ goal: (w) => place(w, w.player.town, "tavern", "주점 (길손에게 시세 묻기)"), reward: 4,
+        say: "장사는 귀로 하는 거야. 주점에 가면 다른 마을에서 온 길손이 있어. 술 한 잔 사면서 그쪽 시세를 물어봐. 밑천으로 금화 열다섯 닢 줄게." },
+      { text: (w, m) => { const d = dealOf(w, m); return d ? `싸게 사 두기: ${G.ITEMS[d.id].name} ${d.n}개 (여기 ${d.buy}닢 → ${w.towns[d.to].name}에서 ${d.sell}닢쯤)` : "시장에서 물건 3개 사 두기"; },
+        done: (w, d, m) => d.bought >= ((m.deal && m.deal.n) || 3), goal: (w) => place(w, w.player.home, "market", "시장"), reward: 4,
+        say: "값 좋은 물건 얘기를 들었으면 여기 시장에서 싸게 사 둬. 가진 돈 안에서, 많아야 세 개쯤. 마땅한 게 없으면 아무거나 셋 사서 다른 마을 값을 직접 봐도 돼." },
+      { text: (w, m) => { const d = dealOf(w, m); return d ? `${w.towns[d.to].name}에 가서 팔기` : "다른 마을 시장에 가서 팔기"; },
+        done: (w, d) => d.soldAway > 0, goal: (w, m) => { const d = dealOf(w, m); return d ? place(w, d.to, "market", `${w.towns[d.to].name} 시장`) : null; }, reward: 8,
+        say: "이제 길을 떠나. 걸어가도 되고, 마부가 있으면 마차를 타. 그 마을 시장에서 팔면 돼. 상인은 남보다 값을 더 받아." },
+      { text: (w, m) => `장사로 금화 20닢 남기기 (${Math.max(0, Math.min(20, Math.round(tradeGain(w, m))))}/20)`, done: (w, d, m) => tradeGain(w, m) >= 20,
+        goal: (w, m) => { const d = dealOf(w, m, true); return d ? place(w, w.player.town, "market", `${G.ITEMS[d.id].name} 사기 → ${w.towns[d.to].name}에 팔기`) : place(w, w.player.town, "tavern", "주점 (시세 묻기)"); }, reward: 10,
+        say: "봤지? 한 번 오가면 감이 와. 돌아오는 길에도 빈 수레로 오지 마. 그 마을에서 싼 걸 사 와서 여기 팔아. 금화 스무 닢만 남기면 너도 상인이야." },
     ],
     adventurer: [
       { text: "길드 게시판에서 의뢰 하나 받기", done: (w) => EX(w).missions.some((m) => m.board), goal: (w) => place(w, w.player.town, "guild", "길드 게시판"), reward: 5, say: "모험가는 길드에서 시작하지. 게시판 의뢰부터 하나 받아 와." },
@@ -243,6 +256,16 @@
     ]);
   }
   const startsOf = (job) => STARTS[job] || craftStarts(job) || STARTS._;
+  const stText = (w, st, m) => (typeof st.text === "function" ? st.text(w, m) : st.text);
+  /** 상인의 첫 거래: 아는 마을 가운데 가장 남는 물건 (정하면 미션에 적어 둔다). again이면 지금 있는 곳 기준으로 다시 */
+  function dealOf(w, m, again) {
+    if (m.deal && !again) return m.deal;
+    const p = w.player, here = again ? p.town : p.home, seen = Object.keys(EX(w).stockSeen || {}).filter((t) => t !== here && w.towns[t]);
+    let best = null; for (const t of seen) { const d = G.bestDeal(w, here, t, Math.max(p.gold, 1)); if (d && (!best || d.gain * d.n > best.gain * best.n)) best = d; }
+    if (!again && best) m.deal = best;
+    return best;
+  }
+  const tradeGain = (w, m) => { const t = EX(w).tally || {}; return ((t.sellGold || 0) - (m.base.sellGold || 0)) - ((t.buyGold || 0) - (m.base.buyGold || 0)); };
   /** 마을의 촌장: 그 마을에 사는 왕(나라를 다스리는 사람), 없으면 그 마을에서 가장 이름나고 나이 든 어른. { n, title } */
   function chiefOf(w, town) {
     const t = w.towns[town]; if (!t) return null;
@@ -261,6 +284,7 @@
     const m = { type: "story", job: p.job, step: 0, mentor: mentor ? mentor.id : null, base: tallyOf(w), reward: 0, id: ++e.msSeq, got: 0, day: w.day, done: false };
     e.missions.unshift(m); e.nav = m.id;
     e.early = { day: w.day, done: {} }; // 첫 사흘: 이웃이 먼저 찾아온다
+    if (p.job === "merchant") p.gold += 15; // 선배가 내주는 밑천
     const kit = (startsOf(p.job)[0] || {}).kit; if (kit) for (const [id, k] of Object.entries(kit)) G.give(w, id, k, "선배에게 받기", mentor ? mentor.name : "촌장"); // 첫 일의 재료
     // 첫날 저녁: 선배가 주점에서 밥을 사며 마을 사람들 얘기를 해 준다 (약속 → 미션)
     G.log(w, `${senior ? `${A.JOBS[p.job].name} 선배 ${senior.name}: ` : mentor ? `${chief.title} ${mentor.name}: ` : "길드 사람: "}“${startsOf(p.job)[0].say}”`, "good");
@@ -276,7 +300,7 @@
     p.gold += st.reward; m.step += 1; m.base = tallyOf(w);
     if (m.job === "farmer" && m.step === 1) { const by = m.mentor !== null && w.npcs[m.mentor] ? w.npcs[m.mentor].name : "길드"; for (const [id, k] of [["hoe", 1], ["can", 1], ["seed_turnip", 4]]) G.give(w, id, k, "선배에게 받기", by); } // 헌 괭이·물뿌리개·씨앗
     const next = steps[m.step], who = m.mentor !== null && w.npcs[m.mentor] ? w.npcs[m.mentor].name : "길드 사람";
-    if (next) G.log(w, `첫 걸음: ‘${st.text}’ 마침 (금화 ${st.reward}). ${who}: “${next.say}”`, "good");
+    if (next) G.log(w, `첫 걸음: ‘${stText(w, st, m)}’ 마침 (금화 ${st.reward}). ${who}: “${next.say}”`, "good");
     else {
       m.done = true; p.fame += 2;
       w.record("quest", `${jo(p.name, "이/가")} ${w.towns[p.town].name}에서 ${(A.JOBS[m.job] || {}).name || ""}로서 첫 걸음을 뗐다`, { actor: p.id, target: m.mentor, town: p.town, imp: 3, sent: 3, wr: 0.2 });
@@ -643,7 +667,7 @@
   function missionTitle(w, m) {
     const N = (id) => (w.npcs[id] ? w.npcs[id].name : "누군가");
     switch (m.type) {
-      case "story": { const st = startsOf(m.job)[m.step]; return st ? `첫 걸음 ${m.step + 1}/${startsOf(m.job).length}: ${st.text}` : "첫 걸음"; }
+      case "story": { const st = startsOf(m.job)[m.step]; return st ? `첫 걸음 ${m.step + 1}/${startsOf(m.job).length}: ${stText(w, st, m)}` : "첫 걸음"; }
       case "arc": { const g = arcNext(w, m); return g ? `자리 잡기 ${m.doneG.length + 1}/${m.goals.length}: ${g.text(w, m)}` : "자리 잡기"; }
       case "hunt": return `${G.ANIMAL[m.animal].name} ${m.n}마리 잡아오기 (${Math.min(m.got || 0, m.n)}/${m.n})`;
       case "fetch": return `${G.ITEMS[m.item].name} ${m.n}개 ${m.from !== null && m.from !== undefined ? N(m.from) + "에게" : "길드에"} 가져다주기 (${Math.min(G.ext(w).inv[m.item] || 0, m.n)}/${m.n})`;

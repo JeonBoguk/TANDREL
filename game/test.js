@@ -790,6 +790,30 @@
       const [ox, oy] = G.TOWN_POS[other], fx = ox, fy = oy + 12, [hx, hy] = G.TOWN_POS[p.town];
       t.check(G.MAP.getT(fx, fy) === G.T.FIELD && !G.canTill(W, fx, fy) && G.canTill(W, hx + 1, hy + 12), "내 마을 공동 밭은 갈고, 남의 마을 공동 밭은 갈 수 없다");
     } },
+    { id: "merchant", name: "상인 첫 걸음: 주점에서 다른 마을 시세 듣기 → 가진 돈으로 살 만한 것 사 두기 → 그 마을에 가서 팔기 → 장사로 금화 남기기", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      e.missions = []; e.stockSeen = {}; p.job = "merchant"; p.gold = 10;
+      const home = p.home, pl = (tw, k) => G.MAP.places.find((q) => q.town === tw && q.kind === k);
+      const m = S.beginStory(W);
+      t.check(p.gold === 25 && /시세/.test(S.missionTitle(W, m)) && /주점/.test((S.missionGoal(W, m) || {}).label), `밑천 15닢, ${S.missionTitle(W, m)}`);
+      // 시세가 뚜렷하게 갈리도록: 이 마을엔 연고가 넘치고, 가까운 마을엔 하나도 없다
+      const near = Object.keys(G.TOWN_POS).filter((x) => x !== home && W.towns[x] && !W.towns[x].fallen && !W.towns[x].border)
+        .sort((a, b) => Math.hypot(G.TOWN_POS[a][0] - G.TOWN_POS[home][0], G.TOWN_POS[a][1] - G.TOWN_POS[home][1]) - Math.hypot(G.TOWN_POS[b][0] - G.TOWN_POS[home][0], G.TOWN_POS[b][1] - G.TOWN_POS[home][1]));
+      for (const x of Object.keys(W.towns)) W.towns[x].stock = x === home ? { salve: 40 } : {};
+      const r = G.doBuilding(W, pl(home, "tavern"), "prices"); S.storyTick(W);
+      t.check(m.step === 1 && /길손/.test(r.text) && /연고/.test(r.text), `주점: ${r.text}`);
+      const title = S.missionTitle(W, m), d = m.deal;
+      t.check(d && d.id === "salve" && d.buy * d.n <= p.gold && d.sell > d.buy, `가진 돈으로 살 수 있는 거래: ${title}`);
+      for (let i = 0; i < d.n; i++) G.doBuilding(W, pl(home, "market"), "buy:salve");
+      S.storyTick(W);
+      t.check(m.step === 2 && (S.missionGoal(W, m) || {}).label === `${W.towns[d.to].name} 시장`, `다음: ${S.missionTitle(W, m)} → ${(S.missionGoal(W, m) || {}).label}`);
+      t.check(S.STARTS.merchant[2].done(W, { soldAway: 0 }, m) === false, "집 마을에서 팔아서는 안 끝난다");
+      p.town = d.to; const g0 = p.gold; G.doBuilding(W, pl(d.to, "market"), "sell:salve"); S.storyTick(W);
+      t.check(m.step === 3 && p.gold - g0 >= d.n * d.buy, `${W.towns[d.to].name}에서 팔았다 (금화 +${Math.round(p.gold - g0)}) → ${S.missionTitle(W, m)}`);
+      e.tally.sellGold += 30; S.storyTick(W);
+      t.check(m.done, "장사로 금화 20닢을 남기면 첫 걸음을 마친다");
+      p.town = home;
+    } },
     { id: "wage", name: "플레이어 품삯: 온 닢으로, 반나절에 최소 4닢, 손으로 한 일은 솜씨만큼 더, 같은 사정은 한 번만 말한다", run(t) {
       const W = t.w, p = t.p(), out = [];
       for (const job of ["farmer", "merchant", "guard", "priest", "baker"]) {

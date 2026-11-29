@@ -1892,6 +1892,7 @@
       add({ id: "meal", label: "따뜻한 식사 (금화 6)", min: 40, e: 0, hint: "배를 채우고 기력 +30", ok: p.gold >= 6 });
       add({ id: "cook", label: "고기 스튜 만들어 달라기 (고기 2, 금화 2)", min: 30, e: 0, hint: "든든한 스튜를 얻는다", ok: has(w, "meat", 2) && p.gold >= 2, why: "고기 2개와 금화 2닢이 필요하다" });
       add({ id: "drink", label: "술 한 잔 (금화 2)", min: 60, e: 2, hint: "옆자리 사람에게 소문을 듣는다", ok: p.gold >= 2 });
+      add({ id: "prices", label: "길손에게 다른 마을 시세 묻기 (금화 2)", min: 30, e: 1, hint: "가까운 두 마을의 넉넉한 것·모자란 것", ok: p.gold >= 2, why: "금화가 모자라다" });
       add({ id: "treat", label: "모두에게 한턱 (금화 15)", min: 60, e: 4, hint: "마을 사람들과 가까워지고 이름이 알려진다", ok: p.gold >= 15 });
       add({ id: "story", label: "내가 아는 이야기 들려주기", min: 60, e: 4, hint: "소문을 퍼뜨린다" });
     }
@@ -1987,17 +1988,20 @@
       const it = id.split(":")[1], pr = buyPrice(w, town, it);
       if (STOCKED(it) && !A.stockTake(town, it)) return { text: "방금 다 팔렸다." };
       p.gold -= pr; give(w, it, 1, "사기", `${town.name} ${pl.name}`); text = `${jo(ITEMS[it].name, "을/를")} 금화 ${pr}닢에 샀다.`;
+      e.tally = e.tally || {}; e.tally.bought = (e.tally.bought || 0) + 1; e.tally.buyGold = (e.tally.buyGold || 0) + pr;
       return finish(w, text, 0, 0);
     } else if (id.startsWith("sell:")) {
       const it = id.split(":")[1], n = sellCount(w, it), v = sellPrice(w, it) * n;
       if (!(n > 0)) return { text: "팔 것이 없다." };
       e.tally = e.tally || {}; e.tally.sold = (e.tally.sold || 0) + 1;
       const mine = Math.min(n, (e.made || {})[it] || 0); if (mine > 0) { e.tally.soldMade = (e.tally.soldMade || 0) + 1; e.made[it] -= mine; } // 받은 빵이 아니라 내가 기르거나 만든 것
+      e.tally.sellGold = (e.tally.sellGold || 0) + v; if (pl.town !== p.home) e.tally.soldAway = (e.tally.soldAway || 0) + 1;
       take(w, it, n); p.gold += v; A.stockAdd(town, it, n); text = `${ITEMS[it].name} ${n}개를 팔아 금화 ${v}닢을 받았다.`;
       return finish(w, text, 0, 0);
     } else if (id === "sharpen") { p.gold -= 10; e.sharp = true; text = "대장장이가 무기를 날카롭게 벼려 주었다."; }
     else if (id === "meal") { p.gold -= 6; p.hunger = 0; p.energy = Math.min(100, p.energy + 30); text = "따끈한 스튜와 빵으로 배를 채웠다."; }
     else if (id === "cook") { take(w, "meat", 2); p.gold -= 2; give(w, "meal", 1, "여관에 요리 맡기기", town.name); text = "주인장이 고기 스튜를 끓여 주었다."; }
+    else if (id === "prices") { p.gold -= 2; text = hearPrices(w, pl.town); }
     else if (id === "drink") {
       p.gold -= 2;
       const pats = visibleNPCs(w).filter(({ n }) => n.town === pl.town && dist(walkers.get(n.id).x, walkers.get(n.id).y, pl.x, pl.y) < 6).map(({ n }) => n);
@@ -2032,6 +2036,38 @@
       text = fam.length ? `${jo(fam.map((x) => x.name).join(", "), "과/와")} 함께 시간을 보냈다.` : "함께할 가족이 이 마을에 없다.";
     } else if (id === "settle") { p.home = pl.town; text = `${jo(town.name, "이/가")} 이제 내 집이다. 집 앞마당을 밭으로 일굴 수 있다.`; w.record("travel", `${jo(p.name, "이/가")} ${jo(town.name, "에/에")} 자리를 잡았다`, { actor: p.id, town: pl.town, imp: 3, wr: 0.3 }); }
     return finish(w, text, def.min, def.e);
+  }
+  /** 주점의 길손이 들려주는 가까운 두 마을의 시세: 이 마을보다 비싸게 팔릴 것과 넉넉한 것 (장부 ext.stockSeen에 적힌다) */
+  function hearPrices(w, here) {
+    const e = ext(w), [hx, hy] = TOWN_POS[here] || [0, 0]; e.stockSeen = e.stockSeen || {};
+    const all = Object.values(w.towns).filter((t) => t.id !== here && !t.fallen && !t.border && TOWN_POS[t.id]).sort((a, b) => Math.hypot(TOWN_POS[a.id][0] - hx, TOWN_POS[a.id][1] - hy) - Math.hypot(TOWN_POS[b.id][0] - hx, TOWN_POS[b.id][1] - hy));
+    if (!all.length) return "길손이 없다. 주점이 한산하다.";
+    const note = (t) => { e.stockSeen[t.id] = { day: w.day, stock: { ...(t.stock || {}) }, short: Object.keys(t.short || {}).filter((id) => t.short[id] >= 2), how: "주점 길손" }; };
+    // 길손은 가까운 마을부터, 그중에서도 값 좋은 물건이 있는 마을 얘기를 먼저 한다 (없으면 가까운 두 마을)
+    const old = { ...e.stockSeen }; all.forEach(note);
+    const good = all.filter((t) => bestDeal(w, here, t.id, w.player ? w.player.gold : Infinity));
+    for (const t of all) if (old[t.id]) e.stockSeen[t.id] = old[t.id]; else delete e.stockSeen[t.id];
+    const near = [...good, ...all.filter((t) => !good.includes(t))].slice(0, 2);
+    const lines = near.map((t) => {
+      note(t);
+      const d = bestDeal(w, here, t.id, w.player ? w.player.gold : Infinity), lots = Object.entries(t.stock || {}).filter(([id]) => ITEMS[id]).sort((a, b) => b[1] - a[1]).slice(0, 1).map(([id]) => ITEMS[id].name);
+      return `${t.name}엔 ${lots.length ? jo(lots[0], "이/가") + " 넉넉하고" : "물건이 별로 없고"}${d ? `, ${ITEMS[d.id].name} 값이 좋다더라(여기 ${d.buy}닢, 거기선 ${d.sell}닢쯤)` : ", 딱히 비싼 건 없다더라"}`;
+    });
+    return `길손이 들려준 이야기: ${lines.join(". ")}.`;
+  }
+  /** 여기서 사서 다른 마을(to)에 팔면 가장 남는 물건 (내가 아는 그 마을 재고로 셈한다) */
+  function bestDeal(w, here, to, budget = Infinity) {
+    const e = ext(w), seen = (e.stockSeen || {})[to], home = w.towns[here]; if (!seen || !home) return null;
+    const merch = w.player && w.player.job === "merchant" ? 1.3 : 1;
+    let best = null;
+    for (const id of Object.keys(home.stock || {})) {
+      if (!ITEMS[id] || !STOCKED(id) || !(home.stock[id] > 0) || ITEMS[id].tool) continue;
+      const buy = buyPrice(w, home, id), sell = Math.round(A.stockSellPrice(w, { id: to, stock: seen.stock || {} }, id) * merch);
+      const n = Math.min(3, home.stock[id], Math.floor(budget / buy)); // 가진 돈으로 살 수 있는 만큼 (많아야 셋)
+      if (n < 1 || sell - buy <= 0) continue;
+      if (!best || (sell - buy) * n > best.gain * best.n) best = { id, to, buy, sell, gain: sell - buy, n };
+    }
+    return best;
   }
   function finish(w, text, mins, energy) { if (text) log(w, text); spend(w, mins || 0, energy || 0); return { text }; }
   function reportCrime(w, evId) {
@@ -2145,7 +2181,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    buyPrice, STOCKED, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    buyPrice, STOCKED, bestDeal, hearPrices, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
