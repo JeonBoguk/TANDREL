@@ -567,9 +567,9 @@
   // ================================================================ 아이템
   const ITEMS = {
     hand: { name: "맨손", tool: true, hint: "줍기·수확·말 걸기" },
-    hoe: { name: "괭이", tool: true, act: "till", price: 20, sell: 6, hint: "밭을 간다" },
+    hoe: { name: "괭이", tool: true, act: "till", price: 20, sell: 12, hint: "밭을 간다" },
     can: { name: "물뿌리개", tool: true, act: "water", price: 15, sell: 5, hint: "작물에 물을 준다" },
-    axe: { name: "쇠도끼", tool: true, act: "chop", yield: 3, price: 25, sell: 8, hint: "나무를 벤다 (나무 3)" },
+    axe: { name: "쇠도끼", tool: true, act: "chop", yield: 3, price: 25, sell: 15, hint: "나무를 벤다 (나무 3)" },
     dagger: { name: "단검", tool: true, weapon: 2, price: 20, sell: 6, hint: "휘두른다" },
     sword: { name: "강철 검", tool: true, weapon: 4, price: 90, sell: 30, hint: "휘두른다" },
     skill: { name: "직업 기술", tool: true },
@@ -1623,14 +1623,22 @@
   const SIMS = {
     shift(w, wk, { town }) {
       const p = w.player, g0 = p.gold, f0 = town.food;
-      rWork(p, w);
-      return `열심히 일해 금화 ${(p.gold - g0).toFixed(1)}닢을 벌었다.${town.food > f0 + 0.5 ? ` 곳간에 식량 ${jo(String(Math.round(town.food - f0)), "을/를")} 보탰다.` : ""}`;
+      rWork(p, w); // 경험·솜씨·곳간은 주민과 같이 쌓인다
+      const pay = shiftPay(w, p, town);
+      p.gold = g0 + pay.gold;
+      return `열심히 일해 금화 ${pay.gold}닢을 벌었다.${pay.why ? ` ${pay.why}` : ""}${town.food > f0 + 0.5 ? ` 곳간에 식량 ${jo(String(Math.round(town.food - f0)), "을/를")} 보탰다.` : ""}`;
     },
     make(w, wk, { town }) { return finishWork(w, null, wk, null, "plain", town).text; },
     // 단계가 있는 업무: 화면에서 조작한다. 여기서는 시작만 알리고, 끝나면 finishWork가 결과를 낸다
     steps: () => null,
   };
   function registerSim(id, fn) { SIMS[id] = fn; }
+  /** 플레이어의 반나절 품삯 (계산은 engine의 playerWage) */
+  function shiftPay(w, p, town) {
+    const r = A.playerWage(w, p, town.id), e = ext(w), why = r.why && e.payWhy !== r.why ? r.why : ""; // 같은 사정은 한 번만 말한다
+    e.payWhy = r.why;
+    return { gold: Math.max(4, Math.round(r.base + w.rng.uniform(-0.6, 0.6))), why };
+  }
   /* 조작 부품의 손(플레이어 조작 화면). sims.js가 Sims.register로 채운다. 엔진의 자동 모델(A.TOOL_AUTO)과 둘 다 있어야 쓸 수 있다 */
   const HANDS = {};
   function registerHand(id, impl) { HANDS[id] = impl; }

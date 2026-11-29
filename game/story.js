@@ -196,7 +196,7 @@
   const workPlace = (w) => { const J = A.JOBS[w.player.job] || {}; return place(w, w.player.town, J.workplace || "guild", `${J.name || ""} 일터`); };
   const STARTS = {
     farmer: [
-      { text: "공동 밭에서 마을 일 한 번 거들기", done: (w, d) => d.work > 0, goal: (w) => place(w, w.player.town, "fields", "공동 밭"), reward: 4, say: "우선 공동 밭 일부터 같이 하자. 밭 앞에서 ‘밭 가꾸기’를 고르면 돼. 품삯도 나오니까 당장 먹고살 걱정은 덜 거야." },
+      { text: "공동 밭에서 마을 일 한 번 거들기", done: (w, d) => d.work > 0, goal: (w) => place(w, w.player.town, "fields", "공동 밭"), reward: 4, say: "우선 공동 밭 일부터 같이 하자. 밭 앞에서 ‘공동 밭일 거들기’를 고르면 반나절 품삯이 나와. 옆의 ‘밭 가꾸기’는 한 단계씩 손으로 하는 일이라 솜씨가 늘어. 둘 다 이 단계를 채워." },
       { text: "공동 밭 빈 이랑을 갈고 내 씨앗 심기", done: (w, d) => d.planted > 0, goal: (w) => place(w, w.player.town, "fields", "공동 밭") || openGround(w), reward: 6, say: "잘했어. 이제 네 몫이야. 내가 쓰던 괭이랑 물뿌리개, 순무 씨앗을 줄게. 빈 이랑을 갈고 심어 봐." },
       { text: "날마다 물을 주어 첫 수확 거두기", done: (w, d) => d.harvest > 0, goal: myFarm, reward: 10, say: "순무는 하루 한 번 물을 주면 나흘이면 자라. 비 오는 날은 하늘이 대신 줘. 그동안 공동 밭 일로 품삯을 벌어 둬." },
       { text: "거둔 작물을 시장에 팔기", done: (w, d) => d.soldMade > 0, goal: (w) => place(w, w.player.town, "market", "시장"), reward: 8, say: "첫 수확은 시장에 내 봐. 마을에 모자란 건 값을 더 쳐 줘." },

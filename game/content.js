@@ -139,7 +139,7 @@
           { name: "망치질", tool: "rhythm", p: { beats: 10, bpm: 100 }, w: 1.5 },
           { name: "날 세우기", tool: "grind", p: { n: 16, secs: 6 } },
           { name: "담금질", tool: "timing", p: { zone: [0.72, 0.82], speed: 1.2, label: "물에 담글 때" } }] },
-      { id: "bake", job: "baker", name: "빵 굽기", mins: 120, energy: 8, needs: { wheat: 2 }, gives: { bread: 3 }, skill: "baking", hint: "밀로 빵을 굽는다",
+      { id: "bake", job: "baker", name: "빵 굽기", mins: 120, energy: 8, needs: { wheat: 2 }, gives: { bread: 5 }, skill: "baking", hint: "밀로 빵을 굽는다",
         steps: [{ name: "계량", tool: "measure", p: { target: 0.7, speed: 0.5, label: "밀가루" } },
           { name: "반죽", tool: "rhythm", p: { beats: 8, bpm: 80 } },
           { name: "발효", tool: "gauge", p: { zone: [0.4, 0.6], secs: 5, label: "따뜻함" } },

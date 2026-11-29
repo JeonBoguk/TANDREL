@@ -263,9 +263,9 @@
       G.give(W, "wheat", 2);
       t.check(!!G.doBuilding(W, market, "wk:bake").sim, "메뉴에서 고르면 조작 화면이 열린다");
       let b0 = t.e().inv.bread || 0, r = G.finishWork(W, market, "bake", [1, 1, 0.95, 1]);
-      t.check((t.e().inv.bread || 0) - b0 === 5 && W.events.some((e) => e && e.kind === "masterwork" && e.actor === p.id), `잘하면 걸작: ${r.text}`);
+      t.check((t.e().inv.bread || 0) - b0 === 8 && W.events.some((e) => e && e.kind === "masterwork" && e.actor === p.id), `잘하면 걸작: ${r.text}`);
       G.give(W, "wheat", 2); b0 = t.e().inv.bread || 0; r = G.finishWork(W, market, "bake", [0.5, 0.5, 0.5, 0.5]);
-      t.check((t.e().inv.bread || 0) - b0 === 3, `보통이면 보통: ${r.text}`);
+      t.check((t.e().inv.bread || 0) - b0 === 5, `보통이면 보통: ${r.text}`);
       G.give(W, "wheat", 2); b0 = t.e().inv.bread || 0; r = G.finishWork(W, market, "bake", null);
       t.check((t.e().inv.bread || 0) > b0 && /손에 익은 대로/.test(r.text), `맡기기: ${r.text}`);
       t.check(A.skillOf(p, "baking").xp > 0 && t.e().works.bake.n === 3, "굽는 만큼 제빵 솜씨가 쌓이고 기록된다");
@@ -790,16 +790,37 @@
       const [ox, oy] = G.TOWN_POS[other], fx = ox, fy = oy + 12, [hx, hy] = G.TOWN_POS[p.town];
       t.check(G.MAP.getT(fx, fy) === G.T.FIELD && !G.canTill(W, fx, fy) && G.canTill(W, hx + 1, hy + 12), "내 마을 공동 밭은 갈고, 남의 마을 공동 밭은 갈 수 없다");
     } },
+    { id: "wage", name: "플레이어 품삯: 온 닢으로, 반나절에 최소 4닢, 손으로 한 일은 솜씨만큼 더, 같은 사정은 한 번만 말한다", run(t) {
+      const W = t.w, p = t.p(), out = [];
+      for (const job of ["farmer", "merchant", "guard", "priest", "baker"]) {
+        p.job = job; const pl = G.MAP.places.find((q) => q.town === p.town && G.buildingMenu(W, q).some((o) => o.work && o.work.sim === "shift"));
+        if (!pl) continue;
+        const o = G.buildingMenu(W, pl).find((x) => x.work && x.work.sim === "shift"); p.energy = 100;
+        const r = G.doBuilding(W, pl, o.id), d = +(((r.text || "").match(/금화 ([\d.]+)닢을 벌었다/) || [])[1]);
+        out.push(`${job} ${d}`);
+        t.check(Number.isInteger(d) && d >= 4 && d <= 12 && /금화 \d+닢을 벌었다/.test(r.text || ""), `${job} 반나절: ${r.text}`);
+      }
+      t.note(out.join(", "));
+      // 손으로 한 일(밭 가꾸기)은 그냥 거드는 일보다 못하지 않다
+      p.job = "farmer"; const wk = A.worksOf("farmer").find((x) => x.id === "tend_field"), base = A.playerWage(W, p).base;
+      const g1 = p.gold; G.finishWork(W, null, wk, null, "good", W.towns[p.town]); const good = Math.round((p.gold - g1) * 1000) / 1000;
+      t.check(Number.isInteger(good) && good >= Math.round(base), `밭 가꾸기 좋은 솜씨: 금화 ${good} (기본 품삯 ${base.toFixed(1)})`);
+      const e = t.e(); e.payWhy = "x";
+      const fl = t.placeOf("fields"), fo = G.buildingMenu(W, fl).find((x) => x.work && x.work.sim === "shift");
+      p.energy = 100; const a1 = G.doBuilding(W, fl, fo.id).text; p.energy = 100; const a2 = G.doBuilding(W, fl, fo.id).text;
+      const why = (s) => (s.match(/(궂은 날|일손이)[^.]*\./) || [""])[0];
+      t.check(!why(a1) || !why(a2) || why(a1) !== why(a2), `같은 사정은 두 번 말하지 않는다: ${why(a1)} / ${why(a2)}`);
+    } },
     { id: "arc", name: "두 번째 이야기 '한 사람 몫': 첫 걸음이 끝나면 목표 넷이 이어지고, 아무것부터 해도 되고, 다 하면 마을이 알아준다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
-      e.missions = []; const m = S.beginStory(W);
+      e.missions = []; p.gold = 0; const m = S.beginStory(W);
       m.step = S.STARTS.farmer.length - 1; m.base = { ...m.base, soldMade: -1 }; S.storyTick(W);
       const a = e.missions.find((x) => x.type === "arc" && !x.done);
       t.check(m.done && a && e.nav === a.id && /^한 사람 몫 1\/4/.test(S.missionTitle(W, a)), `첫 걸음 뒤: ${a && S.missionTitle(W, a)}`);
       t.check(a && a.goals.includes("craft") && !a.goals.includes("beast"), `농부의 목표: ${a && a.goals.join(", ")}`);
       // 순서 없이: 부탁 셋을 먼저
       for (let i = 0; i < 3; i++) e.missions.push({ type: "fetch", done: true, id: 900 + i, day: W.day });
-      const g0 = p.gold; S.arcTick(W);
+      p.gold = 0; const g0 = p.gold; S.arcTick(W);
       t.check(a.doneG.includes("favors") && p.gold === g0 + 8, "부탁 셋을 먼저 해도 된다 (금화 8)");
       t.check(S.missionGoal(W, a) !== undefined, `다음 길 안내: ${(S.missionGoal(W, a) || {}).label}`);
       const n = t.npcs((x) => A.isAdult(x))[0]; n.rel[p.id] = 35; S.arcTick(W);
