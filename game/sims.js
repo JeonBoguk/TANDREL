@@ -221,77 +221,159 @@
       });
     } },
     // ---------------------------------------------------------------- 싸움 (투사체를 피하며 반격)
-    /* p = { style: "arrow"|"gun"|"magic", foe: 적 이름, enemies: 적 수, dmg: 내 공격력, color }
-     * 화살표·WASD(휴대폰은 끌기)로 움직여 날아오는 것을 피한다. 내 공격은 가장 가까운 적에게 저절로 나가고, Space(휴대폰은 '특기')는 세 갈래 공격(4초마다).
-     * 적의 공격: 화살은 세 발씩 흩뿌리고, 총은 붉은 조준선이 먼저 보인 뒤 빠르게, 마법은 느리게 따라오는 구슬과 가끔 둥근 폭발.
-     * 다섯 번 맞으면 쓰러진다. 점수 = 쓰러뜨린 적 몫과 덜 맞은 몫 */
-    battle: { name: "싸움", how: "화살표(끌기)로 피하고, 공격은 저절로 나간다. Space(특기)는 세 갈래 공격", play(ctx) {
-      const S = stage(ctx.box, 240), P = ctx.p, style = P.style || "arrow", ease = ctx.ease, maxHit = 5, dur = 32;
-      const me = { x: S.W / 2, y: S.H - 28, r: 6, inv: 0 }, foes = [], shots = [], mine = [], aims = [];
+    /* p = { foe: 적 이름, foeKinds: 적 부대의 공격들(속성 id·arrow·gun), myEls: 내가 익힌 속성 [{id, lv}], spell: 처음 고른 속성,
+     *       enemies: 적 수, tough: 적 체력 더함, dmg: 무기 공격력, color }
+     * 화살표·WASD(휴대폰은 끌기)로 피하고, 공격은 가장 가까운 적에게 저절로 나간다. 숫자키(또는 속성 버튼)로 속성을 바꾸고, Space(특기)로 속성의 특기.
+     * 적 공격 — 활: 세 발씩 흩뿌림 · 화승총: 붉은 조준선 뒤 빠른 탄 · 불꽃: 날아와 터지는 불덩이 · 얼음: 부채꼴 파편(맞으면 느려짐) · 번개: 경고선 뒤 세로 낙뢰
+     *   · 대지: 그림자가 먼저 보이고 떨어지는 바위 · 바람: 휘어 오는 칼바람 · 덩굴: 발밑에서 솟는 뿌리(걸리면 묶임) · 빛: 경고 뒤 넓은 빛줄기 · 그림자: 가까이 와야 보이는 화살
+     * 내 특기 — 마법이 없으면 세 갈래 공격. 상극 속성으로 치면 1.5배. 솜씨(lv)가 높을수록 특기가 빨리 돌아온다. 다섯 번 맞으면 쓰러진다 */
+    battle: { name: "싸움", how: "화살표(끌기)로 피하고, 공격은 저절로. 숫자키로 속성 바꾸기, Space는 특기", play(ctx) {
+      const S = stage(ctx.box, 250), P = ctx.p, EL = root.MAGIC_EL || {}, maxHit = 5, dur = 34;
+      const kinds = (P.foeKinds && P.foeKinds.length ? P.foeKinds : [P.style === "magic" ? "fire" : P.style || "arrow"]);
+      const mine = (P.myEls || []).filter((m) => EL[m.id]);
+      let cur = Math.max(0, mine.findIndex((m) => m.id === P.spell));
+      const me = { x: S.W / 2, y: S.H - 28, r: 6, inv: 0, slow: 0, root: 0 }, foes = [], shots = [], mybolts = [], warns = [], fx = [];
       const n = P.enemies || 4, hp = Math.round(3 + (P.tough || 0));
-      for (let i = 0; i < n; i++) foes.push({ x: S.W * (i + 1) / (n + 1), y: 34 + (i % 2) * 18, hp, max: hp, cd: 0.8 + Math.random() * 1.4, dir: Math.random() < 0.5 ? -1 : 1 });
-      let hits = 0, t = 0, fire = 0, spec = 0, over = false, target = null, msg = "";
-      const spd = { arrow: 150, gun: 360, magic: 85 }[style] / Math.sqrt(ease);
-      const end = () => { if (over) return; over = true; const killed = foes.filter((f) => f.hp <= 0).length / n; setTimeout(() => ctx.done(clamp(0.55 * killed + 0.45 * (1 - hits / maxHit) + (killed === 1 ? 0.1 : 0), 0, 1)), 500); };
-      const shootAt = (f, a, v, kind) => shots.push({ x: f.x, y: f.y + 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, kind, life: 6 });
-      const special = () => { if (spec > 0 || over) return; spec = 4; for (const d of [-0.25, 0, 0.25]) mine.push({ x: me.x, y: me.y - 8, vx: Math.sin(d) * 320, vy: -Math.cos(d) * 320, dmg: (P.dmg || 1) + 1 }); msg = "특기!"; };
+      for (let i = 0; i < n; i++) foes.push({ x: S.W * (i + 1) / (n + 1), y: 34 + (i % 2) * 18, hp, max: hp, cd: 0.9 + Math.random() * 1.4, dir: Math.random() < 0.5 ? -1 : 1, kind: kinds[i % kinds.length], frozen: 0, rooted: 0, burn: 0 });
+      let hits = 0, t = 0, fire = 0, spec = 0, over = false, target = null, msg = "", wall = 0;
+      const slowE = 1 / Math.sqrt(ctx.ease);
+      const cel = () => (mine[cur] ? mine[cur].id : null), lv = () => (mine[cur] ? mine[cur].lv : 1);
+      const colOf = (k) => (EL[k] ? EL[k].color : k === "gun" ? S.col.warn : S.col.text);
+      const end = () => { if (over) return; over = true; root.__battleSpell = cel(); const killed = foes.filter((f) => f.hp <= 0).length / n; setTimeout(() => ctx.done(clamp(0.55 * killed + 0.45 * (1 - hits / maxHit) + (killed === 1 ? 0.1 : 0), 0, 1)), 500); };
+      const shoot = (x, y, a, v, kind, extra = {}) => shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, kind, life: 6, t: 0, ...extra });
+      const hitMe = (why) => { if (me.inv > 0 || over) return false; hits++; me.inv = 0.9; msg = why || "맞았다!"; if (hits >= maxHit) { msg = "쓰러졌다…"; end(); } return true; };
+      const dmgTo = (f, d, k) => { const opp = k && EL[k] && EL[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); if (opp) fx.push({ x: f.x, y: f.y - 16, t: 0.6, text: "상극!" }); if (f.hp <= 0) msg = `${P.foe || "적"} 하나를 쓰러뜨렸다`; };
+      const live = () => foes.filter((f) => f.hp > 0);
+      const nearest = () => live().reduce((a, b) => (!a || Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a), null);
+      const cdOf = () => Math.max(2, (cel() ? 6 : 4) - (lv() - 1) * 0.8);
+      const special = () => {
+        if (spec > 0 || over) return; spec = cdOf(); const k = cel(), d = (P.dmg || 1) + lv();
+        if (!k) { for (const a of [-0.25, 0, 0.25]) mybolts.push({ x: me.x, y: me.y - 8, vx: Math.sin(a) * 320, vy: -Math.cos(a) * 320, dmg: (P.dmg || 1) + 1, k: null }); msg = "세 갈래 공격!"; return; }
+        msg = `${EL[k].special}!`;
+        if (k === "fire") { const f = nearest(); if (f) { fx.push({ x: f.x, y: f.y, t: 0.5, ring: 44, color: EL.fire.color }); for (const g of live()) if (Math.hypot(g.x - f.x, g.y - f.y) < 44) { dmgTo(g, d, k); g.burn = 2; } } }
+        else if (k === "frost") for (const g of live()) { g.frozen = 2 + lv() * 0.4; if (g.kind === "fire") dmgTo(g, 1, k); }
+        else if (k === "storm") { live().sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y)).slice(0, 3).forEach((g, i) => { dmgTo(g, d, k); fx.push({ x: g.x, y: g.y, t: 0.35, bolt: true, color: EL.storm.color, from: i ? null : me }); }); }
+        else if (k === "earth") wall = 3.5 + lv() * 0.5;
+        else if (k === "wind") { const k0 = shots.length; shots.length = 0; warns.length = 0; fx.push({ x: me.x, y: me.y, t: 0.5, ring: 80, color: EL.wind.color }); msg = `돌개바람! (${k0}개를 흩었다)`; }
+        else if (k === "verdant") for (const g of live()) g.rooted = 2.5 + lv() * 0.4;
+        else if (k === "light") { if (hits > 0) hits--; fx.push({ x: me.x, y: me.y, t: 0.6, ring: 20, color: EL.light.color }); msg = "치유의 빛!"; }
+        else if (k === "shadow") { const h = ctx.held || {}; const dx = (h.R ? 1 : 0) - (h.L ? 1 : 0), dy = (h.D ? 1 : 0) - (h.U ? 1 : 0); me.x = clamp(me.x + (dx || (Math.random() < 0.5 ? -1 : 1)) * 70, 8, S.W - 8); me.y = clamp(me.y + dy * 40, S.H * 0.45, S.H - 8); me.inv = 1.2; }
+      };
       ctx.press((down) => { if (down) special(); });
-      const btn = el("button", { type: "button", class: "wbtn", style: "margin-top:6px" }, "특기 (Space)"); btn.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); special(); }); ctx.box.append(btn);
+      ctx.num && ctx.num((k) => { if (mine[k - 1]) { cur = k - 1; msg = `${EL[mine[cur].id].name} 마법으로`; } });
+      // 휴대폰: 특기 버튼과 속성 버튼
+      const row = el("div", { class: "row", style: "gap:4px;flex-wrap:wrap;margin-top:6px" }), small = "padding:4px 8px;min-height:32px;font-size:13px";
+      const sbtn = el("button", { type: "button", class: "wbtn", style: small }, "특기 (Space)"); sbtn.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); special(); }); row.append(sbtn);
+      mine.forEach((m, i) => { const b = el("button", { type: "button", class: "wbtn", style: `${small};border-color:${EL[m.id].color}` }, `${i + 1} ${EL[m.id].name}`); b.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); cur = i; msg = `${EL[m.id].name} 마법으로`; }); row.append(b); });
+      ctx.box.append(row);
       const toLocal = (e) => { const b = S.c.getBoundingClientRect(); return { x: (e.clientX - b.left) / b.width * S.W, y: (e.clientY - b.top) / b.height * S.H }; };
       S.c.style.touchAction = "none";
       S.c.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); target = toLocal(e); S.c.setPointerCapture && S.c.setPointerCapture(e.pointerId); });
       S.c.addEventListener("pointermove", (e) => { if (target) target = toLocal(e); });
       S.c.addEventListener("pointerup", () => { target = null; });
+      // 적의 한 번 공격
+      const attack = (f) => {
+        const a = Math.atan2(me.y - f.y, me.x - f.x), k = f.kind;
+        if (k === "arrow") { f.cd = 1.6 + Math.random(); for (const d of [-0.18, 0, 0.18]) shoot(f.x, f.y + 8, a + d, 150 * slowE, "arrow"); }
+        else if (k === "gun") { f.cd = 2.2 + Math.random(); warns.push({ type: "aim", f, a, t: 0.6 }); }
+        else if (k === "fire") { f.cd = 2 + Math.random(); shoot(f.x, f.y + 8, a, 110 * slowE, "fireball", { boom: 0.9 + Math.random() * 0.4 }); }
+        else if (k === "frost") { f.cd = 1.9 + Math.random(); for (let d = -2; d <= 2; d++) shoot(f.x, f.y + 8, a + d * 0.16, 200 * slowE, "shard"); }
+        else if (k === "storm") { f.cd = 2.3 + Math.random(); warns.push({ type: "bolt", x: me.x, t: 0.75 }); }
+        else if (k === "earth") { f.cd = 2.1 + Math.random(); warns.push({ type: "rock", x: me.x + (Math.random() - 0.5) * 30, y: me.y + (Math.random() - 0.5) * 20, t: 0.9 }); }
+        else if (k === "wind") { f.cd = 1.7 + Math.random(); for (const s of [-1, 1]) shoot(f.x, f.y + 8, a, 140 * slowE, "blade", { curve: s }); }
+        else if (k === "verdant") { f.cd = 2 + Math.random(); for (let i = 0; i < 2; i++) warns.push({ type: "root", x: me.x + (Math.random() - 0.5) * 60, y: me.y + (Math.random() - 0.5) * 30, t: 0.8 }); }
+        else if (k === "light") { f.cd = 2.6 + Math.random(); warns.push({ type: "beam", x: f.x, t: 0.7, wide: 26 }); }
+        else if (k === "shadow") { f.cd = 1.5 + Math.random(); shoot(f.x, f.y + 8, a, 170 * slowE, "shade"); }
+        else { f.cd = 1.8; shoot(f.x, f.y + 8, a, 100 * slowE, "seek"); }
+      };
       const stopLoop = loop((dt) => {
         const { g, W, H, col } = S;
         if (!over) {
-          t += dt; me.inv = Math.max(0, me.inv - dt); spec = Math.max(0, spec - dt);
-          // 움직이기
-          const h = ctx.held || {}, sp = 150; let mx = (h.R ? 1 : 0) - (h.L ? 1 : 0), my = (h.D ? 1 : 0) - (h.U ? 1 : 0);
-          if (target) { const dx = target.x - me.x, dy = target.y - me.y, d = Math.hypot(dx, dy); if (d > 3) { mx = dx / d; my = dy / d; } }
+          t += dt; me.inv = Math.max(0, me.inv - dt); spec = Math.max(0, spec - dt); me.slow = Math.max(0, me.slow - dt); me.root = Math.max(0, me.root - dt); wall = Math.max(0, wall - dt);
+          // 움직이기 (얼음에 맞으면 느려지고, 뿌리에 걸리면 묶인다)
+          const h = ctx.held || {}, sp = me.root > 0 ? 0 : me.slow > 0 ? 75 : 150; let mx = (h.R ? 1 : 0) - (h.L ? 1 : 0), my = (h.D ? 1 : 0) - (h.U ? 1 : 0);
+          if (target) { const dx = target.x - me.x, dy = target.y - me.y, d = Math.hypot(dx, dy); if (d > 3) { mx = dx / d; my = dy / d; } else { mx = 0; my = 0; } }
           const ml = Math.hypot(mx, my) || 1; me.x = clamp(me.x + mx / ml * sp * dt * (mx || my ? 1 : 0), 8, W - 8); me.y = clamp(me.y + my / ml * sp * dt * (mx || my ? 1 : 0), H * 0.45, H - 8);
-          // 내 공격: 가장 가까운 적에게
-          fire -= dt; const live = foes.filter((f) => f.hp > 0);
-          if (fire <= 0 && live.length) { fire = 0.45; const f = live.reduce((a, b) => (Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a)); const a = Math.atan2(f.y - me.y, f.x - me.x); mine.push({ x: me.x, y: me.y - 6, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, dmg: P.dmg || 1 }); }
-          // 적: 좌우로 움직이며 쏜다
-          for (const f of live) {
+          // 내 기본 공격: 고른 속성의 빛깔로
+          fire -= dt; const nf = nearest();
+          if (fire <= 0 && nf) { fire = cel() ? 0.42 : 0.45; const a = Math.atan2(nf.y - me.y, nf.x - me.x); mybolts.push({ x: me.x, y: me.y - 6, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, dmg: (P.dmg || 1) * (cel() ? 1 + 0.15 * (lv() - 1) : 1), k: cel() }); }
+          // 적
+          for (const f of live()) {
+            if (f.burn > 0) { f.burn -= dt; f.hp -= dt * 0.5; if (f.hp <= 0) msg = `${P.foe || "적"} 하나가 불길에 쓰러졌다`; }
+            if (f.frozen > 0) { f.frozen -= dt; continue; }
+            if (f.rooted > 0) { f.rooted -= dt; continue; }
             f.x += f.dir * 30 * dt; if (f.x < 16 || f.x > W - 16) f.dir *= -1;
-            f.cd -= dt; if (f.cd > 0) continue;
-            const a = Math.atan2(me.y - f.y, me.x - f.x);
-            if (style === "arrow") { f.cd = 1.6 + Math.random(); for (const d of [-0.18, 0, 0.18]) shootAt(f, a + d, spd, "arrow"); }
-            else if (style === "gun") { f.cd = 2.2 + Math.random(); aims.push({ f, a, t: 0.6 }); }
-            else { f.cd = 1.8 + Math.random(); if (Math.random() < 0.25) for (let k = 0; k < 8; k++) shootAt(f, k * Math.PI / 4, spd * 0.9, "orb"); else shootAt(f, a, spd, "seek"); }
+            f.cd -= dt; if (f.cd <= 0) attack(f);
           }
-          for (let i = aims.length - 1; i >= 0; i--) { const A2 = aims[i]; A2.t -= dt; if (A2.t <= 0) { if (A2.f.hp > 0) shootAt(A2.f, A2.a, spd, "bullet"); aims.splice(i, 1); } }
+          // 경고 뒤에 오는 것들
+          for (let i = warns.length - 1; i >= 0; i--) {
+            const A2 = warns[i]; A2.t -= dt; if (A2.t > 0) continue; warns.splice(i, 1);
+            if (A2.type === "aim") { if (A2.f.hp > 0) shoot(A2.f.x, A2.f.y + 8, A2.a, 360 * slowE, "bullet"); }
+            else if (A2.type === "bolt") { fx.push({ x: A2.x, y: 0, t: 0.25, column: 8, color: EL.storm ? EL.storm.color : col.warn }); if (Math.abs(me.x - A2.x) < 10) hitMe("벼락에 맞았다!"); }
+            else if (A2.type === "rock") { fx.push({ x: A2.x, y: A2.y, t: 0.3, ring: 16, color: EL.earth ? EL.earth.color : col.line }); if (Math.hypot(me.x - A2.x, me.y - A2.y) < 16 && !(wall > 0 && Math.abs(me.x - A2.x) < 30)) hitMe("바위에 깔렸다!"); }
+            else if (A2.type === "root") { fx.push({ x: A2.x, y: A2.y, t: 0.5, ring: 12, color: EL.verdant ? EL.verdant.color : col.zone }); if (Math.hypot(me.x - A2.x, me.y - A2.y) < 13 && me.inv <= 0) { me.root = 1; hitMe("뿌리에 묶였다!"); } }
+            else if (A2.type === "beam") { fx.push({ x: A2.x, y: 0, t: 0.35, column: A2.wide, color: EL.light ? EL.light.color : col.text }); if (Math.abs(me.x - A2.x) < A2.wide / 2 + 4 && !(wall > 0)) hitMe("빛줄기에 맞았다!"); }
+          }
+          // 적의 탄
           for (let i = shots.length - 1; i >= 0; i--) {
-            const b = shots[i]; b.life -= dt;
-            if (b.kind === "seek") { const a = Math.atan2(me.y - b.y, me.x - b.x), v = Math.hypot(b.vx, b.vy), cur = Math.atan2(b.vy, b.vx); let d = a - cur; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; const na = cur + clamp(d, -1.2 * dt, 1.2 * dt); b.vx = Math.cos(na) * v; b.vy = Math.sin(na) * v; }
+            const b = shots[i]; b.life -= dt; b.t += dt;
+            if (b.kind === "blade") { const a = Math.atan2(b.vy, b.vx) + b.curve * 1.6 * dt; const v = Math.hypot(b.vx, b.vy); b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; }
+            if (b.kind === "seek") { const a = Math.atan2(me.y - b.y, me.x - b.x), v = Math.hypot(b.vx, b.vy), c0 = Math.atan2(b.vy, b.vx); let d = a - c0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; const na = c0 + clamp(d, -1.2 * dt, 1.2 * dt); b.vx = Math.cos(na) * v; b.vy = Math.sin(na) * v; }
+            if (b.kind === "fireball" && b.t >= b.boom) { shots.splice(i, 1); fx.push({ x: b.x, y: b.y, t: 0.3, ring: 14, color: EL.fire ? EL.fire.color : col.bad }); for (let k = 0; k < 6; k++) shoot(b.x, b.y, k * Math.PI / 3 + Math.random() * 0.3, 90 * slowE, "ember", { life: 1.4 }); continue; }
             b.x += b.vx * dt; b.y += b.vy * dt;
             if (b.life <= 0 || b.x < -10 || b.x > W + 10 || b.y < -10 || b.y > H + 10) { shots.splice(i, 1); continue; }
-            if (me.inv <= 0 && Math.hypot(b.x - me.x, b.y - me.y) < me.r + (b.kind === "orb" || b.kind === "seek" ? 4 : 2)) { hits++; me.inv = 0.9; shots.splice(i, 1); msg = "맞았다!"; if (hits >= maxHit) { msg = "쓰러졌다…"; end(); } }
+            if (wall > 0 && b.y > me.y - 34 && b.y < me.y - 24 && Math.abs(b.x - me.x) < 34) { shots.splice(i, 1); continue; } // 바위 방벽
+            const rr = { fireball: 6, ember: 3, shard: 3, orb: 4, seek: 4, blade: 4, shade: 3 }[b.kind] || 2;
+            if (Math.hypot(b.x - me.x, b.y - me.y) < me.r + rr) { if (hitMe()) { if (b.kind === "shard") { me.slow = 1.5; msg = "얼어서 몸이 굳는다!"; } } shots.splice(i, 1); }
           }
-          for (let i = mine.length - 1; i >= 0; i--) {
-            const b = mine[i]; b.x += b.vx * dt; b.y += b.vy * dt;
-            if (b.y < -10 || b.x < -10 || b.x > W + 10) { mine.splice(i, 1); continue; }
-            const f = foes.find((x) => x.hp > 0 && Math.hypot(x.x - b.x, x.y - b.y) < 10); if (f) { f.hp -= b.dmg; mine.splice(i, 1); if (f.hp <= 0) msg = `${P.foe || "적"} 하나를 쓰러뜨렸다`; }
+          // 내 탄
+          for (let i = mybolts.length - 1; i >= 0; i--) {
+            const b = mybolts[i]; b.x += b.vx * dt; b.y += b.vy * dt;
+            if (b.y < -10 || b.x < -10 || b.x > W + 10) { mybolts.splice(i, 1); continue; }
+            const f = foes.find((x) => x.hp > 0 && Math.hypot(x.x - b.x, x.y - b.y) < 10); if (f) { dmgTo(f, b.dmg, b.k); mybolts.splice(i, 1); }
           }
-          if (!foes.some((f) => f.hp > 0)) { msg = "모두 물리쳤다!"; end(); }
+          for (let i = fx.length - 1; i >= 0; i--) { fx[i].t -= dt; if (fx[i].t <= 0) fx.splice(i, 1); }
+          if (!live().length) { msg = "모두 물리쳤다!"; end(); }
           if (t >= dur) { msg = "싸움이 끝났다"; end(); }
         }
-        // 그리기
+        // 그리기 (그라데이션 없이 단색)
         g.clearRect(0, 0, W, H); bar(g, 0, 0, W, H, col.bg); bar(g, 0, H * 0.45, W, 1, col.line);
-        for (const A2 of aims) { g.strokeStyle = col.bad; g.lineWidth = 1; g.beginPath(); g.moveTo(A2.f.x, A2.f.y); g.lineTo(A2.f.x + Math.cos(A2.a) * 400, A2.f.y + Math.sin(A2.a) * 400); g.stroke(); }
-        for (const f of foes) { if (f.hp <= 0) { bar(g, f.x - 6, f.y + 4, 12, 3, col.line); continue; } bar(g, f.x - 5, f.y - 4, 10, 12, P.color || col.bad); bar(g, f.x - 3, f.y - 10, 6, 6, col.text); bar(g, f.x - 7, f.y - 14, 14 * (f.hp / f.max), 2, col.warn); }
-        for (const b of shots) {
-          if (b.kind === "arrow") { const a = Math.atan2(b.vy, b.vx); g.strokeStyle = col.text; g.lineWidth = 2; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x - Math.cos(a) * 9, b.y - Math.sin(a) * 9); g.stroke(); }
-          else if (b.kind === "bullet") bar(g, b.x - 2, b.y - 2, 4, 4, col.warn);
-          else { g.fillStyle = col.accent; g.beginPath(); g.arc(b.x, b.y, 4, 0, Math.PI * 2); g.fill(); }
+        for (const A2 of warns) {
+          g.strokeStyle = col.bad; g.fillStyle = col.bad; g.lineWidth = 1;
+          if (A2.type === "aim") { g.beginPath(); g.moveTo(A2.f.x, A2.f.y); g.lineTo(A2.f.x + Math.cos(A2.a) * 500, A2.f.y + Math.sin(A2.a) * 500); g.stroke(); }
+          else if (A2.type === "bolt" || A2.type === "beam") { const wd = A2.type === "beam" ? A2.wide : 8; g.globalAlpha = 0.25; g.fillRect(A2.x - wd / 2, 0, wd, H); g.globalAlpha = 1; }
+          else { g.globalAlpha = 0.35; g.beginPath(); g.arc(A2.x, A2.y, A2.type === "rock" ? 16 : 12, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
         }
-        for (const b of mine) bar(g, b.x - 1.5, b.y - 3, 3, 6, col.zone);
-        if (!(me.inv > 0 && Math.floor(me.inv * 10) % 2)) { g.fillStyle = col.zone; g.beginPath(); g.arc(me.x, me.y, me.r, 0, Math.PI * 2); g.fill(); g.strokeStyle = col.text; g.lineWidth = 1.5; g.stroke(); }
-        for (let i = 0; i < maxHit; i++) bar(g, 10 + i * 12, 10, 9, 9, i < maxHit - hits ? col.zone : col.line);
-        label(g, `${Math.max(0, Math.ceil(dur - t))}초`, W - 10, 20, col.dim, "right"); label(g, spec > 0 ? `특기 ${Math.ceil(spec)}` : "특기 준비", W - 10, 36, spec > 0 ? col.dim : col.zone, "right");
-        label(g, msg, W / 2, H - 6, col.dim, "center", 12);
+        for (const f of foes) {
+          if (f.hp <= 0) { bar(g, f.x - 6, f.y + 4, 12, 3, col.line); continue; }
+          bar(g, f.x - 5, f.y - 4, 10, 12, P.color || col.bad); bar(g, f.x - 3, f.y - 10, 6, 6, col.text); bar(g, f.x - 5, f.y + 8, 10, 2, colOf(f.kind));
+          bar(g, f.x - 7, f.y - 14, 14 * Math.max(0, f.hp / f.max), 2, col.warn);
+          if (f.frozen > 0) { g.strokeStyle = EL.frost ? EL.frost.color : col.text; g.strokeRect(f.x - 8, f.y - 12, 16, 22); }
+          if (f.rooted > 0) bar(g, f.x - 8, f.y + 10, 16, 3, EL.verdant ? EL.verdant.color : col.zone);
+        }
+        for (const b of shots) {
+          const c = { arrow: col.text, bullet: col.warn, fireball: colOf("fire"), ember: colOf("fire"), shard: colOf("frost"), blade: colOf("wind"), shade: colOf("shadow"), seek: col.accent }[b.kind] || col.accent;
+          if (b.kind === "arrow" || b.kind === "blade" || b.kind === "shard") { const a = Math.atan2(b.vy, b.vx), L = b.kind === "blade" ? 7 : 9; g.strokeStyle = c; g.lineWidth = b.kind === "blade" ? 3 : 2; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x - Math.cos(a) * L, b.y - Math.sin(a) * L); g.stroke(); }
+          else if (b.kind === "bullet") bar(g, b.x - 2, b.y - 2, 4, 4, c);
+          else { if (b.kind === "shade") g.globalAlpha = clamp(1 - (Math.hypot(b.x - me.x, b.y - me.y) - 30) / 70, 0.08, 1); g.fillStyle = c; g.beginPath(); g.arc(b.x, b.y, b.kind === "fireball" ? 6 : b.kind === "ember" ? 2.5 : 4, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
+        }
+        for (const b of mybolts) bar(g, b.x - 1.5, b.y - 3, 3, 6, b.k ? colOf(b.k) : col.zone);
+        if (wall > 0) bar(g, me.x - 34, me.y - 34, 68, 8, EL.earth ? EL.earth.color : col.line);
+        for (const f of fx) {
+          g.strokeStyle = f.color || col.text; g.fillStyle = f.color || col.text; g.lineWidth = 2;
+          if (f.ring) { g.beginPath(); g.arc(f.x, f.y, f.ring * (1 - f.t * 0.5), 0, Math.PI * 2); g.stroke(); }
+          else if (f.column) { g.globalAlpha = 0.8; g.fillRect(f.x - f.column / 2, 0, f.column, H); g.globalAlpha = 1; }
+          else if (f.bolt) { g.beginPath(); g.moveTo(f.from ? f.from.x : f.x, f.from ? f.from.y : f.y - 30); g.lineTo(f.x + 6, f.y - 10); g.lineTo(f.x, f.y); g.stroke(); }
+          else if (f.text) label(g, f.text, f.x, f.y, col.warn, "center", 11);
+        }
+        if (!(me.inv > 0 && Math.floor(me.inv * 10) % 2)) { g.fillStyle = cel() ? colOf(cel()) : col.zone; g.beginPath(); g.arc(me.x, me.y, me.r, 0, Math.PI * 2); g.fill(); g.strokeStyle = col.text; g.lineWidth = 1.5; g.stroke(); }
+        if (me.root > 0) { g.strokeStyle = EL.verdant ? EL.verdant.color : col.zone; g.strokeRect(me.x - 9, me.y - 9, 18, 18); }
+        // 아래 구석에 내 상태 (위쪽은 적 자리라 비워 둔다)
+        for (let i = 0; i < maxHit; i++) bar(g, 8 + i * 11, H - 30, 8, 8, i < maxHit - hits ? col.zone : col.line);
+        label(g, cel() ? `${EL[cel()].name} Lv${lv()}` : "맨 공격", 8, H - 8, cel() ? colOf(cel()) : col.dim, "left", 12);
+        label(g, `${Math.max(0, Math.ceil(dur - t))}초`, W - 8, H - 24, col.dim, "right", 12);
+        label(g, spec > 0 ? `${cel() ? EL[cel()].special : "특기"} ${Math.ceil(spec)}` : `${cel() ? EL[cel()].special : "특기"} 준비`, W - 8, H - 8, spec > 0 ? col.dim : col.zone, "right", 12);
+        label(g, msg, W / 2, H * 0.45 - 6, col.dim, "center", 12);
       });
       return () => { stopLoop(); };
     } },
@@ -382,6 +464,7 @@
       e.stopImmediatePropagation();
       if (e.key === " " || e.code === "Space") { e.preventDefault(); if (!e.repeat) press(true); }
       else if (e.key === "Enter") { e.preventDefault(); st.enterCb && st.enterCb(); }
+      else if (/^[1-8]$/.test(e.key) && st.numCb) { e.preventDefault(); st.numCb(+e.key); }
       else if (dirOf(e)) { e.preventDefault(); st.held[dirOf(e)] = true; if (!e.repeat) st.sideCb && st.sideCb(dirOf(e)); }
       else if (/^(arrowleft|a)$/i.test(e.key)) { e.preventDefault(); st.sideCb && st.sideCb("L"); }
       else if (/^(arrowright|d)$/i.test(e.key)) { e.preventDefault(); st.sideCb && st.sideCb("R"); }
@@ -393,13 +476,13 @@
     function begin() {
       chips();
       const s = steps[st.i], hand = HANDS[s.tool];
-      st.pressCb = st.sideCb = st.enterCb = null;
+      st.pressCb = st.sideCb = st.enterCb = st.numCb = null;
       how.textContent = `${s.name}: ${hand.how}`;
       body.replaceChildren();
       let finished = false;
       const lvEase = ease * ([1.25, 1, 0.8][(s.p || {}).level ?? 1] || 1); // 단계 난이도(직업 만들기에서 고른 것)
       st.cleanup = hand.play({ box: body, p: s.p || {}, lv, ease: lvEase, client: extra.client || null, vocab: extra.vocab || null, held: st.held,
-        press: (cb) => { st.pressCb = cb; }, side: (cb) => { st.sideCb = cb; }, onEnter: (cb) => { st.enterCb = cb; },
+        press: (cb) => { st.pressCb = cb; }, num: (cb) => { st.numCb = cb; }, side: (cb) => { st.sideCb = cb; }, onEnter: (cb) => { st.enterCb = cb; },
         pressNow: () => st.pressCb && st.pressCb(true), sideNow: (s) => st.sideCb && st.sideCb(s),
         done: (score) => { if (finished || cur !== st) return; finished = true; if (st.cleanup) st.cleanup(); scores[st.i] = clamp(score, 0, 1); st.i++; if (st.i >= steps.length) { chips(); end({ scores }); } else setTimeout(() => cur === st && begin(), 350); } });
     }

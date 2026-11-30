@@ -215,7 +215,7 @@ const TOOL_WORD = { hand: "줍기", hoe: "갈기", can: "물 주기", axe: "베�
 function actionAt() {
   const [tx, ty] = G.facingTile(W), e = G.ext(W), item = e.hot[e.sel] || "hand", it = G.ITEMS[item] || {};
   const inHouse = G.insideBuilding(W) && G.insideBuilding(W).kind === "house"; // 초대받은 집 안: 바로 앞 사람과만 말하고, 아니면 집 안에서 할 일을 연다
-  const n = G.npcAtTile(W, tx, ty) || (inHouse ? null : nearestNPC(1.6));
+  const n = G.npcAtTile(W, tx, ty) || (inHouse || nearPlace() ? null : nearestNPC(1.6)); // 건물 앞에서는 바로 앞 칸 사람에게만 말을 건다 (붐비는 곳에서도 메뉴가 열리게)
   if (n) { const k = G.walkers.get(n.id); if (it.weapon && k && (k.fight || k.chase)) return { label: "공격", run: () => useTool(tx, ty) }; return { label: "말 걸기", run: () => openTalk(n.id) }; }
   const an = G.animals.find((a) => Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1);
   if (an && an.type === "chicken") return { label: "쓰다듬기", run: () => toast(pick1(["닭이 꼬꼬댁 하고 고개를 갸웃했다.", "닭이 손바닥을 콕 쪼았다.", "마을 사람이 기르는 닭이다. 순하다."])) }; // 마을 닭은 주인이 있다
@@ -571,6 +571,9 @@ function winInfo() {
     h("div", null, h("div", { class: "row" }, portraitCanvas(p, 72), h("div", null, h("div", { style: "font-family:var(--ui);font-size:20px" }, p.name), h("div", { class: "muted" }, `${A.RACES[p.race].name} · ${W.jobName(p)}${p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : ""} · ${A.age(p)}세`), h("div", { class: "gold" }, `₲ ${Math.floor(p.gold)} · 명성 ${p.fame}`))),
       h("h3", null, "성격"), h("div", { class: "traits" }, [["탐욕", "greed"], ["선량", "kindness"], ["용기", "bravery"], ["야망", "ambition"]].map(([l, k]) => [h("span", null, l), h("span", { class: "tb" }, h("span", { style: `width:${p.traits[k] * 100}%` }))])),
       h("h3", null, "직업 기술"), h("div", null, G.SKILL[p.job].name),
+      (() => { const mm = G.myMagic(W), EL = window.MAGIC_EL || {}; if (!mm.length) return null; G.ensureSpell(W);
+        return [h("h3", null, "익힌 마법"), h("div", { class: "chips" }, mm.map((m) => h("button", { type: "button", class: "chip" + (e.spell === m.id ? " gold" : ""), style: `border-color:${EL[m.id].color}`, "aria-pressed": String(e.spell === m.id), title: `싸움: ${EL[m.id].special} — ${EL[m.id].specialHint}. 싸움 밖: ${EL[m.id].use}`, onclick: () => { e.spell = m.id; renderWin(); } }, `${EL[m.id].name} Lv${m.lv}`))),
+          (() => { const D = EL[e.spell]; return D ? h("div", { class: "small muted" }, `‘주문’으로: ${D.use} · 싸움 특기: ${D.special}`) : null; })()]; })(),
       h("h3", null, "아는 것"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id)); return ks.length ? h("div", { class: "chips" }, ks.map((k) => { const lv = A.skillLv(p, k.id); return h("button", { type: "button", class: "chip" + (k.lost ? " accent" : ""), onclick: () => openWin("codex", "k:" + k.id) }, k.name, lv >= 2 ? h("span", { class: "muted" }, ` ${A.SKILL_LV_NAME[lv]}`) : null); })) : h("p", { class: "small muted", style: "margin:0" }, "없음"); })()),
     h("div", null,
       h("h3", null, "가족"),
@@ -1063,7 +1066,7 @@ function birth(opts) {
 /* 새 삶: 직업을 고르는 서류 대신, 고른 마을의 촌장과 마주 앉는다. 촌장이 이름·겨레·부를 말·잘하는 일을 묻고,
  * 같은 일 하는 선배가 있으면 그 사람에게, 없으면 자기가 일러 주겠다며 여관 방을 내준다. 새 세계는 마을을 고르는 순간 빚는다 */
 let iv = null; // 면담 { mode, step: town|name|race|gender|job|done, town, name, race, gender, job, busy }
-const JOB_ASK_WORD = { farmer: "밭을 갈고 곡식을 기르는 일", baker: "반죽하고 빵 굽는 일", blacksmith: "쇠를 두드려 연장을 만드는 일", merchant: "물건을 사고파는 일", guard: "마을을 지키는 일", adventurer: "먼 데를 다니며 모험하는 일", alchemist: "약초로 약을 달이는 일", priest: "기도하고 아픈 이를 돌보는 일", cook: "음식을 만드는 일", jeweler: "보석을 다듬는 일", doctor: "사람을 고치는 일", builder: "집을 짓는 일", courier: "편지와 소식을 나르는 일", mercenary: "칼로 먹고사는 일" };
+const JOB_ASK_WORD = { mage: "마법을 부리는 일", farmer: "밭을 갈고 곡식을 기르는 일", baker: "반죽하고 빵 굽는 일", blacksmith: "쇠를 두드려 연장을 만드는 일", merchant: "물건을 사고파는 일", guard: "마을을 지키는 일", adventurer: "먼 데를 다니며 모험하는 일", alchemist: "약초로 약을 달이는 일", priest: "기도하고 아픈 이를 돌보는 일", cook: "음식을 만드는 일", jeweler: "보석을 다듬는 일", doctor: "사람을 고치는 일", builder: "집을 짓는 일", courier: "편지와 소식을 나르는 일", mercenary: "칼로 먹고사는 일" };
 const RACE_WORD = (r) => [r.lifespan ? `${r.lifespan[0]}~${r.lifespan[1]}년을 산다` : "", r.adultAge ? `${r.adultAge}살에 어른이 된다` : "", r.traits && r.traits.bravery > 0.1 ? "용감하다" : r.traits && r.traits.kindness > 0.05 ? "너그럽다" : r.traits && r.traits.greed > 0.05 ? "셈이 밝다" : ""].filter(Boolean).join(" · ");
 function winBorn() {
   const p = W.player, pastLife = !!p;

@@ -213,6 +213,37 @@
       t.check(W.war.front > wf, `전선 전투에서 이기면 전선이 밀려 올라간다 (${Math.round(wf)} → ${Math.round(W.war.front)})`);
       p.at_war = false; W.war.active = false;
     } },
+    { id: "magic", name: "마법: 마법서를 읽으면 속성 마법을 익히고 '주문'을 쥔다, 싸움 밖 쓰임, 적 부대의 속성, 싸움에 내 속성이 실리고 쓰면 솜씨가 는다, 마법사 직업", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), EL = root.MAGIC_EL;
+      t.check(EL && Object.keys(EL).length === 8, `속성 ${Object.keys(EL || {}).map((k) => EL[k].name).join("·")}`);
+      t.check(Object.keys(EL).every((k) => EL[EL[k].opp].opp === k), "상극은 서로 짝이다");
+      G.give(W, "book_frost", 1, "시험"); const r = G.readScroll ? G.readScroll(W, "book_frost") : null;
+      if (!A.knows(p, "magic_frost")) A.learn(p, "magic_frost");
+      G.ensureSpell(W);
+      t.check(A.knows(p, "magic_frost") && e.inv.spell && e.spell === "frost", `얼음 마법을 익히고 주문을 쥐었다 (${r || "배움"})`);
+      // 싸움 밖: 얼음으로 둘레 밭에 물
+      const [cx, cy] = G.TOWN_POS[p.town]; e.farm = e.farm || {}; const key = (cx + 1) + "," + (cy + 12); e.farm[key] = { crop: { type: "turnip", g: 0 }, owner: p.id, watered: -1 };
+      p.energy = 100; const out = G.castSpell(W, cx + 1, cy + 12, null, e.farm[key], null);
+      t.check(e.farm[key].watered === W.day, `얼음 주문: ${out}`);
+      A.learn(p, "magic_light"); e.spell = "light"; p.health = 5; G.castSpell(W, 0, 0, null, null, null);
+      t.check(p.health === 8, `빛 주문으로 치유 (체력 ${p.health})`);
+      A.learn(p, "magic_wind"); e.spell = "wind"; G.castSpell(W, 0, 0, null, null, null);
+      t.check(e.hasteUntil > G.absMin(W), "바람 주문: 발이 가볍다");
+      // 적 부대의 속성
+      const dk = G.foeKinds(W, "demon"); t.check(dk.length && dk.every((k) => EL[k]), `마왕군: ${dk.map((k) => EL[k].name).join("·")}`);
+      const ns = A.liveNations(W); for (const nid of ns.slice(0, 3)) t.note(`${A.nationName(W, nid)}: ${G.foeKinds(W, nid).join(",")}`);
+      // 싸움에 내 속성
+      W.war.active = true; p.at_war = true; e.spell = "frost";
+      const bw = G.battleWork(W, "frontline"), bp = bw.steps[0].p;
+      t.check(bp.myEls.some((m) => m.id === "frost") && bp.spell === "frost" && bp.foeKinds.length, `싸움에 실림: 내 ${bp.myEls.map((m) => EL[m.id].name).join("·")}, 적 ${bp.foeKinds.join(",")}`);
+      const xp0 = JSON.stringify(p.skills.magic_frost); W.war.front = 50; G.finishWork(W, null, "frontline", [0.8]);
+      t.check(JSON.stringify(p.skills.magic_frost) !== xp0, "쓴 마법의 솜씨가 는다");
+      p.at_war = false; W.war.active = false;
+      // 마법사
+      t.check(A.JOBS.mage && (A.JOBS.mage.teaches || []).includes("magic_fire") && A.worksOf("mage").some((x) => x.steps), "마법사 직업: 불꽃을 익히고 마법 일을 한다");
+      t.check((A.JOBS.priest.teaches || []).includes("magic_light") && (A.JOBS.alchemist.teaches || []).includes("magic_verdant"), "사제는 빛, 연금술사는 덩굴을 안다");
+      t.check(A.CONTENT.loot.some((l) => l.id === "book_shadow") && A.KNOW("magic_shadow").lost, "그림자는 잊힌 비술 (황무지에서만)");
+    } },
     { id: "dream", name: "주민에게 꿈 물어보기", run(t) {
       const n = t.npcs((x) => A.isAdult(x) && x.dream)[0];
       if (!n) { t.note("꿈을 가진 주민이 없어 건너뜀"); return; }
@@ -629,10 +660,11 @@
       const pa = W.appts.find((x) => x.id === m.appt);
       while (W.day < pa.day) G.tick(W, Math.min(60, 1440 - W.clock) || 60);
       W.weather = { kind: "맑음", day: W.day }; W.festivalToday = {}; W.holiday = null; // 잔치 날이면 바깥 약속은 미뤄지므로, 이 시험에선 평일로
+      W.natWar = null; a.ill = null; a.trip = null; a.away = null; a.at_war = false; // 전쟁·앓이·여행으로 못 나오는 경우는 이 시험 밖
       G.tick(W, Math.max(0, (pa.hour - 6) * 60 + 20 - W.clock));
       G.updateWalkers(W, 0.1); const k = G.walkers.get(a.id); if (k) { W.ppos.x = k.x + 1; W.ppos.y = k.y; }
       S.afterTick(W);
-      t.check(pa.state === "kept" && m.done && !m.failed, `${a.name}와의 약속을 지켰다`);
+      if (!a.alive) t.note(`${a.name}이 약속 날 전에 세상을 떠났다`); else t.check(pa.state === "kept" && m.done && !m.failed, `${a.name}와의 약속을 지켰다`);
     } },
     { id: "stock", name: "마을 재고: 일해서 만든 물건이 쌓이고, 주민이 사서 쓰고, 값이 오르내린다", run(t) {
       const W = t.w, T = W.towns[t.town()], p = t.p(), market = t.placeOf("market");

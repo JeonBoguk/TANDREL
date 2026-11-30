@@ -270,7 +270,7 @@
   }
   // 인물: 종족·직업 정의 → 조각 조합
   const HAT16 = { straw: "straw", chef: "chef", cap: "cap", helmet: "helmet", bandana: "bandana", witch: "wizard", hood: "hood", veil: "crown", circlet: "crown" };
-  const PROP16 = { blacksmith: "hammer", builder: "hammer", guard: "sword", mercenary: "sword", adventurer: "sword", alchemist: "staff", priest: "book", doctor: "book", baker: "basket", cook: "basket" };
+  const PROP16 = { mage: "staff", blacksmith: "hammer", builder: "hammer", guard: "sword", mercenary: "sword", adventurer: "sword", alchemist: "staff", priest: "book", doctor: "book", baker: "basket", cook: "basket" };
   /** 플레이어가 손에 든 것: 지금 고른 도구 (맨손이면 아무것도 들지 않는다) */
   const HELD16 = (id) => { const it = (G.ITEMS || {})[id] || {}; if (!id || id === "hand" || id === "skill") return "none"; if (/sword|dagger|spear|blade/.test(id) || it.weapon) return "sword"; if (/axe|hoe|hammer|pick/.test(id)) return "hammer"; if (/staff|wand/.test(id)) return "staff"; if (/book|scroll/.test(id)) return "book"; if (/basket/.test(id)) return "basket"; return "none"; };
   const STYLE16 = { short: "short", long: "long", pony: "long", bun: "bun", spiky: "short", bob: "short", curly: "short" };

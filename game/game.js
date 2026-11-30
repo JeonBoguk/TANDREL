@@ -672,6 +672,34 @@
     const p = w.player, N = w.natWar; if (!p || !N || !A.isAdult(p) || p.at_war) return null;
     const home = w.towns[p.home]; return home && [N.a, N.b].includes(home.nation) ? home.nation : null;
   }
+  // ================================================================ 마법 (pack-magic.js의 여덟 속성)
+  const EL = () => root.MAGIC_EL || {};
+  /** 내가 익힌 속성들 [{ id, lv }] */
+  function myMagic(w) { const p = w.player; return p ? Object.keys(EL()).filter((id) => A.knows(p, "magic_" + id)).map((id) => ({ id, lv: Math.max(1, A.skillLv(p, "magic_" + id)) })) : []; }
+  /** 마법을 하나라도 익혔으면 '주문'을 쥐여 주고, 고른 속성이 없으면 첫 속성을 고른다 */
+  function ensureSpell(w) {
+    const e = ext(w), mm = myMagic(w); if (!mm.length) return;
+    if (!e.inv.spell) give(w, "spell", 1, "마법을 익히며");
+    if (!e.spell || !mm.some((m) => m.id === e.spell)) e.spell = mm[0].id;
+  }
+  /** 싸움 밖에서 주문을 부린다: 고른 속성마다 쓰임이 다르다 */
+  function castSpell(w, tx, ty, npc, f, o) {
+    const p = w.player, e = ext(w); ensureSpell(w);
+    const el = e.spell, D = EL()[el]; if (!el || !D) return "아직 익힌 마법이 없다.";
+    if (p.energy < 8) return "마력이 바닥났다. 쉬어야 한다.";
+    const out = (t, mins = 10, en = 8) => { spend(w, mins, en); A.addXp(p, "magic_" + el, 1); log(w, t); return t; };
+    switch (el) {
+      case "fire": if (take(w, "meat", 1)) { give(w, "meal", 1, "불꽃 마법으로 굽기"); return out("손끝의 불꽃으로 고기를 노릇하게 구웠다."); } return out("손끝에서 불꽃이 춤춘다. 구울 고기가 있으면 좋을 텐데.", 2, 2);
+      case "frost": { let k = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const ff = e.farm[fkey(tx + dx, ty + dy)]; if (ff && ff.crop && ff.watered !== w.day) { ff.watered = w.day; k++; } } return k ? out(`서리를 불러 녹이니 둘레 밭 ${k}이랑이 촉촉해졌다.`) : out("공기가 서늘해졌다. 물이 필요한 밭 앞에서 쓰자.", 2, 2); }
+      case "storm": if (o === O.OAK || o === O.PINE) { if (e.stormDay === w.day) return "오늘은 하늘이 대답하지 않는다."; e.stormDay = w.day; give(w, "wood", 3, "벼락 마법"); return out("하늘을 가르는 벼락이 나무를 쪼갰다. 나무 3을 얻었다.", 10, 12); } return out("손바닥에 번개가 튀었다. 나무 앞에서 쓰면 벼락을 내릴 수 있다.", 2, 2);
+      case "earth": if (o === O.ROCK) { give(w, "stone", 3, "대지 마법"); return out("땅이 울리며 바위가 쪼개졌다. 돌멩이 3을 얻었다."); } return out("발밑의 땅이 웅웅 울린다. 바위 앞에서 쓰면 쪼갤 수 있다.", 2, 2);
+      case "wind": e.hasteUntil = absMin(w) + 60; return out("바람이 등을 떠민다. 한 시간 동안 발이 가볍다.");
+      case "verdant": if (f && f.crop) { if (f.crop.boost === w.day) return "오늘은 이미 돌봤다."; f.crop.boost = w.day; if (f.watered !== w.day) f.watered = w.day; return out(`${jo(CROPS[f.crop.type].name, "이/가")} 초록 기운을 머금었다. 내일은 두 배로 자란다.`); } return out("풀잎이 손끝을 따라 고개를 든다. 작물 앞에서 쓰자.", 2, 2);
+      case "light": if (npc) { npc.health = Math.min(A.healthCap(npc), npc.health + 3); adjust(npc, p.id, 5); return out(`따스한 빛이 ${npc.name}의 상처를 감쌌다.`, 15, 10); } p.health = Math.min(10, p.health + 3); return out("따스한 빛이 몸을 감쌌다. 체력 +3", 15, 10);
+      case "shadow": e.shadeUntil = absMin(w) + 60; return out("그림자가 몸에 스며든다. 한 시간 동안 눈에 덜 띈다.");
+    }
+    return null;
+  }
   /* 싸움의 상대가 쏘는 것: 마계는 마법. 나라는 종족·문명에 따라 — 엘프 같은 숲의 나라는 마법과 활, 드워프 같은 대장장이 나라는 화승총, 그 밖엔 활 */
   function battleStyle(w, nid) {
     if (nid === "demon") return "magic";
@@ -682,13 +710,21 @@
     if (/dwarf|드워프/.test(race + (R.name || "")) || (smith && w.jobOpen && w.jobOpen("w_rune"))) return "gun";
     return "arrow";
   }
-  const battleStyleName = (st) => ({ arrow: "활", gun: "화승총", magic: "마법" })[st];
+  const battleStyleName = (st) => ({ arrow: "활", gun: "화승총", magic: "마법" })[st] || (EL()[st] ? `${EL()[st].name} 마법` : st);
+  /** 적 부대가 쓰는 공격들 (속성 id 또는 arrow·gun) */
+  function foeKinds(w, nid) {
+    if (nid === "demon") { const L = A.lordOf(w) || {}, ks = []; if ((L.cruelty ?? 0.5) > 0.6) ks.push("fire", "shadow"); if ((L.cunning ?? 0.5) > 0.6) ks.push("shadow", "wind"); if ((L.pride ?? 0.5) > 0.6) ks.push("storm", "fire"); if ((L.greed ?? 0.5) > 0.6) ks.push("earth"); return [...new Set(ks.length ? ks : ["fire", "frost"])].slice(0, 3); }
+    const st = battleStyle(w, nid), h = String(nid).split("").reduce((a, c) => a + c.charCodeAt(0), 0);
+    if (st === "magic") return ["verdant", "light", "wind"].slice(0, 2 + (h % 2));
+    if (st === "gun") return ["gun", "earth"];
+    return h % 3 === 0 ? ["arrow", "light"] : h % 3 === 1 ? ["arrow", "frost"] : ["arrow"];
+  }
   /** 싸움을 업무처럼 띄운다 (조작 부품 battle 하나) */
   function battleWork(w, id) {
     const p = w.player, N = w.natWar, foeNat = id === "frontline" ? "demon" : (natSide(w) === N.a ? N.b : N.a);
-    const style = battleStyle(w, foeNat), foe = id === "frontline" ? "마왕군" : `${A.nationName(w, foeNat)} 병사`;
+    const style = battleStyle(w, foeNat), foe = id === "frontline" ? "마왕군" : `${A.nationName(w, foeNat)} 병사`, kinds = foeKinds(w, foeNat), e = ext(w); ensureSpell(w);
     return { id, name: id === "frontline" ? "전선 전투" : "국경 싸움", job: p.job, mins: 240, energy: 25, place: "guild",
-      steps: [{ name: `${foe}와 싸우기`, tool: "battle", p: { style, foe, enemies: id === "frontline" ? 5 : 4, tough: id === "frontline" ? 1 : 0, dmg: Math.max(1, weaponDmg(w)), color: id === "frontline" ? "#8a5cc8" : "#c85a4a" } }] };
+      steps: [{ name: `${foe}와 싸우기`, tool: "battle", p: { style, foe, foeKinds: kinds, myEls: myMagic(w), spell: e.spell || null, enemies: id === "frontline" ? 5 : 4, tough: id === "frontline" ? 1 : 0, dmg: Math.max(1, weaponDmg(w)), color: id === "frontline" ? "#8a5cc8" : "#c85a4a" } }] };
   }
   A.registerTool("battle", (pp, lv, rng, n) => clamp(0.25 + (n ? n.traits.bravery : 0.5) * 0.3 + (lv - 1) * 0.06 + rng.gauss(0, 0.12), 0, 1), ["body"]);
   /** 싸움이 끝나면: 점수(0~1)만큼 전선이 움직이고, 이기면 금화와 이름, 지면 다친다 */
@@ -708,6 +744,8 @@
     if (win) { const g = Math.round(4 + 8 * q); p.gold += g; p.fame += 1; text += ` (금화 ${g}, 명성 +1)`; }
     else { p.health = Math.max(1, p.health - Math.round(2 + 3 * (1 - q))); if (p.health <= 3) A.fallIll(w, p, "hurt"); text += ` 다쳤다. (체력 ${Math.round(p.health)})`; }
     if (id === "skirmish" && root.Story && root.Story.onSkirmish) root.Story.onSkirmish(w, win);
+    const used = root.__battleSpell || ext(w).spell; root.__battleSpell = null; // 싸움에서 쓴 마법은 솜씨가 는다
+    if (used && A.knows(p, "magic_" + used)) A.addXp(p, "magic_" + used, win ? 4 : 2);
     return finish(w, text, 240, 25);
   }
   const TOOL_AUTO_BATTLE = (w, p) => A.TOOL_AUTO.battle(null, Math.max(1, A.skillLv(p, "battle") || 1), w.rng, p);
@@ -796,6 +834,7 @@
     return null;
   }
   function tick(w, mins) {
+    if (w.player && w.player.alive && (!w.__spellChk || w.__spellChk !== w.day * 100 + Math.floor(w.clock / 60))) { w.__spellChk = w.day * 100 + Math.floor(w.clock / 60); ensureSpell(w); }
     const p = w.player;
     A.advance(w, mins);
     // 배고픔: 깨어 있는 동안 조금씩 찬다 (반나절에 1). 먹으면 준다. 하루가 끝날 때 마을 밥(밥값)으로도 준다. 4가 넘으면 몸이 상한다
@@ -918,7 +957,7 @@
       const len = Math.hypot(dx, dy); dx /= len; dy /= len;
       e.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
     } else return false;
-    const sp = (running && p.energy > 5 ? RUN : SPEED) * dt;
+    const sp = (running && p.energy > 5 ? RUN : SPEED) * dt * ((e.hasteUntil || 0) > absMin(w) ? 1.4 : 1); // 바람 마법: 발이 가볍다
     const nx = w.ppos.x + dx * sp, ny = w.ppos.y + dy * sp;
     unstick(w);
     const cx0 = Math.floor(w.ppos.x), cy0 = Math.floor(w.ppos.y);
@@ -1273,7 +1312,7 @@
       if (k.inside || id === exclude) continue;
       const n = w.npcs[id];
       if (!n.alive || n.at_war) continue;
-      if (dist(k.x, k.y, x, y) < 9) out.push(n);
+      if (dist(k.x, k.y, x, y) < ((ext(w).shadeUntil || 0) > absMin(w) && w.player && x === w.ppos.x && y === w.ppos.y ? 3.5 : 9)) out.push(n); // 그림자 마법: 눈에 덜 띈다
     }
     return out;
   }
@@ -1389,6 +1428,7 @@
         if (f && f.crop) return `${jo(CROPS[f.crop.type].name, "이/가")} 자라는 중이다 (${f.crop.g}/${CROPS[f.crop.type].days}일).${f.watered === w.day ? "" : " 오늘은 아직 물을 주지 않았다."}`;
         return out(forage(w, tx, ty, o, false));
       }
+      case "spell": return castSpell(w, tx, ty, npcHere, f, o);
       case "till": {
         if (f) return "이미 갈아 둔 땅이다.";
         if (!canTill(w, tx, ty)) return MAP.getT(tx, ty) === T.FIELD ? `${w.towns[townAt(tx, ty)] ? w.towns[townAt(tx, ty)].name + " 사람들의" : "남의"} 공동 밭이다. 내 마을 공동 밭이나 내 집 주변 풀밭을 갈 수 있다.` : "여기는 갈 수 없는 땅이다. 마을 공동 밭이나 내 집 주변 풀밭을 갈 수 있다.";
@@ -1637,6 +1677,7 @@
         if (root.Story) root.Story.onArrest(w, npc);
         return out(`${jo(npc.name, "을/를")} 체포했다.`, 20, 8);
       }
+      case "mage": return castSpell(w, tx, ty, npc, f, o);
       case "adventurer": e.trackUntil = absMin(w) + 180; return out("짐승의 흔적을 읽기 시작했다. 한동안 지도에 짐승이 보인다.", 10, 5);
       case "blacksmith":
         if (npc) { adjust(npc, p.id, 6); p.gold += 4; return out(`${npc.name}의 연장을 손봐 주고 금화 4닢을 받았다.`, 30, 8); }
@@ -2018,14 +2059,14 @@
       if (p.home === pl.town) add({ id: "sleep:home", label: "잠자기", min: 0, e: 0, hint: "다음 날 아침까지. 일찍 잘수록 개운하다" }, { id: "rest", label: "쉬기 (1시간)", min: 60, e: -12, hint: "기력을 조금 되찾는다" }, { id: "family", label: "가족과 시간 보내기 (1시간)", min: 60, e: 0, hint: "같은 마을에 있는 가족과 가까워진다" });
       else add({ id: "sleep:inn", label: "여관에서 묵기 (금화 3)", min: 0, e: 0, hint: "다음 날 아침까지", ok: p.gold >= 3 }, { id: "settle", label: "이 마을에 방 얻기", min: 60, e: 5, hint: "이곳이 내 집이 된다" });
     }
-    if (pl.kind === "camp" && w.war.active) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: "전선에서 싸운다" });
-    if (pl.kind === "camp" && w.war.active && p.at_war) add({ id: "frontline", label: "마왕군과 싸우러 나가기", min: 240, e: 25, hint: "상대는 마법을 쏜다", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
+    if (pl.kind === "camp" && w.war.active && !p.at_war) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: "전선에서 싸운다" });
+    if (pl.kind === "camp" && w.war.active && p.at_war) add({ id: "frontline", label: "마왕군과 싸우러 나가기", min: 240, e: 25, hint: `상대: ${foeKinds(w, "demon").map((k) => battleStyleName(k)).join("·")}`, ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
     return v;
   }
   function doBuilding(w, pl, id, arg) {
     const p = w.player, e = ext(w);
     const why = blockedReason(w);
-    if (why) return { text: why };
+    if (why && !(id === "frontline" && p.at_war && pl.kind === "camp")) return { text: why }; // 전선 복무 중에도 진지에서 싸우러는 나간다
     if (id.startsWith("sleep:")) { sleep(w, id.slice(6)); return { text: null, slept: true }; }
     if (id === "work") { const m = buildingMenu(w, pl).find((a) => a.work && a.work.sim === "shift"); if (m) id = m.id; } // 예전 이름 (자동 진행)
     const def = buildingMenu(w, pl).find((a) => a.id === id);
@@ -2285,7 +2326,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    myMagic, ensureSpell, castSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

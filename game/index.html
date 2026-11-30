@@ -353,6 +353,8 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
   .talk .face canvas { width: 40px !important; height: 40px !important; }
   .talk .face .nm, .talk .face .sub { text-align: left; }
   .talk .main { max-height: none; }
+  .talk .main.full { overflow-y: auto; max-height: calc(62dvh - 8px); } /* 조작 화면이 길면 창 안에서 스크롤 (아래 메뉴 줄과 겹치지 않게) */
+  .simwrap { padding: 8px 10px 10px; gap: 6px; }
   .talk .lines { max-height: 20dvh; padding: 8px 10px 4px; }
   .opts { grid-template-columns: minmax(0, 1fr); padding: 6px 8px 8px; }
   .win { left: 8px; right: 8px; top: max(8px, env(safe-area-inset-top, 0px)); bottom: calc(54px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: none; transform: none; }
@@ -428,6 +430,7 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 <script src="engine.js"></script>
 <script src="content.js"></script>
 <script src="pack-jeweler.js"></script>
+<script src="pack-magic.js"></script>
 <script src="game.js"></script>
 <script src="sims.js"></script>
 <script src="story.js"></script>
