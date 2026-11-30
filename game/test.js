@@ -174,33 +174,44 @@
         }
       }
     } },
-    { id: "levy", name: "왕국 전쟁의 징집령: 내 나라가 싸우면 미션이 생기고, 그 마을 길드에서 국경 싸움 세 번이면 복무를 마치며, 20일 동안 안 나가면 징집을 피한 것이 된다", run(t) {
+    { id: "levy", name: "왕국 전쟁의 징집: 집결일까지 안 가면 징집관이 데려가고, 그 마을 길드에서 투사체를 피하는 싸움에 세 번 출전하면 복무를 마치며, 중간에 떠나 사흘이면 탈영병으로 수배된다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.war.active = false; W.natWar = null; e.missions = []; e.levied = {};
       const my = W.towns[p.home].nation, other = A.liveNations(W).find((x) => x !== my);
       if (!other) { t.note("나라가 하나뿐"); return; }
       A.declareNatWar(W, other, my) || A.declareNatWar(W, my, other);
       if (!W.natWar) { t.note("싸울 마을이 없다"); return; }
-      S.levyTick(W);
-      const m = e.missions.find((x) => x.type === "levy" && !x.done), T = W.natWar.town;
-      t.check(m && /징집/.test(S.missionTitle(W, m)) && /국경 싸움/.test((S.missionGoal(W, m) || {}).label), `징집령: ${m && S.missionTitle(W, m)} → ${m && (S.missionGoal(W, m) || {}).label}`);
+      const T = W.natWar.town, away = Object.keys(W.towns).find((x) => x !== T && !W.towns[x].fallen);
+      W.move(p, away); W.clock = (7 - 6) * 60; S.levyTick(W);
+      const m = e.missions.find((x) => x.type === "levy" && !x.done);
+      t.check(m && /모레 아침/.test(S.missionTitle(W, m)) && /국경 싸움/.test((S.missionGoal(W, m) || {}).label), `징집령: ${m && S.missionTitle(W, m)} → ${m && (S.missionGoal(W, m) || {}).label}`);
+      W.day = m.due; W.clock = (9 - 6) * 60; S.levyTick(W);
+      t.check(p.town === T && m.taken && /출전/.test(S.missionTitle(W, m)), `집결일에 안 가 있으면 징집관이 데려간다 → ${W.towns[p.town].name}, ${S.missionTitle(W, m)}`);
       const gl = G.MAP.places.find((q) => q.town === T && q.kind === "guild");
       const o = gl && G.buildingMenu(W, gl).find((x) => x.id === "skirmish");
-      t.check(!!o, `그 마을 길드에 '국경 싸움에 나서기': ${o && o.hint}`);
-      e.inv.sword = 1; p.health = 10; p.ill = null;
+      t.check(o && /출전/.test(o.label) && /활|화승총|마법/.test(o.hint), `길드: ${o && o.label} · ${o && o.hint}`);
+      const r = G.doBuilding(W, gl, "skirmish");
+      t.check(r.sim && r.sim.steps[0].tool === "battle" && ["arrow", "gun", "magic"].includes(r.sim.steps[0].p.style), `투사체를 피하는 싸움: 상대 ${r.sim && r.sim.steps[0].p.foe} (${r.sim && r.sim.steps[0].p.style})`);
       const f0 = W.natWar.front, g0 = p.gold;
-      for (let i = 0; i < 3; i++) { p.energy = 100; p.health = 10; p.ill = null; const r = G.doBuilding(W, gl, "skirmish"); t.note(r.text); }
-      t.check(m.done && p.gold > g0, `세 번 싸우고 복무를 마쳤다 (전선 ${Math.round(f0)} → ${W.natWar ? Math.round(W.natWar.front) : "끝"})`);
-      // 징집을 피하면
-      e.levied = {}; W.natWar.since -= 1; S.levyTick(W);
-      const m2 = e.missions.find((x) => x.type === "levy" && !x.done); m2.day -= 25;
-      const n = t.npcs((x) => A.isAdult(x) && x.town === p.home)[0], r0 = n ? A.opinion(n, p.id) : 0;
-      S.levyTick(W);
-      t.check(m2.done && m2.gaveUp && W.events.some((x) => x && x.kind === "dodge") && (!n || A.opinion(n, p.id) < r0), "징집을 피하면 기록이 남고 이웃 눈길이 차가워진다");
+      for (let i = 0; i < 3; i++) { p.energy = 100; p.health = 10; p.ill = null; const fr = G.finishWork(W, gl, "skirmish", [0.9]); t.note(fr.text); }
+      t.check(m.done && p.gold > g0 && W.natWar && W.natWar.front !== f0, `세 번 이기고 복무를 마쳤다 (전선 ${Math.round(f0)} → ${Math.round(W.natWar.front)})`);
+      p.health = 10; const h0 = p.health; G.finishWork(W, gl, "skirmish", [0.1]);
+      t.check(p.health < h0, `지면 다친다 (체력 ${h0} → ${p.health})`);
+      // 탈영
+      e.levied = {}; W.natWar.since -= 1; S.levyTick(W); const m2 = e.missions.find((x) => x.type === "levy" && !x.done);
+      m2.due = W.day; W.clock = (9 - 6) * 60; W.move(p, T); S.levyTick(W);
+      W.move(p, away); S.levyTick(W); W.day += 3; S.levyTick(W);
+      t.check(m2.done && m2.gaveUp && e.wanted.level > 0 && W.events.some((x) => x && x.kind === "desert"), `탈영하면 수배 (★${e.wanted.level})`);
       // 전쟁이 끝나면 징집도 풀린다
       e.levied = {}; W.natWar.since -= 1; S.levyTick(W); const m3 = e.missions.find((x) => x.type === "levy" && !x.done);
       W.natWar = null; S.levyTick(W);
       t.check(m3 && m3.done, "전쟁이 끝나면 징집이 풀린다");
+      // 마왕 전쟁 전선에서도 같은 싸움 (마법)
+      W.war.active = true; p.at_war = true; const fw = G.battleWork(W, "frontline");
+      t.check(fw.steps[0].p.style === "magic", "마왕군은 마법을 쏜다");
+      W.war.front = 50; const wf = W.war.front; p.health = 10; G.finishWork(W, null, "frontline", [0.9]);
+      t.check(W.war.front > wf, `전선 전투에서 이기면 전선이 밀려 올라간다 (${Math.round(wf)} → ${Math.round(W.war.front)})`);
+      p.at_war = false; W.war.active = false;
     } },
     { id: "dream", name: "주민에게 꿈 물어보기", run(t) {
       const n = t.npcs((x) => A.isAdult(x) && x.dream)[0];

@@ -672,25 +672,45 @@
     const p = w.player, N = w.natWar; if (!p || !N || !A.isAdult(p) || p.at_war) return null;
     const home = w.towns[p.home]; return home && [N.a, N.b].includes(home.nation) ? home.nation : null;
   }
-  /** 국경 싸움 반나절: 무기·용기·운으로 이기면 전선이 내 편으로 밀리고 금화와 이름을, 지면 다친다 */
-  function skirmish(w, pl) {
-    const p = w.player, N = w.natWar, side = natSide(w); if (!side || N.town !== pl.town) return "지금 여기선 싸움이 없다.";
-    const foe = side === N.a ? N.b : N.a, power = weaponDmg(w) * 2 + p.traits.bravery * 4 + Math.min(10, p.health) * 0.3 + (p.flags.has("veteran") ? 2 : 0);
-    const win = w.rng.next() < clamp(0.35 + (power - 5) * 0.07, 0.15, 0.85), dir = side === N.a ? 1 : -1;
-    const foeName = A.nationName(w, foe);
-    let text;
-    if (win) {
-      N.front = clamp(N.front + dir * w.rng.randint(3, 6), 0, 100); p.gold += 6; p.fame += 1;
-      text = w.rng.choice([`${foeName} 병사들의 돌격을 막아 냈다.`, `${foeName} 쪽 망루 하나를 빼앗았다.`, `밤새 ${foeName}의 보급 수레를 끊었다.`]) + " 전선이 우리 쪽으로 밀렸다. (금화 6, 명성 +1)";
-      w.record("skirmish", `${jo(p.name, "이/가")} ${pl.town && w.towns[pl.town] ? w.towns[pl.town].name : ""} 국경 싸움에서 ${A.nationName(w, side)}의 이름을 높였다`, { actor: p.id, town: pl.town, imp: 3, wr: 0.3 });
-    } else {
-      N.front = clamp(N.front - dir * w.rng.randint(1, 3), 0, 100); p.health = Math.max(1, p.health - w.rng.randint(2, 4));
-      if (p.health <= 3) A.fallIll(w, p, "hurt");
-      text = w.rng.choice([`${foeName} 기병에 밀려 물러났다.`, "화살을 맞고 쓰러졌다가 동료에게 업혀 나왔다.", "진흙탕 속에서 대열이 무너졌다."]) + ` 다쳤다. (체력 ${Math.round(p.health)})`;
-    }
-    if (root.Story && root.Story.onSkirmish) root.Story.onSkirmish(w, win);
-    return text;
+  /* 싸움의 상대가 쏘는 것: 마계는 마법. 나라는 종족·문명에 따라 — 엘프 같은 숲의 나라는 마법과 활, 드워프 같은 대장장이 나라는 화승총, 그 밖엔 활 */
+  function battleStyle(w, nid) {
+    if (nid === "demon") return "magic";
+    const N = (w.nations || {})[nid] || {}, towns = Object.values(w.towns).filter((t) => t.nation === nid);
+    const race = N.race || (() => { const c = {}; for (const t of towns) for (const n of w.residents(t.id, true)) c[n.race] = (c[n.race] || 0) + 1; return Object.keys(c).sort((a, b) => c[b] - c[a])[0]; })();
+    const R = A.RACES[race] || {}, smith = towns.some((t) => w.residents(t.id, true).filter((n) => n.job === "blacksmith").length >= 2);
+    if (/elf|엘프|요정|fae/.test(race + (R.name || ""))) return "magic";
+    if (/dwarf|드워프/.test(race + (R.name || "")) || (smith && w.jobOpen && w.jobOpen("w_rune"))) return "gun";
+    return "arrow";
   }
+  const battleStyleName = (st) => ({ arrow: "활", gun: "화승총", magic: "마법" })[st];
+  /** 싸움을 업무처럼 띄운다 (조작 부품 battle 하나) */
+  function battleWork(w, id) {
+    const p = w.player, N = w.natWar, foeNat = id === "frontline" ? "demon" : (natSide(w) === N.a ? N.b : N.a);
+    const style = battleStyle(w, foeNat), foe = id === "frontline" ? "마왕군" : `${A.nationName(w, foeNat)} 병사`;
+    return { id, name: id === "frontline" ? "전선 전투" : "국경 싸움", job: p.job, mins: 240, energy: 25, place: "guild",
+      steps: [{ name: `${foe}와 싸우기`, tool: "battle", p: { style, foe, enemies: id === "frontline" ? 5 : 4, tough: id === "frontline" ? 1 : 0, dmg: Math.max(1, weaponDmg(w)), color: id === "frontline" ? "#8a5cc8" : "#c85a4a" } }] };
+  }
+  A.registerTool("battle", (pp, lv, rng, n) => clamp(0.25 + (n ? n.traits.bravery : 0.5) * 0.3 + (lv - 1) * 0.06 + rng.gauss(0, 0.12), 0, 1), ["body"]);
+  /** 싸움이 끝나면: 점수(0~1)만큼 전선이 움직이고, 이기면 금화와 이름, 지면 다친다 */
+  function finishBattle(w, pl, id, scores) {
+    const p = w.player, q = scores && scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : TOOL_AUTO_BATTLE(w, p), win = q >= 0.5;
+    let text;
+    if (id === "skirmish") {
+      const N = w.natWar, side = natSide(w); if (!N || !side) return finish(w, "싸움은 이미 끝났다.", 0, 0);
+      const dir = side === N.a ? 1 : -1, foe = A.nationName(w, side === N.a ? N.b : N.a);
+      N.front = clamp(N.front + dir * (win ? 2 + 6 * q : -(1 + 3 * (1 - q))), 0, 100);
+      text = win ? `${foe} 병사들을 물리쳤다. 전선이 우리 쪽으로 밀렸다.` : `${foe} 병사들에게 밀려 물러났다.`;
+      if (win) w.record("skirmish", `${jo(p.name, "이/가")} ${w.towns[N.town] ? w.towns[N.town].name : ""} 국경 싸움에서 ${A.nationName(w, side)}의 이름을 높였다`, { actor: p.id, town: N.town, imp: 3, wr: 0.3 });
+    } else {
+      w.war.front = clamp(w.war.front + (win ? 1 + 4 * q : -(1 + 2 * (1 - q))), 0, 100);
+      text = win ? "마왕군의 마법사들을 쓰러뜨렸다. 전선이 조금 밀려 올라갔다." : "마왕군의 마법에 밀려 물러났다.";
+    }
+    if (win) { const g = Math.round(4 + 8 * q); p.gold += g; p.fame += 1; text += ` (금화 ${g}, 명성 +1)`; }
+    else { p.health = Math.max(1, p.health - Math.round(2 + 3 * (1 - q))); if (p.health <= 3) A.fallIll(w, p, "hurt"); text += ` 다쳤다. (체력 ${Math.round(p.health)})`; }
+    if (id === "skirmish" && root.Story && root.Story.onSkirmish) root.Story.onSkirmish(w, win);
+    return finish(w, text, 240, 25);
+  }
+  const TOOL_AUTO_BATTLE = (w, p) => A.TOOL_AUTO.battle(null, Math.max(1, A.skillLv(p, "battle") || 1), w.rng, p);
   function weaponDmg(w) { const e = ext(w); const best = Math.max(0, ...Object.keys(e.inv).filter((id) => ITEMS[id] && ITEMS[id].weapon && e.inv[id] > 0).map((id) => ITEMS[id].weapon)); return best ? best + (e.sharp ? 1 : 0) : 1; }
 
   // ================================================================ 시계·기력
@@ -1720,6 +1740,8 @@
   const jobReady = (j) => A.worksOf(j.id).some(workReady);
   /** 업무를 마친다. scores: 단계별 점수(직접 조작) 또는 null(맡기기 → 자동, 조금 서툴다). grade를 직접 주면 단계 없이 그 품질로 */
   function finishWork(w, pl, wk, scores, grade, townArg) {
+    const wid = typeof wk === "string" ? wk : wk && wk.id;
+    if (wid === "skirmish" || wid === "frontline") return finishBattle(w, pl, wid, scores);
     const p = w.player, town = townArg || w.towns[pl.town];
     if (typeof wk === "string") wk = [...A.worksOf(p.job), ...(p.side ? A.worksOf(p.side) : [])].find((x) => x.id === wk);
     if (!wk) return { text: "할 수 없는 일이다" };
@@ -1987,7 +2009,7 @@
       if (e.wanted.level > 0 && e.wanted.town === pl.town) add({ id: "surrender", label: `자수하기 (벌금 ${15 * e.wanted.level})`, min: 30, e: 0, hint: "감옥에 가지 않고 수배를 푼다", ok: p.gold >= 15 * e.wanted.level, why: "벌금이 모자라다" });
       if (w.war.active) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: "몇 계절 동안 전선에서 싸운다" });
       const side = natSide(w);
-      if (side && w.natWar.town === pl.town) add({ id: "skirmish", label: "국경 싸움에 나서기 (반나절)", min: 240, e: 25, hint: weaponDmg(w) > 1 ? `${A.nationName(w, side)} 편으로 싸운다` : "맨손이다. 무기를 들고 가자", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
+      if (side && w.natWar.town === pl.town) add({ id: "skirmish", label: "국경 싸움에 출전하기", min: 240, e: 25, hint: `${A.nationName(w, side)} 편 · 상대는 ${battleStyleName(battleStyle(w, side === w.natWar.a ? w.natWar.b : w.natWar.a))}${weaponDmg(w) > 1 ? "" : " · 맨손이다"}`, ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
     }
     if (pl.kind === "inn") {
       if (p.home === pl.town && e.reno) add({ id: "reno_info", label: `공사 중 (${Math.max(0, e.reno.until - w.day)}일 남음)`, ok: false, why: `${jo(w.npcs[e.reno.builder].name, "이/가")} ‘${e.reno.name || "집"}’ 공사를 하고 있다` });
@@ -1997,6 +2019,7 @@
       else add({ id: "sleep:inn", label: "여관에서 묵기 (금화 3)", min: 0, e: 0, hint: "다음 날 아침까지", ok: p.gold >= 3 }, { id: "settle", label: "이 마을에 방 얻기", min: 60, e: 5, hint: "이곳이 내 집이 된다" });
     }
     if (pl.kind === "camp" && w.war.active) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: "전선에서 싸운다" });
+    if (pl.kind === "camp" && w.war.active && p.at_war) add({ id: "frontline", label: "마왕군과 싸우러 나가기", min: 240, e: 25, hint: "상대는 마법을 쏜다", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
     return v;
   }
   function doBuilding(w, pl, id, arg) {
@@ -2108,7 +2131,7 @@
     else if (id === "craft") return { text: null, craft: true };
     else if (id === "report") return { text: null, report: true };
     else if (id === "surrender") { const f = 15 * e.wanted.level; p.gold -= f; e.wanted = { town: null, level: 0, lastSeen: 0 }; for (const k of walkers.values()) k.chase = false; text = `벌금 ${f}닢을 내고 수배를 풀었다.`; }
-    else if (id === "skirmish") { const r = skirmish(w, pl); text = r; }
+    else if (id === "skirmish" || id === "frontline") return { sim: battleWork(w, id) };
     else if (id === "enlist") { enlist(p, w); syncPos(w); text = "전선으로 떠났다."; return finish(w, text, 0, 0); }
     else if (id === "rest") { p.energy = Math.min(100, p.energy + 12); p.health = Math.min(10, p.health + 0.5); text = "한숨 돌렸다."; }
     else if (id === "family") {
@@ -2262,7 +2285,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    natSide, skirmish, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

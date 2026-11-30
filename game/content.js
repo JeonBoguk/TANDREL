@@ -468,7 +468,7 @@
       dream_done: "사람들", dream_lost: "사람들", dream_start: "사람들", feast: "사람들",
       engaged: "사람들", burial: "사람들", rite_off: "사람들", build_start: "마을 소식", build_done: "마을 소식", apprentice_done: "사람들",
       ill: "사람들", care: "사람들", retire: "사람들", support: "사람들", estate: "살림·장사",
-      ties: "전황", border_clash: "전황", envoy: "전황", natwar_start: "전황", conquest: "전황", natwar_repelled: "전황", natwar_peace: "전황", natwar_truce: "전황", truce_refused: "전황", lord_watch: "전황", mediate: "전황", skirmish: "전황", served: "사람들", dodge: "사람들", chief: "마을 소식",
+      ties: "전황", border_clash: "전황", envoy: "전황", natwar_start: "전황", conquest: "전황", natwar_repelled: "전황", natwar_peace: "전황", natwar_truce: "전황", truce_refused: "전황", lord_watch: "전황", mediate: "전황", skirmish: "전황", served: "사람들", dodge: "사람들", desert: "사람들", chief: "마을 소식",
       nation_founded: "전황", follow_founder: "사람들", granary_open: "마을 소식", food_aid: "살림·장사", food_worry: "마을 소식", job_born: "살림·장사", founding: "전황",
     },
   });

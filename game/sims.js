@@ -220,6 +220,81 @@
         label(g, msg, W / 2, 118, col.dim, "center"); label(g, `${r} / ${rounds}`, W - 12, 20, col.dim, "right");
       });
     } },
+    // ---------------------------------------------------------------- 싸움 (투사체를 피하며 반격)
+    /* p = { style: "arrow"|"gun"|"magic", foe: 적 이름, enemies: 적 수, dmg: 내 공격력, color }
+     * 화살표·WASD(휴대폰은 끌기)로 움직여 날아오는 것을 피한다. 내 공격은 가장 가까운 적에게 저절로 나가고, Space(휴대폰은 '특기')는 세 갈래 공격(4초마다).
+     * 적의 공격: 화살은 세 발씩 흩뿌리고, 총은 붉은 조준선이 먼저 보인 뒤 빠르게, 마법은 느리게 따라오는 구슬과 가끔 둥근 폭발.
+     * 다섯 번 맞으면 쓰러진다. 점수 = 쓰러뜨린 적 몫과 덜 맞은 몫 */
+    battle: { name: "싸움", how: "화살표(끌기)로 피하고, 공격은 저절로 나간다. Space(특기)는 세 갈래 공격", play(ctx) {
+      const S = stage(ctx.box, 240), P = ctx.p, style = P.style || "arrow", ease = ctx.ease, maxHit = 5, dur = 32;
+      const me = { x: S.W / 2, y: S.H - 28, r: 6, inv: 0 }, foes = [], shots = [], mine = [], aims = [];
+      const n = P.enemies || 4, hp = Math.round(3 + (P.tough || 0));
+      for (let i = 0; i < n; i++) foes.push({ x: S.W * (i + 1) / (n + 1), y: 34 + (i % 2) * 18, hp, max: hp, cd: 0.8 + Math.random() * 1.4, dir: Math.random() < 0.5 ? -1 : 1 });
+      let hits = 0, t = 0, fire = 0, spec = 0, over = false, target = null, msg = "";
+      const spd = { arrow: 150, gun: 360, magic: 85 }[style] / Math.sqrt(ease);
+      const end = () => { if (over) return; over = true; const killed = foes.filter((f) => f.hp <= 0).length / n; setTimeout(() => ctx.done(clamp(0.55 * killed + 0.45 * (1 - hits / maxHit) + (killed === 1 ? 0.1 : 0), 0, 1)), 500); };
+      const shootAt = (f, a, v, kind) => shots.push({ x: f.x, y: f.y + 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, kind, life: 6 });
+      const special = () => { if (spec > 0 || over) return; spec = 4; for (const d of [-0.25, 0, 0.25]) mine.push({ x: me.x, y: me.y - 8, vx: Math.sin(d) * 320, vy: -Math.cos(d) * 320, dmg: (P.dmg || 1) + 1 }); msg = "특기!"; };
+      ctx.press((down) => { if (down) special(); });
+      const btn = el("button", { type: "button", class: "wbtn", style: "margin-top:6px" }, "특기 (Space)"); btn.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); special(); }); ctx.box.append(btn);
+      const toLocal = (e) => { const b = S.c.getBoundingClientRect(); return { x: (e.clientX - b.left) / b.width * S.W, y: (e.clientY - b.top) / b.height * S.H }; };
+      S.c.style.touchAction = "none";
+      S.c.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); target = toLocal(e); S.c.setPointerCapture && S.c.setPointerCapture(e.pointerId); });
+      S.c.addEventListener("pointermove", (e) => { if (target) target = toLocal(e); });
+      S.c.addEventListener("pointerup", () => { target = null; });
+      const stopLoop = loop((dt) => {
+        const { g, W, H, col } = S;
+        if (!over) {
+          t += dt; me.inv = Math.max(0, me.inv - dt); spec = Math.max(0, spec - dt);
+          // 움직이기
+          const h = ctx.held || {}, sp = 150; let mx = (h.R ? 1 : 0) - (h.L ? 1 : 0), my = (h.D ? 1 : 0) - (h.U ? 1 : 0);
+          if (target) { const dx = target.x - me.x, dy = target.y - me.y, d = Math.hypot(dx, dy); if (d > 3) { mx = dx / d; my = dy / d; } }
+          const ml = Math.hypot(mx, my) || 1; me.x = clamp(me.x + mx / ml * sp * dt * (mx || my ? 1 : 0), 8, W - 8); me.y = clamp(me.y + my / ml * sp * dt * (mx || my ? 1 : 0), H * 0.45, H - 8);
+          // 내 공격: 가장 가까운 적에게
+          fire -= dt; const live = foes.filter((f) => f.hp > 0);
+          if (fire <= 0 && live.length) { fire = 0.45; const f = live.reduce((a, b) => (Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a)); const a = Math.atan2(f.y - me.y, f.x - me.x); mine.push({ x: me.x, y: me.y - 6, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, dmg: P.dmg || 1 }); }
+          // 적: 좌우로 움직이며 쏜다
+          for (const f of live) {
+            f.x += f.dir * 30 * dt; if (f.x < 16 || f.x > W - 16) f.dir *= -1;
+            f.cd -= dt; if (f.cd > 0) continue;
+            const a = Math.atan2(me.y - f.y, me.x - f.x);
+            if (style === "arrow") { f.cd = 1.6 + Math.random(); for (const d of [-0.18, 0, 0.18]) shootAt(f, a + d, spd, "arrow"); }
+            else if (style === "gun") { f.cd = 2.2 + Math.random(); aims.push({ f, a, t: 0.6 }); }
+            else { f.cd = 1.8 + Math.random(); if (Math.random() < 0.25) for (let k = 0; k < 8; k++) shootAt(f, k * Math.PI / 4, spd * 0.9, "orb"); else shootAt(f, a, spd, "seek"); }
+          }
+          for (let i = aims.length - 1; i >= 0; i--) { const A2 = aims[i]; A2.t -= dt; if (A2.t <= 0) { if (A2.f.hp > 0) shootAt(A2.f, A2.a, spd, "bullet"); aims.splice(i, 1); } }
+          for (let i = shots.length - 1; i >= 0; i--) {
+            const b = shots[i]; b.life -= dt;
+            if (b.kind === "seek") { const a = Math.atan2(me.y - b.y, me.x - b.x), v = Math.hypot(b.vx, b.vy), cur = Math.atan2(b.vy, b.vx); let d = a - cur; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; const na = cur + clamp(d, -1.2 * dt, 1.2 * dt); b.vx = Math.cos(na) * v; b.vy = Math.sin(na) * v; }
+            b.x += b.vx * dt; b.y += b.vy * dt;
+            if (b.life <= 0 || b.x < -10 || b.x > W + 10 || b.y < -10 || b.y > H + 10) { shots.splice(i, 1); continue; }
+            if (me.inv <= 0 && Math.hypot(b.x - me.x, b.y - me.y) < me.r + (b.kind === "orb" || b.kind === "seek" ? 4 : 2)) { hits++; me.inv = 0.9; shots.splice(i, 1); msg = "맞았다!"; if (hits >= maxHit) { msg = "쓰러졌다…"; end(); } }
+          }
+          for (let i = mine.length - 1; i >= 0; i--) {
+            const b = mine[i]; b.x += b.vx * dt; b.y += b.vy * dt;
+            if (b.y < -10 || b.x < -10 || b.x > W + 10) { mine.splice(i, 1); continue; }
+            const f = foes.find((x) => x.hp > 0 && Math.hypot(x.x - b.x, x.y - b.y) < 10); if (f) { f.hp -= b.dmg; mine.splice(i, 1); if (f.hp <= 0) msg = `${P.foe || "적"} 하나를 쓰러뜨렸다`; }
+          }
+          if (!foes.some((f) => f.hp > 0)) { msg = "모두 물리쳤다!"; end(); }
+          if (t >= dur) { msg = "싸움이 끝났다"; end(); }
+        }
+        // 그리기
+        g.clearRect(0, 0, W, H); bar(g, 0, 0, W, H, col.bg); bar(g, 0, H * 0.45, W, 1, col.line);
+        for (const A2 of aims) { g.strokeStyle = col.bad; g.lineWidth = 1; g.beginPath(); g.moveTo(A2.f.x, A2.f.y); g.lineTo(A2.f.x + Math.cos(A2.a) * 400, A2.f.y + Math.sin(A2.a) * 400); g.stroke(); }
+        for (const f of foes) { if (f.hp <= 0) { bar(g, f.x - 6, f.y + 4, 12, 3, col.line); continue; } bar(g, f.x - 5, f.y - 4, 10, 12, P.color || col.bad); bar(g, f.x - 3, f.y - 10, 6, 6, col.text); bar(g, f.x - 7, f.y - 14, 14 * (f.hp / f.max), 2, col.warn); }
+        for (const b of shots) {
+          if (b.kind === "arrow") { const a = Math.atan2(b.vy, b.vx); g.strokeStyle = col.text; g.lineWidth = 2; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x - Math.cos(a) * 9, b.y - Math.sin(a) * 9); g.stroke(); }
+          else if (b.kind === "bullet") bar(g, b.x - 2, b.y - 2, 4, 4, col.warn);
+          else { g.fillStyle = col.accent; g.beginPath(); g.arc(b.x, b.y, 4, 0, Math.PI * 2); g.fill(); }
+        }
+        for (const b of mine) bar(g, b.x - 1.5, b.y - 3, 3, 6, col.zone);
+        if (!(me.inv > 0 && Math.floor(me.inv * 10) % 2)) { g.fillStyle = col.zone; g.beginPath(); g.arc(me.x, me.y, me.r, 0, Math.PI * 2); g.fill(); g.strokeStyle = col.text; g.lineWidth = 1.5; g.stroke(); }
+        for (let i = 0; i < maxHit; i++) bar(g, 10 + i * 12, 10, 9, 9, i < maxHit - hits ? col.zone : col.line);
+        label(g, `${Math.max(0, Math.ceil(dur - t))}초`, W - 10, 20, col.dim, "right"); label(g, spec > 0 ? `특기 ${Math.ceil(spec)}` : "특기 준비", W - 10, 36, spec > 0 ? col.dim : col.zone, "right");
+        label(g, msg, W / 2, H - 6, col.dim, "center", 12);
+      });
+      return () => { stopLoop(); };
+    } },
     // ---------------------------------------------------------------- 말 고르기 (사람 대하기)
     talk: { name: "말 고르기", how: "손님의 기색을 보고 알맞은 말투를 고른다", play(ctx) {
       const n = ctx.client, rounds = ctx.p.rounds || 2, tr = n ? n.traits : { kindness: 0.6, bravery: 0.5, ambition: 0.5, greed: 0.4 };
@@ -290,7 +365,8 @@
     stop();
     const steps = wk.steps, scores = [];
     const ease = 1 + 0.18 * (Math.max(1, lv) - 1);
-    const st = { wk, i: 0, cleanup: null, pressCb: null, sideCb: null, enterCb: null, keyDown: null, keyUp: null, onEnd };
+    const st = { wk, i: 0, cleanup: null, pressCb: null, sideCb: null, enterCb: null, keyDown: null, keyUp: null, onEnd, held: { L: false, R: false, U: false, D: false } };
+    const dirOf = (e) => (/^(arrowleft|a)$/i.test(e.key) ? "L" : /^(arrowright|d)$/i.test(e.key) ? "R" : /^(arrowup|w)$/i.test(e.key) ? "U" : /^(arrowdown|s)$/i.test(e.key) ? "D" : null);
     cur = st;
     const head = el("div", { class: "simhead" }), body = el("div", { class: "simbody" }), how = el("div", { class: "simhow small muted" }), foot = el("div", { class: "simfoot" });
     host.replaceChildren(head, how, body, foot);
@@ -306,12 +382,13 @@
       e.stopImmediatePropagation();
       if (e.key === " " || e.code === "Space") { e.preventDefault(); if (!e.repeat) press(true); }
       else if (e.key === "Enter") { e.preventDefault(); st.enterCb && st.enterCb(); }
+      else if (dirOf(e)) { e.preventDefault(); st.held[dirOf(e)] = true; if (!e.repeat) st.sideCb && st.sideCb(dirOf(e)); }
       else if (/^(arrowleft|a)$/i.test(e.key)) { e.preventDefault(); st.sideCb && st.sideCb("L"); }
       else if (/^(arrowright|d)$/i.test(e.key)) { e.preventDefault(); st.sideCb && st.sideCb("R"); }
       else if (/^(arrowup|w)$/i.test(e.key)) { e.preventDefault(); st.sideCb && st.sideCb("U"); }
       else if (/^(arrowdown|s)$/i.test(e.key)) { e.preventDefault(); st.sideCb && st.sideCb("D"); }
     };
-    st.keyUp = (e) => { if (e.key === " " || e.code === "Space") { e.stopImmediatePropagation(); press(false); } };
+    st.keyUp = (e) => { if (e.key === " " || e.code === "Space") { e.stopImmediatePropagation(); press(false); } else if (dirOf(e)) { e.stopImmediatePropagation(); st.held[dirOf(e)] = false; } };
     root.addEventListener("keydown", st.keyDown, true); root.addEventListener("keyup", st.keyUp, true);
     function begin() {
       chips();
@@ -321,7 +398,7 @@
       body.replaceChildren();
       let finished = false;
       const lvEase = ease * ([1.25, 1, 0.8][(s.p || {}).level ?? 1] || 1); // 단계 난이도(직업 만들기에서 고른 것)
-      st.cleanup = hand.play({ box: body, p: s.p || {}, lv, ease: lvEase, client: extra.client || null, vocab: extra.vocab || null,
+      st.cleanup = hand.play({ box: body, p: s.p || {}, lv, ease: lvEase, client: extra.client || null, vocab: extra.vocab || null, held: st.held,
         press: (cb) => { st.pressCb = cb; }, side: (cb) => { st.sideCb = cb; }, onEnter: (cb) => { st.enterCb = cb; },
         pressNow: () => st.pressCb && st.pressCb(true), sideNow: (s) => st.sideCb && st.sideCb(s),
         done: (score) => { if (finished || cur !== st) return; finished = true; if (st.cleanup) st.cleanup(); scores[st.i] = clamp(score, 0, 1); st.i++; if (st.i >= steps.length) { chips(); end({ scores }); } else setTimeout(() => cur === st && begin(), 350); } });

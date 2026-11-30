@@ -31,7 +31,7 @@
   // ================================================================ 아침
   const PUBLIC = new Set(["war_start", "victory", "fall", "raid", "liberation", "oracle", "hero", "refuse", "deed", "fallen", "death", "murder", "exile",
     "caught", "marriage", "career", "treasure", "drought", "duel", "revenge", "return", "adulthood", "arrival", "reconcile", "lovers", "arrest", "assault", "report",
-    "border_clash", "envoy", "ties", "natwar_start", "conquest", "natwar_repelled", "natwar_peace", "natwar_truce", "truce_refused", "lord_watch", "mediate", "chief", "festival", "caravan", "plague", "plague_heal", "bandits_beaten", "bandits_won", "dream_done", "nation_founded", "job_born", "founding", "follow_founder"]);
+    "border_clash", "envoy", "ties", "natwar_start", "conquest", "natwar_repelled", "natwar_peace", "natwar_truce", "truce_refused", "lord_watch", "mediate", "desert", "chief", "festival", "caravan", "plague", "plague_heal", "bandits_beaten", "bandits_won", "dream_done", "nation_founded", "job_born", "founding", "follow_founder"]);
   function onDawn(w) {
     G.farmDawn(w);
     G.renoDawn(w);
@@ -452,23 +452,36 @@
       p.dream = null; askDreamLater(w, null); return;
     }
   }
-  /* 왕국 전쟁의 징집령: 내 나라가 싸우면 미션 levy (그 마을에 가서 국경 싸움 세 번). 20일 동안 한 번도 안 나가면 징집을 피한 것이 된다 */
+  /* 왕국 전쟁의 징집령: 내 나라가 싸우면 미션 levy. 이틀 뒤 아침이 집결일이고, 그때까지 싸우는 마을에 가 있지 않으면 징집관이 데려간다.
+   *  그 마을 길드에서 세 번 출전하면 복무를 마친다. 집결일 뒤 복무를 마치기 전에 그 마을을 떠나 사흘이 지나면 탈영병으로 수배된다 */
   function levyTick(w) {
     const p = w.player, e = EX(w); if (!p || !p.alive) return;
-    const N = w.natWar, side = G.natSide(w);
+    const N = w.natWar, side = G.natSide(w), h = G.hour(w);
     for (const m of e.missions) if (!m.done && m.type === "levy") {
+      const T = w.towns[m.town];
       if (!N || N.since !== m.war) { m.done = true; if (m.got > 0) { p.gold += 10 * m.got; p.fame += m.got; G.log(w, `전쟁이 끝났다. 싸운 몫으로 금화 ${10 * m.got}닢을 받았다.`, "good"); } else G.log(w, "전쟁이 끝나 징집이 풀렸다.", "quiet"); continue; }
-      if (!m.got && w.day - m.day >= 20) {
-        m.done = true; m.gaveUp = true; p.flags.add("dodger");
-        for (const n of w.residents(p.home, true)) if (n.controller !== "player" && A.isAdult(n)) adjust(n, p.id, -3);
-        w.record("dodge", `${jo(p.name, "이/가")} ${A.nationName(w, m.side)}의 징집령을 끝내 따르지 않았다`, { actor: p.id, town: p.home, imp: 3, wr: 0.6, sent: -2 });
-      }
+      const due = w.day > m.due || (w.day === m.due && h >= 8);
+      if (due && !m.taken && p.town !== m.town && !p.trip && p.jail === 0 && !p.at_war && !p.asleep) { // 징집관이 데려간다
+        m.taken = true; p.outside = false; w.move(p, m.town); if (G.placeIn) G.placeIn(w, m.town, "guild");
+        G.log(w, `징집관이 찾아와 ${jo(T.name, "으로/로")} 데려갔다. 길드에서 출전하라.`, "warn");
+        if (Story.onForced) Story.onForced(m);
+      } else if (due && p.town === m.town) { m.taken = true; m.away = null; }
+      if (due && m.taken && p.town !== m.town && m.got < m.n) {
+        m.away = m.away ?? w.day;
+        if (w.day - m.away >= 3) { // 탈영
+          m.done = true; m.gaveUp = true; p.flags.add("deserter");
+          const ex = G.ext(w), home = p.home; ex.wanted = { town: home, level: Math.min(3, (ex.wanted.town === home ? ex.wanted.level : 0) + 2), lastSeen: G.absMin ? G.absMin(w) : 0 };
+          for (const n of w.residents(home, true)) if (n.controller !== "player" && A.isAdult(n)) adjust(n, p.id, -5);
+          w.record("desert", `${jo(p.name, "이/가")} ${A.nationName(w, m.side)}의 국경 싸움에서 달아나 탈영병이 되었다`, { actor: p.id, town: home, imp: 4, wr: 0.8, sent: -4 });
+          G.log(w, "복무를 버리고 떠났다. 탈영병으로 수배되었다.", "warn");
+        }
+      } else if (p.town === m.town) m.away = null;
     }
     if (!N || !side || p.at_war || (e.levied || {})[N.since] || isRulerP(w, p)) return;
     (e.levied = e.levied || {})[N.since] = true;
     const T = w.towns[N.town], k = (w.nations[side] && w.nations[side].ruler !== null && w.npcs[w.nations[side].ruler]) || null;
-    const m = addMission(w, { type: "levy", war: N.since, side, town: N.town, n: 3, reward: 30, fame: 3 }); if (!m) return;
-    G.log(w, `${k ? `${k.title || k.name}의 ` : ""}징집령: ${T.name}에서 싸울 사람을 모은다. 길드에서 ‘국경 싸움에 나서기’를 고르면 된다.`, "warn");
+    const m = addMission(w, { type: "levy", war: N.since, side, town: N.town, n: 3, reward: 30, fame: 3, due: w.day + 2 }); if (!m) return;
+    G.log(w, `${k ? `${k.title || k.name}의 ` : ""}징집령: 모레 아침까지 ${T.name} 길드로 모여라. 오지 않으면 징집관이 데리러 온다.`, "warn");
   }
   const isRulerP = (w, p) => A.isRuler(w, p);
   function onSkirmish(w, win) {
@@ -810,7 +823,7 @@
     const N = (id) => (w.npcs[id] ? w.npcs[id].name : "누군가");
     switch (m.type) {
       case "story": { const st = startsOf(m.job)[m.step]; return st ? `첫 걸음 ${m.step + 1}/${startsOf(m.job).length}: ${stText(w, st, m)}` : "첫 걸음"; }
-      case "levy": return `징집: ${w.towns[m.town] ? w.towns[m.town].name : "국경"} 국경 싸움 (${Math.min(m.got || 0, m.n)}/${m.n})`;
+      case "levy": { const tn = w.towns[m.town] ? w.towns[m.town].name : "국경"; return !m.taken && !m.got && w.day <= m.due ? `징집: ${m.due === w.day ? "오늘" : m.due === w.day + 1 ? "내일" : "모레"} 아침 ${tn} 길드 집결` : `징집: ${tn} 국경 싸움 출전 (${Math.min(m.got || 0, m.n)}/${m.n})`; }
       case "dreampick": return "앞으로의 꿈 정하기 (믿는 사람과 이야기)";
       case "dream": { const g = dreamNext(w, m), all = dreamStages(w, m), p = w.player; return g ? `꿈 ‘${A.dreamName(p) || A.DREAMS[m.path].name}’ ${all.indexOf(g) + 1}/${all.length}: ${g.text(w, p, m.d)} (${Math.min(g.need(w, p, m.d), Math.max(0, g.now(w, p, m.d)))}/${g.need(w, p, m.d)})` : "꿈"; }
       case "chore": { const c = CHORES.find((x) => x.kind === m.kind); return c ? `${c.title(w, m)} (${Math.min(c.need, Math.max(0, c.now(w) - m.base))}/${c.need})` : "잔일"; }
