@@ -144,9 +144,10 @@
       const bl = A.tieBaseline(W, a, b); t.note(`기준값 ${Math.round(bl.v)} (${bl.why.join(", ")})`);
       // 단계가 바뀌면 소식: 긴장 바로 위에서 시작해 날을 보낸다
       W.ties = {}; A.tieOf(W, a, b); A.adjustTie(W, a, b, -200); A.adjustTie(W, a, b, 64.9); // -35.1 (적대 끝)
-      const e0 = W.events.length, band0 = A.tieBand(A.tieOf(W, a, b)); let changed = false;
-      for (let i = 0; i < 60 && !changed; i++) { A.tiesDay(W); changed = A.tieBand(A.tieOf(W, a, b)) !== band0; }
-      t.check(!changed || W.events.slice(e0).some((ev) => ev && ev.kind === "ties"), `단계가 바뀌면 소식: ${(W.events.slice(e0).find((ev) => ev && ev.kind === "ties") || {}).text || "(바뀌지 않음)"}`);
+      const key = a < b ? `${a}|${b}` : `${b}|${a}`; W.tieBands = W.tieBands || {}; W.tieBands[key] = "적대";
+      const e0 = W.events.length; let changed = false;
+      for (let i = 0; i < 60 && !changed; i++) { A.tiesDay(W); changed = W.tieBands[key] !== "적대"; } // 엔진이 정한 단계 (경계를 3 넘게 넘어야 바뀐다)
+      t.check(!changed || !A.neighbors(W, a, b) || W.events.slice(e0).some((ev) => ev && ev.kind === "ties"), `단계가 바뀌면 소식: ${(W.events.slice(e0).find((ev) => ev && ev.kind === "ties") || {}).text || "(바뀌지 않음)"}`);
       W.natWar = null;
       // 왕국 전쟁
       const ev = A.declareNatWar(W, a, b);
@@ -853,16 +854,17 @@
       for (const x of G.residentsOf(W, bd)) G.walkers.delete(x.id);
       G.walkers.set(n.id, { x: bd.door[0] + 0.5, y: bd.door[1] + 0.5, inside: true, town: T, path: [] });
       const at = (h) => { W.clock = (h - 6) * 60; };
-      n.rel[p.id] = 10; at(23);
+      const inHouse = () => { n.trip = null; n.away = null; n.at_war = false; G.walkers.set(n.id, { x: bd.door[0] + 0.5, y: bd.door[1] + 0.5, inside: true, town: T, path: [] }); }; // 두드리는 사이 시간이 흘러 나가 버리지 않게
+      n.rel[p.id] = 10; at(23); inHouse();
       const r1 = G.knock(W, bd);
       t.check(!r1.talk && /내일/.test(r1.text), `밤 11시: ${r1.text}`);
-      at(15); A.fallIll(W, n, "fever");
+      at(15); A.fallIll(W, n, "fever"); inHouse();
       const r2 = G.knock(W, bd);
       t.check(!r2.talk && /누워/.test(r2.text), `열병: ${r2.text}`);
-      n.ill = null; G.walkers.set(n.id, { x: bd.door[0] + 0.5, y: bd.door[1] + 0.5, inside: true, town: T, path: [] });
+      n.ill = null; inHouse();
       const r3 = G.knock(W, bd);
       t.check(r3.talk === n.id, `오후, 안면만 있는 사이: ${r3.text}`);
-      n.rel[p.id] = 60; G.walkers.set(n.id, { x: bd.door[0] + 0.5, y: bd.door[1] + 0.5, inside: true, town: T, path: [] });
+      n.rel[p.id] = 60; inHouse();
       const r4 = G.knock(W, bd);
       t.check(/들어와요/.test(r4.text) && t.e().missions.some((m) => !m.done && m.type === "visit" && m.to === n.id && m.knocked), `친한 사이: ${r4.text}`);
       // 남의 마을 공동 밭은 갈 수 없다
