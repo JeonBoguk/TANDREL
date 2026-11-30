@@ -243,9 +243,54 @@
       t.check(JSON.stringify(p.skills.magic_frost) !== xp0, "쓴 마법의 솜씨가 는다");
       p.at_war = false; W.war.active = false;
       // 마법사
-      t.check(A.JOBS.mage && (A.JOBS.mage.teaches || []).includes("magic_fire") && A.worksOf("mage").some((x) => x.steps), "마법사 직업: 불꽃을 익히고 마법 일을 한다");
-      t.check((A.JOBS.priest.teaches || []).includes("magic_light") && (A.JOBS.alchemist.teaches || []).includes("magic_verdant"), "사제는 빛, 연금술사는 덩굴을 안다");
+      t.check(A.JOBS.mage && A.JOBS.mage.tower && A.worksOf("mage").some((x) => x.steps), "마법사 직업: 마탑에서만 되고 마법 일을 한다");
+      t.check(!(A.JOBS.priest.teaches || []).some((k) => /^magic_/.test(k)) && !(A.JOBS.alchemist.teaches || []).some((k) => /^magic_/.test(k)), "마법은 사제·연금술사가 아니라 마탑에서 배운다");
       t.check(A.CONTENT.loot.some((l) => l.id === "book_shadow") && A.KNOW("magic_shadow").lost, "그림자는 잊힌 비술 (황무지에서만)");
+    } },
+    { id: "towers", name: "마탑: 속성마다 그 땅 곁에 하나, 마을로 길이 나 있고, 연구를 거들면 배우고, 익히면 탑의 마법사가 된다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), EL = window.MAGIC_EL;
+      const ts = G.MAP.places.filter((q) => q.kind === "tower");
+      t.check(ts.length === Object.values(EL).filter((x) => x.tower).length, `마탑 ${ts.length}곳: ${ts.map((q) => q.name).join(", ")}`);
+      const LAND = { waste: [9], deep: [3, 4], cliff: [5], sand: [2], forest: [], plain: [0] };
+      for (const q of ts) {
+        const bd = G.MAP.buildings[q.b]; let n = 0;
+        for (let y = bd.y - 8; y <= bd.y + 10; y++) for (let x = bd.x - 8; x <= bd.x + 10; x++) { const c = G.MAP.getT(x, y); if (EL[q.el].land === "forest" ? G.MAP.obj[G.MAP.I(x, y)] === 2 || G.MAP.obj[G.MAP.I(x, y)] === 1 || c === 6 : LAND[EL[q.el].land].includes(c)) n++; }
+        t.check(n >= 8 && G.walkable(W, q.x, q.y) && G.walkable(W, q.x, q.y + 1), `${q.name}: 곁에 ${EL[q.el].land} ${n}칸, 문 앞이 열려 있다`);
+      }
+      const fire = ts.find((q) => q.el === "fire") || ts[0], el = fire.el;
+      const save = { job: p.job, gold: p.gold }; p.energy = 100; p.gold = 0; e.tower = {};
+      const menu = () => G.buildingMenu(W, fire);
+      t.check(!menu().find((o) => o.id === "t_learn").ok, "돈도 없고 거든 적도 없으면 배울 수 없다");
+      G.doBuilding(W, fire, "t_help"); p.energy = 100; G.doBuilding(W, fire, "t_help"); p.energy = 100;
+      t.check(menu().find((o) => o.id === "t_learn").ok, "연구를 두 번 거들면 배울 수 있다");
+      G.doBuilding(W, fire, "t_learn"); p.energy = 100;
+      t.check(A.knows(p, "magic_" + el) && (e.inv.spell || 0) > 0, `${EL[el].name} 마법을 익히고 주문을 쥐었다`);
+      const r = G.doBuilding(W, fire, "t_join");
+      t.check(p.job === "mage" && p.tower === el, `탑의 마법사가 되었다: ${r.text}`);
+      const temple = G.MAP.places.find((q) => q.town === p.town && q.kind === "temple");
+      p.job = "farmer"; t.check(!G.buildingMenu(W, temple).some((o) => o.id === "job:mage"), "신전에서 ‘마법사 되기’는 없다");
+      p.job = save.job; p.gold = save.gold;
+    } },
+    { id: "handstart", name: "직업 없이 시작: 촌장이 이어 주는 세 가지 일을 거들어 보고, 마음 가는 일을 고르면 그 일의 첫 걸음이 이어진다 (마법사는 고를 수 없다)", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      const save = { job: p.job, missions: e.missions }; e.missions = []; p.job = "hand";
+      const m = S.beginStory(W);
+      t.check(m.trial && m.trial.length === 3 && m.trial[0].job === "farmer" && /마을 일 거들기 1\/4/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
+      for (let i = 0; i < 3; i++) {
+        const tw = S.trialWork(W), pl = G.MAP.places.find((q) => q.town === p.town && q.kind === tw.place);
+        const o = G.buildingMenu(W, pl).find((x) => x.id === "wk:" + tw.id);
+        t.check(o && o.ok, `${A.JOBS[tw.job].name} 일터에 ‘${o ? o.label : "?"}’`);
+        p.energy = 100; G.finishWork(W, pl, tw.id, null); S.storyTick(W);
+      }
+      t.check(/내 일 정하기/.test(S.missionTitle(W, m)) && e.jobPick, "다 거들면 일 고르기");
+      const js = S.firstJobs(W);
+      t.check(!js.some((j) => j.id === "mage" || j.id === "hand") && js.filter((j) => j.tried).length === 3 && js[0].tried, `고를 일: ${js.map((j) => j.name + (j.tried ? "*" : "")).join(",")}`);
+      const guild = G.MAP.places.find((q) => q.town === p.town && q.kind === "guild"), jg = G.buildingMenu(W, guild).find((o) => o.id === "job:guard");
+      t.check(!jg || /되기$/.test(jg.label), "일손이 처음 정하는 일은 밑천이 들지 않는다");
+      S.chooseFirstJob(W, "baker");
+      const m2 = e.missions.find((x) => x.type === "story" && !x.done);
+      t.check(p.job === "baker" && m.done && m2 && m2.job === "baker" && /첫 걸음 1/.test(S.missionTitle(W, m2)), `빵집 주인의 첫 걸음: ${m2 && S.missionTitle(W, m2)}`);
+      p.job = save.job; e.missions = save.missions;
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, F 공격·G 특기·X 속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();

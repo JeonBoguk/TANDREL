@@ -258,7 +258,7 @@ function nearPlace() {
   if (st) return st;
   const inB = G.insideBuilding(W);
   if (inB) return G.MAP.places.find((p) => p.b === inB.id) || null;
-  return G.MAP.places.filter((p) => (p.town === t || p.kind === "camp") && p.kind !== "square").find((p) => Math.hypot(p.x + 0.5 - W.ppos.x, p.y + 0.5 - W.ppos.y) < (p.kind === "fields" ? 2.2 : 1.4)) || null;
+  return G.MAP.places.filter((p) => (p.town === t || p.kind === "camp" || p.kind === "tower") && p.kind !== "square").find((p) => Math.hypot(p.x + 0.5 - W.ppos.x, p.y + 0.5 - W.ppos.y) < (p.kind === "fields" ? 2.2 : 1.4)) || null;
 }
 function useTool(tx, ty) {
   const e = G.ext(W), it = G.ITEMS[e.hot[e.sel]];
@@ -322,6 +322,7 @@ function renderHud() {
   $("#clock").textContent = playing() || W.dayOpen ? G.clockText(W) : "—";
   $("#date").textContent = `${W.date()}${W.weather ? " · " + W.weather.kind : ""}${W.holiday ? " · " + W.holiday.name : ""}${W.day < W.droughtUntil ? " · 가뭄" : ""}${W.war.active ? ` · 전선 ${Math.round(W.war.front)}` : " · 평화"}`;
   renderQuests(); renderMenubar();
+  if (playing() && G.ext(W).jobPick && !busy() && !(window.Sims && Sims.running())) { G.ext(W).jobPick = false; setTimeout(() => { if (!busy()) openWin("jobpick"); }, 400); } // 다 거들어 봤다: 일 고르는 창
   const p = W.player, e = G.ext(W);
   if (!playing()) { $("#bl").replaceChildren(); $("#handname").textContent = ""; return; }
   const bar = (lab, v, max, col) => h("div", { class: "bar" }, h("span", null, lab), h("span", { class: "track", role: "meter", "aria-label": lab, "aria-valuenow": Math.round(v), "aria-valuemin": 0, "aria-valuemax": max }, h("span", { style: `display:block;height:100%;width:${clamp01(v / max) * 100}%;background:${col}` })), h("span", { class: "v" }, `${Math.max(0, Math.round(v))}/${max}`));
@@ -348,7 +349,7 @@ function renderQuests() {
   $("#questBody").dataset.sig = sig;
   // 미션을 누르면 그 미션으로 길 안내를 켜고 끈다 (자세한 것은 '전체' → 미션 탭)
   $("#questBody").replaceChildren(...(act.length ? act.slice(0, 3).map((m) => h("button", { class: "q" + (e.nav === m.id ? " nav" : ""), type: "button", title: e.nav === m.id ? "길 안내 끄기" : "이 미션으로 길 안내", "aria-pressed": String(e.nav === m.id),
-      onclick: () => { e.nav = e.nav === m.id ? null : m.id; const g = e.nav && S.missionGoal(W, m); toast(e.nav ? (g ? `길 안내: ${g.label}` : "지금은 갈 곳을 알 수 없다") : "길 안내를 껐다"); renderQuests(); } },
+      onclick: () => { if (m.type === "story" && m.job === "hand" && W.player.job === "hand" && !S.trialWork(W)) { openWin("jobpick"); return; } e.nav = e.nav === m.id ? null : m.id; const g = e.nav && S.missionGoal(W, m); toast(e.nav ? (g ? `길 안내: ${g.label}` : "지금은 갈 곳을 알 수 없다") : "길 안내를 껐다"); renderQuests(); } },
       h("span", { class: "qt" }, (e.nav === m.id ? "▸ " : "") + S.missionTitle(W, m)), h("span", { class: "where" }, S.missionWhere(W, m))))
     : [h("div", { class: "muted small" }, playing() ? "없음" : "—")]));
 }
@@ -490,7 +491,7 @@ function renderMenu() {
   }
   const inv = pl.kind === "house" ? G.inviteAt(W, G.MAP.buildings[pl.b]) : null;
   const name = pl.kind === "inn" && p.home === pl.town ? "내 집" : inv ? `${W.npcs[inv.to].name}의 집` : pl.kind === "house" ? "주민의 집" : pl.name;
-  const placeIcon = window.itemIcon({ tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "bread", fields: "wheat", camp: "spear", station: "table", house: "chair" }[pl.kind] || "chair", 44);
+  const placeIcon = window.itemIcon({ tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "bread", fields: "wheat", camp: "spear", tower: "spell", station: "table", house: "chair" }[pl.kind] || "chair", 44);
   let opts;
   if (bmenu.pick === "board") {
     const list = (G.ext(W).board || {})[pl.town] || [];
@@ -565,8 +566,8 @@ function renderWin() {
   const box = $("#win");
   if (!win) { box.hidden = true; return; }
   if (win === "jobmake" && window.Sims && Sims.running() && $("#win .simwrap")) return; // 시험 중에는 다시 그리지 않는다
-  const titles = { jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "도움말", born: "탄드렐에 어서 와", test: "테스트 단계" };
-  const fn = { codex: winCodex, test: winTest, info: winInfo, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, story: winStory, paperList: winPapers, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
+  const titles = { jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "도움말", born: "탄드렐에 어서 와", test: "테스트 단계", jobpick: "내 일 정하기" };
+  const fn = { jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, story: winStory, paperList: winPapers, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
   const g = GROUPS[groupOf(win)];
   box.hidden = false;
   const scroll = box.querySelector(".body") && box.dataset.win === win ? box.querySelector(".body").scrollTop : 0;
@@ -583,6 +584,7 @@ function winInfo() {
     h("div", null, h("div", { class: "row" }, portraitCanvas(p, 72), h("div", null, h("div", { style: "font-family:var(--ui);font-size:20px" }, p.name), h("div", { class: "muted" }, `${A.RACES[p.race].name} · ${W.jobName(p)}${p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : ""} · ${A.age(p)}세`), h("div", { class: "gold" }, `₲ ${Math.floor(p.gold)} · 명성 ${p.fame}`))),
       h("h3", null, "성격"), h("div", { class: "traits" }, [["탐욕", "greed"], ["선량", "kindness"], ["용기", "bravery"], ["야망", "ambition"]].map(([l, k]) => [h("span", null, l), h("span", { class: "tb" }, h("span", { style: `width:${p.traits[k] * 100}%` }))])),
       h("h3", null, "직업 기술"), h("div", null, G.SKILL[p.job].name),
+      p.job === "hand" ? h("button", { class: "wbtn gold", type: "button", style: "margin-top:6px", onclick: () => openWin("jobpick") }, "내 일 정하기") : null,
       (() => { const mm = G.myMagic(W), EL = window.MAGIC_EL || {}; if (!mm.length) return null; G.ensureSpell(W);
         return [h("h3", null, "익힌 마법"), h("div", { class: "chips" }, mm.map((m) => h("button", { type: "button", class: "chip" + (e.spell === m.id ? " gold" : ""), style: `border-color:${EL[m.id].color}`, "aria-pressed": String(e.spell === m.id), title: `싸움: ${EL[m.id].special} — ${EL[m.id].specialHint}. 싸움 밖: ${EL[m.id].use}`, onclick: () => { e.spell = m.id; renderWin(); } }, `${EL[m.id].name} Lv${m.lv}`))),
           (() => { const D = EL[e.spell]; return D ? h("div", { class: "small muted" }, `‘주문’으로: ${D.use} · 싸움 특기: ${D.special}`) : null; })()]; })(),
@@ -634,6 +636,7 @@ function drawFullMap() {
   for (const m of e.missions) if (!m.done) { const id = m.to ?? m.b ?? m.target ?? m.from; const x = id !== undefined && id !== null ? W.npcs[id] : null; if (x && x.alive && !x.at_war) { const k = G.walkers.get(id); const [tx, ty] = k ? [k.x, k.y] : G.TOWN_POS[x.town]; marks.push({ x: tx, y: ty, color: "#ffd75a", label: x.name }); } }
   if (playing()) for (const f of S.familyList(W, W.player)) if (f.x.alive && !f.x.at_war) { const k = G.walkers.get(f.x.id); const [tx, ty] = k ? [k.x, k.y] : G.TOWN_POS[f.x.town]; marks.push({ x: tx, y: ty, color: "#ff9ac8", label: `${f.rel} ${f.x.name}` }); }
   if (W.war.active) { const c = G.placeOf(G.FRONT, "camp"); marks.push({ x: c.x, y: c.y, color: "#ff6a5a", label: "전선 진지" }); }
+  for (const t of G.MAP.places.filter((q) => q.kind === "tower")) marks.push({ x: t.x, y: t.y, color: ((window.MAGIC_EL || {})[t.el] || {}).color || "#c8b8f0", label: t.name });
   const hb = playing() && G.homeBuilding ? G.homeBuilding(W) : null;
   if (hb) marks.push({ x: hb.x + hb.w / 2, y: hb.y + hb.h / 2, color: "#7CB7E8", shape: "home", label: "내 집" });
   window.drawMap(cv, W, { full: true, marks });
@@ -1078,7 +1081,7 @@ function birth(opts) {
 /* 새 삶: 직업을 고르는 서류 대신, 고른 마을의 촌장과 마주 앉는다. 촌장이 이름·겨레·부를 말·잘하는 일을 묻고,
  * 같은 일 하는 선배가 있으면 그 사람에게, 없으면 자기가 일러 주겠다며 여관 방을 내준다. 새 세계는 마을을 고르는 순간 빚는다 */
 let iv = null; // 면담 { mode, step: town|name|race|gender|job|done, town, name, race, gender, job, busy }
-const JOB_ASK_WORD = { mage: "마법을 부리는 일", farmer: "밭을 갈고 곡식을 기르는 일", baker: "반죽하고 빵 굽는 일", blacksmith: "쇠를 두드려 연장을 만드는 일", merchant: "물건을 사고파는 일", guard: "마을을 지키는 일", adventurer: "먼 데를 다니며 모험하는 일", alchemist: "약초로 약을 달이는 일", priest: "기도하고 아픈 이를 돌보는 일", cook: "음식을 만드는 일", jeweler: "보석을 다듬는 일", doctor: "사람을 고치는 일", builder: "집을 짓는 일", courier: "편지와 소식을 나르는 일", mercenary: "칼로 먹고사는 일" };
+const JOB_ASK_WORD = { farmer: "밭을 갈고 곡식을 기르는 일", baker: "반죽하고 빵 굽는 일", blacksmith: "쇠를 두드려 연장을 만드는 일", merchant: "물건을 사고파는 일", guard: "마을을 지키는 일", adventurer: "먼 데를 다니며 모험하는 일", alchemist: "약초로 약을 달이는 일", priest: "기도하고 아픈 이를 돌보는 일", cook: "음식을 만드는 일", jeweler: "보석을 다듬는 일", doctor: "사람을 고치는 일", builder: "집을 짓는 일", courier: "편지와 소식을 나르는 일", mercenary: "칼로 먹고사는 일" };
 const RACE_WORD = (r) => [r.lifespan ? `${r.lifespan[0]}~${r.lifespan[1]}년을 산다` : "", r.adultAge ? `${r.adultAge}살에 어른이 된다` : "", r.traits && r.traits.bravery > 0.1 ? "용감하다" : r.traits && r.traits.kindness > 0.05 ? "너그럽다" : r.traits && r.traits.greed > 0.05 ? "셈이 밝다" : ""].filter(Boolean).join(" · ");
 function winBorn() {
   const p = W.player, pastLife = !!p;
@@ -1123,7 +1126,7 @@ function winBorn() {
   const c = ch.n, cr = A.RACES[c.race] || {};
   const say = (text) => h("div", { class: "row", style: "gap:12px;align-items:flex-start;margin:0 0 12px" }, portraitCanvas(c, 64),
     h("div", { style: "min-width:0" }, h("div", { class: "small muted" }, `${T.name}의 ${ch.title} ${c.name} · ${cr.name || ""}`), h("p", { style: "margin:4px 0 0" }, text)));
-  const back = h("button", { class: "link small", type: "button", onclick: () => next({ step: { name: "town", race: "name", gender: "race", job: "gender", done: "job" }[iv.step] }) }, "← 앞 질문으로");
+  const back = h("button", { class: "link small", type: "button", onclick: () => next({ step: { name: "town", race: "name", gender: "race", done: "gender" }[iv.step] }) }, "← 앞 질문으로");
   if (iv.step === "name") {
     const input = h("input", { class: "field", id: "bName", maxlength: 10, required: true, placeholder: "예: 하늘", value: iv.name || "" });
     const form = h("form", { class: "row", style: "gap:8px" }, input, h("button", { class: "wbtn gold", type: "submit" }, "말한다"));
@@ -1135,17 +1138,19 @@ function winBorn() {
   if (iv.step === "gender") {
     const same = iv.race === c.race, rn = (A.RACES[iv.race] || {}).name || "";
     const react = same ? `같은 ${cr.name}${jo(cr.name || "", "이로군/로군").slice((cr.name || "").length)}. 반갑소.` : Object.keys(T.races || {}).includes(iv.race) ? `우리 마을에도 ${jo(rn, "이/가")} 여럿 사오. 금방 익숙해질 거요.` : `우리 마을엔 ${jo(rn, "이/가")} 드무니 다들 신기해할 거요. 너무 마음 쓰지 마시오.`;
-    return [say(`${react} 그리고 실례지만, 어떻게 불러 드리면 되겠소?`), h("div", { class: "opts" }, [["남자", "형씨라고 불러도 좋소"], ["여자", "아가씨라고 불러도 좋소"], ["말하지 않겠다", "이름으로 불러 주시오"]].map(([g, hint]) => btn(g, hint, () => next({ gender: g, step: "job" })))), back];
+    return [say(`${react} 그리고 실례지만, 어떻게 불러 드리면 되겠소?`), h("div", { class: "opts" }, [["남자", "형씨라고 불러도 좋소"], ["여자", "아가씨라고 불러도 좋소"], ["말하지 않겠다", "이름으로 불러 주시오"]].map(([g, hint]) => btn(g, hint, () => next({ gender: g, step: "done" })))), back];
   }
-  if (iv.step === "job") {
-    const jobs = (mode === "new" ? A.CONTENT.jobs.filter((j) => !j.emerge) : W.openJobs()).filter((j) => G.SKILL[j.id]);
-    return [say(`좋소, ${iv.name}. 이 마을에서 먹고살려면 일이 있어야 하오. 무슨 일에 자신이 있소?`), h("div", { class: "opts" }, jobs.map((j) => btn(JOB_ASK_WORD[j.id] || `${j.name} 일`, `${j.name} · ${j.skill ? G.SKILL[j.id].name : (A.worksOf(j.id).find((x) => x.steps) || {}).name || ""}`, () => next({ job: j.id, step: "done" })))), back];
-  }
-  // 6) 마무리: 누구에게 배울지 일러 주고 방을 내준다
-  const J = A.JOBS[iv.job] || {}, senior = W.residents(iv.town, true).filter((x) => x.controller !== "player" && A.isAdult(x) && x.job === iv.job && x !== c && !A.isRuler(W, x)).sort((a, b) => b.fame - a.fame)[0];
-  const teach = c.job === iv.job ? `마침 나도 ${jo(J.name, "이오/요")}. 내가 직접 가르쳐 주겠소.` : senior ? `그렇다면 우리 마을 ${J.name} ${senior.name}에게 배우시오. 내 미리 말해 두리다.` : `우리 마을엔 아직 ${jo(J.name, "이/가")} 없소. 처음 하는 일이라도 내가 아는 만큼은 일러 주겠소.`;
-  return [say(`${teach} 여관에 방 하나를 내주겠소. 오늘부터 ${iv.name}${jo(iv.name, "은/는").slice(iv.name.length)} ${T.name} 사람이오.`),
-    h("button", { class: "wbtn gold full", type: "button", onclick: () => { const o = { name: iv.name, race: iv.race, job: iv.job, town: iv.town, gender: iv.gender }; iv = null; birth(o); } }, `${T.name}에서 살기 시작하기`), back];
+  // 5) 마무리: 당장 일을 정하지 않는다. 며칠 이것저것 거들어 보고 고른다 (마법사는 여기서 고르는 일이 아니다: 마탑에서)
+  return [say(`먹고살 일은 차차 정합시다. 처음 온 사람이 무엇이 맞는지 어찌 알겠소. 며칠 마을 일을 이것저것 거들어 보시오. 내가 이어 주리다. 여관에 방 하나를 내주겠소. 오늘부터 ${iv.name}${jo(iv.name, "은/는").slice(iv.name.length)} ${T.name} 사람이오.`),
+    h("button", { class: "wbtn gold full", type: "button", onclick: () => { const o = { name: iv.name, race: iv.race, job: "hand", town: iv.town, gender: iv.gender }; iv = null; birth(o); } }, `${T.name}에서 살기 시작하기`), back];
+}
+/* 일손이 제 일을 정하는 창: 거들어 본 일이 먼저 나온다. 마법사는 없다(마탑에서 된다) */
+function winJobPick() {
+  const jobs = S.firstJobs(W);
+  return [h("p", { style: "margin-top:0" }, "어떤 일을 하며 살까? 해 본 일이 아니어도 된다."),
+    h("div", { class: "opts" }, jobs.map((j) => h("button", { class: "opt" + (j.tried ? " quest" : ""), type: "button", onclick: () => { const t = S.chooseFirstJob(W, j.id); G.ext(W).jobPick = false; closeWin(); if (t) toast(t, "good"); renderHud(); renderHotbar(true); } },
+      h("b", null, j.name), h("span", null, [JOB_ASK_WORD[j.id] || "", j.tried ? "거들어 봄" : ""].filter(Boolean).join(" · "))))),
+    h("p", { class: "small muted" }, "마법은 들판 곳곳의 마탑에서 배운다. 창을 닫고 더 생각해도 된다. ‘나’ 창에서 다시 연다.")];
 }
 
 // ---- 저장

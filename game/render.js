@@ -18,8 +18,8 @@
     field: "#8a5f36", tilled: "#6f4a29", wet: "#4f3420", waste: ["#8a6b5c", "#7f6152"], bridge: "#a87a4c", bridge2: "#8b6138",
     trunk: "#6b4a2b", shadow: "rgba(20,30,10,0.28)", stone: "#9a9ea6", stoneD: "#777c85", fence: "#a3743f", fenceD: "#7c5428",
   };
-  const ROOF = { tavern: ["#b8463a", "#93362c"], forge: ["#55555f", "#3f3f47"], temple: ["#5b80c2", "#46669f"], guild: ["#4f7041", "#3c5631"], market: ["#e2b84a", "#c4982f"], inn: ["#c76a3f", "#a65330"], house: ["#9a5a3a", "#7e472d"] };
-  const WALL = { tavern: "#c08a55", forge: "#8f877b", temple: "#ece4d2", guild: "#b19c74", market: "#e8d6a6", inn: "#e0c79c", house: "#dcc49a" };
+  const ROOF = { tower: ["#7a5ab0", "#5e4590"], tavern: ["#b8463a", "#93362c"], forge: ["#55555f", "#3f3f47"], temple: ["#5b80c2", "#46669f"], guild: ["#4f7041", "#3c5631"], market: ["#e2b84a", "#c4982f"], inn: ["#c76a3f", "#a65330"], house: ["#9a5a3a", "#7e472d"] };
+  const WALL = { tower: "#8f877b", tavern: "#c08a55", forge: "#8f877b", temple: "#ece4d2", guild: "#b19c74", market: "#e8d6a6", inn: "#e0c79c", house: "#dcc49a" };
   const JOBC = new Proxy({}, { get: (_, id) => (A.JOBS[id] && A.JOBS[id].color) || "#8a8f9a" });
   const SKIN = { human: "#f1c9a5", elf: "#f6dcc7", dwarf: "#e0a982", beastkin: "#c99566" };
   const HAIR = ["#3b2a1e", "#7a4a26", "#d9b25a", "#a33a2a", "#2a2a2a", "#cfcfcf", "#5a3d7a"];
@@ -731,6 +731,7 @@
       if (Math.floor(this.t * 2) % 2) { b.fillStyle = "rgba(255,255,200,0.9)"; b.fillRect(cx + 4, by - 13, 1, 1); }
     }
     building(b, w, bd) {
+      if (bd.kind === "tower") return this.tower(b, bd);
       if (ART) return this.building16(b, w, bd);
       const [sx, sy] = this.toBuf(bd.x, bd.y), W = bd.w * TS, H = bd.h * TS;
       const sty = G.styleOf(w, bd);
@@ -802,7 +803,7 @@
       const sty = G.styleOf(w, bd), [sx, sy] = this.toBuf(bd.x, bd.y), Wd = bd.w * TS, Hd = bd.h * TS, wall = sty.wall || WALL[bd.kind] || WALL.house;
       if (wallOnly) return this.backWall(b, bd, sx, sy, Wd, Hd, wall);
       if (ART) { // 널마루(또는 돌바닥): 4px 널 줄, 이음매가 엇갈린다
-        const stone = !sty.floor && (bd.kind === "temple" || bd.kind === "forge"), R = stone ? ART.RAMP.stone : ART.RAMP.wood, carpet = sty.floor && sty.floor[0];
+        const stone = !sty.floor && (bd.kind === "temple" || bd.kind === "forge" || bd.kind === "tower"), R = stone ? ART.RAMP.stone : ART.RAMP.wood, carpet = sty.floor && sty.floor[0];
         for (let y = TS; y < bd.h * TS; y++) for (let k = 0; k < Wd; k++) {
           const row = Math.floor(y / 4), v = y % 4, seam = (k + row * 7) % (stone ? 8 : 20) === 0;
           b.fillStyle = v === 3 || seam ? R[2] : v === 0 ? R[stone ? 5 : 6] : R[stone ? 4 : 5];
@@ -811,7 +812,7 @@
         if (carpet) { b.fillStyle = carpet; b.fillRect(sx + 8, sy + TS + 6, Wd - 16, Hd - TS - 12); b.fillStyle = shade(carpet, 0.25); b.fillRect(sx + 10, sy + TS + 8, Wd - 20, 1); b.fillRect(sx + 10, sy + Hd - 8, Wd - 20, 1); }
         return;
       }
-      const plank = sty.floor ? sty.floor : bd.kind === "temple" ? ["#d8d0c0", "#cdc4b2"] : bd.kind === "forge" ? ["#8a8478", "#7d776c"] : ["#b98a58", "#ad7f50"];
+      const plank = sty.floor ? sty.floor : bd.kind === "temple" || bd.kind === "tower" ? ["#d8d0c0", "#cdc4b2"] : bd.kind === "forge" ? ["#8a8478", "#7d776c"] : ["#b98a58", "#ad7f50"];
       for (let ry = 1; ry < bd.h; ry++) for (let k = 0; k < bd.w * 2; k++) { b.fillStyle = plank[(k + ry) & 1]; b.fillRect(sx + k * 8, sy + ry * TS, 8, TS); }
       b.fillStyle = "rgba(0,0,0,0.12)"; for (let ry = 1; ry < bd.h; ry++) b.fillRect(sx, sy + ry * TS, Wd, 1);
     }
@@ -879,6 +880,38 @@
         case "basket": ol(3, 6, 10, 7); R(3, 6, 10, 7, "#c9a24a"); for (let k = 3; k < 13; k += 2) R(k, 6, 1, 7, "#a8823a"); R(3, 6, 10, 1, "#e8c46a"); break;
         default: ol(3, 4, 10, 9); R(3, 4, 10, 9, "#9a6a3a");
       }
+    }
+    /** 마탑: 둥근 돌탑(빛은 왼쪽 위, 돌 세 톤) + 속성 빛깔 고깔 지붕 + 깜박이는 창과 꼭대기 구슬. 굵은 외곽선 */
+    tower(b, bd) {
+      const [sx, sy] = this.toBuf(bd.x, bd.y), W = bd.w * TS, H = bd.h * TS, cx = Math.round(sx + W / 2), bot = sy + H;
+      const St = ART ? ART.RAMP.stone : ["#3a3a42", "#55565e", "#6d6f77", "#868890", "#868890", "#a2a4a8", "#bfc0c0"], E = (window.MAGIC_EL || {})[bd.el] || {}, col = E.color || "#c8b8f0";
+      const dark = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = (v) => Math.round(v * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+      const O = "#26180f", bw = 40, bh = 84, x0 = cx - bw / 2, y0 = bot - bh, blink = Math.floor(this.t * 1.5 + bd.id) % 4 === 0;
+      b.fillStyle = C.shadow; b.fillRect(x0 + 4, bot - 2, bw + 6, 5);
+      // 받침
+      b.fillStyle = O; b.fillRect(x0 - 5, bot - 9, bw + 10, 10); b.fillStyle = St[2]; b.fillRect(x0 - 4, bot - 8, bw + 8, 8); b.fillStyle = St[4]; b.fillRect(x0 - 4, bot - 8, bw + 8, 2);
+      // 몸통
+      b.fillStyle = O; b.fillRect(x0 - 1, y0 - 1, bw + 2, bh - 7);
+      b.fillStyle = St[3]; b.fillRect(x0, y0, bw, bh - 9); b.fillStyle = St[5]; b.fillRect(x0, y0, 9, bh - 9); b.fillStyle = St[1]; b.fillRect(x0 + bw - 9, y0, 9, bh - 9);
+      for (let y = y0 + 6, r = 0; y < bot - 9; y += 7, r++) { b.fillStyle = St[2]; b.fillRect(x0, y, bw, 1); for (let x = x0 + (r % 2 ? 6 : 12); x < x0 + bw - 2; x += 12) b.fillRect(x, y - 6, 1, 6); }
+      // 문 (아치)
+      b.fillStyle = O; b.fillRect(cx - 7, bot - 25, 14, 17); b.fillRect(cx - 5, bot - 27, 10, 2);
+      b.fillStyle = "#6a4426"; b.fillRect(cx - 6, bot - 24, 12, 16); b.fillRect(cx - 4, bot - 26, 8, 2); b.fillStyle = "#8a5a32"; b.fillRect(cx - 6, bot - 24, 3, 16); b.fillStyle = "#e0b04a"; b.fillRect(cx + 3, bot - 16, 1, 2);
+      // 창 둘 (속성 빛)
+      for (const [wx, wy] of [[cx - 1, y0 + 34], [cx - 1, y0 + 12]]) { b.fillStyle = O; b.fillRect(wx - 3, wy - 1, 8, 12); b.fillStyle = blink ? "#fff6d0" : col; b.fillRect(wx - 2, wy, 6, 10); b.fillStyle = dark(col.length === 7 ? col : "#c8b8f0", 0.6); b.fillRect(wx + 2, wy, 2, 10); }
+      // 처마 띠
+      b.fillStyle = O; b.fillRect(x0 - 5, y0 - 4, bw + 10, 7); b.fillStyle = St[4]; b.fillRect(x0 - 4, y0 - 3, bw + 8, 5); b.fillStyle = St[6]; b.fillRect(x0 - 4, y0 - 3, bw + 8, 1);
+      // 고깔 지붕
+      const rh = 34, rw = bw + 10, c1 = col.length === 7 ? col : "#c8b8f0";
+      for (let k = 0; k < rh; k += 2) {
+        const wd = Math.max(2, Math.round(rw * (1 - k / rh))), lx = cx - Math.round(wd / 2), y = y0 - 5 - k;
+        b.fillStyle = O; b.fillRect(lx - 1, y - 1, wd + 2, 3);
+        b.fillStyle = dark(c1, 0.82); b.fillRect(lx, y, wd, 2); b.fillStyle = c1; b.fillRect(lx, y, Math.ceil(wd * 0.45), 2); b.fillStyle = dark(c1, 0.6); b.fillRect(lx + wd - Math.ceil(wd * 0.25), y, Math.ceil(wd * 0.25), 2);
+      }
+      // 꼭대기 구슬
+      const ty = y0 - 5 - rh - 5;
+      b.fillStyle = O; b.fillRect(cx - 3, ty - 1, 6, 7); b.fillStyle = blink ? "#fff6d0" : c1; b.fillRect(cx - 2, ty, 4, 5); b.fillStyle = "#ffffff"; b.fillRect(cx - 2, ty, 1, 1);
+      bd._signAt = [cx, ty - 6];
     }
     /** 싸움의 탄·경고·효과 (단색, 그라데이션 없이) */
     fightLayer(b, F, EL) {
@@ -973,6 +1006,7 @@
         const sg = { tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "bread" }[bd.kind]; // 간판 그림
         if (sg) { const sz = Math.round(this.px * 7); ctx.imageSmoothingEnabled = false; ctx.drawImage(itemIconCanvas(sg), Math.round(sx - sz / 2), Math.round(sy - sz / 2), sz, sz); }
         const near = w.ppos && Math.hypot(bd.door[0] + 0.5 - w.ppos.x, bd.door[1] + 0.5 - w.ppos.y) < 5;
+        if (bd.kind === "tower") { outline(bd.name, sx, sy, 13, ((window.MAGIC_EL || {})[bd.el] || {}).color || "#ffe9a8"); continue; } // 마탑 이름은 멀리서도 보인다
         if (near || (this.hover && this.hover.building === bd)) { const [tx, ty] = P(...this.toBuf(bd.x + bd.w / 2, bd.y - 0.7)); outline(bd.kind === "inn" && w.player && w.player.home === bd.town ? "내 집" : bd.name, tx, ty, 14, "#ffe9a8"); }
       }
       // 마을 이름

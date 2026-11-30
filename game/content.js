@@ -31,6 +31,8 @@
   A.extend({
     // ------------------------------------------------------------ 새 직업: 요리사
     jobs: [
+      // 일손: 새로 온 사람이 아직 제 일을 정하기 전. 여러 일을 거들어 보고 고른다 (주민은 갖지 않는다, 직업 목록에도 나오지 않는다)
+      { id: "hand", name: "일손", hidden: true, income: [0.8, 2.2], entry_cost: 0, weight: 0, start_text: "마을 일손이 되었다", color: "#9a8a70", icon: "🧺", workplace: "guild", teaches: [] },
       { id: "cook", name: "요리사", income: [1.8, 4.5], food: 1.2, entry_cost: 30, weight: 0.8, start_text: "작은 식당을 차렸다",
         color: "#d9534f", icon: "🍳", workplace: "tavern",
         skill: { name: "솜씨 좋은 요리", hint: "먹을거리 2개로 특선 요리를 만든다. 사람에게 쓰면 대접한다",

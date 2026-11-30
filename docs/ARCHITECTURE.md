@@ -61,6 +61,7 @@ Asteria.extend({
   - 끝없이 생기는 앎(engine `experienceBirth`): 인물의 경험 `n.exp{"분야:대상": 값}`이 80을 넘으면, 그 사람의 일 밖 경험(또는 두 경험의 만남)에서 지식이 처음 생긴다(`makeKnowledge`, 대상의 `doms`·`names`). 직업의 `exp: [[분야, 대상]]`이 일에서 쌓이는 경험. 대상은 `CONTENT.subjects` + `race:<id>` + `env:<id>`.
   - 종족의 탄생과 사라짐(engine `raceLife`): 혼혈이 굳어짐·땅에 적응(`ENVS`, 마을 위치로 `envOf`)·마력의 폭풍·사라짐(`race_gone`). 새 종족은 `w.defs.races`, 자기 말은 지식 `lang_<id>`.
   - 직업의 생애(engine `jobLife`, 한 달에 한 번): 전문화(업무의 `specName`), 소멸(`job_gone`)·부활(`job_revived`). 부업은 인물의 `n.side`.
+  - 직업 플래그: `hidden`(일손처럼 목록·주민에게 나오지 않음), `tower`(마법사처럼 일터의 '~ 되기'·처음 고르는 목록에 없고 마탑에서만). 마탑은 `MAGIC_EL[el].tower`·`land`가 있는 속성마다 지도를 빚을 때 세운다(장소 kind "tower", `el`).
   - 새 직업은 팩 하나로 더할 수 있다: `game/pack-jeweler.js`가 예. 아이템의 `foundAt: "rock"`, `chance`로 바위에서 나오게 할 수 있다. 직업 그림은 `look.hat`·`look.prop`.
 - 직업의 일은 `works`에 적는다. `sim`은 처리 이름으로, game.js의 `SIMS` 등록표(`shift`: 반나절 일하기, `make`: 재료 → 물건)에 있어야 한다. 새 처리는 `Game.registerSim(id, (w, work, {town, pl}) => 결과 문장)`. 처리가 등록된 일이 없는 직업은 플레이어에게 열리지 않는다(`Game.jobReady`). 목록은 `Asteria.worksOf(직업)`.
 - 직업별로 손에 드는 것은 `render.js`의 `PROP16`.
