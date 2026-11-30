@@ -125,7 +125,7 @@
     if (["career", "treasure", "drought"].includes(kind)) return "살림·장사";
     return "사람들";
   }
-  function afterTick(w) { checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); farmChores(w); choreTick(w); earlyVisits(w); }
+  function afterTick(w) { checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); dreamTick(w); farmChores(w); choreTick(w); earlyVisits(w); }
   /* ---------------------------------------------------------------- 첫 사흘: 사람이 먼저 찾아온다
    *  첫날 낮: 마음씨 좋은 이웃이 먹을 것을 들고 인사하러 온다 · 이튿날 아침: 선배(없으면 촌장)가 어떻게 지내는지 들여다본다 ·
    *  이튿날~사흘째 오후: 이웃이 작은 부탁을 한다. ext.early = { day, done: {welcome, checkin, favor} }. 다가올 사람은 걸어와서 말을 건다(walker.seek) */
@@ -335,7 +335,7 @@
   }
   /* 두 번째 이야기 '마을에 자리 잡기': 첫 걸음 뒤 한 주쯤 붙잡을 목표 넷. 순서 없이 아무것부터 해도 되고, 미션 칸에는 아직 안 한 것 하나가 보인다.
    *  이웃 하나와 가까워지기 · 좋은 솜씨 한 번 · 마을 부탁 셋 · 내 방 손보기(목수가 없으면 금화 모으기). 다 하면 마을이 제 사람으로 쳐 준다 */
-  const isSide = (m) => m.type !== "story" && m.type !== "arc";
+  const isSide = (m) => !["story", "arc", "dream", "dreampick"].includes(m.type);
   const stepWorks = (p) => A.worksOf(p.job).filter((x) => x.steps);
   const ARC = [
     { id: "friend", text: (w) => { const b = bestFriend(w); return `이웃 하나와 가까워지기 (${b ? `${b.name} ${Math.max(0, Math.round(opinion(b, w.player.id)))}/30` : "0/30"})`; },
@@ -385,6 +385,73 @@
     const e = EX(w);
     for (const m of e.missions) if (!m.done && m.type === "chore") { const c = CHORES.find((x) => x.kind === m.kind); if (c && c.now(w) - m.base >= c.need) completeMission(w, m, `${c.title(w, m)}: 해냈다.`); }
   }
+  /* 세 번째 이야기 '꿈': 자리를 잡은 뒤 믿을 만한 사람과 이야기하며 꿈을 하나 고른다(미션 dreampick). 고른 꿈은 p.dream에 담기고(주민의 꿈과 같은 정의),
+   *  꿈마다 3~4단계의 긴 목표가 미션 dream으로 이어진다. 다 이루면 세계 기록에 남고 새 꿈을 고를 수 있다 */
+  const step3 = (v) => Math.max(10, Math.round(v / 10) * 10);
+  const DREAM_PATHS = {
+    wealth: { hint: "금화를 모아 손꼽히는 부자가 되기", stages: [
+      { text: (w, p, d) => `금화 ${step3(d.goal / 3)}닢 모으기`, need: (w, p, d) => step3(d.goal / 3), now: (w, p) => Math.floor(p.gold), goal: workPlace, say: "모으는 것부터야. 버는 걸 늘리고 쓰는 걸 줄여." },
+      { text: (w, p, d) => `금화 ${step3(d.goal * 2 / 3)}닢 모으기`, need: (w, p, d) => step3(d.goal * 2 / 3), now: (w, p) => Math.floor(p.gold), goal: (w) => place(w, w.player.town, "tavern", "주점 (다른 마을 시세)"), say: "품삯만으론 더디지. 싸게 사서 비싸게 파는 것도 길이야. 주점 길손에게 시세를 물어봐." },
+      { text: (w, p, d) => `금화 ${d.goal}닢 모으기`, need: (w, p, d) => d.goal, now: (w, p) => Math.floor(p.gold), goal: workPlace, say: "거의 다 왔어. 여기서 흔들리지 마." } ] },
+    shop: { hint: "다른 일을 배워 그 길로 들어서기", pickJob: true, stages: [
+      { when: (w, p, d) => !!A.JOBS[d.job].needKnow && !A.knows(p, A.JOBS[d.job].needKnow), text: (w, p, d) => `‘${A.KNOW(A.JOBS[d.job].needKnow).name}’ 배우기 (아는 사람에게 ‘무언가 가르쳐 줄 수 있어요?’)`, need: () => 1, now: (w, p, d) => (A.knows(p, A.JOBS[d.job].needKnow) ? 1 : 0),
+        goal: (w, p, d) => { const k = A.JOBS[d.job].needKnow, t = w.residents(p.town, true).find((n) => n.controller !== "player" && A.isAdult(n) && A.knows(n, k)), kk = t && G.walkers.get(t.id); return kk ? { x: kk.x, y: kk.y, label: `${t.name} (배우기)` } : unmet(w); }, say: "그 일은 아는 게 있어야 해. 아는 사람을 찾아가 가르쳐 달라고 해." },
+      { text: (w, p, d) => `금화 ${A.JOBS[d.job].entry_cost}닢 모으기 (${A.JOBS[d.job].name}의 밑천)`, need: (w, p, d) => A.JOBS[d.job].entry_cost, now: (w, p) => Math.floor(p.gold), goal: workPlace, say: "그 길에 들어서려면 밑천이 들어. 지금 일로 모아." },
+      { text: (w, p, d) => `${A.JOBS[d.job].name} 되기 (그 일터에서)`, need: () => 1, now: (w, p, d) => (p.job === d.job ? 1 : 0), goal: (w, p, d) => place(w, p.town, A.JOBS[d.job].workplace || "square", `${A.JOBS[d.job].name} 일터`), say: "이제 가서 문을 두드려. 일터에서 ‘되기’를 고르면 돼." } ] },
+    family: { hint: "사랑하는 사람과 가정을 꾸리기", stages: [
+      { text: () => "마음 맞는 사람 만들기 (사이 50)", need: () => 50, now: (w, p) => { const b = bestFriend(w); return b ? Math.round(opinion(b, p.id)) : 0; }, goal: (w) => { const b = bestFriend(w), k = b && G.walkers.get(b.id); return k ? { x: k.x, y: k.y, label: `${b.name} (함께 시간 보내기)` } : unmet(w); }, say: "자주 보고, 약속 잡고, 작은 선물도 해. 마음은 그렇게 쌓여." },
+      { text: () => "연인 되기", need: () => 1, now: (w, p) => (p.lover !== null && p.lover !== undefined) || (p.spouse !== null && p.spouse !== undefined) ? 1 : 0, goal: (w) => { const b = bestFriend(w), k = b && G.walkers.get(b.id); return k ? { x: k.x, y: k.y, label: `${b.name} (마음 전하기)` } : null; }, say: "마음이 통했으면 말해. 기다리기만 하면 놓쳐." },
+      { text: () => "혼례 올리기", need: () => 1, now: (w, p) => (p.spouse !== null && p.spouse !== undefined ? 1 : 0), goal: (w, p) => { const n = w.npcs[p.lover], k = n && G.walkers.get(n.id); return k ? { x: k.x, y: k.y, label: `${n.name} (청혼)` } : null; }, say: "함께 살 사람이면 청혼해. 마을 사람들이 혼례를 차려 줄 거야." },
+      { text: () => "아이 갖기", need: () => 1, now: (w, p) => (p.children.length ? 1 : 0), goal: () => null, say: "이제 서두를 것 없어. 함께 지내다 보면 찾아올 거야." } ] },
+    fame: { hint: "누구나 아는 이름이 되기", stages: [
+      { text: (w, p, d) => `명성 ${d.start + 5} 쌓기`, need: (w, p, d) => d.start + 5, now: (w, p) => p.fame, goal: (w) => place(w, w.player.town, "guild", "길드 게시판"), say: "이름은 남이 불러 줘야 나. 의뢰를 해내고, 좋은 솜씨를 내." },
+      { text: (w, p, d) => `명성 ${d.start + 12} 쌓기`, need: (w, p, d) => d.start + 12, now: (w, p) => p.fame, goal: (w) => place(w, w.player.town, "guild", "길드 게시판 (현상금)"), say: "현상금 같은 큰일을 해내면 소문이 빨리 퍼져." },
+      { text: (w, p, d) => `명성 ${d.goal} 쌓기`, need: (w, p, d) => d.goal, now: (w, p) => p.fame, goal: workPlace, say: "걸작 한 번이면 다른 마을까지 이름이 가. 손을 갈고닦아." } ] },
+    wander: { hint: "여러 마을을 두루 다녀 보기", stages: [2, 3, 4].map((k, i) => ({ text: () => `가 본 마을 ${k}곳 (지금 사는 마을 포함)`, need: () => k, now: (w, p) => p.stat.towns.length,
+      goal: (w, p) => { const t = nearestUnseen(w); return t ? place(w, t, "square", `${w.towns[t].name}`) : null; }, say: ["길을 나서 봐. 마부가 있으면 마차를 타도 돼.", "한 곳 더. 마을마다 사는 법이 달라.", "마지막 한 곳. 다녀오면 세상이 다르게 보일 거야."][i] })) },
+    kindness: { hint: "어려울 때 찾아가는 사람 되기", stages: [3, 6, 10].map((k, i) => ({ text: (w, p, d) => `이웃 부탁 ${k}번 들어주기`, need: () => k, now: (w, p, d) => tallyOf(w).quests - d.q0,
+      goal: (w) => { const x = EX(w).missions.find((y) => !y.done && isSide(y) && y.type !== "appt"); return x ? missionGoal(w, x) : place(w, w.player.town, "guild", "길드 게시판"); }, say: ["부탁은 작은 것부터. 길드 게시판도 보고, 이웃 얘기도 들어 봐.", "벌써 다들 너를 찾기 시작했어.", "이제 ‘어려울 때 찾아가는 사람’이라고 불릴 거야."][i] })) },
+  };
+  function nearestUnseen(w) {
+    const p = w.player, [hx, hy] = G.TOWN_POS[p.town] || [0, 0];
+    return Object.keys(G.TOWN_POS).filter((t) => w.towns[t] && !w.towns[t].fallen && !w.towns[t].border && !p.stat.towns.includes(t)).sort((a, b) => Math.hypot(G.TOWN_POS[a][0] - hx, G.TOWN_POS[a][1] - hy) - Math.hypot(G.TOWN_POS[b][0] - hx, G.TOWN_POS[b][1] - hy))[0] || null;
+  }
+  const dreamStages = (w, m) => DREAM_PATHS[m.path].stages.filter((g) => !g.when || g.when(w, w.player, m.d) || m.doneS.includes(DREAM_PATHS[m.path].stages.indexOf(g)));
+  function askDreamLater(w, mentor) {
+    const e = EX(w); if (e.missions.some((m) => !m.done && (m.type === "dreampick" || m.type === "dream"))) return null;
+    const m = { type: "dreampick", mentor: mentor ?? null, reward: 0, id: ++e.msSeq, got: 0, day: w.day, done: false };
+    e.missions.unshift(m); e.nav = m.id; return m;
+  }
+  /** 꿈을 고른다 (대화에서). job은 '다른 일의 길'일 때 고른 직업 */
+  function chooseDream(w, id, job) {
+    const p = w.player, e = EX(w), D = A.DREAMS[id], P = DREAM_PATHS[id]; if (!D || !P) return null;
+    for (const m of e.missions) if (!m.done && (m.type === "dream" || m.type === "dreampick")) { m.done = true; if (m.type === "dream") m.gaveUp = true; }
+    p.dream = { id, since: w.day, best: 0, ...(D.init ? D.init(p, w) : {}) };
+    if (job) p.dream.job = job;
+    if (id === "fame") { p.dream.start = p.fame; p.dream.goal = p.fame + 20; }
+    if (id === "kindness") p.dream.start = p.stat.help;
+    const m = { type: "dream", path: id, d: { ...p.dream, q0: tallyOf(w).quests }, doneS: [], reward: 0, id: ++e.msSeq, got: 0, day: w.day, done: false };
+    e.missions.unshift(m); e.nav = m.id;
+    w.record("dream_start", `${jo(p.name, "이/가")} ‘${A.dreamName(p)}’라는 꿈을 품었다`, { actor: p.id, town: p.town, imp: 2, wr: 0.15 });
+    return m;
+  }
+  function dreamNext(w, m) { const st = dreamStages(w, m); return st.find((g) => !m.doneS.includes(DREAM_PATHS[m.path].stages.indexOf(g))) || null; }
+  function dreamTick(w) {
+    const p = w.player, e = EX(w); if (!p || !p.alive) return;
+    const m = e.missions.find((x) => x.type === "dream" && !x.done);
+    if (!m) { if (p.dream && e.missions.some((x) => x.type === "dream" && x.gaveUp && x.path === p.dream.id)) { p.dream = null; askDreamLater(w, null); } return; } // 꿈 미션을 포기하면 꿈도 내려놓는다
+    for (let g = dreamNext(w, m); g; g = dreamNext(w, m)) {
+      if (g.now(w, p, m.d) < g.need(w, p, m.d)) return;
+      m.doneS.push(DREAM_PATHS[m.path].stages.indexOf(g)); p.fame += 1;
+      const next = dreamNext(w, m);
+      if (next) { G.log(w, `꿈에 한 걸음: ‘${g.text(w, p, m.d)}’ (명성 +1). “${next.say}”`, "good"); continue; }
+      m.done = true; p.fame += 3;
+      const D = A.DREAMS[m.path], dd = p.dream || m.d;
+      w.record("dream_done", D.done ? D.done(p, w, dd) : `${jo(p.name, "이/가")} 오랜 꿈을 이뤘다`, { actor: p.id, town: p.town, imp: 5, sent: 2, wr: 0.5 });
+      G.log(w, `꿈을 이뤘다: ‘${A.dreamName(p)}’ (명성 +3). 이제 새로운 꿈을 품어도 좋다.`, "good");
+      p.dream = null; askDreamLater(w, null); return;
+    }
+  }
   function bestFriend(w, min = -1e9) {
     const p = w.player;
     return w.residents(p.town, true).filter((n) => n.controller !== "player" && A.isAdult(n) && opinion(n, p.id) >= min).sort((a, b) => opinion(b, p.id) - opinion(a, p.id))[0] || null;
@@ -413,7 +480,8 @@
         if (m.mentor !== null && w.npcs[m.mentor]) adjust(w.npcs[m.mentor], p.id, 10);
         for (const n of w.residents(p.town, true)) if (n.controller !== "player" && A.isAdult(n)) adjust(n, p.id, 3);
         w.record("quest", `${jo(p.name, "이/가")} ${w.towns[p.town].name}에 자리를 잡았다`, { actor: p.id, town: p.town, imp: 4, sent: 4, wr: 0.3 });
-        G.log(w, `마을에 자리를 잡았다! (명성 +3) ${who}: “이제 누가 물어도 ${w.towns[p.town].name} 사람이라고 하겠어. 다음은 네가 정해. 큰 꿈이 있으면 그 쪽으로 가 봐.”`, "good");
+        G.log(w, `마을에 자리를 잡았다! (명성 +3) ${who}: “이제 누가 물어도 ${w.towns[p.town].name} 사람이라고 하겠어. 다음은 네가 정해. 앞으로 어떻게 살고 싶은지, 언제 한번 얘기해 줘.”`, "good");
+        askDreamLater(w, m.mentor);
       }
     }
   }
@@ -718,6 +786,8 @@
     const N = (id) => (w.npcs[id] ? w.npcs[id].name : "누군가");
     switch (m.type) {
       case "story": { const st = startsOf(m.job)[m.step]; return st ? `첫 걸음 ${m.step + 1}/${startsOf(m.job).length}: ${stText(w, st, m)}` : "첫 걸음"; }
+      case "dreampick": return "앞으로의 꿈 정하기 (믿는 사람과 이야기)";
+      case "dream": { const g = dreamNext(w, m), all = dreamStages(w, m), p = w.player; return g ? `꿈 ‘${A.dreamName(p) || A.DREAMS[m.path].name}’ ${all.indexOf(g) + 1}/${all.length}: ${g.text(w, p, m.d)} (${Math.min(g.need(w, p, m.d), Math.max(0, g.now(w, p, m.d)))}/${g.need(w, p, m.d)})` : "꿈"; }
       case "chore": { const c = CHORES.find((x) => x.kind === m.kind); return c ? `${c.title(w, m)} (${Math.min(c.need, Math.max(0, c.now(w) - m.base))}/${c.need})` : "잔일"; }
       case "arc": { const g = arcNext(w, m); return g ? `자리 잡기 ${m.doneG.length + 1}/${m.goals.length}: ${g.text(w, m)}` : "자리 잡기"; }
       case "hunt": return `${G.ANIMAL[m.animal].name} ${m.n}마리 잡아오기 (${Math.min(m.got || 0, m.n)}/${m.n})`;
@@ -734,7 +804,7 @@
     return "미션";
   }
   function missionWhere(w, m) {
-    if (m.type === "story" || m.type === "arc" || m.type === "chore") return w.player && w.towns[w.player.town] ? w.towns[w.player.town].name : "";
+    if (["story", "arc", "chore", "dream", "dreampick"].includes(m.type)) return w.player && w.towns[w.player.town] ? w.towns[w.player.town].name : "";
     const id = m.type === "build" ? m.from : m.type === "visit" || m.type === "appt" ? m.to : m.type === "message" || m.type === "parcel" ? m.to : m.type === "match" ? m.b : m.type === "beat" || m.type === "bounty" ? m.target : m.type === "fetch" && m.from !== null && m.from !== undefined ? m.from : null;
     if (id === null || id === undefined) return m.type === "hunt" ? "들판과 숲" : m.board ? `${w.towns[m.board].name} 길드` : "";
     const n = w.npcs[id];
@@ -800,6 +870,8 @@
       case "story": { const st = startsOf(m.job)[m.step]; return st && st.goal ? st.goal(w, m) : null; }
       case "arc": { const g = arcNext(w, m); return g && g.goal ? g.goal(w, m) : null; }
       case "chore": { const c = CHORES.find((x) => x.kind === m.kind); return c ? c.goal(w, m) : null; }
+      case "dreampick": { const n = (m.mentor !== null && w.npcs[m.mentor] && w.npcs[m.mentor].alive ? w.npcs[m.mentor] : null) || bestFriend(w, 10), k = n && G.walkers.get(n.id); return k ? { x: k.x, y: k.y, label: `${n.name} (꿈 이야기)` } : null; }
+      case "dream": { const g = dreamNext(w, m); return g && g.goal ? g.goal(w, w.player, m.d) : null; }
       case "fetch": {
         if ((e.inv[m.item] || 0) >= m.n) return m.from !== null && m.from !== undefined ? npcAt(m.from, `${N(m.from)}에게 건네기`) : place(m.board, "guild", "길드에 내기");
         return gatherGoal(w, m.item) || place(here, "market", `${G.ITEMS[m.item].name} 사기 (시장)`);
@@ -836,7 +908,7 @@
   function onArrest(w, x) {
     for (const m of EX(w).missions) if (!m.done && m.type === "bounty" && m.target === x.id) completeMission(w, m, `현상범 ${jo(x.name, "이/가")} 붙잡혔다!`);
   }
-  function onEnterTown() {}
+  function onEnterTown(w, t) { const p = w && w.player; if (p && p.stat && t && !p.stat.towns.includes(t)) p.stat.towns.push(t); } // 가 본 마을 (세상 구경의 꿈)
   function refreshBoard(w) {
     const e = EX(w);
     e.board = {};
@@ -1092,6 +1164,9 @@
     if (isAdult(n) && !related(p, n) && !e.missions.some((m) => !m.done && m.type === "visit" && m.to === n.id)) opts.push(O("집에 놀러 가도 돼요?", "친한 사이라면 초대해 준다", () => askVisit(w, s), "heart"));
     if (p.job === "builder" && isAdult(n) && n.id !== p.id && !e.missions.some((m) => !m.done && m.type === "build" && m.from === n.id)) opts.push(O("집에 고칠 데 없어요?", "목수로서 일감을 얻는다", () => askBuild(w, s), "quest"));
     if (n.job === "builder" && isAdult(n) && p.home) opts.push(O("집을 고치고 싶어요", e.reno ? (e.reno.builder === n.id ? `공사 중 · ${Math.max(0, e.reno.until - w.day)}일 남음` : "다른 목수가 공사 중") : "넓히기·지붕·벽·바닥", () => renoMenu(w, s), "quest"));
+    if (isAdult(n) && (opinion(n, p.id) >= 10 || e.missions.some((m) => !m.done && m.type === "dreampick" && m.mentor === n.id)) && e.missions.some((m) => !m.done && m.type === "dreampick" || (m.type === "arc" && m.done)) && !p.dream)
+      opts.push(O("앞으로의 꿈 이야기", "어떻게 살고 싶은지 털어놓는다", () => dreamMenu(w, s), "quest"));
+    else if (isAdult(n) && p.dream && opinion(n, p.id) >= 10) opts.push(O("꿈을 바꾸고 싶어요", `지금 꿈: ${A.dreamName(p)}`, () => dreamMenu(w, s)));
     if (isAdult(n)) opts.push(O("꿈이 뭐예요?", knowsDream(w, n) ? "이미 들은 꿈이다. 요즘은 어떤지 묻는다" : "그 사람이 바라는 삶을 듣는다", () => askDream(w, s)));
     opts.push(O("…에 대해 물어볼게요", "누군가에 대해 묻는다", () => askMenu(w, s)));
     const canLearn = knowList(n).filter((k) => !A.knows(p, k)), canTeach = knowList(p).filter((k) => !A.knows(n, k));
@@ -1306,6 +1381,28 @@
       A.learn(n, k); s.mins += 60; adjust(n, p.id, 8 + (A.KNOW(k).lost ? 8 : 0)); { const e = EX(w); e.tally = e.tally || {}; e.tally.taught = (e.tally.taught || 0) + 1; } p.fame += A.KNOW(k).lost ? 2 : 0;
       w.record("learn", `${jo(p.name, "이/가")} ${n.name}에게 ‘${A.KNOW(k).name}’${jo(A.KNOW(k).name, "을/를").slice((A.KNOW(k).name).length)} 가르쳐 주었다`, { actor: p.id, target: n.id, town: n.town, imp: A.KNOW(k).lost ? 6 : 2, sent: 4, wr: 0.3, data: { skill: k } });
       s.say("npc", A.KNOW(k).lost ? pick(w, ["이, 이런 게 세상에 있었다니…!", "평생 잊지 않을게요. 이건 정말 대단한 거예요."]) : pick(w, ["오, 그렇게 하는 거군요!", "고마워요. 써먹을게요."])); toMenu(w, s);
+    })), back(w, s)];
+  }
+
+  // ---- 내 꿈 고르기
+  function dreamMenu(w, s) {
+    tick5(s);
+    const p = w.player, n = w.npcs[s.nid];
+    s.say("me", p.dream ? "요즘 다른 길을 생각하고 있어요." : "앞으로 어떻게 살아야 할지 생각해 봤어요.");
+    s.say("npc", p.dream ? "그래? 무슨 길인데?" : "오, 그래? 듣고 싶어. 어떻게 살고 싶은데?");
+    const jobsFor = () => A.CONTENT.jobs.filter((j) => j.entry_cost > 0 && j.id !== p.job && w.jobOpen(j.id) && G.jobReady(j)).sort((a, b) => a.entry_cost - b.entry_cost).slice(0, 4);
+    const pickIt = (id, job) => {
+      chooseDream(w, id, job);
+      s.say("me", `‘${A.dreamName(p)}’… 그게 제 꿈이에요.`);
+      s.say("npc", { wealth: "좋지. 돈은 거짓말을 안 해. 꾸준히 모아.", shop: `${A.JOBS[job] ? A.JOBS[job].name : "그 일"}이라… 어울리겠다. 하나씩 해 봐.`, family: "따뜻한 꿈이다. 사람은 결국 사람 곁에서 살지.", fame: "크게 꿈꾸네! 이름은 해낸 일만큼 퍼져.", wander: "발이 근질근질했구나. 돌아올 곳은 여기라는 것만 잊지 마.", kindness: "그런 사람이 마을에 하나 있으면 다들 든든해." }[id]);
+      s.say("sys", "꿈이 미션 칸에 생겼다. 단계마다 길 안내가 붙는다.");
+      adjust(n, p.id, 4); toMenu(w, s);
+    };
+    s.options = [...Object.entries(DREAM_PATHS).filter(([id]) => !p.dream || p.dream.id !== id || id === "shop").map(([id, P]) => O(typeof A.DREAMS[id].name === "function" ? "다른 일의 길" : A.DREAMS[id].name, P.hint, () => {
+      if (!P.pickJob) { pickIt(id); return; }
+      const js = jobsFor(); if (!js.length) { s.say("npc", "지금 이 세계엔 새로 배울 만한 일이 마땅치 않네."); toMenu(w, s); return; }
+      s.say("npc", "어떤 일을 하고 싶은데?");
+      s.options = [...js.map((j) => O(`${j.name}`, `밑천 금화 ${j.entry_cost}${j.needKnow && !A.knows(p, j.needKnow) ? ` · ‘${A.KNOW(j.needKnow).name}’을 배워야 한다` : ""}`, () => pickIt("shop", j.id))), back(w, s)];
     })), back(w, s)];
   }
 
@@ -1839,7 +1936,7 @@
     return out.sort((a, b) => b.e.imp - a.e.imp || b.e.day - a.e.day).slice(0, n);
   }
 
-  const Story = { setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, earlyVisits, storyTick, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, STARTS, takeBoard, deliverToBoard, refreshBoard,
+  const Story = { setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, earlyVisits, storyTick, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
     onKill, onItem, onHitNPC, onArrest, onEnterTown, talk, toMenu, endTalk, tone, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
     onEpisode: null, onOpenTalk: null, onMission: null };
   root.Story = Story;

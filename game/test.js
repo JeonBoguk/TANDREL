@@ -790,6 +790,40 @@
       const [ox, oy] = G.TOWN_POS[other], fx = ox, fy = oy + 12, [hx, hy] = G.TOWN_POS[p.town];
       t.check(G.MAP.getT(fx, fy) === G.T.FIELD && !G.canTill(W, fx, fy) && G.canTill(W, hx + 1, hy + 12), "내 마을 공동 밭은 갈고, 남의 마을 공동 밭은 갈 수 없다");
     } },
+    { id: "dream", name: "세 번째 이야기 '꿈': 자리를 잡으면 꿈 이야기를 하고, 고른 꿈이 단계 목표로 이어지고, 이루면 기록에 남고 새 꿈을 고른다", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      e.missions = []; p.dream = null;
+      const arc = { type: "arc", goals: ["favors"], doneG: [], mentor: null, base: { quests: 0 }, id: 7001, day: W.day, done: false }; e.missions.push(arc);
+      for (let i = 0; i < 3; i++) e.missions.push({ type: "fetch", done: true, id: 7100 + i, day: W.day });
+      S.arcTick(W);
+      const pick = e.missions.find((m) => m.type === "dreampick" && !m.done);
+      t.check(arc.done && pick && e.nav === pick.id && /꿈 정하기/.test(S.missionTitle(W, pick)), `자리를 잡은 뒤: ${pick && S.missionTitle(W, pick)}`);
+      const n = t.npcs((x) => A.isAdult(x))[0]; n.rel[p.id] = 30;
+      const tk = S.talk(W, n.id); const o = tk.options.find((x) => x.label === "앞으로의 꿈 이야기");
+      t.check(!!o, "친한 사람에게 꿈 이야기를 꺼낼 수 있다");
+      o.go(); const labels = tk.options.map((x) => x.label);
+      t.check(["큰 부자 되기", "다른 일의 길", "따뜻한 가정 꾸리기", "이름을 떨치기", "세상 구경하기", "이웃에게 힘이 되기"].every((l) => labels.includes(l)), `고를 수 있는 꿈: ${labels.join(", ")}`);
+      tk.options.find((x) => x.label === "세상 구경하기").go(); S.endTalk(W, tk);
+      const m = e.missions.find((x) => x.type === "dream" && !x.done);
+      t.check(p.dream && p.dream.id === "wander" && pick.done && m && /가 본 마을 2곳/.test(S.missionTitle(W, m)), `꿈: ${m && S.missionTitle(W, m)}`);
+      t.check(isFinite((S.missionGoal(W, m) || {}).x), `길 안내: ${(S.missionGoal(W, m) || {}).label}`);
+      const others = Object.keys(W.towns).filter((x) => x !== p.town && !W.towns[x].fallen);
+      p.stat.towns = [p.town]; S.onEnterTown(W, others[0]); S.dreamTick(W);
+      t.check(m.doneS.length === 1 && /3곳/.test(S.missionTitle(W, m)), `한 곳 가 봤다 → ${S.missionTitle(W, m)}`);
+      S.onEnterTown(W, others[1]); S.onEnterTown(W, others[2]); const f0 = p.fame; S.dreamTick(W);
+      t.check(m.done && !p.dream && p.fame >= f0 + 5 && W.events.some((ev) => ev && ev.kind === "dream_done" && ev.actor === p.id), "꿈을 이루면 기록에 남는다");
+      t.check(e.missions.some((x) => x.type === "dreampick" && !x.done), "새 꿈을 고를 수 있다");
+      // 다른 일의 길: 배워야 할 지식이 있으면 그 단계부터
+      const tk2 = S.talk(W, n.id); tk2.options.find((x) => x.label === "앞으로의 꿈 이야기").go(); tk2.options.find((x) => x.label === "다른 일의 길").go();
+      const jo = tk2.options.find((x) => /밑천 금화/.test(x.hint || ""));
+      if (jo) { jo.go(); S.endTalk(W, tk2); const m2 = e.missions.find((x) => x.type === "dream" && !x.done), J = A.JOBS[p.dream.job];
+        t.check(m2 && (J.needKnow && !A.knows(p, J.needKnow) ? /배우기/ : p.gold >= J.entry_cost ? /되기/ : /금화/).test(S.missionTitle(W, m2)), `다른 일의 길 (${J.name}): ${S.missionTitle(W, m2)}`);
+        // 포기하면 꿈도 내려놓는다
+        m2.done = true; m2.gaveUp = true; S.dreamTick(W);
+        t.check(!p.dream && e.missions.some((x) => x.type === "dreampick" && !x.done), "꿈 미션을 포기하면 꿈을 내려놓고 다시 고를 수 있다");
+      } else { S.endTalk(W, tk2); t.note("배울 만한 직업이 없는 세계"); }
+      t.check(e.missions.filter((x) => !x.done && x.type === "dreampick").length === 1, "꿈 정하기는 하나만");
+    } },
     { id: "advkit", name: "모험가는 첫 걸음에서 돌창을 받는다 (맨손으론 사냥을 못 한다)", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       e.missions = []; p.job = "adventurer"; for (const id of Object.keys(e.inv)) if ((G.ITEMS[id] || {}).weapon) delete e.inv[id];
