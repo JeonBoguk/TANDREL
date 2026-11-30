@@ -3164,7 +3164,7 @@
   function tieBaseline(w, a, b, ctx) {
     ctx = ctx || tieCtx(w);
     let v = 10; const why = [];
-    for (const id of [a, b]) { const k = rulerOf(w, id); if (!k) continue; const d = -(kingWar(k) - 0.5) * 50 + (k.traits.kindness - 0.5) * 20; v += d; if (d < -8) why.push(`${k.name}의 야심`); else if (d > 8) why.push(`${k.name}의 너그러움`); }
+    for (const id of [a, b]) { const k = rulerOf(w, id); if (!k) continue; const d = -(kingWar(k) - 0.5) * 70 + (k.traits.kindness - 0.5) * 20; v += d; if (d < -8) why.push(`${k.name}의 야심`); else if (d > 8) why.push(`${k.name}의 너그러움`); }
     const A1 = w.nations[a], B1 = w.nations[b];
     if (A1.from === b || B1.from === a) { const since = (A1.from === b ? A1.since : B1.since) ?? w.day, g = 30 * Math.exp(-(w.day - since) / (3 * DPY)); if (g > 3) { v -= g; why.push("갈라져 나온 원한"); } }
     const couples = Math.round(ctx.couples[tieKey(a, b)] || 0);
@@ -3189,9 +3189,9 @@
       let v = adjustTie(w, a, b, (base - v0) * 0.01 + w.rng.gauss(0, 0.3));
       const war = w.natWar && [w.natWar.a, w.natWar.b].includes(a) && [w.natWar.a, w.natWar.b].includes(b);
       const near = natDist(w, a, b) < NEIGHBOR;
-      if (!war && near && v < 10 && w.rng.next() < 0.0015 * (1 + Math.max(kingWar(rulerOf(w, a)), kingWar(rulerOf(w, b))))) {
+      if (!war && near && v < 10 && w.rng.next() < 0.0012 * (1 + Math.max(kingWar(rulerOf(w, a)), kingWar(rulerOf(w, b))))) {
         const [where, what] = w.rng.choice(CLASH), t = w.rng.choice(Object.values(w.towns).filter((x) => [a, b].includes(x.nation) && !x.fallen));
-        v = adjustTie(w, a, b, -w.rng.randint(6, 12));
+        v = adjustTie(w, a, b, -w.rng.randint(6, 12) * (v < -15 ? 1.5 : 1)); // 이미 서먹한 사이면 더 크게 번진다
         w.record("border_clash", `${nA}${jo(nA, "과/와").slice(nA.length)} ${nB}의 국경 ${where}에서 ${what}. 두 나라 사이가 험악해졌다`, { town: t ? t.id : null, imp: 5, wr: 0.6, sent: -2 });
       } else if (!war && near && v > -30 && w.rng.next() < 0.001) {
         const k = [rulerOf(w, a), rulerOf(w, b)].filter(Boolean).sort((x, y) => y.traits.kindness - x.traits.kindness)[0];
@@ -3202,9 +3202,9 @@
       if (b0 !== b1 && near) w.record("ties", { 우호: `${nA}${jo(nA, "과/와").slice(nA.length)} ${jo(nB, "이/가")} 가까워졌다. 오가는 사람이 늘었다`, 무난: `${nA}${jo(nA, "과/와").slice(nA.length)} ${nB} 사이가 ${TIE_BANDS.findIndex((x) => x[1] === b1) < TIE_BANDS.findIndex((x) => x[1] === b0) ? "풀렸다" : "예전만 못하다"}`, 긴장: `${nA}${jo(nA, "과/와").slice(nA.length)} ${nB} 사이에 찬바람이 분다`, 적대: `${nA}${jo(nA, "과/와").slice(nA.length)} ${jo(nB, "이/가")} 서로를 원수처럼 여기게 되었다` }[b1], { imp: b1 === "적대" ? 7 : 5, wr: 0.6, data: { a, b, band: b1 } });
       // 선전포고: 적대가 깊고, 호전적인 왕이 있고, 마왕과의 전쟁 중이 아니면
       const lastWar = Math.max(-1e9, ...(w.natWarHist || []).map((x) => x.end)), pairWar = Math.max(-1e9, ...(w.natWarHist || []).filter((x) => [x.a, x.b].includes(a) && [x.a, x.b].includes(b)).map((x) => x.end));
-      if (!w.natWar && !(w.war && w.war.active) && near && v < -55 && w.day - lastWar > DPY / 2 && w.day - pairWar > 2 * DPY) { // 전쟁 뒤엔 쉰다: 세계 반년, 같은 두 나라 2년
+      if (!w.natWar && !(w.war && w.war.active) && near && v < -45 && w.day - lastWar > DPY / 2 && w.day - pairWar > 2 * DPY) { // 전쟁 뒤엔 쉰다: 세계 반년, 같은 두 나라 2년
         const kA = rulerOf(w, a), kB = rulerOf(w, b), atk = kingWar(kA) >= kingWar(kB) ? a : b, k = rulerOf(w, atk);
-        if (k && kingWar(k) > 0.6 && w.rng.next() < 0.01 * (kingWar(k) - 0.4) * 5) declareNatWar(w, atk, atk === a ? b : a);
+        if (k && kingWar(k) > 0.55 && w.rng.next() < 0.01 * (kingWar(k) - 0.4) * 5) declareNatWar(w, atk, atk === a ? b : a);
       }
     }
   }
