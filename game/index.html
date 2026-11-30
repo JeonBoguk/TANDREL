@@ -305,6 +305,8 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .tpanel label { display: flex; flex-direction: column; gap: 4px; }
 .srow { display: grid !important; grid-template-columns: 1fr auto; align-items: center; gap: 10px; }
 
+.infrow { display: grid; grid-template-columns: auto minmax(0, 1fr) 2.5em; gap: 8px; align-items: center; margin: 4px 0; }
+.infrow b { text-align: right; }
 /* 터치 조작 패드 */
 .pad { display: none; }
 .touch .pad { display: flex; position: absolute; left: 12px; right: 12px; bottom: calc(112px + env(safe-area-inset-bottom, 0px)); justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 3; }

@@ -93,6 +93,33 @@
       G.give(t.w, "apple", 5); const g0 = t.p().gold;
       const r = G.doBuilding(t.w, m, "sell:apple"); t.check(t.p().gold > g0, `${r.text} (금화 ${Math.floor(g0)} → ${Math.floor(t.p().gold)})`);
     } },
+    { id: "influence", name: "영향력: 호감·자리로 목표치, 공적인 일을 해야 오르고 손을 놓거나 떠나면 줄며, 가장 큰 사람이 촌장으로 추대된다 (플레이어도)", run(t) {
+      const W = t.w, p = t.p(), T = p.town, N = W.nations[W.towns[T].nation];
+      if (N && N.ruler !== null && N.ruler !== undefined && W.npcs[N.ruler] && W.npcs[N.ruler].town === T) { const k = W.npcs[N.ruler], o = Object.keys(W.towns).find((x) => x !== T && !W.towns[x].fallen); W.move(k, o); }
+      const ns = t.npcs((x) => A.isAdult(x));
+      for (const n of ns) n.rel[p.id] = 60;
+      p.inf = { t: {}, n: {} }; p.deed = {}; W.infInit = true;
+      const tg = A.infTarget(W, p, T).v;
+      t.check(tg >= 60, `모두가 나를 좋아하면 목표치가 높다 (${tg.toFixed(1)})`);
+      A.influenceDay(W); const v1 = A.influence(p, T);
+      t.check(v1 > 0 && v1 <= tg * 0.5 * 0.1 + 0.1, `공적인 일이 없으면 목표치의 반을 향해 천천히 (${v1})`);
+      for (let i = 0; i < 60; i++) { p.deed[T] = W.day; A.influenceDay(W); }
+      const v2 = A.influence(p, T);
+      t.check(v2 > tg * 0.85, `공적인 일을 하며 두 달이면 목표치 가까이 (${v2} / ${tg.toFixed(1)})`);
+      for (const n of ns) { n.inf = { t: { [T]: 10 }, n: {} }; }
+      A.chiefDay(W);
+      t.check(W.towns[T].chief === p.id && W.events.some((ev) => ev && ev.kind === "chief" && ev.actor === p.id), `가장 영향력 큰 사람이 촌장으로 추대된다 → ${W.npcs[W.towns[T].chief].name}`);
+      t.check(S.chiefOf(W, T) && S.chiefOf(W, T).n !== p, "선배 노릇을 하는 촌장 자리는 다른 어른이 맡는다");
+      p.deed[T] = W.day - 30; for (let i = 0; i < 30; i++) A.influenceDay(W);
+      const v3 = A.influence(p, T);
+      t.check(v3 < v2 * 0.8 && v3 > tg * 0.4, `한 달 손을 놓으면 줄어든다 (${v2} → ${v3})`);
+      const o = Object.keys(W.towns).find((x) => x !== T && !W.towns[x].fallen); W.move(p, o);
+      for (let i = 0; i < 30; i++) A.influenceDay(W);
+      t.check(A.influence(p, T) < v3 * 0.4, `떠나면 크게 줄어든다 (${v3} → ${A.influence(p, T)})`);
+      t.check(W.towns[T].chief !== p.id, "떠난 사람은 촌장이 아니다");
+      W.move(p, T);
+      t.check(A.nationInfluence(p, W.towns[T].nation) >= 0, "나라 영향력도 있다");
+    } },
     { id: "dream", name: "주민에게 꿈 물어보기", run(t) {
       const n = t.npcs((x) => A.isAdult(x) && x.dream)[0];
       if (!n) { t.note("꿈을 가진 주민이 없어 건너뜀"); return; }

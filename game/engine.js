@@ -636,6 +636,7 @@
       this.events.push(ev);
       this.indexEvent(ev);
       if (imp >= 7) this.chronicle.push(ev.id);
+      if (actor !== null && imp >= 2 && this.npcs[actor]) { const a = this.npcs[actor]; a.deed = a.deed || {}; a.deed[town || a.town] = this.day; } // 영향력: 요즘 한 일
       const inv = new Set([actor, target].filter((x) => x !== null));
       for (const i of inv) this.remember(this.npcs[i], ev, true);
       for (const i of notify) if (!inv.has(i)) this.remember(this.npcs[i], ev, true);
@@ -726,7 +727,7 @@
         mem: n.mem.map((m) => [m.e, m.s, m.f ? 1 : 0, m.v]),
         known: [...n.known].filter((id) => memIds.has(id)), flags: [...n.flags] }));
       const towns = Object.fromEntries(Object.entries(this.towns).map(([k, t]) => [k, { food: t.food, stock: t.stock || {}, agri: t.agri || null, store: t.store || 0, worry: !!t.worry, storeOpen: !!t.storeOpen, aidDay: t.aidDay ?? null, fallen: t.fallen, seeded: true, nation: t.nation, indep: t.indep || null,
-        short: t.short || {}, missed: t.missed || {}, field: t.field || null, extra: t.extra || [], build: t.build || null, lastBuild: t.lastBuild ?? null }]));
+        short: t.short || {}, missed: t.missed || {}, field: t.field || null, extra: t.extra || [], build: t.build || null, lastBuild: t.lastBuild ?? null, chief: t.chief ?? null }]));
       return JSON.stringify({
         format: "asteria-world", version: SAVE_VERSION, worldId: this.worldId,
         clock: this.clock, dayOpen: this.dayOpen, queue: this.queue, qi: this.qi, ppos: this.ppos, trail: this.trail, journal: this.journal, episodes: this.episodes, epSeq: this.epSeq,
@@ -1104,6 +1105,78 @@
     }
   }
 
+  // ================================================================ 영향력 (내 말이 얼마나 먹히나)
+  /* 명성은 '얼마나 알려졌나'(쌓이기만 한다), 영향력은 '내 말이 얼마나 먹히나'. 마을과 나라마다 따로 있고(n.inf = { t: {마을: 값}, n: {나라: 값} }),
+   * 날마다 목표치로 천천히 다가간다. 목표치 = 그 마을 어른들의 호감(이름난 사람·자리 있는 사람의 호감은 더 무겁게) + 맡은 자리 + 따르는 사람.
+   * 그 마을에 살면서 2주 안에 공적인 일(기록에 남는 일)을 했어야 목표치까지 오르고, 별일이 없으면 반쯤으로, 자리를 비우면 0으로 줄어든다 */
+  const INF_ACTIVE = 14, INF_UP = 0.06, INF_DOWN = 0.04;
+  const infJudge = (n) => { const J = JOBS[n.job] || {}; return J.needKnow === "law" || J.needKnow === "statecraft"; };
+  const infWeight = (x, w) => 1 + Math.min(x.fame, 30) / 15 + (x.title ? 2 : 0) + (isRuler(w, x) || infJudge(x) ? 1 : 0);
+  /** 이 마을에서의 영향력 목표치와 그 내역 */
+  function infTarget(w, n, tid) {
+    const t = w.towns[tid]; if (!t || !isAdult(n)) return { v: 0, rel: 0, office: 0, follow: 0, why: [] };
+    let rel = 0, norm = 0;
+    for (const x of w.residents(tid, true)) { if (x === n || !isAdult(x)) continue; const k = infWeight(x, w); norm += k * 60; rel += k * Math.min(60, Math.max(0, opinion(x, n.id))); }
+    const relP = norm ? 70 * rel / norm : 0, why = [];
+    let office = 0;
+    const N = (w.nations || {})[t.nation];
+    if (N && N.ruler === n.id && n.town === tid) { office += 25; why.push(N.rulerTitle || "국왕"); }
+    else if (t.chief === n.id) { office += 15; why.push("촌장"); }
+    if (infJudge(n)) { office += 8; why.push(JOBS[n.job].name); }
+    if (n.role === "hero") { office += 10; why.push("용사"); }
+    const fol = w.alive().filter((x) => x.follows === n.id && x.town === tid).length, follow = Math.min(10, fol * 2);
+    return { v: clamp(relP + office + follow, 0, 100), rel: relP, office, follow, why };
+  }
+  /** 이 나라에서의 영향력 목표치: 나라 안 마을들의 내 영향력(사람 수로 가중) + 칭호·나랏일 + 이름 */
+  function infNationTarget(w, n, nid) {
+    const towns = Object.values(w.towns).filter((t) => t.nation === nid && !t.fallen); if (!towns.length || !isAdult(n)) return { v: 0, office: 0 };
+    let sum = 0, pop = 0;
+    for (const t of towns) { const k = Math.max(1, w.residents(t.id, true).length); pop += k; sum += k * (((n.inf || {}).t || {})[t.id] || 0); }
+    const N = w.nations[nid], office = (N && N.ruler === n.id ? 40 : n.title ? 20 : 0) + ((JOBS[n.job] || {}).needKnow === "statecraft" ? 12 : 0) + (n.role === "hero" ? 10 : 0);
+    return { v: clamp((pop ? sum / pop : 0) * 0.8 + office + Math.min(15, n.fame / 3), 0, 100), office };
+  }
+  const infActive = (w, n, towns) => towns.some((tid) => ((n.deed || {})[tid] ?? -1e9) >= w.day - INF_ACTIVE);
+  /** 날마다: 모든 어른의 마을·나라 영향력을 목표치로 한 걸음, 그리고 촌장 */
+  function influenceDay(w) {
+    const first = !w.infInit; w.infInit = true;
+    const step = (v, goal) => (first ? goal : v + (goal - v) * (goal > v ? INF_UP : INF_DOWN));
+    for (const n of w.alive()) {
+      if (!isAdult(n)) continue;
+      const inf = (n.inf = n.inf || { t: {}, n: {} });
+      const here = !n.away && !n.at_war ? n.town : null;
+      for (const tid of new Set([...Object.keys(inf.t), here].filter(Boolean))) {
+        const goal = tid !== here ? 0 : infActive(w, n, [tid]) ? infTarget(w, n, tid).v : infTarget(w, n, tid).v * 0.5;
+        const v = Math.round(step(inf.t[tid] || 0, goal) * 10) / 10; if (v < 0.5 && tid !== here) delete inf.t[tid]; else inf.t[tid] = v;
+      }
+      const myN = here && w.towns[here] ? w.towns[here].nation : null;
+      for (const nid of new Set([...Object.keys(inf.n), myN].filter(Boolean))) {
+        const ts = Object.values(w.towns).filter((t) => t.nation === nid).map((t) => t.id);
+        const g = nid !== myN ? 0 : infNationTarget(w, n, nid).v * (infActive(w, n, ts) ? 1 : 0.5);
+        const v = Math.round(step(inf.n[nid] || 0, g) * 10) / 10; if (v < 0.5 && nid !== myN) delete inf.n[nid]; else inf.n[nid] = v;
+      }
+    }
+    chiefDay(w);
+  }
+  const influence = (n, tid) => ((n && n.inf && n.inf.t) || {})[tid] || 0;
+  const nationInfluence = (n, nid) => ((n && n.inf && n.inf.n) || {})[nid] || 0;
+  /* 촌장: 그 마을에 사는 왕이 있으면 왕이 다스린다. 아니면 영향력이 가장 큰 어른(20 이상)이 촌장으로 추대된다 — 플레이어도.
+   * 지금 촌장은 도전자가 5 넘게 앞서야 바뀐다 (하루하루 흔들리지 않게) */
+  function chiefDay(w) {
+    for (const t of Object.values(w.towns)) {
+      if (t.fallen) continue;
+      const N = (w.nations || {})[t.nation], king = N && N.ruler !== null && N.ruler !== undefined ? w.npcs[N.ruler] : null;
+      if (king && king.alive && king.town === t.id) { t.chief = king.id; continue; }
+      const ok = (x) => x && x.alive && isAdult(x) && x.town === t.id && !x.at_war && !x.away;
+      const cur = t.chief !== null && t.chief !== undefined ? w.npcs[t.chief] : null;
+      const best = maxBy(w.residents(t.id, true).filter(ok), (x) => influence(x, t.id));
+      if (!best) continue;
+      const curV = ok(cur) ? influence(cur, t.id) : -1;
+      if (best === cur || influence(best, t.id) < 20 || (curV >= 0 && influence(best, t.id) < curV + 5)) { if (!ok(cur) && influence(best, t.id) >= 0) t.chief = best.id; continue; }
+      const was = ok(cur) ? cur : null; t.chief = best.id;
+      if (best.controller === "player" || (was && was.controller === "player"))
+        w.record("chief", `${jo(best.name, "이/가")} ${t.name}의 촌장으로 추대되었다${was ? ` (${was.name}의 뒤를 이어)` : ""}`, { actor: best.id, target: was ? was.id : null, town: t.id, imp: 4, sent: 2, wr: 0.6 });
+    }
+  }
   const isRuler = (w, n) => Object.values(w.nations || {}).some((N) => N.ruler === n.id && (N.ended === undefined || N.ended === null));
   function uTravel(n, w) {
     if (isRuler(w, n) && !w.towns[n.town].fallen) return 0; // 왕은 나라를 두고 떠나지 않는다
@@ -1296,6 +1369,7 @@
     riteDay(w);
     upkeep(w);
     lifeCourse(w);
+    influenceDay(w);
     w.dayOpen = false;
     w.clock = 0;
   }
@@ -3292,6 +3366,6 @@
   }
 
   const _ = { RNG, maxBy, clamp, adjust, power, related, rWork, rJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent };
-  root.Asteria = { playerWage, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  root.Asteria = { playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

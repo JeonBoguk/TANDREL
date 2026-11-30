@@ -294,6 +294,8 @@
     const t = w.towns[town]; if (!t) return null;
     const N = (w.nations || {})[t.nation], k = N && N.ruler !== undefined && N.ruler !== null ? w.npcs[N.ruler] : null;
     if (k && k.alive && k.town === town && k.controller !== "player") return { n: k, title: N.rulerTitle || "국왕" };
+    const c0 = t.chief !== null && t.chief !== undefined ? w.npcs[t.chief] : null; // 영향력으로 추대된 촌장 (플레이어면 선배 역할은 다른 어른이 맡는다)
+    if (c0 && c0.alive && c0.town === town && c0.controller !== "player" && A.isAdult(c0) && !c0.at_war) return { n: c0, title: "촌장" };
     const c = w.residents(town, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.at_war).sort((a, b) => (b.fame + A.age(b) / 8) - (a.fame + A.age(a) / 8))[0];
     return c ? { n: c, title: "촌장" } : null;
   }

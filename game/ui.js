@@ -184,7 +184,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (KEYMAP[k] && playing() && !win) { e.preventDefault(); keys.add(KEYMAP[k]); return; }
-  const wk = { b: "codex", c: "info", i: "bag", k: "craft", m: "map", r: "rel", j: "story", n: "paperToday", q: "missions", p: "people", t: "towns", h: "help" }[k];
+  const wk = { b: "codex", c: "info", i: "bag", k: "craft", m: "map", r: "rel", j: "story", n: "paperToday", q: "missions", u: "inf", p: "people", t: "towns", h: "help" }[k];
   if (wk) { e.preventDefault(); win === wk ? closeWin() : openWin(wk); return; }
   if (!playing() || win) return;
   if (/^[0-9]$/.test(k)) { const i = k === "0" ? 9 : +k - 1; const ex = G.ext(W); if (i < ex.hot.length) { ex.sel = i; renderHotbar(true); renderHud(); } return; }
@@ -526,7 +526,7 @@ function toast(text, tone) {
 // ------------------------------------------------------------ 창
 /* 창은 세 묶음으로 나뉜다: 나(내 상태) · 소식(내가 알게 된 것) · 세계(세계 자체). 묶음 안에서는 탭으로 옮겨 다닌다. */
 const GROUPS = {
-  me: { title: "나", tabs: [["info", "정보", "C"], ["bag", "가방", "I"], ["craft", "만들기", "K"], ["rel", "관계", "R"], ["missions", "미션", "Q"]] },
+  me: { title: "나", tabs: [["info", "정보", "C"], ["bag", "가방", "I"], ["craft", "만들기", "K"], ["rel", "관계", "R"], ["missions", "미션", "Q"], ["inf", "영향력", "U"]] },
   news: { title: "소식", tabs: [["paperToday", "오늘 신문", "N"], ["paperList", "지난 신문"], ["story", "내가 아는 이야기", "J"], ["news", "답을 기다리는 일"]] },
   world: { title: "세계", tabs: [["people", "인물", "P"], ["towns", "마을", "T"], ["nations", "나라·직업"], ["chron", "연대기"]] },
 };
@@ -554,7 +554,7 @@ function renderWin() {
   if (!win) { box.hidden = true; return; }
   if (win === "jobmake" && window.Sims && Sims.running() && $("#win .simwrap")) return; // 시험 중에는 다시 그리지 않는다
   const titles = { jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "도움말", born: "탄드렐에 어서 와", test: "테스트 단계" };
-  const fn = { codex: winCodex, test: winTest, info: winInfo, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, story: winStory, paperList: winPapers, paper: winPaper, paperToday: winPaper, missions: winMissions, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
+  const fn = { codex: winCodex, test: winTest, info: winInfo, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, story: winStory, paperList: winPapers, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
   const g = GROUPS[groupOf(win)];
   box.hidden = false;
   const scroll = box.querySelector(".body") && box.dataset.win === win ? box.querySelector(".body").scrollTop : 0;
@@ -713,6 +713,38 @@ function missionNeeds(m) {
   if (m.type === "fetch") return [[m.item, m.n]];
   if (m.type === "build" && !m.started) return Object.entries(m.needs);
   return [];
+}
+/** 영향력: 마을과 나라에서 내 말이 얼마나 먹히는지 (메인 화면에는 띄우지 않는다) */
+function winInfluence() {
+  if (!playing()) return [h("p", null, "캐릭터가 있어야 영향력이 생긴다.")];
+  const p = W.player, inf = p.inf || { t: {}, n: {} }, out = [];
+  const ago = (tid) => { const d = (p.deed || {})[tid]; return d === undefined ? null : W.day - d; };
+  const state = (here, active, v, goal) => (!here ? ["자리를 비워 줄어드는 중", "var(--red)"] : !active ? ["요즘 한 일이 없어 줄어드는 중", "var(--red)"] : goal > v + 0.5 ? ["오르는 중", "var(--green)"] : goal < v - 0.5 ? ["줄어드는 중", "var(--red)"] : ["제자리", ""]);
+  const towns = [...new Set([p.town, ...Object.keys(inf.t)])].filter((t) => W.towns[t]);
+  out.push(h("h3", null, "마을"));
+  for (const tid of towns) {
+    const t = W.towns[tid], v = A.influence(p, tid), here = p.town === tid && !p.away, tg = A.infTarget(W, p, tid), d = ago(tid), active = d !== null && d <= A.INF_ACTIVE;
+    const [st, col] = state(here, active, v, here ? (active ? tg.v : tg.v * 0.5) : 0);
+    const rank = W.residents(tid, true).filter((x) => A.isAdult(x)).sort((a, b) => A.influence(b, tid) - A.influence(a, tid)), mine = rank.indexOf(p) + 1;
+    const ch = t.chief !== null && t.chief !== undefined ? W.npcs[t.chief] : null;
+    out.push(h("div", { class: "card soft", style: "margin-bottom:8px" },
+      h("div", { class: "ttl" }, h("span", null, t.name), h("span", { class: "small", style: col ? `color:${col}` : "" }, st)),
+      h("div", { class: "infrow" }, h("span", null, "영향력"), meter(v / 100, "var(--gold)"), h("b", null, String(Math.round(v)))),
+      here ? h("div", { class: "small muted" }, `이웃들의 호감 ${Math.round(tg.rel)} · 자리 ${tg.office}${tg.why.length ? `(${tg.why.join(", ")})` : ""} · 따르는 사람 ${tg.follow}`) : null,
+      h("div", { class: "small muted" }, `마지막 공적인 일: ${d === null ? "없음" : d === 0 ? "오늘" : `${d}일 전`}${here && mine ? ` · 마을에서 ${mine}번째` : ""}`),
+      ch ? h("div", { class: "small" }, ch === p ? "내가 이 마을의 촌장이다." : `${ch.title ? "다스리는 이" : "촌장"}: ${ch.name}${ch.title ? ` (${ch.title})` : ""} · 영향력 ${Math.round(A.influence(ch, tid))}`) : null));
+  }
+  const nats = [...new Set([W.towns[p.town] && W.towns[p.town].nation, ...Object.keys(inf.n)])].filter((n) => n && W.nations && W.nations[n]);
+  if (nats.length) out.push(h("h3", null, "나라"));
+  for (const nid of nats) {
+    const v = A.nationInfluence(p, nid), N = W.nations[nid], king = N.ruler !== null && N.ruler !== undefined ? W.npcs[N.ruler] : null;
+    out.push(h("div", { class: "card soft", style: "margin-bottom:8px" },
+      h("div", { class: "ttl" }, h("span", null, A.nationName(W, nid))),
+      h("div", { class: "infrow" }, h("span", null, "영향력"), meter(v / 100, "var(--gold)"), h("b", null, String(Math.round(v)))),
+      king && king.alive ? h("div", { class: "small muted" }, `${N.rulerTitle || "국왕"}: ${king.name} · 영향력 ${Math.round(A.nationInfluence(king, nid))}`) : null));
+  }
+  out.push(h("p", { class: "small muted" }, `그 마을에 살며 ${A.INF_ACTIVE}일 안에 기록에 남을 일을 해야 오른다. 떠나거나 손을 놓으면 줄어든다.`));
+  return out;
 }
 function winMissions() {
   const e = G.ext(W), act = e.missions.filter((m) => !m.done), done = e.missions.filter((m) => m.done).slice(-10).reverse();
