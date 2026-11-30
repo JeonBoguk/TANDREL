@@ -93,7 +93,7 @@ Asteria.extend({
 - 어른: 종족의 `adultAge`(기본 16)에 이르면 `comeOfAge`가 `n.grown = true`로 바꾼다. 판정은 `Asteria.isAdult(n)`.
 - `w.worldId`: 세계 식별자(새 세계를 만들 때 정함). 창작물·기록이 어느 세계 것인지 가리킨다.
 - 사건의 `data`: 문장과 별개인 구조화 값. `w.record(kind, text, { …, data: { from, to } })`. 저장 배열의 11번째 칸(있을 때만).
-- 영향력: `n.inf{t:{마을: 값}, n:{나라: 값}}`(0~100, 날마다 `influenceDay`가 목표치로 한 걸음), `n.deed{마을: 날}`(마지막 공적인 일 = imp 2 이상 기록의 주인공). 마을 촌장 `t.chief`(왕이 그 마을에 살면 왕, 아니면 영향력이 가장 큰 어른. 플레이어도 될 수 있다). 읽기는 `Asteria.influence(n, 마을)`, `nationInfluence(n, 나라)`, 내역은 `infTarget`.
+- 영향력: `n.inf{t:{마을: 값}, n:{나라: 값}}`(0~100, 날마다 `influenceDay`가 목표치로 한 걸음), `n.deed{마을: 날}`(마지막 공적인 일 = imp 2 이상 기록의 주인공). 마을 촌장 `t.chief`(왕이 아닌 어른 가운데 영향력이 가장 큰 사람. 플레이어도 될 수 있다. 왕은 촌장을 겸하지 않는다). 읽기는 `Asteria.influence(n, 마을)`, `nationInfluence(n, 나라)`, 내역은 `infTarget`.
 - `w.lifeOf(id, minImp)`: 인물별 사건 색인(`w.byChar`, 저장하지 않고 불러올 때 다시 만듦).
 
 - `localStorage`: `asteria.slots.v1`(칸 목록), `asteria.slot.v1.<id>`(세계), `asteria.settings.v1`(설정). 칸은 최대 8개.

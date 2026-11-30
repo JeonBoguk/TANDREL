@@ -1120,7 +1120,7 @@
     const relP = norm ? 70 * rel / norm : 0, why = [];
     let office = 0;
     const N = (w.nations || {})[t.nation];
-    if (N && N.ruler === n.id && n.town === tid) { office += 25; why.push(N.rulerTitle || "국왕"); }
+    if (N && N.ruler === n.id && n.town === tid) { office += 25; why.push(N.rulerTitle || "국왕"); } // 왕이 머무는 마을
     else if (t.chief === n.id) { office += 15; why.push("촌장"); }
     if (infJudge(n)) { office += 8; why.push(JOBS[n.job].name); }
     if (n.role === "hero") { office += 10; why.push("용사"); }
@@ -1159,14 +1159,12 @@
   }
   const influence = (n, tid) => ((n && n.inf && n.inf.t) || {})[tid] || 0;
   const nationInfluence = (n, nid) => ((n && n.inf && n.inf.n) || {})[nid] || 0;
-  /* 촌장: 그 마을에 사는 왕이 있으면 왕이 다스린다. 아니면 영향력이 가장 큰 어른(20 이상)이 촌장으로 추대된다 — 플레이어도.
+  /* 촌장: 왕이 아닌 어른 가운데 영향력이 가장 큰 사람(20 이상)이 촌장으로 추대된다 — 플레이어도. 왕이 사는 마을에도 촌장은 따로 있다.
    * 지금 촌장은 도전자가 5 넘게 앞서야 바뀐다 (하루하루 흔들리지 않게) */
   function chiefDay(w) {
     for (const t of Object.values(w.towns)) {
       if (t.fallen) continue;
-      const N = (w.nations || {})[t.nation], king = N && N.ruler !== null && N.ruler !== undefined ? w.npcs[N.ruler] : null;
-      if (king && king.alive && king.town === t.id) { t.chief = king.id; continue; }
-      const ok = (x) => x && x.alive && isAdult(x) && x.town === t.id && !x.at_war && !x.away;
+      const ok = (x) => x && x.alive && isAdult(x) && x.town === t.id && !x.at_war && !x.away && !isRuler(w, x); // 왕은 나라를 다스릴 뿐 촌장을 겸하지 않는다
       const cur = t.chief !== null && t.chief !== undefined ? w.npcs[t.chief] : null;
       const best = maxBy(w.residents(t.id, true).filter(ok), (x) => influence(x, t.id));
       if (!best) continue;
@@ -3366,6 +3364,6 @@
   }
 
   const _ = { RNG, maxBy, clamp, adjust, power, related, rWork, rJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent };
-  root.Asteria = { playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  root.Asteria = { isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

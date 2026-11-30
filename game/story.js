@@ -136,7 +136,7 @@
     if (d > 3) { e.early = null; return; }
     const due = !ea.done.welcome && d <= 1 && h >= 9.5 && h < 18 ? "welcome" : !ea.done.checkin && d >= 1 && h >= 7.5 && h < 12 ? "checkin" : !ea.done.favor && d >= 1 && h >= 13 && h < 18 ? "favor" : null;
     if (!due || (ea.pending && ea.pending.day === w.day)) return;
-    const busy = (x) => !x.alive || x.trip || x.away || x.at_war || x.jail > 0 || x.ill || !A.isAdult(x) || x.controller === "player";
+    const busy = (x) => !x.alive || x.trip || x.away || x.at_war || x.jail > 0 || x.ill || !A.isAdult(x) || x.controller === "player" || A.isRuler(w, x); // 왕은 이웃 마중을 나오지 않는다
     const town = w.residents(p.town, true).filter((x) => !busy(x) && G.walkers.get(x.id) && !G.walkers.get(x.id).inside);
     const mentorId = (e.missions.find((m) => m.type === "story") || {}).mentor;
     let n = null;
@@ -292,11 +292,9 @@
   /** 마을의 촌장: 그 마을에 사는 왕(나라를 다스리는 사람), 없으면 그 마을에서 가장 이름나고 나이 든 어른. { n, title } */
   function chiefOf(w, town) {
     const t = w.towns[town]; if (!t) return null;
-    const N = (w.nations || {})[t.nation], k = N && N.ruler !== undefined && N.ruler !== null ? w.npcs[N.ruler] : null;
-    if (k && k.alive && k.town === town && k.controller !== "player") return { n: k, title: N.rulerTitle || "국왕" };
     const c0 = t.chief !== null && t.chief !== undefined ? w.npcs[t.chief] : null; // 영향력으로 추대된 촌장 (플레이어면 선배 역할은 다른 어른이 맡는다)
-    if (c0 && c0.alive && c0.town === town && c0.controller !== "player" && A.isAdult(c0) && !c0.at_war) return { n: c0, title: "촌장" };
-    const c = w.residents(town, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.at_war).sort((a, b) => (b.fame + A.age(b) / 8) - (a.fame + A.age(a) / 8))[0];
+    if (c0 && c0.alive && c0.town === town && c0.controller !== "player" && A.isAdult(c0) && !c0.at_war && !A.isRuler(w, c0)) return { n: c0, title: "촌장" };
+    const c = w.residents(town, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.at_war && !A.isRuler(w, x)) /* 왕은 새로 온 사람을 맞는 촌장 일을 하지 않는다 */.sort((a, b) => (b.fame + A.age(b) / 8) - (a.fame + A.age(a) / 8))[0];
     return c ? { n: c, title: "촌장" } : null;
   }
   /** 새 삶의 첫 걸음을 연다 (newLife 뒤에 부른다) */
@@ -304,7 +302,7 @@
     const p = w.player, e = EX(w); if (!p) return null;
     if (!e.board || !(e.board[p.town] || []).length) refreshBoard(w); // 새 세계 첫날에도 길드 게시판에 의뢰가 붙어 있다
     if (e.missions.some((m) => m.type === "story" && !m.done)) return null;
-    const senior = w.residents(p.town, true).filter((n) => n.controller !== "player" && A.isAdult(n) && n.job === p.job).sort((a, b) => b.fame - a.fame)[0];
+    const senior = w.residents(p.town, true).filter((n) => n.controller !== "player" && A.isAdult(n) && n.job === p.job && !A.isRuler(w, n)).sort((a, b) => b.fame - a.fame)[0];
     const chief = chiefOf(w, p.town), mentor = senior || (chief && chief.n); // 같은 일 하는 선배가 없으면 촌장이 일러 준다
     const m = { type: "story", job: p.job, step: 0, mentor: mentor ? mentor.id : null, base: tallyOf(w), reward: 0, id: ++e.msSeq, got: 0, day: w.day, done: false };
     e.missions.unshift(m); e.nav = m.id;

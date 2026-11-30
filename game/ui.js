@@ -732,7 +732,8 @@ function winInfluence() {
       h("div", { class: "infrow" }, h("span", null, "영향력"), meter(v / 100, "var(--gold)"), h("b", null, String(Math.round(v)))),
       here ? h("div", { class: "small muted" }, `이웃들의 호감 ${Math.round(tg.rel)} · 자리 ${tg.office}${tg.why.length ? `(${tg.why.join(", ")})` : ""} · 따르는 사람 ${tg.follow}`) : null,
       h("div", { class: "small muted" }, `마지막 공적인 일: ${d === null ? "없음" : d === 0 ? "오늘" : `${d}일 전`}${here && mine ? ` · 마을에서 ${mine}번째` : ""}`),
-      ch ? h("div", { class: "small" }, ch === p ? "내가 이 마을의 촌장이다." : `${ch.title ? "다스리는 이" : "촌장"}: ${ch.name}${ch.title ? ` (${ch.title})` : ""} · 영향력 ${Math.round(A.influence(ch, tid))}`) : null));
+      ch ? h("div", { class: "small" }, ch === p ? "내가 이 마을의 촌장이다." : `촌장: ${ch.name} · 영향력 ${Math.round(A.influence(ch, tid))}`) : null,
+      (() => { const N = W.nations && W.nations[t.nation], k = N && N.ruler !== null && N.ruler !== undefined ? W.npcs[N.ruler] : null; return k && k.alive && k.town === tid ? h("div", { class: "small muted" }, `왕이 머무는 마을: ${N.rulerTitle || "국왕"} ${k.name}`) : null; })()));
   }
   const nats = [...new Set([W.towns[p.town] && W.towns[p.town].nation, ...Object.keys(inf.n)])].filter((n) => n && W.nations && W.nations[n]);
   if (nats.length) out.push(h("h3", null, "나라"));
@@ -1115,7 +1116,7 @@ function winBorn() {
     return [say(`좋소, ${iv.name}. 이 마을에서 먹고살려면 일이 있어야 하오. 무슨 일에 자신이 있소?`), h("div", { class: "opts" }, jobs.map((j) => btn(JOB_ASK_WORD[j.id] || `${j.name} 일`, `${j.name} · ${j.skill ? G.SKILL[j.id].name : (A.worksOf(j.id).find((x) => x.steps) || {}).name || ""}`, () => next({ job: j.id, step: "done" })))), back];
   }
   // 6) 마무리: 누구에게 배울지 일러 주고 방을 내준다
-  const J = A.JOBS[iv.job] || {}, senior = W.residents(iv.town, true).filter((x) => x.controller !== "player" && A.isAdult(x) && x.job === iv.job && x !== c).sort((a, b) => b.fame - a.fame)[0];
+  const J = A.JOBS[iv.job] || {}, senior = W.residents(iv.town, true).filter((x) => x.controller !== "player" && A.isAdult(x) && x.job === iv.job && x !== c && !A.isRuler(W, x)).sort((a, b) => b.fame - a.fame)[0];
   const teach = c.job === iv.job ? `마침 나도 ${jo(J.name, "이오/요")}. 내가 직접 가르쳐 주겠소.` : senior ? `그렇다면 우리 마을 ${J.name} ${senior.name}에게 배우시오. 내 미리 말해 두리다.` : `우리 마을엔 아직 ${jo(J.name, "이/가")} 없소. 처음 하는 일이라도 내가 아는 만큼은 일러 주겠소.`;
   return [say(`${teach} 여관에 방 하나를 내주겠소. 오늘부터 ${iv.name}${jo(iv.name, "은/는").slice(iv.name.length)} ${T.name} 사람이오.`),
     h("button", { class: "wbtn gold full", type: "button", onclick: () => { const o = { name: iv.name, race: iv.race, job: iv.job, town: iv.town, gender: iv.gender }; iv = null; birth(o); } }, `${T.name}에서 살기 시작하기`), back];

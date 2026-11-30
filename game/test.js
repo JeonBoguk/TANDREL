@@ -120,6 +120,18 @@
       W.move(p, T);
       t.check(A.nationInfluence(p, W.towns[T].nation) >= 0, "나라 영향력도 있다");
     } },
+    { id: "kingnotchief", name: "왕은 촌장을 겸하지 않고, 새로 온 사람의 면담·선배·마중도 맡지 않는다 (왕이 사는 마을에도 촌장이 따로)", run(t) {
+      const W = t.w, p = t.p(), T = p.town, N = W.nations[W.towns[T].nation];
+      if (!N) { t.note("나라가 없는 마을"); return; }
+      const k = t.npcs((x) => A.isAdult(x))[0]; const old = N.ruler; N.ruler = k.id; k.title = `${A.nationName(W, N.id)}의 ${N.rulerTitle || "국왕"}`;
+      k.inf = { t: { [T]: 99 }, n: {} }; k.job = p.job; k.fame = 99;
+      A.chiefDay(W);
+      t.check(W.towns[T].chief !== k.id && W.npcs[W.towns[T].chief], `왕이 사는 마을의 촌장은 따로: ${W.npcs[W.towns[T].chief] && W.npcs[W.towns[T].chief].name} (왕 ${k.name})`);
+      t.check(S.chiefOf(W, T) && S.chiefOf(W, T).n !== k && S.chiefOf(W, T).title === "촌장", `면담하는 촌장: ${S.chiefOf(W, T) && S.chiefOf(W, T).n.name}`);
+      t.e().missions = []; const m = S.beginStory(W);
+      t.check(m && m.mentor !== k.id, `선배는 왕이 아니다: ${m && W.npcs[m.mentor] ? W.npcs[m.mentor].name : "-"}`);
+      N.ruler = old; k.title = null;
+    } },
     { id: "dream", name: "주민에게 꿈 물어보기", run(t) {
       const n = t.npcs((x) => A.isAdult(x) && x.dream)[0];
       if (!n) { t.note("꿈을 가진 주민이 없어 건너뜀"); return; }
