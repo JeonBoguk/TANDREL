@@ -174,6 +174,34 @@
         }
       }
     } },
+    { id: "levy", name: "왕국 전쟁의 징집령: 내 나라가 싸우면 미션이 생기고, 그 마을 길드에서 국경 싸움 세 번이면 복무를 마치며, 20일 동안 안 나가면 징집을 피한 것이 된다", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      W.war.active = false; W.natWar = null; e.missions = []; e.levied = {};
+      const my = W.towns[p.home].nation, other = A.liveNations(W).find((x) => x !== my);
+      if (!other) { t.note("나라가 하나뿐"); return; }
+      A.declareNatWar(W, other, my) || A.declareNatWar(W, my, other);
+      if (!W.natWar) { t.note("싸울 마을이 없다"); return; }
+      S.levyTick(W);
+      const m = e.missions.find((x) => x.type === "levy" && !x.done), T = W.natWar.town;
+      t.check(m && /징집/.test(S.missionTitle(W, m)) && /국경 싸움/.test((S.missionGoal(W, m) || {}).label), `징집령: ${m && S.missionTitle(W, m)} → ${m && (S.missionGoal(W, m) || {}).label}`);
+      const gl = G.MAP.places.find((q) => q.town === T && q.kind === "guild");
+      const o = gl && G.buildingMenu(W, gl).find((x) => x.id === "skirmish");
+      t.check(!!o, `그 마을 길드에 '국경 싸움에 나서기': ${o && o.hint}`);
+      e.inv.sword = 1; p.health = 10; p.ill = null;
+      const f0 = W.natWar.front, g0 = p.gold;
+      for (let i = 0; i < 3; i++) { p.energy = 100; p.health = 10; p.ill = null; const r = G.doBuilding(W, gl, "skirmish"); t.note(r.text); }
+      t.check(m.done && p.gold > g0, `세 번 싸우고 복무를 마쳤다 (전선 ${Math.round(f0)} → ${W.natWar ? Math.round(W.natWar.front) : "끝"})`);
+      // 징집을 피하면
+      e.levied = {}; W.natWar.since -= 1; S.levyTick(W);
+      const m2 = e.missions.find((x) => x.type === "levy" && !x.done); m2.day -= 25;
+      const n = t.npcs((x) => A.isAdult(x) && x.town === p.home)[0], r0 = n ? A.opinion(n, p.id) : 0;
+      S.levyTick(W);
+      t.check(m2.done && m2.gaveUp && W.events.some((x) => x && x.kind === "dodge") && (!n || A.opinion(n, p.id) < r0), "징집을 피하면 기록이 남고 이웃 눈길이 차가워진다");
+      // 전쟁이 끝나면 징집도 풀린다
+      e.levied = {}; W.natWar.since -= 1; S.levyTick(W); const m3 = e.missions.find((x) => x.type === "levy" && !x.done);
+      W.natWar = null; S.levyTick(W);
+      t.check(m3 && m3.done, "전쟁이 끝나면 징집이 풀린다");
+    } },
     { id: "dream", name: "주민에게 꿈 물어보기", run(t) {
       const n = t.npcs((x) => A.isAdult(x) && x.dream)[0];
       if (!n) { t.note("꿈을 가진 주민이 없어 건너뜀"); return; }

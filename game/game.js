@@ -667,6 +667,30 @@
     if (typeof root.Story !== "undefined") root.Story.onItem(w, id, n);
   }
   function take(w, id, n = 1) { if (!has(w, id, n)) return false; give(w, id, -n); return true; }
+  /** 왕국 전쟁에서 내 편: 내가 사는(집이 있는) 마을의 나라가 싸우는 중이면 그 나라 */
+  function natSide(w) {
+    const p = w.player, N = w.natWar; if (!p || !N || !A.isAdult(p) || p.at_war) return null;
+    const home = w.towns[p.home]; return home && [N.a, N.b].includes(home.nation) ? home.nation : null;
+  }
+  /** 국경 싸움 반나절: 무기·용기·운으로 이기면 전선이 내 편으로 밀리고 금화와 이름을, 지면 다친다 */
+  function skirmish(w, pl) {
+    const p = w.player, N = w.natWar, side = natSide(w); if (!side || N.town !== pl.town) return "지금 여기선 싸움이 없다.";
+    const foe = side === N.a ? N.b : N.a, power = weaponDmg(w) * 2 + p.traits.bravery * 4 + Math.min(10, p.health) * 0.3 + (p.flags.has("veteran") ? 2 : 0);
+    const win = w.rng.next() < clamp(0.35 + (power - 5) * 0.07, 0.15, 0.85), dir = side === N.a ? 1 : -1;
+    const foeName = A.nationName(w, foe);
+    let text;
+    if (win) {
+      N.front = clamp(N.front + dir * w.rng.randint(3, 6), 0, 100); p.gold += 6; p.fame += 1;
+      text = w.rng.choice([`${foeName} 병사들의 돌격을 막아 냈다.`, `${foeName} 쪽 망루 하나를 빼앗았다.`, `밤새 ${foeName}의 보급 수레를 끊었다.`]) + " 전선이 우리 쪽으로 밀렸다. (금화 6, 명성 +1)";
+      w.record("skirmish", `${jo(p.name, "이/가")} ${pl.town && w.towns[pl.town] ? w.towns[pl.town].name : ""} 국경 싸움에서 ${A.nationName(w, side)}의 이름을 높였다`, { actor: p.id, town: pl.town, imp: 3, wr: 0.3 });
+    } else {
+      N.front = clamp(N.front - dir * w.rng.randint(1, 3), 0, 100); p.health = Math.max(1, p.health - w.rng.randint(2, 4));
+      if (p.health <= 3) A.fallIll(w, p, "hurt");
+      text = w.rng.choice([`${foeName} 기병에 밀려 물러났다.`, "화살을 맞고 쓰러졌다가 동료에게 업혀 나왔다.", "진흙탕 속에서 대열이 무너졌다."]) + ` 다쳤다. (체력 ${Math.round(p.health)})`;
+    }
+    if (root.Story && root.Story.onSkirmish) root.Story.onSkirmish(w, win);
+    return text;
+  }
   function weaponDmg(w) { const e = ext(w); const best = Math.max(0, ...Object.keys(e.inv).filter((id) => ITEMS[id] && ITEMS[id].weapon && e.inv[id] > 0).map((id) => ITEMS[id].weapon)); return best ? best + (e.sharp ? 1 : 0) : 1; }
 
   // ================================================================ 시계·기력
@@ -1962,6 +1986,8 @@
       add({ id: "jobmake", label: mine ? "내 직업에 업무 더하기" : "새 직업 만들기", min: 0, e: 0, hint: mine ? `${JOBS[p.job].name}의 일을 하나 더 짠다` : "아는 기술로 이 세계에 없던 일을 만든다", ok: A.knownSkills(p).length > 0, why: "바탕이 될 기술을 하나는 알아야 한다" });
       if (e.wanted.level > 0 && e.wanted.town === pl.town) add({ id: "surrender", label: `자수하기 (벌금 ${15 * e.wanted.level})`, min: 30, e: 0, hint: "감옥에 가지 않고 수배를 푼다", ok: p.gold >= 15 * e.wanted.level, why: "벌금이 모자라다" });
       if (w.war.active) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: "몇 계절 동안 전선에서 싸운다" });
+      const side = natSide(w);
+      if (side && w.natWar.town === pl.town) add({ id: "skirmish", label: "국경 싸움에 나서기 (반나절)", min: 240, e: 25, hint: weaponDmg(w) > 1 ? `${A.nationName(w, side)} 편으로 싸운다` : "맨손이다. 무기를 들고 가자", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
     }
     if (pl.kind === "inn") {
       if (p.home === pl.town && e.reno) add({ id: "reno_info", label: `공사 중 (${Math.max(0, e.reno.until - w.day)}일 남음)`, ok: false, why: `${jo(w.npcs[e.reno.builder].name, "이/가")} ‘${e.reno.name || "집"}’ 공사를 하고 있다` });
@@ -2082,6 +2108,7 @@
     else if (id === "craft") return { text: null, craft: true };
     else if (id === "report") return { text: null, report: true };
     else if (id === "surrender") { const f = 15 * e.wanted.level; p.gold -= f; e.wanted = { town: null, level: 0, lastSeen: 0 }; for (const k of walkers.values()) k.chase = false; text = `벌금 ${f}닢을 내고 수배를 풀었다.`; }
+    else if (id === "skirmish") { const r = skirmish(w, pl); text = r; }
     else if (id === "enlist") { enlist(p, w); syncPos(w); text = "전선으로 떠났다."; return finish(w, text, 0, 0); }
     else if (id === "rest") { p.energy = Math.min(100, p.energy + 12); p.health = Math.min(10, p.health + 0.5); text = "한숨 돌렸다."; }
     else if (id === "family") {
@@ -2235,7 +2262,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    natSide, skirmish, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

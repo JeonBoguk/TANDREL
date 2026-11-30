@@ -125,7 +125,7 @@
     if (["career", "treasure", "drought"].includes(kind)) return "살림·장사";
     return "사람들";
   }
-  function afterTick(w) { checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); dreamTick(w); farmChores(w); choreTick(w); earlyVisits(w); }
+  function afterTick(w) { checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); dreamTick(w); levyTick(w); farmChores(w); choreTick(w); earlyVisits(w); }
   /* ---------------------------------------------------------------- 첫 사흘: 사람이 먼저 찾아온다
    *  첫날 낮: 마음씨 좋은 이웃이 먹을 것을 들고 인사하러 온다 · 이튿날 아침: 선배(없으면 촌장)가 어떻게 지내는지 들여다본다 ·
    *  이튿날~사흘째 오후: 이웃이 작은 부탁을 한다. ext.early = { day, done: {welcome, checkin, favor} }. 다가올 사람은 걸어와서 말을 건다(walker.seek) */
@@ -451,6 +451,30 @@
       G.log(w, `꿈을 이뤘다: ‘${A.dreamName(p)}’ (명성 +3). 이제 새로운 꿈을 품어도 좋다.`, "good");
       p.dream = null; askDreamLater(w, null); return;
     }
+  }
+  /* 왕국 전쟁의 징집령: 내 나라가 싸우면 미션 levy (그 마을에 가서 국경 싸움 세 번). 20일 동안 한 번도 안 나가면 징집을 피한 것이 된다 */
+  function levyTick(w) {
+    const p = w.player, e = EX(w); if (!p || !p.alive) return;
+    const N = w.natWar, side = G.natSide(w);
+    for (const m of e.missions) if (!m.done && m.type === "levy") {
+      if (!N || N.since !== m.war) { m.done = true; if (m.got > 0) { p.gold += 10 * m.got; p.fame += m.got; G.log(w, `전쟁이 끝났다. 싸운 몫으로 금화 ${10 * m.got}닢을 받았다.`, "good"); } else G.log(w, "전쟁이 끝나 징집이 풀렸다.", "quiet"); continue; }
+      if (!m.got && w.day - m.day >= 20) {
+        m.done = true; m.gaveUp = true; p.flags.add("dodger");
+        for (const n of w.residents(p.home, true)) if (n.controller !== "player" && A.isAdult(n)) adjust(n, p.id, -3);
+        w.record("dodge", `${jo(p.name, "이/가")} ${A.nationName(w, m.side)}의 징집령을 끝내 따르지 않았다`, { actor: p.id, town: p.home, imp: 3, wr: 0.6, sent: -2 });
+      }
+    }
+    if (!N || !side || p.at_war || (e.levied || {})[N.since] || isRulerP(w, p)) return;
+    (e.levied = e.levied || {})[N.since] = true;
+    const T = w.towns[N.town], k = (w.nations[side] && w.nations[side].ruler !== null && w.npcs[w.nations[side].ruler]) || null;
+    const m = addMission(w, { type: "levy", war: N.since, side, town: N.town, n: 3, reward: 30, fame: 3 }); if (!m) return;
+    G.log(w, `${k ? `${k.title || k.name}의 ` : ""}징집령: ${T.name}에서 싸울 사람을 모은다. 길드에서 ‘국경 싸움에 나서기’를 고르면 된다.`, "warn");
+  }
+  const isRulerP = (w, p) => A.isRuler(w, p);
+  function onSkirmish(w, win) {
+    const m = EX(w).missions.find((x) => !x.done && x.type === "levy"); if (!m) return;
+    m.got = (m.got || 0) + 1;
+    if (m.got >= m.n) { completeMission(w, m, `${w.towns[m.town] ? w.towns[m.town].name : "국경"}에서 맡은 복무를 마쳤다.`); w.record("served", `${jo(w.player.name, "이/가")} ${A.nationName(w, m.side)}의 국경 싸움에서 복무를 마치고 돌아왔다`, { actor: w.player.id, town: w.player.home, imp: 4, wr: 0.5, sent: 2 }); }
   }
   function bestFriend(w, min = -1e9) {
     const p = w.player;
@@ -786,6 +810,7 @@
     const N = (id) => (w.npcs[id] ? w.npcs[id].name : "누군가");
     switch (m.type) {
       case "story": { const st = startsOf(m.job)[m.step]; return st ? `첫 걸음 ${m.step + 1}/${startsOf(m.job).length}: ${stText(w, st, m)}` : "첫 걸음"; }
+      case "levy": return `징집: ${w.towns[m.town] ? w.towns[m.town].name : "국경"} 국경 싸움 (${Math.min(m.got || 0, m.n)}/${m.n})`;
       case "dreampick": return "앞으로의 꿈 정하기 (믿는 사람과 이야기)";
       case "dream": { const g = dreamNext(w, m), all = dreamStages(w, m), p = w.player; return g ? `꿈 ‘${A.dreamName(p) || A.DREAMS[m.path].name}’ ${all.indexOf(g) + 1}/${all.length}: ${g.text(w, p, m.d)} (${Math.min(g.need(w, p, m.d), Math.max(0, g.now(w, p, m.d)))}/${g.need(w, p, m.d)})` : "꿈"; }
       case "chore": { const c = CHORES.find((x) => x.kind === m.kind); return c ? `${c.title(w, m)} (${Math.min(c.need, Math.max(0, c.now(w) - m.base))}/${c.need})` : "잔일"; }
@@ -804,6 +829,7 @@
     return "미션";
   }
   function missionWhere(w, m) {
+    if (m.type === "levy") return w.towns[m.town] ? w.towns[m.town].name : "";
     if (["story", "arc", "chore", "dream", "dreampick"].includes(m.type)) return w.player && w.towns[w.player.town] ? w.towns[w.player.town].name : "";
     const id = m.type === "build" ? m.from : m.type === "visit" || m.type === "appt" ? m.to : m.type === "message" || m.type === "parcel" ? m.to : m.type === "match" ? m.b : m.type === "beat" || m.type === "bounty" ? m.target : m.type === "fetch" && m.from !== null && m.from !== undefined ? m.from : null;
     if (id === null || id === undefined) return m.type === "hunt" ? "들판과 숲" : m.board ? `${w.towns[m.board].name} 길드` : "";
@@ -870,6 +896,7 @@
       case "story": { const st = startsOf(m.job)[m.step]; return st && st.goal ? st.goal(w, m) : null; }
       case "arc": { const g = arcNext(w, m); return g && g.goal ? g.goal(w, m) : null; }
       case "chore": { const c = CHORES.find((x) => x.kind === m.kind); return c ? c.goal(w, m) : null; }
+      case "levy": return place(m.town, "guild", `${w.towns[m.town] ? w.towns[m.town].name : ""} 길드 (국경 싸움)`);
       case "dreampick": { const n = (m.mentor !== null && w.npcs[m.mentor] && w.npcs[m.mentor].alive ? w.npcs[m.mentor] : null) || bestFriend(w, 10), k = n && G.walkers.get(n.id); return k ? { x: k.x, y: k.y, label: `${n.name} (꿈 이야기)` } : null; }
       case "dream": { const g = dreamNext(w, m); return g && g.goal ? g.goal(w, w.player, m.d) : null; }
       case "fetch": {
@@ -1969,7 +1996,7 @@
     return out.sort((a, b) => b.e.imp - a.e.imp || b.e.day - a.e.day).slice(0, n);
   }
 
-  const Story = { setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, earlyVisits, storyTick, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
+  const Story = { setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, earlyVisits, storyTick, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
     onKill, onItem, onHitNPC, onArrest, onEnterTown, talk, toMenu, endTalk, tone, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
     onEpisode: null, onOpenTalk: null, onMission: null };
   root.Story = Story;
