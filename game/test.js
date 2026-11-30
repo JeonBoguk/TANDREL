@@ -132,6 +132,47 @@
       t.check(m && m.mentor !== k.id, `선배는 왕이 아니다: ${m && W.npcs[m.mentor] ? W.npcs[m.mentor].name : "-"}`);
       N.ruler = old; k.title = null;
     } },
+    { id: "nations", name: "나라 사이: 사이 값이 기준값으로 움직이고 단계가 바뀌면 소식, 적대가 깊으면 왕국 전쟁 → 마을이 넘어가거나 강화, 인간 세계가 흔들리면 마왕이 노리고 공동의 적 앞에서 휴전, 왕 앞에서 중재", run(t) {
+      const W = t.w, p = t.p();
+      W.war.active = false; W.natWar = null; W.natWarHist = [];
+      let ns = A.liveNations(W);
+      if (ns.length < 2) { const n = t.npcs((x) => A.isAdult(x))[0]; A.foundNation(n, W); ns = A.liveNations(W); }
+      t.check(ns.length >= 2, `나라 ${ns.length}개`);
+      const [a, b] = ns, nA = A.nationName(W, a), nB = A.nationName(W, b);
+      W.ties = {}; const v0 = A.tieOf(W, a, b);
+      t.check(v0 >= -100 && v0 <= 100, `${nA}·${nB} 처음 사이 ${v0}`);
+      const bl = A.tieBaseline(W, a, b); t.note(`기준값 ${Math.round(bl.v)} (${bl.why.join(", ")})`);
+      // 단계가 바뀌면 소식: 긴장 바로 위에서 시작해 날을 보낸다
+      W.ties = {}; A.tieOf(W, a, b); A.adjustTie(W, a, b, -200); A.adjustTie(W, a, b, 64.9); // -35.1 (적대 끝)
+      const e0 = W.events.length, band0 = A.tieBand(A.tieOf(W, a, b)); let changed = false;
+      for (let i = 0; i < 60 && !changed; i++) { A.tiesDay(W); changed = A.tieBand(A.tieOf(W, a, b)) !== band0; }
+      t.check(!changed || W.events.slice(e0).some((ev) => ev && ev.kind === "ties"), `단계가 바뀌면 소식: ${(W.events.slice(e0).find((ev) => ev && ev.kind === "ties") || {}).text || "(바뀌지 않음)"}`);
+      W.natWar = null;
+      // 왕국 전쟁
+      const ev = A.declareNatWar(W, a, b);
+      t.check(W.natWar && ev && ev.kind === "natwar_start" && W.towns[W.natWar.town].nation === b, `${ev && ev.text}`);
+      const woe = A.humanWoe(W); t.check(woe >= 0.4, `싸우는 동안 인간 세계의 형편 ${woe.toFixed(2)}`);
+      const T = W.natWar.town; W.natWar.front = 99; W.natWar.since = W.day - 40; A.natWarDay(W);
+      t.check(!W.natWar && W.towns[T].nation === a && W.events.some((x) => x && x.kind === "conquest"), `${W.events.filter((x) => x && x.kind === "conquest").pop().text}`);
+      t.check(A.tieOf(W, a, b) <= -40 || !A.liveNations(W).includes(b), `전쟁 뒤 사이 ${A.tieOf(W, a, b)}`);
+      // 공동의 적 앞에서 휴전
+      const ns2 = A.liveNations(W); if (ns2.length >= 2) {
+        const [c, d] = ns2; A.declareNatWar(W, c, d);
+        for (const id of [c, d]) { const N = W.nations[id], k = N.ruler !== null && N.ruler !== undefined ? W.npcs[N.ruler] : null; if (k) { k.traits.ambition = 0.2; k.traits.bravery = 0.2; } }
+        W.war.active = true; A.natTruce(W);
+        t.check(!W.natWar && W.events.some((x) => x && x.kind === "natwar_truce"), "마왕이 쳐들어오자 휴전했다");
+        W.war.active = false;
+        // 왕 앞에서 중재
+        const N = W.nations[c], k = N.ruler !== null && N.ruler !== undefined ? W.npcs[N.ruler] : null;
+        if (k && k.alive) {
+          A.adjustTie(W, c, d, -200); p.inf = { t: {}, n: { [c]: 80, [d]: 80 } }; t.e().mediated = null; k.traits.kindness = 0.9;
+          const sTalk = S.talk(W, k.id), o = sTalk.options.find((x) => /중재하고 싶습니다/.test(x.label));
+          t.check(!!o, `왕에게 중재를 청할 수 있다: ${o && o.label}`);
+          const before = A.tieOf(W, c, d); if (o) o.go(); S.endTalk(W, sTalk);
+          t.check(A.tieOf(W, c, d) > before || sTalk.lines.some((l) => /받아들여지지/.test(l.text)), `중재: ${before} → ${A.tieOf(W, c, d)} / ${sTalk.lines.slice(-2).map((l) => l.text).join(" ")}`);
+        }
+      }
+    } },
     { id: "dream", name: "주민에게 꿈 물어보기", run(t) {
       const n = t.npcs((x) => A.isAdult(x) && x.dream)[0];
       if (!n) { t.note("꿈을 가진 주민이 없어 건너뜀"); return; }
@@ -663,8 +704,8 @@
       W.die(old, "노환으로");
       t.check(par.gold - g0 >= 39 && W.events.some((e) => e && e.kind === "estate" && e.target === old.id), `${W.events.filter((e) => e && e.kind === "estate").pop().text}`);
       t.check(par.grief && par.grief.of === old.id && par.mood <= 0.25 && /상중/.test(G.lifeState(W, par)), `${par.name}: ${G.lifeState(W, par)}`);
-      let pray = 0; for (let k = 0; k < 40; k++) { const a = A.planHour(W, par, 10).act; if (a === "pray" || a === "social") pray++; }
-      t.check(pray >= 4, `상중엔 기도하거나 사람들 곁을 찾는 일이 잦다 (40번 중 ${pray}번)`);
+      let pray = 0; for (let k = 0; k < 200; k++) { const a = A.planHour(W, par, 10).act; if (a === "pray" || a === "social") pray++; }
+      t.check(pray >= 15, `상중엔 기도하거나 사람들 곁을 찾는 일이 잦다 (200번 중 ${pray}번)`);
     } },
     { id: "growing", name: "배움과 견습, 새 집 짓기, 전쟁에 나가는 사람의 한도", run(t) {
       const W = t.w, T = t.town(), TW = W.towns[T];

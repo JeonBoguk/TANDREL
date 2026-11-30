@@ -733,7 +733,7 @@
         clock: this.clock, dayOpen: this.dayOpen, queue: this.queue, qi: this.qi, ppos: this.ppos, trail: this.trail, journal: this.journal, episodes: this.episodes, epSeq: this.epSeq,
         papers: this.papers, lastPaper: this.lastPaper, todayLog: this.todayLog, land: this.land || {}, session: this.session || {}, name: this.name, seed: this.seed, rng: this.rng.s, day: this.day,
         towns, nations: this.nations, npcs, events, chronicle: this.chronicle, war: { ...this.war, refused: [...(this.war.refused || [])] },
-        droughtUntil: this.droughtUntil, usedNames: [...this.usedNames], initialPop: this.initialPop, worldLog: this.worldLog || {}, founded: this.founded || [], jobsOpen: this.jobsOpen || [], defs: this.defs, appts: this.appts || [], apptSeq: this.apptSeq || 0, trips: this.trips || [], tripSeq: this.tripSeq || 0, rites: this.rites || [], riteSeq: this.riteSeq || 0, realm: this.realm || null, waiting: this.waiting || [], weather: this.weather || null, holiday: this.holiday || null, festivalToday: this.festivalToday || {}, lifeDone: this.lifeDone || 0, jobSeen: this.jobSeen || {}, lastGenesis: this.lastGenesis ?? null, raceGone: this.raceGone || [], racesSeen: this.racesSeen || null, assets: this.assets, innMods: this.innMods || {},
+        tieBands: this.tieBands || {}, ties: this.ties || {}, natWar: this.natWar || null, natWarHist: this.natWarHist || [], droughtUntil: this.droughtUntil, usedNames: [...this.usedNames], initialPop: this.initialPop, worldLog: this.worldLog || {}, founded: this.founded || [], jobsOpen: this.jobsOpen || [], defs: this.defs, appts: this.appts || [], apptSeq: this.apptSeq || 0, trips: this.trips || [], tripSeq: this.tripSeq || 0, rites: this.rites || [], riteSeq: this.riteSeq || 0, realm: this.realm || null, waiting: this.waiting || [], weather: this.weather || null, holiday: this.holiday || null, festivalToday: this.festivalToday || {}, lifeDone: this.lifeDone || 0, jobSeen: this.jobSeen || {}, lastGenesis: this.lastGenesis ?? null, raceGone: this.raceGone || [], racesSeen: this.racesSeen || null, assets: this.assets, innMods: this.innMods || {},
         playerId: this.playerId, autoDays: this.autoDays,
       });
     }
@@ -742,7 +742,7 @@
       if (d.format !== "asteria-world") throw new Error("탄드렐 세계 저장 파일이 아닙니다");
       d = migrate(d);
       const w = new World(d.seed);
-      w.defs = d.defs || { jobs: [], works: [] }; renameDefs(w.defs); applyDefs(w); w.jobSeen = d.jobSeen || {}; w.weather = d.weather || null; w.appts = d.appts || []; w.apptSeq = d.apptSeq || 0; w.trips = d.trips || []; w.tripSeq = d.tripSeq || 0; w.rites = d.rites || []; w.riteSeq = d.riteSeq || 0; w.realm = d.realm || null; w.waiting = d.waiting || []; w.holiday = d.holiday || null; w.festivalToday = d.festivalToday || {}; w.lifeDone = d.lifeDone || 0; w.lastGenesis = d.lastGenesis ?? null; w.raceGone = d.raceGone || [];
+      w.defs = d.defs || { jobs: [], works: [] }; renameDefs(w.defs); applyDefs(w); w.jobSeen = d.jobSeen || {}; w.weather = d.weather || null; w.appts = d.appts || []; w.apptSeq = d.apptSeq || 0; w.trips = d.trips || []; w.tripSeq = d.tripSeq || 0; w.rites = d.rites || []; w.riteSeq = d.riteSeq || 0; w.ties = d.ties || {}; w.tieBands = d.tieBands || {}; w.natWar = d.natWar || null; w.natWarHist = d.natWarHist || []; w.realm = d.realm || null; w.waiting = d.waiting || []; w.holiday = d.holiday || null; w.festivalToday = d.festivalToday || {}; w.lifeDone = d.lifeDone || 0; w.lastGenesis = d.lastGenesis ?? null; w.raceGone = d.raceGone || [];
       w.worldId = d.worldId;
       w.name = d.name || "탄드렐";
       for (const def of d.founded || []) addTown(w, def); // 저장된 마을 상태를 덮어쓰기 전에 세운 나라의 마을을 만든다
@@ -3124,6 +3124,154 @@
     return { resolve: avg((t) => t.bravery * 0.6 + t.ambition * 0.4), mercy: avg((t) => t.kindness * 0.7 + (1 - t.greed) * 0.3), pride: avg((t) => t.ambition * 0.5 + t.bravery * 0.5), kings: ks };
   }
 
+  // ================================================================ 나라 사이 (사이 · 왕국 전쟁 · 인간 세계의 형편)
+  /* w.ties["a|b"] = -100~100. 날마다 '기준값'으로 조금씩 다가가고, 국경 마찰·사절 같은 일이 끼어든다.
+   *   기준값: 왕의 기질(야망·용맹·욕심은 나쁘게, 너그러움은 좋게) · 갈라져 나온 나라의 원한 · 두 나라 사람 사이의 혼인 · 외교관 · 지난 전쟁의 앙금 · 마왕이라는 공동의 적 · 굶주린 쪽의 욕심
+   *   단계: 우호(40~) · 무난(5~) · 긴장(-35~) · 적대. 적대가 깊고 호전적인 왕이 있으면 선전포고 → 왕국 전쟁(w.natWar).
+   * 인간 세계의 형편(humanWoe): 나라끼리의 전쟁·전사자·겨울 양식 걱정. 나쁠수록 마왕이 쳐들어오기 쉽고, 교활한 마왕일수록 그 틈을 노린다 */
+  const tieKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const nationAlive = (w, id) => { const N = (w.nations || {})[id]; return !!N && (N.ended === undefined || N.ended === null) && Object.values(w.towns).some((t) => t.nation === id && !t.fallen); };
+  const liveNations = (w) => Object.keys(w.nations || {}).filter((id) => nationAlive(w, id));
+  const rulerOf = (w, id) => { const N = (w.nations || {})[id]; const k = N && N.ruler !== null && N.ruler !== undefined ? w.npcs[N.ruler] : null; return k && k.alive ? k : null; };
+  const TIE_BANDS = [[40, "우호"], [5, "무난"], [-35, "긴장"], [-101, "적대"]];
+  const tieBand = (v) => TIE_BANDS.find(([min]) => v >= min)[1];
+  function tieOf(w, a, b) {
+    if (a === b) return 100;
+    w.ties = w.ties || {}; const k = tieKey(a, b);
+    if (w.ties[k] === undefined) { const A1 = w.nations[a] || {}, B1 = w.nations[b] || {}; w.ties[k] = A1.from === b || B1.from === a ? -35 : Math.round(w.rng.uniform(0, 30)); }
+    return w.ties[k];
+  }
+  function adjustTie(w, a, b, d) { tieOf(w, a, b); const k = tieKey(a, b); w.ties[k] = clamp(w.ties[k] + d, -100, 100); return w.ties[k]; }
+  const kingWar = (k) => (k ? k.traits.ambition * 0.5 + k.traits.bravery * 0.3 + k.traits.greed * 0.2 : 0.5); // 호전성 0~1
+  const hungryNation = (w, id) => Object.values(w.towns).some((t) => t.nation === id && !t.fallen && t.worry);
+  /** 두 나라 사이가 향해 가는 기준값과 그 까닭 */
+  function tieCtx(w) {
+    const nat = (n) => (w.towns[n.town] ? w.towns[n.town].nation : null), couples = {}, dips = {};
+    for (const n of w.alive()) {
+      const x = nat(n); if (!x) continue;
+      if ((JOBS[n.job] || {}).needKnow === "statecraft") dips[x] = (dips[x] || 0) + 1;
+      const sp = n.spouse !== null && n.spouse !== undefined ? w.npcs[n.spouse] : null, y = sp && sp.alive ? nat(sp) : null;
+      if (y && y !== x) { const k = tieKey(x, y); couples[k] = (couples[k] || 0) + 0.5; }
+    }
+    return { couples, dips };
+  }
+  /** 두 나라 마을 사이의 가장 가까운 거리 (이웃한 나라끼리만 국경 마찰·전쟁이 난다) */
+  function natDist(w, a, b) {
+    const ta = Object.values(w.towns).filter((t) => t.nation === a && !t.fallen), tb = Object.values(w.towns).filter((t) => t.nation === b && !t.fallen);
+    let d = Infinity; for (const x of ta) for (const y of tb) d = Math.min(d, Math.hypot((x.x || 0) - (y.x || 0), (x.y || 0) - (y.y || 0))); return d;
+  }
+  const NEIGHBOR = 110;
+  function tieBaseline(w, a, b, ctx) {
+    ctx = ctx || tieCtx(w);
+    let v = 10; const why = [];
+    for (const id of [a, b]) { const k = rulerOf(w, id); if (!k) continue; const d = -(kingWar(k) - 0.5) * 50 + (k.traits.kindness - 0.5) * 20; v += d; if (d < -8) why.push(`${k.name}의 야심`); else if (d > 8) why.push(`${k.name}의 너그러움`); }
+    const A1 = w.nations[a], B1 = w.nations[b];
+    if (A1.from === b || B1.from === a) { const since = (A1.from === b ? A1.since : B1.since) ?? w.day, g = 30 * Math.exp(-(w.day - since) / (3 * DPY)); if (g > 3) { v -= g; why.push("갈라져 나온 원한"); } }
+    const couples = Math.round(ctx.couples[tieKey(a, b)] || 0);
+    if (couples) { v += Math.min(15, couples * 3); why.push("두 나라 사람의 혼인"); }
+    const dips = (ctx.dips[a] || 0) + (ctx.dips[b] || 0);
+    if (dips) { v += Math.min(15, dips * 5); why.push("외교관"); }
+    for (const hst of w.natWarHist || []) if ([hst.a, hst.b].includes(a) && [hst.a, hst.b].includes(b)) { const g = 30 * Math.exp(-(w.day - hst.end) / (2 * DPY)); if (g > 3) { v -= g; why.push("지난 전쟁의 앙금"); } }
+    if (w.war && w.war.active) { v += 20; why.push("마왕이라는 공동의 적"); }
+    if (hungryNation(w, a) !== hungryNation(w, b)) { v -= 10; why.push("굶주린 쪽의 욕심"); }
+    return { v: clamp(v, -100, 100), why: [...new Set(why)] };
+  }
+  const CLASH = [["사냥터", "사냥꾼들 사이에 시비가 붙어 피를 봤다"], ["목초지", "양 떼를 두고 다툼이 벌어졌다"], ["국경 다리", "통행세를 두고 병사들이 칼을 뽑았다"], ["샘", "물길을 두고 마을 사람들이 몸싸움을 벌였다"]];
+  function bandWithMargin(prev, v) { // 이미 정한 단계는 경계를 3 넘게 넘어야 바뀐다 (경계에서 오락가락하지 않게)
+    if (!prev) return tieBand(v);
+    const i = TIE_BANDS.findIndex((x) => x[1] === prev), hi = i > 0 ? TIE_BANDS[i - 1][0] : Infinity, lo = TIE_BANDS[i][0];
+    return v >= hi + 3 || v < lo - 3 ? tieBand(v) : prev;
+  }
+  function tiesDay(w) {
+    const ns = liveNations(w), ctx = tieCtx(w); w.tieBands = w.tieBands || {};
+    for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) {
+      const a = ns[i], b = ns[j], v0 = tieOf(w, a, b), base = tieBaseline(w, a, b, ctx).v, nA = nameOfNation(w, a), nB = nameOfNation(w, b), key = tieKey(a, b);
+      let v = adjustTie(w, a, b, (base - v0) * 0.01 + w.rng.gauss(0, 0.3));
+      const war = w.natWar && [w.natWar.a, w.natWar.b].includes(a) && [w.natWar.a, w.natWar.b].includes(b);
+      const near = natDist(w, a, b) < NEIGHBOR;
+      if (!war && near && v < 10 && w.rng.next() < 0.0015 * (1 + Math.max(kingWar(rulerOf(w, a)), kingWar(rulerOf(w, b))))) {
+        const [where, what] = w.rng.choice(CLASH), t = w.rng.choice(Object.values(w.towns).filter((x) => [a, b].includes(x.nation) && !x.fallen));
+        v = adjustTie(w, a, b, -w.rng.randint(6, 12));
+        w.record("border_clash", `${nA}${jo(nA, "과/와").slice(nA.length)} ${nB}의 국경 ${where}에서 ${what}. 두 나라 사이가 험악해졌다`, { town: t ? t.id : null, imp: 5, wr: 0.6, sent: -2 });
+      } else if (!war && near && v > -30 && w.rng.next() < 0.001) {
+        const k = [rulerOf(w, a), rulerOf(w, b)].filter(Boolean).sort((x, y) => y.traits.kindness - x.traits.kindness)[0];
+        if (k && k.traits.kindness > 0.5) { v = adjustTie(w, a, b, w.rng.randint(5, 9)); const other = w.towns[k.town] && w.towns[k.town].nation === a ? nB : nA;
+          w.record("envoy", `${k.title || k.name}${jo(k.title || k.name, "이/가").slice((k.title || k.name).length)} ${other}에 사절단을 보내 선물을 건넸다. 두 나라 사이가 조금 누그러졌다`, { actor: k.id, town: k.town, imp: 4, wr: 0.5 }); }
+      }
+      const b0 = w.tieBands[key] || tieBand(v0), b1 = bandWithMargin(b0, v); w.tieBands[key] = b1;
+      if (b0 !== b1 && near) w.record("ties", { 우호: `${nA}${jo(nA, "과/와").slice(nA.length)} ${jo(nB, "이/가")} 가까워졌다. 오가는 사람이 늘었다`, 무난: `${nA}${jo(nA, "과/와").slice(nA.length)} ${nB} 사이가 ${TIE_BANDS.findIndex((x) => x[1] === b1) < TIE_BANDS.findIndex((x) => x[1] === b0) ? "풀렸다" : "예전만 못하다"}`, 긴장: `${nA}${jo(nA, "과/와").slice(nA.length)} ${nB} 사이에 찬바람이 분다`, 적대: `${nA}${jo(nA, "과/와").slice(nA.length)} ${jo(nB, "이/가")} 서로를 원수처럼 여기게 되었다` }[b1], { imp: b1 === "적대" ? 7 : 5, wr: 0.6, data: { a, b, band: b1 } });
+      // 선전포고: 적대가 깊고, 호전적인 왕이 있고, 마왕과의 전쟁 중이 아니면
+      const lastWar = Math.max(-1e9, ...(w.natWarHist || []).map((x) => x.end)), pairWar = Math.max(-1e9, ...(w.natWarHist || []).filter((x) => [x.a, x.b].includes(a) && [x.a, x.b].includes(b)).map((x) => x.end));
+      if (!w.natWar && !(w.war && w.war.active) && near && v < -55 && w.day - lastWar > DPY / 2 && w.day - pairWar > 2 * DPY) { // 전쟁 뒤엔 쉰다: 세계 반년, 같은 두 나라 2년
+        const kA = rulerOf(w, a), kB = rulerOf(w, b), atk = kingWar(kA) >= kingWar(kB) ? a : b, k = rulerOf(w, atk);
+        if (k && kingWar(k) > 0.6 && w.rng.next() < 0.01 * (kingWar(k) - 0.4) * 5) declareNatWar(w, atk, atk === a ? b : a);
+      }
+    }
+  }
+  /** 왕국 전쟁을 연다: 공격하는 나라의 마을과 가장 가까운 상대 마을을 두고 싸운다 */
+  function declareNatWar(w, a, b) {
+    const ta = Object.values(w.towns).filter((t) => t.nation === a && !t.fallen), tb = Object.values(w.towns).filter((t) => t.nation === b && !t.fallen && !t.border);
+    if (!ta.length || !tb.length) return null;
+    const k = rulerOf(w, b), d = (t) => Math.min(...ta.map((x) => Math.hypot((x.x || 0) - (t.x || 0), (x.y || 0) - (t.y || 0))));
+    const target = tb.filter((t) => !(k && k.town === t.id && tb.length > 1)).sort((x, y) => d(x) - d(y))[0] || tb[0];
+    w.natWar = { a, b, since: w.day, front: 50, dead: { [a]: 0, [b]: 0 }, town: target.id };
+    const ka = rulerOf(w, a), nA = nameOfNation(w, a), nB = nameOfNation(w, b);
+    return w.record("natwar_start", `${ka ? `${ka.title || ka.name}${jo(ka.title || ka.name, "이/가").slice((ka.title || ka.name).length)}` : jo(nA, "이/가")} ${nB}에 선전포고했다. ${target.name}${jo(target.name, "을/를").slice(target.name.length)} 두고 두 나라가 싸움을 시작했다`, { actor: ka ? ka.id : null, town: target.id, imp: 9, wr: 1, sent: -4, data: { a, b, town: target.id } });
+  }
+  const natStrength = (w, id) => {
+    const ad = w.alive().filter((n) => isAdult(n) && !n.at_war && w.towns[n.town] && w.towns[n.town].nation === id && !isElder(n));
+    const fight = ad.reduce((s, n) => s + 1 + ((JOBS[n.job] || {}).fighter || (JOBS[n.job] || {}).guard ? 1.5 : 0), 0), k = rulerOf(w, id);
+    const fed = Object.values(w.towns).filter((t) => t.nation === id && !t.fallen).some((t) => t.worry) ? 0.8 : 1;
+    return fight * (0.8 + (k ? k.traits.bravery * 0.4 : 0.2)) * fed;
+  };
+  function endNatWar(w, how, text, o = {}) {
+    const W2 = w.natWar; w.natWar = null;
+    (w.natWarHist = w.natWarHist || []).push({ a: W2.a, b: W2.b, since: W2.since, end: w.day, how, dead: W2.dead });
+    w.ties[tieKey(W2.a, W2.b)] = clamp(o.tie ?? -25, -100, 100);
+    return w.record(how === "truce" ? "natwar_truce" : how === "conquest" ? "conquest" : how === "repelled" ? "natwar_repelled" : "natwar_peace", text, { town: W2.town, imp: o.imp || 8, wr: 1, sent: o.sent || 0, data: { a: W2.a, b: W2.b, how } });
+  }
+  /** 왕국 전쟁의 하루: 국경이 밀고 밀리고, 전사자가 나고, 곳간이 준다. 한쪽이 밀리면 마을이 넘어가거나 물러나고, 지치면 강화한다 */
+  function natWarDay(w) {
+    const N = w.natWar; if (!N) return;
+    if (!nationAlive(w, N.a) || !nationAlive(w, N.b) || !w.towns[N.town] || w.towns[N.town].nation !== N.b) { w.natWar = null; return; }
+    const sa = natStrength(w, N.a), sb = natStrength(w, N.b) * 1.15; // 지키는 쪽이 조금 유리
+    N.front = clamp(N.front + (sa / Math.max(1, sa + sb) - 0.5) * 3 + w.rng.gauss(0, 1.5), 0, 100);
+    for (const side of [N.a, N.b]) if (w.rng.next() < 0.06) {
+      const pool = w.alive().filter((n) => isAdult(n) && !isElder(n) && !n.at_war && n.controller !== "player" && !isRuler(w, n) && w.towns[n.town] && w.towns[n.town].nation === side);
+      const fighters = pool.filter((n) => (JOBS[n.job] || {}).fighter || (JOBS[n.job] || {}).guard), x = w.rng.choice(fighters.length && w.rng.next() < 0.7 ? fighters : pool);
+      if (x) { N.dead[side] = (N.dead[side] || 0) + 1; w.die(x, `${jo(nameOfNation(w, side === N.a ? N.b : N.a), "과/와")}의 국경 싸움에서`, { imp: 5 }); }
+    }
+    for (const t of Object.values(w.towns)) if ([N.a, N.b].includes(t.nation) && !t.fallen) t.food *= 0.995;
+    const T = w.towns[N.town], nA = nameOfNation(w, N.a), nB = nameOfNation(w, N.b), days = w.day - N.since;
+    if (days < 30) return; // 싸움은 적어도 한 달은 간다
+    if (N.front >= 85) { // 마을이 넘어간다
+      const kb = rulerOf(w, N.b), left = Object.values(w.towns).filter((t) => t.nation === N.b && !t.fallen && t.id !== T.id);
+      T.nation = N.a; T.conquered = { from: N.b, day: w.day };
+      if (kb && kb.town === T.id && left.length) w.move(kb, left[0].id);
+      if (!left.length) { w.nations[N.b].ended = w.day; if (kb) kb.title = null; return endNatWar(w, "conquest", `${jo(nA, "이/가")} ${nB}의 마지막 마을 ${T.name}마저 차지했다. ${jo(nB, "은/는")} 역사 속으로 사라졌다`, { imp: 10, sent: -6, tie: 0 }); }
+      return endNatWar(w, "conquest", `${jo(nA, "이/가")} ${nB}의 ${T.name}${jo(T.name, "을/를").slice(T.name.length)} 차지했다. ${T.name} 사람들은 이제 ${nA}의 백성이다`, { imp: 9, sent: -4, tie: -45 });
+    }
+    if (N.front <= 15) { // 막아 냈다: 쳐들어온 나라가 물러나며 배상한다
+      for (const t of Object.values(w.towns)) if (t.nation === N.b && !t.fallen) t.food += 20;
+      return endNatWar(w, "repelled", `${jo(nB, "이/가")} ${T.name}${jo(T.name, "을/를").slice(T.name.length)} 지켜 냈다. ${jo(nA, "은/는")} 군대를 물리고 곡식으로 배상했다`, { imp: 8, tie: -35 });
+    }
+    const dead = (N.dead[N.a] || 0) + (N.dead[N.b] || 0);
+    if (days > 40 && w.rng.next() < 0.01 + dead * 0.003 + (days > 120 ? 0.03 : 0)) return endNatWar(w, "peace", `${days}일의 싸움 끝에 ${nA}${jo(nA, "과/와").slice(nA.length)} ${jo(nB, "이/가")} 강화를 맺었다. ${dead}명이 돌아오지 못했다`, { imp: 8, tie: -15 });
+  }
+  /** 인간 세계의 형편 0~1: 나라끼리의 전쟁, 최근의 전사자, 겨울 양식 걱정 */
+  function humanWoe(w) {
+    const ts = Object.values(w.towns).filter((t) => !t.fallen && !t.border);
+    const dead = (w.natWarHist || []).filter((x) => w.day - x.end < 90).reduce((s, x) => s + (x.dead ? Object.values(x.dead).reduce((a, b) => a + b, 0) : 0), 0) + (w.natWar ? Object.values(w.natWar.dead).reduce((a, b) => a + b, 0) : 0);
+    return clamp((w.natWar ? 0.4 : 0) + Math.min(0.3, dead * 0.04) + (ts.length ? ts.filter((t) => t.worry).length / ts.length * 0.3 : 0), 0, 1);
+  }
+  /** 마왕이 쳐들어오면: 싸우던 왕국들은 공동의 적 앞에서 휴전한다. 오만한 왕은 거부할 수도 있다 */
+  function natTruce(w) {
+    const N = w.natWar; if (!N) return;
+    const proud = [rulerOf(w, N.a), rulerOf(w, N.b)].filter(Boolean).find((k) => k.traits.ambition * 0.5 + k.traits.bravery * 0.5 > 0.8 && w.rng.next() < 0.5);
+    const nA = nameOfNation(w, N.a), nB = nameOfNation(w, N.b);
+    if (proud) { w.war.front = Math.max(0, w.war.front - 10); return w.record("truce_refused", `마왕군이 내려오는데도 ${proud.title || proud.name}${jo(proud.title || proud.name, "은/는").slice((proud.title || proud.name).length)} 휴전을 거부했다. 갈라진 인간들의 전선이 흔들린다`, { actor: proud.id, imp: 8, wr: 1, sent: -4 }); }
+    endNatWar(w, "truce", `마왕군이 내려오자 ${nA}${jo(nA, "과/와").slice(nA.length)} ${jo(nB, "이/가")} 칼을 거두고 손을 잡았다. 공동의 적 앞에서 휴전이다`, { imp: 8, tie: 10 });
+  }
   function initWar(w) {
     w.war = { active: true, front: 50, lord_index: 0, hero: null, hero_wait: 5, peace_until: null, refused: new Set(), offer: null };
     const L = makeLord(w); realmOf(w).wealth = Math.round(w.rng.uniform(10, 60));
@@ -3144,7 +3292,9 @@
       const k = maxBy(K.kings, (x) => x.traits.bravery + x.traits.ambition);
       w.record("provoke", `${k.title || k.name} ${jo(k.name, "이/가")} 기사들을 이끌고 마계 국경을 넘어 마물의 둥지를 불태웠다. ${jo(L.name, "이/가")} 이를 갈고 있다고 한다`, { actor: k.id, town: k.town, imp: 6, wr: 0.7 });
     }
-    const p = 0.002 * (0.3 + L.greed) * (R.wealth < 20 ? 3 : R.wealth < 40 ? 1.6 : R.wealth > 75 ? 0.5 : 1) * (1 + (war.provoked || 0) * 0.6);
+    const woe = humanWoe(w), cun = L.cunning ?? 0.5;
+    if (woe > 0.35 && cun > 0.6 && w.day - (war.watched ?? -1e9) > 60 && w.rng.next() < 0.05) { war.watched = w.day; w.record("lord_watch", `인간들끼리 싸우는 틈을 노려 ${jo(L.name, "이/가")} 군세를 모으고 있다는 소문이 돈다`, { imp: 6, wr: 0.8, sent: -2 }); }
+    const p = 0.002 * (0.3 + L.greed) * (R.wealth < 20 ? 3 : R.wealth < 40 ? 1.6 : R.wealth > 75 ? 0.5 : 1) * (1 + (war.provoked || 0) * 0.6) * (1 + woe * (1 + cun * 3)); // 교활한 마왕일수록 인간 세계가 흔들릴 때 쳐들어온다
     if (w.rng.next() >= p) return;
     // 공물: 너그럽고 신중한 왕들은 공물로 전쟁을 미루려 한다. 욕심 많은 마왕은 받고, 잔혹하거나 오만한 마왕은 받지 않는다
     if (K.kings.length && K.mercy > 0.55 && !war.provoked && w.rng.next() < 0.6) {
@@ -3157,9 +3307,10 @@
       w.record("tribute_refused", `왕들이 공물을 보냈지만 ${jo(L.name, "은/는")} 사신을 돌려보냈다`, { imp: 6, wr: 0.6 });
     }
     war.active = true; war.front = 50; war.refused = new Set(); war.hero_wait = 20;
-    const why = war.provoked ? `왕들의 도발에 분노한 ${L.name}` : R.wealth < 20 ? `마계에 굶주림이 돌자 곡식을 빼앗으려는 ${L.name}` : L.greed > 0.7 ? `땅 욕심에 눈이 먼 ${L.name}` : L.name;
+    const why = woe > 0.35 && cun > 0.6 ? `인간들이 갈라진 틈을 노린 ${L.name}` : war.provoked ? `왕들의 도발에 분노한 ${L.name}` : R.wealth < 20 ? `마계에 굶주림이 돌자 곡식을 빼앗으려는 ${L.name}` : L.greed > 0.7 ? `땅 욕심에 눈이 먼 ${L.name}` : L.name;
     war.provoked = 0;
     w.record("war_start", `평화는 오래가지 않았다. ${jo(why, "이/가")} 군세를 일으켜 다시 전쟁이 시작되었다`, { imp: 9, data: { lord: { ...L }, realm: Math.round(R.wealth) } });
+    natTruce(w);
   }
 
   function enlist(n, w, days = null) {
@@ -3238,6 +3389,7 @@
   }
 
   function warDay(w) {
+    tiesDay(w); natWarDay(w);
     const war = w.war;
     ensureRulers(w);
     if (!war.active) { peaceDay(w); return; }
@@ -3364,6 +3516,6 @@
   }
 
   const _ = { RNG, maxBy, clamp, adjust, power, related, rWork, rJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent };
-  root.Asteria = { isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  root.Asteria = { bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

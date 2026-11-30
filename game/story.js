@@ -31,7 +31,7 @@
   // ================================================================ 아침
   const PUBLIC = new Set(["war_start", "victory", "fall", "raid", "liberation", "oracle", "hero", "refuse", "deed", "fallen", "death", "murder", "exile",
     "caught", "marriage", "career", "treasure", "drought", "duel", "revenge", "return", "adulthood", "arrival", "reconcile", "lovers", "arrest", "assault", "report",
-    "festival", "caravan", "plague", "plague_heal", "bandits_beaten", "bandits_won", "dream_done", "nation_founded", "job_born", "founding", "follow_founder"]);
+    "border_clash", "envoy", "ties", "natwar_start", "conquest", "natwar_repelled", "natwar_peace", "natwar_truce", "truce_refused", "lord_watch", "mediate", "chief", "festival", "caravan", "plague", "plague_heal", "bandits_beaten", "bandits_won", "dream_done", "nation_founded", "job_born", "founding", "follow_founder"]);
   function onDawn(w) {
     G.farmDawn(w);
     G.renoDawn(w);
@@ -1167,6 +1167,7 @@
     if (isAdult(n) && (opinion(n, p.id) >= 10 || e.missions.some((m) => !m.done && m.type === "dreampick" && m.mentor === n.id)) && e.missions.some((m) => !m.done && m.type === "dreampick" || (m.type === "arc" && m.done)) && !p.dream)
       opts.push(O("앞으로의 꿈 이야기", "어떻게 살고 싶은지 털어놓는다", () => dreamMenu(w, s), "quest"));
     else if (isAdult(n) && p.dream && opinion(n, p.id) >= 10) opts.push(O("꿈을 바꾸고 싶어요", `지금 꿈: ${A.dreamName(p)}`, () => dreamMenu(w, s)));
+    { const med = mediateTarget(w, n); if (med) opts.push(O(`${jo(A.nationName(w, med.other), "과/와")}의 사이를 중재하고 싶습니다`, med.war ? "전쟁을 멈추자고 청한다 · 두 나라에서의 영향력" : `지금 ${A.tieBand(med.v)} · 두 나라에서의 영향력`, () => mediate(w, s, med), "quest")); }
     if (isAdult(n)) opts.push(O("꿈이 뭐예요?", knowsDream(w, n) ? "이미 들은 꿈이다. 요즘은 어떤지 묻는다" : "그 사람이 바라는 삶을 듣는다", () => askDream(w, s)));
     opts.push(O("…에 대해 물어볼게요", "누군가에 대해 묻는다", () => askMenu(w, s)));
     const canLearn = knowList(n).filter((k) => !A.knows(p, k)), canTeach = knowList(p).filter((k) => !A.knows(n, k));
@@ -1382,6 +1383,38 @@
       w.record("learn", `${jo(p.name, "이/가")} ${n.name}에게 ‘${A.KNOW(k).name}’${jo(A.KNOW(k).name, "을/를").slice((A.KNOW(k).name).length)} 가르쳐 주었다`, { actor: p.id, target: n.id, town: n.town, imp: A.KNOW(k).lost ? 6 : 2, sent: 4, wr: 0.3, data: { skill: k } });
       s.say("npc", A.KNOW(k).lost ? pick(w, ["이, 이런 게 세상에 있었다니…!", "평생 잊지 않을게요. 이건 정말 대단한 거예요."]) : pick(w, ["오, 그렇게 하는 거군요!", "고마워요. 써먹을게요."])); toMenu(w, s);
     })), back(w, s)];
+  }
+
+  // ---- 왕 앞에서 두 나라 사이를 중재하기 (영향력)
+  /** 이 사람이 왕이면, 그 나라와 가장 사이가 나쁜(또는 싸우는) 나라. 플레이어가 그 나라에서 영향력 20 이상이어야 말을 꺼낼 수 있다 */
+  function mediateTarget(w, n) {
+    const p = w.player, nid = Object.keys(w.nations || {}).find((id) => w.nations[id].ruler === n.id && (w.nations[id].ended === undefined || w.nations[id].ended === null));
+    if (!nid || A.nationInfluence(p, nid) < 20) return null;
+    const NW = w.natWar, others = A.liveNations(w).filter((x) => x !== nid);
+    if (NW && [NW.a, NW.b].includes(nid)) return { nid, other: NW.a === nid ? NW.b : NW.a, war: true, v: A.tieOf(w, NW.a, NW.b) };
+    const worst = others.map((o) => ({ o, v: A.tieOf(w, nid, o) })).sort((a, b) => a.v - b.v)[0];
+    return worst && worst.v < 5 ? { nid, other: worst.o, war: false, v: worst.v } : null;
+  }
+  function mediate(w, s, med) {
+    tick5(s);
+    const p = w.player, n = w.npcs[s.nid], e = EX(w), nA = A.nationName(w, med.nid), nB = A.nationName(w, med.other);
+    s.say("me", med.war ? `${jo(nB, "과/와")}의 싸움을 멈춰 주십시오. 국경 마을 사람들이 죽어 가고 있습니다.` : `${jo(nB, "과/와")} 이대로 등을 돌리면 언젠가 피를 보게 됩니다. 사절을 보내 주십시오.`);
+    if (e.mediated && w.day - e.mediated < 14) { s.say("npc", "그 얘기는 얼마 전에도 들었소. 조금 더 지켜봅시다."); toMenu(w, s); return; }
+    e.mediated = w.day; s.mins += 120;
+    const iA = A.nationInfluence(p, med.nid), iB = A.nationInfluence(p, med.other), dip = (A.JOBS[p.job] || {}).needKnow === "statecraft";
+    const chance = Math.min(0.9, (iA + iB) / 160 + (dip ? 0.2 : 0) + (n.traits.kindness - 0.5) * 0.3 - (med.war ? 0.15 : 0));
+    if (w.rng.next() < chance) {
+      if (med.war) { A.natEnd(w, `${p.name}의 중재로 ${nA}${jo(nA, "과/와").slice(nA.length)} ${jo(nB, "이/가")} 칼을 거두고 강화를 맺었다`); s.say("npc", "…알겠소. 당신 말이라면 믿어 보겠소. 사신을 보내 강화를 청하리다."); }
+      else { A.adjustTie(w, med.nid, med.other, 15 + Math.round(iB / 10)); s.say("npc", `당신이 그렇게까지 말하니… 좋소. ${nB}에 사절을 보내겠소.`); }
+      p.fame += 2; adjust(n, p.id, 5);
+      w.record("mediate", `${jo(p.name, "이/가")} ${n.title || n.name} 앞에서 ${nA}${jo(nA, "과/와").slice(nA.length)} ${nB} 사이를 중재했다`, { actor: p.id, target: n.id, town: n.town, imp: med.war ? 8 : 6, wr: 0.8, sent: 3 });
+      s.say("sys", med.war ? "전쟁이 멎었다. 명성 +2" : `두 나라 사이가 누그러졌다. 명성 +2`);
+    } else {
+      adjust(n, p.id, -4);
+      s.say("npc", iB < 15 ? `${nB} 사람들은 당신을 모르오. 누가 당신 말을 듣겠소?` : "아직은 때가 아니오. 저쪽이 먼저 고개를 숙여야지.");
+      s.say("sys", `중재가 받아들여지지 않았다. (${nA}에서 영향력 ${Math.round(iA)}, ${nB}에서 ${Math.round(iB)})`);
+    }
+    toMenu(w, s);
   }
 
   // ---- 내 꿈 고르기

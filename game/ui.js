@@ -889,8 +889,19 @@ function winNations() {
   const warBox = h("div", { class: "card soft", style: "margin-bottom:10px" }, h("div", { class: "ttl" }, h("span", null, W.war.needLord ? "북쪽 마계" : L.name), h("span", { class: "chip" + (W.war.active ? " gold" : "") }, W.war.active ? `전쟁 중 · 전선 ${Math.round(W.war.front)}` : "평화")),
     h("div", { class: "small" }, W.war.needLord ? "앞의 마왕이 쓰러진 뒤 아직 새 마왕이 일어서지 않았다." : `${A.lordWords(L).join(", ")}고들 한다.`),
     h("div", { class: "small muted" }, `마계의 곳간은 ${A.realmWord(R.wealth)}는 소문이다.${K.kings.length ? ` 왕들은 ${K.resolve > 0.6 ? "싸울 뜻이 굳다" : K.mercy > 0.6 ? "싸움보다 화친을 바란다" : "신중하다"}.` : ""}`));
+  // 나라 사이와 왕국 전쟁
+  const NW = W.natWar, live = A.liveNations(W), pairs = [];
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) pairs.push([live[i], live[j], A.tieOf(W, live[i], live[j])]);
+  pairs.sort((x, y) => x[2] - y[2]);
+  const bandChip = (lb) => ({ 우호: "chip", 무난: "chip", 긴장: "chip gold", 적대: "chip red" })[lb];
+  const natBox = live.length > 1 ? h("div", { class: "card soft", style: "margin-bottom:10px" }, h("div", { class: "ttl" }, h("span", null, "나라 사이"), NW ? h("span", { class: "chip red" }, "왕국 전쟁 중") : null),
+    NW ? h("div", { style: "margin:4px 0 8px" }, h("div", { class: "small" }, `${jo(nm(NW.a), "이/가")} ${nm(NW.b)}의 ${W.towns[NW.town] ? W.towns[NW.town].name : ""}${W.towns[NW.town] ? jo(W.towns[NW.town].name, "을/를").slice(W.towns[NW.town].name.length) : ""} 두고 싸운 지 ${W.day - NW.since}일 · 전사 ${NW.dead[NW.a] || 0}명 대 ${NW.dead[NW.b] || 0}명`),
+      h("div", { class: "infrow" }, h("span", { class: "small" }, nm(NW.b)), meter(NW.front / 100, "var(--red)"), h("span", { class: "small" }, NW.front >= 60 ? "밀림" : NW.front <= 40 ? "버팀" : "팽팽"))) : null,
+    h("div", null, pairs.map(([a, b, v]) => { const bl = A.tieBaseline(W, a, b); return h("div", { class: "natrow" }, h("div", { class: "nm" }, h("span", null, `${nm(a)} · ${nm(b)}`), (() => { const lb = A.bandWithMargin((W.tieBands || {})[a < b ? `${a}|${b}` : `${b}|${a}`], v); return h("span", { class: bandChip(lb) }, lb); })()), bl.why.length ? h("div", { class: "small muted" }, bl.why.slice(0, 2).join(", ")) : null); })),
+    A.humanWoe(W) > 0.35 ? h("div", { class: "small", style: "color:var(--red);margin-top:4px" }, "인간 세계가 흔들리고 있다. 마계가 이 틈을 노릴지 모른다.") : null) : null;
   return [
     warBox,
+    natBox,
     h("h3", { style: "margin-top:0" }, "이 세계의 나라"),
     h("div", { class: "towns" }, Object.entries(nations).map(([nid, ts]) => {
       const N = W.nations[nid] || {}, name = nm(nid);
