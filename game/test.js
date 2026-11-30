@@ -190,10 +190,13 @@
       const gl = G.MAP.places.find((q) => q.town === T && q.kind === "guild");
       const o = gl && G.buildingMenu(W, gl).find((x) => x.id === "skirmish");
       t.check(o && /출전/.test(o.label) && /활|화승총|마법/.test(o.hint), `길드: ${o && o.label} · ${o && o.hint}`);
-      const r = G.doBuilding(W, gl, "skirmish");
-      t.check(r.sim && r.sim.steps[0].tool === "battle" && ["arrow", "gun", "magic"].includes(r.sim.steps[0].p.style), `투사체를 피하는 싸움: 상대 ${r.sim && r.sim.steps[0].p.foe} (${r.sim && r.sim.steps[0].p.style})`);
       const f0 = W.natWar.front, g0 = p.gold;
-      for (let i = 0; i < 3; i++) { p.energy = 100; p.health = 10; p.ill = null; const fr = G.finishWork(W, gl, "skirmish", [0.9]); t.note(fr.text); }
+      for (let i = 0; i < 3; i++) { // 지도 위 싸움: 나가서 적을 모두 쓰러뜨린다
+        p.energy = 100; p.health = 10; p.ill = null; W.move(p, T);
+        const r = G.doBuilding(W, gl, "skirmish");
+        if (i === 0) t.check(r.fight && G.fight && G.fight.foes.length >= 3 && G.fight.allies.length && Math.hypot(W.ppos.x - G.fight.arena[0], W.ppos.y - G.fight.arena[1]) < 6, `지도 위 싸움터로: ${r.text}`);
+        for (const f of G.fight.foes) f.hp = 0; G.updateFight(W, 0.1); G.updateFight(W, 3);
+      }
       t.check(m.done && p.gold > g0 && W.natWar && W.natWar.front !== f0, `세 번 이기고 복무를 마쳤다 (전선 ${Math.round(f0)} → ${Math.round(W.natWar.front)})`);
       p.health = 10; const h0 = p.health; G.finishWork(W, gl, "skirmish", [0.1]);
       t.check(p.health < h0, `지면 다친다 (체력 ${h0} → ${p.health})`);
@@ -243,6 +246,36 @@
       t.check(A.JOBS.mage && (A.JOBS.mage.teaches || []).includes("magic_fire") && A.worksOf("mage").some((x) => x.steps), "마법사 직업: 불꽃을 익히고 마법 일을 한다");
       t.check((A.JOBS.priest.teaches || []).includes("magic_light") && (A.JOBS.alchemist.teaches || []).includes("magic_verdant"), "사제는 빛, 연금술사는 덩굴을 안다");
       t.check(A.CONTENT.loot.some((l) => l.id === "book_shadow") && A.KNOW("magic_shadow").lost, "그림자는 잊힌 비술 (황무지에서만)");
+    } },
+    { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, F 공격·G 특기·X 속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
+      A.learn(p, "magic_storm"); A.learn(p, "magic_frost"); G.ensureSpell(W); e.spell = "storm";
+      const c = G.MAP.places.find((q) => q.kind === "camp");
+      const r = G.doBuilding(W, c, "frontline");
+      const F = G.fight;
+      t.check(r.fight && F && F.foes.every((f) => f.n && f.kind) && !G.blockedReason(W), `전선 싸움터: ${r.text} · 복무 중에도 움직인다`);
+      // 적이 쏜다
+      for (let i = 0; i < 40; i++) G.updateFight(W, 0.1);
+      t.check(F.shots.length + F.warns.length > 0 || F.hits > 0, `적의 공격 ${F.shots.length}발, 경고 ${F.warns.length}`);
+      // 내 공격·특기·속성
+      const hp0 = F.foes.reduce((a, f) => a + Math.max(0, f.hp), 0);
+      t.check(G.fightAttack(W) === "주문을 날렸다", "F: 고른 속성의 마법탄");
+      t.check(/연쇄 번개/.test(G.fightSpecial(W) || ""), "G: 번개 특기는 연쇄 번개");
+      t.check(F.foes.reduce((a, f) => a + Math.max(0, f.hp), 0) < hp0, "적이 다쳤다");
+      t.check(/얼음/.test(G.fightCycle(W) || ""), "X: 속성을 바꾼다");
+      // 맞으면 체력이 준다
+      const h0 = p.health; F.inv = 0; F.shots.push({ x: W.ppos.x, y: W.ppos.y, vx: 0, vy: 0, kind: "arrow", from: "foe", life: 1, t: 0 }); G.updateFight(W, 0.01);
+      t.check(p.health < h0 && F.hits > 0, `맞았다: 체력 ${h0} → ${p.health}`);
+      // 다 쓰러뜨리면 전선이 밀린다
+      for (const f of F.foes) f.hp = 0; G.updateFight(W, 0.1);
+      t.check(F.done === "won" && W.war.front > 50, `승리, 전선 50 → ${Math.round(W.war.front)}`);
+      G.updateFight(W, 3);
+      t.check(!G.fight && G.blockedReason(W), "싸움이 끝나면 다시 진지에서 복무");
+      // 멀리 벗어나면 물러난 것
+      G.doBuilding(W, c, "frontline"); const F2 = G.fight; W.ppos = { x: F2.arena[0] + 30, y: F2.arena[1] }; G.updateFight(W, 0.1);
+      t.check(F2.done === "fled", "싸움터에서 멀리 벗어나면 물러난다");
+      G.updateFight(W, 3); p.at_war = false; W.war.active = false;
     } },
     { id: "dream", name: "주민에게 꿈 물어보기", run(t) {
       const n = t.npcs((x) => A.isAdult(x) && x.dream)[0];

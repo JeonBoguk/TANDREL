@@ -700,6 +700,180 @@
     }
     return null;
   }
+  // ================================================================ 지도 위 싸움 (국경 싸움·전선 전투, 나중엔 산적도 같은 틀)
+  /* fight = { kind, arena:[x,y], foes, allies, shots, warns, fx, t, dur, hits, maxHit, spec, fire, wall, slow, root, inv, foeName }
+   * 출전하면 마을 밖 들판(전선이면 진지 북쪽)으로 나가 싸운다. 적 부대는 속성(foeKinds)에 따라 지도 위로 화살·총탄·마법을 쏘고,
+   * 같은 편 병사들이 곁에서 활을 쏜다. 나는 평소처럼 걸어 다니며 피하고, F는 기본 공격(마법을 익혔으면 고른 속성의 마법탄, 아니면 가까운 적을 친다),
+   * G는 속성 특기, X는 속성 바꾸기. 다섯 번 맞거나 체력이 다하면 쓰러지고, 싸움터에서 멀리(18칸) 벗어나면 물러난 것이 된다.
+   * 시간은 그대로 흐른다(현실 1초 = 게임 1분). 저장하지 않는다(불러오면 싸움은 없던 일) */
+  let fight = null;
+  const FS = { arrow: 6, bullet: 13, fireball: 4, ember: 3.5, shard: 8, blade: 6, shade: 7, seek: 4 };
+  /** (x, y) 가까이에서 둘레가 트인 빈 땅 (싸움터 자리) */
+  function openGround(w, x, y) {
+    const open = (cx, cy) => { let k = 0; for (let dy = -4; dy <= 4; dy++) for (let dx = -5; dx <= 5; dx++) if (walkable(w, cx + dx, cy + dy) && !townAt(cx + dx, cy + dy)) k++; return k; };
+    let best = [Math.floor(x), Math.floor(y)], bk = -1;
+    for (let r = 0; r <= 12 && bk < 90; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const cx = Math.floor(x) + dx, cy = Math.floor(y) + dy; if (!walkable(w, cx, cy)) continue;
+      const k = open(cx, cy); if (k > bk) { bk = k; best = [cx, cy]; }
+    }
+    return [best[0] + 0.5, best[1] + 0.5];
+  }
+  function arenaFor(w, kind) {
+    const p = w.player;
+    if (kind === "frontline") { const c = placeOf(FRONT, "camp"); return openGround(w, c.x, c.y - 10); }
+    const N = w.natWar, T = TOWN_POS[N.town], foeNat = natSide(w) === N.a ? N.b : N.a;
+    const ft = Object.values(w.towns).filter((t) => t.nation === foeNat && TOWN_POS[t.id]).map((t) => TOWN_POS[t.id]);
+    const [fx0, fy0] = ft.length ? ft.reduce((a, b) => (Math.hypot(b[0] - T[0], b[1] - T[1]) < Math.hypot(a[0] - T[0], a[1] - T[1]) ? b : a)) : [T[0], T[1] - 40];
+    const d = Math.hypot(fx0 - T[0], fy0 - T[1]) || 1, ux = (fx0 - T[0]) / d, uy = (fy0 - T[1]) / d; // 적의 나라 쪽으로 마을 밖 들판
+    return openGround(w, T[0] + ux * 18, T[1] + uy * 18);
+  }
+  /** 싸움에 나설 사람 모습: 적 나라 사람(없으면 아무 어른)을 본뜬다. 마왕군은 보랏빛 살결의 마물 */
+  function soldierLook(w, nid, i, demon) {
+    const pool = w.alive().filter((n) => A.isAdult(n) && (!nid || (w.towns[n.town] && w.towns[n.town].nation === nid)));
+    const base = pool.length ? pool[(i * 7 + 3) % pool.length] : w.alive().find((n) => A.isAdult(n));
+    const n = { ...base, id: -1000 - i - (demon ? 50 : 0), job: demon ? "mercenary" : i % 3 === 0 ? "guard" : "mercenary", role: null, title: null };
+    if (demon) { n.race = A.RACES.dragonkin ? "dragonkin" : base.race; n.look = { ...(base.look || {}), skin: ["#7a5a9a", "#5a4a7a", "#8a4a6a"][i % 3], hair: "#20142a", eye: "#e05040" }; }
+    return n;
+  }
+  function startFight(w, kind) {
+    const p = w.player; if (fight) return { ok: false, text: "이미 싸우는 중이다." };
+    const isFront = kind === "frontline", foeNat = isFront ? "demon" : (natSide(w) === w.natWar.a ? w.natWar.b : w.natWar.a);
+    const kinds = foeKinds(w, foeNat), [ax, ay] = arenaFor(w, kind), n = isFront ? 5 : 4, hp = isFront ? 4 : 3;
+    w.ppos = { x: ax, y: ay + 4 }; if (!walkable(w, Math.floor(ax), Math.floor(ay + 4))) w.ppos = { x: ax, y: ay }; ext(w).facing = "up"; p.outside = true;
+    const foes = [], allies = [];
+    for (let i = 0; i < n; i++) {
+      let fx = ax + (i - (n - 1) / 2) * 2.2, fy = ay - 4 - (i % 2) * 1.5;
+      for (let k = 0; k < 6 && !walkable(w, Math.floor(fx), Math.floor(fy)); k++) fy += 0.8; // 걸을 수 있는 칸에 세운다
+      foes.push({ x: fx, y: fy, hp, max: hp, kind: kinds[i % kinds.length], cd: 1.2 + Math.random() * 1.5, dir: Math.random() < 0.5 ? -1 : 1, frozen: 0, rooted: 0, burn: 0, n: soldierLook(w, isFront ? null : foeNat, i, isFront) });
+    }
+    const myNat = isFront ? (w.towns[p.home] || {}).nation : natSide(w);
+    for (let i = 0; i < 3; i++) allies.push({ x: ax + (i - 1) * 2.5, y: ay + 6, hp: 3, cd: 1 + Math.random(), n: soldierLook(w, myNat, i + 10, false) });
+    fight = { kind, arena: [ax, ay], foes, allies, shots: [], warns: [], fx: [], t: 0, dur: 150, hits: 0, maxHit: 5, spec: 0, fire: 0, wall: 0, slow: 0, root: 0, inv: 0,
+      foeName: isFront ? "마왕군" : `${A.nationName(w, foeNat)} 병사`, myEls: myMagic(w), done: null };
+    ensureSpell(w);
+    const what = kinds.map(battleStyleName).join("·");
+    log(w, `${fight.foeName}${jo(fight.foeName, "과/와").slice(fight.foeName.length)}의 싸움이 시작됐다! 상대는 ${what}. F 공격, G 특기, X 속성 바꾸기. 멀리 벗어나면 물러난다.`, "warn");
+    return { ok: true, text: `싸움터로 나섰다. 상대는 ${what}.` };
+  }
+  const fLive = () => (fight ? fight.foes.filter((f) => f.hp > 0) : []);
+  function fNearest(x, y, list) { let best = null, bd = 1e9; for (const f of list) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } } return best; }
+  function fDamage(f, d, k) { const E = EL(), opp = k && E[k] && E[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); if (opp) fight.fx.push({ x: f.x, y: f.y - 1.2, t: 0.6, text: "상극!" }); if (f.hp <= 0) fight.fx.push({ x: f.x, y: f.y - 1, t: 0.8, text: "쓰러뜨렸다" }); }
+  function fShoot(x, y, a, kind, from, extra = {}) { const v = FS[kind] || 5; fight.shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, kind, from, life: 5, t: 0, ...extra }); }
+  const fCur = (w) => { const e = ext(w); return fight && fight.myEls.some((m) => m.id === e.spell) ? e.spell : null; };
+  const fLv = (w) => { const k = fCur(w); return k ? Math.max(1, A.skillLv(w.player, "magic_" + k)) : 1; };
+  /** F: 기본 공격 */
+  function fightAttack(w) {
+    if (!fight || fight.done) return null; if (fight.fire > 0) return null;
+    const k = fCur(w), me = w.ppos, f = fNearest(me.x, me.y, fLive()); if (!f) return null;
+    if (k) { fight.fire = 0.42; fight.shots.push({ x: me.x, y: me.y - 0.5, vx: 0, vy: 0, kind: "mine", from: "me", k, dmg: Math.max(1, weaponDmg(w)) * (1 + 0.15 * (fLv(w) - 1)), life: 2, target: f }); return "주문을 날렸다"; }
+    fight.fire = 0.5; G.onSwing && G.onSwing();
+    if (Math.hypot(f.x - me.x, f.y - me.y) < 1.7) { fDamage(f, Math.max(1, weaponDmg(w)), null); return "베었다"; }
+    return "닿지 않는다";
+  }
+  /** G: 속성 특기 (마법이 없으면 돌진 베기) */
+  function fightSpecial(w) {
+    if (!fight || fight.done || fight.spec > 0) return null;
+    const k = fCur(w), lv = fLv(w), me = w.ppos, E = EL(), d = Math.max(1, weaponDmg(w)) + lv;
+    fight.spec = Math.max(2.5, (k ? 7 : 5) - (lv - 1) * 0.8);
+    if (!k) { for (const f of fLive()) if (Math.hypot(f.x - me.x, f.y - me.y) < 2.6) fDamage(f, d, null); fight.fx.push({ x: me.x, y: me.y, t: 0.4, ring: 2.6, color: "#e8e8e8" }); return "휘둘러 베기!"; }
+    if (k === "fire") { const f = fNearest(me.x, me.y, fLive()); if (f) { fight.fx.push({ x: f.x, y: f.y, t: 0.5, ring: 2.6, color: E.fire.color }); for (const g of fLive()) if (Math.hypot(g.x - f.x, g.y - f.y) < 2.6) { fDamage(g, d, k); g.burn = 3; } } }
+    else if (k === "frost") for (const g of fLive()) { g.frozen = 2.5 + lv * 0.5; if (g.kind === "fire") fDamage(g, 1, k); }
+    else if (k === "storm") fLive().sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y)).slice(0, 3).forEach((g) => { fDamage(g, d, k); fight.fx.push({ x: g.x, y: g.y, t: 0.35, bolt: true, color: E.storm.color }); });
+    else if (k === "earth") fight.wall = 4 + lv * 0.5;
+    else if (k === "wind") { fight.shots = fight.shots.filter((b) => b.from !== "foe"); fight.warns.length = 0; fight.fx.push({ x: me.x, y: me.y, t: 0.5, ring: 5, color: E.wind.color }); }
+    else if (k === "verdant") for (const g of fLive()) g.rooted = 3 + lv * 0.5;
+    else if (k === "light") { if (fight.hits > 0) fight.hits--; w.player.health = Math.min(10, w.player.health + 1); fight.fx.push({ x: me.x, y: me.y, t: 0.6, ring: 1.4, color: E.light.color }); }
+    else if (k === "shadow") { const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[ext(w).facing] || [0, -1]; const nx = me.x + dir[0] * 4, ny = me.y + dir[1] * 4; if (walkable(w, Math.floor(nx), Math.floor(ny))) w.ppos = { x: nx, y: ny }; fight.inv = 1.3; }
+    return `${E[k].special}!`;
+  }
+  /** X: 익힌 속성을 돌아가며 고른다 */
+  function fightCycle(w) { const e = ext(w), mm = fight ? fight.myEls : myMagic(w); if (!mm.length) return null; const i = mm.findIndex((m) => m.id === e.spell); e.spell = mm[(i + 1) % mm.length].id; return `${EL()[e.spell].name} 마법으로`; }
+  function fHitMe(w, why) {
+    if (!fight || fight.inv > 0 || fight.done) return false;
+    const p = w.player; fight.hits++; fight.inv = 0.9; p.health = Math.max(0, p.health - 1); G.onHurt && G.onHurt(why || "공격");
+    if (fight.hits >= fight.maxHit || p.health <= 0) endFight(w, "down");
+    return true;
+  }
+  function fightFoeAttack(f, tx, ty) {
+    const a = Math.atan2(ty - f.y, tx - f.x), k = f.kind;
+    if (k === "arrow") { f.cd = 1.8 + Math.random(); for (const d of [-0.15, 0, 0.15]) fShoot(f.x, f.y, a + d, "arrow", "foe"); }
+    else if (k === "gun") { f.cd = 2.4 + Math.random(); fight.warns.push({ type: "aim", f, a, t: 0.7 }); }
+    else if (k === "fire") { f.cd = 2.2 + Math.random(); fShoot(f.x, f.y, a, "fireball", "foe", { boom: Math.min(1.6, Math.hypot(tx - f.x, ty - f.y) / FS.fireball) }); }
+    else if (k === "frost") { f.cd = 2 + Math.random(); for (let d = -2; d <= 2; d++) fShoot(f.x, f.y, a + d * 0.14, "shard", "foe"); }
+    else if (k === "storm") { f.cd = 2.5 + Math.random(); fight.warns.push({ type: "bolt", x: tx, y: ty, t: 0.8 }); }
+    else if (k === "earth") { f.cd = 2.2 + Math.random(); fight.warns.push({ type: "rock", x: tx + (Math.random() - 0.5) * 1.5, y: ty + (Math.random() - 0.5) * 1.5, t: 0.95 }); }
+    else if (k === "wind") { f.cd = 1.9 + Math.random(); for (const c of [-1, 1]) fShoot(f.x, f.y, a - c * 0.5, "blade", "foe", { curve: c }); }
+    else if (k === "verdant") { f.cd = 2.2 + Math.random(); for (let i = 0; i < 2; i++) fight.warns.push({ type: "root", x: tx + (Math.random() - 0.5) * 3, y: ty + (Math.random() - 0.5) * 2, t: 0.9 }); }
+    else if (k === "light") { f.cd = 2.8 + Math.random(); fight.warns.push({ type: "beam", x0: f.x, y0: f.y, a, t: 0.8 }); }
+    else if (k === "shadow") { f.cd = 1.6 + Math.random(); fShoot(f.x, f.y, a, "shade", "foe"); }
+    else { f.cd = 2; fShoot(f.x, f.y, a, "seek", "foe"); }
+  }
+  /** 실시간: 화면이 매 프레임 부른다 */
+  function updateFight(w, dt) {
+    if (!fight) return; const F = fight, me = w.ppos, p = w.player;
+    if (F.done) { F.doneT -= dt; if (F.doneT <= 0) { fight = null; if (w.player && w.player.at_war && w.player.alive) syncPos(w); } return; } // 전선 복무 중이면 진지로 돌아온다
+    if (!p || !p.alive || !me) { fight = null; return; }
+    F.t += dt; F.inv = Math.max(0, F.inv - dt); F.spec = Math.max(0, F.spec - dt); F.fire = Math.max(0, F.fire - dt); F.wall = Math.max(0, F.wall - dt);
+    if (Math.hypot(me.x - F.arena[0], me.y - F.arena[1]) > 18) { endFight(w, "fled"); return; }
+    // 적: 거리를 두고 좌우로 움직이며 나(또는 가까운 아군)를 노린다
+    for (const f of fLive()) {
+      if (f.burn > 0) { f.burn -= dt; f.hp -= dt * 0.5; }
+      if (f.frozen > 0) { f.frozen -= dt; continue; }
+      if (f.rooted > 0) { f.rooted -= dt; continue; }
+      const d = Math.hypot(me.x - f.x, me.y - f.y), want = f.kind === "gun" || f.kind === "arrow" ? 7 : 5.5;
+      let vx = f.dir * 1.2, vy = d > want + 1 ? 1.4 : d < want - 1 ? -1.4 : 0; vy *= Math.sign(me.y - f.y) || 1;
+      const nx = f.x + vx * dt, ny = f.y + vy * dt * Math.sign(me.y - f.y || 1);
+      if (walkable(w, Math.floor(nx), Math.floor(f.y)) && Math.abs(nx - F.arena[0]) < 10) f.x = nx; else f.dir *= -1;
+      if (walkable(w, Math.floor(f.x), Math.floor(ny))) f.y = ny;
+      f.cd -= dt; if (f.cd <= 0) { const al = F.allies.filter((x) => x.hp > 0), tgt = Math.random() < 0.75 || !al.length ? me : fNearest(f.x, f.y, al); fightFoeAttack(f, tgt.x, tgt.y); }
+    }
+    // 아군: 가까운 적에게 활을 쏜다
+    for (const a of F.allies) { if (a.hp <= 0) continue; a.cd -= dt; if (a.cd <= 0) { a.cd = 1.8 + Math.random(); const f = fNearest(a.x, a.y, fLive()); if (f) fShoot(a.x, a.y - 0.4, Math.atan2(f.y - a.y, f.x - a.x), "arrow", "ally"); } }
+    // 경고 뒤에 오는 것
+    for (let i = F.warns.length - 1; i >= 0; i--) {
+      const A2 = F.warns[i]; A2.t -= dt; if (A2.t > 0) continue; F.warns.splice(i, 1);
+      if (A2.type === "aim") { if (A2.f.hp > 0) fShoot(A2.f.x, A2.f.y, A2.a, "bullet", "foe"); }
+      else if (A2.type === "bolt") { F.fx.push({ x: A2.x, y: A2.y, t: 0.3, column: true, color: (EL().storm || {}).color }); if (Math.hypot(me.x - A2.x, me.y - A2.y) < 0.9) fHitMe(w, "벼락"); }
+      else if (A2.type === "rock") { F.fx.push({ x: A2.x, y: A2.y, t: 0.3, ring: 1.2, color: (EL().earth || {}).color }); if (Math.hypot(me.x - A2.x, me.y - A2.y) < 1.2 && !(F.wall > 0)) fHitMe(w, "바위"); }
+      else if (A2.type === "root") { F.fx.push({ x: A2.x, y: A2.y, t: 0.5, ring: 0.9, color: (EL().verdant || {}).color }); if (Math.hypot(me.x - A2.x, me.y - A2.y) < 0.9 && F.inv <= 0) { F.root = 1; fHitMe(w, "뿌리"); } }
+      else if (A2.type === "beam") { F.fx.push({ x: A2.x0, y: A2.y0, a: A2.a, t: 0.35, beam: true, color: (EL().light || {}).color }); const rx = me.x - A2.x0, ry = me.y - A2.y0, along = rx * Math.cos(A2.a) + ry * Math.sin(A2.a), off = Math.abs(-rx * Math.sin(A2.a) + ry * Math.cos(A2.a)); if (along > 0 && off < 0.8 && !(F.wall > 0)) fHitMe(w, "빛줄기"); }
+    }
+    // 탄
+    for (let i = F.shots.length - 1; i >= 0; i--) {
+      const b = F.shots[i]; b.life -= dt; b.t += dt;
+      if (b.kind === "mine") { const tg = b.target && b.target.hp > 0 ? b.target : fNearest(b.x, b.y, fLive()); if (!tg) { F.shots.splice(i, 1); continue; } const a = Math.atan2(tg.y - b.y, tg.x - b.x); b.vx = Math.cos(a) * 11; b.vy = Math.sin(a) * 11; }
+      if (b.kind === "blade") { const a = Math.atan2(b.vy, b.vx) + b.curve * 1.4 * dt, v = Math.hypot(b.vx, b.vy); b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; }
+      if (b.kind === "seek") { const a = Math.atan2(me.y - b.y, me.x - b.x), v = Math.hypot(b.vx, b.vy), c0 = Math.atan2(b.vy, b.vx); let dd = a - c0; while (dd > Math.PI) dd -= 2 * Math.PI; while (dd < -Math.PI) dd += 2 * Math.PI; const na = c0 + clamp(dd, -1.2 * dt, 1.2 * dt); b.vx = Math.cos(na) * v; b.vy = Math.sin(na) * v; }
+      if (b.kind === "fireball" && b.t >= b.boom) { F.shots.splice(i, 1); F.fx.push({ x: b.x, y: b.y, t: 0.3, ring: 0.8, color: (EL().fire || {}).color }); for (let k = 0; k < 6; k++) fShoot(b.x, b.y, k * Math.PI / 3 + Math.random() * 0.3, "ember", "foe", { life: 1.2 }); continue; }
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.life <= 0 || !walkable(w, Math.floor(b.x), Math.floor(b.y)) && b.kind !== "mine") { F.shots.splice(i, 1); continue; }
+      if (b.from === "foe") {
+        if (F.wall > 0 && b.y < me.y && b.y > me.y - 2 && Math.abs(b.x - me.x) < 2.2) { F.shots.splice(i, 1); continue; } // 바위 방벽
+        const rr = { fireball: 0.45, ember: 0.25, shard: 0.25, blade: 0.3, shade: 0.25, seek: 0.3 }[b.kind] || 0.2;
+        if (Math.hypot(b.x - me.x, b.y - me.y) < 0.35 + rr) { if (fHitMe(w, b.kind) && b.kind === "shard") F.slow = 1.5; F.shots.splice(i, 1); continue; }
+        const al = F.allies.find((x) => x.hp > 0 && Math.hypot(b.x - x.x, b.y - x.y) < 0.5); if (al) { al.hp -= 1; F.shots.splice(i, 1); if (al.hp <= 0) F.fx.push({ x: al.x, y: al.y - 1, t: 0.8, text: "아군이 쓰러졌다" }); }
+      } else {
+        const f = fLive().find((x) => Math.hypot(x.x - b.x, x.y - b.y) < 0.55); if (f) { fDamage(f, b.from === "ally" ? (Math.random() < 0.5 ? 1 : 0) : b.dmg, b.k); F.shots.splice(i, 1); }
+      }
+    }
+    for (let i = F.fx.length - 1; i >= 0; i--) { F.fx[i].t -= dt; if (F.fx[i].t <= 0) F.fx.splice(i, 1); }
+    F.slow = Math.max(0, F.slow - dt); F.root = Math.max(0, F.root - dt);
+    if (!fLive().length) endFight(w, "won"); else if (F.t >= F.dur) endFight(w, "time");
+  }
+  /** 걷는 속도: 얼음 파편에 맞으면 느려지고, 뿌리에 걸리면 묶인다 */
+  const fightSpeedMul = () => (!fight || fight.done ? 1 : fight.root > 0 ? 0 : fight.slow > 0 ? 0.5 : 1);
+  function endFight(w, how) {
+    const F = fight; if (!F || F.done) return;
+    const killed = F.foes.filter((f) => f.hp <= 0).length / F.foes.length;
+    const q = clamp(0.55 * killed + 0.45 * (1 - F.hits / F.maxHit) + (how === "won" ? 0.1 : 0) - (how === "fled" ? 0.3 : 0), 0, 1);
+    F.done = how; F.doneT = 2.5; root.__battleSpell = fCur(w);
+    const r = finishBattle(w, null, F.kind, [q], true);
+    const head = { won: "적을 모두 물리쳤다!", time: "싸움이 끝났다.", fled: "싸움터에서 물러났다.", down: "쓰러졌다…" }[how];
+    log(w, `${head} ${r.text || ""}`, how === "won" ? "good" : "warn");
+    if (how === "down" && w.player.health <= 0) faint(w, "싸움터에서 쓰러졌다.");
+    G.onFightEnd && G.onFightEnd(how, r.text);
+  }
   /* 싸움의 상대가 쏘는 것: 마계는 마법. 나라는 종족·문명에 따라 — 엘프 같은 숲의 나라는 마법과 활, 드워프 같은 대장장이 나라는 화승총, 그 밖엔 활 */
   function battleStyle(w, nid) {
     if (nid === "demon") return "magic";
@@ -728,7 +902,7 @@
   }
   A.registerTool("battle", (pp, lv, rng, n) => clamp(0.25 + (n ? n.traits.bravery : 0.5) * 0.3 + (lv - 1) * 0.06 + rng.gauss(0, 0.12), 0, 1), ["body"]);
   /** 싸움이 끝나면: 점수(0~1)만큼 전선이 움직이고, 이기면 금화와 이름, 지면 다친다 */
-  function finishBattle(w, pl, id, scores) {
+  function finishBattle(w, pl, id, scores, field) {
     const p = w.player, q = scores && scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : TOOL_AUTO_BATTLE(w, p), win = q >= 0.5;
     let text;
     if (id === "skirmish") {
@@ -746,6 +920,7 @@
     if (id === "skirmish" && root.Story && root.Story.onSkirmish) root.Story.onSkirmish(w, win);
     const used = root.__battleSpell || ext(w).spell; root.__battleSpell = null; // 싸움에서 쓴 마법은 솜씨가 는다
     if (used && A.knows(p, "magic_" + used)) A.addXp(p, "magic_" + used, win ? 4 : 2);
+    if (field) { spend(w, 0, 20); return { text }; } // 지도 위 싸움: 시간은 이미 흘렀다
     return finish(w, text, 240, 25);
   }
   const TOOL_AUTO_BATTLE = (w, p) => A.TOOL_AUTO.battle(null, Math.max(1, A.skillLv(p, "battle") || 1), w.rng, p);
@@ -759,7 +934,7 @@
   function log(w, text, tone) { w.todayLog.push({ t: clockText(w), d: w.day, text, tone }); if (w.todayLog.length > 80) w.todayLog.shift(); G.onLog && G.onLog(text, tone); }
 
   function setup(w) {
-    ext(w);
+    ext(w); fight = null; // 싸움은 저장하지 않는다
     A.syncContent(w); // 저장된 세계에 새로 더해진 마을·인물을 들인다
     rebuildMap(w);
     w.onMapChange = (quiet) => { rebuildMap(w); if (G.onMapChange) G.onMapChange(quiet); };
@@ -827,7 +1002,7 @@
     const p = w.player;
     if (!p) return "캐릭터가 없다";
     if (!p.alive) return "세상을 떠났다";
-    if (p.at_war) return p.role === "hero" ? "용사로서 전선에 있다" : `전선에서 복무 중 (${p.service_left}일 남음)`;
+    if (p.at_war && !(fight && !fight.done)) return p.role === "hero" ? "용사로서 전선에 있다" : `전선에서 복무 중 (${p.service_left}일 남음)`; // 진지에서 싸우러 나가 있는 동안은 움직인다
     if (p.jail > 0) return `감옥에 갇혀 있다 (${p.jail}일 남음)`;
     if (w.autoDays > 0) return `성격대로 지내는 중 (${w.autoDays}일 남음)`;
     if (p.trip) return "마차를 타고 가는 중";
@@ -923,6 +1098,7 @@
   function syncPos(w) {
     const p = w.player;
     if (!p || !w.ppos || p.trip) return;
+    if (p.at_war && fight && !fight.done) return; // 진지 밖 싸움터에 나가 있다
     if (p.at_war) { const c = placeOf(FRONT, "camp"); w.ppos = { x: c.x + 0.5, y: c.y + 1.5 }; p.outside = false; return; }
     if (p.jail > 0) { // 갇힌 동안은 경비대 건물 안 감방(안쪽 구석)에
       const bd = MAP.buildings.find((b) => b.town === p.town && b.kind === "guild");
@@ -957,7 +1133,7 @@
       const len = Math.hypot(dx, dy); dx /= len; dy /= len;
       e.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
     } else return false;
-    const sp = (running && p.energy > 5 ? RUN : SPEED) * dt * ((e.hasteUntil || 0) > absMin(w) ? 1.4 : 1); // 바람 마법: 발이 가볍다
+    const sp = (running && p.energy > 5 ? RUN : SPEED) * dt * ((e.hasteUntil || 0) > absMin(w) ? 1.4 : 1) * fightSpeedMul(); // 바람 마법: 발이 가볍다 · 싸움 중 느려짐·묶임
     const nx = w.ppos.x + dx * sp, ny = w.ppos.y + dy * sp;
     unstick(w);
     const cx0 = Math.floor(w.ppos.x), cy0 = Math.floor(w.ppos.y);
@@ -2172,7 +2348,7 @@
     else if (id === "craft") return { text: null, craft: true };
     else if (id === "report") return { text: null, report: true };
     else if (id === "surrender") { const f = 15 * e.wanted.level; p.gold -= f; e.wanted = { town: null, level: 0, lastSeen: 0 }; for (const k of walkers.values()) k.chase = false; text = `벌금 ${f}닢을 내고 수배를 풀었다.`; }
-    else if (id === "skirmish" || id === "frontline") return { sim: battleWork(w, id) };
+    else if (id === "skirmish" || id === "frontline") { const r = startFight(w, id); return r.ok ? { text: r.text, fight: true } : { text: r.text }; }
     else if (id === "enlist") { enlist(p, w); syncPos(w); text = "전선으로 떠났다."; return finish(w, text, 0, 0); }
     else if (id === "rest") { p.energy = Math.min(100, p.energy + 12); p.health = Math.min(10, p.health + 0.5); text = "한숨 돌렸다."; }
     else if (id === "family") {
@@ -2326,7 +2502,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    myMagic, ensureSpell, castSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    get fight() { return fight; }, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, myMagic, ensureSpell, castSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

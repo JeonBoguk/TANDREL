@@ -93,8 +93,9 @@ function frame(now) {
         const whole = Math.floor(carry);
         if (whole >= 1) { carry -= whole; const d0 = W.day; G.tick(W, whole); if (W.day !== d0) onNewDay(); }
         walking = moveStep(dt);
-        G.updateWalkers(W, dt); G.updateAnimals(W, dt);
+        G.updateWalkers(W, dt); G.updateAnimals(W, dt); G.updateFight(W, dt);
       }
+      renderFight();
     } else {
       if (obsRun) { for (let i = 0; i < ({ 1: 1, 2: 3, 3: 12 })[obsSpeed]; i++) A.step(W); W.clock = 360; }
       G.updateWalkers(W, dt);
@@ -184,6 +185,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (KEYMAP[k] && playing() && !win) { e.preventDefault(); keys.add(KEYMAP[k]); return; }
+  if (G.fight && !G.fight.done && playing() && !win && ["f", "g", "x"].includes(k)) { e.preventDefault(); fightKey(k); return; } // 싸움 중: F 공격 · G 특기 · X 속성
   const wk = { b: "codex", c: "info", i: "bag", k: "craft", m: "map", r: "rel", j: "story", n: "paperToday", q: "missions", u: "inf", p: "people", t: "towns", h: "help" }[k];
   if (wk) { e.preventDefault(); win === wk ? closeWin() : openWin(wk); return; }
   if (!playing() || win) return;
@@ -229,6 +231,15 @@ function actionAt() {
 function interactFront() { actionAt().run(); }
 /** F: 일부러 공격 (무기를 들고 있을 때만) */
 let chickWarn = 0;
+/** 지도 위 싸움의 손 */
+function fightKey(k) { const r = k === "f" ? G.fightAttack(W) : k === "g" ? G.fightSpecial(W) : G.fightCycle(W); if (r && k !== "f") toast(r); if (k === "f" && r) view.swing = 0.25; renderHud(); }
+function renderFight() {
+  const F = G.fight, box = $("#fightHud");
+  if (!F || !playing()) { if (!box.hidden) box.hidden = true; return; }
+  const live = F.foes.filter((f) => f.hp > 0).length, el = G.ext(W).spell, E = window.MAGIC_EL || {}, cur = F.myEls.some((m) => m.id === el) ? E[el] : null;
+  const txt = F.done ? { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐" }[F.done] : `${F.foeName} ${live}/${F.foes.length} · 맞은 횟수 ${F.hits}/${F.maxHit} · ${cur ? cur.name : "맨손"} · ${cur ? cur.special : "휘둘러 베기"} ${F.spec > 0 ? Math.ceil(F.spec) + "초" : "준비"} · 남은 ${Math.max(0, Math.ceil(F.dur - F.t))}초`;
+  if (box.textContent !== txt) box.textContent = txt; box.hidden = false;
+}
 function attackFront() {
   const e = G.ext(W), it = G.ITEMS[e.hot[e.sel]] || {};
   if (!it.weapon) { toast("공격하려면 먼저 무기를 손에 들어야 한다."); return; }
@@ -503,6 +514,7 @@ function renderMenu() {
       if (r.jobmake) { const J = A.JOBS[p.job]; jmDraft = G.jobDraft(W, J && J.creator === p.id ? p.job : null); closeMenu(); openWin("jobmake"); return; }
       if (r.sim) { bmenu.pick = "sim"; bmenu.sim = r.sim; bmenu.result = null; renderMenu(); return; }
       if (r.talk !== undefined) { const id = r.talk; closeMenu(); toast(r.text); openTalk(id); return; } // 노크: 문을 열고 나온 사람과 이야기
+      if (r.fight) { closeMenu(); toast(r.text, "warn"); renderAll(); return; } // 지도 위 싸움이 시작됐다
       bmenu.result = r.text; renderMenu(); renderHotbar(true); renderHud();
     } }, h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, v.label), h("span", null, v.ok ? `${v.hint || ""}${v.min ? ` · ${v.min >= 60 ? Math.floor(v.min / 60) + "시간" + (v.min % 60 ? ` ${v.min % 60}분` : "") : v.min + "분"}` : ""}` : v.why || "지금은 할 수 없다")));
     opts.push(h("button", { class: "opt", type: "button", onclick: closeMenu }, h("b", null, "나가기")));
@@ -1231,6 +1243,7 @@ $("#hereToggle").addEventListener("click", (e) => { hereOpen = !hereOpen; $("#he
 document.addEventListener("visibilitychange", () => { if (document.hidden && W) autosave(); });
 G.onLog = (text, tone) => { if (tone !== "quiet") toast(text, tone); };
 G.onFaint = () => { if (session) { S.endTalk(W, session); session = null; } if (bmenu) closeMenu(); };
+G.onFightEnd = (how, text) => { toast(`${{ won: "적을 모두 물리쳤다!", time: "싸움이 끝났다.", fled: "싸움터에서 물러났다.", down: "쓰러졌다…" }[how]} ${text || ""}`, how === "won" ? "good" : "warn"); renderAll(); };
 G.onCodex = (id) => toast(`도감에 추가: ${G.ITEMS[id].name}`);
 G.onHurt = () => { view.hurt = 0.35; };
 G.onTalk = (id) => openTalk(id);
@@ -1254,9 +1267,12 @@ function setupTouch() {
   const stick = h("div", { class: "stick", role: "group", "aria-label": "이동" }, knob);
   const act = h("button", { class: "padbtn", type: "button", "aria-label": "행동" }, "말 걸기");
   const use = h("button", { class: "padbtn", type: "button", "aria-label": "공격", hidden: true }, "공격"); // 무기를 들었을 때만 보인다
-  $("#game").append(h("div", { class: "pad", id: "pad" }, stick, h("div", { class: "padacts" }, use, act)));
+  const spc = h("button", { class: "padbtn", type: "button", "aria-label": "특기", hidden: true }, "특기"), cyc = h("button", { class: "padbtn", type: "button", "aria-label": "속성 바꾸기", hidden: true }, "속성"); // 싸움 중에만
+  $("#game").append(h("div", { class: "pad", id: "pad" }, stick, h("div", { class: "padacts" }, spc, cyc, use, act)));
+  spc.addEventListener("click", () => { if (playing() && G.fight) fightKey("g"); }); cyc.addEventListener("click", () => { if (playing() && G.fight) fightKey("x"); });
+  setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()); if (spc.hidden === on) { spc.hidden = !on; cyc.hidden = !on || !G.fight.myEls.length; } }, 250);
   // 버튼 글자는 지금 누르면 일어날 일 (말 걸기·갈기·줍기·들어가기…)
-  setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) act.textContent = a.label; const e = G.ext(W), wpn = !!(G.ITEMS[e.hot[e.sel]] || {}).weapon; if (use.hidden === wpn) use.hidden = !wpn; }, 200);
+  setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) act.textContent = a.label; const e = G.ext(W), wpn = !!(G.ITEMS[e.hot[e.sel]] || {}).weapon || !!(G.fight && !G.fight.done); if (use.hidden === wpn) use.hidden = !wpn; }, 200);
   let id = null;
   const dirs = ["left", "right", "up", "down"];
   const set = (ev) => {
@@ -1277,7 +1293,7 @@ function setupTouch() {
   const end = (ev) => { if (ev.pointerId !== id) return; id = null; knob.style.transform = ""; for (const k of dirs) keys.delete(k); };
   stick.addEventListener("pointerup", end); stick.addEventListener("pointercancel", end);
   act.addEventListener("click", () => { if (!playing() || busy() || win) return; interactFront(); });
-  use.addEventListener("click", () => { if (!playing() || busy() || win) return; attackFront(); });
+  use.addEventListener("click", () => { if (!playing() || busy() || win) return; if (G.fight && !G.fight.done) { fightKey("f"); return; } attackFront(); });
 }
 
 // ------------------------------------------------------------ 테스트 단계

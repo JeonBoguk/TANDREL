@@ -475,6 +475,20 @@
         this.ents.push({ x: sx, y: sy, animal: a });
         items.push({ d: a.y, f: () => this.animal(b, a, sx, sy) });
       }
+      // 지도 위 싸움: 적과 아군 (사람 그림으로), 머리 위에 체력, 발밑에 속성 빛깔
+      const FG = G.fight, ELc = window.MAGIC_EL || {};
+      if (FG) for (const [list, foe] of [[FG.foes, true], [FG.allies, false]]) for (const f of list) {
+        if (f.x < x0 - 1 || f.x > x1 + 1 || f.y < y0 - 1 || f.y > y1 + 2) continue;
+        const [sx, sy] = this.toBuf(f.x, f.y);
+        items.push({ d: f.y, f: () => {
+          if (f.hp <= 0) { b.fillStyle = "rgba(20,12,10,0.5)"; b.fillRect(sx - 6, sy - 2, 12, 3); return; }
+          this.person(b, f.n, sx, sy, foe ? "down" : "up", !f.frozen && !f.rooted, false);
+          b.fillStyle = "#1a1410"; b.fillRect(sx - 7, sy - 44, 14, 3); b.fillStyle = foe ? "#e0604a" : "#8fdc8a"; b.fillRect(sx - 6, sy - 43, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
+          if (foe) { const c = ELc[f.kind] ? ELc[f.kind].color : f.kind === "gun" ? "#e8b040" : "#d8d0c0"; b.fillStyle = c; b.fillRect(sx - 5, sy + 2, 10, 2); }
+          if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - 8, sy - 36, 16, 38); }
+          if (f.rooted > 0) { b.fillStyle = (ELc.verdant || {}).color || "#6cbf5a"; b.fillRect(sx - 8, sy - 1, 16, 3); }
+        } });
+      }
       const p = w.player;
       if (p && p.alive && w.ppos && state.showPlayer) {
         const [sx, sy] = this.toBuf(w.ppos.x, w.ppos.y);
@@ -483,6 +497,7 @@
       } else this.playerBuf = null;
       items.sort((a, c) => a.d - c.d);
       for (const it of items) it.f();
+      if (FG) this.fightLayer(b, FG, ELc);
       for (const pr of G.projectiles) {
         const k = Math.min(1, pr.t / pr.dur), x = pr.x0 + (pr.x1 - pr.x0) * k, y = pr.y0 + (pr.y1 - pr.y0) * k - Math.sin(k * Math.PI) * 0.6;
         const [px, py] = this.toBuf(x, y);
@@ -864,6 +879,32 @@
         case "basket": ol(3, 6, 10, 7); R(3, 6, 10, 7, "#c9a24a"); for (let k = 3; k < 13; k += 2) R(k, 6, 1, 7, "#a8823a"); R(3, 6, 10, 1, "#e8c46a"); break;
         default: ol(3, 4, 10, 9); R(3, 4, 10, 9, "#9a6a3a");
       }
+    }
+    /** 싸움의 탄·경고·효과 (단색, 그라데이션 없이) */
+    fightLayer(b, F, EL) {
+      const col = (k) => (EL[k] ? EL[k].color : k === "gun" ? "#e8b040" : "#e8e4dc"), T = (x, y) => this.toBuf(x, y);
+      for (const A2 of F.warns) {
+        b.fillStyle = "rgba(230,70,50,0.28)"; b.strokeStyle = "rgba(230,70,50,0.8)"; b.lineWidth = 1;
+        if (A2.type === "aim") { const [x0, y0] = T(A2.f.x, A2.f.y - 0.5); b.beginPath(); b.moveTo(x0, y0); b.lineTo(x0 + Math.cos(A2.a) * 400, y0 + Math.sin(A2.a) * 400); b.stroke(); }
+        else if (A2.type === "beam") { const [x0, y0] = T(A2.x0, A2.y0 - 0.5); b.save(); b.translate(x0, y0); b.rotate(A2.a); b.fillRect(0, -TS * 0.8, 600, TS * 1.6); b.restore(); }
+        else { const [x, y] = T(A2.x, A2.y), r = (A2.type === "rock" ? 1.2 : A2.type === "bolt" ? 0.9 : 0.9) * TS; b.beginPath(); b.ellipse(x, y, r, r * 0.5, 0, 0, Math.PI * 2); b.fill(); }
+      }
+      for (const s of F.shots) {
+        const [x, y] = T(s.x, s.y - 0.5), c = s.from === "me" ? col(s.k) : s.from === "ally" ? "#d8d0c0" : { arrow: "#e8e4dc", bullet: "#f0c040", fireball: col("fire"), ember: col("fire"), shard: col("frost"), blade: col("wind"), shade: col("shadow"), seek: "#c8a0f0" }[s.kind] || "#fff";
+        b.fillStyle = "#1a1410";
+        if (s.kind === "arrow" || s.kind === "blade" || s.kind === "shard") { const a = Math.atan2(s.vy, s.vx), L = s.kind === "blade" ? 6 : 8; b.strokeStyle = "#1a1410"; b.lineWidth = 3; b.beginPath(); b.moveTo(x, y); b.lineTo(x - Math.cos(a) * L, y - Math.sin(a) * L); b.stroke(); b.strokeStyle = c; b.lineWidth = s.kind === "blade" ? 2 : 1; b.stroke(); }
+        else if (s.kind === "shade") { const pb = this.playerBuf, d = pb ? Math.hypot(x - pb[0], y - pb[1]) / TS : 9; /* 그림자 화살은 가까이 와야 보인다 */ b.globalAlpha = Math.max(0.12, Math.min(1, 1 - (d - 2) / 5)); b.fillRect(x - 3, y - 3, 6, 6); b.fillStyle = c; b.fillRect(x - 2, y - 2, 4, 4); b.globalAlpha = 1; }
+        else { const r = s.kind === "fireball" ? 4 : s.kind === "ember" ? 2 : s.kind === "mine" ? 3 : 2; b.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); b.fillStyle = c; b.fillRect(x - r, y - r, r * 2, r * 2); }
+      }
+      for (const f of F.fx) {
+        b.strokeStyle = f.color || "#fff"; b.fillStyle = f.color || "#fff"; b.lineWidth = 2;
+        if (f.ring) { const [x, y] = T(f.x, f.y); b.beginPath(); b.ellipse(x, y, f.ring * TS, f.ring * TS * 0.5, 0, 0, Math.PI * 2); b.stroke(); }
+        else if (f.column) { const [x, y] = T(f.x, f.y); b.fillRect(x - 3, y - 200, 6, 200); b.fillRect(x - 8, y - 2, 16, 4); }
+        else if (f.beam) { const [x0, y0] = T(f.x, f.y - 0.5); b.save(); b.translate(x0, y0); b.rotate(f.a); b.globalAlpha = 0.85; b.fillRect(0, -TS * 0.6, 600, TS * 1.2); b.restore(); b.globalAlpha = 1; }
+        else if (f.bolt) { const [x, y] = T(f.x, f.y - 1); b.beginPath(); b.moveTo(x - 4, y - 30); b.lineTo(x + 4, y - 14); b.lineTo(x - 2, y - 10); b.lineTo(x + 2, y + 6); b.stroke(); }
+        else if (f.text) { const [x, y] = T(f.x, f.y - 1.5); b.font = "10px sans-serif"; b.textAlign = "center"; b.fillStyle = "#1a1410"; b.fillText(f.text, x + 1, y + 1); b.fillStyle = "#f0d060"; b.fillText(f.text, x, y); }
+      }
+      if (F.wall > 0 && G.fight) { const p = this.playerBuf; if (p) { b.fillStyle = "#1a1410"; b.fillRect(p[0] - 26, p[1] - 44, 52, 8); b.fillStyle = col("earth"); b.fillRect(p[0] - 25, p[1] - 43, 50, 6); } }
     }
     person(b, n, sx, sy, dir, moving, isPlayer, state) {
       let L = lookOf(n, isPlayer);
