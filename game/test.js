@@ -483,7 +483,8 @@
       t.check(!jg || /되기$/.test(jg.label), "일손이 처음 정하는 일은 밑천이 들지 않는다");
       S.chooseFirstJob(W, "baker");
       const m2 = e.missions.find((x) => x.type === "story" && !x.done);
-      t.check(p.job === "baker" && m.done && m2 && m2.job === "baker" && /첫 걸음 1/.test(S.missionTitle(W, m2)), `빵집 주인의 첫 걸음: ${m2 && S.missionTitle(W, m2)}`);
+      const triedBake = m.trial.some((x) => x.job === "baker" && x.wid === "bake");
+      t.check(p.job === "baker" && m.done && m2 && m2.job === "baker" && new RegExp(`첫 걸음 ${triedBake ? 2 : 1}/`).test(S.missionTitle(W, m2)), `빵집 주인의 첫 걸음 (거들 때 빵 굽기를 ${triedBake ? "해 봐서 첫 단계를 건너뜀" : "안 해 봄"}): ${m2 && S.missionTitle(W, m2)}`);
       p.job = save.job; e.missions = save.missions;
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, F 공격·G 특기·X 속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {

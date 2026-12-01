@@ -527,13 +527,16 @@ function renderMenu() {
 }
 
 // ------------------------------------------------------------ 알림
+/* 알림. 휴대폰은 화면이 좁아 한 번에 하나씩: 나머지는 줄을 서서 앞의 것이 사라지면 뜬다 (한꺼번에 화면 가운데를 덮지 않게) */
+const toastQ = [];
 function toast(text, tone) {
   if (!text) return;
-  const box = $("#toasts");
-  if (box.lastChild && box.lastChild.textContent === text) return;
+  const box = $("#toasts"), narrow = matchMedia("(max-width: 760px)").matches;
+  if ((box.lastChild && box.lastChild.textContent === text) || toastQ.some((q) => q[0] === text)) return;
+  if (narrow && box.children.length) { toastQ.push([text, tone]); if (toastQ.length > 4) toastQ.shift(); return; }
   const t = h("div", { class: "toast" + (tone ? " " + tone : "") }, text);
   box.append(t);
-  setTimeout(() => t.remove(), 4600);
+  setTimeout(() => { t.remove(); const nx = toastQ.shift(); if (nx) toast(nx[0], nx[1]); }, narrow ? 3400 : 4600);
   while (box.children.length > 4) box.firstChild.remove();
 }
 

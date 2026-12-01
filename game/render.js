@@ -660,8 +660,8 @@
     if (c) return c;
     if (ART) { // 새 도트: 정면 그림에서 머리와 어깨를 잘라 두 배로
       const src32 = ART.personFrame32 ? person32(n, L, "down", 0) : null, src = src32 || person16(n, L, "down", 0);
-      c = document.createElement("canvas"); c.width = 40; c.height = 40;
-      const x = c.getContext("2d"); x.imageSmoothingEnabled = false; if (src32) x.drawImage(src, 10, 6, 20, 20, 0, 0, 40, 40); else x.drawImage(src, 0, 7, 20, 20, 0, 0, 40, 40); // 32×48: 머리(판 x 13~26, y 10~22)를 가운데로
+      c = document.createElement("canvas"); c.width = src32 ? 56 : 40; c.height = src32 ? 56 : 40;
+      const x = c.getContext("2d"); x.imageSmoothingEnabled = false; if (src32) x.drawImage(src, 6, 0, 28, 28, 0, 0, 56, 56); else x.drawImage(src, 0, 7, 20, 20, 0, 0, 40, 40); // 32×48: 모자 끝부터 어깨까지(머리 x 13~26)를 두 배로, 칸이 고르게
       portraitCache.set(L.key, c);
       return c;
     }
@@ -871,7 +871,7 @@
       if (out && FX) {
         if (wk === "흐림") { b.fillStyle = "rgba(90,100,115,0.12)"; b.fillRect(0, 0, RW, RH); }
         if (wk === "비" || wk === "폭풍") { const storm = wk === "폭풍"; b.fillStyle = storm ? "rgba(40,50,70,0.28)" : "rgba(70,85,105,0.18)"; b.fillRect(0, 0, RW, RH); }
-        const mist = (wk === "흐림" ? 0.35 : 0) + (wk === "비" || wk === "폭풍" ? 0.25 : 0) + (h < 8.5 && wk !== "눈" ? (8.5 - h) / 2.5 * 0.55 : 0);
+        const mist = (wk === "흐림" ? 0.18 : 0) + (wk === "비" || wk === "폭풍" ? 0.2 : 0) + (h < 8 && wk !== "눈" ? (8 - h) / 2 * 0.22 : 0); /* 아침 안개는 엷게: 게임이 아침 6시에 시작해 첫 화면이 뿌옇지 않도록 */
         if (mist > 0.02) FX.fog(b, RW, RH, this.t, ox, oy, Math.min(0.8, mist));
         if (wk === "비" || wk === "폭풍") FX.rain(b, RW, RH, this.t, ox, oy, wk === "폭풍");
         if (wk === "눈") FX.snow(b, RW, RH, this.t, ox, oy);
@@ -889,11 +889,21 @@
     }
 
     /** 길 안내: 목표가 화면 안이면 그 위에 떠 있는 표시, 밖이면 화면 가장자리에 그쪽을 가리키는 화살표와 거리 */
+    /** 화면 위 (x, y) 둘레가 구석의 창들(.tl, .tr, .bl) 밑에 가리는가. 캔버스 좌표(CSS 픽셀) */
+    underPanels(cv, x, y, half) {
+      if (typeof document === "undefined" || !cv || !cv.getBoundingClientRect) return false;
+      const c = cv.getBoundingClientRect();
+      for (const el of document.querySelectorAll(".tl, .tr, .bl")) {
+        const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+        if (x + half > r.left - c.left && x - half < r.right - c.left && y + 8 > r.top - c.top && y - 16 < r.bottom - c.top) return true;
+      }
+      return false;
+    }
     navMark(ctx, w, g, P, font) {
       const Wv = this.bw * this.px, Hv = this.bh * this.px;
       const [bx, by] = this.toBuf(g.x, g.y), [sx, sy] = P(bx + TS / 2 - TS / 2, by - TS * 1.6), d = Math.round(Math.hypot(g.x - w.ppos.x, g.y - w.ppos.y));
       ctx.save(); ctx.font = font(13); ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(20,30,20,0.9)"; ctx.fillStyle = "#7be07b";
-      const m = 28, on = sx > m && sy > m && sx < Wv - m && sy < Hv - m;
+      const m = 28, hid = this.underPanels(ctx.canvas, sx, sy - 15, ctx.measureText(g.label).width / 2 + 6), on = sx > m && sy > m && sx < Wv - m && sy < Hv - m && !hid; // 구석 창(미션·지도·주변 사람들) 밑이면 화면 밖처럼
       if (on) {
         const bob = Math.sin(this.t * 4) * 3, y = sy + bob;
         ctx.beginPath(); ctx.moveTo(sx - 7, y - 10); ctx.lineTo(sx + 7, y - 10); ctx.lineTo(sx, y); ctx.closePath(); ctx.stroke(); ctx.fill();
@@ -1577,6 +1587,6 @@
   }
   root.itemIcon = (id, size = 24) => { const src = itemIconCanvas(id), c = document.createElement("canvas"); c.width = 16; c.height = 16; c.getContext("2d").drawImage(src, 0, 0); c.className = "icon"; c.style.width = size + "px"; c.style.height = size + "px"; c.setAttribute("aria-hidden", "true"); return c; };
   root.WorldView = View;
-  root.drawPortrait = (n, size, isPlayer) => { const src = portrait(n, isPlayer), c = document.createElement("canvas"); c.width = 40; c.height = 40; c.getContext("2d").drawImage(src, 0, 0); c.style.width = size + "px"; c.style.height = size + "px"; c.style.imageRendering = "pixelated"; return c; };
+  root.drawPortrait = (n, size, isPlayer) => { const src = portrait(n, isPlayer), c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); c.style.width = size + "px"; c.style.height = size + "px"; c.style.imageRendering = "pixelated"; return c; };
   root.drawMap = drawMap;
 })(typeof window !== "undefined" ? window : globalThis);

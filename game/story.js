@@ -215,7 +215,7 @@
         say: "봤지? 한 번 오가면 감이 와. 돌아오는 길에도 빈 수레로 오지 마. 그 마을에서 싼 걸 사 와서 여기 팔아. 금화 스무 닢만 남기면 너도 상인이야." },
     ],
     guard: [
-      { text: "순찰 돌기 해 보기", done: (w) => wkCount(w, "patrol") >= 1, goal: workPlace, reward: 5, say: "경비는 발로 하는 거야. 일터에서 ‘순찰 돌기’부터 해 봐. 거리마다 누가 사는지 눈에 익혀." },
+      { text: "순찰 돌기 해 보기", wk: "patrol", done: (w) => wkCount(w, "patrol") >= 1, goal: workPlace, reward: 5, say: "경비는 발로 하는 거야. 일터에서 ‘순찰 돌기’부터 해 봐. 거리마다 누가 사는지 눈에 익혀." },
       { text: "주민 셋에게 수상한 일 없는지 묻기", done: (w, d) => d.met >= 3 || G.knownCrimes(w).length > 0, goal: unmet, reward: 5, say: "얼굴을 익혀 둬야 낯선 놈이 눈에 띄지. 인사하면서 요즘 별일 없냐고 물어봐." },
       { text: "밤 순찰 한 번 (저녁 8시 넘어 ‘순찰 돌기’)", done: (w, d) => d.night > 0 && wkCount(w, "patrol") >= 2, goal: workPlace, reward: 8, say: "도둑은 밤에 다녀. 오늘 저녁 여덟 시 넘어서 한 바퀴 더 돌아 봐. 잠은 그다음에 자고." },
       { text: (w) => { const c = G.knownCrimes(w)[0]; return c ? `범인 붙잡기: ${w.npcs[c.e.actor].name} (직업 기술로 체포)` : "범인 하나 붙잡거나 현상금·의뢰 하나 마치기"; },
@@ -224,7 +224,7 @@
         say: "들은 얘기 중에 죄지은 놈이 있으면 붙잡아. 손에 ‘체포’를 들고 다가가면 돼. 죄 없는 사람을 잡으면 원망만 사니 조심하고. 없으면 길드 현상금이나 의뢰 하나 해결해." },
     ],
     priest: [
-      { text: "축복 기도 해 보기", done: (w) => wkCount(w, "bless") >= 1, goal: workPlace, reward: 5, say: "신전에 오는 사람을 위해 ‘축복 기도’부터 올려 봐. 마음이 편해지면 몸도 따라 나아." },
+      { text: "축복 기도 해 보기", wk: "bless", done: (w) => wkCount(w, "bless") >= 1, goal: workPlace, reward: 5, say: "신전에 오는 사람을 위해 ‘축복 기도’부터 올려 봐. 마음이 편해지면 몸도 따라 나아." },
       { text: (w) => { const n = sickest(w); return n ? `아픈 이웃 돌보기: ${n.name} (치유의 기도)` : "아픈 이웃 돌보기 (치유의 기도)"; }, done: (w, d) => d.heal > 0,
         goal: (w) => { const n = sickest(w), k = n && G.walkers.get(n.id); return k ? { x: k.x, y: k.y, label: `${n.name} (치유의 기도)` } : unmet(w); }, reward: 6,
         say: "신전에 못 오는 사람도 있어. 몸이 성치 않은 이웃을 찾아가서 손에 ‘치유의 기도’를 들고 다가가 써 봐." },
@@ -260,7 +260,7 @@
     const w2 = ws.find((x) => x !== w1 && x.needs) || w1;
     const wp = (w) => workPlace(w);
     if (!w1.needs) return (startCache[job] = [ // 손님을 받는 일
-      { text: `${w1.name} 해 보기`, done: (w) => wkCount(w, w1.id) >= 1, goal: wp, reward: 6, say: `일터에서 ‘${w1.name}’부터 해 봐. 처음엔 서툴러도 괜찮아.` },
+      { text: `${w1.name} 해 보기`, wk: w1.id, done: (w) => wkCount(w, w1.id) >= 1, goal: wp, reward: 6, say: `일터에서 ‘${w1.name}’부터 해 봐. 처음엔 서툴러도 괜찮아.` },
       { text: "마을 사람 셋과 인사하기", done: (w, d) => d.met >= 3, goal: unmet, reward: 6, say: "손님이 될 사람들이야. 얼굴을 익혀 둬." },
       { text: `${w1.name} 세 번 더 해서 손에 익히기`, done: (w) => wkCount(w, w1.id) >= 4, goal: wp, reward: 10, say: "솜씨는 해 본 만큼 늘어." },
       { text: "주민의 부탁이나 길드 의뢰 하나 들어주기", done: (w, d) => d.quests > 0, goal: (w) => { const m = EX(w).missions.find((x) => !x.done && isSide(x) && x.type !== "appt"); return m ? missionGoal(w, m) : place(w, w.player.town, "guild", "길드 게시판"); }, reward: 12, say: "이웃 부탁을 들어주다 보면 일거리도 저절로 생겨." },
@@ -268,12 +268,14 @@
     const needs2 = Object.entries(w2.needs || {}).filter(([id]) => !(w1.gives && w1.gives[id])); // 앞 일이 만들어 주는 것은 빼고
     const has = (w, id, k) => (EX(w).inv[id] || 0) >= k;
     return (startCache[job] = [
-      { text: `${w1.name} 해 보기 (받은 재료로)`, kit: w1.needs, done: (w) => wkCount(w, w1.id) >= 1, goal: wp, reward: 6, say: `내가 쓰던 재료를 좀 줄게. ${Object.entries(w1.needs).map(([id, k]) => `${iname(id)} ${k}`).join(", ")}. 일터에서 ‘${w1.name}’${jo(w1.name, "을/를").slice(w1.name.length)} 해 봐.` },
+      { text: `${w1.name} 해 보기 (받은 재료로)`, wk: w1.id, kit: w1.needs, done: (w) => wkCount(w, w1.id) >= 1, goal: wp, reward: 6, say: `내가 쓰던 재료를 좀 줄게. ${Object.entries(w1.needs).map(([id, k]) => `${iname(id)} ${k}`).join(", ")}. 일터에서 ‘${w1.name}’${jo(w1.name, "을/를").slice(w1.name.length)} 해 봐.` },
       { text: `재료 모으기: ${needs2.map(([id, k]) => `${iname(id)} ${k}`).join(", ") || "없음"}`, done: (w) => needs2.every(([id, k]) => has(w, id, k)) || wkCount(w, w2.id) >= (w1 === w2 ? 2 : 1), goal: (w) => { const miss = needs2.find(([id, k]) => !has(w, id, k)); return miss ? gatherGoal(w, miss[0]) || place(w, w.player.town, "market", `${iname(miss[0])} 사기 (시장)`) : wp(w); }, reward: 8, say: `이제 재료는 네 손으로 구해 와. ${needs2.map(([id]) => iname(id)).join("·")}${jo(needs2.map(([id]) => iname(id)).join("·") || "재료", "이/가").slice((needs2.map(([id]) => iname(id)).join("·") || "재료").length)} 어디서 나는지 알아 두면 평생 써먹어.` },
       { text: `${w2.name} 해 보기 (내가 모은 재료로)`, done: (w) => wkCount(w, w2.id) >= (w1 === w2 ? 2 : 1), goal: wp, reward: 10, say: `좋아. 그 재료로 ‘${w2.name}’까지 해 봐.` },
       { text: "만든 것을 팔거나 주민 부탁 하나 들어주기", done: (w, d) => d.soldMade > 0 || d.quests > 0, goal: (w) => place(w, w.player.town, "market", "시장"), reward: 12, say: "만든 건 시장에 내도 되고, 필요한 이웃에게 갖다줘도 돼. 이제 제 몫을 하는 거야." },
     ]);
   }
+  /** 첫 걸음 단계가 시키는 일 (wkCount로 세는 일) */
+  const wkOf = (st) => st && st.wk;
   const startsOf = (job, m) => (job === "hand" ? trialSteps(m) : STARTS[job] || craftStarts(job) || STARTS._);
   /* 일손의 첫 걸음 '마을 일 거들기': 아직 제 일이 없는 새 사람이 마을의 여러 일을 하나씩 거들어 본다 (밭일 하나, 손으로 만드는 일 하나, 사람을 상대하는 일 하나).
    *  다 해 보면 마음 가는 일을 고른다(직업 고르는 창, 또는 그 일터의 ‘~ 되기’). 일을 정하면 그 직업의 첫 걸음이 이어진다. 마법사는 여기서 고르지 않는다(마탑에서만) */
@@ -348,7 +350,7 @@
     return c ? { n: c, title: "촌장" } : null;
   }
   /** 새 삶의 첫 걸음을 연다 (newLife 뒤에 부른다) */
-  function beginStory(w, again) {
+  function beginStory(w, again, triedWk) {
     const p = w.player, e = EX(w); if (!p) return null;
     if (!e.board || !(e.board[p.town] || []).length) refreshBoard(w); // 새 세계 첫날에도 길드 게시판에 의뢰가 붙어 있다
     if (e.missions.some((m) => m.type === "story" && !m.done)) return null;
@@ -360,9 +362,13 @@
     if (!again) e.early = { day: w.day, done: {} }; // 첫 사흘: 이웃이 먼저 찾아온다
     if (p.job === "merchant") p.gold += 15; // 선배가 내주는 밑천
     if (p.job === "adventurer" && !Object.keys(EX(w).inv).some((id) => (G.ITEMS[id] || {}).weapon)) G.give(w, "stone_spear", 1, "선배에게 받기", mentor ? mentor.name : "길드"); // 맨손으론 사냥을 못 한다
-    const kit = (startsOf(p.job, m)[0] || {}).kit; if (kit) for (const [id, k] of Object.entries(kit)) G.give(w, id, k, "선배에게 받기", mentor ? mentor.name : "촌장"); // 첫 일의 재료
+    /* 거들기에서 이 직업의 일을 이미 해 봤으면(같은 일) 첫 단계는 건너뛴다: 같은 일을 두 번 시키지 않는다 */
+    const st0 = startsOf(p.job, m)[0], skip = !!(triedWk && st0 && startsOf(p.job, m).length > 1 && ((p.job === "farmer" && triedWk === "tend_field") || wkOf(st0) === triedWk));
+    if (skip) { m.step = 1; if (p.job === "farmer") for (const [id, k] of [["hoe", 1], ["can", 1], ["seed_turnip", 4]]) G.give(w, id, k, "선배에게 받기", mentor ? mentor.name : "촌장"); }
+    const cur = startsOf(p.job, m)[m.step] || {};
+    const kit = cur.kit; if (kit) for (const [id, k] of Object.entries(kit)) G.give(w, id, k, "선배에게 받기", mentor ? mentor.name : "촌장"); // 지금 단계 일의 재료
     // 첫날 저녁: 선배가 주점에서 밥을 사며 마을 사람들 얘기를 해 준다 (약속 → 미션)
-    G.log(w, `${senior ? `${A.JOBS[p.job].name} 선배 ${senior.name}: ` : mentor ? `${chief.title} ${mentor.name}: ` : "길드 사람: "}“${startsOf(p.job, m)[0].say}”`, "good");
+    G.log(w, `${senior ? `${A.JOBS[p.job].name} 선배 ${senior.name}: ` : mentor ? `${chief.title} ${mentor.name}: ` : "길드 사람: "}“${skip ? "거들 때 한 번 해 봤다며? 그럼 그건 넘어가자. " + String(cur.say).replace(/^잘했어\. /, "") : cur.say}”`, "good");
     if (mentor && !again && G.hour(w) < 16) { const ap = A.makeAppt(w, mentor, p, { act: "meal", day: w.day, hour: 18 }); if (ap) { const am = apptMission(w, mentor, ap); if (am) am.welcome = true; G.log(w, `${mentor.name}: “그리고 오늘 저녁 6시에 주점에서 밥 먹자. 내가 살게. 마을 사람들 얘기도 해 줄게.”`, "good"); } } // 할 일 다음에 저녁 약속
     return m;
   }
@@ -372,7 +378,7 @@
     if (m.job === "hand" && p.job !== "hand") { // 일을 정했다: 거들기를 마치고 그 일의 첫 걸음으로
       m.done = true; const who = m.mentor !== null && w.npcs[m.mentor] ? w.npcs[m.mentor].name : "촌장";
       G.log(w, `${who}: “${jo(A.JOBS[p.job].name, "이라/라")}, 잘 골랐소. 이제 그 일을 제대로 배워 보시오.”`, "good");
-      beginStory(w, true); return;
+      const tw = (m.trial || []).find((t) => t.job === p.job); beginStory(w, true, tw ? tw.wid : null); return;
     }
     const steps = startsOf(m.job, m), st = steps[m.step]; if (!st) { m.done = true; return; }
     const now = tallyOf(w), d = Object.fromEntries(Object.keys(now).map((k) => [k, now[k] - (m.base[k] || 0)]));
