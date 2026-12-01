@@ -469,6 +469,24 @@
   }).catch(() => {});
   const BK_NAME = { house: ["house_a", "house_b"], inn: ["inn"], tavern: ["tavern"], forge: ["forge"], temple: ["temple"], guild: ["guild"], market: ["market"] };
   const SNOW4 = ["#b4c2ca", "#d4dde2", "#eaf0f2", "#ffffff"].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+  /** 바닥과 어울리게: 채도를 조금 낮추고(0.82배), 아주 어두운 외곽선은 짙은 갈색으로 */
+  const harmon = (c) => { const L = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return [L + (c[0] - L) * 0.82, L + (c[1] - L) * 0.82, L + (c[2] - L) * 0.82].map((v) => Math.round(v * 0.97 + 4)); };
+  /* 건물 그림을 부드럽게: 생성 그림의 검은 테두리·선과 줄이며 남은 검은 점이 바닥의 부드러운 색과 따로 놀았다.
+   *  바깥 테두리 → 짙은 갈색 한 색, 안쪽의 아주 어두운 칸 → 둘레 색을 어둡게 한 색, 밝은 칸 사이에 혼자 튀는 어두운 점 → 둘레 색 */
+  const OUTLINE = [62, 44, 36];
+  function softenEdges(d, W, H) {
+    const L = (i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11, src = d.slice();
+    const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : (y * W + x) * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = at(x, y); if (!src[i + 3]) continue;
+      const l = src[i] * 0.3 + src[i + 1] * 0.59 + src[i + 2] * 0.11; if (l >= 70) continue;
+      let edge = false, n = 0, r = 0, g = 0, b = 0, light = 0, nb = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const j = at(x + dx, y + dy); if (j < 0 || !src[j + 3]) { edge = true; continue; } nb++; const lj = src[j] * 0.3 + src[j + 1] * 0.59 + src[j + 2] * 0.11; if (lj > l + 45) light++; if (lj >= 60) { n++; r += src[j]; g += src[j + 1]; b += src[j + 2]; } }
+      if (edge) { if (l < 50) { d[i] = OUTLINE[0]; d[i + 1] = OUTLINE[1]; d[i + 2] = OUTLINE[2]; } continue; }
+      if (light >= 3 && n) { d[i] = (r / n) * 0.82; d[i + 1] = (g / n) * 0.82; d[i + 2] = (b / n) * 0.82; continue; }   // 혼자 튀는 점
+      if (l < 45) { if (n) { d[i] = (r / n) * 0.5; d[i + 1] = (g / n) * 0.5; d[i + 2] = (b / n) * 0.5; } else { d[i] = 70; d[i + 1] = 52; d[i + 2] = 42; } }   // 안쪽 검은 선은 둘레 색의 그늘로
+    }
+  }
   function kindSprite(bd, roofKey, snow) {
     const names = BK_NAME[bd.kind]; if (!BK.meta || !names) return null;
     const name = names[(bd.x * 7 + bd.y * 3) % names.length], m = BK.meta[name], d = BK.img[name];
@@ -487,13 +505,26 @@
       let col;
       if (a === 255) { const t = d.data[o]; col = snow && Y < roofTop + (H - roofTop) * 0.28 + ((X * 7) % 5) ? SNOW4[t] : R[Math.min(R.length - 1, RI[t])]; }
       else col = [d.data[o], d.data[o + 1], d.data[o + 2]];
+      col = harmon(col);
       out.data[q] = col[0]; out.data[q + 1] = col[1]; out.data[q + 2] = col[2]; out.data[q + 3] = 255;
     }
+    softenEdges(out.data, W, H);
     x.putImageData(out, 0, 0);
     const doorC = (bd.door[0] - bd.x + 0.5) * TS, wL = W / RES, hL = H / RES;
     s = { full: c, c, ax: wL / 2 - doorC, ay: hL - 2, sh: { wallH: Math.round(hL * 0.4), h: hL } };
     SPR.set(key, s);
     return s;
+  }
+  /* 건물 그림자: 빛이 왼쪽 위라 오른쪽 아래로 진다. 디더(체크무늬)로 반투명하게, 벽 밑에 짙은 접지선 */
+  let SHADE_PAT = null;
+  function groundShadow(b, x, y, w, h) {
+    if (!SHADE_PAT) { const c = document.createElement("canvas"); c.width = c.height = 2; const g = c.getContext("2d"); g.fillStyle = "rgba(30,24,20,0.55)"; g.fillRect(0, 0, 1, 1); g.fillRect(1, 1, 1, 1); SHADE_PAT = b.createPattern(c, "repeat"); }
+    b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
+    const X = Math.round(x * RES), Y = Math.round(y * RES), Wd = Math.round(w * RES), Hd = Math.round(h * RES);
+    b.fillStyle = SHADE_PAT;
+    b.beginPath(); b.moveTo(X + Wd - 6, Y + Hd * 0.32); b.lineTo(X + Wd + 14, Y + Hd * 0.4); b.lineTo(X + Wd + 14, Y + Hd + 8); b.lineTo(X + 10, Y + Hd + 8); b.lineTo(X + 4, Y + Hd - 2); b.closePath(); b.fill();   // 오른쪽 벽 그림자 + 발치
+    b.fillStyle = "rgba(30,24,20,0.35)"; b.fillRect(X + 2, Y + Hd - 3, Wd - 4, 4);   // 접지선
+    b.restore();
   }
   const HIB = new Map();
   function buildingCanvas(s) {   // 재질 그림을 다 불러왔으면 두 배 해상도 그림, 아니면 예전 그림
@@ -1054,7 +1085,8 @@
     }
     building16(b, w, bd) {
       const [sx, sy] = this.toBuf(bd.x, bd.y), W = bd.w * TS, H = bd.h * TS, sty = G.styleOf(w, bd), s = buildingSprite(w, bd, sty);
-      b.fillStyle = C.shadow; for (let k = 0; k < 4; k++) b.fillRect(sx + 2 + k, sy + H - 1 + k, W, 1);
+      if (s.full) groundShadow(b, sx - s.ax, sy + H - s.ay, s.full.width / RES, s.full.height / RES);
+      else { b.fillStyle = C.shadow; for (let k = 0; k < 4; k++) b.fillRect(sx + 2 + k, sy + H - 1 + k, W, 1); }
       const hc = s.full ? null : buildingCanvas(s);
       if (s.full) b.drawImage(s.full, sx - s.ax, sy + H - s.ay, s.full.width / RES, s.full.height / RES);
       else if (hc) b.drawImage(hc, sx - s.ax, sy + H - s.ay, s.c.width, s.c.height); else b.drawImage(s.c, sx - s.ax, sy + H - s.ay);

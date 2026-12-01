@@ -127,7 +127,10 @@
         if (e2 <= dx) { err += dx; y0 += sy; }
       }
     };
-    for (const [a, b] of ROADS) { const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; road(x0, y0, x1, y1); }   // 처음엔 모두 흙길로: 탑 자리 등은 이것을 기준으로 정해 길 공사로 건물이 옮겨지지 않는다
+    // 마을 사이 길은 마을 한가운데가 아니라 상대 마을 쪽 큰길 끝(어귀)에서 나간다: 마을 안 풀밭을 비스듬히 가로지르는 흙 띠가 생기지 않게
+    const gateOf = (a, b) => { const [cx, cy] = TOWN_POS[a], [tx, ty] = TOWN_POS[b], G = [[cx + TOWN_BOX.x0, cy], [cx + TOWN_BOX.x1, cy], [cx, cy + TOWN_BOX.y0], [cx, cy + 10]];
+      return G.reduce((p, q) => (dist(...q, tx, ty) < dist(...p, tx, ty) ? q : p)); };
+    for (const [a, b] of ROADS) { const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; road(x0, y0, x1, y1); }   // 처음엔 모두 흙길로. 건물·탑 자리는 이 길로 정한다 (예전 세계와 같은 자리): 탑 자리 등은 이것을 기준으로 정해 길 공사로 건물이 옮겨지지 않는다
     // 건물
     const buildings = [], places = [];
     const inTown = (x, y) => Object.values(TOWN_POS).some(([cx, cy]) => x >= cx + TOWN_BOX.x0 - 1 && x <= cx + TOWN_BOX.x1 + 1 && y >= cy + TOWN_BOX.y0 - 1 && y <= cy + TOWN_BOX.y1 + 1);
@@ -144,8 +147,8 @@
         for (let y = by; y < by + b.h; y++) for (let x = bx; x < bx + b.w; x++) solid[I(x, y)] = bd.id;
         const [dx, dy] = bd.door;
         setT(dx, dy, T.PAVE);
-        for (let y = dy; y !== cy; y += dy < cy ? 1 : -1) if (getT(dx, y) === T.GRASS) setT(dx, y, T.DIRT);
-        for (let x = dx; x !== cx; x += dx < cx ? 1 : -1) if (getT(x, cy) === T.GRASS) setT(x, cy, T.DIRT);
+        // 문 앞길: 문에서 큰길(가운데 가로줄)까지 곧게 한 줄 돌길 (예전엔 ㄱ자 흙길이라 마을에 흙 얼룩이 넓게 퍼졌다)
+        for (let y = dy; y !== cy; y += dy < cy ? 1 : -1) { const c = getT(dx, y); if (c === T.PAVE || c === T.GRAVEL) break; if (c === T.GRASS || c === T.DIRT) setT(dx, y, T.PAVE); }
         places.push({ town, kind: b.kind, name: b.name, x: dx, y: dy, b: bd.id });
       }
       places.push({ town, kind: "square", name: "광장", x: cx, y: cy });
@@ -213,8 +216,13 @@
       const [tx, ty] = TOWN_POS[bd.town], side = tx < bx ? bx - 2 : bx + 5; road(bd.door[0], bd.door[1] + 1, side, bd.door[1] + 1); road(side, bd.door[1] + 1, tx, ty); // 문에서 옆으로 돌아 마을로
       places.push({ town: bd.town, kind: "tower", el: el, name: E.tower, x: bd.door[0], y: bd.door[1], b: bd.id });
     });
+    // 마을 안 흙길 정리: 마을 가운데까지 비스듬히 들어온 길(마을 사이·탑 길)은 지우고, 상대 쪽 큰길 끝(어귀)에서 잇는다.
+    // 자리 정하기가 끝난 뒤라 건물·탑 자리는 바뀌지 않는다
+    for (const [cx, cy] of Object.values(TOWN_POS)) for (let y = cy + TOWN_BOX.y0; y <= cy + TOWN_BOX.y1; y++) for (let x = cx + TOWN_BOX.x0; x <= cx + TOWN_BOX.x1; x++) if (getT(x, y) === T.DIRT) setT(x, y, T.GRASS);
+    for (const [a, b] of ROADS) { const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1); }
+    for (const q of places) if (q.kind === "tower") { const bd = buildings[q.b], [tx, ty] = TOWN_POS[bd.town], side = tx < bd.x ? bd.x - 2 : bd.x + 5, G = [[tx + TOWN_BOX.x0, ty], [tx + TOWN_BOX.x1, ty], [tx, ty + TOWN_BOX.y0], [tx, ty + 10]].reduce((p, r) => (dist(...r, side, bd.door[1] + 1) < dist(...p, side, bd.door[1] + 1) ? r : p)); road(side, bd.door[1] + 1, G[0], G[1]); }
     // 길 등급을 덮어 그린다 (자갈·돌·넓힌 마찻길). 건물 자리는 이미 정해졌다
-    for (const [a, b] of ROADS) { const g = RG.l[a < b ? `${a}|${b}` : `${b}|${a}`] || 0; if (g > 0) { const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; road(x0, y0, x1, y1, g); } }
+    for (const [a, b] of ROADS) { const g = RG.l[a < b ? `${a}|${b}` : `${b}|${a}`] || 0; if (g > 0) { const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1, g); } }
     // 자연물
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
       const i = I(x, y), t = tile[i];
