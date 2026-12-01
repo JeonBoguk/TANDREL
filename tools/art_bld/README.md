@@ -1,0 +1,10 @@
+# 건물 통 그림 만들기
+
+game/tex/bld/kind/*.png (집 둘·여관·주점·대장간·신전·길드·시장)를 만든 스크립트. 작업 폴더(artboard/bld)에서 돌렸던 것을 옮겨 두었다.
+
+1. `python bld_gen.py gen`: 종류마다 Gemini로 한 채씩. 참고 그림(docs/art-direction/B_scene.png)은 색·그림체만, 시점은 정면으로 나온 길드 그림을 두 번째로 준다(참고 그림이 비스듬해서 처음엔 대부분 아이소메트릭으로 나왔다). 지붕 색은 게임의 종류별 지붕 색으로.
+2. `python bld_cut.py`: 바닥 폭(타일 수 × 32 + 처마 16)에 맞춰 칸을 나눠 떼고 snap/에 둔다.
+3. `python refine.py snap refined`: 격자 다듬기. 줄인 그림을 정확한 격자로 키워 Gemini가 같은 격자 그대로 또렷하게 다시 그리게 한다(처음부터 그리면 칸 크기를 제멋대로 정한다). 한 칸 = 한 픽셀.
+4. `FROM_REFINE=1 python bld_cut.py`: 다듬은 그림에서 지붕 칸을 명암 번호로 바꿔 game/tex/bld/kind/에.
+
+게임(render.js kindSprite)은 그림 가운데(문)를 실제 문 칸에 맞춰 놓고, 지붕은 목수가 고른 색으로, 겨울엔 위쪽에 눈, 넓힌 건물은 문 양옆 벽 띠(24칸)를 되풀이해 늘린다. 벽 재질 선택은 통 그림이라 반영되지 않는다.

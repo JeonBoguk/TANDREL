@@ -428,6 +428,7 @@
   };
   function buildingSprite(w, bd, sty) {
     const K = BKIND[bd.kind] || BKIND.house, roof = sty.roofKey && ART.MAT[sty.roofKey] ? sty.roofKey : K.roof, wall = sty.wallKey && ART.MAT[sty.wallKey] ? sty.wallKey : K.wall;
+    const ks = kindSprite(bd, roof, w.season === "겨울"); if (ks) return ks;   // 새 건물 통 그림
     const doorX = (bd.door[0] - bd.x) * TS + 2, snow = w.season === "겨울", key = `${bd.kind}|${bd.w}|${bd.h}|${doorX}|${roof}|${wall}|${snow ? 1 : 0}`;
     return sprite(key, () => {
       const Wp = bd.w * TS, wallH = Math.min(40, Math.max(30, bd.h * TS - 14)), gableH = Math.round(Math.min(26, Math.max(12, Wp * 0.2))), depth = Math.max(12, bd.h * TS + 24 - wallH - gableH - 7);
@@ -459,6 +460,40 @@
     }
     x.putImageData(img, 0, 0);
     return c;
+  }
+  // ---------------------------------------------------------------- 건물 통 그림 (game/tex/bld/kind: Gemini로 그려 격자를 다듬은 것, 한 칸 = 한 픽셀)
+  // 지붕 칸은 명암 번호(R, A 255)라 목수가 고른 지붕 색(MAT)으로 칠하고, 겨울엔 위쪽에 눈. 넓힌 건물은 문 양옆 벽 띠를 이어 붙여 늘린다
+  const BK = { meta: null, img: {} };
+  if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/bld/kind/kinds.json").then((r) => r.json()).then((m) => {
+    for (const k of Object.keys(m)) { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const x = c.getContext("2d"); x.drawImage(im, 0, 0); BK.img[k] = x.getImageData(0, 0, im.width, im.height); if (Object.keys(BK.img).length === Object.keys(m).length) BK.meta = m; }; im.src = `tex/bld/kind/${k}.png`; }
+  }).catch(() => {});
+  const BK_NAME = { house: ["house_a", "house_b"], inn: ["inn"], tavern: ["tavern"], forge: ["forge"], temple: ["temple"], guild: ["guild"], market: ["market"] };
+  const SNOW4 = ["#b4c2ca", "#d4dde2", "#eaf0f2", "#ffffff"].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+  function kindSprite(bd, roofKey, snow) {
+    const names = BK_NAME[bd.kind]; if (!BK.meta || !names) return null;
+    const name = names[(bd.x * 7 + bd.y * 3) % names.length], m = BK.meta[name], d = BK.img[name];
+    if (!m || !d) return null;
+    const key = `k|${name}|${bd.w}|${roofKey}|${snow ? 1 : 0}`;
+    let s = SPR.get(key); if (s) return s;
+    const extra = Math.max(0, (bd.w - m.tiles) * 32), W = m.w + extra, H = m.h, half = extra >> 1;
+    const bandL = Math.round(m.w * 0.22), bandR = Math.round(m.w * 0.78);
+    const srcX = (X) => (X < bandL ? X : X < bandL + half ? bandL - 24 + ((X - bandL) % 24) : X < bandR + half ? X - half : X < bandR + extra ? bandR - 24 + ((X - bandR - half) % 24) : X - extra);   // 늘린 자리는 바로 앞 24칸 띠를 되풀이
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d"), out = x.createImageData(W, H), R = (ART.MAT[roofKey] || ART.MAT.red).map(hex2), RI = [1, 2, 4, 5];
+    let roofTop = H; for (let i = 0; i < m.w * H; i++) if (d.data[i * 4 + 3] === 255) { roofTop = Math.floor(i / m.w); break; }
+    for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+      const sx = Math.min(m.w - 1, srcX(X)), o = (Y * m.w + sx) * 4, a = d.data[o + 3], q = (Y * W + X) * 4;
+      if (!a) continue;
+      let col;
+      if (a === 255) { const t = d.data[o]; col = snow && Y < roofTop + (H - roofTop) * 0.28 + ((X * 7) % 5) ? SNOW4[t] : R[Math.min(R.length - 1, RI[t])]; }
+      else col = [d.data[o], d.data[o + 1], d.data[o + 2]];
+      out.data[q] = col[0]; out.data[q + 1] = col[1]; out.data[q + 2] = col[2]; out.data[q + 3] = 255;
+    }
+    x.putImageData(out, 0, 0);
+    const doorC = (bd.door[0] - bd.x + 0.5) * TS, wL = W / RES, hL = H / RES;
+    s = { full: c, c, ax: wL / 2 - doorC, ay: hL - 2, sh: { wallH: Math.round(hL * 0.4), h: hL } };
+    SPR.set(key, s);
+    return s;
   }
   const HIB = new Map();
   function buildingCanvas(s) {   // 재질 그림을 다 불러왔으면 두 배 해상도 그림, 아니면 예전 그림
@@ -1020,8 +1055,9 @@
     building16(b, w, bd) {
       const [sx, sy] = this.toBuf(bd.x, bd.y), W = bd.w * TS, H = bd.h * TS, sty = G.styleOf(w, bd), s = buildingSprite(w, bd, sty);
       b.fillStyle = C.shadow; for (let k = 0; k < 4; k++) b.fillRect(sx + 2 + k, sy + H - 1 + k, W, 1);
-      const hc = buildingCanvas(s);
-      if (hc) b.drawImage(hc, sx - s.ax, sy + H - s.ay, s.c.width, s.c.height); else b.drawImage(s.c, sx - s.ax, sy + H - s.ay);
+      const hc = s.full ? null : buildingCanvas(s);
+      if (s.full) b.drawImage(s.full, sx - s.ax, sy + H - s.ay, s.full.width / RES, s.full.height / RES);
+      else if (hc) b.drawImage(hc, sx - s.ax, sy + H - s.ay, s.c.width, s.c.height); else b.drawImage(s.c, sx - s.ax, sy + H - s.ay);
       const top = sy + H - s.ay, roofBottom = sy + H - s.sh.wallH - 3;
       bd._signAt = [sx + W / 2, top - 4];
       const p = w.player;
