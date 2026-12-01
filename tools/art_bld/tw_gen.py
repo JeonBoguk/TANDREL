@@ -29,8 +29,8 @@ TOWERS = {
     "tower_light": "cream white and gold roof, warm golden glowing windows and orb, a golden sun emblem above the door",
 }
 WAGON = ("{}, drawn three times side by side from left to right: 1) side view moving to the RIGHT, 2) front view coming toward the viewer, 3) back view going away from the viewer. "
-         "Each pulled by one brown horse, same size in all three views. Top-down life-sim pixel art in the style of the reference image (warm slightly muted palette, soft dark brown outline, "
-         "light from the upper left, crisp square pixels). Pure flat magenta #FF00FF background everywhere, no ground, no shadow, no people, no text.")
+         "Each pulled by one brown horse, same size in all three views. Top-down life-sim pixel art with RICH, DEEP, SATURATED colors and strong shading like the trees in the second image "
+         "(not pale, not washed out), soft dark brown outline, light from the upper left, crisp square pixels. Pure flat magenta #FF00FF background everywhere, no ground, no shadow, no people, no text.")
 WAGONS = {"cart": "a small horse-drawn covered cargo wagon with a cream canvas top and wooden wheels, sacks and crates inside",
           "coach": "a small horse-drawn passenger carriage, wooden with a little roof and a driver's bench, red-brown paint and yellow wheels"}
 TARGET = {"tower": 230}                      # 탑 높이(실제 픽셀)
@@ -50,10 +50,10 @@ def gen(names):
         if name in TOWERS:
             prompt, ar = "The first image is a pixel-style reference only (ignore its diagonal angle); the second image shows the required color richness. Draw " + TOWER.format(TOWERS[name]) + " Output only the image.", "9:16"
         else:
-            prompt, ar = "The image above is a color and pixel-style reference only. Draw " + WAGON.format(WAGONS[name]) + " Output only the image.", "16:9"
+            prompt, ar = "The first image is a pixel-style reference only; the second image shows the required color richness. Draw " + WAGON.format(WAGONS[name]) + " Output only the image.", "16:9"
         for attempt in range(3):
             try:
-                parts = [types.Part.from_bytes(data=style, mime_type="image/png")] + ([types.Part.from_bytes(data=trees, mime_type="image/png")] if name in TOWERS else [])
+                parts = [types.Part.from_bytes(data=style, mime_type="image/png")] + [types.Part.from_bytes(data=trees, mime_type="image/png")]
                 r = client.models.generate_content(model="gemini-3.1-flash-image", contents=parts + [prompt],
                                                    config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio=ar)))
                 ok = False

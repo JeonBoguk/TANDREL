@@ -11,7 +11,7 @@ COMMON = ("for a cozy top-down fantasy village life-sim game, drawn exactly in t
           "the front wall is perfectly horizontal and parallel to the bottom of the image, NOT isometric, NOT rotated, NOT diagonal, no side walls visible, "
           "the roof is seen from slightly above with a front-facing gable in the middle and roof slopes to the left and right, "
           "timber-framed walls, a low stone foundation, one wooden front door in the MIDDLE of the front wall at ground level, small windows with wooden frames. "
-          "Pixel art in the rendering style of the reference image (warm slightly muted palette, dark outline, light from the upper left, crisp square pixels). "
+          "Pixel art with RICH, DEEP, SATURATED colors and strong shading exactly like the trees in the THIRD image (deep greens, warm browns, dark shadows, not pale, not washed out), soft dark brown outline, light from the upper left, crisp square pixels. "
           "One single building only, centered, filling most of the image width, standing on nothing. Pure flat magenta #FF00FF background everywhere, no ground, no shadow, no grass, no people, no text.")
 BLD = {
     "house_a": ("a small cottage with cream plaster walls between dark timber beams and a RED clay tile roof, a small chimney, flower boxes under the windows", "4:3"),
@@ -30,18 +30,19 @@ def gen(names):
     from google.genai import types
     client = genai.Client()
     style = open(os.path.join(HERE, "..", "B_scene.png"), "rb").read()
-    view = open(os.path.join(HERE, "raw", "guild.png"), "rb").read()    # 시점 기준: 정면으로 나온 길드
+    view = open(os.path.join(HERE, "raw_v1", "guild.png"), "rb").read()    # 시점 기준: 정면으로 나온 길드
+    trees = open(os.path.join(HERE, "..", "props", "raw", "oak.png"), "rb").read()   # 색 기준: 나무 (건물이 옅어 따로 놀았다)
     os.makedirs(os.path.join(HERE, "raw"), exist_ok=True)
     for name in names:
         path = os.path.join(HERE, "raw", f"{name}.png")
         if os.path.exists(path):
             print(name, "skip"); continue
         desc, ar = BLD[name]
-        prompt = f"The first image is a color and pixel-style reference only (ignore its diagonal angle). The second image shows the required straight-on front view. Draw {desc}, {COMMON} Output only the image."
+        prompt = f"The first image is a pixel-style reference only (ignore its diagonal angle). The second image shows the required straight-on front view. The third image shows the required color richness and contrast. Draw {desc}, {COMMON} Output only the image."
         t0, ok = time.time(), False
         for attempt in range(3):
             try:
-                r = client.models.generate_content(model="gemini-3.1-flash-image", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=view, mime_type="image/png"), prompt],
+                r = client.models.generate_content(model="gemini-3.1-flash-image", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=view, mime_type="image/png"), types.Part.from_bytes(data=trees, mime_type="image/png"), prompt],
                                                    config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio=ar)))
                 for pt in r.candidates[0].content.parts:
                     if pt.inline_data and pt.inline_data.data:
