@@ -451,10 +451,16 @@
   const OBJ_FOOT = { [O.OAK]: [0.3, 0.7, 0.55, 1], [O.APPLE]: [0.3, 0.7, 0.55, 1], [O.PINE]: [0.36, 0.64, 0.55, 1], [O.BUSH]: [0.12, 0.88, 0.4, 1], [O.ROCK]: [0.1, 0.9, 0.5, 1], [O.SIGN]: [0.38, 0.62, 0.55, 1] };
   const FURN_FOOT = { bench: [0, 1, 0.38, 0.82], chest: [0.12, 0.88, 0.45, 0.9], barrel: [0.18, 0.82, 0.45, 0.9], counter: [0, 1, 0.4, 0.9], table: [0.06, 0.94, 0.4, 0.82], anvil: [0.12, 0.88, 0.5, 0.85], rack: [0.12, 0.88, 0.25, 0.65], altar: [0, 1, 0.35, 0.9], desk: [0, 1, 0.4, 0.82], crate: [0.12, 0.88, 0.4, 0.9], chair: [0.25, 0.75, 0.4, 0.85], pot: [0.3, 0.7, 0.5, 0.85], basket: [0.18, 0.82, 0.4, 0.85] };
   /** 막힌 칸의 막는 부분들: [] = 디딜 수 있음, null = 칸 전체가 막힘 */
-  /* 건물 통 그림(game/tex/bld/kind, 두 배 해상도)의 높이. 그림이 터(bd.h칸)보다 낮으면 위쪽 남는 줄(칸 단위, 소수)은 비어 보이므로 막지 않는다.
-   *  render.js kindSprite가 그림 밑을 터 밑에서 2px 올려 붙이는 것과 맞춘다. 마탑·예전 그림 건물은 0 */
-  const BLD_ART_H = { tavern: 130, forge: 135, temple: 156, guild: 149, market: 129, inn: 106, house: 105 };
-  const bldTopGap = (bd) => (BLD_ART_H[bd.kind] ? Math.min(1, Math.max(0, bd.h - (BLD_ART_H[bd.kind] / 2 - 2) / 16)) : 0); /* 맨 윗줄(안에서는 뒷벽이라 밟지 않는 줄)까지만 연다 */
+  /* 건물 통 그림(game/tex/bld/kind, 두 배 해상도): [그림 높이, 지붕 처마 줄(용마루·굴뚝을 뺀, 열마다 처음 칠해진 줄의 가운데값)].
+   *  눈에 보이는 처마보다 위의 터는 비어 보이므로 막지 않고, 발이 처마 줄까지 닿게 한다(BODY.d만큼 더 연다). 맨 윗줄(안에서는 뒷벽)까지만.
+   *  집은 그림 두 가지 중 render.js kindSprite와 같은 식으로 고른다. 마탑·예전 그림 건물은 0 */
+  const BLD_ART = { house_a: [111, 18], house_b: [105, 3], inn: [106, 12], tavern: [130, 17], forge: [135, 10], temple: [156, 40], guild: [149, 0], market: [129, 0] };
+  const BLD_NAMES = { house: ["house_a", "house_b"], inn: ["inn"], tavern: ["tavern"], forge: ["forge"], temple: ["temple"], guild: ["guild"], market: ["market"] };
+  const bldTopGap = (bd) => {
+    const ns = BLD_NAMES[bd.kind]; if (!ns) return 0;
+    const a = BLD_ART[ns[(bd.x * 7 + bd.y * 3) % ns.length]]; if (!a) return 0;
+    return Math.min(1, Math.max(0, bd.h - (a[0] / 2 - 2) / 16 + a[1] / 32 + 0.25));
+  };
   function footRects(w, tx, ty) {
     if (walkable(w, tx, ty)) return [];
     if (!MAP.inb(tx, ty)) return null;
