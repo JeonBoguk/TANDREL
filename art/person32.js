@@ -12,7 +12,8 @@ const darken = (hex, f) => { const n = parseInt(hex.slice(1), 16); const c = [n 
 const HX = 9, HY = 4;
 const HEAD = {
   down: ["....SSssss....", "..sSSsssssss..", ".sSsssssssssk.", ".sssssssssssk.", ".sssssssssssk.", "sssssssssssskk", "sssssssssssskk", ".sssssssssssk.", "..ssssssssskk.", "...sssssskk...", ".....sskk....."],
-  side: ["....SSsss.....", "..sSSssssss...", ".sSsssssssss..", ".ssssssssssss.", ".ssssssssssss.", ".ssssssssssss.", ".sssssssssssss", ".ssssssssssssk", ".kssssssssss..", "..kssssssss...", "....kkkkk....."],
+  // 옆선: 이마(x12) → 코끝 한 칸(x13) → 콧방울 그늘 → 윗입술(x12) → 입(x11) → 턱. 한 칸씩 들어가게 (코가 부리처럼 튀어나오지 않게)
+  side: ["....SSsss.....", "..sSSssssss...", ".sSsssssssss..", ".ssssssssssss.", ".ssssssssssss.", ".ssssssssssss.", ".sssssssssssss", ".sssssssssssk.", ".ksssssssssss.", "..ksssssssss..", "....kkkkkk...."],
   up: ["....ssssss....", "..ssssssssss..", ".ssssssssssss.", ".ssssssssssss.", ".ssssssssssss.", "ssssssssssssss", "ssssssssssssss", ".ssssssssssss.", "..ssssssssss..", "...ssssssss...", ".....ssss....."],
 };
 /* 얼굴: [x, y, 글자] (머리 틀 기준 x, 인물 y). 머리카락 위에 그린다 (눈썹이 앞머리에 가리지 않게) */
@@ -24,7 +25,7 @@ const FACE = {
     [3, 11, "i"], [4, 11, "I"], [9, 11, "i"], [10, 11, "I"],
     [7, 12, "k"], [6, 13, "m"], [7, 13, "m"],                                               // 코·입
   ],
-  side: [[9, 8, "j"], [10, 8, "j"], [9, 9, "e"], [10, 9, "e"], [9, 10, "w"], [10, 10, "i"], [9, 11, "I"], [10, 11, "i"], [13, 10, "s"], [13, 11, "k"], [10, 13, "m"],
+  side: [[9, 8, "j"], [10, 8, "j"], [9, 9, "e"], [10, 9, "e"], [9, 10, "w"], [10, 10, "i"], [9, 11, "I"], [10, 11, "i"], [10, 13, "m"],
     [4, 9, "k"], [5, 9, "s"], [4, 10, "s"], [5, 10, "k"], [4, 11, "k"]],
   up: [],
 };
@@ -173,6 +174,11 @@ export function personFrame32(L, dir, frame) {
   const top = L.top || "shirt", over = L.over || null, bottom = top === "robe" ? "robe" : L.bottom || "pants";
   const style = HAIR[L.hairStyle32 || L.hairStyle || "short"] ? L.hairStyle32 || L.hairStyle || "short" : "short";
   const prop = L.prop && PROPS32[L.prop] ? PROPS32[L.prop] : null, hatKey = L.hat32 || L.hat;
+  // ---- Gemini 조각 (game/parts32.js의 PARTS32): 있으면 머리카락·수염·얼굴·옷을 조각으로, 없으면 아래의 코드 그림으로
+  const PT = (typeof window !== "undefined" ? window : globalThis).PARTS32 || null, pv = view === "side" ? "right" : view;
+  const part = (id) => (PT && L.parts !== false && id && PT[id] && PT[id].views[pv] ? PT[id].views[pv] : null);
+  const pTop = part(top), pSkirt = bottom === "skirt" ? part("skirt") : null, pOver = over ? part(over) : null;
+  const pHair = hatKey === "hood" ? null : part(L.hairStyle32 || "short"), pBeard = L.beard ? part(L.beardPart || "beard") : null, pFace = part(L.face);
 
   // ---- 꼬리·뒤로 멘 것 (몸 뒤)
   if (L.tail && TAIL[L.tail] && view !== "up") { const T = TAIL[L.tail]; tmpl(view === "side" ? T.rows : T.rows.map((r) => [...r].reverse().join("")), view === "side" ? 4 : 21, T.y); }
@@ -220,32 +226,32 @@ export function personFrame32(L, dir, frame) {
   // 튜닉 자락·치마·로브 자락
   const hemTo = top === "tunic" ? 34 : 0;
   if (top === "tunic") for (let y = 30; y <= hemTo; y++) { const x0 = torso[0] + (view === "side" ? 0 : 1), x1 = torso[1] - (view === "side" ? 0 : 1) + (y - 30 > 2 ? 0 : 0); span(y, x0, x1, (x) => (y === hemTo ? "d" : x === x0 ? "C" : x === x1 ? "d" : "c")); }
-  if (bottom === "skirt") for (let y = 30; y <= 38; y++) { const g = Math.floor((y - 30) / 3), x0 = torso[0] + 1 - g - (view === "side" ? 0 : 0), x1 = torso[1] - (view === "side" ? 0 : 1) + g; span(y, x0, x1, (x) => (y === 38 ? "q" : x === x0 ? "P" : x === x1 ? "q" : (x - x0) % 4 === 3 ? "q" : "p")); }
-  if (bottom === "robe") for (let y = 30; y <= 45; y++) {
+  if (bottom === "skirt" && !pSkirt) for (let y = 30; y <= 38; y++) { const g = Math.floor((y - 30) / 3), x0 = torso[0] + 1 - g - (view === "side" ? 0 : 0), x1 = torso[1] - (view === "side" ? 0 : 1) + g; span(y, x0, x1, (x) => (y === 38 ? "q" : x === x0 ? "P" : x === x1 ? "q" : (x - x0) % 4 === 3 ? "q" : "p")); }
+  if (bottom === "robe" && !pTop) for (let y = 30; y <= 45; y++) {
     const g = Math.floor((y - 30) / 4), x0 = (view === "side" ? 11 : 10) - g, x1 = (view === "side" ? 20 : 21) + g;
     span(y, x0, x1, (x) => (y >= 44 ? (x % 2 ? "y" : "d") : x === x0 ? "C" : x === x1 ? "d" : view === "down" && (x === 15 || x === 16) ? (x === 15 ? "y" : "N") : (x - x0) % 5 === 4 ? "N" : "c"));
   }
   if (bottom === "robe") { const fx = view === "side" ? [[14 + 2 * step, 7]] : [[11, 5], [17, 5]]; for (const [x0, w] of fx) for (let x = x0; x < x0 + w; x++) { put(x, 46, "b"); put(x, 47, "B"); } }
 
   // ---- 덧옷
-  if (over === "apron") {
+  if (over === "apron" && !pOver) {
     if (view === "down") { for (let y = 18; y <= 38; y++) { const x0 = y < 23 ? 12 : 11, x1 = y < 23 ? 19 : 20; span(y, x0, x1, (x) => (y === 18 ? "A" : y === 38 ? "z" : x === x0 ? "A" : x === x1 ? "z" : y === 31 && x > x0 + 1 && x < x1 - 1 ? "z" : "a")); } for (const y of [17]) { U(12, y, "z"); U(19, y, "z"); } }
     else if (view === "side") for (let y = 18; y <= 38; y++) { U(20, y, "a"); U(21, y, y > 22 ? "z" : null); }
     else for (let x = 10; x <= 21; x++) U(x, 28, "z");
   }
-  if (over === "vest") {
+  if (over === "vest" && !pOver) {
     if (view === "down") for (let y = 18; y <= 29; y++) { for (const [x0, x1] of [[9, 13], [18, 22]]) span(y, x0, x1, (x) => (x === x0 ? "V" : x === x1 ? "u" : "v")); if (y === 21 || y === 25) U(13, y, "y"); }
     else if (view === "up") for (let y = 18; y <= 29; y++) span(y, 9, 22, (x) => (x === 9 ? "V" : x === 22 ? "u" : "v"));
     else for (let y = 18; y <= 29; y++) span(y, 11, 16, (x) => (x === 11 ? "V" : x === 16 ? "u" : "v"));
   }
-  if (over === "overalls") {
+  if (over === "overalls" && !pOver) {
     if (view === "down") { for (let y = 17; y <= 21; y++) { U(12, y, "p"); U(19, y, "p"); } for (let y = 22; y <= 29; y++) span(y, 11, 20, (x) => (x === 11 ? "P" : x === 20 ? "q" : "p")); U(12, 22, "y"); U(19, 22, "y"); }
     else if (view === "up") { for (let y = 17; y <= 27; y++) { U(12 + Math.floor((y - 17) / 3), y, "p"); U(19 - Math.floor((y - 17) / 3), y, "p"); } for (let x = 10; x <= 21; x++) { U(x, 28, "p"); U(x, 29, "p"); } }
     else { for (let y = 22; y <= 29; y++) for (let x = 16; x <= 20; x++) U(x, y, x === 20 ? "q" : "p"); for (let y = 17; y <= 21; y++) U(17, y, "p"); }
   }
 
   // ---- 팔: 소매(윗옷 따라) · 손
-  const sleeve = top === "shirt" ? 23 : 27, wide = top === "robe";
+  let sleeve = top === "shirt" ? 23 : 27; const wide = top === "robe";
   const arm = (x0, dy, near, w = 3) => {
     for (let y = 18 + dy; y <= 30 + dy; y++) for (let x = x0 - (wide && y > 23 + dy && near ? 1 : 0); x < x0 + w + (wide && y > 23 + dy ? 1 : 0); x++) {
       const hand = y >= 28 + dy, bare = y > sleeve + dy && !hand;
@@ -261,18 +267,46 @@ export function personFrame32(L, dir, frame) {
   tmpl(HEAD[view], HX, HY);
   const hooded = hatKey === "hood";
   const HS = HAIR[style];
-  if (!hooded || L.ears === "animal") {
+  if (!pHair && (!hooded || L.ears === "animal")) {
     if (HS.extra && HS.extra[view] && HS.extra[view].length && view !== "side") tmpl(HS.extra[view], HX, HS.extra.y[view]);
     if (HS.extra && view === "side" && style === "bun") tmpl(HS.extra.side, HX, HS.extra.y.side);
     tmpl(HS[view], HX, 2);
   }
-  if (view !== "up") {
+  if (view !== "up" && !pFace) {
     for (const [x, y, ch] of FACE[view]) U(x + HX, y, ch);
     if (L.blush !== false) for (const [x, y] of BLUSH[view]) U(x + HX, y, "r");
   }
-  if (L.beard && view !== "up") tmpl(view === "side"
+  if (L.beard && view !== "up" && !pBeard) tmpl(view === "side"
     ? ["......hhhhhhh.", "......hhhmmhh.", ".......hhhhhh.", "........hhhhh.", ".........hhhh.", "..........hj.."]
     : ["hh..........hh", "hhh........hhh", "hhhhh.mm.hhhhh", ".hhhhhhhhhhhh.", ".hhhhhhhhhhhj.", "..hhhhhhhhhj..", "...jhhhhhhj...", ".....jhhj....."], HX, view === "side" ? 12 : 11);
+  if (pFace || pTop || pSkirt || pOver || pBeard || pHair) {
+    // 조각 겹치기: 명암 등급(0~3)은 그 사람의 색 램프로, 다른 글자는 조각의 원래 색. 조각 판은 42칸(판 40칸 양옆 한 칸씩)
+    const r4 = (r) => [darken(r[0], 0.25), r[0], r[1], r[2]];
+    const SYM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const lay = (pt, ramp, dy, sway = 0, keep = null) => {
+      if (pt.erase) pt.erase.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] === "x") { const X = x - 1, Y = y + dy; if (X >= 0 && Y >= 0 && X < B.w && Y < B.h) B.px[Y * B.w + X] = 0; } });
+      pt.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch === "." || (keep && !keep(x, y))) continue; const col = ch >= "0" && ch <= "3" ? ramp[+ch] : pt.pal[SYM.indexOf(ch)]; B.set(x - 1 + (sway && y >= 46 ? sway : 0), y + dy, col); } });
+    };
+    const up = bob + sh, sway = view === "side" ? step : 0;   // 윗몸은 걸음에 맞춰 오르내리고, 옆모습 로브 자락은 걸음 쪽으로
+    if (pFace) {
+      lay(pFace, r4(L.skin), up);   // 얼굴 생김새(머리 모양·명암·주름)는 조각, 눈·눈썹·입은 또렷하게 코드로 (작은 칸에서 조각의 이목구비는 뭉개진다)
+      for (const [x, y, ch] of FACE[view]) U(x + HX, y, ch);
+      if (L.blush !== false) for (const [x, y] of BLUSH[view]) U(x + HX, y, "r");
+    }
+    if (pTop) lay(pTop, r4(L.shirt), up, top === "robe" ? sway : 0);
+    if (pSkirt) lay(pSkirt, r4(L.pants), up);
+    if (pOver) lay(pOver, r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.pants), up);
+    if (view === "side") {
+      // 옆모습은 겹치는 순서를 정한다: 머리카락(어깨 아래 앞쪽 가닥은 잘라 몸 뒤로) → 가까운 팔(윗옷 색 긴소매로 다시) → 수염(턱 아래 가슴 위까지)
+      //  조각마다 마네킹 위에서 따로 생성해서, 팔·앞치마·수염·앞머리가 같은 칸을 두고 뒤섞이던 것
+      if (pHair) lay(pHair, r4(L.hair), up, 0, (x, y) => y <= 24 || x <= 21);
+      sleeve = 27; arm(15 + step, 0, true, 4);
+      if (pBeard) lay(pBeard, r4(L.hair), up, 0, (x, y) => y <= 34);
+    } else {
+      if (pBeard) lay(pBeard, r4(L.hair), up);
+      if (pHair) lay(pHair, r4(L.hair), up);
+    }
+  }
   // 무늬 (얼굴): 줄·점·비늘
   if (L.marks && view !== "up") {
     const M = view === "side"

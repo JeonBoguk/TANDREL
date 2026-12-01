@@ -33,7 +33,7 @@
   const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, bl = n & 255;
     if (f < 0) { r *= 1 + f; g *= 1 + f; bl *= 1 + f; } else { r += (255 - r) * f; g += (255 - g) * f; bl += (255 - bl) * f; }
     return "#" + [r, g, bl].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join(""); };
-  const HAIR_STYLES = ["short", "long", "pony", "bun", "spiky", "bob"];
+  const HAIR_STYLES = ["short", "long", "pony", "bun", "spiky", "bob", "braid", "curly"];
   function lookOf(n, isPlayer) {
     const race = A.RACES[n.race] || {}, rl = race.look || {}, job = A.JOBS[n.job] || {}, jl = job.look || {};
     const hsh = (k) => hash(n.id + 7, k, 3);
@@ -306,7 +306,10 @@
   function look32(n, L) {
     const l = look16(n, L);
     const held = L.held !== undefined ? L.held : null;
-    return { ...l, hairStyle32: L.style || "short", hat32: L.hat ? HAT32[L.hat] || L.hat : null, blush: L.blush,
+    // 얼굴 조각: 나이(사는 햇수 가운데 얼마나 살았나)와 사람마다 고정된 생김새(부드러운/굵은 이목구비)로
+    const fr = A.lifeFrac ? A.lifeFrac(n) : 0.3, band = L.kid || fr < 0.4 ? "y" : fr < 0.7 ? "m" : "o";
+    const face = `face_${band}${hash(n.id + 3, 11, 5) < 0.5 ? "m" : "f"}`;
+    return { ...l, hairStyle32: L.style || "short", hat32: L.hat ? HAT32[L.hat] || L.hat : null, blush: L.blush, face, beardPart: band === "y" ? "beard_short" : "beard",
       prop: held === "hoe" ? "hoe" : l.prop || (!L.kid && held === null && n.job === "farmer" ? "hoe" : null) };
   }
   const PCACHE32 = new Map();
