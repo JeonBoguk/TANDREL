@@ -251,6 +251,9 @@
       const W = t.w, p = t.p(), e = t.e(), EL = window.MAGIC_EL;
       const ts = G.MAP.places.filter((q) => q.kind === "tower");
       t.check(ts.length === Object.values(EL).filter((x) => x.tower).length, `마탑 ${ts.length}곳: ${ts.map((q) => q.name).join(", ")}`);
+      const per = {}; for (const q of ts) per[q.town] = (per[q.town] || 0) + 1;
+      const towns = [...new Set(G.MAP.places.filter((q) => q.kind === "square").map((q) => q.town))];
+      t.check(Object.keys(per).length >= Math.min(towns.length, ts.length) - 1 && Object.values(per).every((n) => n <= 2),`마을마다 탑이 고루 선다: ${towns.map((k) => k + " " + (per[k] || 0)).join(", ")}`);
       const LAND = { waste: [9], deep: [3, 4], cliff: [5], sand: [2], forest: [], plain: [0] };
       for (const q of ts) {
         const bd = G.MAP.buildings[q.b]; let n = 0;

@@ -163,32 +163,52 @@
     places.push({ town: FRONT, kind: "camp", name: "전선 진지", x: gx, y: gy - 17 });
     // 마탑: 속성마다 그 힘이 짙은 땅 곁에 하나 (마을에서 떨어져, 서로도 떨어져). 마을로 이어지는 흙길을 낸다
     const LAND = { waste: [T.WASTE], deep: [T.WATER, T.DEEP], cliff: [T.CLIFF], sand: [T.SAND], forest: [T.FLOOR], plain: [T.GRASS] };
-    const towerAt = [];
-    for (const [el, E] of Object.entries(root.MAGIC_EL || {})) {
-      if (!E.tower || !LAND[E.land]) continue;
-      const want = new Set(LAND[E.land]);
-      let best = null;
+    // 속성마다, 가장 가까운 마을별로 가장 좋은 자리를 하나씩 구한 뒤, 모든 마을에 탑이 고루 서도록(한 마을에 둘까지) 짝을 고른다
+    const TWR = Object.entries(root.MAGIC_EL || {}).filter(([, E]) => E.tower && LAND[E.land]), TOWNS = Object.keys(TOWN_POS);
+    const nearestTown = (x, y) => TOWNS.reduce((a, k) => (dist(x, y, ...TOWN_POS[k]) < dist(x, y, ...TOWN_POS[a]) ? k : a), TOWNS[0]);
+    const cand = TWR.map(([, E]) => {
+      const want = new Set(LAND[E.land]), per = {};
       for (let y = 14; y < MH - 10; y += 3) for (let x = 4; x < MW - 10; x += 3) { /* 위쪽 끝은 탑 꼭대기가 지도 밖으로 나가 피한다 */
         let okFoot = true;
         for (let yy = y - 1; yy <= y + 5 && okFoot; yy++) for (let xx = x - 1; xx <= x + 4; xx++) { const c = getT(xx, yy); if (!inb(xx, yy) || c === T.WATER || c === T.DEEP || c === T.CLIFF || c === T.FIELD || c === T.PAVE || c === T.BRIDGE || solid[I(xx, yy)] >= 0) { okFoot = false; break; } }
         if (!okFoot) continue;
-        const near = Math.min(...Object.values(TOWN_POS).map(([cx, cy]) => dist(x, y, cx, cy)));
-        if (near < 28 || dist(x, y, gx, gy - 17) < 32 || towerAt.some(([ax, ay]) => dist(x, y, ax, ay) < 36)) continue;
-        let sc = 0; for (let yy = y - 6; yy <= y + 9; yy++) for (let xx = x - 6; xx <= x + 9; xx++) if (want.has(getT(xx, yy))) sc++;
-        sc -= near * 0.4; // 너무 멀면 찾아가기 어렵다
-        if (!best || sc > best.sc) best = { x, y, sc };
+        const town = nearestTown(x, y), near = dist(x, y, ...TOWN_POS[town]);
+        if (near < 28 || near > 75 || dist(x, y, gx, gy - 17) < 32) continue;
+        let land = 0; for (let yy = y - 6; yy <= y + 9; yy++) for (let xx = x - 6; xx <= x + 9; xx++) if (want.has(getT(xx, yy))) land++;
+        if (land < 24) continue; // 그 힘이 짙은 땅이 곁에 있어야 한다
+        const sc = land - near * 0.4; // 너무 멀면 찾아가기 어렵다
+        if (!per[town] || sc > per[town].sc) per[town] = { x, y, sc, town };
       }
-      if (!best) continue;
-      const { x: bx, y: by } = best; towerAt.push([bx, by]);
-      const bd = { town: null, kind: "tower", el: el, name: E.tower, x: bx, y: by, w: 4, h: 4, hid: 0, door: [bx + 2, by + 4] };
-      bd.town = Object.entries(TOWN_POS).sort((a, b) => dist(bx, by, ...a[1]) - dist(bx, by, ...b[1]))[0][0];
+      return Object.values(per);
+    });
+    let pick = null; // 탑 수가 적어 다 따져 봐도 된다: 고루 선 마을 수 먼저, 그다음 자리 점수
+    const walk = (i, acc, cnt) => {
+      if (i === cand.length) {
+        const val = Object.keys(cnt).length * 1000 + acc.reduce((s, c) => s + (c ? c.sc : -500), 0);
+        if (!pick || val > pick.val) pick = { val, at: acc.slice() };
+        return;
+      }
+      const opts = [...cand[i], null];
+      for (const c of opts) {
+        if (c && ((cnt[c.town] || 0) >= 2 || acc.some((a) => a && dist(a.x, a.y, c.x, c.y) < 36))) continue;
+        if (c) cnt[c.town] = (cnt[c.town] || 0) + 1;
+        acc.push(c); walk(i + 1, acc, cnt); acc.pop();
+        if (c && !--cnt[c.town]) delete cnt[c.town];
+      }
+    };
+    walk(0, [], {});
+    TWR.forEach(([el, E], i) => {
+      const best = pick && pick.at[i];
+      if (!best) return;
+      const { x: bx, y: by } = best;
+      const bd = { town: best.town, kind: "tower", el: el, name: E.tower, x: bx, y: by, w: 4, h: 4, hid: 0, door: [bx + 2, by + 4] };
       bd.id = buildings.length; buildings.push(bd);
       for (let yy = by - 3; yy <= by + 8; yy++) for (let xx = bx - 3; xx <= bx + 6; xx++) if (inb(xx, yy) && solid[I(xx, yy)] < 0) { clear[I(xx, yy)] = 1; if (getT(xx, yy) === T.FLOOR) setT(xx, yy, T.GRASS); } // 탑 둘레 빈터
       for (let yy = by; yy < by + 4; yy++) for (let xx = bx; xx < bx + 4; xx++) solid[I(xx, yy)] = bd.id;
       setT(bd.door[0], bd.door[1], T.PAVE);
       const [tx, ty] = TOWN_POS[bd.town], side = tx < bx ? bx - 2 : bx + 5; road(bd.door[0], bd.door[1] + 1, side, bd.door[1] + 1); road(side, bd.door[1] + 1, tx, ty); // 문에서 옆으로 돌아 마을로
       places.push({ town: bd.town, kind: "tower", el: el, name: E.tower, x: bd.door[0], y: bd.door[1], b: bd.id });
-    }
+    });
     // 자연물
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
       const i = I(x, y), t = tile[i];

@@ -254,6 +254,7 @@
     temple: { wall: "plaster", roof: "blue", gableWindow: true, doorW: 14 },
     guild: { wall: "log", roof: "green", gableWindow: true },
     market: { wall: "plank", roof: "gold", sign: "bread" },
+    tower: { wall: "stone", roof: "slate" }, // 바깥은 tower()가 따로 그린다. 여기서는 실내 뒷벽 재질만
   };
   function buildingSprite(w, bd, sty) {
     const K = BKIND[bd.kind] || BKIND.house, roof = sty.roofKey && ART.MAT[sty.roofKey] ? sty.roofKey : K.roof, wall = sty.wallKey && ART.MAT[sty.wallKey] ? sty.wallKey : K.wall;
@@ -826,6 +827,25 @@
           else if (M === ART.MAT.stone || M === ART.MAT.brick) { const row = Math.floor(v / 5), kk = (u + (row % 2) * 4) % 8; c = v % 5 === 4 || kk === 0 ? M[1] : v % 5 === 0 ? M[5] : M[3]; }
           else c = hash(sx + k >> 2, y >> 2, 5) < 0.08 ? M[2] : M[3];
           b.fillStyle = c; b.fillRect(sx + k, sy + y, 1, 1);
+        }
+        if (bd.kind === "tower") { // 마탑: 돌 걸레받이, 속성 빛이 새는 좁은 아치 창 둘, 가운데 벽에 새긴 마법진
+          const glow = ((window.MAGIC_EL || {})[bd.el] || {}).color || "#ffe9a8", lit = shade(glow, 0.35), dim = shade(glow, -0.3), St = ART.MAT.stone;
+          b.fillStyle = St[1]; b.fillRect(sx, sy + TS - 3, Wd, 3); b.fillStyle = St[4]; b.fillRect(sx, sy + TS - 3, Wd, 1);
+          for (const k of [6, Wd - 12]) {
+            b.fillStyle = INK16; b.fillRect(sx + k - 1, sy - 7, 8, 13); b.fillRect(sx + k, sy - 8, 6, 1);
+            b.fillStyle = dim; b.fillRect(sx + k, sy - 6, 6, 11); b.fillRect(sx + k + 1, sy - 7, 4, 1);
+            b.fillStyle = glow; b.fillRect(sx + k + 1, sy - 5, 4, 9);
+            b.fillStyle = lit; b.fillRect(sx + k + 1, sy - 5, 1, 4); b.fillRect(sx + k + 2, sy - 6, 2, 1);
+            b.fillStyle = St[1]; b.fillRect(sx + k, sy + 5, 6, 1);
+          }
+          const cx = sx + (Wd >> 1), cy = sy - 1;
+          const ring = [[-2, -5], [-1, -5], [0, -5], [1, -5], [-4, -4], [-3, -4], [2, -4], [3, -4], [-5, -3], [4, -3], [-5, -2], [4, -2], [-6, -1], [5, -1], [-6, 0], [5, 0], [-5, 1], [4, 1], [-5, 2], [4, 2], [-4, 3], [-3, 3], [2, 3], [3, 3], [-2, 4], [-1, 4], [0, 4], [1, 4]];
+          b.fillStyle = dim; for (const [ox, oy] of ring) b.fillRect(cx + ox, cy + oy, 1, 1);
+          b.fillStyle = glow; for (const [ox, oy] of [[-1, -3], [0, -3], [-3, -1], [2, -1], [-1, 2], [0, 2], [-1, -1], [0, -1], [-1, 0], [0, 0]]) b.fillRect(cx + ox, cy + oy, 1, 1);
+          b.fillStyle = lit; b.fillRect(cx - 1, cy - 1, 1, 1);
+          b.fillStyle = INK16; b.fillRect(sx - 2, sy - 11, 2, Hd + 13); b.fillRect(sx + Wd, sy - 11, 2, Hd + 13); b.fillRect(sx - 2, sy - 11, Wd + 4, 1);
+          b.fillStyle = M[1]; b.fillRect(sx - 1, sy - 10, 1, Hd + 11); b.fillRect(sx + Wd, sy - 10, 1, Hd + 11);
+          return;
         }
         b.fillStyle = Tm[2]; b.fillRect(sx, sy + TS - 3, Wd, 3); b.fillStyle = Tm[4]; b.fillRect(sx, sy + TS - 3, Wd, 1); // 걸레받이
         for (let k = 8; k < Wd - 10; k += 24) { // 창
