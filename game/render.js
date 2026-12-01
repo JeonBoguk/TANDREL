@@ -335,7 +335,8 @@
       beardPart: band === "y" ? "beard_short" : "beard", over, vest: over === "vest" ? ramp3(vestC) : null,
       prop: held === "hoe" ? "hoe" : prop };
   }
-  const PCACHE32 = new Map();
+  const PCACHE32 = new Map(), LAMPC = new Map();
+  const TORCHED = ["tavern", "guild", "temple", "tower", "market", "inn", "forge"];   // 밤에 문 양옆에 횃불을 켜는 건물
   function person32(n, L, dir, frame) {
     const key = L.key + "|" + dir + frame;
     let c = PCACHE32.get(key);
@@ -465,6 +466,7 @@
       const b = this.b, W = this.bw, H = this.bh, pal = SEASON[w.season];
       b.setTransform(RES, 0, 0, RES, 0, 0); // 예전 그림은 16px 단위로 그린다
       this.t += state.dt;
+      this.fires = []; this.lamps = [];
       if (w.ppos && state.follow && !this.peek) { this.cam.x += (w.ppos.x - this.cam.x) * Math.min(1, state.dt * 8); this.cam.y += (w.ppos.y - 0.3 - this.cam.y) * Math.min(1, state.dt * 8); }
       const halfW = W / 2 / TS, halfH = H / 2 / TS;
       this.cam.x = Math.max(halfW, Math.min(MW - halfW, this.cam.x));
@@ -559,39 +561,44 @@
       }
       // 목표 타일 표시
       if (state.target && w.ppos) { const [sx, sy] = this.toBuf(state.target[0], state.target[1]); b.strokeStyle = "rgba(255,240,150,0.9)"; b.lineWidth = 1; b.strokeRect(sx + 0.5, sy + 0.5, TS - 1, TS - 1); }
-      // 밤
-      const h = 6 + w.clock / 60;
-      const dark = h < 18 ? 0 : h < 20 ? (h - 18) * 0.15 : h < 24 ? 0.3 + (h - 20) * 0.06 : h < 28 ? 0.54 : h < 30 ? 0.54 - (h - 28) * 0.22 : 0.1;
-      if (dark > 0) {
-        b.fillStyle = `rgba(16,24,70,${dark})`; b.fillRect(0, 0, W, H);
-        b.globalCompositeOperation = "lighter";
+      // 빛과 날씨 (fx.js의 PFX): 실제 버퍼 픽셀 좌표로 그린다
+      const DBG = root.FXDEBUG || null;   // 콘솔에서 window.FXDEBUG = { h: 21, wk: "비" } 로 그림만 시간·날씨를 바꿔 본다 (저장·진행엔 영향 없음)
+      const h = DBG && DBG.h !== undefined ? DBG.h : 6 + w.clock / 60, FX = root.PFX, RW = W * RES, RH = H * RES, ox = this.cam.x * TS * RES, oy = this.cam.y * TS * RES;
+      const dark = h < 18 ? 0 : h < 20 ? (h - 18) * 0.16 : h < 24 ? 0.32 + (h - 20) * 0.07 : h < 28 ? 0.6 : h < 30 ? 0.6 - (h - 28) * 0.25 : 0.1;
+      const wk = DBG && DBG.wk ? DBG.wk : (w.weather || {}).kind, indoors = state.showPlayer && G.insideBuilding(w), out = !indoors;
+      b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
+      // 노을·새벽 빛깔
+      const dusk = h > 16.5 && h < 19.5 ? Math.max(0, 1 - Math.abs(h - 18) / 1.5) : 0, dawn = h > 29 && h < 31.5 ? Math.max(0, 1 - Math.abs(h - 30.2) / 1.3) : 0;
+      if (dusk > 0 && wk !== "비" && wk !== "폭풍") { b.fillStyle = `rgba(255,140,70,${0.2 * dusk})`; b.fillRect(0, 0, RW, RH); }
+      if (dawn > 0) { b.fillStyle = `rgba(255,170,200,${0.1 * dawn})`; b.fillRect(0, 0, RW, RH); }
+      if (FX && dark > 0) {
+        const lights = [], t = this.t, P = (wx, wy) => { const [bx, by] = this.toBuf(wx, wy); return [bx * RES, by * RES]; };
         for (const bd of MAP.buildings) {
-          if (bd.x + bd.w < x0 || bd.x > x1 || bd.y + bd.h < y0 || bd.y > y1) continue;
-          if (bd.kind === "house" && hash(bd.x, bd.y, w.day) > 0.6 && h > 23) continue;
-          const [sx, sy] = this.toBuf(bd.x + bd.w / 2, bd.y + bd.h - 0.6);
-          const r = bd.kind === "tavern" ? 34 : 18;
-          const g = b.createRadialGradient(sx, sy, 1, sx, sy, r);
-          g.addColorStop(0, `rgba(255,190,90,${0.5 * dark / 0.54})`); g.addColorStop(1, "rgba(255,190,90,0)");
-          b.fillStyle = g; b.fillRect(sx - r, sy - r, r * 2, r * 2);
+          if (bd.x + bd.w < x0 - 2 || bd.x > x1 + 2 || bd.y + bd.h < y0 - 2 || bd.y > y1 + 2) continue;
+          const asleep = bd.kind === "house" && hash(bd.x, bd.y, w.day) > 0.6 && h > 23, [dx, dy] = P(bd.door[0] + 0.5, bd.y + bd.h - 0.2);
+          if (!asleep) { lights.push({ x: dx, y: dy, r: bd.kind === "tavern" ? 70 : 38, k: 0.9 * FX.flicker(t * 0.4, bd.x), color: "#ffb860" }); const [mx, my] = P(bd.x + bd.w / 2, bd.y + bd.h - 1.3); lights.push({ x: mx, y: my, r: 30, k: 0.55, color: "#ffc070" }); }
+          if (TORCHED.includes(bd.kind)) for (const side of [-1, 1]) { const [tx, ty] = P(bd.door[0] + 0.5 + side * 0.95, bd.y + bd.h - 1); this.fires.push([tx / RES, ty / RES + 8, bd.x * 7 + side, "torch"]); }
         }
-        if (this.playerBuf) { const [sx, sy] = this.playerBuf; const g = b.createRadialGradient(sx, sy - 6, 1, sx, sy - 6, 40); g.addColorStop(0, `rgba(255,220,150,${0.25 * dark / 0.54})`); g.addColorStop(1, "rgba(255,220,150,0)"); b.fillStyle = g; b.fillRect(sx - 40, sy - 46, 80, 80); }
-        b.globalCompositeOperation = "source-over";
+        for (const [fx, fy, sd, kind] of this.fires) lights.push({ x: fx * RES, y: fy * RES - (kind ? 16 : 6), r: kind ? 56 : 80, k: FX.flicker(t, sd) * 1.15, color: "#ff8a30" });
+        for (const [lx, ly, sd] of this.lamps) lights.push({ x: lx, y: ly, r: 34, k: 0.85 * FX.flicker(t * 0.5, sd), color: "#ffd070" });
+        if (this.playerBuf) { const [sx, sy] = this.playerBuf; lights.push({ x: sx * RES, y: sy * RES - 14, r: 56, k: 0.45, color: "#ffb870" }); }
+        FX.night(b, RW, RH, dark, lights, "#0e1638");
+        for (const [fx, fy, sd, kind] of this.fires) { if (kind === "torch") FX.torch(b, fx * RES, fy * RES - 14, t, sd); else FX.campfire(b, fx * RES, fy * RES, t, sd); }
+        if (w.season === "여름" && out && dark > 0.25 && !["비", "폭풍"].includes(wk)) FX.fireflies(b, RW, RH, t, ox, oy, dark);
       }
-      if (w.day < w.droughtUntil) { b.fillStyle = "rgba(240,170,60,0.08)"; b.fillRect(0, 0, W, H); }
-      // 날씨: 흐림은 옅은 잿빛, 비·폭풍은 빗줄기, 눈은 눈송이 (실내에선 그리지 않는다)
-      const wk = (w.weather || {}).kind, indoors = state.showPlayer && G.insideBuilding(w);
-      if (!indoors && wk === "흐림") { b.fillStyle = "rgba(90,100,115,0.12)"; b.fillRect(0, 0, W, H); }
-      if (!indoors && (wk === "비" || wk === "폭풍")) {
-        const storm = wk === "폭풍";
-        b.fillStyle = storm ? "rgba(40,50,70,0.28)" : "rgba(70,85,105,0.18)"; b.fillRect(0, 0, W, H);
-        b.fillStyle = storm ? "rgba(200,215,235,0.55)" : "rgba(190,205,225,0.45)";
-        const n = storm ? this.flakes.length : Math.floor(this.flakes.length * 0.6), len = storm ? 6 : 4;
-        for (let i = 0; i < n; i++) { const f = this.flakes[i]; const fx = ((f.x * W + this.t * (storm ? 60 : 25)) % W + W) % W, fy = ((f.y * H + this.t * 160 * f.s) % H + H) % H; b.fillRect(Math.round(fx), Math.round(fy), 1, len); }
+      if (w.day < w.droughtUntil) { b.fillStyle = "rgba(240,170,60,0.08)"; b.fillRect(0, 0, RW, RH); }
+      // 날씨 (실내에선 그리지 않는다): 흐림 잿빛·안개, 비·폭풍 빗줄기와 번개, 눈송이, 맑은 아침·늦은 오후 햇살
+      if (out && FX) {
+        if (wk === "흐림") { b.fillStyle = "rgba(90,100,115,0.12)"; b.fillRect(0, 0, RW, RH); }
+        if (wk === "비" || wk === "폭풍") { const storm = wk === "폭풍"; b.fillStyle = storm ? "rgba(40,50,70,0.28)" : "rgba(70,85,105,0.18)"; b.fillRect(0, 0, RW, RH); }
+        const mist = (wk === "흐림" ? 0.35 : 0) + (wk === "비" || wk === "폭풍" ? 0.25 : 0) + (h < 8.5 && wk !== "눈" ? (8.5 - h) / 2.5 * 0.55 : 0);
+        if (mist > 0.02) FX.fog(b, RW, RH, this.t, ox, oy, Math.min(0.8, mist));
+        if (wk === "비" || wk === "폭풍") FX.rain(b, RW, RH, this.t, ox, oy, wk === "폭풍");
+        if (wk === "눈") FX.snow(b, RW, RH, this.t, ox, oy);
+        const sun = !wk || wk === "맑음" ? (h > 6.5 && h < 10 ? Math.min(1, (h - 6.5) / 0.8, (10 - h) / 1.5) : h > 15 && h < 18 ? Math.min(1, (h - 15) / 1, (18 - h) / 1) : 0) : 0;
+        if (sun > 0) FX.rays(b, RW, RH, this.t, 0.9 * sun, ox, oy);
       }
-      if (!indoors && wk === "눈") {
-        b.fillStyle = "rgba(255,255,255,0.9)";
-        for (const f of this.flakes) { const fx = ((f.x * W + Math.sin(this.t * f.s + f.y * 9) * 10) % W + W) % W, fy = ((f.y * H + this.t * 20 * f.s) % H + H) % H; b.fillRect(Math.round(fx), Math.round(fy), 1, 1); }
-      }
+      b.restore();
       if (this.hurt > 0) { this.hurt -= state.dt; b.fillStyle = `rgba(200,30,30,${Math.max(0, this.hurt) * 0.6})`; b.fillRect(0, 0, W, H); }
       const ctx = this.ctx;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -704,6 +711,7 @@
         else if (o === O.FLOWER) { if (w.season === "겨울" || !ready) return; s = SP.obj("flower", Math.floor(v * 4)); }
         else s = SP.obj({ [O.TENT]: "tent", [O.SIGN]: "sign", [O.RUIN]: "ruin", [O.MOUND]: "mound" }[o]);
         if (o === O.TENT || o === O.RUIN) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 9, 2.5, 0, 0, Math.PI * 2); b.fill(); }
+        if (o === O.TENT) this.fires.push([cx + 13, by + 4, x * 31 + y]);   // 천막 앞 모닥불 (밤에 불을 피운다)
         b.drawImage(s.c, cx - s.ax, by + 1 - s.ay);
         if (o === O.RUIN) { const lt = G.ext(w).looted || {}; if (lt[MAP.I(x, y)] === undefined && Math.floor(this.t * 2 + x) % 4 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 4, by - 13, 1, 1); b.fillRect(cx + 3, by - 12, 3, 1); b.fillRect(cx + 4, by - 11, 1, 1); } }
         if (o === O.MOUND && Math.floor(this.t * 2 + y) % 3 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 2, by - 7, 1, 1); }
@@ -1025,6 +1033,7 @@
       b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 6, 2, 0, 0, Math.PI * 2); b.fill();
       if (isPlayer) { b.strokeStyle = "rgba(255,220,90,0.9)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy, 8, 3, 0, 0, Math.PI * 2); b.stroke(); }
       let ht;
+      if (this.lamps && !L.kid) { let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); } if (pr === "lantern" || L.held === "lantern") this.lamps.push([sx * RES - 9, sy * RES - 15, n.id]); }
       if (ART && ART.personFrame32) { // 32×48 (판 40×56, 발끝 (20, 55)): 버퍼 해상도 그대로 찍는다
         const frame = moving ? Math.floor(this.t * 7 + n.id) % 4 : 0, spr = person32(n, L, dir || "down", frame);
         const sc = L.kid ? 0.75 : 1; ht = Math.round(24 * sc);
