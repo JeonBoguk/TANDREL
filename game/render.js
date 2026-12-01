@@ -250,7 +250,7 @@
   // ---------------------------------------------------------------- 바닥 재질(32px): game/tex/*.png (Gemini로 생성, 참고 그림 색으로 다시 칠함)
   // 버퍼 실제 픽셀(RES배)로 그린다. 칸마다 그 자리(세계 좌표)의 재질 색을 가져오고, 재질 경계는 예전처럼 잡음 섞인 경계로 가른다.
   // 풀은 명암 번호(R)로 저장해 계절 단계로 칠한다(A 254인 칸은 조약돌 등 원래 색).
-  const TEXN = ["grass", "dirt", "pave", "field", "sand", "water", "waste"], TEX = {};
+  const TEXN = ["grass", "dirt", "pave", "pave_ctr", "field", "sand", "water", "waste"], TEX = {};
   let texLoaded = 0;
   if (typeof Image !== "undefined" && typeof document !== "undefined") for (const n of TEXN) {
     const im = new Image();
@@ -280,6 +280,12 @@
     const paveW = (fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), u = sm3(fx - x0), v = sm3(fy - y0), k = (tx, ty) => (MAP.getT(tx, ty) === T.PAVE ? 1 : 0);
       return k(x0, y0) * (1 - u) * (1 - v) + k(x0 + 1, y0) * u * (1 - v) + k(x0, y0 + 1) * (1 - u) * v + k(x0 + 1, y0 + 1) * u * v; };
     const f = new Uint8Array(W * H), pv = new Uint8Array(W * H), gx0 = x0t * TS * R, gy0 = y0t * TS * R;
+    /** 버퍼 픽셀 좌표(세계)의 한 점이 돌길인가: 본 그리기와 같은 규칙 */
+    const paveAt = (wx, wy) => {
+      const gx = wx / R, gy = wy / R, fx = gx / TS - 0.5, fy = gy / TS - 0.5, n = (ART.fbm(gx / 9, gy / 9, 3) - 0.5) * 0.5;
+      if (smooth(2, fx, fy) + n * 0.7 > 0.5 || smooth(5, fx, fy) + n * 0.6 > 0.5 || smooth(3, fx, fy) + n > 0.5 || smooth(4, fx, fy) + n > 0.5) return false;
+      const d1 = smooth(1, fx, fy); return d1 + n > 0.5 && d1 > 0 && paveW(fx, fy) / d1 + n * 0.4 > 0.5;
+    };
     let hasWater = false;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const gx = (gx0 + x) / R, gy = (gy0 + y) / R, fx = gx / TS - 0.5, fy = gy / TS - 0.5, n = (ART.fbm(gx / 9, gy / 9, 3) - 0.5) * 0.5;
@@ -295,6 +301,23 @@
     const dist = (pred) => { const d = new Int16Array(W * H).fill(99), q = []; for (let i = 0; i < W * H; i++) if (pred(f[i])) { d[i] = 0; q.push(i); }
       for (let k = 0; k < q.length; k++) { const i = q[k], x = i % W, y = (i / W) | 0; if (d[i] >= 24) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = ny * W + nx; if (d[j] > d[i] + 1) { d[j] = d[i] + 1; q.push(j); } } } return d; };
     const toLand = hasWater ? dist((v) => v !== 2) : null, toWater = hasWater ? dist((v) => v === 2) : null;
+    // 돌길: 돌 중심이 길 안이면 그 돌을 통째로(길 밖으로 조금 나가도), 아니면 통째로 뺀다 → 가장자리에 반쪽 돌이 없다
+    const inc = new Uint8Array(W * H), C = TEX.pave_ctr, memo = new Map();
+    let anyPave = false; for (let i = 0; i < W * H; i++) if (pv[i]) { anyPave = true; break; }
+    if (anyPave) {
+      const toPave = (() => { const d = new Int16Array(W * H).fill(99), q = []; for (let i = 0; i < W * H; i++) if (pv[i]) { d[i] = 0; q.push(i); }
+        for (let k = 0; k < q.length; k++) { const i = q[k], x = i % W, y = (i / W) | 0; if (d[i] >= 22) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = ny * W + nx; if (d[j] > d[i] + 1) { d[j] = d[i] + 1; q.push(j); } } } return d; })();
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x; if (toPave[i] > 21 || f[i] === 2) continue;
+        const gx = gx0 + x, gy = gy0 + y, u = ((gx % C.w) + C.w) % C.w, v = ((gy % C.h) + C.h) % C.h, o = (v * C.w + u) * 4;
+        if (C.d[o + 2] === 0) { if (pv[i]) inc[i] = 2; continue; }               // 틈: 길 안에서만
+        const cx = gx + C.d[o] - 128, cy = gy + C.d[o + 1] - 128, key = cx * 65536 + cy;
+        let ok = memo.get(key); if (ok === undefined) { ok = paveAt(cx, cy); memo.set(key, ok); }
+        if (ok) inc[i] = 1;
+      }
+      // 틈은 둘레 두 칸 안에 그리는 돌이 있을 때만 (빠진 돌 사이에 틈 줄만 남지 않게)
+      for (let i = 0; i < W * H; i++) if (inc[i] === 2) { const x = i % W, y = (i / W) | 0; let k = false; for (let dy = -2; dy <= 2 && !k; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && inc[yy * W + xx] === 1) { k = true; break; } } if (!k) inc[i] = 0; }
+    }
     const near = (i, x, y, pred, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && pred(f[yy * W + xx])) return true; } return false; };
     const G = (GRASS32[w.season] || GRASS32.봄).map(hex2), S = TEX;
     const put = (i, r, g, b) => { out[i * 4] = r; out[i * 4 + 1] = g; out[i * 4 + 2] = b; out[i * 4 + 3] = 255; };
@@ -302,6 +325,7 @@
     const grass = (gx, gy, i, dk) => { const T = S.grass, u = ((gx % T.w) + T.w) % T.w, v = ((gy % T.h) + T.h) % T.h, o = (v * T.w + u) * 4;
       const g = G[Math.max(0, Math.min(3, T.d[o] - dk))]; put(i, g[0], g[1], g[2]); };
     const Cl = ["#3a2e2a", "#54443a", "#6e5a4a", "#8a7460", "#a48e76", "#bca88e"].map(hex2), Wd = ART.RAMP.wood.map(hex2), shade = 0.78;
+    const stoneShadow = (i, x, y) => (y > 0 && inc[i - W] === 1) || (x > 0 && inc[i - 1] === 1);   // 길 밖으로 나온 돌의 아래·오른쪽 그늘
     const dim = (i, k) => { out[i * 4] *= k; out[i * 4 + 1] *= k; out[i * 4 + 2] *= k; };
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x, k = f[i], gx = gx0 + x, gy = gy0 + y, tile = tiles[Math.floor(y / (TS * R)) * nT + Math.floor(x / (TS * R))];
@@ -314,7 +338,7 @@
         continue;
       }
       if (hasWater && toWater[i] <= 4) { samp("sand", gx, gy, i); if (toWater[i] <= 1) dim(i, 0.8); continue; }   // 물가 모래
-      if (pv[i]) { samp("pave", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); continue; }
+      if (inc[i]) { samp("pave", gx, gy, i); continue; }
       if (tile === T.FIELD) { samp("field", gx, gy, i); continue; }
       if (tile === T.BRIDGE) {
         const vert = MAP.getT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) - 1) === T.BRIDGE || MAP.getT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) + 1) === T.BRIDGE;
@@ -323,13 +347,14 @@
       }
       if (k === 3) { samp("sand", gx, gy, i); continue; }
       if (k === 4) { samp("waste", gx, gy, i); continue; }
-      if (k === 1) { samp("dirt", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); continue; }   // 흙길: 풀과 닿은 한 칸은 그늘
+      if (k === 1) { samp("dirt", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); if (stoneShadow(i, x, y)) dim(i, 0.8); continue; }   // 흙길: 풀과 닿은 한 칸은 그늘
       if (k === 5) {   // 벼랑: 아래 끝 14칸은 깎아지른 면
         let below = 0; while (below < 16 && y + below + 1 < H && f[(y + below + 1) * W + x] === 5) below++;
         const cc = below < 14 ? (below >= 12 ? Cl[4] : below === 0 ? Cl[0] : ART.hash(gx >> 2, gy >> 1, 21) < 0.25 ? Cl[1] : below > 6 ? Cl[3] : Cl[2]) : ART.fbm(gx / 16, gy / 16, 23) > 0.62 ? Cl[5] : Cl[4];
         put(i, cc[0], cc[1], cc[2]); continue;
       }
       grass(gx, gy, i, tile === T.FLOOR ? 1 : 0);
+      if (stoneShadow(i, x, y)) dim(i, 0.8);
     }
     ctx.putImageData(img, 0, 0);
     const cc2 = document.createElement("canvas"); cc2.width = CPX * R; cc2.height = CPX * R;
