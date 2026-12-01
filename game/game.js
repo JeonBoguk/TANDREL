@@ -111,14 +111,22 @@
       if (near) ROADS.push([t.id, near.id]);
     }
     /** 길 긋기. 등급(grade) 0 흙길 · 1 자갈길 · 2 돌길 · 3 세 칸 폭 마찻길 */
-    const road = (x0, y0, x1, y1, grade = 0) => {
+    const isWet = (x, y) => { const c = getT(x, y); return c === T.WATER || c === T.DEEP || c === T.BRIDGE; };
+    const road = (x0, y0, x1, y1, grade = 0, depth = 0) => {
       const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
       const fill = grade === 1 ? T.GRAVEL : grade >= 2 ? T.PAVE : T.DIRT, foot = grade >= 3 ? [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1]] : [[0, 0], [1, 0], [0, 1]];
       let err = dx + dy;
       for (;;) {
+        // 물을 만나면 곧은 다리로 건넌다(비스듬히 계단진 다리가 생기지 않게): 더 많이 가야 하는 쪽으로 물이 끝날 때까지, 두 칸 폭
+        if (depth < 8 && isWet(x0, y0) && !(x0 === x1 && y0 === y1)) {
+          const vert = Math.abs(y1 - y0) >= Math.abs(x1 - x0), stx = vert ? 0 : Math.sign(x1 - x0), sty = vert ? Math.sign(y1 - y0) : 0;
+          let n = 0;
+          while (n < 40 && isWet(x0, y0) && inb(x0, y0)) { setT(x0, y0, T.BRIDGE); setT(x0 + (vert ? 1 : 0), y0 + (vert ? 0 : 1), isWet(x0 + (vert ? 1 : 0), y0 + (vert ? 0 : 1)) ? T.BRIDGE : fill); x0 += stx; y0 += sty; n++; }
+          return road(x0, y0, x1, y1, grade, depth + 1);
+        }
         for (const [ox, oy] of foot) {
           const c = getT(x0 + ox, y0 + oy);
-          if (c === T.WATER || c === T.DEEP || c === T.BRIDGE) setT(x0 + ox, y0 + oy, T.BRIDGE);
+          if (c === T.WATER || c === T.DEEP || c === T.BRIDGE) { if (depth >= 8) setT(x0 + ox, y0 + oy, T.BRIDGE); } // 길 가장자리 칸이 물이면 그대로 둔다 (다리는 위의 곧은 건너기만)
           else if (c !== T.PAVE && c !== T.FIELD && !(fill === T.DIRT && c === T.GRAVEL)) setT(x0 + ox, y0 + oy, fill);
         }
         if (x0 === x1 && y0 === y1) break;
@@ -223,6 +231,18 @@
     for (const q of places) if (q.kind === "tower") { const bd = buildings[q.b], [tx, ty] = TOWN_POS[bd.town], side = tx < bd.x ? bd.x - 2 : bd.x + 5, G = [[tx + TOWN_BOX.x0, ty], [tx + TOWN_BOX.x1, ty], [tx, ty + TOWN_BOX.y0], [tx, ty + 10]].reduce((p, r) => (dist(...r, side, bd.door[1] + 1) < dist(...p, side, bd.door[1] + 1) ? r : p)); road(side, bd.door[1] + 1, G[0], G[1]); }
     // 길 등급을 덮어 그린다 (자갈·돌·넓힌 마찻길). 건물 자리는 이미 정해졌다
     for (const [a, b] of ROADS) { const g = RG.l[a < b ? `${a}|${b}` : `${b}|${a}`] || 0; if (g > 0) { const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1, g); } }
+    // 벼랑 부스러기 정리: 마을 터를 네모로 닦고 길을 내며 잘려 남은 가는 벼랑 띠(한두 칸 폭)와 마을 둘레 네 칸 안의 벼랑은 풀밭으로
+    for (const [cx, cy] of Object.values(TOWN_POS)) for (let y = cy + TOWN_BOX.y0 - 5; y <= cy + TOWN_BOX.y1 + 5; y++) for (let x = cx + TOWN_BOX.x0 - 5; x <= cx + TOWN_BOX.x1 + 5; x++) if (getT(x, y) === T.CLIFF && solid[I(x, y)] < 0) setT(x, y, T.GRASS);
+    for (let pass = 0; pass < 3; pass++) {
+      const thin = [];
+      for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) {
+        if (getT(x, y) !== T.CLIFF || solid[I(x, y)] >= 0) continue;
+        const c = (dx, dy) => getT(x + dx, y + dy) === T.CLIFF;
+        if ((!c(-1, 0) && !c(1, 0)) || (!c(0, -1) && !c(0, 1))) thin.push(I(x, y)); // 가로나 세로로 한 칸 폭
+      }
+      if (!thin.length) break;
+      for (const i of thin) tile[i] = T.GRASS;
+    }
     // 건물 곁 살림살이(통·상자·장작·화분…): 앞쪽 양 모서리 바로 옆 풀밭에 한 칸씩. 무엇인지는 화면이 옆 건물 종류로 고른다.
     // 문 앞길·다른 건물·길과 겹치지 않는 칸에만, 자리마다 정해진 운으로(모든 건물에 다 놓지는 않는다)
     for (const bd of buildings) {

@@ -571,8 +571,9 @@
       t.check(A.linkRoad(W, T.id, B.id) === 0 && A.townRoad(W, T.id) === 2, "처음엔 마을 사이는 흙길, 마을 큰길은 돌길");
       // 두 마을을 넉넉하게: 사람과 돈
       for (const tw of [T, B]) { while (A.prosperity(W, tw) < 45) { const n = W.spawn(tw.id, { race: "human", job: "farmer", ageYears: 30 }); n.gold = 200; } }
+      for (const tw of [T, B]) for (const n of W.residents(tw.id, true).filter((x) => A.isAdult(x) && x.controller !== "player").slice(0, 12)) n.gold = Math.max(n.gold, 120); // 사람은 많아도 돈 가진 이가 적은 세계가 있다: 공사비를 모을 사람을 둔다
       let days = 0;
-      for (; days < 400 && A.linkRoad(W, T.id, B.id) < 3; days++) { W.day++; A._.roadLife(W); }
+      for (; days < 400 && (A.linkRoad(W, T.id, B.id) < 3 || A.townRoad(W, T.id) < 3); days++) { W.day++; A._.roadLife(W); for (const tw of [T, B]) while (A.prosperity(W, tw) < 45) { const n = W.spawn(tw.id, { race: "human", job: "farmer", ageYears: 30 }); n.gold = 200; } } /* 공사비로 돈이 빠져도 넉넉한 마을로 둔다 */ // 마을 사이 길과 큰길 둘 다 끝날 때까지 (어느 쪽이 먼저 끝나는지는 세계마다 다르다)
       t.check(A.linkRoad(W, T.id, B.id) === 3, `${days}일 만에 ${T.name}·${B.name} 사이가 ${A.ROAD_NAME[A.linkRoad(W, T.id, B.id)]}`);
       t.check(W.events.some((e) => e && e.kind === "road_start") && W.events.some((e) => e && e.kind === "road_done"), W.events.filter((e) => e && e.kind === "road_done").pop().text);
       t.check(A.townRoad(W, T.id) === 3, `${T.name} 큰길: ${A.ROAD_NAME[A.townRoad(W, T.id)]}`);
@@ -1523,9 +1524,10 @@
       const v1 = runVisit(11, d0);
       t.check(v1 && v1.kind === "welcome" && (e.inv.bread || 0) + (e.inv.apple || 0) > bread0, v1 ? `첫날 낮 ${v1.who.name}: ${v1.s.lines.filter((l) => l.who === "npc").map((l) => l.text).join(" / ").slice(0, 120)}` : "인사 온 사람이 없다");
       S.endTalk(W, v1.s);
+      const mt = W.npcs[m.mentor]; if (mt) { mt.at_war = false; mt.jail = 0; mt.ill = null; mt.trip = null; mt.away = null; mt.town = p.town; } // 선배가 다른 일로 자리를 비운 세계도 있다
       const v2 = runVisit(9, d0 + 1);
       t.check(v2 && v2.kind === "checkin" && v2.who.id === m.mentor, v2 ? `이튿날 아침 선배 ${v2.who.name}: ${v2.s.lines.filter((l) => l.who === "npc").map((l) => l.text).join(" / ").slice(0, 120)}` : "선배가 오지 않았다");
-      S.endTalk(W, v2.s);
+      if (v2) S.endTalk(W, v2.s);
       const v3 = runVisit(14, d0 + 1);
       t.check(v3 && v3.kind === "favor" && v3.s.options.some((o) => /맡겨/.test(o.label)), v3 ? `이튿날 오후 ${v3.who.name}: ${v3.s.lines.filter((l) => l.who === "npc").map((l) => l.text).pop()}` : "부탁하러 온 사람이 없다");
       v3.s.options.find((o) => /맡겨/.test(o.label)).go();

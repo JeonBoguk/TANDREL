@@ -329,6 +329,11 @@
     const dim = (i, k) => { out[i * 4] *= k; out[i * 4 + 1] *= k; out[i * 4 + 2] *= k; };
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x, k = f[i], gx = gx0 + x, gy = gy0 + y, tile = tiles[Math.floor(y / (TS * R)) * nT + Math.floor(x / (TS * R))];
+      if (tile === T.BRIDGE) {   // 다리: 물 묶음(CAT 2)에 들지만 물보다 먼저 판자로 그린다
+        const vert = MAP.getT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) - 1) === T.BRIDGE || MAP.getT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) + 1) === T.BRIDGE;
+        const lx = (x >> 1) % TS, ly = (y >> 1) % TS, kk = (vert ? ly : lx) % 4, e = vert ? lx : ly, cw = e === 0 || e === TS - 1 ? Wd[1] : e === 1 || e === TS - 2 ? Wd[3] : kk === 3 ? Wd[2] : kk === 0 ? Wd[6] : Wd[5];
+        put(i, cw[0], cw[1], cw[2]); continue;
+      }
       if (k === 2) {   // 물: 재질을 phase마다 살짝 밀어 반짝이게, 물가 한두 칸은 밝은 거품
         samp("water", gx + phase * 3, gy, i);
         const dl = toLand[i];
