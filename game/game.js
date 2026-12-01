@@ -471,8 +471,35 @@
     guild: [[1, 2, "desk"], [2, 2, "desk"], [5, 1, "rack"]],
     market: [[1, 1, "counter"], [2, 1, "counter"], [4, 1, "crate"], [5, 1, "crate"], [0, 2, "barrel"]],
     house: [[0, 1, "bed"], [3, 1, "chest"], [3, 2, "table"]],
-    tower: [[0, 1, "rack"], [1, 1, "desk"], [3, 1, "altar"]],
+    tower: [[0, 1, "rack"], [1, 1, "desk"], [3, 1, "stairs_up"]],
   };
+  /* 층: FLOORS[건물 종류] = [층마다 { name, furn }]. 0층의 가구는 FURN이다. 같은 자리(건물 칸) 위에 층마다 다른 가구를 그린다.
+   * 계단 칸(stairs_up·stairs_down)을 디디면 위·아래층의 같은 칸에 선다. 그래서 위층의 내려가는 계단은 아래층 올라가는 계단과 같은 칸에 둔다.
+   * 플레이어의 층은 w.ppos.f(0이면 없음), 주민은 걷는 이(walker)의 k.f. 위층에서는 문으로 나갈 수 없다. 나중에 집도 층을 더할 수 있다. */
+  const FLOORS = {
+    tower: [
+      { name: "연구실" },
+      { name: "서고", furn: [[0, 1, "shelf"], [1, 1, "shelf"], [3, 1, "stairs_down"], [0, 3, "stairs_up"], [3, 3, "desk"]] },
+      { name: "꼭대기 방", furn: [[0, 1, "bed"], [3, 1, "altar"], [0, 3, "stairs_down"], [3, 3, "chest"]] },
+    ],
+  };
+  const floorsOf = (bd) => (bd && FLOORS[bd.kind]) || null;
+  const STAIRS = { stairs_up: 1, stairs_down: -1 };
+  /** 플레이어가 지금 이 건물의 몇 층에 있나 (건물 밖이거나 다른 건물이면 0) */
+  function floorOf(w, bd) {
+    const here = insideBuilding(w);
+    if (!here || (bd && here.id !== bd.id)) return 0;
+    const F = floorsOf(here), f = (w.ppos && w.ppos.f) || 0;
+    return F ? Math.max(0, Math.min(F.length - 1, f)) : 0;
+  }
+  /** 이 층에서 dir(1 위, -1 아래)으로 가는 계단 칸 [rx, ry] */
+  function stairsOn(bd, f, dir) {
+    const F = floorsOf(bd); if (!F || !F[f]) return null;
+    const list = f === 0 ? FURN[bd.kind] || [] : F[f].furn || [];
+    const s = list.find(([, , type]) => STAIRS[type] === dir);
+    return s ? [s[0], s[1]] : null;
+  }
+  const floorName = (bd, f) => { const F = floorsOf(bd); return F && F[f] ? F[f].name : ""; };
   // ================================================================ 초대
   /* 주민 집은 잠겨 있다. 초대(미션 type "visit": to, town, hid, day, from~until 시)가 있는 동안만 들어갈 수 있다. */
   function inviteAt(w, bd) {
@@ -511,9 +538,12 @@
     return pair(sa, ax, ay, bx, by) || pair(sb, bx, by, ax, ay);
   }
   /** 이 건물 안에 놓인 것들: 원래 가구 + (내 집이면) 내가 놓은 가구 */
-  function furnitureIn(w, bd) {
+  function furnitureIn(w, bd, f) {
+    if (f === undefined) f = w ? floorOf(w, bd) : 0; // 층을 말하지 않으면 플레이어가 서 있는 층
     const [ex, ey] = entryOf(bd); // 집을 넓혀 문이 옮겨져도 원래 가구가 문간을 막지 않게
-    const base = (FURN[bd.kind] || []).filter(([rx, ry]) => !(bd.x + rx === ex && bd.y + ry === ey)).map(([rx, ry, type]) => ({ rx, ry, type, block: true }));
+    const F = floorsOf(bd), list = f > 0 && F && F[f] ? F[f].furn || [] : FURN[bd.kind] || [];
+    const base = list.filter(([rx, ry]) => f > 0 || !(bd.x + rx === ex && bd.y + ry === ey)).map(([rx, ry, type]) => ({ rx, ry, type, block: !STAIRS[type], stairs: STAIRS[type] || 0 }));
+    if (f > 0) return base; // 내가 놓은 가구는 아직 1층에만
     const mine = w && w.ext && w.ext.furn && w.ext.furn[furnKey(bd)] ? w.ext.furn[furnKey(bd)].map((f) => ({ rx: f.rx, ry: f.ry, type: ITEMS[f.id] ? ITEMS[f.id].furniture : "crate", item: f.id, block: !(ITEMS[f.id] && ITEMS[f.id].walk) })) : [];
     return [...base, ...mine];
   }
@@ -684,6 +714,8 @@
   }
   function zoneName(w) {
     if (!w.ppos) return "";
+    const ib = insideBuilding(w);
+    if (ib && ib.kind === "tower") { const f = floorOf(w, ib); return f > 0 ? `${ib.name} ${floorName(ib, f)}` : ib.name; } // 마탑 안: 탑 이름과 층
     const t = townAt(w.ppos.x, w.ppos.y);
     if (t) return w.towns[t].name;
     const tile = MAP.tile[MAP.I(Math.floor(w.ppos.x), Math.floor(w.ppos.y))];
@@ -1009,6 +1041,7 @@
     if (p && p.energy === undefined) p.energy = 100;
     if (p && (!w.ppos || !Number.isFinite(w.ppos.x) || !walkable(w, Math.floor(w.ppos.x), Math.floor(w.ppos.y)))) placeIn(w, p.town, "square");
     if (!w.dayOpen) A.beginDay(w);
+    ensureTowerLords(w); lordDay = w.day;
     walkers.clear(); animals.length = 0;
   }
   function placeIn(w, town, kind) {
@@ -1186,11 +1219,13 @@
     const nx = w.ppos.x + dx * sp, ny = w.ppos.y + dy * sp;
     unstick(w);
     const cx0 = Math.floor(w.ppos.x), cy0 = Math.floor(w.ppos.y);
-    const ok = (x, y) => crossOK(cx0, cy0, Math.floor(x), Math.floor(y)) && bodyFits(w, x, y);
+    const upBd = (w.ppos.f || 0) > 0 ? insideBuilding(w) : null; // 위층에서는 문 밖으로 나갈 수 없다
+    const ok = (x, y) => crossOK(cx0, cy0, Math.floor(x), Math.floor(y)) && bodyFits(w, x, y) && (!upBd || MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] === upBd.id);
     let moved = false;
     if (ok(nx, w.ppos.y)) { w.ppos.x = nx; moved = true; }
     if (ok(w.ppos.x, ny)) { w.ppos.y = ny; moved = true; }
     if (!moved) return false;
+    if (Math.floor(w.ppos.x) !== cx0 || Math.floor(w.ppos.y) !== cy0) stepOnStairs(w); // 계단 칸에 막 들어섰으면 층을 옮긴다
     if (running) p.energy = Math.max(0, p.energy - dt * 1.2);
     const t = townAt(w.ppos.x, w.ppos.y);
     if (t) {
@@ -1199,6 +1234,18 @@
       p.outside = true;
       // 마을 밖에서도 시간은 평소처럼 흐른다 (예전엔 한 칸에 4분씩 더 흘렀다)
     }
+    return true;
+  }
+  /** 계단 칸을 디뎠다: 위·아래층의 같은 칸에 선다. 그 칸을 벗어났다가 다시 디뎌야 또 옮긴다(칸에 막 들어설 때만 불린다) */
+  function stepOnStairs(w) {
+    const bd = insideBuilding(w); if (!bd || !floorsOf(bd)) { if (w.ppos.f) w.ppos.f = 0; return false; }
+    const f = floorOf(w, bd), tx = Math.floor(w.ppos.x), ty = Math.floor(w.ppos.y);
+    const s = furnitureIn(w, bd, f).find((q) => q.stairs && bd.x + q.rx === tx && bd.y + q.ry === ty);
+    if (!s) return false;
+    const to = f + s.stairs; if (to < 0 || to >= floorsOf(bd).length) return false;
+    w.ppos.f = to; w.ppos.x = tx + 0.5; w.ppos.y = ty + 0.5;
+    if (G.onFloor) G.onFloor(bd, to);
+    log(w, `${s.stairs > 0 ? "계단을 올라" : "계단을 내려가"} ${floorName(bd, to) || to + 1 + "층"}에 왔다.`);
     return true;
   }
   function facingTile(w) {
@@ -1321,6 +1368,9 @@
       if (pt) { const i = n.id === tr.by ? 0 : tr.riders.indexOf(n.id) + 1, d = Math.hypot(pt[2], pt[3]) || 1; return [pt[0] - pt[2] / d * i * 0.9, pt[1] - pt[3] / d * i * 0.9 + 0.5, false, undefined, undefined, undefined, "road"]; }
     }
     if (n.away && TOWN_POS[n.away.at]) return awaySpot(w, n);
+    const atRite = n.life && n.life.day === w.day && n.life.act === "rite"; // 혼례·장례에는 탑주도 마을로 내려간다
+    if (n.towerLord && !atRite) { const sp = lordSpot(w, n); if (sp) return sp; }
+    if (n.towerApprentice && !atRite) { const sp = apprenticeSpot(w, n); if (sp) return sp; }
     const h = hour(w), hs = h2(n.id, w.day, 7), t = n.town;
     const [cx, cy] = TOWN_POS[t];
     const hh = houseOfNpc(n);
@@ -1404,6 +1454,111 @@
     }
     return spotNear(w, placeOf(t, kind), n.id, 2);
   }
+  // ================================================================ 마탑의 탑주
+  /* 탑마다 마법사 한 사람이 탑주(n.towerLord = 속성)로 탑에 산다. 낮엔 층을 오가며 연구하고 밤엔 꼭대기 방에서 잔다.
+   * 탑주가 죽거나 다른 일을 하게 되면, 그 속성을 아는 마법사 → 다른 마법사(그 속성을 익힌다) 순으로 탑을 잇고, 없으면 먼 곳에서 마법사가 온다. */
+  const towerOf = (el) => MAP.buildings.find((b) => b.kind === "tower" && b.el === el) || null;
+  const lordOfTower = (w, el) => w.npcs.find((n) => n.alive && n.towerLord === el && n.controller !== "player") || null;
+  /* 탑 둘레의 그 속성 땅: 탑주가 표본을 모으러 나가는 곳. 물가·절벽은 그 곁의 걸을 수 있는 땅 */
+  const LORD_LAND = {
+    waste: { tiles: [T.WASTE], edge: false, name: "황무지", sample: "그을린 돌" },
+    deep: { tiles: [T.WATER, T.DEEP], edge: true, name: "물가", sample: "차가운 물" },
+    cliff: { tiles: [T.CLIFF], edge: true, name: "바위 절벽 아래", sample: "바위 조각" },
+    sand: { tiles: [T.SAND], edge: false, name: "모래톱", sample: "바람에 깎인 모래" },
+    forest: { tiles: [T.FLOOR], edge: false, name: "숲", sample: "이끼와 씨앗" },
+    plain: { tiles: [T.GRASS], edge: false, name: "들판", sample: "볕에 바랜 풀" },
+  };
+  const lordLandOf = (el) => LORD_LAND[((root.MAGIC_EL || {})[el] || {}).land] || LORD_LAND.plain;
+  const fieldCache = new WeakMap(); // 탑 건물마다 (지도를 다시 빚으면 건물도 새로 생긴다)
+  function fieldTiles(w, bd) {
+    if (fieldCache.has(bd)) return fieldCache.get(bd);
+    const LL = lordLandOf(bd.el), want = new Set(LL.tiles), out = [], cx = bd.x + 2, cy = bd.y + 2;
+    for (let y = cy - 13; y <= cy + 13; y++) for (let x = cx - 13; x <= cx + 13; x++) {
+      if (!MAP.inb(x, y) || x < 6 || y < 8 || x > MW - 7 || y > MH - 6 || dist(x, y, cx, cy) < 4 || dist(x, y, cx, cy) > 13 || MAP.solid[MAP.I(x, y)] >= 0 || !walkable(w, x, y)) continue;
+      const on = want.has(MAP.getT(x, y)), by = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => want.has(MAP.getT(x + dx, y + dy)));
+      if (LL.edge ? by : on) out.push([x, y]);
+    }
+    fieldCache.set(bd, out);
+    return out;
+  }
+  /** 지금 수습 마법사가 표본을 모으러 나가 있을 때인가: 아침(8~12시)·오후(14~17시)에 두 시간 단위로 대개, 궂은 날은 안 나간다 */
+  function fieldOut(w, n) {
+    const h = hour(w), bd = n.towerApprentice && towerOf(n.towerApprentice);
+    if (!bd || !((h >= 8 && h < 12) || (h >= 14 && h < 17))) return false;
+    if (w.weather && ["비", "폭풍", "눈"].includes(w.weather.kind)) return false;
+    return h2(n.id, Math.floor(h / 2) + w.day * 12, 31) < 0.65 && fieldTiles(w, bd).length > 0;
+  }
+  /** 수습 마법사의 자리: 밤엔 서고에서 자고, 낮엔 표본을 모으러 나가거나 연구실·서고에서 탑주를 거든다 */
+  function apprenticeSpot(w, n) {
+    const bd = towerOf(n.towerApprentice); if (!bd) return null;
+    const h = hour(w), slot = Math.floor(h), F = floorsOf(bd);
+    if (h >= 22 || h < 6.5) return workSpot(w, bd, n, 3, F ? Math.min(1, F.length - 1) : 0);
+    if (fieldOut(w, n)) { const ft = fieldTiles(w, bd); return ft[Math.floor(h2(n.id, slot + w.day * 24, 37) * ft.length)]; } // 한 시간마다 자리를 옮기며 표본을 모은다
+    return workSpot(w, bd, n, slot + 5, F ? h2(n.id, slot + w.day * 24, 43) < 0.5 ? 0 : 1 : 0);
+  }
+  const apprenticesOf = (w, el) => w.npcs.filter((n) => n.alive && n.towerApprentice === el && n.controller !== "player");
+  function lordSpot(w, n) {
+    const bd = towerOf(n.towerLord); if (!bd) return null;
+    const h = hour(w), slot = Math.floor(h);
+    if (h >= 22 || h < 6.5) return workSpot(w, bd, n, 1, floorsOf(bd) ? floorsOf(bd).length - 1 : 0); // 꼭대기 방에서 잔다
+    const F = floorsOf(bd), fl = F ? [0, 0, 1, 1, 2][Math.floor(h2(n.id, Math.floor(slot / 2) + w.day * 12, 29) * 5)] % F.length : 0; // 두 시간마다 연구실·서고·꼭대기 제단을 오간다
+    return workSpot(w, bd, n, slot, fl);
+  }
+  function ensureTowerLords(w) {
+    if (!w || !w.npcs || !w.towns) return;
+    for (const q of MAP.places.filter((x) => x.kind === "tower")) {
+      const el = q.el, E = (root.MAGIC_EL || {})[el] || {}, k = "magic_" + el, town = w.towns[q.town];
+      if (!town || town.fallen) continue;
+      let L = lordOfTower(w, el);
+      if (L && L.job !== "mage") { L.towerLord = null; w.record("career", `${jo(L.name, "이/가")} ${jo(E.tower, "을/를")} 떠났다`, { actor: L.id, town: q.town, imp: 2, wr: 0.2 }); L = null; }
+      if (L) { if (L.town !== q.town && !L.away && !L.trip && !L.at_war) w.move(L, q.town); continue; } // 탑 자리가 다른 마을 곁으로 옮겨졌으면 따라간다
+      const free = (n) => n.alive && n.controller !== "player" && A.isAdult(n) && !n.towerLord && !n.at_war && !(n.jail > 0) && !n.trip && !n.away && !A.isRuler(w, n);
+      const mages = w.npcs.filter((n) => free(n) && n.job === "mage");
+      L = maxBy(mages, (n) => (A.knows(n, k) ? 100 : 0) + (n.town === q.town ? 20 : 0) + A.skillLv(n, k) * 5 + A.age(n) * 0.1);
+      let text;
+      if (L) {
+        if (!A.knows(L, k)) A.learn(L, k, "tower");
+        text = L.town === q.town ? `마법사 ${jo(L.name, "이/가")} ${E.tower}의 탑주가 되었다` : `${w.towns[L.town].name}의 마법사 ${jo(L.name, "이/가")} 옮겨 와 ${E.tower}의 탑주가 되었다`;
+        if (L.town !== q.town) w.move(L, q.town);
+      } else {
+        L = w.spawn(q.town, { job: "mage", ageYears: 38 + Math.floor(w.rng.next() * 30) }); A.learn(L, k, "tower");
+        text = `먼 곳에서 온 마법사 ${jo(L.name, "이/가")} ${E.tower}의 탑주가 되었다`;
+      }
+      L.towerLord = el; L.towerApprentice = null;
+      w.record("career", text, { actor: L.id, town: q.town, imp: 3, wr: 0.3, data: { to: "mage", tower: el, lord: true } });
+    }
+    for (const q of MAP.places.filter((x) => x.kind === "tower")) towerApprentices(w, q);
+  }
+  /* 수습 마법사: 탑주의 견습생(엔진의 n.apprentice, 스승 = 탑주)으로 탑에 산다. 견습이 끝나면(한 해) 어엿한 마법사가 되어 마을로 내려가고,
+   * 스승이 떠나거나 죽어도 수습이 끝난다. 탑마다 둘까지, 탑 마을의 젊은 어른 가운데 마법 소질이 있는 사람이 스무 날 남짓에 한 번꼴로 들어온다. 수습을 마치면 마을에 마법사가 모자랄 때만(스무 명에 하나) 마법사로 남고, 아니면 마법을 익힌 채 옛 일로 돌아간다.
+   * 마을에 같은 일을 하는 사람이 없는 사람은 데려가지 않는다(마을의 하나뿐인 대장장이를 빼 가지 않게). */
+  const TOWER_PUPILS = 2;
+  function towerApprentices(w, q) {
+    const el = q.el, E = (root.MAGIC_EL || {})[el] || {}, k = "magic_" + el, L = lordOfTower(w, el);
+    for (const n of apprenticesOf(w, el)) {
+      if (n.apprentice && L && n.apprentice.master === L.id && n.job === "mage") continue;
+      n.towerApprentice = null;
+      if (n.job === "mage" && !n.apprentice && L) { // 수습을 마쳤다: 마을에 마법사가 모자라면 마법사로, 넉넉하면 마법을 익힌 채 옛 일로
+        const res = w.residents(n.town, true), mages = res.filter((x) => x !== n && x.job === "mage" && !x.towerLord && !x.towerApprentice).length;
+        const back = n.towerFrom && n.towerFrom !== "mage" && JOBS[n.towerFrom] && mages >= Math.max(1, Math.round(res.length / 20));
+        if (back) A.setJob(n, n.towerFrom);
+        const tn = w.towns[n.town] ? jo(w.towns[n.town].name, "으로/로") : "마을로";
+        w.record("apprentice_done", back ? `${jo(n.name, "이/가")} ${E.tower}의 수습을 마치고, ${E.name} 마법을 익힌 채 ${tn} 내려가 다시 ${JOBS[n.job].name} 일을 한다` : `${jo(n.name, "이/가")} ${E.tower}의 수습을 마치고 어엿한 마법사가 되어 ${tn} 내려갔다`, { actor: n.id, target: L.id, town: q.town, imp: 2, sent: 2, wr: 0.1, data: { tower: el, back: !!back } });
+      }
+      delete n.towerFrom;
+    }
+    if (!L || L.town !== q.town || apprenticesOf(w, el).length >= TOWER_PUPILS || h2(q.b, w.day, 41) > 0.04) return;
+    const same = (n) => w.residents(n.town, true).some((x) => x !== n && x.job === n.job && x.controller !== "player");
+    const pool = w.residents(q.town, true).filter((n) => n.alive && n.controller !== "player" && A.isAdult(n) && A.lifeFrac(n) <= 0.45 && !n.towerLord && !n.towerApprentice && !n.apprentice && !n.at_war && !(n.jail > 0) && !n.trip && !n.away && !n.retired && !n.role && !A.isRuler(w, n) && w.towns[q.town].chief !== n.id && (n.job === "mage" || same(n)));
+    const pick = maxBy(pool, (n) => ((A.RACES[n.race] || {}).magic || 0.3) + (n.job === "mage" ? 0.5 : 0) + h2(n.id, w.day, 47) * 0.4);
+    if (!pick) return;
+    const from = pick.job;
+    if (from !== "mage") A.setJob(pick, "mage");
+    if (!A.knows(pick, k)) A.learn(pick, k, "tower");
+    pick.apprentice = { master: L.id, since: w.day, until: w.day + A.DPY };
+    pick.towerApprentice = el; pick.towerFrom = from; adjust(pick, L.id, 10); adjust(L, pick.id, 8);
+    w.record("career", `${from !== "mage" ? jo(A.JOBS[from].name, "이었던/였던") + " " : ""}${jo(pick.name, "이/가")} ${E.tower}에 들어가 탑주 ${L.name} 밑에서 마법을 배우기 시작했다`, { actor: pick.id, target: L.id, town: q.town, imp: 2, wr: 0.2, data: { from, to: "mage", tower: el, pupil: true } });
+  }
   /** 이 마을의 여관이 플레이어의 집(방)인가 */
   const myInn = (w, town) => !!(w.player && w.player.alive && w.player.home === town);
   /** 다른 마을에 다니러 온 사람의 자리: 밤엔 여관(보러 온 사람이 있으면 그 집), 낮엔 온 까닭에 따라 */
@@ -1422,17 +1577,17 @@
     return slot % 3 === 0 ? (workSpot(w, bd("tavern"), n, slot + 77) || spotNear(w, placeOf(t, "square"), n.id, 3)) : spotNear(w, placeOf(t, slot % 3 === 1 ? "square" : "market"), n.id + slot, 3);
   }
   /** 건물 안 자리: [문 x, 문 y, 안, 안쪽 x, 안쪽 y, 건물 id]. 가구에 막히지 않고 문간이 아닌 칸 가운데 사람마다·시간마다 다른 곳 */
-  function workSpot(w, b, n, slot) {
+  function workSpot(w, b, n, slot, fl = 0) {
     if (!b || !b.door) return null;
-    const fur = furnitureIn(w, b), [ex, ey] = entryOf(b), free = [];
+    const fur = furnitureIn(w, b, fl), [ex, ey] = entryOf(b), free = [];
     for (let ry = 1; ry < b.h; ry++) for (let rx = 0; rx < b.w; rx++) {
       const x = b.x + rx, y = b.y + ry;
-      if ((x === ex && y === ey) || fur.some((f) => f.block && f.rx === rx && f.ry === ry)) continue;
+      if ((x === ex && y === ey) || fur.some((f) => (f.block || f.stairs) && f.rx === rx && f.ry === ry)) continue; // 계단 위에는 서 있지 않는다
       free.push([x, y]);
     }
     if (!free.length) return null;
     const [ix, iy] = free[Math.floor(h2(n.id, slot, 23) * free.length)];
-    return [b.door[0], b.door[1], true, ix, iy, b.id];
+    return [b.door[0], b.door[1], true, ix, iy, b.id, undefined, fl];
   }
   function spotNear(w, pl, id, r) {
     for (let k = 0; k < 12; k++) {
@@ -1441,7 +1596,9 @@
     }
     return [pl.x, pl.y];
   }
+  let lordDay = -1;
   function updateWalkers(w, dt) {
+    if (lordDay !== w.day) { lordDay = w.day; ensureTowerLords(w); } // 하루에 한 번: 빈 탑이 있으면 탑주를 들인다
     if (w.player && w.player.trip) rideTick(w, dt);
     const px = w.ppos ? w.ppos.x : 75, py = w.ppos ? w.ppos.y : 60;
     const seen = new Set();
@@ -1451,7 +1608,7 @@
       if (!spot) continue;
       seen.add(n.id);
       let k = walkers.get(n.id);
-      const [sx, sy, inside, ix, iy, bid, road] = spot;
+      const [sx, sy, inside, ix, iy, bid, road, fl] = spot;
       const tx = sx + 0.5, ty = sy + 0.5;
       if (road) { // 길 위: 정해진 자리를 부드럽게 따라간다
         k = walkers.get(n.id);
@@ -1467,14 +1624,35 @@
       }
       k.sayT = Math.max(0, k.sayT - dt); k.flee = Math.max(0, k.flee - dt); k.hitCd -= dt;
       const near = dist(k.x, k.y, px, py) < 45;
-      const goalKey = sx + "," + sy + (ix !== undefined ? ">" + ix + "," + iy : "");
-      // 이미 그 건물 안이면 안에서 걸어 자리를 옮긴다
-      if (k.inside && ix !== undefined && k.bd === bid && k.goal !== goalKey) { k.goal = goalKey; k.tix = ix + 0.5; k.tiy = iy + 0.5; }
+      const goalKey = sx + "," + sy + (ix !== undefined ? ">" + ix + "," + iy + (fl ? "@" + fl : "") : "");
+      // 이미 그 건물 안이면 안에서 걸어 자리를 옮긴다 (다른 층이면 계단까지 걸어가 층을 옮긴다)
+      if (k.inside && ix !== undefined && k.bd === bid && k.goal !== goalKey) { k.goal = goalKey; k.tix = ix + 0.5; k.tiy = iy + 0.5; k.tf = fl || 0; }
       if (k.inside && k.tix !== undefined && k.bd === bid) {
-        const d = dist(k.x, k.y, k.tix, k.tiy), sp = 1.6 * dt;
-        if (d > 0.05) { k.dir = Math.abs(k.tix - k.x) > Math.abs(k.tiy - k.y) ? (k.tix > k.x ? "right" : "left") : k.tiy > k.y ? "down" : "up"; if (d <= sp) { k.x = k.tix; k.y = k.tiy; } else { k.x += (k.tix - k.x) / d * sp; k.y += (k.tiy - k.y) / d * sp; } }
+        let gx = k.tix, gy = k.tiy;
+        const kf = k.f || 0, tf = k.tf || 0;
+        if (kf !== tf) {
+          const sb = MAP.buildings[bid], dir = tf > kf ? 1 : -1, st = stairsOn(sb, kf, dir);
+          if (!st) k.f = tf;
+          else { gx = sb.x + st[0] + 0.5; gy = sb.y + st[1] + 0.5; if (dist(k.x, k.y, gx, gy) < 0.06) { k.f = kf + dir; continue; } }
+        }
+        const d = dist(k.x, k.y, gx, gy), sp = 1.6 * dt;
+        if (d > 0.05) { k.dir = Math.abs(gx - k.x) > Math.abs(gy - k.y) ? (gx > k.x ? "right" : "left") : gy > k.y ? "down" : "up"; if (d <= sp) { k.x = gx; k.y = gy; } else { k.x += (gx - k.x) / d * sp; k.y += (gy - k.y) / d * sp; } }
         else if (Math.random() < dt * 0.2) k.dir = ["down", "left", "right", "down"][Math.floor(Math.random() * 4)]; // 일하는 몸짓
         continue;
+      }
+      // 건물 안에서 다른 곳으로 가야 하면: 위층이면 계단으로 내려와 문간까지 걸어 나간 뒤, 문 밖에서 길을 찾는다 (가까이 있을 때만. 멀면 아래에서 바로 옮겨진다)
+      if (k.inside && k.bd !== undefined && k.tix !== undefined && (ix === undefined || bid !== k.bd) && near && MAP.buildings[k.bd] && !k.chase && !k.fight) {
+        const ob = MAP.buildings[k.bd], kf = k.f || 0;
+        let gx, gy, out = false;
+        if (kf > 0) { const st = stairsOn(ob, kf, -1); if (!st) { k.f = 0; continue; } gx = ob.x + st[0] + 0.5; gy = ob.y + st[1] + 0.5; if (dist(k.x, k.y, gx, gy) < 0.06) { k.f = kf - 1; continue; } }
+        else { const [ex, ey] = entryOf(ob); gx = ex + 0.5; gy = ey + 0.5; if (dist(k.x, k.y, gx, gy) < 0.06) out = true; }
+        if (out) { k.inside = false; k.bd = undefined; k.tix = undefined; k.f = k.tf = 0; k.x = ob.door[0] + 0.5; k.y = ob.door[1] + 0.5; k.goal = null; }
+        else {
+          const d = dist(k.x, k.y, gx, gy), sp = 1.8 * dt;
+          k.dir = Math.abs(gx - k.x) > Math.abs(gy - k.y) ? (gx > k.x ? "right" : "left") : gy > k.y ? "down" : "up";
+          if (d <= sp) { k.x = gx; k.y = gy; } else { k.x += (gx - k.x) / d * sp; k.y += (gy - k.y) / d * sp; }
+          continue;
+        }
       }
       if (k.chase || k.fight) {
         const d = dist(k.x, k.y, px, py);
@@ -1497,11 +1675,12 @@
         if (dist(k.x, k.y, px, py) < 1.3) { const f = k.seek; k.seek = null; f(); }
         continue;
       }
-      const enter = () => { k.inside = !!inside; k.bd = bid; k.tix = undefined; if (ix !== undefined) { k.x = ix + 0.5; k.y = iy + 0.5; k.tix = k.x; k.tiy = k.y; } }; // 문에 닿으면 안쪽 자리로
+      const enter = () => { k.inside = !!inside; k.bd = bid; k.tix = undefined; k.f = k.tf = fl || 0; if (ix !== undefined) { k.x = ix + 0.5; k.y = iy + 0.5; k.tix = k.x; k.tiy = k.y; } }; // 문에 닿으면 안쪽 자리로
       if (k.goal !== goalKey) {
-        k.goal = goalKey; k.inside = false; k.bd = undefined; k.tix = undefined;
+        k.goal = goalKey; k.inside = false; k.bd = undefined; k.tix = undefined; k.f = 0;
         k.path = near ? findPath(w, k.x, k.y, tx, ty, 4000) || [] : [];
         if (!near) { k.x = tx; k.y = ty; enter(); }
+        else if (!k.path.length && dist(k.x, k.y, tx, ty) < 1.5) enter(); // 이미 문 앞이면 바로 들어간다 (문 앞에서 서성이지 않게)
       }
       if (k.path.length) {
         const [nx, ny] = k.path[0], d = dist(k.x, k.y, nx, ny), sp = 2.6 * dt;
@@ -1525,7 +1704,8 @@
   }
   function visibleNPCs(w) {
     const out = [], here = insideBuilding(w); // 플레이어가 들어간 건물 안의 사람은 보인다
-    for (const [id, k] of walkers) { if (k.inside && !(here && k.bd === here.id && k.tix !== undefined)) continue; out.push({ n: w.npcs[id], k }); }
+    const hf = here ? floorOf(w, here) : 0;
+    for (const [id, k] of walkers) { if (k.inside && !(here && k.bd === here.id && k.tix !== undefined && (k.f || 0) === hf)) continue; out.push({ n: w.npcs[id], k }); } // 다른 층의 사람은 보이지 않는다
     return out;
   }
   function say(id, text, t = 3) { const k = walkers.get(id); if (k) { k.say = text; k.sayT = t; } }
@@ -2406,15 +2586,17 @@
     else if (id === "brew") { take(w, "herb", 3); give(w, "potion", 2, "약초 달이기", town.name); made(w, "potion", 2); text = "약초를 달여 치유 물약 2병을 만들었다."; }
     else if (id === "t_help" || id === "t_learn" || id === "t_join") {
       const el = pl.el, E = (root.MAGIC_EL || {})[el] || {}, k = "magic_" + el, tw = e.tower = e.tower || {};
+      const L = lordOfTower(w, el), lord = L ? `탑주 ${L.name}` : "탑의 마법사";
+      if (L) adjust(L, p.id, id === "t_help" ? 2 : 3); // 함께 연구한 사람과 가까워진다
       if (id === "t_help") {
         const g = Math.round((p.job === "mage" ? 4 : 2) + w.rng.next() * (p.job === "mage" ? 5 : 3)); p.gold += g;
-        if (A.knows(p, k)) { A.addXp(p, k, 3); text = `${E.tower}의 마법사들과 ${E.name}의 흐름을 재고 적었다. ${E.name} 마법이 손에 조금 더 익었다. 품삯 금화 ${g}닢.`; }
-        else { tw[el] = (tw[el] || 0) + 1; text = tw[el] >= 2 ? `마력 재는 일을 거들었다 (금화 ${g}). 탑의 마법사가 고개를 끄덕였다. “이제 기초는 가르쳐 줄 수 있겠군.”` : `마력 재는 일을 거들었다. 물병을 나르고 숫자를 받아 적었다. 품삯 금화 ${g}닢.`; }
+        if (A.knows(p, k)) { A.addXp(p, k, 3); text = `${L ? jo(lord, "과/와") : E.tower + "의 마법사들과"} ${E.name}의 흐름을 재고 적었다. ${E.name} 마법이 손에 조금 더 익었다. 품삯 금화 ${g}닢.`; }
+        else { tw[el] = (tw[el] || 0) + 1; text = tw[el] >= 2 ? `마력 재는 일을 거들었다 (금화 ${g}). ${jo(lord, "이/가")} 고개를 끄덕였다. “이제 기초는 가르쳐 줄 수 있겠어요.”` : `${L ? lord + "의 " : ""}마력 재는 일을 거들었다. 물병을 나르고 숫자를 받아 적었다. 품삯 금화 ${g}닢.`; }
       } else if (id === "t_learn") {
         if ((tw[el] || 0) < 2) p.gold -= 40;
         A.learn(p, k, "tower"); ensureSpell(w); e.spell = el;
         w.record("learn", `${jo(p.name, "이/가")} ${E.tower}에서 ${E.name} 마법을 배웠다`, { actor: p.id, town: pl.town, imp: 2, wr: 0.2 });
-        text = `${E.tower}에서 ${E.name} 마법의 기초를 익혔다. 가방의 ‘주문’으로 부린다. 싸움에서는 특기 ‘${E.special}’.`;
+        text = `${L ? lord + "에게서 " : E.tower + "에서 "}${E.name} 마법의 기초를 익혔다. 가방의 ‘주문’으로 부린다. 싸움에서는 특기 ‘${E.special}’.`;
       } else {
         const from = p.job, old = JOBS[from].name; A.setJob(p, "mage"); p.tower = el;
         w.record("career", `${jo(old, "이었던/였던")} ${jo(p.name, "이/가")} ${E.tower}의 마법사가 되었다`, { actor: p.id, town: pl.town, imp: 4, wr: 0.4, data: { from, to: "mage", tower: el } });
@@ -2515,6 +2697,12 @@
   function activity(w, n) {
     if (n.away && w.towns[n.away.at]) { const home = w.towns[n.town].name, a = n.away, hn = a.host !== undefined && w.npcs[a.host] ? w.npcs[a.host].name : ""; return `${home}에서 온 손님 · ${{ see: hn ? jo(hn, "을/를") + " 보러" : "다니러", shop: "장 보러", heal: "몸 고치러", tour: "구경하러", rite: riteWhy(w, a) }[a.why] || "다니러"}`; }
     if (n.going && !n.trip) return "마차 기다리는 중";
+    const towerEl = n.towerLord || n.towerApprentice;
+    if (towerEl && !n.trip && !n.away && !n.at_war && !(n.jail > 0) && !(n.life && n.life.day === w.day && n.life.act === "rite")) { // 탑주·수습 마법사
+      const k = walkers.get(n.id), h = hour(w), bd = towerOf(towerEl), who = n.towerLord ? "탑주" : "수습", LL = lordLandOf(towerEl);
+      const what = h >= 22 || h < 6.5 ? "탑에서 자는 중" : k && k.inside && bd ? `${floorName(bd, k.f || 0) || "탑"}에서 ${n.towerLord ? "연구" : "거드는"} 중` : n.towerApprentice && fieldOut(w, n) ? (k && k.path && k.path.length ? "표본 채집하러 가는 중" : `${LL.name}에서 표본 채집`) : "탑으로 돌아가는 중";
+      return `${who} · ${what}`;
+    }
     { const L = n.life && n.life.day === w.day ? n.life : null, I = A.illOf(n);
       if (I && !n.trip && (!L || ["rest", "sleep"].includes(L.act))) return I.hurt ? "다쳐서 쉬는 중" : `${jo(I.name, "으로/로")} 앓는 중`;
       if (L && L.act === "rite") { const R = (w.rites || []).find((x) => x.id === L.rite); if (R) return R.kind === "wedding" ? ([R.a, R.b].includes(n.id) ? `${jo(w.npcs[n.id === R.a ? R.b : R.a].name, "과/와")} 혼례 올리는 중` : `${jo(w.npcs[R.a].name, "과/와")} ${w.npcs[R.b].name}의 혼례에`) : `${w.npcs[R.a].name}의 장례에`; }
@@ -2582,7 +2770,7 @@
   const G = { boardCoach, rideFare, lifeState,
     get fight() { return fight; }, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, myMagic, ensureSpell, castSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
-    walkable, standOK, bodyFits, footRects, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
+    walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, weaponDmg, log, attackNPC,

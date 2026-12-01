@@ -1296,7 +1296,9 @@
     { id: "rest", label: "쉬기", hint: "하루를 쉬며 체력을 조금 회복한다", u: () => 0.1, run: (n) => { n.health = Math.min(10, n.health + 0.5); } },
   ];
   const ACT = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
-  function available(n, w) { return ACTIONS.map((a) => ({ a, u: a.u(n, w) })).filter((x) => x.u > 0); }
+  /** 마탑에 사는 사람(탑주·수습 마법사, game.js가 정한다)은 다른 마을로 떠나거나 일을 바꾸지 않는다 */
+  const towered = (n) => !!(n.towerLord || n.towerApprentice);
+  function available(n, w) { return ACTIONS.map((a) => ({ a, u: towered(n) && (a.id === "travel" || a.id === "job") ? 0 : a.u(n, w) })).filter((x) => x.u > 0); }
   /** 꿈은 하루하루의 선택을 기울인다: 부자가 되고 싶은 사람은 더 일하고, 이름을 떨치고 싶은 사람은 전쟁에 끌린다 */
   function dreamBias(n, a) { const d = n.dream && DREAMS[n.dream.id]; return d && d.bias && d.bias[a.id] !== undefined ? d.bias[a.id] : 1; }
   function choose(n, w) { const opts = available(n, w); return w.rng.choices(opts.map((x) => x.a), opts.map((x) => (x.u * dreamBias(n, x.a)) ** 2)); }
@@ -2943,7 +2945,7 @@
     if (!force && (live >= Math.floor(w.alive().length / 8) || w.day - (w.lastGenesis ?? -999) < 30)) return;
     for (const K of CONTENT.knowledge) {
       if (!K.demand || CONTENT.jobs.some((j) => (j.teaches || []).includes(K.id)) || !demandMet(w, K.demand)) continue;
-      const who = w.alive().filter((n) => isAdult(n) && knows(n, K.id) && n.controller !== "player" && !n.at_war && n.jail === 0 && !n.role
+      const who = w.alive().filter((n) => isAdult(n) && knows(n, K.id) && n.controller !== "player" && !n.at_war && n.jail === 0 && !n.role && !towered(n)
         && (!JOBS[n.job].food || (w.foodPrice(w.towns[n.town]) === 1 && !w.towns[n.town].worry))); // 먹을 것을 만드는 사람은 곳간이 넉넉할 때만
       if (!who.length) continue;
       const n = maxBy(who, (x) => x.traits.ambition + x.traits.kindness * 0.5 + w.rng.next() * 0.3);
@@ -2971,7 +2973,7 @@
     for (const j of CONTENT.jobs.filter((x) => w.jobOpen(x.id) && !x.spec)) {
       const crafts = worksOf(j.id).filter((x) => x.steps);
       if (crafts.length < 2) continue;
-      const main = (j.teaches || [])[0], skilled = (holders[j.id] || []).filter((n) => n.controller !== "player" && main && skillLv(n, main) >= 3);
+      const main = (j.teaches || [])[0], skilled = (holders[j.id] || []).filter((n) => n.controller !== "player" && !towered(n) && main && skillLv(n, main) >= 3);
       if (skilled.length < 4 || w.rng.next() > 0.12) continue;
       const wk = crafts.find((x) => !JOBS["s_" + x.id]);
       if (!wk) continue;
@@ -3012,7 +3014,7 @@
       try { need = j.emerge.demand(w); } catch (e) { need = 0; }
       if (need < 1 || w.rng.next() > 0.025) continue;
       // 지식이 필요한 직업은 그 지식을 아는 사람만 시작할 수 있다
-      const cands = w.alive().filter((n) => isAdult(n) && n.controller !== "player" && !n.at_war && n.jail === 0 && !n.role && !n.title && !n.pioneer && (!j.emerge.fit || j.emerge.fit(n, w)) && (!j.emerge.know || knows(n, j.emerge.know)));
+      const cands = w.alive().filter((n) => isAdult(n) && n.controller !== "player" && !n.at_war && n.jail === 0 && !n.role && !n.title && !n.pioneer && !towered(n) && (!j.emerge.fit || j.emerge.fit(n, w)) && (!j.emerge.know || knows(n, j.emerge.know)));
       const n = maxBy(cands, (x) => x.traits.ambition + w.rng.next() * 0.5);
       if (!n) continue;
       const old = JOBS[n.job].name, from = n.job;

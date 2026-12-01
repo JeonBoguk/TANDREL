@@ -97,7 +97,7 @@
       const W = t.w, p = t.p(), T = p.town, N = W.nations[W.towns[T].nation];
       if (N && N.ruler !== null && N.ruler !== undefined && W.npcs[N.ruler] && W.npcs[N.ruler].town === T) { const k = W.npcs[N.ruler], o = Object.keys(W.towns).find((x) => x !== T && !W.towns[x].fallen); W.move(k, o); }
       const ns = t.npcs((x) => A.isAdult(x));
-      for (const n of ns) n.rel[p.id] = 60;
+      for (const n of W.residents(T, true)) if (n !== p && A.isAdult(n)) n.rel[p.id] = 60; // 갇힌 사람의 호감도 목표치에 든다
       p.inf = { t: {}, n: {} }; p.deed = {}; W.infInit = true;
       const tg = A.infTarget(W, p, T).v;
       t.check(tg >= 60, `모두가 나를 좋아하면 목표치가 높다 (${tg.toFixed(1)})`);
@@ -273,6 +273,78 @@
       const temple = G.MAP.places.find((q) => q.town === p.town && q.kind === "temple");
       p.job = "farmer"; t.check(!G.buildingMenu(W, temple).some((o) => o.id === "job:mage"), "신전에서 ‘마법사 되기’는 없다");
       p.job = save.job; p.gold = save.gold;
+    } },
+    { id: "towerfloors", name: "마탑의 층과 탑주: 계단 칸을 디디면 위·아래층으로, 위층 문으로는 못 나가고, 다른 층 사람은 안 보인다. 탑마다 탑주가 살고, 탑주가 죽으면 다른 마법사가 잇는다", run(t) {
+      const W = t.w, p = t.p(), EL = window.MAGIC_EL;
+      G.ensureTowerLords(W);
+      const ts = G.MAP.places.filter((q) => q.kind === "tower");
+      for (const q of ts) { const L = G.lordOfTower(W, q.el); t.check(L && L.job === "mage" && A.knows(L, "magic_" + q.el) && L.town === q.town, `${q.name} 탑주: ${L ? `${L.name} (${W.towns[L.town].name})` : "없음"}`); }
+      const q = ts[0], bd = G.MAP.buildings[q.b], F = G.floorsOf(bd);
+      t.check(F && F.length >= 3, `${q.name}은 ${F ? F.length : 0}층`);
+      // 1층 올라가는 계단 아래 칸에서 위로 걷는다
+      const up = G.stairsOn(bd, 0, 1), down1 = G.stairsOn(bd, 1, -1);
+      t.check(up && down1 && up[0] === down1[0] && up[1] === down1[1], "1층 올라가는 계단과 2층 내려가는 계단이 같은 칸");
+      const walkUp = (n = 30) => { for (let i = 0; i < n && Math.floor(W.ppos.y) !== bd.y + up[1]; i++) G.move(W, 0, -1, 0.05); };
+      W.ppos = { x: bd.x + up[0] + 0.5, y: bd.y + up[1] + 1.5 }; walkUp();
+      t.check(G.floorOf(W, bd) === 1 && Math.floor(W.ppos.x) === bd.x + up[0], `계단을 디디면 2층으로: ${G.zoneName(W)}`);
+      G.move(W, 0.3, 0, 0.02); // 같은 칸 안에서 조금 움직여도 다시 옮기지 않는다
+      t.check(G.floorOf(W, bd) === 1, "계단 칸 안에서 움직이면 그대로");
+      const shelfOn1 = G.furnitureIn(W, bd).some((f) => f.type === "shelf"), deskOn0 = G.furnitureIn(W, bd, 0).some((f) => f.type === "desk");
+      t.check(shelfOn1 && deskOn0, "층마다 가구가 다르다 (2층 책장, 1층 책상)");
+      const [ex, ey] = G.entryOf(bd); W.ppos = { x: ex + 0.5, y: ey + 0.5, f: 1 };
+      for (let i = 0; i < 20; i++) G.move(W, 0, 1, 0.05);
+      t.check(G.insideBuilding(W) === bd, "위층에서는 문으로 나갈 수 없다");
+      // 탑주는 자기 층에만 보인다
+      const L = G.lordOfTower(W, q.el); G.updateWalkers(W, 0.05); const k = G.walkers.get(L.id);
+      Object.assign(k, { inside: true, bd: bd.id, x: bd.x + 1.5, y: bd.y + 2.5, tix: bd.x + 1.5, tiy: bd.y + 2.5, f: 2, tf: 2 });
+      const seen = () => G.visibleNPCs(W).some(({ n }) => n.id === L.id);
+      W.ppos = { x: ex + 0.5, y: ey - 0.5, f: 1 };
+      const on1 = seen(); W.ppos.f = 2; const on2 = seen();
+      t.check(!on1 && on2, `다른 층의 탑주는 안 보이고 같은 층이면 보인다 (2층 ${on1}, 꼭대기 ${on2})`);
+      t.check(/탑주/.test(G.activity(W, L)), `사람 목록: ${L.name} ${G.activity(W, L)}`);
+      const r = G.doBuilding(W, q, "t_help"); p.energy = 100;
+      t.check(r.text && r.text.includes(L.name), `연구를 거들면 탑주와 함께: ${r.text}`);
+      // 탑주가 죽으면 다른 마법사가 잇는다
+      L.alive = false; G.ensureTowerLords(W); const L2 = G.lordOfTower(W, q.el);
+      t.check(L2 && L2 !== L && W.events.some((ev) => ev && ev.actor === L2.id && ev.data && ev.data.tower === q.el && ev.data.lord), `새 탑주: ${L2 ? L2.name : "없음"}`);
+      W.ppos = { x: ex + 0.5, y: ey + 1.5 };
+    } },
+    { id: "towerfield", name: "마탑의 수습 마법사: 탑주 밑에 들어와 탑에 살며, 낮엔 탑 둘레의 그 속성 땅으로 나가 표본을 모으고(위층에서 계단으로 내려와 문으로 걸어 나간다), 수습을 마치면 마을로 내려간다. 탑주는 탑을 지킨다", run(t) {
+      const W = t.w;
+      G.ensureTowerLords(W);
+      const save = { day: W.day, clock: W.clock, weather: W.weather, ppos: W.ppos };
+      for (const q of G.MAP.places.filter((x) => x.kind === "tower")) {
+        const bd = G.MAP.buildings[q.b], ft = G.fieldTiles(W, bd), LL = G.lordLandOf(q.el);
+        t.check(ft.length >= 5 && ft.every(([x, y]) => Math.hypot(x - bd.x - 2, y - bd.y - 2) <= 13 && G.walkable(W, x, y)), `${q.name}: 둘레 ${LL.name} ${ft.length}칸`);
+      }
+      // 수습이 들어올 때까지 날을 넘겨 본다 (열흘에 한 번꼴)
+      const q = G.MAP.places.find((x) => x.kind === "tower" && G.lordOfTower(W, x.el) && W.residents(x.town, true).length >= 6) || G.MAP.places.find((x) => x.kind === "tower");
+      const bd = G.MAP.buildings[q.b], L = G.lordOfTower(W, q.el);
+      for (let d = save.day; d < save.day + 200 && G.apprenticesOf(W, q.el).length < 2; d++) { W.day = d; G.towerApprentices(W, q); }
+      const ps = G.apprenticesOf(W, q.el), ap = ps[0];
+      t.check(ps.length >= 1 && ps.length <= 2 && ps.every((n) => n.job === "mage" && n.apprentice && n.apprentice.master === L.id && A.knows(n, "magic_" + q.el)), `${q.name} 수습: ${ps.map((n) => n.name).join(", ") || "없음"}`);
+      if (!ap) { Object.assign(W, save); return; }
+      t.check(W.events.some((ev) => ev && ev.actor === ap.id && ev.data && ev.data.pupil), "수습이 들어온 일이 소식에 남는다");
+      W.weather = { kind: "맑음" }; W.clock = (9 - 6) * 60;
+      let d = save.day; for (; d < save.day + 120 && (W.day = d, !G.fieldOut(W, ap)); d++);
+      t.check(G.fieldOut(W, ap), `${d - save.day}일 뒤 아침 9시엔 표본을 모으러 나간다`);
+      const sp = G.apprenticeSpot(W, ap), lsp = G.lordSpot(W, L);
+      t.check(sp && sp.length === 2 && G.fieldTiles(W, bd).some(([x, y]) => x === sp[0] && y === sp[1]), `나갈 자리: ${sp}`);
+      t.check(lsp && lsp[2] === true && lsp[5] === bd.id, "탑주는 탑 안에 있다");
+      W.weather = { kind: "비" }; t.check(!G.fieldOut(W, ap), "비 오는 날은 탑에 있다"); W.weather = { kind: "맑음" };
+      // 서고에 있다가 걸어 나간다
+      W.ppos = { x: bd.door[0] + 0.5, y: bd.door[1] + 2.5 };
+      G.updateWalkers(W, 0.05); const k = G.walkers.get(ap.id);
+      Object.assign(k, { inside: true, bd: bd.id, f: 1, tf: 1, x: bd.x + 1.5, y: bd.y + 2.5, tix: bd.x + 1.5, tiy: bd.y + 2.5, path: [] });
+      let sawFloor0 = false, i = 0;
+      for (; i < 400 && k.inside; i++) { G.updateWalkers(W, 0.1); if (k.inside && (k.f || 0) === 0) sawFloor0 = true; }
+      t.check(!k.inside && sawFloor0, `계단으로 내려와 문으로 나왔다 (${(i * 0.1).toFixed(1)}초)`);
+      for (let j = 0; j < 600 && Math.hypot(k.x - sp[0] - 0.5, k.y - sp[1] - 0.5) > 0.3; j++) G.updateWalkers(W, 0.1);
+      t.check(Math.hypot(k.x - sp[0] - 0.5, k.y - sp[1] - 0.5) <= 0.3 && /표본/.test(G.activity(W, ap)), `${ap.name}: ${G.activity(W, ap)}`);
+      // 수습을 마치면 마을로 내려간다 (엔진이 견습을 끝낸 다음 날)
+      ap.apprentice = null; W.day = save.day + 300; G.towerApprentices(W, q);
+      t.check(!ap.towerApprentice && A.knows(ap, "magic_" + q.el) && W.events.some((ev) => ev && ev.kind === "apprentice_done" && ev.actor === ap.id), `수습을 마쳤다: ${(W.events.filter((ev) => ev && ev.kind === "apprentice_done" && ev.actor === ap.id).pop() || {}).text}`);
+      Object.assign(W, { day: save.day, clock: save.clock, weather: save.weather, ppos: save.ppos });
     } },
     { id: "handstart", name: "직업 없이 시작: 촌장이 이어 주는 세 가지 일을 거들어 보고, 마음 가는 일을 고르면 그 일의 첫 걸음이 이어진다 (마법사는 고를 수 없다)", run(t) {
       const W = t.w, p = t.p(), e = t.e();

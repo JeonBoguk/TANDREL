@@ -1158,6 +1158,16 @@
       const why = { see: h ? `${jo(h.name, "을/를")} 보러` : "사람 보러", shop: `${a.got || a.item ? jo((G.ITEMS[a.got || a.item] || {}).name || "물건", "을/를") : "물건을"} 사러`, heal: "몸 좀 고치러", tour: "구경 삼아" }[a.why] || "볼일이 있어서";
       return `${home}에서 ${why} 왔어요. ${left <= 0 ? "내일 아침이면 돌아가요." : `${left}밤 더 묵고 가요.`}`;
     }
+    if (n.towerApprentice && !n.trip && !n.at_war) { // 수습 마법사: 표본 모으기와 스승 이야기
+      const E = (root.MAGIC_EL || {})[n.towerApprentice] || {}, LL = G.lordLandOf(n.towerApprentice), ms = n.apprentice && w.npcs[n.apprentice.master];
+      if (G.fieldOut(w, n)) return pick(w, [`${jo(LL.sample, "을/를")} 모으는 중이에요. ${E.name}의 기운이 얼마나 배었는지 탑에 가져가서 재 봐야 해요.`, `${jo(LL.name, "은/는")} ${E.name}의 힘이 짙어서, 날마다 표본을 모아 두면 흐름이 보인대요.`, `표본 모으기는 수습들 몫이에요. ${ms ? jo(ms.name, "이/가") + " 하나하나 다 들여다봐요." : ""}`]);
+      return pick(w, [`${ms ? ms.name + " 밑에서" : "탑에서"} ${E.name} 마법을 배우는 중이에요. 아직 불씨 하나 제대로 못 다뤄요.`, "서고 책을 베껴 쓰는 게 오늘 일이에요. 팔이 빠질 것 같아요.", `수습이 끝나면 ${jo(w.towns[n.town] ? w.towns[n.town].name : "마을", "으로/로")} 내려가 어엿한 마법사로 일할 거예요.`]);
+    }
+    if (n.towerLord && !n.trip && !n.at_war) { // 탑주: 탑 이야기와, 아직 그 마법을 모르는 손님에게는 거들어 보라는 말
+      const E = (root.MAGIC_EL || {})[n.towerLord] || {}, k = "magic_" + n.towerLord, LL = G.lordLandOf(n.towerLord), pupils = G.apprenticesOf(w, n.towerLord);
+      if (!A.knows(w.player, k) && w.rng.next() < 0.6) return pick(w, [`${E.tower}에 온 손님은 오랜만이네요. ${E.name}의 흐름을 재는 일을 거들어 보겠어요? 두어 번이면 기초는 가르쳐 드릴게요.`, `${E.name}의 힘은 이 땅에서 가장 짙어요. 배우고 싶으면 연구부터 거들어 봐요.`]);
+      return pick(w, [pupils.length ? `${pupils.length > 1 ? jo(pupils[0].name, "과/와") + " " + jo(pupils[1].name, "이/가") : jo(pupils[0].name, "이/가")} ${LL.name}에서 모아 온 ${jo(LL.sample, "을/를")} 정리하는 중이에요.` : `수습을 들여야 하는데, 요즘 젊은 사람들은 탑까지 오려고 하질 않네요.`, `요즘은 ${E.name}의 흐름이 들떠 있어요. 기록할 게 많네요.`, "서고 책은 함부로 빼 가면 안 돼요. 계단 조심하고요.", `${E.tower}를 맡은 지도 꽤 됐네요. 마을보다 여기가 조용해서 좋아요.`]);
+    }
     const I = A.illOf(n);
     if (I) return I.hurt ? pick(w, ["일하다 좀 다쳐서요. 며칠은 쉬어야 한대요.", "다친 데가 아직 욱신거려요."]) : I === A.ILLS.frail ? pick(w, ["요즘은 몸이 예전 같지 않아요.", "기운이 없어서 누워 있었어요."]) : pick(w, [w.day - n.ill.since >= 2 ? `${I.name} 때문에 며칠째 누워 있어요.` : `${jo(I.name, "이/가")} 들었나 봐요. 오늘은 누워 있으려고요.`, `${jo(I.name, "이/가")} 들어서 몸이 무거워요. 옮을지 모르니 가까이 오지 마요.`]);
     if (n.grief && w.npcs[n.grief.of] && w.rng.next() < 0.6) { const d = w.npcs[n.grief.of], who = d.id === n.lateSpouse ? "그이" : n.children.includes(d.id) ? "우리 애" : n.parents.includes(d.id) ? "부모님" : d.name; return pick(w, [`요즘은 ${who} 생각이 자꾸 나요.`, `${jo(who, "이/가")} 떠난 뒤로 집이 너무 조용해요.`, "괜찮아요… 시간이 지나면 나아지겠죠."]); }

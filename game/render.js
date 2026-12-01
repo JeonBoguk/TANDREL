@@ -868,6 +868,7 @@
     frontWall(b, bd, w) {
       if (ART) {
         const [sx, sy] = this.toBuf(bd.x, bd.y), Wd = bd.w * TS, Hd = bd.h * TS, dx = (bd.door[0] - bd.x) * TS, St = ART.MAT.stone;
+        if (G.floorOf && G.floorOf(w, bd) > 0) { b.fillStyle = INK16; b.fillRect(sx - 2, sy + Hd - 3, Wd + 4, 5); b.fillStyle = St[3]; b.fillRect(sx - 2, sy + Hd - 2, Wd + 4, 3); b.fillStyle = St[5]; b.fillRect(sx - 2, sy + Hd - 2, Wd + 4, 1); return; } // 위층: 문이 없는 벽
         for (const [x0, x1] of [[-2, dx], [dx + TS, Wd + 2]]) { b.fillStyle = INK16; b.fillRect(sx + x0, sy + Hd - 3, x1 - x0, 5); b.fillStyle = St[3]; b.fillRect(sx + x0, sy + Hd - 2, x1 - x0, 3); b.fillStyle = St[5]; b.fillRect(sx + x0, sy + Hd - 2, x1 - x0, 1); }
         b.fillStyle = ART.MAT.timber[2]; b.fillRect(sx + dx, sy + Hd, 2, 2); b.fillRect(sx + dx + TS - 2, sy + Hd, 2, 2);
         return;
@@ -895,6 +896,20 @@
         case "desk": ol(0, 3, 16, 9); R(0, 3, 16, 6, "#9a6a3a"); R(3, 4, 5, 3, "#f2e2b8"); R(10, 4, 2, 3, "#2a2a3a"); R(1, 9, 2, 4, "#6a4428"); R(13, 9, 2, 4, "#6a4428"); break;
         case "crate": ol(2, 3, 12, 11); R(2, 3, 12, 11, "#b88a50"); R(2, 3, 12, 1, "#d0a868"); R(2, 8, 12, 1, "#8a6030"); R(7, 3, 1, 11, "#8a6030"); break;
         case "chair": ol(4, 1, 8, 12); R(4, 1, 8, 3, "#8a5a32"); R(4, 6, 8, 3, "#b07a44"); R(4, 9, 2, 4, "#7a5230"); R(10, 9, 2, 4, "#7a5230"); break;
+        case "stairs_up": // 뒤쪽(위)으로 올라가는 나무 계단: 위로 갈수록 밝고, 꼭대기는 위층으로 뚫린 어둠
+          R(1, -5, 14, 20, "#26180f"); R(2, -4, 2, 18, "#a8743f"); R(12, -4, 2, 18, "#7a5230"); R(2, -4, 1, 18, "#d29a5c");
+          R(4, -4, 8, 3, "#1a100a");
+          for (const [y, c] of [[-1, "#e0b070"], [3, "#d29a5c"], [7, "#b07a44"], [11, "#8a5a32"]]) { R(4, y, 8, 3, c); R(4, y + 3, 8, 1, "#5a3a20"); }
+          break;
+        case "stairs_down": // 바닥에 뚫린 계단 구멍: 아래로 갈수록 어둡다
+          R(1, 1, 14, 14, "#26180f"); R(2, 2, 12, 1, "#9a948a"); R(2, 2, 1, 12, "#9a948a");
+          for (const [y, c] of [[3, "#b07a44"], [6, "#8a5a32"], [9, "#5a3a20"], [12, "#3a2414"]]) { R(3, y, 10, 2, c); R(3, y + 2, 10, 1, "#1a100a"); }
+          break;
+        case "shelf": { // 책장: 두 칸에 색색의 책등
+          ol(1, -5, 14, 18); R(1, -5, 14, 18, "#7a5230"); R(1, -5, 14, 1, "#a8743f");
+          for (const y0 of [-3, 4]) { R(2, y0, 12, 6, "#3a2414"); [["#b8463a", 2], ["#5b80c2", 2], ["#e2b84a", 1], ["#4f7041", 2], ["#ece4d2", 1], ["#7a5ab0", 2]].reduce((x, [c, wd]) => { R(x, y0 + 1 + (x % 3 === 0 ? 1 : 0), wd, 5 - (x % 3 === 0 ? 1 : 0), c); return x + wd + 0; }, 3); }
+          R(1, 11, 14, 2, "#5a3a20"); break;
+        }
         case "rug": R(1, 1, 14, 14, "#4f8a4a"); R(2, 2, 12, 12, "#6fae5a"); R(4, 4, 8, 8, "#e8c45a"); break;
         case "pot": ol(5, 7, 6, 6); R(5, 7, 6, 6, "#c46a3a"); R(5, 7, 6, 1, "#e08a5a"); R(6, 1, 2, 6, "#3a8a3a"); R(8, 2, 3, 3, "#4fae4a"); R(4, 3, 3, 2, "#e57ab0"); break;
         case "basket": ol(3, 6, 10, 7); R(3, 6, 10, 7, "#c9a24a"); for (let k = 3; k < 13; k += 2) R(k, 6, 1, 7, "#a8823a"); R(3, 6, 10, 1, "#e8c46a"); break;
@@ -1171,6 +1186,20 @@
         case "basket": R(2, 7, 12, 7, col); for (let k = 3; k < 14; k += 2) R(k, 7, 1, 7, d); R(4, 3, 8, 1, d); R(3, 4, 1, 3, d); R(12, 4, 1, 3, d); break;
         case "chair": R(4, 2, 8, 6, col); R(4, 8, 8, 2, l); R(4, 10, 2, 5, d); R(10, 10, 2, 5, d); break;
         case "table": R(2, 5, 12, 3, l); R(2, 8, 12, 1, d); R(3, 9, 2, 6, d); R(11, 9, 2, 6, d); break;
+        case "stairs_up": // 뒤쪽(위)으로 올라가는 나무 계단: 위로 갈수록 밝고, 꼭대기는 위층으로 뚫린 어둠
+          R(1, -5, 14, 20, "#26180f"); R(2, -4, 2, 18, "#a8743f"); R(12, -4, 2, 18, "#7a5230"); R(2, -4, 1, 18, "#d29a5c");
+          R(4, -4, 8, 3, "#1a100a");
+          for (const [y, c] of [[-1, "#e0b070"], [3, "#d29a5c"], [7, "#b07a44"], [11, "#8a5a32"]]) { R(4, y, 8, 3, c); R(4, y + 3, 8, 1, "#5a3a20"); }
+          break;
+        case "stairs_down": // 바닥에 뚫린 계단 구멍: 아래로 갈수록 어둡다
+          R(1, 1, 14, 14, "#26180f"); R(2, 2, 12, 1, "#9a948a"); R(2, 2, 1, 12, "#9a948a");
+          for (const [y, c] of [[3, "#b07a44"], [6, "#8a5a32"], [9, "#5a3a20"], [12, "#3a2414"]]) { R(3, y, 10, 2, c); R(3, y + 2, 10, 1, "#1a100a"); }
+          break;
+        case "shelf": { // 책장: 두 칸에 색색의 책등
+          ol(1, -5, 14, 18); R(1, -5, 14, 18, "#7a5230"); R(1, -5, 14, 1, "#a8743f");
+          for (const y0 of [-3, 4]) { R(2, y0, 12, 6, "#3a2414"); [["#b8463a", 2], ["#5b80c2", 2], ["#e2b84a", 1], ["#4f7041", 2], ["#ece4d2", 1], ["#7a5ab0", 2]].reduce((x, [c, wd]) => { R(x, y0 + 1 + (x % 3 === 0 ? 1 : 0), wd, 5 - (x % 3 === 0 ? 1 : 0), c); return x + wd + 0; }, 3); }
+          R(1, 11, 14, 2, "#5a3a20"); break;
+        }
         case "rug": R(2, 3, 12, 10, col); R(4, 5, 8, 6, "#e8c45a"); R(6, 7, 4, 2, col); break;
         case "pot": R(4, 8, 8, 7, col); R(4, 8, 8, 1, l); R(7, 2, 2, 6, "#3a8a3a"); R(4, 3, 3, 3, "#e57ab0"); R(9, 4, 3, 3, "#4fae4a"); break;
         default: R(3, 4, 10, 10, col); R(3, 4, 10, 2, l); R(7, 6, 2, 6, d);
