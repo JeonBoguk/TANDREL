@@ -371,7 +371,41 @@
   // 소품 그림 (위치마다 씨앗이 달라 모양이 조금씩 다르다)
   const SPR = new Map();
   function sprite(key, make) { let s = SPR.get(key); if (!s) { const r = make(); s = { c: toCanvas(r.buf), ax: r.ax, ay: r.ay, sh: r.shadow }; SPR.set(key, s); } return s; }
+  // 자연물(32px): game/tex/props/*.png (Gemini로 생성). 잎은 명암 번호(R, A 255)라 계절 색으로 칠한다
+  const PROPS = { meta: null, img: {} }, LEAF4 = {
+    봄: ["#34482a", "#4e6630", "#6a8238", "#8a9e4a"], 여름: ["#2c4228", "#425a2e", "#5a7434", "#768c42"],
+    가을: ["#5a3424", "#86502e", "#b0743a", "#cc9a52"], 겨울: ["#4a5458", "#7a8a90", "#c8d2d6", "#eef2f4"] };
+  const PINE4 = { 봄: ["#1e3428", "#2a4a34", "#3a6040", "#4e7a4c"], 여름: ["#1e3428", "#2a4a34", "#3a6040", "#4e7a4c"], 가을: ["#22362a", "#2e4c36", "#3e6242", "#527a4c"], 겨울: ["#1e3428", "#3a5a48", "#c8d4d8", "#f2f6f8"] };
+  if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/props/props.json").then((r) => r.json()).then((m) => {
+    for (const k of Object.keys(m)) { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const x = c.getContext("2d"); x.drawImage(im, 0, 0); PROPS.img[k] = x.getImageData(0, 0, im.width, im.height); if (Object.keys(PROPS.img).length === Object.keys(m).length) PROPS.meta = m; }; im.src = `tex/props/${k}.png`; }
+  }).catch(() => {});
+  const PSPR = new Map();
+  function prop32(name, season, sh) {
+    const key = name + "|" + season;
+    let s = PSPR.get(key);
+    if (s) return s;
+    const m = PROPS.meta[name], d = PROPS.img[name], c = document.createElement("canvas"); c.width = m.w; c.height = m.h;
+    const x = c.getContext("2d"), out = x.createImageData(m.w, m.h), R = (/^pine/.test(name) ? PINE4 : LEAF4)[season] || LEAF4.봄, RC = R.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+    for (let i = 0; i < m.w * m.h; i++) { const a = d.data[i * 4 + 3]; if (!a) continue; const o = i * 4;
+      if (a === 255) { const g = RC[Math.min(3, d.data[o])]; out.data[o] = g[0]; out.data[o + 1] = g[1]; out.data[o + 2] = g[2]; } else { out.data[o] = d.data[o]; out.data[o + 1] = d.data[o + 1]; out.data[o + 2] = d.data[o + 2]; }
+      out.data[o + 3] = 255; }
+    x.putImageData(out, 0, 0);
+    s = { c, ax: m.ax / RES, ay: m.ay / RES, sh, hi: true };
+    PSPR.set(key, s);
+    return s;
+  }
   function propSprite(o, seed, season, ready) {
+    if (PROPS.meta) {   // 새 그림: 자리마다 씨앗으로 여섯 가운데 하나
+      const v = seed % 6, h = seed % 3;
+      switch (o) {
+        case O.OAK: return prop32("oak" + v, season, { rx: 15, ry: 4 });
+        case O.APPLE: return ready && (season === "여름" || season === "가을") ? prop32("apple" + v, season, { rx: 14, ry: 4 }) : prop32("oak" + v, season, { rx: 15, ry: 4 });
+        case O.PINE: return prop32("pine" + v, season, { rx: 11, ry: 3 });
+        case O.BUSH: return prop32("bush" + (h + (ready ? 3 : 0)), season, { rx: 9, ry: 2 });
+        case O.ROCK: return prop32("rock" + v, season, { rx: 7, ry: 2 });
+        case O.STUMP: return prop32("stump" + v, season, { rx: 7, ry: 2 });
+      }
+    }
     switch (o) {
       case O.OAK: case O.APPLE: { const kind = o === O.APPLE && ready && (season === "여름" || season === "가을") ? "apple" : season === "가을" ? "autumn" : "oak"; return sprite(`t${kind}${seed}${season}`, () => ART.tree(seed, kind, LEAF_S[season] && kind !== "apple" ? LEAF_S[season] : undefined)); }
       case O.PINE: return sprite(`p${seed}${season}`, () => ART.pine(seed, PINE_S[season]));
@@ -824,7 +858,7 @@
       if (ART && (o === O.OAK || o === O.APPLE || o === O.PINE || o === O.BUSH || o === O.ROCK || o === O.STUMP)) {
         const s = propSprite(o, 1 + Math.floor(v * 5), w.season, o === O.BUSH ? G.berryReady(w, x, y) : ready);
         if (s.sh) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, s.sh.rx, s.sh.ry + 0.5, 0, 0, Math.PI * 2); b.fill(); }
-        b.drawImage(s.c, cx - s.ax, by + 1 - s.ay);
+        if (s.hi) b.drawImage(s.c, cx - s.ax, by + 1 - s.ay, s.c.width / RES, s.c.height / RES); else b.drawImage(s.c, cx - s.ax, by + 1 - s.ay);
         return;
       }
       const SP = root.Spr16;

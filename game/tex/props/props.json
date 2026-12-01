@@ -1,0 +1,254 @@
+{
+"oak0": {
+"w": 89,
+"h": 116,
+"ax": 44,
+"ay": 114,
+"leaf": true
+},
+"oak1": {
+"w": 66,
+"h": 116,
+"ax": 33,
+"ay": 114,
+"leaf": true
+},
+"oak2": {
+"w": 118,
+"h": 116,
+"ax": 59,
+"ay": 114,
+"leaf": true
+},
+"oak3": {
+"w": 87,
+"h": 116,
+"ax": 43,
+"ay": 114,
+"leaf": true
+},
+"oak4": {
+"w": 106,
+"h": 116,
+"ax": 53,
+"ay": 114,
+"leaf": true
+},
+"oak5": {
+"w": 116,
+"h": 116,
+"ax": 58,
+"ay": 114,
+"leaf": true
+},
+"apple0": {
+"w": 87,
+"h": 112,
+"ax": 43,
+"ay": 110,
+"leaf": true
+},
+"apple1": {
+"w": 88,
+"h": 113,
+"ax": 44,
+"ay": 111,
+"leaf": true
+},
+"apple2": {
+"w": 88,
+"h": 112,
+"ax": 44,
+"ay": 110,
+"leaf": true
+},
+"apple3": {
+"w": 88,
+"h": 113,
+"ax": 44,
+"ay": 111,
+"leaf": true
+},
+"apple4": {
+"w": 88,
+"h": 113,
+"ax": 44,
+"ay": 111,
+"leaf": true
+},
+"apple5": {
+"w": 88,
+"h": 113,
+"ax": 44,
+"ay": 111,
+"leaf": true
+},
+"pine0": {
+"w": 70,
+"h": 120,
+"ax": 35,
+"ay": 118,
+"leaf": true
+},
+"pine1": {
+"w": 66,
+"h": 120,
+"ax": 33,
+"ay": 118,
+"leaf": true
+},
+"pine2": {
+"w": 76,
+"h": 120,
+"ax": 38,
+"ay": 118,
+"leaf": true
+},
+"pine3": {
+"w": 83,
+"h": 120,
+"ax": 41,
+"ay": 118,
+"leaf": true
+},
+"pine4": {
+"w": 68,
+"h": 120,
+"ax": 34,
+"ay": 118,
+"leaf": true
+},
+"pine5": {
+"w": 78,
+"h": 120,
+"ax": 39,
+"ay": 118,
+"leaf": true
+},
+"bush0": {
+"w": 38,
+"h": 36,
+"ax": 19,
+"ay": 34,
+"leaf": true
+},
+"bush1": {
+"w": 38,
+"h": 36,
+"ax": 19,
+"ay": 34,
+"leaf": true
+},
+"bush2": {
+"w": 38,
+"h": 36,
+"ax": 19,
+"ay": 34,
+"leaf": true
+},
+"bush3": {
+"w": 39,
+"h": 36,
+"ax": 19,
+"ay": 34,
+"leaf": true
+},
+"bush4": {
+"w": 38,
+"h": 36,
+"ax": 19,
+"ay": 34,
+"leaf": true
+},
+"bush5": {
+"w": 39,
+"h": 36,
+"ax": 19,
+"ay": 34,
+"leaf": true
+},
+"rock0": {
+"w": 31,
+"h": 28,
+"ax": 15,
+"ay": 26,
+"leaf": true
+},
+"rock1": {
+"w": 31,
+"h": 28,
+"ax": 15,
+"ay": 26,
+"leaf": true
+},
+"rock2": {
+"w": 36,
+"h": 28,
+"ax": 18,
+"ay": 26,
+"leaf": true
+},
+"rock3": {
+"w": 21,
+"h": 29,
+"ax": 10,
+"ay": 27,
+"leaf": true
+},
+"rock4": {
+"w": 32,
+"h": 28,
+"ax": 16,
+"ay": 26,
+"leaf": true
+},
+"rock5": {
+"w": 39,
+"h": 28,
+"ax": 19,
+"ay": 26,
+"leaf": true
+},
+"stump0": {
+"w": 29,
+"h": 26,
+"ax": 14,
+"ay": 24,
+"leaf": false
+},
+"stump1": {
+"w": 29,
+"h": 26,
+"ax": 14,
+"ay": 24,
+"leaf": false
+},
+"stump2": {
+"w": 29,
+"h": 26,
+"ax": 14,
+"ay": 24,
+"leaf": false
+},
+"stump3": {
+"w": 31,
+"h": 26,
+"ax": 15,
+"ay": 24,
+"leaf": false
+},
+"stump4": {
+"w": 31,
+"h": 26,
+"ax": 15,
+"ay": 24,
+"leaf": false
+},
+"stump5": {
+"w": 29,
+"h": 26,
+"ax": 14,
+"ay": 24,
+"leaf": false
+}
+}

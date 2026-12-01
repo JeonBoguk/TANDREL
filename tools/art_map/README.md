@@ -8,3 +8,4 @@ game/tex/*.png (풀·흙·돌길·밭·모래·물·황무지)를 만든 스크�
 
 경로(../pilot, ../B_scene.png, ../../tandrel/game/tex)는 작업 폴더 기준이라 옮겨 쓰려면 고쳐야 한다.
 4. `python stones.py`: 돌길 무늬에서 돌 하나하나를 찾아 칸마다 돌 중심까지의 거리를 적은 pave_ctr.png를 만든다. 게임은 중심이 길 안인 돌만 통째로 그린다(잡음 경계로 오리면 가장자리 돌이 반쪽이 된다).
+5. `python props_gen.py gen | cut`: 나무·사과나무·소나무·덤불·바위·그루터기를 종류마다 여섯씩 Gemini로 그리고(마젠타 배경 3×2), 목표 키에 맞춘 칸으로 떼어 game/tex/props/에 둔다. 잎은 명암 번호로 저장해 게임이 계절 색(render.js LEAF4·PINE4)으로 칠한다.
