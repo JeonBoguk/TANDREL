@@ -15,8 +15,8 @@
   const FRONT = (A.CONTENT.towns.find((t) => t.border) || A.CONTENT.towns[0]).id; // 마왕군과 맞닿은 국경 마을
   const MW = Math.max(300, ...A.CONTENT.towns.map((t) => t.pos[0] + 22)), MH = Math.max(200, ...A.CONTENT.towns.map((t) => t.pos[1] + 22));
   const T = { GRASS: 0, DIRT: 1, SAND: 2, WATER: 3, DEEP: 4, CLIFF: 5, FLOOR: 6, PAVE: 7, FIELD: 8, WASTE: 9, BRIDGE: 10, GRAVEL: 11 };
-  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14 };
-  const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN]);
+  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14, DECOR: 15 };
+  const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN, O.DECOR]);
   const TOWN_BOX = { x0: -17, x1: 16, y0: -11, y1: 16 };
   const BUILD_DEF = [
     { kind: "tavern", name: "주점", x: 4, y: -8, w: 7, h: 5 },
@@ -223,6 +223,18 @@
     for (const q of places) if (q.kind === "tower") { const bd = buildings[q.b], [tx, ty] = TOWN_POS[bd.town], side = tx < bd.x ? bd.x - 2 : bd.x + 5, G = [[tx + TOWN_BOX.x0, ty], [tx + TOWN_BOX.x1, ty], [tx, ty + TOWN_BOX.y0], [tx, ty + 10]].reduce((p, r) => (dist(...r, side, bd.door[1] + 1) < dist(...p, side, bd.door[1] + 1) ? r : p)); road(side, bd.door[1] + 1, G[0], G[1]); }
     // 길 등급을 덮어 그린다 (자갈·돌·넓힌 마찻길). 건물 자리는 이미 정해졌다
     for (const [a, b] of ROADS) { const g = RG.l[a < b ? `${a}|${b}` : `${b}|${a}`] || 0; if (g > 0) { const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1, g); } }
+    // 건물 곁 살림살이(통·상자·장작·화분…): 앞쪽 양 모서리 바로 옆 풀밭에 한 칸씩. 무엇인지는 화면이 옆 건물 종류로 고른다.
+    // 문 앞길·다른 건물·길과 겹치지 않는 칸에만, 자리마다 정해진 운으로(모든 건물에 다 놓지는 않는다)
+    for (const bd of buildings) {
+      if (bd.kind === "tower") continue;
+      for (const [x, y] of [[bd.x - 1, bd.y + bd.h - 1], [bd.x + bd.w, bd.y + bd.h - 1]]) {
+        if (!inb(x, y) || h2(x, y, 91) < 0.25) continue;
+        const i = I(x, y);
+        if (obj[i] || solid[i] >= 0 || getT(x, y) !== T.GRASS || getT(x, y + 1) === T.PAVE && x === bd.door[0]) continue;
+        if (buildings.some((o) => o !== bd && o.door[0] === x && o.door[1] === y)) continue;
+        obj[i] = O.DECOR;
+      }
+    }
     // 자연물
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
       const i = I(x, y), t = tile[i];

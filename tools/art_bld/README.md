@@ -10,4 +10,4 @@ game/tex/bld/kind/*.png (집 둘·여관·주점·대장간·신전·길드·시
 게임(render.js kindSprite)은 그림 가운데(문)를 실제 문 칸에 맞춰 놓고, 지붕은 목수가 고른 색으로, 겨울엔 위쪽에 눈, 넓힌 건물은 문 양옆 벽 띠(24칸)를 되풀이해 늘린다. 벽 재질 선택은 통 그림이라 반영되지 않는다.
 
 ## 건물 둘레 장식
-`python decor_gen.py gen` → `cut`(칸마다 떼어 목표 높이로, 4×3 한 장에 모은다) → `python refine.py snap refined decor`(격자 다듬기, 가로 한 줄로 늘어놓으면 빈칸이 커져 실패했다) → `final`. 결과는 game/tex/decor/. 게임(render.js drawDecor)은 건물 앞 벽 밑에 종류별로 몇 개를 놓고, 문 앞은 비우고 겨울엔 꽃을 뺀다.
+`python decor_gen.py gen` → `cut`(칸마다 떼어 목표 높이로, 4×3 한 장에 모은다) → `python refine.py snap refined decor`(격자 다듬기, 가로 한 줄로 늘어놓으면 빈칸이 커져 실패했다) → `final`. 결과는 game/tex/decor/. 지도(game.js buildMap)가 건물 앞 양 모서리 옆 풀밭에 O.DECOR 칸을 두고(사람이 비켜 간다), 화면은 옆 건물 종류에 어울리는 것을 그림자와 함께 그린다. 겨울엔 꽃을 뺀다. (처음엔 건물 앞면 위에 겹쳐 그렸는데 벽에 붙어 떠 보여 바꿨다)

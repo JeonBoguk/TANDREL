@@ -527,7 +527,7 @@
     b.restore();
   }
   // ---------------------------------------------------------------- 건물 둘레 장식 (game/tex/decor: Gemini로 그려 격자를 다듬은 것)
-  // 건물 앞 벽 밑(건물이 차지한 칸 안이라 길을 막지 않는다)에 종류별로 몇 개. 문 앞은 비우고, 겨울엔 꽃을 뺀다
+  // 지도의 O.DECOR 칸(건물 앞 모서리 옆, game.js buildMap)에 옆 건물 종류에 어울리는 것을 놓는다. 겨울엔 꽃을 뺀다
   const DECOR = { meta: null, img: {} };
   if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/decor/decor.json").then((r) => r.json()).then((m) => {
     for (const k of Object.keys(m)) { const im = new Image(); im.onload = () => { DECOR.img[k] = im; if (Object.keys(DECOR.img).length === Object.keys(m).length) DECOR.meta = m; }; im.src = `tex/decor/${k}.png`; }
@@ -535,24 +535,6 @@
   const DECOR_KIND = { house: ["planter", "pot", "shrub", "bucket", "barrel", "pot"], inn: ["bench", "barrel", "pot", "planter"], tavern: ["barrels", "bench", "barrel", "crates"],
     forge: ["woodpile", "crates", "bucket", "barrel", "woodpile"], market: ["crates", "sacks", "basket", "crate", "barrels"], temple: ["planter", "pot", "shrub", "planter"], guild: ["crates", "barrel", "crate", "bench"] };
   const FLOWERS = new Set(["planter", "pot"]);
-  function drawDecor(b, bd, sx, by, W, winter) {
-    const list = DECOR_KIND[bd.kind]; if (!DECOR.meta || !list) return;
-    const doorX = sx + (bd.door[0] - bd.x + 0.5) * TS, L = sx + 3, R = sx + W - 3;
-    const slots = [[L, doorX - 13], [doorX + 13, R]];   // 문 왼쪽 구간, 오른쪽 구간
-    let k = 0;
-    for (const [a, z] of slots) {
-      let x = a;
-      while (x < z) {
-        const it = list[Math.floor(hash(bd.id + 3, k++, 61) * list.length) % list.length], m = DECOR.meta[it];
-        if (!m) break;
-        const w = m.w / RES;
-        if (x + w > z) break;
-        const skip = hash(bd.id + 5, k, 62) < 0.3 || (winter && FLOWERS.has(it));
-        if (!skip) b.drawImage(DECOR.img[it], Math.round(x * RES) / RES, by + 1 - m.h / RES, w, m.h / RES);
-        x += w + 2 + Math.floor(hash(bd.id, k, 63) * 6);
-      }
-    }
-  }
   const HIB = new Map();
   function buildingCanvas(s) {   // 재질 그림을 다 불러왔으면 두 배 해상도 그림, 아니면 예전 그림
     if (!texReady() || !s.mat) return null;
@@ -981,6 +963,16 @@
         if (s.hi) b.drawImage(s.c, cx - s.ax, by + 1 - s.ay, s.c.width / RES, s.c.height / RES); else b.drawImage(s.c, cx - s.ax, by + 1 - s.ay);
         return;
       }
+      if (o === O.DECOR) {   // 건물 곁 살림살이: 옆 건물 종류에 어울리는 것, 발치에 그림자
+        if (!DECOR.meta) return;
+        const nb = [[x + 1, y], [x - 1, y], [x, y - 1]].map(([u, v]) => (MAP.inb(u, v) ? MAP.solid[MAP.I(u, v)] : -1)).find((k) => k >= 0), kind = nb >= 0 ? MAP.buildings[nb].kind : "house";
+        let list = DECOR_KIND[kind] || DECOR_KIND.house; if (w.season === "겨울") list = list.filter((it) => !FLOWERS.has(it)) ;
+        const it = list[Math.floor(hash(x, y, 64) * list.length) % list.length], m = DECOR.meta[it]; if (!m) return;
+        const dw = m.w / RES, dh = m.h / RES;
+        b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx + 1, by, Math.max(4, dw / 2), 2, 0, 0, Math.PI * 2); b.fill();
+        b.drawImage(DECOR.img[it], Math.round((cx - dw / 2) * RES) / RES, by + 1 - dh, dw, dh);
+        return;
+      }
       const SP = root.Spr16;
       if (SP && [O.HERB, O.SHROOM, O.FLOWER, O.TENT, O.SIGN, O.RUIN, O.MOUND].includes(o)) {
         let s = null;
@@ -1115,7 +1107,7 @@
       if (s.full) groundShadow(b, sx - s.ax, sy + H - s.ay, s.full.width / RES, s.full.height / RES);
       else { b.fillStyle = C.shadow; for (let k = 0; k < 4; k++) b.fillRect(sx + 2 + k, sy + H - 1 + k, W, 1); }
       const hc = s.full ? null : buildingCanvas(s);
-      if (s.full) { b.drawImage(s.full, sx - s.ax, sy + H - s.ay, s.full.width / RES, s.full.height / RES); drawDecor(b, bd, sx, sy + H, W, w.season === "겨울"); }
+      if (s.full) b.drawImage(s.full, sx - s.ax, sy + H - s.ay, s.full.width / RES, s.full.height / RES);
       else if (hc) b.drawImage(hc, sx - s.ax, sy + H - s.ay, s.c.width, s.c.height); else b.drawImage(s.c, sx - s.ax, sy + H - s.ay);
       const top = sy + H - s.ay, roofBottom = sy + H - s.sh.wallH - 3;
       bd._signAt = [sx + W / 2, top - 4];
