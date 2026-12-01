@@ -150,8 +150,131 @@ const TAIL = {
 };
 
 
-// ------------------------------------------------------------ 그리기
+// ------------------------------------------------------------ 새 마네킹(game/mannequin32.js의 MQ32) 위에 겹쳐 그리기
+// 마네킹은 Gemini로 그려 키 47칸으로 줄인 것. 눈은 줄이면 뭉개져서 칸 단위로 코드가 찍는다.
+// 정면 3×4(왼쪽 눈, 오른쪽 눈은 좌우 뒤집기), 옆 2×4(오른쪽이 얼굴 앞). K 윤곽 · W 흰자 · I 눈동자 · i 눈동자 짙음 · H 반짝임 · P 동공
+export const EYES32 = {
+  round: [["KKK", "WHI", "WPI", ".ii"], ["KK", "WI", "WP", ".i"]],
+  doll: [["KKK", "KHI", "WPI", "Kii"], ["KK", "KI", "WP", "Ki"]],
+  calm: [["...", "KKK", "WPI", ".ii"], ["..", "KK", "WP", ".i"]],
+  sharp: [["K..", "KKK", "WHI", ".Pi"], ["K.", "KK", "WI", ".P"]],
+  gentle: [[".KK", "WHI", "WPI", "Kii"], ["KK", "WI", "WP", "Ki"]],
+  dot: [["...", ".I.", ".P.", "..."], ["..", ".I", ".P", ".."]],
+  wide: [["KKK", "WHI", "WPI", "Wii"], ["KK", "WI", "WP", "Wi"]],
+  smile: [["...", ".K.", "K.K", "..."], ["..", ".K", "K.", ".."]],
+  squint: [["...", "...", "KKK", "..."], ["..", "..", "KK", ".."]],
+  slit: [["KKK", "WPI", "WPI", ".P."], ["KK", "WP", "IP", ".P"]],
+};
+/* 눈썹: [정면 왼쪽 눈 기준 (dx, dy)들, 옆 눈 기준 (dx, dy)들] */
+export const BROWS32 = {
+  none: [[], []],
+  flat: [[[0, -2], [1, -2], [2, -2]], [[-1, -2], [0, -2], [1, -2]]],
+  thin: [[[1, -2], [2, -2]], [[0, -2], [1, -2]]],
+  stern: [[[0, -2], [1, -2], [2, -1]], [[-1, -2], [0, -2], [1, -1]]],
+  worry: [[[0, -1], [1, -2], [2, -2]], [[-1, -1], [0, -2], [1, -2]]],
+  thick: [[[0, -2], [1, -2], [2, -2], [1, -3], [2, -3]], [[-1, -2], [0, -2], [1, -2], [0, -3], [1, -3]]],
+};
+const EYE_Y = 16, EYE_FX = [15, 22], EYE_SX = 23;
+const SYM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+function personFrameMQ(L, dir, frame, MQ, PT) {
+  const B = new Buf(40, 56), view = dir === "left" || dir === "right" ? "right" : dir, fk = frame === 1 ? 1 : frame === 3 ? 3 : 0;
+  const r4 = (r) => [darken(r[0], 0.25), r[0], r[1], r[2]];
+  const skin = r4(L.skin), pants = r4(L.pants), boots = L.boots ? [L.boots[0], L.boots[1], lighten(L.boots[1], 0.3)] : ["#3a2620", "#5a3e30", "#8a6a58"];
+  const set = (x, y, c) => { if (c && x >= 0 && y >= 0 && x < 40 && y < 56) B.set(x, y, c); };
+  const top = L.top || "shirt", over = L.over || null, bottom = top === "robe" ? "robe" : L.bottom || "pants";
+  const prop = L.prop && PROPS32[L.prop] ? PROPS32[L.prop] : null, hatKey = L.hat32 || L.hat, hooded = hatKey === "hood";
+  const P0 = { s: L.skin[1], S: L.skin[2], k: L.skin[0], h: L.hair[1], H: L.hair[2], j: L.hair[0], g: lighten(L.hair[2], 0.35),
+    o: L.hornColor || "#e6dcc0", O: darken(L.hornColor || "#a8987a", L.hornColor ? 0.3 : 0), x: L.markColor || darken(L.skin[0], 0.25), X: lighten(L.markColor || L.skin[1], 0.25) };
+  // 예전 머리 틀(14칸 폭, 판 x 13·y 12부터) 기준의 귀·뿔·꼬리·무늬를 새 머리(16칸 폭, 판 x 12~27·y 9~24)로: 왼쪽 반은 한 칸 왼쪽, 오른쪽 반은 한 칸 오른쪽, dy만큼 아래로
+  const head = (rows, x0, y0, dy, spread = 1) => rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) set(13 + x0 + x + (x0 + x < 7 ? -spread : spread), y0 + y + 8 + dy, P0[ch]); }));
+  const paint = (rows, ox, oy, P) => rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P[ch]) set(x + ox, y + oy, P[ch]); }));
+  // 조각: 옆모습 걸음 프레임은 걸음 자세에 맞춰 다시 생성한 옷(right1·right3)이 있으면 그것으로
+  const pk = (id) => { const p = PT && id && PT[id]; if (!p) return null; return (view === "right" && fk && p.views["right" + fk]) || p.views[view] || null; };
+  const lay = (pt, ramp, fromY = 0) => {
+    if (!pt) return;
+    if (pt.erase) pt.erase.forEach((r, y) => { for (let x = 1; x <= 40 && x < r.length; x++) if (r[x] === "x") B.px[y * 40 + x - 1] = 0; });
+    pt.rows.forEach((r, y) => { if (y < fromY) return; for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(x - 1, y, ch >= "0" && ch <= "3" ? ramp[+ch] : pt.pal[SYM.indexOf(ch)]); } });
+  };
+  // 모자를 쓰면 챙(모자에서 가장 넓은 줄)보다 위의 머리카락은 모자 속: 챙 아래로 내려오는 머리만 그린다. 머리띠·작은 관은 그대로
+  const HV = hatKey && HATS32[hatKey] && !["crown", "circlet", "ribbon"].includes(hatKey) ? HATS32[hatKey][view === "right" ? "side" : view] || HATS32[hatKey].down : null;
+  const brim = HV ? HV.rows.reduce((b, r, i) => (r.replace(/\./g, "").length > HV.rows[b].replace(/\./g, "").length ? i : b), 0) : 0;   // 가장 넓은 줄이 챙
+  const hairFrom = HV ? HV.y + 5 + brim : 0;
+  const hand = MQ.hands[view][fk];
+
+  // ---- 몸 뒤: 꼬리·긴 들것
+  if (L.tail && TAIL[L.tail] && view !== "up") {   // 꼬리 뿌리: 옆모습은 엉덩이 뒤(판 x 13), 정면은 몸 오른쪽 옆으로 비어져 나온 끝만
+    const T = TAIL[L.tail], rows = view === "right" ? T.rows : T.rows.map((r) => [...r].reverse().join(""));
+    rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) set((view === "right" ? 8 : 24) + x, 34 + y, P0[ch]); }));
+  }
+  if (prop && prop.back && view === "up") paint(prop.rows, 27 - prop.ax, 37 - prop.ay, prop.pal);
+  if (prop && prop.back && view === "right") paint(prop.rows, hand[0] - prop.ax, hand[1] - prop.ay, prop.pal);
+
+  // ---- 마네킹: 피부·바지·신발은 그 사람 색으로
+  const M = MQ.views[view][fk];
+  M.rows.forEach((r, y) => { for (let x = 0; x < 40; x++) { const ch = r[x]; if (ch === ".") continue;
+    set(x, y, ch >= "0" && ch <= "3" ? skin[+ch] : ch >= "4" && ch <= "6" ? pants[+ch - 4] : ch === "W" ? boots[0] : ch === "X" ? boots[1] : ch === "Y" ? boots[2] : M.pal[ch.charCodeAt(0) - 97]); } });
+
+  // ---- 얼굴: 눈·눈썹·나이·볼
+  if (view !== "up") {
+    const E = EYES32[L.eyeShape] || EYES32.round, iris = L.eye || "#6a4a30";
+    const C = { K: INK, W: "#f4eee4", I: iris, i: darken(iris, 0.4), H: "#ffffff", P: "#1e141a" };
+    const stamp = (rows, x0, flip) => rows.forEach((r, dy) => [...(flip ? [...r].reverse().join("") : r)].forEach((ch, dx) => set(x0 + dx, EYE_Y + dy, C[ch])));
+    const brow = L.browColor || darken(L.hair[0], 0.1), BR = BROWS32[L.brow] || BROWS32.flat;
+    if (view === "down") {
+      stamp(E[0], EYE_FX[0], false); stamp(E[0], EYE_FX[1], true);
+      for (const [dx, dy] of BR[0]) { set(EYE_FX[0] + dx, EYE_Y + dy, brow); set(EYE_FX[1] + 2 - dx, EYE_Y + dy, brow); }
+      if (L.lash) { set(EYE_FX[0] - 1, EYE_Y, INK); set(EYE_FX[1] + 3, EYE_Y, INK); }
+      if (L.age === "o") { for (const x of [15, 17, 22, 24]) set(x, 20, skin[0]); set(18, 23, skin[0]); set(21, 23, skin[0]); for (const x of [16, 19, 22]) set(x, 13, skin[1]); }
+      else if (L.age === "m") { set(14, 18, skin[1]); set(25, 18, skin[1]); }
+      if (L.blush !== false) { set(14, 21, "#e89a8e"); set(25, 21, "#e89a8e"); }
+    } else {
+      stamp(E[1], EYE_SX, false);
+      for (const [dx, dy] of BR[1]) set(EYE_SX + dx, EYE_Y + dy, brow);
+      if (L.lash) set(EYE_SX - 1, EYE_Y, INK);
+      if (L.age === "o") { set(23, 20, skin[0]); set(24, 20, skin[0]); set(24, 23, skin[0]); }
+      else if (L.age === "m") set(21, 18, skin[1]);
+      if (L.blush !== false) set(23, 21, "#e89a8e");
+    }
+  }
+  if (L.marks && view !== "up") {
+    const MK = view === "right"
+      ? { stripes: [[8, 6], [9, 6], [10, 7], [11, 7], [10, 13]], spots: [[8, 6], [11, 7], [7, 12], [10, 13]], scales: [[7, 12], [8, 13], [9, 12], [6, 13]] }
+      : { stripes: [[1, 10], [2, 10], [11, 10], [12, 10], [6, 6], [7, 6], [1, 12], [12, 12]], spots: [[2, 7], [11, 6], [1, 12], [12, 13], [5, 6]], scales: [[1, 11], [2, 12], [11, 11], [12, 12], [1, 13], [12, 13]] };
+    for (const [x, y] of MK[L.marks] || []) head([(x + y) % 2 ? "x" : "X"], x, y, 3);
+  }
+
+  // ---- 옷·수염·머리카락 조각 (옆모습은 수염이 머리카락 위, 정면·뒤는 머리카락이 수염 위)
+  const pHair = hooded ? null : pk(L.hairStyle32 || "short"), pBeard = L.beard ? pk(L.beardPart || "beard") : null;
+  lay(pk(top), r4(L.shirt));
+  if (bottom === "skirt") lay(pk("skirt"), r4(L.pants));
+  if (over) lay(pk(over), r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.pants));
+  if (view === "right") { lay(pHair, r4(L.hair), hairFrom); lay(pBeard, r4(L.hair)); }
+  else { lay(pBeard, r4(L.hair)); lay(pHair, r4(L.hair), hairFrom); }
+
+  // ---- 귀·뿔
+  if (L.ears && EARS[L.ears] && (view !== "up" || L.ears === "animal") && !(hooded && L.ears !== "animal")) { const E = EARS[L.ears], v = view === "right" ? "side" : view; if (E[v]) head(E[v], E.x[v] || 0, E.y, L.ears === "animal" ? -3 : 1, L.ears === "animal" || v === "side" ? 1 : 3); }   // 귀는 머리카락 밖으로 나오게 더 벌린다
+  if (L.horns) { const hs = HORN[L.horns] || HORN.long; head(hs[view === "up" ? "down" : view === "right" ? "side" : view], 0, hs.y, -3); }
+
+  // ---- 모자: 예전 머리에 맞춘 모양을 새 머리 꼭대기(세 칸 위)로
+  if (hatKey && HATS32[hatKey]) {
+    const H = HATS32[hatKey], P = { ...H.pal, ...(L.hatPal ? { 1: L.hatPal[0], 2: L.hatPal[1], 3: L.hatPal[2] } : {}) }, v = H[view === "right" ? "side" : view] || H.down;
+    paint(v.rows, v.x + 4, v.y + 8 - 3, P);
+  }
+  // ---- 손에 든 것 (손 자리는 마네킹 프레임마다)
+  if (prop && view !== "up" && !(prop.back && view === "right")) { paint(prop.rows, hand[0] - prop.ax, hand[1] - prop.ay, prop.pal); set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); }
+  B.outline(INK);
+
+  // ---- 키 작은 종족: 허벅지 네 줄을 빼고 윗몸을 내린다
+  if (L.short) { const px = B.px.slice(); B.px.fill(0); for (let y = 4; y < 56; y++) { const sy = y <= 45 ? y - 4 : y; for (let x = 0; x < 40; x++) B.px[y * 40 + x] = px[sy * 40 + x]; } }
+  if (dir === "left") { const F = new Buf(40, 56); F.blit(B, 0, 0, true); return F; }
+  return B;
+}
+
+// ------------------------------------------------------------ 그리기 (MQ32가 없을 때: 예전 코드 마네킹)
 export function personFrame32(L, dir, frame) {
+  const R = typeof window !== "undefined" ? window : globalThis;
+  if (R.MQ32 && L.parts !== false) return personFrameMQ(L, dir, frame, R.MQ32, R.PARTS32 || null);
   const OX = 4, OY = 8, B = new Buf(40, 56), view = dir === "left" || dir === "right" ? "side" : dir;
   const pal = {
     s: L.skin[1], S: L.skin[2], k: L.skin[0], h: L.hair[1], H: L.hair[2], j: L.hair[0],

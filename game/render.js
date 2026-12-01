@@ -34,13 +34,22 @@
     if (f < 0) { r *= 1 + f; g *= 1 + f; bl *= 1 + f; } else { r += (255 - r) * f; g += (255 - g) * f; bl += (255 - bl) * f; }
     return "#" + [r, g, bl].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join(""); };
   const HAIR_STYLES = ["short", "long", "pony", "bun", "spiky", "bob", "braid", "curly"];
+  const CLOTH_POOL = ["#8a5a3a", "#5a6a3a", "#3a5a7a", "#7a3a3a", "#6a5a7a", "#a08a5a", "#4a6a6a", "#7a6a4a", "#9a6a6a", "#5a5a5a"];
+  /* 직업 정의의 모자(look.hat)가 이것이면 사람마다 이 가운데 하나 (null은 안 씀). 제복 모자(투구·요리모자·두건 등)는 그대로 */
+  const HAT_CHOICES = { straw: ["straw", "straw", "straw", "bandana", "cap", "beanie", null, null], cap: ["cap", "cap", "beanie", null, null], bandana: ["bandana", "bandana", "beanie", null] };
+  const mixc = (a, b, t) => { const p = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)], A = p(a), B = p(b);
+    return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
   function lookOf(n, isPlayer) {
     const race = A.RACES[n.race] || {}, rl = race.look || {}, job = A.JOBS[n.job] || {}, jl = job.look || {};
     const hsh = (k) => hash(n.id + 7, k, 3);
     const skins = rl.skin || ["#f1c9a5"], hairs = rl.hair || HAIR, lk = n.look || null; // 외형은 인물에 저장된 것(n.look)을 쓴다
     const kid = !A.isAdult(n);
     const old = !kid && A.age(n) > (race.lifespan ? race.lifespan[0] * 0.75 : 60);
-    const cloth = n.role === "hero" ? "#e3c14b" : job.color || "#8a8f9a";
+    // 옷 색: 직업 색을 바탕으로 사람마다 다른 색을 섞고 밝기도 조금씩 (같은 직업이 다 같은 옷을 입어 똑같아 보이던 것)
+    const base = job.color || "#8a8f9a", pool = CLOTH_POOL[Math.floor(hsh(8) * CLOTH_POOL.length)];
+    const cloth = n.role === "hero" ? "#e3c14b" : shade(mixc(base, pool, 0.25 + hsh(9) * 0.3), hsh(10) * 0.24 - 0.12);
+    // 모자: 직업 모자는 고정이 아니라 후보 가운데 사람마다 (안 쓰는 사람도)
+    const hats = HAT_CHOICES[jl.hat], hat = kid ? null : n.role === "hero" ? "circlet" : hats ? hats[Math.floor(hsh(11) * hats.length)] : jl.hat || null;
     return {
       key: `${n.race}|${n.job}|${n.id}|${kid ? 1 : 0}|${old ? 1 : 0}|${n.role || ""}|${isPlayer ? 1 : 0}`,
       skin: lk ? lk.skin : skins[Math.floor(hsh(1) * skins.length)], hair: old ? "#d8d8d2" : lk ? lk.hair : hairs[Math.floor(hsh(2) * hairs.length)],
@@ -48,7 +57,7 @@
       ears: rl.ears || null, horns: rl.horns || null, hornShape: rl.hornShape || null, hornColor: rl.hornColor || null, beard: rl.beard && !kid, tail: rl.tail, short: rl.short || kid, kid,
       marks: rl.marks || null, markColor: rl.markColor || null,
       cloth, cloth2: shade(cloth, -0.28), pants: shade(job.color ? "#4a4058" : "#3a3a46", hsh(5) * 0.3 - 0.15),
-      hat: kid ? null : n.role === "hero" ? "circlet" : jl.hat || null, apron: kid ? null : jl.apron || null, trim: jl.trim || shade(cloth, 0.35),
+      hat, apron: kid ? null : jl.apron || null, trim: jl.trim || shade(cloth, 0.35),
       blush: hsh(6) < 0.5, player: isPlayer,
     };
   }
@@ -306,10 +315,13 @@
   function look32(n, L) {
     const l = look16(n, L);
     const held = L.held !== undefined ? L.held : null;
-    // 얼굴 조각: 나이(사는 햇수 가운데 얼마나 살았나)와 사람마다 고정된 생김새(부드러운/굵은 이목구비)로
+    // 얼굴: 나이(사는 햇수 가운데 얼마나 살았나)로 주름, 사람마다 고정된 눈 모양·눈썹·속눈썹. 비늘 무늬가 있는 종족은 세로 동공
     const fr = A.lifeFrac ? A.lifeFrac(n) : 0.3, band = L.kid || fr < 0.4 ? "y" : fr < 0.7 ? "m" : "o";
-    const face = `face_${band}${hash(n.id + 3, 11, 5) < 0.5 ? "m" : "f"}`;
-    return { ...l, hairStyle32: L.style || "short", hat32: L.hat ? HAT32[L.hat] || L.hat : null, blush: L.blush, face, beardPart: band === "y" ? "beard_short" : "beard",
+    const pick = (arr, k) => arr[Math.floor(hash(n.id + k, 13, 7) * arr.length) % arr.length];
+    const eyeShape = L.eyeShape || (L.marks === "scales" ? "slit" : pick(["round", "round", "doll", "calm", "sharp", "gentle", "dot", "wide"], 1));
+    const brow = L.brow || pick(["flat", "flat", "thin", "stern", "worry", "thick"], 2);
+    return { ...l, hairStyle32: L.style || "short", hat32: L.hat ? HAT32[L.hat] || L.hat : null, blush: L.blush, age: band, eyeShape, brow, lash: L.lash !== undefined ? L.lash : hash(n.id + 3, 11, 5) < 0.45,
+      beardPart: band === "y" ? "beard_short" : "beard",
       prop: held === "hoe" ? "hoe" : l.prop || (!L.kid && held === null && n.job === "farmer" ? "hoe" : null) };
   }
   const PCACHE32 = new Map();
