@@ -16,10 +16,10 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "pilot"))
+sys.path.insert(0, HERE)  # pilot.py(떼기·격자·외곽선)는 같은 폴더
 import pilot as P  # noqa: E402
 
-GAME = os.path.join(HERE, "..", "..", "tandrel", "game")
+GAME = os.path.join(HERE, "..", "..", "game")
 MODEL = "gemini-3.1-flash-image"
 VIEWS = ["down", "right", "up"]
 VIEW_WORD = {"down": "facing the viewer (front view)", "right": "facing right (strict side profile)", "up": "seen from behind (back view)"}
@@ -97,7 +97,7 @@ def gen(views):
     from google import genai
     from google.genai import types
     client = genai.Client()
-    style = open(os.path.join(HERE, "..", "B_cast.png"), "rb").read()
+    style = open(os.path.join(HERE, "style_ref.png"), "rb").read()  # 그림체 기준: 스타일 보드의 B 시안
     os.makedirs(os.path.join(HERE, "raw"), exist_ok=True)
     for view in views:
         sheet_base(view).save(os.path.join(HERE, f"base_{view}.png"))

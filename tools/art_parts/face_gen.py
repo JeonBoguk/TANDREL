@@ -8,7 +8,7 @@ def gen(views):
     from google import genai
     from google.genai import types
     client = genai.Client()
-    style = open(os.path.join(Q.HERE, "..", "B_cast.png"), "rb").read()
+    style = open(os.path.join(Q.HERE, "style_ref.png"), "rb").read()
     for view in views:
         Q.sheet_base(view).save(os.path.join(Q.HERE, f"base_{view}.png"))
         base = open(os.path.join(Q.HERE, f"base_{view}.png"), "rb").read()
