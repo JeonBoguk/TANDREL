@@ -832,10 +832,11 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     if (pt.erase) pt.erase.forEach((r, y) => { for (let x = 1; x <= 40 && x < r.length; x++) if (r[x] === "x") B.px[y * 40 + x - 1] = 0; });
     pt.rows.forEach((r, y) => { if (y < fromY) return; for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(x - 1, y, ch >= "0" && ch <= "3" ? ramp[+ch] : pt.pal[SYM.indexOf(ch)]); } });
   };
-  // 모자를 쓰면 챙(모자에서 가장 넓은 줄)보다 위의 머리카락은 모자 속: 챙 아래로 내려오는 머리만 그린다. 머리띠·작은 관은 그대로
-  const HV = hatKey && HATS32[hatKey] && !["crown", "circlet", "ribbon"].includes(hatKey) ? HATS32[hatKey][view === "right" ? "side" : view] || HATS32[hatKey].down : null;
-  const brim = HV ? HV.rows.reduce((b, r, i) => (r.replace(/\./g, "").length > HV.rows[b].replace(/\./g, "").length ? i : b), 0) : 0;   // 가장 넓은 줄이 챙
-  const hairFrom = HV ? HV.y + 5 + brim : 0;
+  // 모자: 조각(PARTS32의 hat·hatfix)이 있으면 그것, 없으면 예전 코드 모자. 쓰면 챙(모자에서 가장 넓은 줄)보다 위의 머리카락은 모자 속이라 그리지 않는다. 머리띠·작은 관은 그대로
+  const pHat = hatKey && PT && PT[hatKey] && /^hat/.test(PT[hatKey].kind) ? pk(hatKey) : null, small = ["crown", "circlet", "ribbon", "flower"].includes(hatKey);
+  const widest = (rows) => rows.reduce((b, r, i) => (r.replace(/\./g, "").length > rows[b].replace(/\./g, "").length ? i : b), 0);
+  const HV = !pHat && hatKey && HATS32[hatKey] && !small ? HATS32[hatKey][view === "right" ? "side" : view] || HATS32[hatKey].down : null;
+  const hairFrom = small ? 0 : pHat ? widest(pHat.rows) : HV ? HV.y + 5 + widest(HV.rows) : 0;
   const hand = MQ.hands[view][fk];
 
   // ---- 몸 뒤: 꼬리·긴 들것
@@ -892,8 +893,9 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   if (L.ears && EARS[L.ears] && (view !== "up" || L.ears === "animal") && !(hooded && L.ears !== "animal")) { const E = EARS[L.ears], v = view === "right" ? "side" : view; if (E[v]) head(E[v], E.x[v] || 0, E.y, L.ears === "animal" ? -3 : 1, L.ears === "animal" || v === "side" ? 1 : 3); }   // 귀는 머리카락 밖으로 나오게 더 벌린다
   if (L.horns) { const hs = HORN[L.horns] || HORN.long; head(hs[view === "up" ? "down" : view === "right" ? "side" : view], 0, hs.y, -3); }
 
-  // ---- 모자: 예전 머리에 맞춘 모양을 새 머리 꼭대기(세 칸 위)로
-  if (hatKey && HATS32[hatKey]) {
+  // ---- 모자 (조각이 없으면 예전 머리에 맞춘 코드 모자를 새 머리 꼭대기, 세 칸 위로)
+  if (pHat) lay(pHat, r4(L.hatPal || L.shirt));
+  else if (hatKey && HATS32[hatKey]) {
     const H = HATS32[hatKey], P = { ...H.pal, ...(L.hatPal ? { 1: L.hatPal[0], 2: L.hatPal[1], 3: L.hatPal[2] } : {}) }, v = H[view === "right" ? "side" : view] || H.down;
     paint(v.rows, v.x + 4, v.y + 8 - 3, P);
   }
