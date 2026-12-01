@@ -819,6 +819,7 @@
   }
   function startFight(w, kind) {
     const p = w.player; if (fight) return { ok: false, text: "이미 싸우는 중이다." };
+    if (kind === "duel") return startDuel(w); // 마탑 학회 대련
     const isFront = kind === "frontline", foeNat = isFront ? "demon" : (natSide(w) === w.natWar.a ? w.natWar.b : w.natWar.a);
     const kinds = foeKinds(w, foeNat), [ax, ay] = arenaFor(w, kind), n = isFront ? 5 : 4, hp = isFront ? 4 : 3;
     w.ppos = { x: ax, y: ay + 4 }; if (!walkable(w, Math.floor(ax), Math.floor(ay + 4))) w.ppos = { x: ax, y: ay }; ext(w).facing = "up"; p.outside = true;
@@ -985,6 +986,7 @@
   /** 싸움이 끝나면: 점수(0~1)만큼 전선이 움직이고, 이기면 금화와 이름, 지면 다친다 */
   function finishBattle(w, pl, id, scores, field) {
     const p = w.player, q = scores && scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : TOOL_AUTO_BATTLE(w, p), win = q >= 0.5;
+    if (id === "duel") return finishDuel(w, q);
     let text;
     if (id === "skirmish") {
       const N = w.natWar, side = natSide(w); if (!N || !side) return finish(w, "싸움은 이미 끝났다.", 0, 0);
@@ -1041,7 +1043,7 @@
     if (p && p.energy === undefined) p.energy = 100;
     if (p && (!w.ppos || !Number.isFinite(w.ppos.x) || !walkable(w, Math.floor(w.ppos.x), Math.floor(w.ppos.y)))) placeIn(w, p.town, "square");
     if (!w.dayOpen) A.beginDay(w);
-    ensureTowerLords(w); lordDay = w.day;
+    ensureTowerLords(w); towerWorldDay(w); lordDay = w.day;
     walkers.clear(); animals.length = 0;
   }
   function placeIn(w, town, kind) {
@@ -1521,6 +1523,181 @@
     spend(w, 10, 1);
     const t = `${jo(LL.sample, "을/를")} 조금 떠서 표본 주머니에 담았다 (${pu.carry}/${PUPIL.carry}).`; log(w, t); return t;
   }
+  // ================================================================ 탑 사이와 마탑 학회 (w.land.mt)
+  /* 탑 사이: 두 탑마다 -100~100. 기준 = 상극(-25) + 두 탑주의 기질(너그러움은 가깝게, 야망·욕심은 멀게) + 두 탑주끼리의 호감
+   *  + 지난 일(hist: 교류·다툼·학회의 승부, 날마다 조금씩 잊힌다). 사이는 날마다 기준 쪽으로 5%씩 다가간다.
+   *  가까우면(30↑) 필사본·표본을 주고받고, 멀면(-30↓) 서로의 연구를 깎아내린다. 두 탑마다 보름에 한 번꼴로 소식에 오른다.
+   * 학회: 해마다 가을 22일, 탑들이 돌아가며 연다(가을 16일에 알림). 탑마다 대표 하나(탑주, 또는 대표로 나가겠다고 한 플레이어)가
+   *  토너먼트로 겨룬다(6강이면 솜씨 좋은 둘은 부전승). 주민끼리는 솜씨·기질·운으로, 플레이어는 연 탑 앞 들판에서 실제로 싸운다(지도 위 싸움 duel).
+   *  우승 금화 60·명성 5, 준우승 25·2. 대련의 승부는 두 탑 사이에 남는다(사이가 나쁘면 앙금, 좋으면 존중). 그날 안 나온 플레이어는 기권 */
+  const CUP = { announce: 2 * A.DPS + 15, day: 2 * A.DPS + 21, prize: [60, 25], fame: [5, 2] };
+  const MT = (w) => { const L = w.land || (w.land = {}); return (L.mt = L.mt || { ties: {}, hist: {}, cups: [], cup: null, day: null, levy: {} }); };
+  const towerEls = () => MAP.places.filter((q) => q.kind === "tower").map((q) => q.el);
+  const towerPlace = (el) => MAP.places.find((q) => q.kind === "tower" && q.el === el) || null;
+  const tieKey = (a, b) => (a < b ? a + "|" + b : b + "|" + a);
+  const towerName = (el) => ((root.MAGIC_EL || {})[el] || {}).tower || "마탑";
+  function towerTieBase(w, a, b) {
+    const EL0 = root.MAGIC_EL || {}, La = lordOfTower(w, a), Lb = lordOfTower(w, b);
+    let v = EL0[a] && EL0[a].opp === b ? -25 : 0;
+    for (const L of [La, Lb]) if (L) v += (L.traits.kindness - 0.5) * 40 - (L.traits.ambition - 0.5) * 30 - (L.traits.greed - 0.5) * 20;
+    if (La && Lb) v += (A.opinion(La, Lb.id) + A.opinion(Lb, La.id)) * 0.15;
+    return clamp(v, -80, 80);
+  }
+  function towerTie(w, a, b) { const M = MT(w), k = tieKey(a, b); if (M.ties[k] === undefined) M.ties[k] = Math.round(towerTieBase(w, a, b)); return M.ties[k]; }
+  const tieBandName = (v) => (v >= 30 ? "가까움" : v > -30 ? "무난" : v > -60 ? "서먹" : "앙숙");
+  function towerTieNudge(w, a, b, d) { if (a === b) return; const M = MT(w), k = tieKey(a, b); M.hist[k] = clamp((M.hist[k] || 0) + d, -60, 60); M.ties[k] = clamp(towerTie(w, a, b) + d, -100, 100); }
+  /** 이 탑과 가장 가까운 탑·가장 먼 탑 (탑주 대사에 쓴다) */
+  function towerFriends(w, el) {
+    const others = towerEls().filter((x) => x !== el).map((x) => [x, towerTie(w, el, x)]);
+    const fr = others.filter(([, v]) => v >= 30).sort((a, b) => b[1] - a[1])[0], rv = others.filter(([, v]) => v <= -30).sort((a, b) => a[1] - b[1])[0];
+    return { friend: fr ? fr[0] : null, rival: rv ? rv[0] : null };
+  }
+  function towerTiesDay(w, d) {
+    const M = MT(w), els = towerEls();
+    for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
+      const a = els[i], b = els[j], k = tieKey(a, b), v = towerTie(w, a, b);
+      M.hist[k] = (M.hist[k] || 0) * 0.99;
+      M.ties[k] = clamp(v + (towerTieBase(w, a, b) + M.hist[k] - v) * 0.05, -100, 100);
+      if (h2(i * 13 + j, d, 59) > 0.07) continue; // 두 탑마다 보름에 한 번꼴
+      const La = lordOfTower(w, a), Lb = lordOfTower(w, b); if (!La || !Lb) continue;
+      const flip = h2(j, d, 61) < 0.5, x = flip ? a : b, y = flip ? b : a, Lx = flip ? La : Lb, Ly = flip ? Lb : La, town = (towerPlace(x) || {}).town || null;
+      if (M.ties[k] >= 30) {
+        const text = h2(i, d, 67) < 0.5 ? `${towerName(x)}의 탑주 ${jo(Lx.name, "이/가")} ${towerName(y)}에 서고의 필사본을 보냈다` : `${jo(towerName(x), "과/와")} ${towerName(y)}의 수습들이 ${jo(lordLandOf(x).sample, "과/와")} ${jo(lordLandOf(y).sample, "을/를")} 나누어 가며 견주었다`;
+        w.record("tower_tie", text, { actor: Lx.id, target: Ly.id, town, imp: 1, sent: 1, wr: 0.15, data: { towers: [x, y], good: true } });
+        adjust(Lx, Ly.id, 2); adjust(Ly, Lx.id, 2); M.hist[k] += 1;
+      } else if (M.ties[k] <= -30) {
+        w.record("tower_tie", `${towerName(x)}의 탑주 ${jo(Lx.name, "이/가")} ${towerName(y)}의 연구를 두고 “헛된 셈”이라고 깎아내렸다`, { actor: Lx.id, target: Ly.id, town, imp: 1, sent: -1, wr: 0.2, data: { towers: [x, y], good: false } });
+        adjust(Lx, Ly.id, -2); adjust(Ly, Lx.id, -3); M.hist[k] -= 1;
+      }
+    }
+  }
+  // ---------------------------------------------------------------- 학회
+  const yearDay = (d) => ((d % A.DPY) + A.DPY) % A.DPY;
+  /** 플레이어가 대표로 나갈 수 있는 탑: 그 탑의 수습이거나 그 탑의 마법사 */
+  const myTowerEl = (w) => { const p = w.player; return p && p.alive ? p.towerApprentice || (p.job === "mage" && p.tower) || null : null; };
+  function cupHostOf(w, year) { const els = towerEls().filter((el) => lordOfTower(w, el)); return els.length ? els[year % els.length] : null; }
+  const cupPower = (w, n, el) => 2 + A.skillLv(n, "magic_" + el) * 1.2 + (n.towerLord === el ? 1 : 0) + ((n.traits || {}).bravery ?? 0.5);
+  const cupWho = (w, C, i) => w.npcs[C.ents[i].id];
+  function cupRound(C) { const left = (C.cur || []).filter((x) => x !== null && x !== undefined).length; return left > 4 ? `${left}강` : left > 2 ? "4강" : "결승"; }
+  function cupOpp(w, C) { if (!C || !C.pend) return null; const i = C.ents[C.pend.a].player ? C.pend.b : C.pend.a; return { i, el: C.ents[i].el, n: cupWho(w, C, i), name: cupWho(w, C, i).name }; }
+  function cupMission(w) { return (ext(w).missions || []).find((m) => !m.done && m.type === "cup") || null; }
+  function cupAnnounce(w, d) {
+    const M = MT(w), year = Math.floor(d / A.DPY), host = cupHostOf(w, year);
+    if (!host || (M.cup && M.cup.year === year)) return;
+    const day = d - yearDay(d) + CUP.day, hq = towerPlace(host);
+    M.cup = { year, host, day, reg: false, ents: null, cur: null, r: 0, won: {}, pend: null, done: false, last: null };
+    w.record("tower_cup", `올해 마탑 학회는 ${towerName(host)}에서 가을 22일에 열린다. 탑마다 대표가 나와 마법 대련으로 겨룬다`, { town: hq ? hq.town : null, imp: 3, wr: 0.6, data: { cup: year, host } });
+    const mine = myTowerEl(w);
+    if (mine && root.Story) root.Story.addMission(w, { type: "cup", el: host, mine, year });
+  }
+  function cupStart(w, d) {
+    const M = MT(w), C = M.cup; if (!C || C.cur || C.done) return;
+    const p = w.player, mine = C.reg ? myTowerEl(w) : null;
+    const ents = towerEls().map((el) => { const who = mine === el ? p : lordOfTower(w, el); return who ? { el, id: who.id, player: who === p } : null; }).filter(Boolean);
+    if (!C.reg) { const m = cupMission(w); if (m) m.done = true; } // 대표로 나가겠다고 하지 않았으면 구경만
+    if (ents.length < 2) { C.done = true; return; }
+    ents.sort((a, b) => cupPower(w, w.npcs[b.id], b.el) - cupPower(w, w.npcs[a.id], a.el));
+    C.ents = ents;
+    let size = 2; while (size < ents.length) size *= 2;
+    const order = size === 8 ? [0, 7, 3, 4, 1, 6, 2, 5] : size === 4 ? [0, 3, 1, 2] : [0, 1];
+    C.cur = order.map((i) => (i < ents.length ? i : null)); C.r = 0; C.won = {};
+  }
+  /** 대련 하나의 결과를 적는다: 두 탑 사이에 남는다 */
+  function cupNote(w, C, a, b, win, how) {
+    const ea = C.ents[a].el, eb = C.ents[b].el, v = towerTie(w, ea, eb);
+    towerTieNudge(w, ea, eb, v < 0 ? -3 : 1);
+    C.last = { win, lose: win === a ? b : a, how };
+    (C.log = C.log || []).push({ r: C.r, a, b, win, how });
+  }
+  /** 막히지 않는 데까지 판을 진행한다. 플레이어의 판은 플레이어가 싸울 때까지 기다리고, forfeit이면 기권으로 넘긴다 */
+  function cupAdvance(w, d, forfeit) {
+    const C = MT(w).cup; if (!C || !C.cur || C.done) return;
+    for (let guard = 0; guard < 8 && !C.done; guard++) {
+      const cur = C.cur, next = [];
+      for (let i = 0; i < cur.length; i += 2) {
+        const a = cur[i], b = cur[i + 1];
+        if (a === null || a === undefined || b === null || b === undefined) { next.push(a ?? b ?? null); continue; }
+        const key = C.r + ":" + i;
+        if (C.won[key] === undefined) {
+          if (C.ents[a].player || C.ents[b].player) {
+            if (!forfeit) { C.pend = { a, b, key }; return; }
+            C.won[key] = C.ents[a].player ? b : a; cupNote(w, C, a, b, C.won[key], "forfeit");
+            const m = cupMission(w); if (m) m.done = true;
+            log(w, "학회 대련에 나가지 않아 기권한 것이 되었다.", "warn");
+          } else {
+            const na = cupWho(w, C, a), nb = cupWho(w, C, b);
+            const pa = cupPower(w, na, C.ents[a].el) + h2(na.id, d * 4 + C.r, 71) * 3, pb = cupPower(w, nb, C.ents[b].el) + h2(nb.id, d * 4 + C.r, 71) * 3;
+            C.won[key] = pa >= pb ? a : b; cupNote(w, C, a, b, C.won[key], "duel");
+          }
+        }
+        next.push(C.won[key]);
+      }
+      C.pend = null; C.r += 1; C.cur = next;
+      if (next.filter((x) => x !== null && x !== undefined).length <= 1) { cupFinish(w, next.find((x) => x !== null && x !== undefined)); return; }
+    }
+  }
+  function cupFinish(w, champ) {
+    const M = MT(w), C = M.cup; C.done = true; C.pend = null;
+    if (champ === undefined || champ === null) return;
+    const runner = C.last && C.last.win === champ ? C.last.lose : null, p = w.player;
+    const prize = (i, k) => { if (i === null || i === undefined) return; const n = cupWho(w, C, i); n.gold += CUP.prize[k]; n.fame = (n.fame || 0) + CUP.fame[k]; };
+    prize(champ, 0); prize(runner, 1);
+    const cn = cupWho(w, C, champ), rn = runner !== null ? cupWho(w, C, runner) : null, hq = towerPlace(C.host);
+    w.record("tower_cup", `마탑 학회의 마법 대련에서 ${towerName(C.ents[champ].el)}의 ${jo(cn.name, "이/가")} 우승했다${rn ? `. 결승 상대는 ${towerName(C.ents[runner].el)}의 ${rn.name}` : ""}`, { actor: cn.id, target: rn ? rn.id : null, town: hq ? hq.town : null, imp: cn === p ? 6 : 5, wr: 0.9, data: { cup: C.year, host: C.host, champ: C.ents[champ].el } });
+    M.cups.push({ year: C.year, host: C.host, champ: { el: C.ents[champ].el, id: cn.id, name: cn.name }, runner: rn ? { el: C.ents[runner].el, id: rn.id, name: rn.name } : null });
+    if (M.cups.length > 20) M.cups.shift();
+    const m = cupMission(w); if (m) m.done = true;
+    if (cn === p) log(w, `학회 대련에서 우승했다! 상금 금화 ${CUP.prize[0]}닢, 명성 +${CUP.fame[0]}.`, "good");
+    else if (rn === p) log(w, `학회 대련 준우승. 상금 금화 ${CUP.prize[1]}닢, 명성 +${CUP.fame[1]}.`, "good");
+  }
+  /** 하루마다(밀린 날까지): 탑 사이, 학회 알림·진행, 전쟁 때 전투 마법사 소집 소식 */
+  function towerWorldDay(w) {
+    const M = MT(w);
+    if (M.day === null || M.day === undefined || M.day > w.day || w.day - M.day > A.DPY) M.day = w.day - 1;
+    for (let d = M.day + 1; d <= w.day; d++) {
+      towerTiesDay(w, d);
+      if (yearDay(d) === CUP.announce) cupAnnounce(w, d);
+      const C = M.cup;
+      if (C && !C.done && d >= C.day) { cupStart(w, d); cupAdvance(w, d, d > C.day); }
+    }
+    M.day = w.day;
+    const N = w.natWar; // 나라끼리 싸우면 그 나라의 마법사들이 먼저 전투 마법사로 불려 간다 (엔진이 전력·전사자에 반영)
+    if (N && !(M.levy || (M.levy = {}))[N.since]) {
+      M.levy[N.since] = true;
+      for (const side of [N.a, N.b]) { const k = battleMages(w, side).length; if (k) w.record("battle_mages", `${jo(A.nationName(w, side), "이/가")} 마법사 ${k}명을 전투 마법사로 불러 모았다`, { town: N.town, imp: 3, wr: 0.5, data: { side, n: k } }); }
+    }
+  }
+  /** 이 나라의 전투 마법사가 될 사람: 마을의 마법사들 (탑주·수습은 빠진다) */
+  const battleMages = (w, side) => w.alive().filter((n) => n.job === "mage" && !n.towerLord && !n.towerApprentice && A.isAdult(n) && n.controller !== "player" && w.towns[n.town] && w.towns[n.town].nation === side);
+  function startDuel(w) {
+    const p = w.player, C = MT(w).cup, o = cupOpp(w, C); if (!o) return { ok: false, text: "지금은 겨룰 판이 없다." };
+    const hb = towerOf(C.host), E = EL(), [ax, ay] = openGround(w, hb.door[0] + 0.5, hb.door[1] + 7);
+    w.ppos = { x: ax, y: ay + 2 }; if (!walkable(w, Math.floor(ax), Math.floor(ay + 2))) w.ppos = { x: ax, y: ay }; ext(w).facing = "up"; p.outside = true; // 작은 화면에서도 둘이 함께 보이게 가까이
+    const lv = Math.max(1, A.skillLv(o.n, "magic_" + o.el)), hp = 5 + lv;
+    const foes = [{ x: ax, y: ay - 2, hp, max: hp, kind: o.el, cd: 1.4, dir: 1, frozen: 0, rooted: 0, burn: 0, n: { ...o.n, id: -3000 } }];
+    fight = { kind: "duel", arena: [ax, ay], foes, allies: [], shots: [], warns: [], fx: [], t: 0, dur: 90, hits: 0, maxHit: 5, spec: 0, fire: 0, wall: 0, slow: 0, root: 0, inv: 0,
+      foeName: `${towerName(o.el)}의 ${o.name}`, myEls: myMagic(w), done: null };
+    ensureSpell(w);
+    const what = `${cupRound(C)}: ${jo(fight.foeName, "과/와")}의 대련. 상대는 ${E[o.el] ? E[o.el].name : ""} 마법.`;
+    log(w, `${what} F 공격, G 특기, X 속성 바꾸기. 상대를 쓰러뜨려야 이긴다.`, "warn");
+    return { ok: true, text: what };
+  }
+  function finishDuel(w, q) {
+    const p = w.player, C = MT(w).cup, used = root.__battleSpell || ext(w).spell; root.__battleSpell = null;
+    if (used && A.knows(p, "magic_" + used)) A.addXp(p, "magic_" + used, 3);
+    spend(w, 0, 10);
+    if (!C || !C.pend) return { text: "" };
+    const me = C.ents[C.pend.a].player ? C.pend.a : C.pend.b, opp = me === C.pend.a ? C.pend.b : C.pend.a, win = q >= 0.5, rn = cupRound(C), on = cupWho(w, C, opp);
+    C.won[C.pend.key] = win ? me : opp; cupNote(w, C, C.pend.a, C.pend.b, C.won[C.pend.key], "fight"); C.pend = null;
+    if (!win) { p.health = Math.max(1, p.health - 1); const m = cupMission(w); if (m) m.done = true; }
+    adjust(on, p.id, win ? -1 : 2);
+    cupAdvance(w, w.day, false);
+    let text = win ? `${rn}에서 ${jo(on.name, "을/를")} 꺾었다!` : `${rn}에서 ${on.name}에게 졌다.`;
+    if (C.done && win) text += ` 학회 대련 우승! 상금 금화 ${CUP.prize[0]}닢, 명성 +${CUP.fame[0]}.`;
+    else if (C.done && !win && C.last && C.last.lose === me) text += ` 준우승. 상금 금화 ${CUP.prize[1]}닢.`;
+    if (!C.done && C.pend) { const o = cupOpp(w, C); text += ` 다음은 ${cupRound(C)}, 상대는 ${towerName(o.el)}의 ${o.name}. 탑에서 ‘학회 대련’으로 나간다.`; }
+    return { text };
+  }
   function pupilAct(w, pl, id) {
     const p = w.player, e = ext(w), el = pl.el, E = (root.MAGIC_EL || {})[el] || {}, k = "magic_" + el, L = lordOfTower(w, el), lord = L ? `탑주 ${L.name}` : "탑의 마법사", LL = lordLandOf(el);
     const ms = () => (e.missions || []).find((m) => !m.done && m.type === "pupil");
@@ -1568,6 +1745,8 @@
     const bd = towerOf(n.towerLord); if (!bd) return null;
     const h = hour(w), slot = Math.floor(h);
     if (h >= 22 || h < 6.5) return workSpot(w, bd, n, 1, floorsOf(bd) ? floorsOf(bd).length - 1 : 0); // 꼭대기 방에서 잔다
+    const C = MT(w).cup;
+    if (C && C.day === w.day && h >= 9 && h < 17) { const hb = towerOf(C.host); if (hb) return spotNear(w, { x: hb.door[0], y: hb.door[1] + 4 }, n.id, 4); } // 학회 날: 연 탑 앞에 모인다
     const F = floorsOf(bd), fl = F ? [0, 0, 1, 1, 2][Math.floor(h2(n.id, Math.floor(slot / 2) + w.day * 12, 29) * 5)] % F.length : 0; // 두 시간마다 연구실·서고·꼭대기 제단을 오간다
     return workSpot(w, bd, n, slot, fl);
   }
@@ -1666,7 +1845,7 @@
   }
   let lordDay = -1;
   function updateWalkers(w, dt) {
-    if (lordDay !== w.day) { lordDay = w.day; ensureTowerLords(w); } // 하루에 한 번: 빈 탑이 있으면 탑주를 들인다
+    if (lordDay !== w.day) { lordDay = w.day; ensureTowerLords(w); towerWorldDay(w); } // 하루에 한 번: 빈 탑이 있으면 탑주를 들이고, 탑 사이·학회
     if (w.player && w.player.trip) rideTick(w, dt);
     const px = w.ppos ? w.ppos.x : 75, py = w.ppos ? w.ppos.y : 60;
     const seen = new Set();
@@ -2537,6 +2716,10 @@
       add({ id: "t_help", label: p.job === "mage" ? "마력 연구하기" : "마력 연구 거들기", min: 120, e: 12, hint: known ? `${E.name} 마법 솜씨가 는다 · 품삯` : `${E.name}의 힘이 이 땅에 흐르는 것을 잰다 · 두 번 거들면 기초를 가르쳐 준다 (${Math.min(hp, 2)}/2)` });
       if (!known) add({ id: "t_learn", label: `${E.name} 마법 배우기${hp >= 2 ? "" : " (금화 40)"}`, min: 180, e: 10, hint: `${E.special}: ${E.specialHint} · 싸움 밖에서는 ${E.use}`, ok: hp >= 2 || p.gold >= 40, why: "연구를 두 번 거들거나 금화 40닢이 있어야 한다" });
       const L = lordOfTower(w, el), pu = e.pupil && p.towerApprentice === el ? e.pupil : null;
+      const C = MT(w).cup, mine = myTowerEl(w);
+      if (C && !C.done && C.pend && C.host === el && w.day === C.day) { const o = cupOpp(w, C); add({ id: "t_duel", label: `학회 대련 ${cupRound(C)}: ${o.name}`, min: 0, e: 0, hint: `${towerName(o.el)} · ${(root.MAGIC_EL[o.el] || {}).name} 마법 · 쓰러뜨리면 다음 판으로` }); }
+      if (C && !C.done && !C.cur && !C.reg && mine === el && w.day <= C.day) add({ id: "t_cupjoin", label: "학회 대련에 대표로 나가기", min: 10, e: 0, hint: `가을 22일 ${towerName(C.host)} · 우승 금화 ${CUP.prize[0]}` });
+      add({ id: "t_ties", label: "다른 탑들과의 사이", min: 0, e: 0, hint: "탑주들의 사이 · 학회 소식" });
       if (pu) { // 이 탑의 수습: 표본 넘기기·마치기·그만두기
         add({ id: "t_give", label: `모은 표본 넘기기 (${pu.carry || 0})`, min: 20, e: 2, hint: `${lordLandOf(el).sample} · 표본 ${pu.samples}/${PUPIL.samples}`, ok: (pu.carry || 0) > 0, why: `탑 둘레 ${lordLandOf(el).name}에서 맨손으로 표본을 모아 와야 한다` });
         add({ id: "t_grad", label: "수습 마치기", min: 60, e: 5, hint: `${E.tower}의 마법사가 된다`, ok: pupilReady(pu), why: `표본 ${pu.samples}/${PUPIL.samples} · 연구 ${pu.research}/${PUPIL.research}` });
@@ -2660,6 +2843,14 @@
     } else if (id === "heal") { p.gold -= 4; p.health = 10; text = "사제가 상처를 돌봐 주었다."; }
     else if (id === "brew") { take(w, "herb", 3); give(w, "potion", 2, "약초 달이기", town.name); made(w, "potion", 2); text = "약초를 달여 치유 물약 2병을 만들었다."; }
     else if (["t_pupil", "t_give", "t_grad", "t_quit"].includes(id)) text = pupilAct(w, pl, id);
+    else if (id === "t_duel") { const r = startFight(w, "duel"); return r.ok ? { text: r.text, fight: true } : { text: r.text }; }
+    else if (id === "t_cupjoin") { const C = MT(w).cup, L = lordOfTower(w, pl.el); C.reg = true; text = `${L ? jo("탑주 " + L.name, "이/가") + " 고개를 끄덕였다. “" : "“"}좋아요, 올해는 ${jo(w.player.name, "이/가")} 우리 탑의 대표예요. 가을 22일 ${towerName(C.host)}에서 봐요.”`; }
+    else if (id === "t_ties") {
+      const M = MT(w), C = M.cup, last = M.cups[M.cups.length - 1];
+      const ties = towerEls().filter((x) => x !== pl.el).map((x) => `${towerName(x)} ${tieBandName(towerTie(w, pl.el, x))}`).join(" · ");
+      const cup = C && !C.done ? ` 올해 학회는 가을 22일 ${towerName(C.host)}.` : "";
+      text = `${ties}.${cup}${last ? ` 지난 학회 우승은 ${towerName(last.champ.el)}의 ${last.champ.name}.` : ""}`;
+    }
     else if (id === "t_help" || id === "t_learn" || id === "t_join") {
       const el = pl.el, E = (root.MAGIC_EL || {})[el] || {}, k = "magic_" + el, tw = e.tower = e.tower || {};
       const L = lordOfTower(w, el), lord = L ? `탑주 ${L.name}` : "탑의 마법사";
@@ -2777,7 +2968,8 @@
     const towerEl = n.towerLord || n.towerApprentice;
     if (towerEl && !n.trip && !n.away && !n.at_war && !(n.jail > 0) && !(n.life && n.life.day === w.day && n.life.act === "rite")) { // 탑주·수습 마법사
       const k = walkers.get(n.id), h = hour(w), bd = towerOf(towerEl), who = n.towerLord ? "탑주" : "수습", LL = lordLandOf(towerEl);
-      const what = h >= 22 || h < 6.5 ? "탑에서 자는 중" : k && k.inside && bd ? `${floorName(bd, k.f || 0) || "탑"}에서 ${n.towerLord ? "연구" : "거드는"} 중` : n.towerApprentice && fieldOut(w, n) ? (k && k.path && k.path.length ? "표본 채집하러 가는 중" : `${LL.name}에서 표본 채집`) : "탑으로 돌아가는 중";
+      const C = MT(w).cup, cupDay = C && C.day === w.day && h >= 9 && h < 17 && n.towerLord;
+      const what = cupDay ? (C.ents && C.ents.some((x) => x.id === n.id) && !C.done ? "학회 대련에 나옴" : "학회 구경 중") : h >= 22 || h < 6.5 ? "탑에서 자는 중" : k && k.inside && bd ? `${floorName(bd, k.f || 0) || "탑"}에서 ${n.towerLord ? "연구" : "거드는"} 중` : n.towerApprentice && fieldOut(w, n) ? (k && k.path && k.path.length ? "표본 채집하러 가는 중" : `${LL.name}에서 표본 채집`) : "탑으로 돌아가는 중";
       return `${who} · ${what}`;
     }
     { const L = n.life && n.life.day === w.day ? n.life : null, I = A.illOf(n);
@@ -2847,7 +3039,7 @@
   const G = { boardCoach, rideFare, lifeState,
     get fight() { return fight; }, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, myMagic, ensureSpell, castSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
-    walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
+    walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, weaponDmg, log, attackNPC,

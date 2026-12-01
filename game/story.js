@@ -536,12 +536,21 @@
       } else if (p.town === m.town) m.away = null;
     }
     if (!N || !side || p.at_war || (e.levied || {})[N.since] || isRulerP(w, p)) return;
+    // 마법사가 먼저 간다: 마법사(탑의 마법사·마을 마법사)는 전투 마법사로 불려 가고, 탑의 수습은 싸움이 길어질 때만(60일),
+    // 그 밖의 사람은 나라에 전투 마법사가 모자랄 때(셋 미만)나 싸움이 길어질 때만 불려 간다
+    const days = w.day - N.since, mage = p.job === "mage" && !p.towerApprentice, pupil = !!p.towerApprentice;
+    if (pupil && days < 60) return;
+    if (!mage && !pupil && days < 60) {
+      const bm = G.battleMages(w, side).length;
+      if (bm >= MAGE_QUOTA) { if (!(e.levyNote || {})[N.since]) { (e.levyNote = e.levyNote || {})[N.since] = true; G.log(w, `${jo(A.nationName(w, side), "이/가")} 싸움에 나섰다. 이번엔 마법사 ${bm}명이 전투 마법사로 불려 가 징집령이 내리지 않았다.`); } return; }
+    }
     (e.levied = e.levied || {})[N.since] = true;
-    const T = w.towns[N.town], k = (w.nations[side] && w.nations[side].ruler !== null && w.npcs[w.nations[side].ruler]) || null;
-    const m = addMission(w, { type: "levy", war: N.since, side, town: N.town, n: 3, reward: 30, fame: 3, due: w.day + 2 }); if (!m) return;
-    G.log(w, `${k ? `${k.title || k.name}의 ` : ""}징집령: 모레 아침까지 ${T.name} 길드로 모여라. 오지 않으면 징집관이 데리러 온다.`, "warn");
+    const T = w.towns[N.town], k = (w.nations[side] && w.nations[side].ruler !== null && w.npcs[w.nations[side].ruler]) || null, bmage = mage || pupil;
+    const m = addMission(w, { type: "levy", war: N.since, side, town: N.town, n: 3, reward: bmage ? 40 : 30, fame: bmage ? 4 : 3, due: w.day + 2, mage: bmage }); if (!m) return;
+    G.log(w, bmage ? `${k ? `${k.title || k.name}의 ` : ""}소집령: 전투 마법사로 모레 아침까지 ${T.name} 길드로 모여라. 오지 않으면 징집관이 데리러 온다.` : `${k ? `${k.title || k.name}의 ` : ""}징집령: 모레 아침까지 ${T.name} 길드로 모여라. 오지 않으면 징집관이 데리러 온다.`, "warn");
   }
   const isRulerP = (w, p) => A.isRuler(w, p);
+  const MAGE_QUOTA = 3; // 나라에 전투 마법사가 이만큼 있으면 일반 주민은 처음엔 부르지 않는다
   function onSkirmish(w, win) {
     const m = EX(w).missions.find((x) => !x.done && x.type === "levy"); if (!m) return;
     m.got = (m.got || 0) + 1;
@@ -881,8 +890,15 @@
     const N = (id) => (w.npcs[id] ? w.npcs[id].name : "누군가");
     switch (m.type) {
       case "story": { const st = startsOf(m.job, m)[m.step], nm = m.job === "hand" ? "마을 일 거들기" : "첫 걸음"; return st ? `${nm} ${m.step + 1}/${startsOf(m.job, m).length}: ${stText(w, st, m)}` : nm; }
-      case "levy": { const tn = w.towns[m.town] ? w.towns[m.town].name : "국경"; return !m.taken && !m.got && w.day <= m.due ? `징집: ${m.due === w.day ? "오늘" : m.due === w.day + 1 ? "내일" : "모레"} 아침 ${tn} 길드 집결` : `징집: ${tn} 국경 싸움 출전 (${Math.min(m.got || 0, m.n)}/${m.n})`; }
+      case "levy": { const tn = w.towns[m.town] ? w.towns[m.town].name : "국경", lv = m.mage ? "전투 마법사 소집" : "징집"; return !m.taken && !m.got && w.day <= m.due ? `${lv}: ${m.due === w.day ? "오늘" : m.due === w.day + 1 ? "내일" : "모레"} 아침 ${tn} 길드 집결` : `${lv}: ${tn} 국경 싸움 출전 (${Math.min(m.got || 0, m.n)}/${m.n})`; }
       case "dreampick": return "앞으로의 꿈 정하기 (믿는 사람과 이야기)";
+      case "cup": { // 마탑 학회
+        const C = G.MT(w).cup, host = ((root.MAGIC_EL || {})[m.el] || {}).tower || "마탑", mine = ((root.MAGIC_EL || {})[m.mine] || {}).tower || "내 탑";
+        if (!C || C.year !== m.year) return `마탑 학회 (${host})`;
+        if (C.pend && w.day === C.day) { const o = G.cupOpp(w, C); return `학회 대련 ${G.cupRound(C)}: ${o.name} (${host})`; }
+        if (!C.reg) return `마탑 학회 가을 22일: ${mine}에서 대표로 나가기`;
+        return C.day > w.day ? `마탑 학회: 가을 22일 ${host} (${C.day - w.day}일 남음)` : `마탑 학회: ${host}`;
+      }
       case "pupil": { // 마탑 수습: 표본·연구를 채우면 탑에서 마친다
         const E = (root.MAGIC_EL || {})[m.el] || {}, pu = G.ext(w).pupil;
         if (!pu) return `${E.tower || "마탑"} 수습`;
@@ -907,7 +923,7 @@
   }
   function missionWhere(w, m) {
     if (m.type === "levy") return w.towns[m.town] ? w.towns[m.town].name : "";
-    if (m.type === "pupil") return ((root.MAGIC_EL || {})[m.el] || {}).tower || "";
+    if (m.type === "pupil" || m.type === "cup") return ((root.MAGIC_EL || {})[m.el] || {}).tower || "";
     if (["story", "arc", "chore", "dream", "dreampick"].includes(m.type)) return w.player && w.towns[w.player.town] ? w.towns[w.player.town].name : "";
     const id = m.type === "build" ? m.from : m.type === "visit" || m.type === "appt" ? m.to : m.type === "message" || m.type === "parcel" ? m.to : m.type === "match" ? m.b : m.type === "beat" || m.type === "bounty" ? m.target : m.type === "fetch" && m.from !== null && m.from !== undefined ? m.from : null;
     if (id === null || id === undefined) return m.type === "hunt" ? "들판과 숲" : m.board ? `${w.towns[m.board].name} 길드` : "";
@@ -972,6 +988,7 @@
     const here = G.townAt(w.ppos.x, w.ppos.y) || w.player.town;
     switch (m.type) {
       case "story": { const st = startsOf(m.job, m)[m.step]; return st && st.goal ? st.goal(w, m) : null; }
+      case "cup": { const C = G.MT(w).cup, bd = G.towerOf(C && !C.reg ? m.mine : m.el), E = (root.MAGIC_EL || {})[C && !C.reg ? m.mine : m.el] || {}; return bd ? { x: bd.door[0] + 0.5, y: bd.door[1] + 0.5, label: E.tower } : null; }
       case "pupil": { // 주머니가 찼거나 표본을 다 모았거나 마칠 때면 탑으로, 아니면 오늘 아직 안 뜬 가장 가까운 표본 자리로
         const pu = e.pupil, bd = G.towerOf(m.el), E = (root.MAGIC_EL || {})[m.el] || {};
         if (!pu || !bd) return null;
@@ -1183,6 +1200,9 @@
     if (n.towerLord && !n.trip && !n.at_war) { // 탑주: 탑 이야기와, 아직 그 마법을 모르는 손님에게는 거들어 보라는 말
       const E = (root.MAGIC_EL || {})[n.towerLord] || {}, k = "magic_" + n.towerLord, LL = G.lordLandOf(n.towerLord), pupils = G.apprenticesOf(w, n.towerLord);
       if (!A.knows(w.player, k) && w.rng.next() < 0.6) return pick(w, [`${E.tower}에 온 손님은 오랜만이네요. ${E.name}의 흐름을 재는 일을 거들어 보겠어요? 두어 번이면 기초는 가르쳐 드릴게요.`, `${E.name}의 힘은 이 땅에서 가장 짙어요. 배우고 싶으면 연구부터 거들어 봐요.`]);
+      const fr = G.towerFriends(w, n.towerLord), TN = (el) => ((root.MAGIC_EL || {})[el] || {}).tower;
+      if (fr.rival && w.rng.next() < 0.3) return pick(w, [`${TN(fr.rival)} 사람들하고는 말이 안 통해요. 셈을 제대로 할 줄 모르거든요.`, `올해 학회에선 ${TN(fr.rival)}을 꼭 꺾어야 해요.`]);
+      if (fr.friend && w.rng.next() < 0.3) return pick(w, [`${TN(fr.friend)}에서 필사본이 왔어요. 거긴 늘 손이 크죠.`, `${TN(fr.friend)} 탑주하고는 오래 편지를 주고받았어요.`]);
       return pick(w, [pupils.length ? `${pupils.length > 1 ? jo(pupils[0].name, "과/와") + " " + jo(pupils[1].name, "이/가") : jo(pupils[0].name, "이/가")} ${LL.name}에서 모아 온 ${jo(LL.sample, "을/를")} 정리하는 중이에요.` : `수습을 들여야 하는데, 요즘 젊은 사람들은 탑까지 오려고 하질 않네요.`, `요즘은 ${E.name}의 흐름이 들떠 있어요. 기록할 게 많네요.`, "서고 책은 함부로 빼 가면 안 돼요. 계단 조심하고요.", `${E.tower}를 맡은 지도 꽤 됐네요. 마을보다 여기가 조용해서 좋아요.`]);
     }
     const I = A.illOf(n);

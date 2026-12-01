@@ -392,6 +392,78 @@
       t.check(p.job === from && !p.towerApprentice && A.opinion(L, p.id) < op1, `그만두면 ${A.JOBS[from].name} 일로 돌아간다`);
       Object.assign(W, { day: save.day, ppos: save.ppos }); Object.assign(e, { missions: save.missions, tower: save.tower, sel: save.sel, pupil: null }); p.job = save.job; p.gold = save.gold; p.tower = null;
     } },
+    { id: "towerties", name: "탑 사이: 상극과 탑주의 기질로 기준이 서고, 가까우면 필사본·표본을 주고받고 멀면 깎아내린다(소식). 탑 메뉴에서 사이를 본다", run(t) {
+      const W = t.w, EL = window.MAGIC_EL;
+      G.ensureTowerLords(W);
+      const els = G.towerEls(), opp = els.find((a) => els.includes(EL[a].opp)), lord = (el) => G.lordOfTower(W, el);
+      if (!opp || els.length < 3) { t.note("탑이 모자라다"); return; }
+      const save = els.map((el) => ({ ...lord(el).traits }));
+      for (const el of els) Object.assign(lord(el).traits, { kindness: 0.5, ambition: 0.5, greed: 0.5 });
+      const other = els.find((x) => x !== opp && x !== EL[opp].opp);
+      t.check(G.towerTieBase(W, opp, EL[opp].opp) < G.towerTieBase(W, opp, other) - 15, `상극인 두 탑은 서먹하게 시작한다 (${G.towerTieBase(W, opp, EL[opp].opp).toFixed(0)} < ${G.towerTieBase(W, opp, other).toFixed(0)})`);
+      const [a, b, c] = els.filter((x) => EL[x].opp !== els[0] || x === els[0]).slice(0, 3);
+      Object.assign(lord(a).traits, { kindness: 1, ambition: 0, greed: 0 }); Object.assign(lord(b).traits, { kindness: 1, ambition: 0, greed: 0 });
+      Object.assign(lord(c).traits, { kindness: 0, ambition: 1, greed: 1 });
+      const M = G.MT(W); M.ties = {}; M.hist = {};
+      const ev0 = W.events.length;
+      for (let d = W.day; d < W.day + 120; d++) G.towerTiesDay(W, d);
+      t.check(G.towerTie(W, a, b) >= 30 && G.towerTie(W, a, c) < G.towerTie(W, a, b), `너그러운 두 탑주는 가깝고 (${G.tieBandName(G.towerTie(W, a, b))} ${G.towerTie(W, a, b).toFixed(0)}), 욕심 많은 탑주와는 멀다 (${G.towerTie(W, a, c).toFixed(0)})`);
+      const evs = W.events.slice(ev0).filter((ev) => ev && ev.kind === "tower_tie");
+      t.check(evs.some((ev) => ev.data.good), `가까운 탑끼리 오간 일이 소식에 오른다: ${(evs.find((ev) => ev.data.good) || {}).text}`);
+      const q = G.MAP.places.find((x) => x.kind === "tower" && x.el === a), r = G.doBuilding(W, q, "t_ties");
+      t.check(r.text && /가까움|무난|서먹|앙숙/.test(r.text), `탑 메뉴: ${r.text}`);
+      els.forEach((el, i) => Object.assign(lord(el).traits, save[i]));
+    } },
+    { id: "towercup", name: "마탑 학회: 가을 16일에 알리고 22일에 탑마다 대표가 토너먼트로 겨룬다. 대표로 나간 플레이어는 연 탑 앞에서 실제로 싸우고, 안 나오면 기권, 우승하면 상금", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      G.ensureTowerLords(W);
+      const M = G.MT(W), save = { day: W.day, job: p.job, tower: p.tower, gold: p.gold, missions: e.missions };
+      e.missions = []; M.cup = null; M.cups = [];
+      const els = G.towerEls(), mine = els[0];
+      p.job = "mage"; p.tower = mine; p.towerApprentice = null; A.learn(p, "magic_" + mine);
+      const y0 = Math.floor(W.day / A.DPY) + 1, ann = y0 * A.DPY + G.CUP.announce;
+      M.day = ann - 1; W.day = ann; G.towerWorldDay(W);
+      const C = M.cup, m = e.missions.find((x) => x.type === "cup");
+      t.check(C && C.host && C.day === ann + 6 && m, `알림: ${C ? G.MAP.places.find((x) => x.kind === "tower" && x.el === C.host).name : "없음"} 가을 22일 → ${m ? S.missionTitle(W, m) : "미션 없음"}`);
+      const myQ = G.MAP.places.find((x) => x.kind === "tower" && x.el === mine);
+      const join = G.buildingMenu(W, myQ).find((o) => o.id === "t_cupjoin");
+      t.check(join && join.ok, "내 탑에서 대표로 나가겠다고 할 수 있다");
+      G.doBuilding(W, myQ, "t_cupjoin"); p.energy = 100;
+      t.check(C.reg && /가을 22일/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
+      W.day = C.day; G.towerWorldDay(W);
+      t.check(C.cur && C.ents.length === els.length && C.ents.some((x) => x.player && x.el === mine), `대진: ${C.ents.map((x) => (x.player ? "나" : W.npcs[x.id].name)).join(", ")}`);
+      t.check(C.pend && /학회 대련/.test(S.missionTitle(W, m)), `내 판을 기다린다: ${S.missionTitle(W, m)}`);
+      const hq = G.MAP.places.find((x) => x.kind === "tower" && x.el === C.host);
+      t.check(G.buildingMenu(W, hq).some((o) => o.id === "t_duel"), "연 탑에서 ‘학회 대련’으로 나간다");
+      const g0 = p.gold;
+      for (let i = 0; i < 4 && C.pend; i++) { const r = G.finishBattle(W, null, "duel", [1], true); t.check(r.text && /꺾었다/.test(r.text), r.text); }
+      t.check(C.done && M.cups.length === 1 && M.cups[0].champ.id === p.id && p.gold >= g0 + G.CUP.prize[0], `우승: 금화 ${p.gold - g0}닢`);
+      t.check(W.events.some((ev) => ev && ev.kind === "tower_cup" && ev.actor === p.id), "우승이 소식에 오른다");
+      // 이듬해: 대표로 나가겠다고 해 놓고 안 나오면 기권, 주민들끼리 끝까지 치른다
+      const ann2 = ann + A.DPY; M.day = ann2 - 1; W.day = ann2; G.towerWorldDay(W);
+      G.doBuilding(W, G.MAP.places.find((x) => x.kind === "tower" && x.el === mine), "t_cupjoin"); p.energy = 100;
+      W.day = M.cup.day; G.towerWorldDay(W); W.day = M.cup.day + 1; G.towerWorldDay(W);
+      t.check(M.cup.done && M.cups.length === 2 && M.cups[1].champ.id !== p.id && M.cup.log.some((x) => x.how === "forfeit"), `안 나와서 기권, 우승은 ${M.cups[1].champ.name}`);
+      Object.assign(p, { job: save.job, tower: save.tower, gold: save.gold }); e.missions = save.missions; W.day = save.day; M.cup = null; M.day = null;
+    } },
+    { id: "magelevy", name: "전투 마법사: 나라끼리 싸우면 마법사가 먼저 불려 간다. 마법사가 넉넉하면 일반 주민은 처음엔 부르지 않고, 플레이어가 마법사면 ‘전투 마법사 소집’", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      W.war.active = false; W.natWar = null; e.missions = []; e.levied = {}; e.levyNote = {};
+      const my = W.towns[p.home].nation, other = A.liveNations(W).find((x) => x !== my);
+      if (!other) { t.note("나라가 하나뿐"); return; }
+      A.declareNatWar(W, other, my) || A.declareNatWar(W, my, other);
+      if (!W.natWar) { t.note("싸울 마을이 없다"); return; }
+      const side = G.natSide(W), save = p.job;
+      // 마을 사람 셋을 마법사로: 일반 주민인 플레이어는 부르지 않는다
+      const ns = W.alive().filter((n) => n.controller !== "player" && A.isAdult(n) && !n.towerLord && !n.towerApprentice && W.towns[n.town] && W.towns[n.town].nation === side && n.job !== "mage").slice(0, 3);
+      const old = ns.map((n) => n.job); ns.forEach((n) => (n.job = "mage"));
+      p.job = "farmer"; W.clock = (7 - 6) * 60; S.levyTick(W);
+      t.check(G.battleMages(W, side).length >= 3 && !e.missions.some((x) => x.type === "levy" && !x.done), `전투 마법사 ${G.battleMages(W, side).length}명: 농부는 부르지 않는다`);
+      p.job = "mage"; p.tower = null; S.levyTick(W);
+      const m = e.missions.find((x) => x.type === "levy" && !x.done);
+      t.check(m && m.mage && /전투 마법사 소집/.test(S.missionTitle(W, m)), `마법사인 나: ${m ? S.missionTitle(W, m) : "없음"}`);
+      ns.forEach((n, i) => (n.job = old[i])); p.job = save; W.natWar = null; e.missions = [];
+    } },
     { id: "handstart", name: "직업 없이 시작: 촌장이 이어 주는 세 가지 일을 거들어 보고, 마음 가는 일을 고르면 그 일의 첫 걸음이 이어진다 (마법사는 고를 수 없다)", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       const save = { job: p.job, missions: e.missions }; e.missions = []; p.job = "hand";

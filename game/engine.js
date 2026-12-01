@@ -1298,6 +1298,8 @@
   const ACT = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
   /** 마탑에 사는 사람(탑주·수습 마법사, game.js가 정한다)은 다른 마을로 떠나거나 일을 바꾸지 않는다 */
   const towered = (n) => !!(n.towerLord || n.towerApprentice);
+  /** 나라끼리 싸울 때 먼저 불려 가는 전투 마법사: 마을의 마법사 (탑주·수습은 탑을 지킨다) */
+  const battleMage = (n) => n.job === "mage" && !n.towerLord && !n.towerApprentice;
   function available(n, w) { return ACTIONS.map((a) => ({ a, u: towered(n) && (a.id === "travel" || a.id === "job") ? 0 : a.u(n, w) })).filter((x) => x.u > 0); }
   /** 꿈은 하루하루의 선택을 기울인다: 부자가 되고 싶은 사람은 더 일하고, 이름을 떨치고 싶은 사람은 전쟁에 끌린다 */
   function dreamBias(n, a) { const d = n.dream && DREAMS[n.dream.id]; return d && d.bias && d.bias[a.id] !== undefined ? d.bias[a.id] : 1; }
@@ -3222,7 +3224,7 @@
   }
   const natStrength = (w, id) => {
     const ad = w.alive().filter((n) => isAdult(n) && !n.at_war && w.towns[n.town] && w.towns[n.town].nation === id && !isElder(n));
-    const fight = ad.reduce((s, n) => s + 1 + ((JOBS[n.job] || {}).fighter || (JOBS[n.job] || {}).guard ? 1.5 : 0), 0), k = rulerOf(w, id);
+    const fight = ad.reduce((s, n) => s + 1 + ((JOBS[n.job] || {}).fighter || (JOBS[n.job] || {}).guard ? 1.5 : 0) + (battleMage(n) ? 2 : 0), 0), k = rulerOf(w, id); // 전투 마법사는 병사보다 무겁다
     const fed = Object.values(w.towns).filter((t) => t.nation === id && !t.fallen).some((t) => t.worry) ? 0.8 : 1;
     return fight * (0.8 + (k ? k.traits.bravery * 0.4 : 0.2)) * fed;
   };
@@ -3240,7 +3242,8 @@
     N.front = clamp(N.front + (sa / Math.max(1, sa + sb) - 0.5) * 3 + w.rng.gauss(0, 1.5), 0, 100);
     for (const side of [N.a, N.b]) if (w.rng.next() < 0.06) {
       const pool = w.alive().filter((n) => isAdult(n) && !isElder(n) && !n.at_war && n.controller !== "player" && !isRuler(w, n) && w.towns[n.town] && w.towns[n.town].nation === side);
-      const fighters = pool.filter((n) => (JOBS[n.job] || {}).fighter || (JOBS[n.job] || {}).guard), x = w.rng.choice(fighters.length && w.rng.next() < 0.7 ? fighters : pool);
+      const long = w.day - N.since >= 60; // 싸움이 길어지면 탑의 수습도 불려 간다
+      const fighters = pool.filter((n) => (JOBS[n.job] || {}).fighter || (JOBS[n.job] || {}).guard || battleMage(n) || (long && n.towerApprentice)), x = w.rng.choice(fighters.length && w.rng.next() < 0.7 ? fighters : pool);
       if (x) { N.dead[side] = (N.dead[side] || 0) + 1; w.die(x, `${jo(nameOfNation(w, side === N.a ? N.b : N.a), "과/와")}의 국경 싸움에서`, { imp: 5 }); }
     }
     for (const t of Object.values(w.towns)) if ([N.a, N.b].includes(t.nation) && !t.fallen) t.food *= 0.995;
