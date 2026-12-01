@@ -1,0 +1,280 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>탄드렐 아트 방향</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* 레이아웃: 위에서 아래로 방향 하나씩, 방향마다 라인업 → 장면 → 실제 크기 → 장단점. 그림이 주인공이라 틀은 조용하게 */
+:root {
+  --bg: #f3f1ec; --panel: #fbfaf7; --fg: #26231f; --muted: #6b655c; --line: #d9d3c7;
+  --accent: #3f6b4a; --chip: #e7efe6; --warn: #8a5a1c;
+  --display: "Gowun Batang", "Noto Serif KR", Georgia, serif;
+  --body: "Noto Sans KR", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #1c1d1b; --panel: #242623; --fg: #ebe7df; --muted: #a9a398; --line: #3a3c37; --accent: #8fbf98; --chip: #2d3a2f; --warn: #e0b070; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg: #1c1d1b; --panel: #242623; --fg: #ebe7df; --muted: #a9a398; --line: #3a3c37; --accent: #8fbf98; --chip: #2d3a2f; --warn: #e0b070; color-scheme: dark; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.7 var(--body); word-break: keep-all; }
+.wrap { max-width: 1100px; margin: 0 auto; padding-block: 40px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 56px; }
+header { display: grid; gap: 10px; max-width: 68ch; }
+h1 { font: 700 2rem/1.25 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 700 1.45rem/1.3 var(--display); margin: 0; text-wrap: balance; }
+h3 { font: 500 .8rem/1.4 var(--body); letter-spacing: .06em; color: var(--muted); margin: 0; }
+p { margin: 0; }
+.lead { color: var(--muted); }
+section { display: grid; gap: 18px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 14px; }
+.tag { font: 700 .85rem/1 var(--body); background: var(--accent); color: var(--bg); padding: 6px 9px; border-radius: 6px; }
+.pick { font: 500 .8rem/1 var(--body); color: var(--accent); border: 1px solid var(--accent); padding: 5px 8px; border-radius: 6px; }
+figure { margin: 0; display: grid; gap: 8px; min-width: 0; }
+figure img { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+img.px { image-rendering: pixelated; }
+figcaption { font-size: .85rem; color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.notes div { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
+.notes ul { margin: 0; padding-left: 1.1em; }
+.notes li + li { margin-top: 4px; }
+.caveat { border-left: 3px solid var(--warn); padding: 10px 14px; background: var(--panel); border-radius: 0 8px 8px 0; max-width: 72ch; }
+.cmp { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: .92rem; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 700; color: var(--muted); font-size: .8rem; letter-spacing: .04em; }
+td:first-child { font-weight: 700; white-space: nowrap; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 0; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>탄드렐 아트 방향</h1>
+    <p class="lead">같은 다섯 인물(진홍 마탑 탑주, 농부, 초록 마탑 엘프 수습, 드워프 대장장이, 뿔 달린 반룡족 나그네)과 같은 마을 장면을 세 방향으로 그려 봤다. 그림은 Gemini로 뽑은 시안이라 게임에 그대로 넣을 것이 아니라 방향을 고르는 용도다.</p>
+  </header>
+
+  <section aria-labelledby="hats2">
+    <div class="head"><span class="tag">조각</span><h2 id="hats2">새 머리에 맞춘 모자 15종과 손에 드는 것 18종</h2></div>
+    <p class="lead">예전 코드 모자는 새 머리보다 작아서 얹힌 것처럼 보였다. 그래서 모자를 마네킹에 씌우는 방식으로 Gemini가 다시 그렸다. 시트 9장에 재생성 4장이다. 옆모습 두 장이 정면을 베꼈고, 뒷모습 한 장은 없던 머리카락을 그렸고, 양봉 망사는 반투명이라 다시 만들었다. 모자를 쓰면 챙(모자에서 가장 넓은 줄)보다 위의 머리카락은 그리지 않는다. 천 모자는 사람마다 다른 색으로 칠하고, 밀짚·요리모자·쇠투구·관은 재질 색 그대로 둔다.</p>
+    <figure>
+      <img src="h2_hats.png" alt="모자 15종의 정면·옆·뒤" class="px" loading="lazy">
+      <figcaption>모자 15종. 줄은 위에서부터 정면, 옆, 뒤. 머리띠(관) 뒷모습에 앞쪽 보석이 보이는 것은 남은 문제다.</figcaption>
+    </figure>
+    <p class="lead">손에 드는 것은 정면 마네킹 오른손에 쥐여 주고 달라진 칸에서 물건만 뗐다. 18개 중 9개는 Gemini가 반대 손에 쥐여 줘서 좌우로 뒤집었다. 쥔 자리를 저장해 두고, 걷는 프레임마다 손 자리에 붙인다. 오른쪽을 볼 때는 가까운 손이라 몸 앞에, 왼쪽을 볼 때는 몸 뒤에 그린다. 뒷모습에서는 긴 것만 보인다. 두루마리와 자루는 작게 뭉개져서 직업 후보에서 뺐다.</p>
+    <figure>
+      <img src="h2_props.png" alt="손에 드는 것 18종을 쥔 마네킹" class="px" loading="lazy">
+      <figcaption>떼어 낸 물건 18종(생성 색 그대로).</figcaption>
+    </figure>
+    <figure>
+      <img src="h2_props_game.png" alt="게임 코드로 그린 여덟 명이 정면·오른쪽·왼쪽·뒤에서 물건을 든 모습" class="px" loading="lazy">
+      <figcaption>게임 그리기 코드로 그린 것. 사람마다 정면, 오른쪽, 왼쪽, 뒤.</figcaption>
+    </figure>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="walk2">
+    <div class="head"><span class="tag">걷기</span><h2 id="walk2">새 마네킹 걷기 프레임</h2></div>
+    <p class="lead">게임은 서기, 한 발, 서기, 다른 발의 4프레임으로 걷는다. 그래서 방향마다 걸음 자세 두 장이 필요하다. 서 있는 마네킹 둘을 나란히 주고 Gemini가 각각 다른 발로 고쳐 그리게 했다(방향마다 두 번). 정면·뒤는 두 장 모두 같은 발을 들어서, 한 장을 고른 뒤 몸 부분을 좌우로 뒤집어 반대 발 자세를 만들었다. 옆모습 두 번째 시도는 격자선까지 그려 넣어 버렸다. 머리(0~24줄)는 서 있는 마네킹 것을 그대로 덮었다. 그래서 얼굴, 코드로 찍는 눈, 머리카락 조각은 프레임마다 같은 자리다.</p>
+    <figure>
+      <img src="w2_frames.png" alt="정면·옆·뒤 각각 서기, 한 발, 서기, 다른 발" class="px" loading="lazy">
+      <figcaption>마네킹만. 왼쪽부터 정면, 옆, 뒤 네 프레임씩.</figcaption>
+    </figure>
+    <figure>
+      <img src="w2_demo.png" alt="머리카락·옷 조각을 입힌 일곱 명이 세 방향으로 걷는 프레임" class="px" loading="lazy">
+      <figcaption>조각을 입힌 것. 옆모습 걸음 두 프레임은 옷 7종을 걸음 자세 위에 다시 생성했다. 시트 4장 중 1장은 치마·조끼를 서 있는 자세로 바꿔 그려서 그 둘만 다시 만들었다. 이제 소매가 흔드는 팔을 따라가고, 치마·로브는 벌린 다리를 덮으며 퍼진다. 남은 문제: 옆모습 조끼는 3번 프레임에서 앞으로 흔든 팔까지 조끼 색으로 칠해진다. 금발 긴 머리 뒷모습에 붉은 점이 몇 개 있다(머리카락 조각 문제, 걷기와 무관).</figcaption>
+    </figure>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="parts2">
+    <div class="head"><span class="tag">조각</span><h2 id="parts2">새 마네킹 위에 다시 만든 조각 (머리카락 8 · 수염 2 · 옷 7)</h2></div>
+    <p class="lead">마네킹 E(키 47칸, 코드 눈)를 여섯 명씩 한 장에 깔아 Gemini가 조각을 입히게 하고, 마네킹과 다른 칸만 떼었다. 시트 9장에 재생성 3장이다. 옆모습 두 장은 몸통을 정면으로 돌려 그려서 다시 만들었다. 한 장은 엄격한 옆모습 지시를 붙였고, 한 장은 정면 참고 그림을 빼고 다시 그렸다. 뗄 때는 Gemini가 다시 그린 눈·입 자리를 버리고, 목 아래는 머리카락 색 칸만 가져오고, 몸에서 떨어진 작은 덩어리는 버린다. 얼굴 조각(나이별)은 다시 만들지 않았다. 눈을 코드로 찍으니 주름·처진 눈꺼풀 같은 노화도 코드로 하려고 한다.</p>
+    <figure>
+      <img src="p2_hair.png" alt="머리카락 8종과 긴 수염, 위에서부터 정면·옆·뒤" class="px" loading="lazy">
+      <figcaption>머리카락 8종과 긴 수염. 줄은 위에서부터 정면, 옆, 뒤. 뒷모습 수염은 보이지 않아 없다. 옆모습 곱슬머리는 아래 가닥이 뺨에 걸린다.</figcaption>
+    </figure>
+    <figure>
+      <img src="p2_cloth.png" alt="짧은 수염과 옷 7종, 위에서부터 정면·옆·뒤" class="px" loading="lazy">
+      <figcaption>짧은 수염과 옷 7종(셔츠·튜닉·로브·치마·앞치마·조끼·멜빵). 옆모습 튜닉은 허리띠 쪽 손이 어색하다.</figcaption>
+    </figure>
+    <figure>
+      <img src="p2_mix.png" alt="머리 색·옷 색·눈 모양·눈동자 색을 바꾼 여덟 명의 정면과 옆모습" class="px" loading="lazy">
+      <figcaption>조각을 명암 단계로 저장해 사람마다 다른 색으로 칠한 것. 머리 색과 옷 색은 아무 색이나 넣었다. 눈썹 색은 머리 색에서 따왔다. 아직 게임이 아니라 따로 합친 그림이다.</figcaption>
+    </figure>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="mq-eyes">
+    <div class="head"><span class="tag">마네킹</span><h2 id="mq-eyes">키 47칸 마네킹 + 코드로 찍은 눈</h2></div>
+    <p class="lead">몸과 머리는 Gemini 마네킹 E(원래 키 76칸)를 47칸으로 줄인 것이다. 줄이면서 뭉개진 눈 자리를 살색으로 지우고, 눈과 눈썹은 코드로 칸 단위로 찍었다. 조합은 눈 모양 10가지(동글·인형·차분·날카로운·순한·점·크게 뜬·웃는·실눈·세로 동공), 눈동자 색 10가지(갈색·흑갈색·담갈색·초록·파랑·회색·호박·보라·빨강·청록), 눈썹 6가지, 속눈썹 유무다. 옆모습 귀는 줄였을 때 글자 E처럼 보여서 코드로 다시 그렸다.</p>
+    <figure>
+      <img src="mq_eyes.png" alt="머리 14개, 정면 줄과 옆모습 줄이 번갈아 있다" class="px" loading="lazy">
+      <figcaption>1·3줄은 정면, 2·4줄은 바로 위 정면과 같은 조합의 옆모습. 남은 문제: 옆모습 귀는 모양 없는 덩어리다. 날카로운 눈은 옆에서 윗칸이 눈썹처럼 보인다. 정면 입은 흐린 두 칸뿐이다.</figcaption>
+    </figure>
+    <figure>
+      <img src="mq_eyes_body.png" alt="게임 크기(3배)의 온몸 여덟 명" class="px" loading="lazy">
+      <figcaption>게임에서 보이는 크기(3배)의 온몸.</figcaption>
+    </figure>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="mq-why">
+    <div class="head"><span class="tag">마네킹</span><h2 id="mq-why">눈이 뭉개지는 이유</h2></div>
+    <p class="lead">Gemini는 "키 48칸"이라는 지시를 따르지 않는다. 다섯 장을 그려 실제 칸 크기를 재 보니 키가 76·78·80·81칸이었고 한 장만 35칸이었다. 지난번에는 이걸 48칸이라고 믿고 0.6배로 줄였기 때문에 눈(지름 5칸, 하이라이트 1칸)이 뭉개졌다. 참고 그림은 키 약 32칸에 눈을 2~3칸으로 따로 설계해서 작은데도 읽힌다.</p>
+    <figure>
+      <img src="mq_native.png" alt="왼쪽 셋은 키 35칸으로 그린 D, 오른쪽 셋은 키 80칸으로 그린 C, 둘 다 제 칸 크기 그대로" class="px" loading="lazy">
+      <figcaption>각자 제 칸 크기로 떼어 줄이지 않은 것(같은 배율). 왼쪽 D는 키 35칸인데 눈을 칸보다 잘게 그려서 역시 뭉개졌다. 오른쪽 C는 키 80칸이고 눈이 그대로 남는다. 지금 게임의 인물 칸은 키 47칸이다.</figcaption>
+    </figure>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="mq">
+    <div class="head"><span class="tag">마네킹</span><h2 id="mq">참고 그림만 주고 Gemini로 그린 기준 마네킹</h2></div>
+    <p class="lead">사용자가 준 그림을 형식·비율·도트 밀도·얼굴 단순화 방식의 참고로만 넣었다(그 캐릭터·옷·색은 따라 하지 말라고 지시). 코드로 그린 배치 안내는 넣지 않았다. 같은 지시로 두 번(A·B). 모든 조각(머리카락·얼굴·옷)이 이 위에 올라간다.</p>
+    <figure>
+      <img src="mq2_raw.png" alt="Gemini 원본: 위 A, 아래 B" loading="lazy">
+      <figcaption>Gemini 원본. 위 A(땅 선이 함께 그려져 떼어 냈다), 아래 B.</figcaption>
+    </figure>
+    <figure>
+      <img src="mq2_game.png" alt="게임 칸(42×56)에 맞춘 A 세 방향과 B 세 방향" class="px" loading="lazy">
+      <figcaption>게임 칸(42×56)에 맞춘 것, 인물 키 47칸. 왼쪽 셋 A, 오른쪽 셋 B. A는 정면 눈이 검은 네모로 뭉개지고 옆모습 턱 아래에 어두운 얼룩이 생겼다. B는 눈꺼풀·눈동자·입이 남는다.</figcaption>
+    </figure>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="cost">
+    <div class="head"><span class="tag">비용 시험</span><h2 id="cost">한 장에 여섯 · pro와 flash</h2></div>
+    <p class="lead">마네킹 여섯을 한 장(3×2)에 놓고 한 번의 호출로 여섯 조각을 생성했다. 같은 그림·같은 지시로 gemini-3-pro-image(위 줄)와 gemini-3.1-flash-image(아래 줄)를 비교했다. 모두 같은 후처리(격자 맞추기 · 칸마다 위치 맞추기 · 조각 떼기)를 거친 결과.</p>
+    <figure>
+      <img src="cost_hair.png" alt="머리 모양 여섯: 위 줄 pro, 아래 줄 flash" class="px" loading="lazy">
+      <figcaption>머리 모양 여섯 (짧은 · 단발 · 긴 · 뾰족 · 곱슬 · 올림). 위 pro, 아래 flash. 여섯 칸 모두 위치가 그대로였다(옮김 0,0).</figcaption>
+    </figure>
+    <figure>
+      <img src="cost_beast.png" alt="수인 동물 머리 여섯: 위 줄 pro, 아래 줄 flash" class="px" loading="lazy">
+      <figcaption>수인 동물 머리 여섯 (고양이 · 늑대 · 토끼 · 곰 · 여우 · 사슴). 위 pro, 아래 flash. pro는 지시와 달리 다리·발까지 동물로 바꿨고(늑대·토끼·사슴), flash는 머리와 손만 바꿨다.</figcaption>
+    </figure>
+    <div class="cmp">
+      <table>
+        <thead><tr><th>항목</th><th>pro</th><th>flash</th></tr></thead>
+        <tbody>
+          <tr><td>한 장 생성 시간</td><td>약 17초</td><td>약 9~11초</td></tr>
+          <tr><td>칸 위치 유지 (12칸)</td><td>12/12</td><td>12/12</td></tr>
+          <tr><td>지시 밖을 바꿈</td><td>동물 머리 시트에서 다리·발</td><td>없음</td></tr>
+          <tr><td>배경 번짐 (분홍 테두리)</td><td>적음</td><td>더 많음 → 후처리로 모두 지움 (남은 분홍 0칸)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="pilot">
+    <div class="head"><span class="tag">파일럿</span><h2 id="pilot">조각을 Gemini로, 합치기는 코드로</h2></div>
+    <p class="lead">코드로 그린 마네킹(맨 오른쪽)에 Gemini가 로브·마법사 모자·수염·지팡이를 하나씩 입히고, 배경 떼기 → 42×56 격자 맞추기 → 마네킹과 위치 맞추기 → 달라진 칸만 떼기로 조각을 만든 뒤 코드로 겹쳤다. 초록 마법사는 같은 조각에서 색만 바꾼 것.</p>
+    <figure>
+      <img src="pilot_compare_8x.png" alt="왼쪽부터 지금 코드 그림, 파일럿 마법사, 색만 바꾼 초록 마법사, 마네킹" class="px" loading="lazy">
+      <figcaption>왼쪽부터: 지금 코드로 그린 마법사 · 파일럿(조각 합치기) · 같은 조각 색만 바꿈 · 마네킹. 8배.</figcaption>
+    </figure>
+    <figure>
+      <img src="pilot_compare_game.png" alt="같은 네 그림을 게임 크기로" class="px" loading="lazy">
+      <figcaption>같은 넷을 게임 화면 크기(2배)로.</figcaption>
+    </figure>
+    <figure>
+      <img src="pilot_walk.gif" alt="네 방향으로 걷는 모습: 위 줄 지금 코드 그림, 아래 줄 파일럿" class="px" loading="lazy">
+      <figcaption>네 방향 걷기 (정면 · 왼쪽 · 오른쪽 · 뒤). 위 줄은 지금 코드 그림, 아래 줄은 파일럿. 조각은 방향마다 한 번만 생성하고, 걷기는 코드로 만든다(윗몸 오르내림, 지팡이는 쥔 손을 따라 움직임, 옆모습 로브 자락 흔들림, 다리는 마네킹이 걷는다).
+        지팡이는 늘 오른손: 정면은 그림 왼쪽, 오른쪽을 볼 때는 가까운 손이라 몸 앞에서 쥐고(눈·코를 가리지 않게 손을 조금 앞으로 뻗어 앞으로 기울임), 왼쪽을 볼 때는 먼 손이라 몸 뒤(모자 챙 옆에 수정만 보임), 뒤에서는 그림 오른쪽. 옆·뒤 지팡이는 생성하지 않고 정면 지팡이 막대를 코드로 세웠다.</figcaption>
+    </figure>
+    <figure>
+      <img src="pilot_views.png" alt="방향마다 걷기 프레임 셋: 위 줄 지금 코드 그림, 아래 줄 파일럿" class="px" loading="lazy">
+      <figcaption>방향마다 프레임 0 · 1 · 3 (정면, 왼쪽, 오른쪽, 뒤 순). 6배.</figcaption>
+    </figure>
+    <figure>
+      <img src="pilot_raw.png" alt="마네킹과 Gemini가 조각을 하나씩 입힌 원본 네 장" loading="lazy">
+      <figcaption>Gemini 원본: 마네킹 · 로브(배경을 회색으로 바꿔 버림) · 모자 · 수염 · 지팡이(인물을 오른쪽으로 다섯 칸 밀어 둠). 둘 다 후처리에서 바로잡았다.</figcaption>
+    </figure>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="now">
+    <div class="head"><span class="tag">지금</span><h2 id="now">현재 게임 화면</h2></div>
+    <figure>
+      <img src="now_game.jpg" alt="현재 게임: 16px 타일, 2등신 인물들이 탑 앞에 모여 있다" class="px" loading="lazy">
+      <figcaption>16×32 인물, 2등신, 얼굴은 점 두 개. 직업은 모자와 옷 색으로만 구분된다.</figcaption>
+    </figure>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="a">
+    <div class="head"><span class="tag">A</span><h2 id="a">16px 다듬기</h2></div>
+    <p class="lead">해상도는 그대로 두고 비율(3등신), 외곽선, 재질당 세 톤, 결로 표현하는 질감을 다듬는 방향.</p>
+    <div class="grid2">
+      <figure><img src="A_cast.png" alt="A 방향 인물 다섯" class="px" loading="lazy"><figcaption>인물 라인업 (시안)</figcaption></figure>
+      <figure><img src="A_scene.png" alt="A 방향 마을과 마탑" class="px" loading="lazy"><figcaption>마을 장면 (시안)</figcaption></figure>
+    </div>
+    <figure>
+      <img src="A_real.png" alt="A 라인업을 실제 16×32 크기로 줄인 모습" class="px" loading="lazy">
+      <figcaption>실제 게임 크기(인물 키 32px)로 줄여 8배로 키운 모습. 기계적으로 줄인 것이라 손으로 찍으면 이보다 깔끔하지만, 얼굴과 손에 든 것은 거의 사라진다.</figcaption>
+    </figure>
+    <div class="notes">
+      <div><h3>좋은 점</h3><ul><li>지금 땅·건물·가구 그림과 바로 맞는다</li><li>조각 조합 구조를 그대로 쓴다</li><li>작업량이 가장 적다</li></ul></div>
+      <div><h3>걸리는 점</h3><ul><li>시안의 디테일은 16×32에 들어가지 않는다 (위 실제 크기 참고)</li><li>얼굴·표정으로 인물을 구분하기 어렵다</li></ul></div>
+    </div>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="b">
+    <div class="head"><span class="tag">B</span><h2 id="b">32px 고해상도 도트</h2><span class="pick">추천</span></div>
+    <p class="lead">타일 32px, 인물 32×48 정도로 해상도를 두 배로. 4등신, 눈썹까지 보이는 얼굴, 옷 주름, 손에 쥔 도구.</p>
+    <div class="grid2">
+      <figure><img src="B_cast.png" alt="B 방향 인물 다섯" class="px" loading="lazy"><figcaption>인물 라인업 (시안)</figcaption></figure>
+      <figure><img src="B_scene.png" alt="B 방향 마을과 마탑" class="px" loading="lazy"><figcaption>마을 장면 (시안)</figcaption></figure>
+    </div>
+    <figure>
+      <img src="B_real.png" alt="B 라인업을 실제 32×48 크기로 줄인 모습" class="px" loading="lazy">
+      <figcaption>실제 게임 크기(인물 키 48px)로 줄여 6배로 키운 모습. 수염, 모자 챙, 지팡이, 꼬리가 아직 읽힌다.</figcaption>
+    </figure>
+    <div class="notes">
+      <div><h3>좋은 점</h3><ul><li>얼굴과 소품이 실제 크기에서도 보인다</li><li>조각 조합(몸·머리·옷·모자·손·종족 특징)을 유지할 수 있다</li><li>새 직업·새 종족도 자동으로 그려진다</li></ul></div>
+      <div><h3>걸리는 점</h3><ul><li>땅·건물·가구·작물·동물까지 전부 다시 그려야 한다</li><li>걷는 동작 4방향 × 4프레임도 새로</li><li>화면에 보이는 칸 수가 줄어 지도 배율을 다시 맞춰야 한다</li></ul></div>
+    </div>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="c">
+    <div class="head"><span class="tag">C</span><h2 id="c">손그림 일러스트</h2></div>
+    <p class="lead">도트가 아닌 수채·과슈 느낌의 그림책풍. 얇은 먹선과 부드러운 질감.</p>
+    <div class="grid2">
+      <figure><img src="C_cast.png" alt="C 방향 인물 다섯" loading="lazy"><figcaption>인물 라인업 (시안)</figcaption></figure>
+      <figure><img src="C_scene.png" alt="C 방향 마을과 마탑" loading="lazy"><figcaption>마을 장면 (시안)</figcaption></figure>
+    </div>
+    <div class="notes">
+      <div><h3>좋은 점</h3><ul><li>가장 분위기 있고 완성도가 높아 보인다</li><li>도감·초상화·이야기 장면에 잘 어울린다</li></ul></div>
+      <div><h3>걸리는 점</h3><ul><li>코드로 조각을 겹쳐 그리기 어렵다: 새 직업·새 종족을 자동으로 그리는 구조와 맞지 않는다</li><li>걷는 동작을 프레임마다 그려야 한다</li><li>지금의 도트 규칙(16px, 세 톤, 굵은 외곽선)을 모두 버리게 된다</li></ul></div>
+    </div>
+  </section>
+
+  <hr>
+
+  <section aria-labelledby="cmp">
+    <h2 id="cmp">한눈에</h2>
+    <div class="cmp">
+      <table>
+        <thead><tr><th>방향</th><th>인물 크기</th><th>조각 조합</th><th>다시 그릴 범위</th><th>실제 크기에서 얼굴</th></tr></thead>
+        <tbody>
+          <tr><td>A 16px 다듬기</td><td>16×32</td><td>그대로</td><td>인물 조각</td><td>점 수준</td></tr>
+          <tr><td>B 32px 도트</td><td>32×48</td><td>그대로</td><td>인물·땅·건물·가구 전부</td><td>눈·수염·표정</td></tr>
+          <tr><td>C 일러스트</td><td>자유</td><td>어려움</td><td>전부 + 동작 프레임</td><td>가장 풍부</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="caveat">두 가지 주의: 시안의 마을 장면은 비스듬한 쿼터뷰로 나왔지만 게임 지도는 정면 위에서 내려다보는 격자다. 장면은 카메라 각도가 아니라 그림체만 보면 된다. 또 A 시안은 요청한 16px보다 훨씬 촘촘하게 그려져서 B와 비슷해 보인다. A와 B의 실제 차이는 '실제 크기' 그림에서 보인다.</p>
+  </section>
+</div>
+
+</body></html>
