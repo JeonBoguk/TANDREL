@@ -487,6 +487,27 @@
       t.check(p.job === "baker" && m.done && m2 && m2.job === "baker" && new RegExp(`첫 걸음 ${triedBake ? 2 : 1}/`).test(S.missionTitle(W, m2)), `빵집 주인의 첫 걸음 (거들 때 빵 굽기를 ${triedBake ? "해 봐서 첫 단계를 건너뜀" : "안 해 봄"}): ${m2 && S.missionTitle(W, m2)}`);
       p.job = save.job; e.missions = save.missions;
     } },
+    { id: "roofgap", name: "건물 그림이 터보다 낮으면(선술집·신전·길드) 지붕 위 빈 줄은 밖에서 걸을 수 있고, 거기 선 것은 건물 안이 아니며, 그 줄에서 건물 속으로는 못 들어간다", run(t) {
+      const W = t.w, p = t.p(), save = { ...W.ppos };
+      for (const kind of ["tavern", "temple"]) {
+        const bd = G.MAP.buildings.find((q) => q.town === p.town && q.kind === kind); if (!bd) continue;
+        const x = bd.x + 1.5, y = bd.y + 0.6; W.ppos = { x, y };
+        t.check(G.bodyFits(W, x, y) && !G.insideBuilding(W), `${kind}: 지붕 위 빈 줄에 설 수 있고 밖으로 친다`);
+        t.check(!G.bodyFits(W, x, bd.y + 1.6), `${kind}: 그 아래(건물 속)는 막혀 있다`);
+      }
+      const inn = G.MAP.buildings.find((q) => q.town === p.town && q.kind === "inn"); W.ppos = { x: inn.x + 1.5, y: inn.y + 0.6 };
+      t.check(!G.bodyFits(W, inn.x + 1.5, inn.y + 0.6), "그림이 터를 다 채운 여관은 그대로 막힌다");
+      W.ppos = save;
+    } },
+    { id: "talkhold", name: "말을 건 사람만 그 자리에 서고, 다른 사람은 가던 길을 간다", run(t) {
+      const W = t.w; G.updateWalkers(W, 0.1);
+      const ks = [...G.walkers.entries()].filter(([, k]) => !k.road && !k.inside && k.path && k.path.length);
+      if (ks.length < 2) { t.check(true, "걸어가는 사람이 모자라 건너뜀"); return; }
+      const [hid, hk] = ks[0], [oid, ok] = ks[1], h0 = [hk.x, hk.y], o0 = [ok.x, ok.y];
+      W.holdNpc = hid; for (let i = 0; i < 10; i++) G.updateWalkers(W, 0.05); delete W.holdNpc;
+      t.check(hk.x === h0[0] && hk.y === h0[1], "말 건 사람은 멈춘다");
+      t.check(ok.x !== o0[0] || ok.y !== o0[1], "다른 사람은 움직인다");
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, F 공격·G 특기·X 속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;

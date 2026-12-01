@@ -94,6 +94,8 @@ function frame(now) {
         if (whole >= 1) { carry -= whole; const d0 = W.day; G.tick(W, whole); if (W.day !== d0) onNewDay(); }
         walking = moveStep(dt);
         G.updateWalkers(W, dt); G.updateAnimals(W, dt); G.updateFight(W, dt);
+      } else if ((session || bmenu) && speed !== 0 && !document.hidden && !titleOpen && !win) { // 대화·건물 메뉴 중: 시간은 멈추지만 둘레 사람들은 가던 길을 마저 간다 (말 건 상대만 멈춘다)
+        W.holdNpc = session ? session.nid : null; G.updateWalkers(W, dt); delete W.holdNpc; /* 찾아오던 이웃은 이 동안 말을 걸지 않는다 (game.js k.seek) */
       }
       renderFight();
     } else {

@@ -451,6 +451,10 @@
   const OBJ_FOOT = { [O.OAK]: [0.3, 0.7, 0.55, 1], [O.APPLE]: [0.3, 0.7, 0.55, 1], [O.PINE]: [0.36, 0.64, 0.55, 1], [O.BUSH]: [0.12, 0.88, 0.4, 1], [O.ROCK]: [0.1, 0.9, 0.5, 1], [O.SIGN]: [0.38, 0.62, 0.55, 1] };
   const FURN_FOOT = { bench: [0, 1, 0.38, 0.82], chest: [0.12, 0.88, 0.45, 0.9], barrel: [0.18, 0.82, 0.45, 0.9], counter: [0, 1, 0.4, 0.9], table: [0.06, 0.94, 0.4, 0.82], anvil: [0.12, 0.88, 0.5, 0.85], rack: [0.12, 0.88, 0.25, 0.65], altar: [0, 1, 0.35, 0.9], desk: [0, 1, 0.4, 0.82], crate: [0.12, 0.88, 0.4, 0.9], chair: [0.25, 0.75, 0.4, 0.85], pot: [0.3, 0.7, 0.5, 0.85], basket: [0.18, 0.82, 0.4, 0.85] };
   /** 막힌 칸의 막는 부분들: [] = 디딜 수 있음, null = 칸 전체가 막힘 */
+  /* 건물 통 그림(game/tex/bld/kind, 두 배 해상도)의 높이. 그림이 터(bd.h칸)보다 낮으면 위쪽 남는 줄(칸 단위, 소수)은 비어 보이므로 막지 않는다.
+   *  render.js kindSprite가 그림 밑을 터 밑에서 2px 올려 붙이는 것과 맞춘다. 마탑·예전 그림 건물은 0 */
+  const BLD_ART_H = { tavern: 130, forge: 135, temple: 156, guild: 149, market: 129, inn: 106, house: 105 };
+  const bldTopGap = (bd) => (BLD_ART_H[bd.kind] ? Math.min(1, Math.max(0, bd.h - (BLD_ART_H[bd.kind] / 2 - 2) / 16)) : 0); /* 맨 윗줄(안에서는 뒷벽이라 밟지 않는 줄)까지만 연다 */
   function footRects(w, tx, ty) {
     if (walkable(w, tx, ty)) return [];
     if (!MAP.inb(tx, ty)) return null;
@@ -458,7 +462,10 @@
     const sid = MAP.solid[MAP.I(tx, ty)];
     if (sid >= 0) { // 건물 안 가구
       const bd = MAP.buildings[sid], f = furnitureIn(w, bd).find((q) => q.block && q.rx === tx - bd.x && q.ry === ty - bd.y), r = f && FURN_FOOT[f.type];
-      return r && interiorWalkable(w, bd, tx, ty, true) ? [r] : null;
+      if (r && interiorWalkable(w, bd, tx, ty, true)) return [r];
+      const gap = bldTopGap(bd), row = ty - bd.y; // 그림이 터보다 낮은 건물: 지붕 위 빈 줄은 밖에서 걸어 다닐 수 있다
+      if (row === 0 && gap > 0 && insideBuilding(w) !== bd) return gap >= 1 ? [] : [[0, 1, gap, 1]];
+      return null;
     }
     const o = objAt(w, tx, ty);
     if (o === O.FENCE) {
@@ -559,7 +566,9 @@
   function crossOK(ax, ay, bx, by) {
     if (!MAP.inb(ax, ay) || !MAP.inb(bx, by)) return true;
     const sa = MAP.solid[MAP.I(ax, ay)], sb = MAP.solid[MAP.I(bx, by)];
-    if (sa === sb) return true;
+    if (sa === sb) return sa < 0 || !(ay - MAP.buildings[sa].y === 0 && by > ay && bldTopGap(MAP.buildings[sa]) > 0); // 지붕 위 빈 줄에서 건물 속으로는 못 들어간다
+    const top = (s, iy) => s >= 0 && iy === MAP.buildings[s].y && bldTopGap(MAP.buildings[s]) > 0; // 지붕 위 빈 줄과 바깥은 오간다
+    if ((sa < 0 && top(sb, by)) || (sb < 0 && top(sa, ay))) return true;
     const pair = (s, ix, iy, ox, oy) => { if (s < 0) return false; const bd = MAP.buildings[s], [ex, ey] = entryOf(bd); return ix === ex && iy === ey && ox === bd.door[0] && oy === bd.door[1]; };
     if (sa >= 0 && sb >= 0) return false; // 건물에서 건물로 바로 넘어갈 수 없다
     return pair(sa, ax, ay, bx, by) || pair(sb, bx, by, ax, ay);
@@ -622,7 +631,9 @@
     const x = Math.floor(w.ppos.x), y = Math.floor(w.ppos.y);
     if (!MAP.inb(x, y)) return null;
     const id = MAP.solid[MAP.I(x, y)];
-    return id >= 0 ? MAP.buildings[id] : null;
+    if (id < 0) return null;
+    const bd = MAP.buildings[id];
+    return w.ppos.y - bd.y < bldTopGap(bd) ? null : bd; // 지붕 위 빈 줄에 선 것은 밖이다
   }
   function interiorWalkable(w, bd, x, y, thinOK = false) {
     if (!canEnter(w, bd) || y <= bd.y) return false;
@@ -1897,6 +1908,7 @@
         walkers.set(n.id, k);
       }
       k.sayT = Math.max(0, k.sayT - dt); k.flee = Math.max(0, k.flee - dt); k.hitCd -= dt;
+      if (w.holdNpc === n.id) continue; // 나와 이야기하는 사람은 그 자리에 선다
       const near = dist(k.x, k.y, px, py) < 45;
       const goalKey = sx + "," + sy + (ix !== undefined ? ">" + ix + "," + iy + (fl ? "@" + fl : "") : "");
       // 이미 그 건물 안이면 안에서 걸어 자리를 옮긴다 (다른 층이면 계단까지 걸어가 층을 옮긴다)
@@ -1946,7 +1958,7 @@
       if (k.flee > 0) { const d = Math.max(0.1, dist(k.x, k.y, px, py)); stepToward(w, k, k.x + (k.x - px) / d * 3, k.y + (k.y - py) / d * 3, 4.5 * dt); continue; }
       if (k.seek && w.ppos) {
         stepToward(w, k, px, py, 3.2 * dt);
-        if (dist(k.x, k.y, px, py) < 1.3) { const f = k.seek; k.seek = null; f(); }
+        if (dist(k.x, k.y, px, py) < 1.3 && w.holdNpc === undefined) { const f = k.seek; k.seek = null; f(); }
         continue;
       }
       const enter = () => { k.inside = !!inside; k.bd = bid; k.tix = undefined; k.f = k.tf = fl || 0; if (ix !== undefined) { k.x = ix + 0.5; k.y = iy + 0.5; k.tix = k.x; k.tiy = k.y; } }; // 문에 닿으면 안쪽 자리로
