@@ -819,7 +819,8 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const skin = r4(L.skin), pants = r4(L.pants), boots = L.boots ? [L.boots[0], L.boots[1], lighten(L.boots[1], 0.3)] : ["#3a2620", "#5a3e30", "#8a6a58"];
   const set = (x, y, c) => { if (c && x >= 0 && y >= 0 && x < 40 && y < 56) B.set(x, y, c); };
   const top = L.top || "shirt", over = L.over || null, bottom = top === "robe" ? "robe" : L.bottom || "pants";
-  const prop = L.prop && PROPS32[L.prop] ? PROPS32[L.prop] : null, hatKey = L.hat32 || L.hat, hooded = hatKey === "hood";
+  // 손에 든 것: 생성 그림(PARTS32 "prop:이름", 쥔 자리 ax·ay)이 있으면 그것, 없으면 예전 코드 그림
+  const gp = PT && L.prop ? PT["prop:" + L.prop] : null, prop = gp ? { rows: gp.rows, ax: gp.ax, ay: gp.ay, back: gp.long, gen: true } : L.prop && PROPS32[L.prop] ? PROPS32[L.prop] : null, hatKey = L.hat32 || L.hat, hooded = hatKey === "hood";
   const P0 = { s: L.skin[1], S: L.skin[2], k: L.skin[0], h: L.hair[1], H: L.hair[2], j: L.hair[0], g: lighten(L.hair[2], 0.35),
     o: L.hornColor || "#e6dcc0", O: darken(L.hornColor || "#a8987a", L.hornColor ? 0.3 : 0), x: L.markColor || darken(L.skin[0], 0.25), X: lighten(L.markColor || L.skin[1], 0.25) };
   // 예전 머리 틀(14칸 폭, 판 x 13·y 12부터) 기준의 귀·뿔·꼬리·무늬를 새 머리(16칸 폭, 판 x 12~27·y 9~24)로: 왼쪽 반은 한 칸 왼쪽, 오른쪽 반은 한 칸 오른쪽, dy만큼 아래로
@@ -844,8 +845,15 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     const T = TAIL[L.tail], rows = view === "right" ? T.rows : T.rows.map((r) => [...r].reverse().join(""));
     rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) set((view === "right" ? 8 : 24) + x, 34 + y, P0[ch]); }));
   }
-  if (prop && prop.back && view === "up") paint(prop.rows, 27 - prop.ax, 37 - prop.ay, prop.pal);
-  if (prop && prop.back && view === "right") paint(prop.rows, hand[0] - prop.ax, hand[1] - prop.ay, prop.pal);
+  const drawProp = (flip) => {
+    if (!prop) return;
+    const hx = flip ? 39 - MQ.hands.up[fk][0] : hand[0], hy = flip ? MQ.hands.up[fk][1] : hand[1];
+    prop.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch === ".") continue;
+      const c = prop.gen ? gp.pal[SYM.indexOf(ch)] : prop.pal[ch], X = flip ? hx + prop.ax - x : hx - prop.ax + x; set(X, hy - prop.ay + y, c); } });
+  };
+  // 뒷모습: 긴 것만 몸 뒤로 보인다(오른손은 보는 사람 오른쪽). 옆모습: 오른쪽을 보면 오른손이 가까운 손이라 몸 앞, 왼쪽을 보면 몸 뒤
+  if (prop && prop.back && view === "up") drawProp(true);
+  if (prop && view === "right" && (dir === "left" || (!prop.gen && prop.back))) drawProp(false);
 
   // ---- 마네킹: 피부·바지·신발은 그 사람 색으로
   const M = MQ.views[view][fk];
@@ -900,7 +908,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     paint(v.rows, v.x + 4, v.y + 8 - 3, P);
   }
   // ---- 손에 든 것 (손 자리는 마네킹 프레임마다)
-  if (prop && view !== "up" && !(prop.back && view === "right")) { paint(prop.rows, hand[0] - prop.ax, hand[1] - prop.ay, prop.pal); set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); }
+  if (prop && (view === "down" || (view === "right" && dir === "right" && (prop.gen || !prop.back)))) { drawProp(false); if (!prop.gen) { set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); } }
   B.outline(INK);
 
   // ---- 키 작은 종족: 허벅지 네 줄을 빼고 윗몸을 내린다
