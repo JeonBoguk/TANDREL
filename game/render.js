@@ -532,8 +532,8 @@
   if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/decor/decor.json").then((r) => r.json()).then((m) => {
     for (const k of Object.keys(m)) { const im = new Image(); im.onload = () => { DECOR.img[k] = im; if (Object.keys(DECOR.img).length === Object.keys(m).length) DECOR.meta = m; }; im.src = `tex/decor/${k}.png`; }
   }).catch(() => {});
-  const DECOR_KIND = { house: ["planter", "pot", "shrub", "bucket", "barrel", "pot"], inn: ["bench", "barrel", "pot", "planter"], tavern: ["barrels", "bench", "barrel", "crates"],
-    forge: ["woodpile", "crates", "bucket", "barrel", "woodpile"], market: ["crates", "sacks", "basket", "crate", "barrels"], temple: ["planter", "pot", "shrub", "planter"], guild: ["crates", "barrel", "crate", "bench"] };
+  const DECOR_KIND = { house: ["planter", "pot", "shrub", "bucket", "barrel", "woodpile", "basket"], inn: ["bench", "barrel", "pot", "planter", "crate", "shrub"], tavern: ["barrels", "bench", "barrel", "crates", "crate", "bucket"],
+    forge: ["woodpile", "crates", "bucket", "barrel", "crate", "sacks"], market: ["crates", "sacks", "basket", "crate", "barrels", "barrel"], temple: ["planter", "pot", "shrub", "bench"], guild: ["crates", "barrel", "crate", "bench", "sacks", "bucket"] };
   const FLOWERS = new Set(["planter", "pot"]);
   const HIB = new Map();
   function buildingCanvas(s) {   // 재질 그림을 다 불러왔으면 두 배 해상도 그림, 아니면 예전 그림
@@ -963,14 +963,19 @@
         if (s.hi) b.drawImage(s.c, cx - s.ax, by + 1 - s.ay, s.c.width / RES, s.c.height / RES); else b.drawImage(s.c, cx - s.ax, by + 1 - s.ay);
         return;
       }
-      if (o === O.DECOR) {   // 건물 곁 살림살이: 옆 건물 종류에 어울리는 것, 발치에 그림자
+      if (o === O.DECOR) {   // 건물 곁 살림살이: 옆 건물 종류에 어울리는 것 2~3개를 앞뒤로 엇갈려, 발치마다 그림자
         if (!DECOR.meta) return;
         const nb = [[x + 1, y], [x - 1, y], [x, y - 1]].map(([u, v]) => (MAP.inb(u, v) ? MAP.solid[MAP.I(u, v)] : -1)).find((k) => k >= 0), kind = nb >= 0 ? MAP.buildings[nb].kind : "house";
-        let list = DECOR_KIND[kind] || DECOR_KIND.house; if (w.season === "겨울") list = list.filter((it) => !FLOWERS.has(it)) ;
-        const it = list[Math.floor(hash(x, y, 64) * list.length) % list.length], m = DECOR.meta[it]; if (!m) return;
-        const dw = m.w / RES, dh = m.h / RES;
-        b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx + 1, by, Math.max(4, dw / 2), 2, 0, 0, Math.PI * 2); b.fill();
-        b.drawImage(DECOR.img[it], Math.round((cx - dw / 2) * RES) / RES, by + 1 - dh, dw, dh);
+        let list = DECOR_KIND[kind] || DECOR_KIND.house; if (w.season === "겨울") list = list.filter((it) => !FLOWERS.has(it));
+        const rnd = (k) => (hash(x * 131 + k, y * 97 + k * 7, 64) + hash(y + k * 13, x + 5, 65)) % 1;   // 가까운 칸끼리도 고르게
+        const n = 2 + (rnd(1) < 0.4 ? 1 : 0), picks = [];
+        for (let k = 0; k < n * 3 && picks.length < n; k++) { const it = list[Math.floor(rnd(10 + k) * list.length) % list.length]; if (!picks.includes(it) && DECOR.meta[it]) picks.push(it); }
+        const side = MAP.inb(x + 1, y) && MAP.solid[MAP.I(x + 1, y)] >= 0 ? -1 : 1;   // 건물 반대쪽으로 펼친다
+        picks.map((it, k) => ({ it, ox: (k === 0 ? 0 : k === 1 ? 6 : -3) * side + (rnd(20 + k) * 2 - 1), oy: k === 0 ? -3 : k === 1 ? 1 : 3 }))
+          .sort((a, c) => a.oy - c.oy)
+          .forEach(({ it, ox, oy }) => { const m = DECOR.meta[it], dw = m.w / RES, dh = m.h / RES, fx = cx + ox, fy = by + oy;
+            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(fx + 1, fy, Math.max(3, dw / 2), 1.6, 0, 0, Math.PI * 2); b.fill();
+            b.drawImage(DECOR.img[it], Math.round((fx - dw / 2) * RES) / RES, Math.round((fy + 1 - dh) * RES) / RES, dw, dh); });
         return;
       }
       const SP = root.Spr16;

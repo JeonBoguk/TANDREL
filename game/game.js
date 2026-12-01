@@ -227,8 +227,8 @@
     // 문 앞길·다른 건물·길과 겹치지 않는 칸에만, 자리마다 정해진 운으로(모든 건물에 다 놓지는 않는다)
     for (const bd of buildings) {
       if (bd.kind === "tower") continue;
-      for (const [x, y] of [[bd.x - 1, bd.y + bd.h - 1], [bd.x + bd.w, bd.y + bd.h - 1]]) {
-        if (!inb(x, y) || h2(x, y, 91) < 0.25) continue;
+      for (const [x, y, p] of [[bd.x - 1, bd.y + bd.h - 1, 0.85], [bd.x + bd.w, bd.y + bd.h - 1, 0.85], [bd.x - 1, bd.y + bd.h - 2, 0.45], [bd.x + bd.w, bd.y + bd.h - 2, 0.45]]) {   // 앞 모서리 옆, 그 한 줄 위(옆면)
+        if (!inb(x, y) || h2(x, y, 91) > p) continue;
         const i = I(x, y);
         if (obj[i] || solid[i] >= 0 || getT(x, y) !== T.GRASS || getT(x, y + 1) === T.PAVE && x === bd.door[0]) continue;
         if (buildings.some((o) => o !== bd && o.door[0] === x && o.door[1] === y)) continue;
