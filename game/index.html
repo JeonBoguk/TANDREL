@@ -61,11 +61,13 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .tr { position: absolute; top: max(10px, env(safe-area-inset-top, 0px)); right: 10px; width: min(230px, 40vw); display: flex; flex-direction: column; gap: 6px; }
 .mini canvas { display: block; width: 100%; height: 140px; border-radius: 0 0 var(--r2) var(--r2); cursor: pointer; }
 .here .body { max-height: 30vh; overflow: auto; padding: 4px; }
-.here .body button { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 4px 6px; border-radius: var(--r1); font-size: var(--fs-2); }
+.here .body button { display: grid; grid-template-columns: 8px minmax(7.5em, 1fr) minmax(0, max-content); gap: 8px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 4px 6px; border-radius: var(--r1); font-size: var(--fs-2); }
 .here .body button:hover { background: var(--raised); }
 .here .dot { width: 8px; height: 8px; border-radius: 2px; }
 .here .nm { font-weight: 500; }
 .here .act { color: var(--text-2); font-size: var(--fs-1); white-space: nowrap; }
+.here .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 이름은 한 줄로, 넘치면 직업 쪽이 줄어든다 */
+.here .body button > .act { overflow: hidden; text-overflow: ellipsis; } /* 긴 하는 일은 …으로 줄이고 전체는 title로 */
 .here .star { color: var(--accent); margin-right: 3px; }
 
 /* 아래 왼쪽: 내 상태 */
