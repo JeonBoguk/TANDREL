@@ -323,6 +323,7 @@
       // 수습이 들어올 때까지 날을 넘겨 본다 (열흘에 한 번꼴)
       const q = G.MAP.places.find((x) => x.kind === "tower" && G.lordOfTower(W, x.el) && W.residents(x.town, true).length >= 6) || G.MAP.places.find((x) => x.kind === "tower");
       const bd = G.MAP.buildings[q.b], L = G.lordOfTower(W, q.el);
+      for (let k = 0; k < 3; k++) W.spawn(q.town, { race: "human", job: "farmer", ageYears: 20 }); // 수습이 될 만한 젊은이 (세계마다 그 마을 사람 구성이 달라 운에 맡기지 않는다)
       for (let d = save.day; d < save.day + 200 && G.apprenticesOf(W, q.el).length < 2; d++) { W.day = d; G.towerApprentices(W, q); }
       const ps = G.apprenticesOf(W, q.el), ap = ps[0];
       t.check(ps.length >= 1 && ps.length <= 2 && ps.every((n) => n.job === "mage" && n.apprentice && n.apprentice.master === L.id && A.knows(n, "magic_" + q.el)), `${q.name} 수습: ${ps.map((n) => n.name).join(", ") || "없음"}`);
@@ -526,6 +527,38 @@
       if (n) { n.rel[t.p().id] = 50; const k = A.JOBS[n.job].teaches.find((q) => !A.knows(t.p(), q)); const r = t.talkPick(n, ["무언가 가르쳐", "‘" + A.KNOW(k).name]); t.check(r.ok && A.knows(t.p(), k), `${n.name}에게 ‘${A.KNOW(k).name}’ 배움`); }
       G.give(t.w, "scroll_rune", 1); G.readScroll(t.w, "scroll_rune"); t.check(A.knows(t.p(), "rune"), "두루마리로 ‘룬 새기기’ 익힘");
       for (let i = 0; i < 12; i++) G.practice(t.w, "chop"); t.check(A.knows(t.p(), "woodwork"), "나무를 12번 베어 ‘목공’을 혼자 익힘");
+    } },
+    { id: "roads", name: "길: 마을이 번영하면 주민들이 돈을 모아 길을 깔고(흙길→자갈길→돌길→마찻길), 마차가 빨라지며, 버려지면 낡는다", run(t) {
+      const W = t.w, T = W.towns[t.town()];
+      const B = Object.values(W.towns).filter((u) => u !== T && !u.fallen && A.routeOf(W, T.id, u.id) && A.routeOf(W, T.id, u.id).path.length === 2)[0];
+      if (!B) { t.note("곧장 이어진 이웃 마을이 없다"); return; }
+      W.roads = null;
+      const r = A.routeOf(W, T.id, B.id), slow = A.routeMins(W, r);
+      t.check(A.linkRoad(W, T.id, B.id) === 0 && A.townRoad(W, T.id) === 2, "처음엔 마을 사이는 흙길, 마을 큰길은 돌길");
+      // 두 마을을 넉넉하게: 사람과 돈
+      for (const tw of [T, B]) { while (A.prosperity(W, tw) < 45) { const n = W.spawn(tw.id, { race: "human", job: "farmer", ageYears: 30 }); n.gold = 200; } }
+      let days = 0;
+      for (; days < 400 && A.linkRoad(W, T.id, B.id) < 3; days++) { W.day++; A._.roadLife(W); }
+      t.check(A.linkRoad(W, T.id, B.id) === 3, `${days}일 만에 ${T.name}·${B.name} 사이가 ${A.ROAD_NAME[A.linkRoad(W, T.id, B.id)]}`);
+      t.check(W.events.some((e) => e && e.kind === "road_start") && W.events.some((e) => e && e.kind === "road_done"), W.events.filter((e) => e && e.kind === "road_done").pop().text);
+      t.check(A.townRoad(W, T.id) === 3, `${T.name} 큰길: ${A.ROAD_NAME[A.townRoad(W, T.id)]}`);
+      const fast = A.routeMins(W, r);
+      t.check(fast < slow, `마차 길이 빨라졌다 (${Math.round(slow / 6) / 10}시간 → ${Math.round(fast / 6) / 10}시간)`);
+      // 지도: 마을 사이 길에 돌, 큰길은 세 칸 폭
+      G.rebuildMap ? G.rebuildMap(W) : W.onMapChange && W.onMapChange(true);
+      const [cx, cy] = [T.x, T.y], M = G.MAP;
+      t.check(M.getT(cx + 8, cy - 1) === G.T.PAVE && M.getT(cx + 8, cy + 1) === G.T.PAVE, "넓힌 큰길: 위아래 한 줄씩 더 돌길");
+      const [bx, by] = [B.x, B.y], mx = Math.round((cx + bx) / 2), my = Math.round((cy + by) / 2);
+      let paved = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.getT(mx + dx, my + dy) === G.T.PAVE) paved++;
+      t.check(paved >= 3, `두 마을 가운데 길에 돌이 깔렸다 (${paved}칸)`);
+      // 버려지면 낡는다
+      for (const n of W.residents(B.id, true)) n.gold = 0;
+      for (const n of W.residents(B.id, true).slice(4)) W.die(n, "돌림병으로");
+      for (let d = 0; d < 200 && A.linkRoad(W, T.id, B.id) === 3; d++) { W.day++; A._.roadLife(W); }
+      t.check(A.linkRoad(W, T.id, B.id) < 3, `사람이 줄자 길이 ${A.ROAD_NAME[A.linkRoad(W, T.id, B.id)]}로 낡았다`);
+      // 저장해도 남는다
+      const w2 = A.World.deserialize(JSON.parse(W.serialize()));
+      t.check(A.linkRoad(w2, T.id, B.id) === A.linkRoad(W, T.id, B.id), "불러와도 길 등급이 남는다");
     } },
     { id: "visit", name: "초대받아 주민 집에 놀러 가기", run(t) {
       t.tickTo(18);
@@ -844,9 +877,12 @@
       // 문화: 새 종족은 귀하게 여기는 것과 잔치를 갖고, 늘어나면 자기 나라를 세운다
       t.check(R.culture && R.culture.value && R.culture.festival.name, `${R.name}의 문화: ${R.culture.value} · ${R.culture.festival.season} ‘${R.culture.festival.name}’ · 나라 꼴 ${R.culture.nationKind}`);
       const more = [0, 1, 2, 3].map(() => { const n = W.spawn(town, { race: "human", job: "merchant", ageYears: 30 }); n.race = R.id; return n; }); more[0].traits.ambition = 1;
+      for (const n of [...mixed, ...more]) { n.at_war = null; n.trip = null; } // 이 마을이 전쟁 중이면 새로 온 사람도 징집될 수 있다: 겨레 수를 운에 맡기지 않는다
+      for (const n of more) n.race = R.id;
       W.day = W.day - (W.day % 30) + 17; W.rng.next = () => 0.1; A.raceLife(W); W.rng.next = r0;
-      const RN = Object.values(W.nations).find((x) => x.race === R.id);
-      t.check(RN && RN.name.includes(R.culture.nationKind), RN ? `${RN.name} (${R.name}의 나라)` : "나라 없음");
+      const RN = Object.values(W.nations).find((x) => x.race === R.id) || Object.values(W.nations).find((x) => x.race === more[0].race && x.founder === more[0].id);
+      const RR = RN && A.RACES[RN.race]; // 같은 날 땅에서 생겨난 다른 겨레로 먼저 바뀌었을 수도 있다: 실제로 세운 겨레의 문화로 견준다
+      t.check(RN && RR && RR.culture && RN.name.includes(RR.culture.nationKind), RN ? `${RN.name} (${(RR || R).name}의 나라)` : "나라 없음");
       // 사라짐: 마지막 한 사람이 죽으면
       for (const n of W.npcs) if (n.race === R.id) n.alive = false;
       W.day = W.day - (W.day % 30) + 47; A.raceLife(W);
@@ -904,7 +940,7 @@
     } },
     { id: "appts", name: "약속: 친구끼리 날을 잡아 만나고, 비 오면 미루고, 플레이어와의 약속은 미션이 된다", run(t) {
       const W = t.w, town = t.town(), p = t.p();
-      const [a, b] = W.residents(town, true).filter((n) => n.controller !== "player" && !n.at_war).slice(0, 2);
+      const [a, b] = [0, 1].map((k) => W.spawn(town, { race: "human", job: "farmer", ageYears: 30 + k })); // 새로 온 농부 둘 (마을 사람의 일·의식에 따라 결과가 갈리지 않게)
       a.rel[b.id] = 60; b.rel[a.id] = 60; a.traits.kindness = 1; b.traits.kindness = 1; a.traits.greed = 0; b.traits.greed = 0;
       W.appts = []; W.weather = { kind: "맑음", day: W.day };
       while (W.clock !== 0) G.tick(W, Math.min(60, 1440 - W.clock));

@@ -733,7 +733,7 @@
         clock: this.clock, dayOpen: this.dayOpen, queue: this.queue, qi: this.qi, ppos: this.ppos, trail: this.trail, journal: this.journal, episodes: this.episodes, epSeq: this.epSeq,
         papers: this.papers, lastPaper: this.lastPaper, todayLog: this.todayLog, land: this.land || {}, session: this.session || {}, name: this.name, seed: this.seed, rng: this.rng.s, day: this.day,
         towns, nations: this.nations, npcs, events, chronicle: this.chronicle, war: { ...this.war, refused: [...(this.war.refused || [])] },
-        tieBands: this.tieBands || {}, ties: this.ties || {}, natWar: this.natWar || null, natWarHist: this.natWarHist || [], droughtUntil: this.droughtUntil, usedNames: [...this.usedNames], initialPop: this.initialPop, worldLog: this.worldLog || {}, founded: this.founded || [], jobsOpen: this.jobsOpen || [], defs: this.defs, appts: this.appts || [], apptSeq: this.apptSeq || 0, trips: this.trips || [], tripSeq: this.tripSeq || 0, rites: this.rites || [], riteSeq: this.riteSeq || 0, realm: this.realm || null, waiting: this.waiting || [], weather: this.weather || null, holiday: this.holiday || null, festivalToday: this.festivalToday || {}, lifeDone: this.lifeDone || 0, jobSeen: this.jobSeen || {}, lastGenesis: this.lastGenesis ?? null, raceGone: this.raceGone || [], racesSeen: this.racesSeen || null, assets: this.assets, innMods: this.innMods || {},
+        tieBands: this.tieBands || {}, ties: this.ties || {}, natWar: this.natWar || null, natWarHist: this.natWarHist || [], droughtUntil: this.droughtUntil, usedNames: [...this.usedNames], initialPop: this.initialPop, worldLog: this.worldLog || {}, founded: this.founded || [], jobsOpen: this.jobsOpen || [], defs: this.defs, appts: this.appts || [], apptSeq: this.apptSeq || 0, trips: this.trips || [], tripSeq: this.tripSeq || 0, rites: this.rites || [], riteSeq: this.riteSeq || 0, realm: this.realm || null, waiting: this.waiting || [], weather: this.weather || null, holiday: this.holiday || null, festivalToday: this.festivalToday || {}, lifeDone: this.lifeDone || 0, jobSeen: this.jobSeen || {}, lastGenesis: this.lastGenesis ?? null, raceGone: this.raceGone || [], racesSeen: this.racesSeen || null, assets: this.assets, innMods: this.innMods || {}, roads: this.roads || null,
         playerId: this.playerId, autoDays: this.autoDays,
       });
     }
@@ -742,7 +742,7 @@
       if (d.format !== "asteria-world") throw new Error("탄드렐 세계 저장 파일이 아닙니다");
       d = migrate(d);
       const w = new World(d.seed);
-      w.defs = d.defs || { jobs: [], works: [] }; renameDefs(w.defs); applyDefs(w); w.jobSeen = d.jobSeen || {}; w.weather = d.weather || null; w.appts = d.appts || []; w.apptSeq = d.apptSeq || 0; w.trips = d.trips || []; w.tripSeq = d.tripSeq || 0; w.rites = d.rites || []; w.riteSeq = d.riteSeq || 0; w.ties = d.ties || {}; w.tieBands = d.tieBands || {}; w.natWar = d.natWar || null; w.natWarHist = d.natWarHist || []; w.realm = d.realm || null; w.waiting = d.waiting || []; w.holiday = d.holiday || null; w.festivalToday = d.festivalToday || {}; w.lifeDone = d.lifeDone || 0; w.lastGenesis = d.lastGenesis ?? null; w.raceGone = d.raceGone || [];
+      w.defs = d.defs || { jobs: [], works: [] }; renameDefs(w.defs); applyDefs(w); w.jobSeen = d.jobSeen || {}; w.weather = d.weather || null; w.appts = d.appts || []; w.apptSeq = d.apptSeq || 0; w.trips = d.trips || []; w.tripSeq = d.tripSeq || 0; w.rites = d.rites || []; w.riteSeq = d.riteSeq || 0; w.ties = d.ties || {}; w.tieBands = d.tieBands || {}; w.natWar = d.natWar || null; w.natWarHist = d.natWarHist || []; w.realm = d.realm || null; w.waiting = d.waiting || []; w.holiday = d.holiday || null; w.festivalToday = d.festivalToday || {}; w.lifeDone = d.lifeDone || 0; w.lastGenesis = d.lastGenesis ?? null; w.raceGone = d.raceGone || []; w.roads = d.roads || null;
       w.worldId = d.worldId;
       w.name = d.name || "탄드렐";
       for (const def of d.founded || []) addTown(w, def); // 저장된 마을 상태를 덮어쓰기 전에 세운 나라의 마을을 만든다
@@ -1330,6 +1330,7 @@
     raceLife(w);
     agriLife(w);
     townBuild(w);
+    roadLife(w);
     newWeather(w);
     calendarDay(w);
     w.appts = (w.appts || []).filter((p) => p.day >= w.day - 3); // 지난 약속은 사흘 뒤 지운다
@@ -1806,6 +1807,75 @@
       w.record("build_start", `${t.name}에 집이 모자라 ${by ? `${JOBS[by.job] && by.job === "builder" ? "목수 " : ""}${jo(by.name, "이/가")}` : "마을 사람들이 힘을 모아"} ${first ? "울타리 밖에 터를 닦고 " : ""}새 집을 짓기 시작했다${first ? ". 마을이 넓어진다" : ""}`,
         { actor: by ? by.id : null, town: t.id, imp: first ? 4 : 2, wr: 0.2, data: { hid: slot.hid, wide: slot.wide } });
     }
+  }
+  /* ---------------------------------------------------------------- 길 등급
+   * 길은 마을이 번영하면 좋아지고 쇠락하면 낡는다. w.roads = { t: {마을: 등급}, l: {"a|b": 등급}, work: {열쇠: 공사}, last: {열쇠: 마지막으로 바뀐 날} }
+   *  마을 사이 길(l): 0 흙길 · 1 자갈길 · 2 돌길 · 3 마찻길(세 칸 폭). 처음엔 흙길.
+   *  마을 안 큰길(t): 1 자갈길(낡음) · 2 돌길(처음) · 3 마찻길(넓힌 큰길).
+   *  번영도 = 주민 수 + 어른들 금화 40닢당 1. 마을 사이 길은 두 마을 가운데 낮은 쪽을 따른다.
+   *  목표가 지금보다 높으면 주민들이 돈을 모아 공사를 하고(며칠 걸린다), 두 단계 넘게 낮아진 채 오래가면 길이 낡아 한 단계 내려간다.
+   *  등급은 지도(game.js buildMap의 "#roads")와 길 위 이동 시간(roadMult)에 쓰인다. */
+  const ROAD_NAME = ["흙길", "자갈길", "돌길", "마찻길"], ROAD_MULT = [1, 1.12, 1.25, 1.45];
+  const roadKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const roadsOf = (w) => (w.roads = w.roads || { t: {}, l: {}, work: {}, last: {} });
+  const townRoad = (w, id) => { const g = roadsOf(w).t[id]; return g === undefined ? 2 : g; };
+  const linkRoad = (w, a, b) => roadsOf(w).l[roadKey(a, b)] || 0;
+  /** 마을 번영도: 주민 수 + 어른들 금화 40닢당 1 */
+  function prosperity(w, t) {
+    if (!t || t.fallen) return 0;
+    const ppl = w.residents(t.id, true);
+    return ppl.length + ppl.reduce((s, m) => s + (isAdult(m) ? Math.max(0, m.gold || 0) : 0), 0) / 40;
+  }
+  const linkTarget = (p) => (p >= 40 ? 3 : p >= 22 ? 2 : p >= 12 ? 1 : 0);
+  const townTarget = (p, t) => (t.fallen || p < 6 ? 1 : p >= 40 ? 3 : 2);
+  /** 길로 이어진 마을 짝 (routeOf와 같은 규칙) */
+  function roadLinks(w) {
+    const defs = allTownDefs(w).filter((t) => w.towns[t.id] && t.pos), out = new Set();
+    for (const t of defs) for (const r of t.roads || []) if (defs.some((d) => d.id === r)) out.add(roadKey(t.id, r));
+    for (const t of defs) if (![...out].some((k) => k.split("|").includes(t.id))) { const near = defs.filter((d) => d.id !== t.id).sort((p, q) => Math.hypot(p.pos[0] - t.pos[0], p.pos[1] - t.pos[1]) - Math.hypot(q.pos[0] - t.pos[0], q.pos[1] - t.pos[1]))[0]; if (near) out.add(roadKey(t.id, near.id)); }
+    return [...out];
+  }
+  /** 길 위 이동 배율: 등급이 높을수록 빠르다 (마을 사이 구간마다) */
+  const roadMult = (w, a, b) => ROAD_MULT[linkRoad(w, a, b)] || 1;
+  /** 하루 한 번: 길 공사가 나아가고, 새 공사를 시작하고, 버려진 길은 낡는다 */
+  function roadLife(w) {
+    const R = roadsOf(w), P = {};
+    const pOf = (id) => (P[id] ??= prosperity(w, w.towns[id]));
+    const changed = [];
+    // 진행 중인 공사
+    for (const [key, job] of Object.entries(R.work)) {
+      job.done += 1;
+      if (job.done < job.need) continue;
+      delete R.work[key];
+      const [kind, id] = key.split(":"), name = kind === "t" ? w.towns[id] && w.towns[id].name : id.split("|").map((x) => (w.towns[x] || {}).name).map((x, i) => (i === 0 ? jo(x, "과/와") : x)).join(" ");
+      if (kind === "t") R.t[id] = job.to; else R.l[id] = job.to;
+      R.last[key] = w.day; changed.push(key);
+      const first = id.split("|")[0], town = kind === "t" ? id : first;
+      w.record("road_done", kind === "t" ? `${name}의 큰길을 ${ROAD_NAME[job.to]}로 넓혔다. 수레와 마차가 엇갈려 다닐 수 있다` : `${name} 사이 길이 ${ROAD_NAME[job.to]}${jo(ROAD_NAME[job.to], "이/가").slice(ROAD_NAME[job.to].length)} 되었다${job.to >= 2 ? ". 마차가 한결 빨라졌다" : ""}`, { town, imp: job.to >= 3 ? 4 : 3, wr: 0.4, data: { road: id, grade: job.to } });
+    }
+    const start = (key, to, need, text, town) => {
+      const busy = Object.keys(R.work).some((k) => k === key);
+      if (busy || w.day - (R.last[key] ?? -1e9) < 30) return;
+      const towns = key.slice(2).split("|"); let pot = 0;
+      for (const id of towns) for (const m of w.residents(id, true)) if (isAdult(m) && m.controller !== "player" && m.gold > 25 && pot < 40) { m.gold -= 2; pot += 2; }
+      if (pot < 10) return;   // 돈이 모이지 않으면 아직
+      R.work[key] = { to, done: 0, need, since: w.day, pot };
+      w.record("road_start", text, { town, imp: 2, wr: 0.2, data: { road: key, grade: to } });
+    };
+    for (const lk of roadLinks(w)) {
+      const [a, b] = lk.split("|"), ta = w.towns[a], tb = w.towns[b];
+      if (!ta || !tb) continue;
+      const cur = linkRoad(w, a, b), tgt = Math.min(linkTarget(pOf(a)), linkTarget(pOf(b))), key = "l:" + lk;
+      if (tgt > cur) start(key, cur + 1, 10 + cur * 8, `${jo(ta.name, "과/와")} ${tb.name} 사람들이 돈을 모아 두 마을 사이 ${ROAD_NAME[cur]}에 ${cur === 0 ? "자갈을 깔기" : cur === 1 ? "돌을 깔기" : "길을 넓히기"} 시작했다`, a);
+      else if (tgt < cur - 1 && w.day - (R.last[key] ?? -1e9) > 120 && !R.work[key]) { R.l[lk] = cur - 1; R.last[key] = w.day; changed.push(key); w.record("road_worn", `${jo(ta.name, "과/와")} ${tb.name} 사이 길을 돌보는 사람이 없어 ${ROAD_NAME[cur - 1]}로 낡았다`, { town: a, imp: 2, wr: 0.2, data: { road: lk, grade: cur - 1 } }); }
+    }
+    for (const t of Object.values(w.towns)) {
+      const cur = townRoad(w, t.id), tgt = townTarget(pOf(t.id), t), key = "t:" + t.id;
+      if (tgt > cur && !t.fallen) start(key, cur + 1, cur === 1 ? 10 : 24, cur === 1 ? `${t.name} 사람들이 낡은 큰길에 다시 돌을 깔기 시작했다` : `${t.name}${jo(t.name, "이/가").slice(t.name.length)} 붐벼 큰길을 마차가 엇갈려 다닐 만큼 넓히기 시작했다`, t.id);
+      else if (tgt < cur && w.day - (R.last[key] ?? -1e9) > 120 && !R.work[key]) { R.t[t.id] = tgt; R.last[key] = w.day; changed.push(key); w.record("road_worn", `${t.name}의 큰길이 돌보는 사람 없이 ${ROAD_NAME[tgt]}로 낡았다`, { town: t.id, imp: 2, wr: 0.2, data: { road: t.id, grade: tgt } }); }
+    }
+    if (changed.length && w.onMapChange) w.onMapChange(true);
+    return changed;
   }
   /** 목수가 하루 일한 만큼 공사가 나아간다 (settleWork에서) */
   function buildWork(w, n, scale) { const t = w.towns[n.town], b = t && t.build; if (b && b.by === n.id) { b.done += Math.min(1.2, scale); n.gold += 1.5; if (b.done >= b.need) finishHouse(w, t); return true; } return false; }
@@ -2336,11 +2406,17 @@
     for (const to of open) for (const id of Object.keys(to.short || {})) if (to.short[id] >= 3 && open.some((f) => f !== to && ((f.stock || {})[id] || 0) > stockWant(w, f) + 1)) n++;
     return n;
   }
+  /** 길 위에서 걸리는 분: 구간마다 길 등급만큼 빠르다 */
+  function routeMins(w, r, speed = ROAD_SPEED) {
+    let m = 0; const P = r.path.map((id) => townPosOf(w, id));
+    for (let i = 0; i + 1 < r.path.length; i++) { const a = P[i], b = P[i + 1]; if (!a || !b) continue; m += Math.hypot(b[0] - a[0], b[1] - a[1]) / (speed * roadMult(w, r.path[i], r.path[i + 1])); }
+    return Math.round(m || r.len / speed);
+  }
   const hauler = (n) => { const J = JOBS[n.job]; return J && J.haul; };
   const tripOf = (w, n) => (w.trips || []).find((t) => t.id === n.trip);
   function startTrip(w, n, kind, from, to, t0, opt = {}) {
     const r = routeOf(w, from, to); if (!r || r.len <= 0) return null;
-    const tr = { id: (w.tripSeq = (w.tripSeq || 0) + 1), by: n.id, kind, from, to, path: r.path, len: Math.round(r.len), t0, t1: t0 + Math.round(r.len / (opt.speed || ROAD_SPEED)), cargo: opt.cargo || {}, riders: opt.riders || [], back: !!opt.back };
+    const tr = { id: (w.tripSeq = (w.tripSeq || 0) + 1), by: n.id, kind, from, to, path: r.path, len: Math.round(r.len), t0, t1: t0 + routeMins(w, r, opt.speed || ROAD_SPEED), cargo: opt.cargo || {}, riders: opt.riders || [], back: !!opt.back };
     (w.trips = w.trips || []).push(tr);
     n.trip = tr.id; for (const id of tr.riders) if (w.npcs[id]) w.npcs[id].trip = tr.id;
     return tr;
@@ -3521,7 +3597,7 @@
     return n;
   }
 
-  const _ = { RNG, maxBy, clamp, adjust, power, related, rWork, rJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent };
-  root.Asteria = { neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  const _ = { RNG, maxBy, clamp, adjust, power, related, rWork, rJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent };
+  root.Asteria = { neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

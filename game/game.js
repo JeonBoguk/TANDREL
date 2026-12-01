@@ -14,7 +14,7 @@
   const TOWN_POS = {};
   const FRONT = (A.CONTENT.towns.find((t) => t.border) || A.CONTENT.towns[0]).id; // 마왕군과 맞닿은 국경 마을
   const MW = Math.max(300, ...A.CONTENT.towns.map((t) => t.pos[0] + 22)), MH = Math.max(200, ...A.CONTENT.towns.map((t) => t.pos[1] + 22));
-  const T = { GRASS: 0, DIRT: 1, SAND: 2, WATER: 3, DEEP: 4, CLIFF: 5, FLOOR: 6, PAVE: 7, FIELD: 8, WASTE: 9, BRIDGE: 10 };
+  const T = { GRASS: 0, DIRT: 1, SAND: 2, WATER: 3, DEEP: 4, CLIFF: 5, FLOOR: 6, PAVE: 7, FIELD: 8, WASTE: 9, BRIDGE: 10, GRAVEL: 11 };
   const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14 };
   const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN]);
   const TOWN_BOX = { x0: -17, x1: 16, y0: -11, y1: 16 };
@@ -92,12 +92,14 @@
       const d = ((x - 18) / 8) ** 2 + ((y - 32) / 5) ** 2;
       if (d < 1) setT(x, y, T.WATER); else if (d < 1.35 && getT(x, y) !== T.WATER) setT(x, y, T.SAND);
     }
-    // 마을 터
-    for (const [cx, cy] of Object.values(TOWN_POS)) {
+    // 마을 터. 큰길은 길 등급(mods["#roads"].t, 엔진 roadLife)대로: 1 낡은 자갈길 · 2 돌길(처음) · 3 세 칸 폭 마찻길
+    const RG = mods["#roads"] || { t: {}, l: {} };
+    for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
+      const g = RG.t[town] === undefined ? 2 : RG.t[town], st = g <= 1 ? T.GRAVEL : T.PAVE, half = g >= 3 ? 1 : 0, sq = g >= 3 ? 4 : 3;
       for (let y = cy + TOWN_BOX.y0 - 1; y <= cy + TOWN_BOX.y1 + 1; y++) for (let x = cx + TOWN_BOX.x0 - 1; x <= cx + TOWN_BOX.x1 + 1; x++) setT(x, y, T.GRASS);
-      for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx - 3; x <= cx + 3; x++) setT(x, y, T.PAVE);
-      for (let x = cx + TOWN_BOX.x0; x <= cx + TOWN_BOX.x1; x++) setT(x, cy, T.PAVE);
-      for (let y = cy + TOWN_BOX.y0; y <= cy + 10; y++) setT(cx, y, T.PAVE);
+      for (let x = cx + TOWN_BOX.x0; x <= cx + TOWN_BOX.x1; x++) for (let d = -half; d <= half; d++) setT(x, cy + d, st);
+      for (let y = cy + TOWN_BOX.y0; y <= cy + 10; y++) for (let d = -half; d <= half; d++) setT(cx + d, y, st);
+      for (let y = cy - sq; y <= cy + sq; y++) for (let x = cx - sq; x <= cx + sq; x++) setT(x, y, T.PAVE);
       for (let y = cy + FIELD_BOX.y0; y <= cy + FIELD_BOX.y1; y++) for (let x = cx + FIELD_BOX.x0; x <= cx + FIELD_BOX.x1; x++) setT(x, y, T.FIELD);
     }
     // 마을 사이 길
@@ -108,14 +110,16 @@
       const near = defs.filter((x) => x.id !== t.id).sort((a, b) => dist(...a.pos, ...t.pos) - dist(...b.pos, ...t.pos))[0];
       if (near) ROADS.push([t.id, near.id]);
     }
-    const road = (x0, y0, x1, y1) => {
+    /** 길 긋기. 등급(grade) 0 흙길 · 1 자갈길 · 2 돌길 · 3 세 칸 폭 마찻길 */
+    const road = (x0, y0, x1, y1, grade = 0) => {
       const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+      const fill = grade === 1 ? T.GRAVEL : grade >= 2 ? T.PAVE : T.DIRT, foot = grade >= 3 ? [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1]] : [[0, 0], [1, 0], [0, 1]];
       let err = dx + dy;
       for (;;) {
-        for (const [ox, oy] of [[0, 0], [1, 0], [0, 1]]) {
+        for (const [ox, oy] of foot) {
           const c = getT(x0 + ox, y0 + oy);
           if (c === T.WATER || c === T.DEEP || c === T.BRIDGE) setT(x0 + ox, y0 + oy, T.BRIDGE);
-          else if (c !== T.PAVE && c !== T.FIELD) setT(x0 + ox, y0 + oy, T.DIRT);
+          else if (c !== T.PAVE && c !== T.FIELD && !(fill === T.DIRT && c === T.GRAVEL)) setT(x0 + ox, y0 + oy, fill);
         }
         if (x0 === x1 && y0 === y1) break;
         const e2 = 2 * err;
@@ -123,7 +127,7 @@
         if (e2 <= dx) { err += dx; y0 += sy; }
       }
     };
-    for (const [a, b] of ROADS) { const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; road(x0, y0, x1, y1); }
+    for (const [a, b] of ROADS) { const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; road(x0, y0, x1, y1); }   // 처음엔 모두 흙길로: 탑 자리 등은 이것을 기준으로 정해 길 공사로 건물이 옮겨지지 않는다
     // 건물
     const buildings = [], places = [];
     const inTown = (x, y) => Object.values(TOWN_POS).some(([cx, cy]) => x >= cx + TOWN_BOX.x0 - 1 && x <= cx + TOWN_BOX.x1 + 1 && y >= cy + TOWN_BOX.y0 - 1 && y <= cy + TOWN_BOX.y1 + 1);
@@ -209,6 +213,8 @@
       const [tx, ty] = TOWN_POS[bd.town], side = tx < bx ? bx - 2 : bx + 5; road(bd.door[0], bd.door[1] + 1, side, bd.door[1] + 1); road(side, bd.door[1] + 1, tx, ty); // 문에서 옆으로 돌아 마을로
       places.push({ town: bd.town, kind: "tower", el: el, name: E.tower, x: bd.door[0], y: bd.door[1], b: bd.id });
     });
+    // 길 등급을 덮어 그린다 (자갈·돌·넓힌 마찻길). 건물 자리는 이미 정해졌다
+    for (const [a, b] of ROADS) { const g = RG.l[a < b ? `${a}|${b}` : `${b}|${a}`] || 0; if (g > 0) { const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; road(x0, y0, x1, y1, g); } }
     // 자연물
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
       const i = I(x, y), t = tile[i];
@@ -233,6 +239,7 @@
     for (const a of Object.values((w && w.assets) || {})) { const h = a.mods || {}; if (a.kind === "house" && (h.dx || h.dw || h.dh)) out[`${a.town}:${a.hid}`] = { dx: h.dx || 0, dw: h.dw || 0, dh: h.dh || 0 }; }
     const extra = {}; for (const t of Object.values((w && w.towns) || {})) if (t.extra && t.extra.length) extra[t.id] = [...t.extra];
     if (Object.keys(extra).length) out["#houses"] = extra;
+    const rd = w && w.roads; if (rd && (Object.keys(rd.t || {}).length || Object.keys(rd.l || {}).length)) out["#roads"] = { t: { ...rd.t }, l: { ...rd.l } };   // 길 등급 (엔진 roadLife)
     for (const [town, h] of Object.entries((w && w.innMods) || {})) { const o = out[town] = out[town] || { dx: 0, dw: 0, dh: 0 }; o.dx += h.dx || 0; o.dw += h.dw || 0; o.dh += h.dh || 0; }
     return out;
   }

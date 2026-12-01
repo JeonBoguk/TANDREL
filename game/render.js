@@ -147,7 +147,7 @@
   const sm3 = (t) => t * t * (3 - 2 * t);
   const CH = 8, CPX = CH * TS, MARG = 2;
   // 지형 묶음: 풀(0)·흙(1)·물(2)·모래(3)·황무지(4). 포장길·밭·다리·벼랑은 타일 그대로 위에 그린다
-  const CAT = (t) => (t === T.WATER || t === T.DEEP || t === T.BRIDGE ? 2 : t === T.DIRT || t === T.PAVE || t === T.FIELD ? 1 : t === T.SAND ? 3 : t === T.WASTE ? 4 : t === T.CLIFF ? 5 : 0);
+  const CAT = (t) => (t === T.WATER || t === T.DEEP || t === T.BRIDGE ? 2 : t === T.DIRT || t === T.PAVE || t === T.FIELD || t === T.GRAVEL ? 1 : t === T.SAND ? 3 : t === T.WASTE ? 4 : t === T.CLIFF ? 5 : 0);
   function paintChunk(w, ccx, ccy, phase) {
     const x0t = ccx * CH - MARG, y0t = ccy * CH - MARG, nT = CH + MARG * 2, W = nT * TS, H = W;
     const B = new ART.Buf(W, H), f = new Uint8Array(W * H), gx0 = x0t * TS, gy0 = y0t * TS;
@@ -347,6 +347,12 @@
       }
       if (k === 3) { samp("sand", gx, gy, i); continue; }
       if (k === 4) { samp("waste", gx, gy, i); continue; }
+      if (k === 1 && tile === T.GRAVEL) {   // 자갈길: 흙 위에 잔돌
+        samp("dirt", gx, gy, i); const hh = ART.hash(gx >> 1, gy >> 1, 31);
+        if (hh < 0.16) { const pc = TEX.pave, o = ((((gy >> 1) * 7) % pc.h) * pc.w + (((gx >> 1) * 5) % pc.w)) * 4; put(i, hh < 0.05 ? 0x8d : 0xc8, hh < 0.05 ? 0x7c : 0xab, hh < 0.05 ? 0x67 : 0x8b); }
+        else if (ART.hash((gx >> 1) - 1, (gy >> 1) - 1, 31) < 0.16) dim(i, 0.85);   // 잔돌 아래 그늘
+        if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); continue;
+      }
       if (k === 1) { samp("dirt", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); if (stoneShadow(i, x, y)) dim(i, 0.8); continue; }   // 흙길: 풀과 닿은 한 칸은 그늘
       if (k === 5) {   // 벼랑: 아래 끝 14칸은 깎아지른 면
         let below = 0; while (below < 16 && y + below + 1 < H && f[(y + below + 1) * W + x] === 5) below++;
@@ -678,7 +684,8 @@
       // 목표 타일 표시
       if (state.target && w.ppos) { const [sx, sy] = this.toBuf(state.target[0], state.target[1]); b.strokeStyle = "rgba(255,240,150,0.9)"; b.lineWidth = 1; b.strokeRect(sx + 0.5, sy + 0.5, TS - 1, TS - 1); }
       // 빛과 날씨 (fx.js의 PFX): 실제 버퍼 픽셀 좌표로 그린다
-      const DBG = root.FXDEBUG || null;   // 콘솔에서 window.FXDEBUG = { h: 21, wk: "비" } 로 그림만 시간·날씨를 바꿔 본다 (저장·진행엔 영향 없음)
+      const DBG = root.FXDEBUG || null;
+      if (DBG && DBG.grab === true) DBG.grab = w;   // 콘솔 전용: FXDEBUG = { grab: true } 로 지금 세계를 받아 본다   // 콘솔에서 window.FXDEBUG = { h: 21, wk: "비" } 로 그림만 시간·날씨를 바꿔 본다 (저장·진행엔 영향 없음)
       const h = DBG && DBG.h !== undefined ? DBG.h : 6 + w.clock / 60, FX = root.PFX, RW = W * RES, RH = H * RES, ox = this.cam.x * TS * RES, oy = this.cam.y * TS * RES;
       const dark = h < 18 ? 0 : h < 20 ? (h - 18) * 0.16 : h < 24 ? 0.32 + (h - 20) * 0.07 : h < 28 ? 0.6 : h < 30 ? 0.6 - (h - 28) * 0.25 : 0.1;
       const wk = DBG && DBG.wk ? DBG.wk : (w.weather || {}).kind, indoors = state.showPlayer && G.insideBuilding(w), out = !indoors;
@@ -780,7 +787,7 @@
           if (pal.blossom && v > 0.93) dot(pal.blossom, 7, 7, 2, 2);
           break;
         }
-        case T.DIRT: fill(C.dirt[Math.floor(v * 3)]); dot("#b38a55", Math.floor(v * 12), Math.floor(hash(x, y, 4) * 12), 2, 1); break;
+        case T.DIRT: case T.GRAVEL: fill(C.dirt[Math.floor(v * 3)]); dot("#b38a55", Math.floor(v * 12), Math.floor(hash(x, y, 4) * 12), 2, 1); break;
         case T.SAND: fill(C.sand[Math.floor(v * 3)]); dot("#d4bd7f", Math.floor(v * 13), Math.floor(hash(x, y, 5) * 13)); break;
         case T.PAVE: fill(C.pave[(x + y) & 1]); b.fillStyle = C.paveL; b.fillRect(sx, sy, TS, 1); b.fillRect(sx, sy, 1, TS); break;
         case T.WASTE: fill(C.waste[v < 0.5 ? 0 : 1]); if (v > 0.85 && w.war.active) dot("#c2452e", 6, 8, 2, 1); break;
@@ -1253,7 +1260,7 @@
   // ================================================================ 미니맵·전체 지도
   const TILE_COL = (t, season) => {
     const pal = SEASON[season];
-    return { [T.GRASS]: pal.g[0], [T.FLOOR]: "#3f7f3c", [T.DIRT]: "#c9a067", [T.SAND]: "#e8d49a", [T.WATER]: "#3f8fd2", [T.DEEP]: "#2a6cb0", [T.CLIFF]: "#8a7150", [T.PAVE]: "#cfc6b4", [T.FIELD]: "#8a5f36", [T.WASTE]: "#8a6b5c", [T.BRIDGE]: "#a87a4c" }[t];
+    return { [T.GRASS]: pal.g[0], [T.FLOOR]: "#3f7f3c", [T.DIRT]: "#c9a067", [T.GRAVEL]: "#b8a684", [T.SAND]: "#e8d49a", [T.WATER]: "#3f8fd2", [T.DEEP]: "#2a6cb0", [T.CLIFF]: "#8a7150", [T.PAVE]: "#cfc6b4", [T.FIELD]: "#8a5f36", [T.WASTE]: "#8a6b5c", [T.BRIDGE]: "#a87a4c" }[t];
   };
   const baseCache = {};
   function baseMap(w) {

@@ -621,7 +621,7 @@
     s.say("me", "마차 좀 탈 수 있을까요?");
     const towns = Object.values(w.towns).filter((t) => t.id !== n.town && !t.fallen && G.rideFare(w, n.town, t.id) !== null).sort((a, b) => G.rideFare(w, n.town, a.id) - G.rideFare(w, n.town, b.id)).slice(0, 6);
     s.say("npc", "어디까지 가요? 길이 멀수록 삯이 좀 더 들어요.");
-    s.options = [...towns.map((t) => { const fare = G.rideFare(w, n.town, t.id), r = A.routeOf(w, n.town, t.id); return O(`${t.name} (금화 ${fare})`, `${Math.round(r.len / A.ROAD_SPEED / 6) / 10}시간 · ${r.path.length - 2 > 0 ? r.path.slice(1, -1).map((x) => w.towns[x].name).join("·") + "를 지나" : "곧장"}`, () => {
+    s.options = [...towns.map((t) => { const fare = G.rideFare(w, n.town, t.id), r = A.routeOf(w, n.town, t.id); return O(`${t.name} (금화 ${fare})`, `${Math.round(A.routeMins(w, r) / 6) / 10}시간 · ${r.path.length - 2 > 0 ? r.path.slice(1, -1).map((x) => w.towns[x].name).join("·") + "를 지나" : "곧장"}`, () => {
       if (p.gold < fare) { s.say("npc", "삯이 모자라네요. 다음에 타요."); toMenu(w, s); return; }
       if (!G.boardCoach(w, n, t.id)) { s.say("npc", "지금은 떠날 수가 없네요."); toMenu(w, s); return; }
       s.say("me", `${t.name}까지 부탁해요.`); s.say("npc", "꽉 잡아요, 출발합니다!"); s.over = true;
