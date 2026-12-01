@@ -469,8 +469,6 @@
   }).catch(() => {});
   const BK_NAME = { house: ["house_a", "house_b"], inn: ["inn"], tavern: ["tavern"], forge: ["forge"], temple: ["temple"], guild: ["guild"], market: ["market"] };
   const SNOW4 = ["#b4c2ca", "#d4dde2", "#eaf0f2", "#ffffff"].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
-  /** 바닥과 어울리게: 채도를 조금 낮추고(0.82배), 아주 어두운 외곽선은 짙은 갈색으로 */
-  const harmon = (c) => { const L = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return [L + (c[0] - L) * 0.82, L + (c[1] - L) * 0.82, L + (c[2] - L) * 0.82].map((v) => Math.round(v * 0.97 + 4)); };
   /* 건물 그림을 부드럽게: 생성 그림의 검은 테두리·선과 줄이며 남은 검은 점이 바닥의 부드러운 색과 따로 놀았다.
    *  바깥 테두리 → 짙은 갈색 한 색, 안쪽의 아주 어두운 칸 → 둘레 색을 어둡게 한 색, 밝은 칸 사이에 혼자 튀는 어두운 점 → 둘레 색 */
   const OUTLINE = [62, 44, 36];
@@ -505,7 +503,6 @@
       let col;
       if (a === 255) { const t = d.data[o]; col = snow && Y < roofTop + (H - roofTop) * 0.28 + ((X * 7) % 5) ? SNOW4[t] : R[Math.min(R.length - 1, RI[t])]; }
       else col = [d.data[o], d.data[o + 1], d.data[o + 2]];
-      col = harmon(col);
       out.data[q] = col[0]; out.data[q + 1] = col[1]; out.data[q + 2] = col[2]; out.data[q + 3] = 255;
     }
     softenEdges(out.data, W, H);
@@ -535,6 +532,22 @@
   const DECOR_KIND = { house: ["planter", "pot", "shrub", "bucket", "barrel", "woodpile", "basket"], inn: ["bench", "barrel", "pot", "planter", "crate", "shrub"], tavern: ["barrels", "bench", "barrel", "crates", "crate", "bucket"],
     forge: ["woodpile", "crates", "bucket", "barrel", "crate", "sacks"], market: ["crates", "sacks", "basket", "crate", "barrels", "barrel"], temple: ["planter", "pot", "shrub", "bench"], guild: ["crates", "barrel", "crate", "bench", "sacks", "bucket"] };
   const FLOWERS = new Set(["planter", "pot"]);
+  // ---------------------------------------------------------------- 마탑(속성마다)·마차(짐수레·손님 마차, 옆·앞·뒤): game/tex/bld/tower (Gemini, 격자 다듬기)
+  const TW = { meta: null, img: {} };
+  if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/bld/tower/tower.json").then((r) => r.json()).then((m) => {
+    for (const k of Object.keys(m)) { const im = new Image(); im.onload = () => { TW.img[k] = im; if (Object.keys(TW.img).length === Object.keys(m).length) TW.meta = m; }; im.src = `tex/bld/tower/${k}.png`; }
+  }).catch(() => {});
+  /** 마차: 길을 따라 가는 방향으로 옆(왼쪽이면 뒤집기)·앞(아래로)·뒤(위로) 그림. (fx, fy)는 버퍼 좌표(예전 단위)의 발치 */
+  function drawWagon(b, kind, fx, fy, dx, dy) {
+    if (!TW.meta) return false;
+    const side = Math.abs(dx) >= Math.abs(dy) * 0.8, name = `${kind}_${side ? "side" : dy > 0 ? "front" : "back"}`, m = TW.meta[name], im = TW.img[name];
+    if (!m || !im) return false;
+    const w = m.w / RES, h = m.h / RES;
+    b.fillStyle = C.shadow; b.beginPath(); b.ellipse(fx, fy, w * 0.45, 3, 0, 0, Math.PI * 2); b.fill();
+    if (side && dx < 0) { b.save(); b.translate(fx, 0); b.scale(-1, 1); b.drawImage(im, -w / 2, fy + 2 - h, w, h); b.restore(); }
+    else b.drawImage(im, fx - w / 2, fy + 2 - h, w, h);
+    return true;
+  }
   const HIB = new Map();
   function buildingCanvas(s) {   // 재질 그림을 다 불러왔으면 두 배 해상도 그림, 아니면 예전 그림
     if (!texReady() || !s.mat) return null;
@@ -773,7 +786,15 @@
         const [sx, sy] = this.toBuf(k.x, k.y);
         const ent = { x: sx, y: sy, npc: n.id, n, k, mark: marks.has(n.id) };
         this.ents.push(ent);
+        const tr = n.trip && (w.trips || []).find((x) => x.id === n.trip);
+        if (tr && tr.kind !== "walk" && TW.meta) {   // 마차로 가는 길: 마부 자리에 마차를 그리고, 탄 사람은 마차 안이라 따로 그리지 않는다
+          if (n.id === tr.by) { const pt = A.tripPoint(w, tr) || [0, 0, 1, 0]; items.push({ d: k.y, f: () => { if (!drawWagon(b, tr.kind === "people" ? "coach" : "cart", sx, sy, pt[2], pt[3])) this.person(b, n, sx, sy, k.dir, true, false); } }); }
+          continue;
+        }
         items.push({ d: k.y, f: () => this.person(b, n, sx, sy, k.dir, k.path && k.path.length || k.chase || k.fight || k.flee > 0, false) });
+      }
+      if (root.FXDEBUG && root.FXDEBUG.wagons && w.ppos) for (const [ox, oy, dx, dy, kd] of [[-4, 2, 1, 0, "cart"], [4, 2, -1, 0, "coach"], [-2, -3, 0, 1, "coach"], [2, -3, 0, -1, "cart"]]) {   // 콘솔 전용: 마차 네 방향 보기
+        const [wx, wy] = this.toBuf(w.ppos.x + ox, w.ppos.y + oy); items.push({ d: w.ppos.y + oy, f: () => drawWagon(b, kd, wx, wy, dx, dy) });
       }
       for (const a of G.animals) {
         if (a.x < x0 - 1 || a.x > x1 + 1 || a.y < y0 - 1 || a.y > y1 + 2) continue;
@@ -1250,6 +1271,14 @@
     /** 마탑: 둥근 돌탑(빛은 왼쪽 위, 돌 세 톤) + 속성 빛깔 고깔 지붕 + 깜박이는 창과 꼭대기 구슬. 굵은 외곽선 */
     tower(b, bd) {
       const [sx, sy] = this.toBuf(bd.x, bd.y), W = bd.w * TS, H = bd.h * TS, cx = Math.round(sx + W / 2), bot = sy + H;
+      const tn = "tower_" + bd.el, tm = TW.meta && TW.meta[tn];
+      if (tm && TW.img[tn]) {   // 새 그림: 속성마다 다른 탑. 문(그림 아래 가운데)을 실제 문 칸에 맞춘다
+        const w2 = tm.w / RES, h2 = tm.h / RES, dxm = sx + (bd.door[0] - bd.x + 0.5) * TS;
+        groundShadow(b, dxm - w2 / 2, bot + 2 - Math.min(h2, 40), w2, Math.min(h2, 40));   // 키 큰 탑은 발치 쪽만 (온 높이로 지우면 큰 사각 그늘이 진다)
+        b.drawImage(TW.img[tn], Math.round((dxm - w2 / 2) * RES) / RES, bot + 2 - h2, w2, h2);
+        bd._signAt = [dxm, bot + 2 - h2 - 4];
+        return;
+      }
       const St = ART ? ART.RAMP.stone : ["#3a3a42", "#55565e", "#6d6f77", "#868890", "#868890", "#a2a4a8", "#bfc0c0"], E = (window.MAGIC_EL || {})[bd.el] || {}, col = E.color || "#c8b8f0";
       const dark = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = (v) => Math.round(v * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
       const O = "#26180f", bw = 40, bh = 84, x0 = cx - bw / 2, y0 = bot - bh, blink = Math.floor(this.t * 1.5 + bd.id) % 4 === 0;
