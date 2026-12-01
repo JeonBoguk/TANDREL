@@ -394,7 +394,7 @@ function renderHere() {
   $("#hereTitle").textContent = t ? `${W.towns[t].name}의 사람들 (${list.length})` : "주변 사람들";
   const col = (x) => { const v = A.opinion(p, x.id); return v >= 40 ? "#8fdc8a" : v >= 10 ? "#c9e88a" : v <= -40 ? "#ff6a5a" : v <= -10 ? "#ffb27a" : "#9aa6bd"; };
   $("#hereBody").replaceChildren(...(list.length ? list.slice(0, 30).map(({ n, k, act }) => h("button", { type: "button", title: `${n.name}에게 가기`, onclick: () => { if (k.inside) { toast(`${jo(n.name, "은/는")} 지금 ${act}이다.`); return; } walkTo(k.x, k.y, () => openTalk(n.id)); } },
-    h("span", { class: "dot", style: `background:${col(n)}` }), h("span", null, following(n.id) ? h("span", { class: "star", "aria-label": "관심 인물" }, "★") : null, h("span", { class: "nm" }, n.name), " ", h("span", { class: "act" }, `${W.jobName(n)}${S.relTag(p, n) ? " · " + S.relTag(p, n) : ""}`)), h("span", { class: "act" }, act)))
+    h("span", { class: "dot", style: `background:${col(n)}` }), h("span", { class: "who" }, following(n.id) ? h("span", { class: "star", "aria-label": "관심 인물" }, "★") : null, h("span", { class: "nm" }, n.name), " ", h("span", { class: "act" }, `${W.jobName(n)}${S.relTag(p, n) ? " · " + S.relTag(p, n) : ""}`)), h("span", { class: "act", title: act }, act)))
     : [h("div", { class: "muted small", style: "padding:6px" }, playing() ? "주변에 아무도 없다." : "캐릭터가 있어야 보인다.")]));
 }
 function renderSpeed() {
