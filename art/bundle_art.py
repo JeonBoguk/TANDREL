@@ -1,6 +1,6 @@
 import re,sys,os
 HERE=os.path.dirname(os.path.abspath(__file__))
-mods=["art","props16","house16","person16"]
+mods=["art","props16","house16","person16","person32"]
 out=["/* 16px 도트 키트 (proto/*.js를 묶은 것: 직접 고치지 말고 proto에서 고친 뒤 bundle_art.py로 다시 만든다) */","(function (root) {","\"use strict\";"]
 for m in mods:
     s=open(os.path.join(HERE,f"{m}.js")).read()

@@ -1,9 +1,11 @@
-/* 탑다운(3/4 시점) 픽셀 렌더러. 16px 타일을 낮은 해상도 버퍼에 그린 뒤 정수배로 확대한다. */
+/* 탑다운(3/4 시점) 픽셀 렌더러. 16px 타일을 낮은 해상도 버퍼에 그린 뒤 정수배로 확대한다.
+ * 아트 방향 B(32px)로 옮기는 중: 버퍼는 두 배 해상도(RES)다. 예전 그림(16px 단위 좌표)은 버퍼에 RES배 변환을 걸어 그대로 그리고,
+ * 새 그림(인물 32×48)은 그 해상도 그대로 찍는다. 화면 좌표·클릭·카메라는 모두 예전 단위(this.bw × this.bh)로 센다. */
 (function (root) {
   "use strict";
   const G = root.Game, A = root.Asteria;
   const { T, O, MAP, MW, MH } = G;
-  const TS = 16;
+  const TS = 16, RES = 2;
 
   const SEASON = {
     봄: { g: ["#78c04f", "#6fb648", "#82c95a"], g2: "#5e9e3d", floor: ["#4f9a46", "#55a04b"], leaf: ["#3e8f3e", "#4ea24a", "#2f7a34"], blossom: "#f2a7c3" },
@@ -273,7 +275,7 @@
   const HAT16 = { straw: "straw", chef: "chef", cap: "cap", helmet: "helmet", bandana: "bandana", witch: "wizard", hood: "hood", veil: "crown", circlet: "crown" };
   const PROP16 = { mage: "staff", blacksmith: "hammer", builder: "hammer", guard: "sword", mercenary: "sword", adventurer: "sword", alchemist: "staff", priest: "book", doctor: "book", baker: "basket", cook: "basket" };
   /** 플레이어가 손에 든 것: 지금 고른 도구 (맨손이면 아무것도 들지 않는다) */
-  const HELD16 = (id) => { const it = (G.ITEMS || {})[id] || {}; if (!id || id === "hand" || id === "skill") return "none"; if (/sword|dagger|spear|blade/.test(id) || it.weapon) return "sword"; if (/axe|hoe|hammer|pick/.test(id)) return "hammer"; if (/staff|wand/.test(id)) return "staff"; if (/book|scroll/.test(id)) return "book"; if (/basket/.test(id)) return "basket"; return "none"; };
+  const HELD16 = (id) => { const it = (G.ITEMS || {})[id] || {}; if (!id || id === "hand" || id === "skill") return "none"; if (ART && ART.personFrame32 && /hoe/.test(id)) return "hoe"; if (/sword|dagger|spear|blade/.test(id) || it.weapon) return "sword"; if (/axe|hoe|hammer|pick/.test(id)) return "hammer"; if (/staff|wand/.test(id)) return "staff"; if (/book|scroll/.test(id)) return "book"; if (/basket/.test(id)) return "basket"; return "none"; };
   const STYLE16 = { short: "short", long: "long", pony: "long", bun: "bun", spiky: "short", bob: "short", curly: "short" };
   function look16(n, L) {
     const job = A.JOBS[n.job] || {}, jl = job.look || {}, hat = L.hat ? HAT16[L.hat] : null;
@@ -299,6 +301,21 @@
     "#8a6a3a": ART.RAMP.wood[3], "#ece4d2": "#e2d6c0", "#e9d36a": "#d6bc66", "#f2e2b8": "#e8dcc0", "#2a2a3a": "#38404e", "#4f8a4a": ART.RAMP.leaf[3], "#6fae5a": ART.RAMP.leaf[5],
     "#e8c45a": "#d6bc66", "#c46a3a": "#a8643c", "#e08a5a": "#c27c54", "#3a8a3a": ART.RAMP.leaf[3], "#4fae4a": ART.RAMP.leaf[5], "#e57ab0": "#c48aa8", "#c9a24a": "#b8964a", "#a8823a": "#94763a",
   } : {};
+  /* 32×48 인물: look16과 같고, 머리 모양은 일곱 가지를 그대로, 모자는 직업 정의 이름 그대로(witch→wizard, veil→crown), 농부는 괭이 */
+  const HAT32 = { witch: "wizard", veil: "crown" };
+  function look32(n, L) {
+    const l = look16(n, L);
+    const held = L.held !== undefined ? L.held : null;
+    return { ...l, hairStyle32: L.style || "short", hat32: L.hat ? HAT32[L.hat] || L.hat : null, blush: L.blush,
+      prop: held === "hoe" ? "hoe" : l.prop || (!L.kid && held === null && n.job === "farmer" ? "hoe" : null) };
+  }
+  const PCACHE32 = new Map();
+  function person32(n, L, dir, frame) {
+    const key = L.key + "|" + dir + frame;
+    let c = PCACHE32.get(key);
+    if (!c) { c = toCanvas(ART.personFrame32(look32(n, L), dir, frame)); PCACHE32.set(key, c); if (PCACHE32.size > 3000) PCACHE32.delete(PCACHE32.keys().next().value); }
+    return c;
+  }
   const PCACHE = new Map();
   function person16(n, L, dir, frame) {
     const key = L.key + "|" + dir + frame;
@@ -344,9 +361,9 @@
     let c = portraitCache.get(L.key);
     if (c) return c;
     if (ART) { // 새 도트: 정면 그림에서 머리와 어깨를 잘라 두 배로
-      const src = person16(n, L, "down", 0);
+      const src32 = ART.personFrame32 ? person32(n, L, "down", 0) : null, src = src32 || person16(n, L, "down", 0);
       c = document.createElement("canvas"); c.width = 40; c.height = 40;
-      const x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 7, 20, 20, 0, 0, 40, 40);
+      const x = c.getContext("2d"); x.imageSmoothingEnabled = false; if (src32) x.drawImage(src, 10, 6, 20, 20, 0, 0, 40, 40); else x.drawImage(src, 0, 7, 20, 20, 0, 0, 40, 40); // 32×48: 머리(판 x 13~26, y 10~22)를 가운데로
       portraitCache.set(L.key, c);
       return c;
     }
@@ -379,12 +396,13 @@
       const r = this.c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
       this.cw = Math.max(200, r.width); this.ch = Math.max(200, r.height); this.dpr = dpr;
       this.c.width = Math.round(this.cw * dpr); this.c.height = Math.round(this.ch * dpr);
-      this.px = this.zoomPx || (this.cw < 600 ? 2 : 3);
-      this.buf.width = Math.ceil(this.cw / this.px); this.buf.height = Math.ceil(this.ch / this.px);
+      this.px = this.zoomPx || (this.cw < 600 ? 2 : (dpr * 3) % RES === 0 ? 3 : 4); // 새 그림이 고르게 보이도록: 버퍼 한 칸이 화면 정수 픽셀이 되게
+      this.bw = Math.ceil(this.cw / this.px); this.bh = Math.ceil(this.ch / this.px);
+      this.buf.width = this.bw * RES; this.buf.height = this.bh * RES;
     }
-    zoom(d) { this.zoomPx = Math.max(2, Math.min(5, (this.zoomPx || this.px) + d)); this.resize(); }
-    toBuf(x, y) { return [Math.round((x - this.cam.x) * TS + this.buf.width / 2), Math.round((y - this.cam.y) * TS + this.buf.height / 2)]; }
-    toWorld(sx, sy) { return [(sx / this.px - this.buf.width / 2) / TS + this.cam.x, (sy / this.px - this.buf.height / 2) / TS + this.cam.y]; }
+    zoom(d) { this.zoomPx = Math.max(2, Math.min(6, (this.zoomPx || this.px) + d)); this.resize(); }
+    toBuf(x, y) { return [Math.round((x - this.cam.x) * TS + this.bw / 2), Math.round((y - this.cam.y) * TS + this.bh / 2)]; }
+    toWorld(sx, sy) { return [(sx / this.px - this.bw / 2) / TS + this.cam.x, (sy / this.px - this.bh / 2) / TS + this.cam.y]; }
     bind() {
       let drag = null;
       this.c.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, cam: { ...this.cam }, moved: false, btn: e.button }; this.c.setPointerCapture(e.pointerId); });
@@ -418,7 +436,8 @@
 
     // ================================================================ 그리기
     draw(w, state) {
-      const b = this.b, W = this.buf.width, H = this.buf.height, pal = SEASON[w.season];
+      const b = this.b, W = this.bw, H = this.bh, pal = SEASON[w.season];
+      b.setTransform(RES, 0, 0, RES, 0, 0); // 예전 그림은 16px 단위로 그린다
       this.t += state.dt;
       if (w.ppos && state.follow && !this.peek) { this.cam.x += (w.ppos.x - this.cam.x) * Math.min(1, state.dt * 8); this.cam.y += (w.ppos.y - 0.3 - this.cam.y) * Math.min(1, state.dt * 8); }
       const halfW = W / 2 / TS, halfH = H / 2 / TS;
@@ -558,7 +577,7 @@
 
     /** 길 안내: 목표가 화면 안이면 그 위에 떠 있는 표시, 밖이면 화면 가장자리에 그쪽을 가리키는 화살표와 거리 */
     navMark(ctx, w, g, P, font) {
-      const Wv = this.buf.width * this.px, Hv = this.buf.height * this.px;
+      const Wv = this.bw * this.px, Hv = this.bh * this.px;
       const [bx, by] = this.toBuf(g.x, g.y), [sx, sy] = P(bx + TS / 2 - TS / 2, by - TS * 1.6), d = Math.round(Math.hypot(g.x - w.ppos.x, g.y - w.ppos.y));
       ctx.save(); ctx.font = font(13); ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(20,30,20,0.9)"; ctx.fillStyle = "#7be07b";
       const m = 28, on = sx > m && sy > m && sx < Wv - m && sy < Hv - m;
@@ -980,7 +999,13 @@
       b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 6, 2, 0, 0, Math.PI * 2); b.fill();
       if (isPlayer) { b.strokeStyle = "rgba(255,220,90,0.9)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy, 8, 3, 0, 0, Math.PI * 2); b.stroke(); }
       let ht;
-      if (ART) {
+      if (ART && ART.personFrame32) { // 32×48 (판 40×56, 발끝 (20, 55)): 버퍼 해상도 그대로 찍는다
+        const frame = moving ? Math.floor(this.t * 7 + n.id) % 4 : 0, spr = person32(n, L, dir || "down", frame);
+        const sc = L.kid ? 0.75 : 1; ht = Math.round(24 * sc);
+        b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
+        b.drawImage(spr, Math.round(sx * RES - 20 * sc), Math.round(sy * RES - 55 * sc), Math.round(40 * sc), Math.round(56 * sc));
+        b.restore();
+      } else if (ART) {
         const frame = moving ? Math.floor(this.t * 7 + n.id) % 4 : 0, spr = person16(n, L, dir || "down", frame);
         const sc = L.kid ? 0.75 : 1; ht = Math.round(32 * sc);
         b.drawImage(spr, Math.round(sx - 10 * sc), Math.round(sy - 38 * sc), Math.round(20 * sc), Math.round(40 * sc));
@@ -1036,7 +1061,7 @@
       for (const bd of MAP.buildings) {
         if (!bd._signAt || bd.kind === "house") continue;
         const [bx, by] = this.toBuf(bd.x, bd.y);
-        if (bx < -100 || by < -60 || bx > this.buf.width + 100 || by > this.buf.height + 60) continue;
+        if (bx < -100 || by < -60 || bx > this.bw + 100 || by > this.bh + 60) continue;
         const [sx, sy] = P(bd._signAt[0], bd._signAt[1]);
         const sg = { tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "bread" }[bd.kind]; // 간판 그림
         if (sg) { const sz = Math.round(this.px * 7); ctx.imageSmoothingEnabled = false; ctx.drawImage(itemIconCanvas(sg), Math.round(sx - sz / 2), Math.round(sy - sz / 2), sz, sz); }
