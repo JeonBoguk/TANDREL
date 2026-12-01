@@ -15,6 +15,15 @@ import pilot as P  # noqa: E402
 
 N, UP = 128, 8
 TEX = {
+    # 건물 벽·지붕 (정면에서 본 결: 벽은 수직면, 지붕은 기와 줄이 가로)
+    "w_plank": ("#94704c", "a wooden house wall of vertical wooden planks seen straight from the front, plank seams every 8 pixels, wood grain and a few knots, flat even lighting"),
+    "w_plaster": ("#d2bea0", "a smooth whitewashed plaster wall seen straight from the front, very subtle texture, a few small cracks and faint stains, flat even lighting, no beams"),
+    "w_stone": ("#7a7c84", "a stone masonry wall seen straight from the front, rectangular cut stones of mixed widths in staggered courses about 10 pixels tall, thin dark mortar, flat even lighting"),
+    "w_log": ("#956a44", "a log cabin wall seen straight from the front, horizontal round logs stacked, each log about 10 pixels tall with a dark gap between logs, flat even lighting"),
+    "w_brick": ("#a05444", "a red brick wall seen straight from the front, small bricks about 8x4 pixels in staggered courses with light mortar, flat even lighting"),
+    "r_tile": ("#a4553f", "a clay tile roof seen from the front and above, rows of overlapping rounded roof tiles running horizontally, each row about 8 pixels tall with a dark shadow line under each row, flat even lighting"),
+    "r_slate": ("#5e6c7c", "a slate roof seen from the front and above, rows of overlapping flat rectangular slate shingles running horizontally, each row about 8 pixels tall, staggered, flat even lighting"),
+    "r_thatch": ("#a88c52", "a thatched straw roof seen from the front and above, layered bundles of straw in horizontal rows about 10 pixels tall with vertical straw strands, flat even lighting"),
     "grass": ("#6e9a52", "lush short meadow grass seen from above: many small grass tufts and blades in three or four greens, a few tiny clover leaves and two or three tiny pebbles, evenly spread, no flowers, no big objects"),
     "dirt": ("#a8845a", "a packed dirt path seen from above: brown earth with small pebbles, faint footprints and tiny cracks, evenly spread, no grass"),
     "pave": ("#8a8a8e", "an old cobblestone street seen from above made of MANY SMALL rounded stones, about 24 stones across the width of the image, irregular sizes and staggered rows (not a grid), warm beige and grey stones with thin dark gaps, light from the upper left, evenly spread"),

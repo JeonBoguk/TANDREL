@@ -250,7 +250,7 @@
   // ---------------------------------------------------------------- 바닥 재질(32px): game/tex/*.png (Gemini로 생성, 참고 그림 색으로 다시 칠함)
   // 버퍼 실제 픽셀(RES배)로 그린다. 칸마다 그 자리(세계 좌표)의 재질 색을 가져오고, 재질 경계는 예전처럼 잡음 섞인 경계로 가른다.
   // 풀은 명암 번호(R)로 저장해 계절 단계로 칠한다(A 254인 칸은 조약돌 등 원래 색).
-  const TEXN = ["grass", "dirt", "pave", "pave_ctr", "field", "sand", "water", "waste"], TEX = {};
+  const TEXN = ["grass", "dirt", "pave", "pave_ctr", "field", "sand", "water", "waste", "bld/w_plank", "bld/w_plaster", "bld/w_stone", "bld/w_log", "bld/w_brick", "bld/r_tile", "bld/r_slate", "bld/r_thatch"], TEX = {};
   let texLoaded = 0;
   if (typeof Image !== "undefined" && typeof document !== "undefined") for (const n of TEXN) {
     const im = new Image();
@@ -370,7 +370,7 @@
   }
   // 소품 그림 (위치마다 씨앗이 달라 모양이 조금씩 다르다)
   const SPR = new Map();
-  function sprite(key, make) { let s = SPR.get(key); if (!s) { const r = make(); s = { c: toCanvas(r.buf), ax: r.ax, ay: r.ay, sh: r.shadow }; SPR.set(key, s); } return s; }
+  function sprite(key, make) { let s = SPR.get(key); if (!s) { const r = make(); s = { c: toCanvas(r.buf), ax: r.ax, ay: r.ay, sh: r.shadow, buf: r.buf, mat: r.mat }; SPR.set(key, s); } return s; }
   // 자연물(32px): game/tex/props/*.png (Gemini로 생성). 잎은 명암 번호(R, A 255)라 계절 색으로 칠한다
   const PROPS = { meta: null, img: {} }, LEAF4 = {
     봄: ["#34482a", "#4e6630", "#6a8238", "#8a9e4a"], 여름: ["#2c4228", "#425a2e", "#5a7434", "#768c42"],
@@ -436,8 +436,35 @@
       const o = { w: bd.w, wall, roof, wallH, gableH, roofDepth: depth, door: { x: doorX - (K.doorW ? 1 : 0), w: K.doorW || 12, window: bd.kind === "house" }, windows, chimney: K.chimney ? { at: 0.5 } : null, gableWindow: K.gableWindow, sign: K.sign ? { icon: ART.SIGN[K.sign] } : null, snow };
       if (K.braces && wall === "plaster") { o.posts = []; o.braces = [[3, Math.min(20, Wp / 3)], [Wp - 3, Wp - Math.min(20, Wp / 3)]]; }
       const r = ART.building(o);
-      return { buf: r.buf, ax: 4, ay: r.ay, shadow: { wallH, h: r.h } };
+      return { buf: r.buf, ax: 4, ay: r.ay, shadow: { wallH, h: r.h }, mat: r.mat, hiKey: texReady() };
     });
+  }
+  /* 건물을 두 배 해상도로: 벽·지붕 칸(r.mat)은 재질 그림(tex/bld, 명암 번호)을 그 건물 재질 색(MAT)으로, 나머지(문·창·뼈대·간판·외곽선)는 예전 그림 그대로.
+   * 지붕은 앞선(박공선)에서 떨어진 거리로 줄을 맞춰 기와 줄이 비스듬한 지붕을 따라간다. 오른쪽 면은 한 단계 어둡게 */
+  const WALLT = { plank: "w_plank", plaster: "w_plaster", stone: "w_stone", log: "w_log", brick: "w_brick", timber: "w_plank" };
+  const ROOFT = (k) => (k === "thatch" ? "r_thatch" : k === "slate" ? "r_slate" : "r_tile");
+  function hiBuilding(buf, mat) {
+    const W = buf.w, H = buf.h, c = document.createElement("canvas"); c.width = W * 2; c.height = H * 2;
+    const x = c.getContext("2d"), img = x.createImageData(W * 2, H * 2), o = img.data, px = buf.px;
+    const WT = TEX["bld/" + (WALLT[mat.wall] || "w_plaster")], RT = TEX["bld/" + ROOFT(mat.roof)], Wm = (ART.MAT[mat.wall] || ART.MAT.plaster).map(hex2), Rm = (ART.MAT[mat.roof] || ART.MAT.red).map(hex2);
+    const WI = [1, 2, 3, 5], RL = [1, 2, 4, 5], RR = [1, 2, 3, 4];
+    for (let Y = 0; Y < H * 2; Y++) for (let X = 0; X < W * 2; X++) {
+      const i = (Y >> 1) * W + (X >> 1), k = mat.mk[i], q = (Y * W * 2 + X) * 4;
+      let col = null;
+      if (k === 1 && WT) { const u = (((X - mat.left * 2) % WT.w) + WT.w) % WT.w, v = (((Y - mat.eaveY * 2) % WT.h) + WT.h) % WT.h; col = Wm[Math.min(Wm.length - 1, WI[WT.d[(v * WT.w + u) * 4]])]; }
+      else if ((k === 2 || k === 3) && RT) { const dv = Math.floor(mat.mv[i] * 2 - (Y & 1)), u = ((X % RT.w) + RT.w) % RT.w, v = ((RT.h - 1 - (dv % RT.h)) + RT.h) % RT.h; col = Rm[Math.min(Rm.length - 1, (k === 2 ? RL : RR)[RT.d[(v * RT.w + u) * 4]])]; }
+      if (col) { o[q] = col[0]; o[q + 1] = col[1]; o[q + 2] = col[2]; o[q + 3] = 255; continue; }
+      const p = px[i]; if (!(p >>> 24)) continue;
+      o[q] = p & 255; o[q + 1] = (p >> 8) & 255; o[q + 2] = (p >> 16) & 255; o[q + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    return c;
+  }
+  const HIB = new Map();
+  function buildingCanvas(s) {   // 재질 그림을 다 불러왔으면 두 배 해상도 그림, 아니면 예전 그림
+    if (!texReady() || !s.mat) return null;
+    let c = HIB.get(s); if (!c) { c = hiBuilding(s.buf, s.mat); HIB.set(s, c); }
+    return c;
   }
   // 인물: 종족·직업 정의 → 조각 조합
   const HAT16 = { straw: "straw", chef: "chef", cap: "cap", helmet: "helmet", bandana: "bandana", witch: "wizard", hood: "hood", veil: "crown", circlet: "crown" };
@@ -993,7 +1020,8 @@
     building16(b, w, bd) {
       const [sx, sy] = this.toBuf(bd.x, bd.y), W = bd.w * TS, H = bd.h * TS, sty = G.styleOf(w, bd), s = buildingSprite(w, bd, sty);
       b.fillStyle = C.shadow; for (let k = 0; k < 4; k++) b.fillRect(sx + 2 + k, sy + H - 1 + k, W, 1);
-      b.drawImage(s.c, sx - s.ax, sy + H - s.ay);
+      const hc = buildingCanvas(s);
+      if (hc) b.drawImage(hc, sx - s.ax, sy + H - s.ay, s.c.width, s.c.height); else b.drawImage(s.c, sx - s.ax, sy + H - s.ay);
       const top = sy + H - s.ay, roofBottom = sy + H - s.sh.wallH - 3;
       bd._signAt = [sx + W / 2, top - 4];
       const p = w.player;

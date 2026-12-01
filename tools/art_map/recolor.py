@@ -73,3 +73,23 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------- 건물 벽·지붕: 명암 번호(R = 0~3)만 저장. 색은 게임이 목수 공사로 고른 재질 색(MAT)으로
+BLD = {"w_plank": ("gap", 12), "w_plaster": ("gap", 10), "w_stone": ("rank", None), "w_log": ("rank", None), "w_brick": ("rank", None),
+       "r_tile": ("rank", None), "r_slate": ("rank", None), "r_thatch": ("gap", 14)}
+
+
+def buildings():
+    out_dir = os.path.join(OUT, "bld")
+    os.makedirs(out_dir, exist_ok=True)
+    for name, (how, g) in BLD.items():
+        a = np.array(Image.open(os.path.join(HERE, f"tex_{name}.png")).convert("RGB"))
+        lv = levels(a, g) if how == "gap" else ranked(a, [0, 1, 2, 2, 3])
+        o = np.zeros(a.shape[:2] + (4,), np.uint8); o[..., 0] = lv; o[..., 3] = 255
+        Image.fromarray(o, "RGBA").save(os.path.join(out_dir, f"{name}.png"))
+        print(name, np.round(np.bincount(lv.ravel(), minlength=4) / lv.size, 2))
+
+
+if __name__ == "__main__" and os.environ.get("BLD"):
+    buildings()

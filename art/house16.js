@@ -28,6 +28,10 @@ export function building(o) {
   const pd = o.porch ? (o.porch.depth || 8) : 0;
   const W = Wp + ov * 2 + 2 + padL + padR, cx = padL + (Wp + ov * 2 + 2) / 2, eaveY = depth + gableH + 4, baseY = eaveY + wallH + fnd, H = baseY + 1 + pd + (pd ? 2 : 0);
   const B = new Buf(W, H), Wm = MAT[o.wall], Rm = MAT[o.roof], Tm = MAT.timber;
+  // 재질 칸 표시 (두 배 해상도로 다시 그릴 때 재질 그림을 입힐 자리): 1 벽 · 2 지붕 왼쪽 면 · 3 지붕 오른쪽 면, mv는 지붕이면 앞선에서 떨어진 거리.
+  // 그 칸에 나중에 다른 것(문·창·간판·뼈대)이 그려지면 표시를 지운다(끝에서 색이 바뀌었는지로 가린다)
+  const MK = new Uint8Array(W * H), MV = new Float32Array(W * H), MC = new Uint32Array(W * H);
+  const mark = (x, y, k, v = 0) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= W || y >= H) return; const i = y * W + x; MK[i] = k; MV[i] = v; MC[i] = B.px[i]; };
   const left = cx - Wp / 2, right = cx + Wp / 2; // 벽 좌우
   const apexY = eaveY - gableH, topY = apexY - depth;
   const halfRoof = Wp / 2 + ov;
@@ -43,9 +47,9 @@ export function building(o) {
       default: return hash(x >> 2, y >> 2, 5) < 0.08 ? Wm[2] : Wm[3];
     }
   };
-  for (let y = eaveY; y < baseY - fnd; y++) for (let x = left; x < right; x++) B.set(x, y, wallPx(x, y, eaveY));
+  for (let y = eaveY; y < baseY - fnd; y++) for (let x = left; x < right; x++) { B.set(x, y, wallPx(x, y, eaveY)); mark(x, y, 1); }
   // 박공 벽(삼각형)
-  for (let y = apexY; y < eaveY; y++) for (let x = left; x < right; x++) if (y > edgeY(x) + 2) B.set(x, y, wallPx(x, y, eaveY));
+  for (let y = apexY; y < eaveY; y++) for (let x = left; x < right; x++) if (y > edgeY(x) + 2) { B.set(x, y, wallPx(x, y, eaveY)); mark(x, y, 1); }
   // 회벽은 나무 뼈대를 두른다
   if (o.wall === "plaster") {
     const beam = (x0, y0, x1, y1) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let s = 0; s <= n; s++) { const x = Math.round(x0 + (x1 - x0) * s / n), y = Math.round(y0 + (y1 - y0) * s / n); B.set(x, y, Tm[3]); B.set(x + 1, y, Tm[2]); } };
@@ -101,7 +105,7 @@ export function building(o) {
       c = k === 0 ? Rm[1] : k === 1 && (u === 0 || u === 5) ? Rm[1] : k === 3 && u > 0 && u < 4 ? (leftSide ? Rm[6] : Rm[4]) : u === 0 && k >= 2 ? lo : hi;
       if (hash(along, row, 9) < 0.1 && k > 0 && u !== 0) c = lo; // 색이 조금 다른 조각
     }
-    B.set(x, y, c);
+    B.set(x, y, c); mark(x, y, leftSide ? 2 : 3, e - y);
   }
   // 눈: 지붕 뒤쪽 끝에서 앞으로 두껍게 덮이고, 기와 줄마다 조금씩 얹힌다
   if (o.snow) for (let x = Math.floor(cx - halfRoof); x < cx + halfRoof; x++) {
@@ -165,8 +169,11 @@ export function building(o) {
     B.set(sx + 1, sy - 1, Tm[1]); B.set(sx + 8, sy - 1, Tm[1]);
     if (o.sign.icon) o.sign.icon(B, sx + 2, sy + 1);
   }
+  for (let i = 0; i < W * H; i++) if (MK[i] && B.px[i] !== MC[i]) MK[i] = 0;   // 덮어 그린 칸은 재질 자리가 아니다
+  // 벽 그늘(처마 밑 두 줄·오른쪽 끝)은 재질 위에 다시 얹도록 표시만 남긴다
   B.outline(INK);
-  return { buf: B, ax: Math.round(cx), ay: baseY + pd, shadow: null, lights, door: o._door, chimney: o._chimney, roofH: eaveY - topY, w: W, h: H };
+  return { buf: B, ax: Math.round(cx), ay: baseY + pd, shadow: null, lights, door: o._door, chimney: o._chimney, roofH: eaveY - topY, w: W, h: H,
+    mat: { mk: MK, mv: MV, left, eaveY, wall: o.wall, roof: o.roof } };
 }
 /* 간판 그림 (6×6) */
 export const SIGN = {
