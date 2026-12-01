@@ -526,6 +526,33 @@
     b.fillStyle = "rgba(30,24,20,0.35)"; b.fillRect(X + 2, Y + Hd - 3, Wd - 4, 4);   // 접지선
     b.restore();
   }
+  // ---------------------------------------------------------------- 건물 둘레 장식 (game/tex/decor: Gemini로 그려 격자를 다듬은 것)
+  // 건물 앞 벽 밑(건물이 차지한 칸 안이라 길을 막지 않는다)에 종류별로 몇 개. 문 앞은 비우고, 겨울엔 꽃을 뺀다
+  const DECOR = { meta: null, img: {} };
+  if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/decor/decor.json").then((r) => r.json()).then((m) => {
+    for (const k of Object.keys(m)) { const im = new Image(); im.onload = () => { DECOR.img[k] = im; if (Object.keys(DECOR.img).length === Object.keys(m).length) DECOR.meta = m; }; im.src = `tex/decor/${k}.png`; }
+  }).catch(() => {});
+  const DECOR_KIND = { house: ["planter", "pot", "shrub", "bucket", "barrel", "pot"], inn: ["bench", "barrel", "pot", "planter"], tavern: ["barrels", "bench", "barrel", "crates"],
+    forge: ["woodpile", "crates", "bucket", "barrel", "woodpile"], market: ["crates", "sacks", "basket", "crate", "barrels"], temple: ["planter", "pot", "shrub", "planter"], guild: ["crates", "barrel", "crate", "bench"] };
+  const FLOWERS = new Set(["planter", "pot"]);
+  function drawDecor(b, bd, sx, by, W, winter) {
+    const list = DECOR_KIND[bd.kind]; if (!DECOR.meta || !list) return;
+    const doorX = sx + (bd.door[0] - bd.x + 0.5) * TS, L = sx + 3, R = sx + W - 3;
+    const slots = [[L, doorX - 13], [doorX + 13, R]];   // 문 왼쪽 구간, 오른쪽 구간
+    let k = 0;
+    for (const [a, z] of slots) {
+      let x = a;
+      while (x < z) {
+        const it = list[Math.floor(hash(bd.id + 3, k++, 61) * list.length) % list.length], m = DECOR.meta[it];
+        if (!m) break;
+        const w = m.w / RES;
+        if (x + w > z) break;
+        const skip = hash(bd.id + 5, k, 62) < 0.3 || (winter && FLOWERS.has(it));
+        if (!skip) b.drawImage(DECOR.img[it], Math.round(x * RES) / RES, by + 1 - m.h / RES, w, m.h / RES);
+        x += w + 2 + Math.floor(hash(bd.id, k, 63) * 6);
+      }
+    }
+  }
   const HIB = new Map();
   function buildingCanvas(s) {   // 재질 그림을 다 불러왔으면 두 배 해상도 그림, 아니면 예전 그림
     if (!texReady() || !s.mat) return null;
@@ -1088,7 +1115,7 @@
       if (s.full) groundShadow(b, sx - s.ax, sy + H - s.ay, s.full.width / RES, s.full.height / RES);
       else { b.fillStyle = C.shadow; for (let k = 0; k < 4; k++) b.fillRect(sx + 2 + k, sy + H - 1 + k, W, 1); }
       const hc = s.full ? null : buildingCanvas(s);
-      if (s.full) b.drawImage(s.full, sx - s.ax, sy + H - s.ay, s.full.width / RES, s.full.height / RES);
+      if (s.full) { b.drawImage(s.full, sx - s.ax, sy + H - s.ay, s.full.width / RES, s.full.height / RES); drawDecor(b, bd, sx, sy + H, W, w.season === "겨울"); }
       else if (hc) b.drawImage(hc, sx - s.ax, sy + H - s.ay, s.c.width, s.c.height); else b.drawImage(s.c, sx - s.ax, sy + H - s.ay);
       const top = sy + H - s.ay, roofBottom = sy + H - s.sh.wallH - 3;
       bd._signAt = [sx + W / 2, top - 4];

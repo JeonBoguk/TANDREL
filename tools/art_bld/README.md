@@ -8,3 +8,6 @@ game/tex/bld/kind/*.png (집 둘·여관·주점·대장간·신전·길드·시
 4. `FROM_REFINE=1 python bld_cut.py`: 다듬은 그림에서 지붕 칸을 명암 번호로 바꿔 game/tex/bld/kind/에.
 
 게임(render.js kindSprite)은 그림 가운데(문)를 실제 문 칸에 맞춰 놓고, 지붕은 목수가 고른 색으로, 겨울엔 위쪽에 눈, 넓힌 건물은 문 양옆 벽 띠(24칸)를 되풀이해 늘린다. 벽 재질 선택은 통 그림이라 반영되지 않는다.
+
+## 건물 둘레 장식
+`python decor_gen.py gen` → `cut`(칸마다 떼어 목표 높이로, 4×3 한 장에 모은다) → `python refine.py snap refined decor`(격자 다듬기, 가로 한 줄로 늘어놓으면 빈칸이 커져 실패했다) → `final`. 결과는 game/tex/decor/. 게임(render.js drawDecor)은 건물 앞 벽 밑에 종류별로 몇 개를 놓고, 문 앞은 비우고 겨울엔 꽃을 뺀다.
