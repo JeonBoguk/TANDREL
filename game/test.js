@@ -487,17 +487,29 @@
       t.check(p.job === "baker" && m.done && m2 && m2.job === "baker" && new RegExp(`첫 걸음 ${triedBake ? 2 : 1}/`).test(S.missionTitle(W, m2)), `빵집 주인의 첫 걸음 (거들 때 빵 굽기를 ${triedBake ? "해 봐서 첫 단계를 건너뜀" : "안 해 봄"}): ${m2 && S.missionTitle(W, m2)}`);
       p.job = save.job; e.missions = save.missions;
     } },
-    { id: "roofgap", name: "건물 그림이 터보다 낮으면(선술집·신전·길드) 지붕 위 빈 줄은 밖에서 걸을 수 있고, 거기 선 것은 건물 안이 아니며, 그 줄에서 건물 속으로는 못 들어간다", run(t) {
-      const W = t.w, p = t.p(), save = { ...W.ppos };
-      for (const kind of ["tavern", "temple"]) {
+    { id: "roofgap", name: "지붕 뒤: 밖에서 걸어 들어가면 지붕 아랫변까지 들어가 서고(건물 안으로 치지 않음), 문으로 들어간 사람은 벽 밖으로 못 나간다", run(t) {
+      const W = t.w, p = t.p(), save = W.ppos;
+      for (const kind of ["tavern", "temple", "house", "inn"]) {
         const bd = G.MAP.buildings.find((q) => q.town === p.town && q.kind === kind); if (!bd) continue;
-        const x = bd.x + 1.5, y = bd.y + 0.6; W.ppos = { x, y };
-        t.check(G.bodyFits(W, x, y) && !G.insideBuilding(W), `${kind}: 지붕 위 빈 줄에 설 수 있고 밖으로 친다`);
-        t.check(!G.bodyFits(W, x, bd.y + 1.6), `${kind}: 그 아래(건물 속)는 막혀 있다`);
+        const x = bd.x + 1.5; W.ppos = { x, y: bd.y - 0.8 };
+        for (let k = 0; k < 60; k++) G.move(W, 0, 1, 0.05);
+        const d = W.ppos.y - bd.y;
+        t.check(d > 0.6 && W.ppos.roof === bd.id && !G.insideBuilding(W), `${kind}: 지붕 뒤로 ${d.toFixed(2)}칸 들어가 섰다 (밖으로 친다)`);
+        t.check(d < bd.h - 1, `${kind}: 문간 줄까지는 못 간다`);
+        for (let k = 0; k < 60; k++) G.move(W, 0, -1, 0.05);
+        t.check(W.ppos.y < bd.y && W.ppos.roof === undefined, `${kind}: 다시 나오면 지붕 뒤가 풀린다`);
       }
-      const inn = G.MAP.buildings.find((q) => q.town === p.town && q.kind === "inn"); W.ppos = { x: inn.x + 1.5, y: inn.y + 0.6 };
-      t.check(!G.bodyFits(W, inn.x + 1.5, inn.y + 0.6), "그림이 터를 다 채운 여관은 그대로 막힌다");
+      const tv = G.MAP.buildings.find((q) => q.town === p.town && q.kind === "tavern"), [ex, ey] = G.entryOf(tv);
+      W.ppos = { x: ex + 0.5, y: ey + 0.5 }; for (let k = 0; k < 120; k++) G.move(W, 0, -1, 0.05);
+      t.check(G.insideBuilding(W) === tv && W.ppos.y > tv.y + 0.9, "문으로 들어간 사람은 뒷벽을 넘지 못한다");
       W.ppos = save;
+    } },
+    { id: "nodetour", name: "마을 길: 공동 밭에 문이 넷(위·아래·양옆), 장식은 한 칸짜리 통로를 막지 않는다", run(t) {
+      const [cx, cy] = G.TOWN_POS[t.p().town], O = G.O, at = (x, y) => G.MAP.obj[G.MAP.I(x, y)];
+      t.check(at(cx, cy + 10) !== O.FENCE && at(cx, cy + 16) !== O.FENCE && at(cx - 5, cy + 11) !== O.FENCE && at(cx + 5, cy + 11) !== O.FENCE, "밭 울타리 문 넷");
+      let bad = 0;
+      for (let i = 0; i < G.MAP.obj.length; i++) if (G.MAP.obj[i] === O.DECOR) { const x = i % G.MW, y = Math.floor(i / G.MW), shut = (a, b) => G.MAP.solid[G.MAP.I(a, b)] >= 0 || [O.FENCE, O.DECOR, O.SIGN].includes(at(a, b)); if ((shut(x - 1, y) && shut(x + 1, y)) || (shut(x, y - 1) && shut(x, y + 1))) bad++; }
+      t.check(bad === 0, `한 칸 통로를 막은 장식 ${bad}개`);
     } },
     { id: "talkhold", name: "말을 건 사람만 그 자리에 서고, 다른 사람은 가던 길을 간다", run(t) {
       const W = t.w; G.updateWalkers(W, 0.1);

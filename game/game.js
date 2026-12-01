@@ -154,8 +154,8 @@
       places.push({ town, kind: "square", name: "광장", x: cx, y: cy });
       // 공동 밭: 울타리 + 표지판
       const fx0 = cx + FIELD_BOX.x0 - 1, fx1 = cx + FIELD_BOX.x1 + 1, fy0 = cy + FIELD_BOX.y0 - 1, fy1 = cy + FIELD_BOX.y1 + 1;
-      for (let x = fx0; x <= fx1; x++) { if (x !== cx) obj[I(x, fy0)] = O.FENCE; obj[I(x, fy1)] = O.FENCE; }
-      for (let y = fy0; y <= fy1; y++) { obj[I(fx0, y)] = O.FENCE; obj[I(fx1, y)] = O.FENCE; }
+      for (let x = fx0; x <= fx1; x++) { if (x !== cx) obj[I(x, fy0)] = O.FENCE; if (x !== cx) obj[I(x, fy1)] = O.FENCE; }
+      for (let y = fy0; y <= fy1; y++) if (y !== fy0 + 1) { obj[I(fx0, y)] = O.FENCE; obj[I(fx1, y)] = O.FENCE; } // 문: 위·아래 가운데, 양옆 맨 윗줄 (밭 둘레를 빙 돌지 않게)
       obj[I(cx + 1, fy0 - 1)] = O.SIGN;
       places.push({ town, kind: "fields", name: "공동 밭", x: cx, y: fy0 });
       // 마을 안 과일나무와 꽃
@@ -232,7 +232,18 @@
         const i = I(x, y);
         if (obj[i] || solid[i] >= 0 || getT(x, y) !== T.GRASS || getT(x, y + 1) === T.PAVE && x === bd.door[0]) continue;
         if (buildings.some((o) => o !== bd && o.door[0] === x && o.door[1] === y)) continue;
+        const shut = (ax, ay) => !inb(ax, ay) || solid[I(ax, ay)] >= 0 || BLOCK_OBJ.has(obj[I(ax, ay)]) || [T.WATER, T.DEEP, T.CLIFF].includes(getT(ax, ay)) || buildings.some((o) => o.door[0] === ax && o.door[1] === ay);
+        if ((shut(x - 1, y) && shut(x + 1, y)) || (shut(x, y - 1) && shut(x, y + 1))) continue; // 한 칸짜리 통로(건물과 울타리 사이 등)는 막지 않는다
         obj[i] = O.DECOR;
+      }
+    }
+    // 나중에 놓인 장식이 앞의 장식과 함께 통로를 막았으면 걷어 낸다 (더 걷어 낼 것이 없을 때까지)
+    for (let again = true; again;) {
+      again = false;
+      for (const bd of buildings) for (const [x, y] of [[bd.x - 1, bd.y + bd.h - 1], [bd.x + bd.w, bd.y + bd.h - 1], [bd.x - 1, bd.y + bd.h - 2], [bd.x + bd.w, bd.y + bd.h - 2]]) {
+        if (!inb(x, y) || obj[I(x, y)] !== O.DECOR) continue;
+        const shut = (ax, ay) => !inb(ax, ay) || solid[I(ax, ay)] >= 0 || BLOCK_OBJ.has(obj[I(ax, ay)]) || [T.WATER, T.DEEP, T.CLIFF].includes(getT(ax, ay));
+        if ((shut(x - 1, y) && shut(x + 1, y)) || (shut(x, y - 1) && shut(x, y + 1))) { obj[I(x, y)] = 0; again = true; }
       }
     }
     // 자연물
@@ -451,27 +462,32 @@
   const OBJ_FOOT = { [O.OAK]: [0.3, 0.7, 0.55, 1], [O.APPLE]: [0.3, 0.7, 0.55, 1], [O.PINE]: [0.36, 0.64, 0.55, 1], [O.BUSH]: [0.12, 0.88, 0.4, 1], [O.ROCK]: [0.1, 0.9, 0.5, 1], [O.SIGN]: [0.38, 0.62, 0.55, 1] };
   const FURN_FOOT = { bench: [0, 1, 0.38, 0.82], chest: [0.12, 0.88, 0.45, 0.9], barrel: [0.18, 0.82, 0.45, 0.9], counter: [0, 1, 0.4, 0.9], table: [0.06, 0.94, 0.4, 0.82], anvil: [0.12, 0.88, 0.5, 0.85], rack: [0.12, 0.88, 0.25, 0.65], altar: [0, 1, 0.35, 0.9], desk: [0, 1, 0.4, 0.82], crate: [0.12, 0.88, 0.4, 0.9], chair: [0.25, 0.75, 0.4, 0.85], pot: [0.3, 0.7, 0.5, 0.85], basket: [0.18, 0.82, 0.4, 0.85] };
   /** 막힌 칸의 막는 부분들: [] = 디딜 수 있음, null = 칸 전체가 막힘 */
-  /* 건물 통 그림(game/tex/bld/kind, 두 배 해상도): [그림 높이, 지붕 처마 줄(용마루·굴뚝을 뺀, 열마다 처음 칠해진 줄의 가운데값)].
-   *  눈에 보이는 처마보다 위의 터는 비어 보이므로 막지 않고, 발이 처마 줄까지 닿게 한다(BODY.d만큼 더 연다). 맨 윗줄(안에서는 뒷벽)까지만.
-   *  집은 그림 두 가지 중 render.js kindSprite와 같은 식으로 고른다. 마탑·예전 그림 건물은 0 */
-  const BLD_ART = { house_a: [111, 18], house_b: [105, 3], inn: [106, 12], tavern: [130, 17], forge: [135, 10], temple: [156, 40], guild: [149, 0], market: [129, 0] };
+  /* 지붕 뒤: 건물 통 그림(game/tex/bld/kind, 두 배 해상도) [그림 높이, 처마 윗변, 지붕 아랫변(열 넷 중 셋은 지붕이 여기까지 내려온다)].
+   *  밖에서 걸어 들어온 사람은 지붕 아랫변까지 터 안으로 들어갈 수 있다(지붕 뒤에 가린다). 문간 줄(맨 아랫줄)에는 닿지 않는다.
+   *  문으로 들어온 사람(건물 안)과는 ppos.roof(지붕 뒤에 선 건물 id)로 가른다. 집은 그림 둘 중 render.js kindSprite와 같은 식으로 고른다 */
+  const BLD_ART = { house_a: [111, 18, 66], house_b: [105, 3, 70], inn: [106, 12, 65], tavern: [130, 17, 40], forge: [135, 10, 56], temple: [156, 40, 57], guild: [149, 0, 51], market: [129, 0, 40] };
   const BLD_NAMES = { house: ["house_a", "house_b"], inn: ["inn"], tavern: ["tavern"], forge: ["forge"], temple: ["temple"], guild: ["guild"], market: ["market"] };
-  const bldTopGap = (bd) => {
+  /** 밖에서 이 건물 터 안으로 들어갈 수 있는 깊이(칸, 터 윗변에서). 0이면 못 들어간다 */
+  const roofDepth = (bd) => {
     const ns = BLD_NAMES[bd.kind]; if (!ns) return 0;
     const a = BLD_ART[ns[(bd.x * 7 + bd.y * 3) % ns.length]]; if (!a) return 0;
-    return Math.min(1, Math.max(0, bd.h - (a[0] / 2 - 2) / 16 + a[1] / 32 + 0.25));
+    const top = bd.h - (a[0] / 2 - 2) / 16; // 그림 맨 위가 터 윗변에서 얼마나 아래인가
+    return Math.max(0, Math.min(bd.h - 1, top + a[2] / 32, top + a[1] / 32 + 1.3)); // 사람 키가 1.5칸쯤이라 처마 줄+1.3칸까지면 머리는 지붕 위로 보인다
   };
+  /** 지붕 뒤에 선 건물 (밖에서 걸어 들어왔을 때만) */
+  const roofOf = (w) => (w && w.ppos && w.ppos.roof !== undefined ? w.ppos.roof : null); // ppos에 붙여 두어, 어디로 옮겨지면(새 ppos) 저절로 풀린다
   function footRects(w, tx, ty) {
+    if (MAP.inb(tx, ty) && MAP.solid[MAP.I(tx, ty)] >= 0) { // 건물 터인데 내가 그 건물 밖이면: 지붕 뒤 깊이까지만 (문간은 그대로)
+      const bd = MAP.buildings[MAP.solid[MAP.I(tx, ty)]], [ex, ey] = entryOf(bd);
+      if (!(tx === ex && ty === ey) && insideBuilding(w) !== bd) { const D = roofDepth(bd), row = ty - bd.y; return row + 1 <= D ? [] : row < D ? [[0, 1, D - row, 1]] : null; }
+    }
     if (walkable(w, tx, ty)) return [];
     if (!MAP.inb(tx, ty)) return null;
     const t = MAP.tile[MAP.I(tx, ty)]; if (t === T.WATER || t === T.DEEP || t === T.CLIFF) return null;
     const sid = MAP.solid[MAP.I(tx, ty)];
     if (sid >= 0) { // 건물 안 가구
       const bd = MAP.buildings[sid], f = furnitureIn(w, bd).find((q) => q.block && q.rx === tx - bd.x && q.ry === ty - bd.y), r = f && FURN_FOOT[f.type];
-      if (r && interiorWalkable(w, bd, tx, ty, true)) return [r];
-      const gap = bldTopGap(bd), row = ty - bd.y; // 그림이 터보다 낮은 건물: 지붕 위 빈 줄은 밖에서 걸어 다닐 수 있다
-      if (row === 0 && gap > 0 && insideBuilding(w) !== bd) return gap >= 1 ? [] : [[0, 1, gap, 1]];
-      return null;
+      return r && interiorWalkable(w, bd, tx, ty, true) ? [r] : null;
     }
     const o = objAt(w, tx, ty);
     if (o === O.FENCE) {
@@ -572,9 +588,7 @@
   function crossOK(ax, ay, bx, by) {
     if (!MAP.inb(ax, ay) || !MAP.inb(bx, by)) return true;
     const sa = MAP.solid[MAP.I(ax, ay)], sb = MAP.solid[MAP.I(bx, by)];
-    if (sa === sb) return sa < 0 || !(ay - MAP.buildings[sa].y === 0 && by > ay && bldTopGap(MAP.buildings[sa]) > 0); // 지붕 위 빈 줄에서 건물 속으로는 못 들어간다
-    const top = (s, iy) => s >= 0 && iy === MAP.buildings[s].y && bldTopGap(MAP.buildings[s]) > 0; // 지붕 위 빈 줄과 바깥은 오간다
-    if ((sa < 0 && top(sb, by)) || (sb < 0 && top(sa, ay))) return true;
+    if (sa === sb) return true;
     const pair = (s, ix, iy, ox, oy) => { if (s < 0) return false; const bd = MAP.buildings[s], [ex, ey] = entryOf(bd); return ix === ex && iy === ey && ox === bd.door[0] && oy === bd.door[1]; };
     if (sa >= 0 && sb >= 0) return false; // 건물에서 건물로 바로 넘어갈 수 없다
     return pair(sa, ax, ay, bx, by) || pair(sb, bx, by, ax, ay);
@@ -639,7 +653,7 @@
     const id = MAP.solid[MAP.I(x, y)];
     if (id < 0) return null;
     const bd = MAP.buildings[id];
-    return w.ppos.y - bd.y < bldTopGap(bd) ? null : bd; // 지붕 위 빈 줄에 선 것은 밖이다
+    return roofOf(w) === bd.id ? null : bd; // 지붕 뒤에 선 것은 밖이다
   }
   function interiorWalkable(w, bd, x, y, thinOK = false) {
     if (!canEnter(w, bd) || y <= bd.y) return false;
@@ -1266,11 +1280,20 @@
     unstick(w);
     const cx0 = Math.floor(w.ppos.x), cy0 = Math.floor(w.ppos.y);
     const upBd = (w.ppos.f || 0) > 0 ? insideBuilding(w) : null; // 위층에서는 문 밖으로 나갈 수 없다
-    const ok = (x, y) => crossOK(cx0, cy0, Math.floor(x), Math.floor(y)) && bodyFits(w, x, y) && (!upBd || MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] === upBd.id);
+    const roofX = (bx, by) => { // 지붕 뒤로 드나들기: 밖 → 지붕 깊이 안의 터, 지붕 뒤 → 밖
+      if (!MAP.inb(bx, by) || !MAP.inb(cx0, cy0)) return false;
+      const sa = MAP.solid[MAP.I(cx0, cy0)], sb = MAP.solid[MAP.I(bx, by)];
+      if (sa < 0 && sb >= 0) return by - MAP.buildings[sb].y < roofDepth(MAP.buildings[sb]);
+      if (sa >= 0 && sb < 0) return roofOf(w) === sa;
+      return false;
+    };
+    const ok = (x, y) => (crossOK(cx0, cy0, Math.floor(x), Math.floor(y)) || roofX(Math.floor(x), Math.floor(y))) && bodyFits(w, x, y) && (!upBd || MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] === upBd.id);
     let moved = false;
     if (ok(nx, w.ppos.y)) { w.ppos.x = nx; moved = true; }
     if (ok(w.ppos.x, ny)) { w.ppos.y = ny; moved = true; }
     if (!moved) return false;
+    { const sid = MAP.solid[MAP.I(Math.floor(w.ppos.x), Math.floor(w.ppos.y))], sa = MAP.solid[MAP.I(cx0, cy0)];
+      if (sid < 0) delete w.ppos.roof; else if (sa < 0 && !(Math.floor(w.ppos.x) === entryOf(MAP.buildings[sid])[0] && Math.floor(w.ppos.y) === entryOf(MAP.buildings[sid])[1])) w.ppos.roof = sid; } // 문 말고 다른 데로 터에 들어서면 지붕 뒤
     if (Math.floor(w.ppos.x) !== cx0 || Math.floor(w.ppos.y) !== cy0) stepOnStairs(w); // 계단 칸에 막 들어섰으면 층을 옮긴다
     if (running) p.energy = Math.max(0, p.energy - dt * 1.2);
     const t = townAt(w.ppos.x, w.ppos.y);
