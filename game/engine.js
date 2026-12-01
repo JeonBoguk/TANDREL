@@ -505,7 +505,7 @@
       const r = t.food / Math.max(1, this.residents(t.id).length);
       return r > 8 ? 1 : r > 3 ? 2 : 4;
     }
-    jobName(n) { if (n.role === "hero") return "용사"; if (!isAdult(n)) return "아이"; return JOBS[n.job].name; }
+    jobName(n) { if (n.role === "hero") return "용사"; if (!isAdult(n)) return "아이"; return (n.towerApprentice && n.job === "mage" ? "수습 " : "") + JOBS[n.job].name; }
     label(n) { return `${n.name}(${RACES[n.race].name} ${this.jobName(n)})`; }
     ev(id) { return id === null || id === undefined ? null : this.events[id] || null; }
     /** 이 사람의 생애 사건 (행위자이거나 대상). 정리된 사건은 빠진다 */

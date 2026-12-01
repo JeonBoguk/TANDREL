@@ -1497,6 +1497,73 @@
     return workSpot(w, bd, n, slot + 5, F ? h2(n.id, slot + w.day * 24, 43) < 0.5 ? 0 : 1 : 0);
   }
   const apprenticesOf = (w, el) => w.npcs.filter((n) => n.alive && n.towerApprentice === el && n.controller !== "player");
+  // ---------------------------------------------------------------- 플레이어 수습 (ext.pupil = { el, since, from, samples, carry, research, got })
+  /* 탑주의 수습으로 들어가면 하던 일을 놓고 '수습 마법사'가 된다. 탑 둘레의 그 속성 땅에서 맨손으로 표본을 모아(한 칸에 하루 한 번, 주머니에 넷까지)
+   * 탑에 넘기고, 탑주의 연구를 거든다. 표본 8 · 연구 4를 채우면 '수습 마치기'로 그 탑의 마법사가 된다. 그만두면 옛 일로 돌아간다. */
+  const PUPIL = { samples: 8, research: 4, carry: 4 };
+  const pupilReady = (pu) => pu.samples >= PUPIL.samples && pu.research >= PUPIL.research;
+  /** (tx, ty)가 내가 수습으로 있는 탑의 표본 자리인가 (바로 앞 칸이나 서 있는 칸) */
+  function sampleSpot(w, tx, ty) {
+    const p = w.player, e = ext(w), pu = e.pupil;
+    if (!p || !pu || p.towerApprentice !== pu.el || !w.ppos) return null;
+    const bd = towerOf(pu.el); if (!bd) return null;
+    const ft = fieldTiles(w, bd), px = Math.floor(w.ppos.x), py = Math.floor(w.ppos.y);
+    const hit = ft.find(([x, y]) => x === tx && y === ty) || ft.find(([x, y]) => x === px && y === py);
+    return hit ? { bd, key: hit[0] + "," + hit[1], pu } : null;
+  }
+  function takeSample(w, tx, ty) {
+    const s = sampleSpot(w, tx, ty); if (!s) return null;
+    const { pu, key } = s, LL = lordLandOf(pu.el);
+    if ((pu.carry || 0) >= PUPIL.carry) return `표본 주머니가 가득 찼다 (${PUPIL.carry}/${PUPIL.carry}). 탑에 가져가 넘기자.`;
+    pu.got = pu.got || {};
+    if (pu.got[key] === w.day) return "여기서는 오늘 이미 떠 왔다. 조금 옆으로 가 보자.";
+    pu.got[key] = w.day; pu.carry = (pu.carry || 0) + 1;
+    spend(w, 10, 1);
+    const t = `${jo(LL.sample, "을/를")} 조금 떠서 표본 주머니에 담았다 (${pu.carry}/${PUPIL.carry}).`; log(w, t); return t;
+  }
+  function pupilAct(w, pl, id) {
+    const p = w.player, e = ext(w), el = pl.el, E = (root.MAGIC_EL || {})[el] || {}, k = "magic_" + el, L = lordOfTower(w, el), lord = L ? `탑주 ${L.name}` : "탑의 마법사", LL = lordLandOf(el);
+    const ms = () => (e.missions || []).find((m) => !m.done && m.type === "pupil");
+    if (id === "t_pupil") {
+      const from = p.job;
+      const st = (e.missions || []).find((m) => !m.done && m.type === "story"); // 첫 걸음(또는 마을 일 거들기)은 수습이 대신한다. 마치거나 그만두면 그때 그 일의 첫 걸음
+      if (st) { st.done = true; e.pupilStory = true; }
+      A.setJob(p, "mage"); p.towerApprentice = el;
+      e.pupil = { el, since: w.day, from, samples: 0, carry: 0, research: 0, got: {} };
+      let learned = "";
+      if (!A.knows(p, k)) { A.learn(p, k, "tower"); ensureSpell(w); e.spell = el; learned = ` ${E.name} 마법의 기초부터 배웠다. 가방의 ‘주문’으로 부린다.`; }
+      if (L) adjust(L, p.id, 8);
+      if (root.Story) root.Story.addMission(w, { type: "pupil", el });
+      w.record("career", `${jo(JOBS[from].name, "이었던/였던")} ${jo(p.name, "이/가")} ${E.tower}에 들어가 ${lord} 밑에서 마법을 배우기 시작했다`, { actor: p.id, target: L ? L.id : null, town: pl.town, imp: 3, wr: 0.3, data: { from, to: "mage", tower: el, pupil: true } });
+      return `${jo(lord, "이/가")} 고개를 끄덕였다. “오늘부터 수습이에요. 탑 둘레 ${LL.name}에서 ${jo(LL.sample, "을/를")} 모아 오고, 연구도 거들어요.”${learned}`;
+    }
+    const pu = e.pupil;
+    if (!pu || p.towerApprentice !== el) return "이 탑의 수습이 아니다.";
+    if (id === "t_give") {
+      const n = pu.carry || 0; if (!n) return "넘길 표본이 없다.";
+      pu.samples += n; pu.carry = 0; const g = n * 2; p.gold += g; A.addXp(p, k, n * 2); if (L) adjust(L, p.id, n);
+      return `${jo(lord, "이/가")} 표본 ${n}개를 하나씩 들여다보고 장부에 적었다. 품삯 금화 ${g}닢 (표본 ${Math.min(pu.samples, PUPIL.samples)}/${PUPIL.samples}).${pupilReady(pu) ? " “이만하면 수습을 마쳐도 되겠어요.”" : ""}`;
+    }
+    if (id === "t_grad") {
+      if (!pupilReady(pu)) return "아직 수습을 마칠 때가 아니다.";
+      p.towerApprentice = null; p.tower = el; e.pupil = null; A.addXp(p, k, 8); p.fame = (p.fame || 0) + 2;
+      if (L) adjust(L, p.id, 10);
+      const m = ms(); if (m) m.done = true;
+      w.record("career", `${jo(p.name, "이/가")} ${E.tower}의 수습을 마치고 어엿한 마법사가 되었다`, { actor: p.id, target: L ? L.id : null, town: pl.town, imp: 4, wr: 0.4, data: { from: pu.from, to: "mage", tower: el } });
+      if (e.pupilStory && root.Story) { delete e.pupilStory; root.Story.beginStory(w, true); } // 마을에서 마법사로 첫 걸음
+      return `${jo(lord, "이/가")} 탑의 문장이 새겨진 지팡이 끈을 매어 주었다. 이제 나는 ${E.tower}의 마법사다. 마을에서는 신전 곁방에서 등불·결계 일을 맡는다.`;
+    }
+    if (id === "t_quit") {
+      const back = JOBS[pu.from] && pu.from !== "mage" ? pu.from : "farmer";
+      A.setJob(p, back); p.towerApprentice = null; e.pupil = null;
+      if (L) adjust(L, p.id, -8);
+      const m = ms(); if (m) m.done = true;
+      if (e.pupilStory && root.Story) { delete e.pupilStory; root.Story.beginStory(w, true); }
+      w.record("career", `${jo(p.name, "이/가")} ${E.tower}의 수습을 그만두고 다시 ${JOBS[back].name} 일로 돌아갔다`, { actor: p.id, town: pl.town, imp: 2, wr: 0.2 });
+      return `${L ? jo(L.name, "은/는") + " 아쉬운 얼굴로 배웅했다. " : ""}다시 ${JOBS[back].name} 일로 돌아간다. 익힌 마법은 그대로 남는다.`;
+    }
+    return null;
+  }
   function lordSpot(w, n) {
     const bd = towerOf(n.towerLord); if (!bd) return null;
     const h = hour(w), slot = Math.floor(h);
@@ -1547,7 +1614,8 @@
       }
       delete n.towerFrom;
     }
-    if (!L || L.town !== q.town || apprenticesOf(w, el).length >= TOWER_PUPILS || h2(q.b, w.day, 41) > 0.04) return;
+    const mine = w.player && w.player.alive && w.player.towerApprentice === el ? 1 : 0; // 플레이어 수습도 한 자리
+    if (!L || L.town !== q.town || apprenticesOf(w, el).length + mine >= TOWER_PUPILS || h2(q.b, w.day, 41) > 0.04) return;
     const same = (n) => w.residents(n.town, true).some((x) => x !== n && x.job === n.job && x.controller !== "player");
     const pool = w.residents(q.town, true).filter((n) => n.alive && n.controller !== "player" && A.isAdult(n) && A.lifeFrac(n) <= 0.45 && !n.towerLord && !n.towerApprentice && !n.apprentice && !n.at_war && !(n.jail > 0) && !n.trip && !n.away && !n.retired && !n.role && !A.isRuler(w, n) && w.towns[q.town].chief !== n.id && (n.job === "mage" || same(n)));
     const pick = maxBy(pool, (n) => ((A.RACES[n.race] || {}).magic || 0.3) + (n.job === "mage" ? 0.5 : 0) + h2(n.id, w.day, 47) * 0.4);
@@ -1831,6 +1899,7 @@
           return out(`${c.name} ${n}개를 거뒀다.`, 5, 1);
         }
         if (f && f.crop) return `${jo(CROPS[f.crop.type].name, "이/가")} 자라는 중이다 (${f.crop.g}/${CROPS[f.crop.type].days}일).${f.watered === w.day ? "" : " 오늘은 아직 물을 주지 않았다."}`;
+        { const st = takeSample(w, tx, ty); if (st) return st; } // 수습: 탑 둘레 그 속성 땅의 표본
         return out(forage(w, tx, ty, o, false));
       }
       case "spell": return castSpell(w, tx, ty, npcHere, f, o);
@@ -2467,7 +2536,13 @@
       const el = pl.el, E = (root.MAGIC_EL || {})[el] || {}, known = A.knows(p, "magic_" + el), hp = (e.tower || {})[el] || 0;
       add({ id: "t_help", label: p.job === "mage" ? "마력 연구하기" : "마력 연구 거들기", min: 120, e: 12, hint: known ? `${E.name} 마법 솜씨가 는다 · 품삯` : `${E.name}의 힘이 이 땅에 흐르는 것을 잰다 · 두 번 거들면 기초를 가르쳐 준다 (${Math.min(hp, 2)}/2)` });
       if (!known) add({ id: "t_learn", label: `${E.name} 마법 배우기${hp >= 2 ? "" : " (금화 40)"}`, min: 180, e: 10, hint: `${E.special}: ${E.specialHint} · 싸움 밖에서는 ${E.use}`, ok: hp >= 2 || p.gold >= 40, why: "연구를 두 번 거들거나 금화 40닢이 있어야 한다" });
-      if (known && p.job !== "mage") add({ id: "t_join", label: `${E.tower}의 마법사 되기`, min: 60, e: 5, hint: "마법사로 산다. 마을에서는 신전 곁방에서 등불·결계 일을 맡는다" });
+      const L = lordOfTower(w, el), pu = e.pupil && p.towerApprentice === el ? e.pupil : null;
+      if (pu) { // 이 탑의 수습: 표본 넘기기·마치기·그만두기
+        add({ id: "t_give", label: `모은 표본 넘기기 (${pu.carry || 0})`, min: 20, e: 2, hint: `${lordLandOf(el).sample} · 표본 ${pu.samples}/${PUPIL.samples}`, ok: (pu.carry || 0) > 0, why: `탑 둘레 ${lordLandOf(el).name}에서 맨손으로 표본을 모아 와야 한다` });
+        add({ id: "t_grad", label: "수습 마치기", min: 60, e: 5, hint: `${E.tower}의 마법사가 된다`, ok: pupilReady(pu), why: `표본 ${pu.samples}/${PUPIL.samples} · 연구 ${pu.research}/${PUPIL.research}` });
+        add({ id: "t_quit", label: "수습 그만두기", min: 10, e: 0, hint: `${JOBS[pu.from] ? JOBS[pu.from].name + " 일로 돌아간다" : "하던 일로 돌아간다"} · 탑주가 서운해한다` });
+      } else if (L && p.job !== "mage" && !p.towerApprentice) add({ id: "t_pupil", label: `탑주 ${L.name}의 수습으로 들어가기`, min: 60, e: 5, hint: `표본을 모으고 연구를 거들어 ${E.tower}의 마법사가 된다 · 하던 일은 놓는다`, ok: hp >= 2 || known || A.opinion(L, p.id) >= 20, why: "연구를 두 번 거들어 탑주의 눈에 들어야 한다" });
+      else if (!L && known && p.job !== "mage") add({ id: "t_join", label: `${E.tower}의 마법사 되기`, min: 60, e: 5, hint: "마법사로 산다. 마을에서는 신전 곁방에서 등불·결계 일을 맡는다" }); // 탑주가 없는 드문 때만 곧장
     }
     if (pl.kind === "inn") {
       if (p.home === pl.town && e.reno) add({ id: "reno_info", label: `공사 중 (${Math.max(0, e.reno.until - w.day)}일 남음)`, ok: false, why: `${jo(w.npcs[e.reno.builder].name, "이/가")} ‘${e.reno.name || "집"}’ 공사를 하고 있다` });
@@ -2584,12 +2659,14 @@
       else { const ev = w.events[mine[0].e]; const ls = w.rng.shuffle(w.residents(pl.town, true).filter((x) => x.id !== p.id)).slice(0, 4); for (const x of ls) w.remember(x, ev, false, p.id); if (ev.imp >= 6) p.fame += 1; text = `"${ev.text}" 이야기를 들려주자 ${ls.length}명이 귀를 기울였다.`; }
     } else if (id === "heal") { p.gold -= 4; p.health = 10; text = "사제가 상처를 돌봐 주었다."; }
     else if (id === "brew") { take(w, "herb", 3); give(w, "potion", 2, "약초 달이기", town.name); made(w, "potion", 2); text = "약초를 달여 치유 물약 2병을 만들었다."; }
+    else if (["t_pupil", "t_give", "t_grad", "t_quit"].includes(id)) text = pupilAct(w, pl, id);
     else if (id === "t_help" || id === "t_learn" || id === "t_join") {
       const el = pl.el, E = (root.MAGIC_EL || {})[el] || {}, k = "magic_" + el, tw = e.tower = e.tower || {};
       const L = lordOfTower(w, el), lord = L ? `탑주 ${L.name}` : "탑의 마법사";
       if (L) adjust(L, p.id, id === "t_help" ? 2 : 3); // 함께 연구한 사람과 가까워진다
       if (id === "t_help") {
         const g = Math.round((p.job === "mage" ? 4 : 2) + w.rng.next() * (p.job === "mage" ? 5 : 3)); p.gold += g;
+        if (e.pupil && p.towerApprentice === el) e.pupil.research = (e.pupil.research || 0) + 1; // 수습: 연구를 거든 횟수
         if (A.knows(p, k)) { A.addXp(p, k, 3); text = `${L ? jo(lord, "과/와") : E.tower + "의 마법사들과"} ${E.name}의 흐름을 재고 적었다. ${E.name} 마법이 손에 조금 더 익었다. 품삯 금화 ${g}닢.`; }
         else { tw[el] = (tw[el] || 0) + 1; text = tw[el] >= 2 ? `마력 재는 일을 거들었다 (금화 ${g}). ${jo(lord, "이/가")} 고개를 끄덕였다. “이제 기초는 가르쳐 줄 수 있겠어요.”` : `${L ? lord + "의 " : ""}마력 재는 일을 거들었다. 물병을 나르고 숫자를 받아 적었다. 품삯 금화 ${g}닢.`; }
       } else if (id === "t_learn") {
@@ -2770,7 +2847,7 @@
   const G = { boardCoach, rideFare, lifeState,
     get fight() { return fight; }, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, myMagic, ensureSpell, castSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
-    walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
+    walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, weaponDmg, log, attackNPC,

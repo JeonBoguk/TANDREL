@@ -268,8 +268,11 @@
       t.check(menu().find((o) => o.id === "t_learn").ok, "연구를 두 번 거들면 배울 수 있다");
       G.doBuilding(W, fire, "t_learn"); p.energy = 100;
       t.check(A.knows(p, "magic_" + el) && (e.inv.spell || 0) > 0, `${EL[el].name} 마법을 익히고 주문을 쥐었다`);
-      const r = G.doBuilding(W, fire, "t_join");
-      t.check(p.job === "mage" && p.tower === el, `탑의 마법사가 되었다: ${r.text}`);
+      G.ensureTowerLords(W);
+      t.check(!menu().some((o) => o.id === "t_join") && menu().some((o) => o.id === "t_pupil" && o.ok), "탑주가 있으면 곧장 마법사가 되지 않고 수습으로 들어간다");
+      const r = G.doBuilding(W, fire, "t_pupil");
+      t.check(p.job === "mage" && p.towerApprentice === el && W.jobName(p) === "수습 마법사", `수습이 되었다: ${r.text}`);
+      p.towerApprentice = null; e.pupil = null; e.missions = (e.missions || []).filter((m) => m.type !== "pupil");
       const temple = G.MAP.places.find((q) => q.town === p.town && q.kind === "temple");
       p.job = "farmer"; t.check(!G.buildingMenu(W, temple).some((o) => o.id === "job:mage"), "신전에서 ‘마법사 되기’는 없다");
       p.job = save.job; p.gold = save.gold;
@@ -345,6 +348,49 @@
       ap.apprentice = null; W.day = save.day + 300; G.towerApprentices(W, q);
       t.check(!ap.towerApprentice && A.knows(ap, "magic_" + q.el) && W.events.some((ev) => ev && ev.kind === "apprentice_done" && ev.actor === ap.id), `수습을 마쳤다: ${(W.events.filter((ev) => ev && ev.kind === "apprentice_done" && ev.actor === ap.id).pop() || {}).text}`);
       Object.assign(W, { day: save.day, clock: save.clock, weather: save.weather, ppos: save.ppos });
+    } },
+    { id: "towerpupil", name: "플레이어 수습: 탑주의 수습으로 들어가 탑 둘레에서 맨손으로 표본을 모아 넘기고 연구를 거들면 탑의 마법사가 된다. 그만두면 옛 일로", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      G.ensureTowerLords(W);
+      const q = G.MAP.places.find((x) => x.kind === "tower" && G.lordOfTower(W, x.el)), el = q.el, bd = G.MAP.buildings[q.b], L = G.lordOfTower(W, el);
+      const save = { job: p.job, gold: p.gold, day: W.day, ppos: W.ppos, missions: e.missions, tower: e.tower, sel: e.sel };
+      e.missions = []; e.tower = {}; p.towerApprentice = null; e.pupil = null; p.energy = 100;
+      const menu = () => G.buildingMenu(W, q), opt = (id) => menu().find((o) => o.id === id);
+      t.check(opt("t_pupil") && !opt("t_pupil").ok, "탑주의 눈에 들기 전엔 수습이 될 수 없다");
+      G.doBuilding(W, q, "t_help"); p.energy = 100; G.doBuilding(W, q, "t_help"); p.energy = 100;
+      p.job = "hand"; S.beginStory(W); // 마을 일 거들기 중에 수습으로 들어간다
+      const from = p.job;
+      G.doBuilding(W, q, "t_pupil"); p.energy = 100;
+      const m = e.missions.find((x) => x.type === "pupil");
+      S.storyTick(W);
+      t.check(!e.missions.some((x) => x.type === "story" && !x.done), "수습하는 동안엔 첫 걸음 이야기가 멈춘다");
+      t.check(p.towerApprentice === el && e.pupil && m && A.knows(p, "magic_" + el), `수습으로 들어갔다: ${m ? S.missionTitle(W, m) : "미션 없음"}`);
+      const g0 = m && S.missionGoal(W, m);
+      t.check(g0 && G.fieldTiles(W, bd).some(([x, y]) => x + 0.5 === g0.x && y + 0.5 === g0.y), `길 안내는 표본 자리로: ${g0 ? g0.label : "없음"}`);
+      // 표본 모으기: 맨손으로 표본 자리를 쓴다
+      e.sel = e.hot.indexOf("hand"); if (e.sel < 0) { e.hot[0] = "hand"; e.sel = 0; }
+      const ft = G.fieldTiles(W, bd);
+      const grab = (x, y) => { W.ppos = { x: x + 0.5, y: y + 0.5 }; p.energy = 100; return G.useAt(W, x, y); };
+      const r1 = grab(ft[0][0], ft[0][1]), r2 = grab(ft[0][0], ft[0][1]);
+      t.check(e.pupil.carry === 1 && /오늘 이미/.test(r2), `한 칸에서 하루 한 번: ${r1} / ${r2}`);
+      for (let i = 1; i < 6; i++) grab(ft[i % ft.length][0], ft[i % ft.length][1]);
+      t.check(e.pupil.carry === G.PUPIL.carry, `주머니에는 ${G.PUPIL.carry}개까지 (${e.pupil.carry})`);
+      t.check(S.missionGoal(W, m).label === q.name, "주머니가 차면 길 안내가 탑으로");
+      const gold0 = p.gold; G.doBuilding(W, q, "t_give"); p.energy = 100;
+      t.check(e.pupil.samples === G.PUPIL.carry && e.pupil.carry === 0 && p.gold > gold0, `표본을 넘겼다: ${S.missionTitle(W, m)}`);
+      t.check(!opt("t_grad").ok, "표본·연구를 다 채우기 전엔 마칠 수 없다");
+      W.day += 1; for (let i = 0; i < 4; i++) grab(ft[i][0], ft[i][1]); G.doBuilding(W, q, "t_give"); p.energy = 100;
+      for (let i = 0; i < G.PUPIL.research; i++) { G.doBuilding(W, q, "t_help"); p.energy = 100; }
+      t.check(opt("t_grad").ok && /마치기/.test(S.missionTitle(W, m)), `다 채웠다: ${S.missionTitle(W, m)}`);
+      const op0 = A.opinion(L, p.id), rg = G.doBuilding(W, q, "t_grad");
+      t.check(p.job === "mage" && p.tower === el && !p.towerApprentice && !e.pupil && m.done && A.opinion(L, p.id) > op0, `수습을 마쳤다: ${rg.text}`);
+      const fs = e.missions.find((x) => x.type === "story" && !x.done);
+      t.check(fs && fs.job === "mage", `마치면 마을에서 마법사의 첫 걸음: ${fs ? S.missionTitle(W, fs) : "없음"}`);
+      // 그만두기: 옛 일로 돌아가고 탑주가 서운해한다
+      p.job = from; p.tower = null; G.doBuilding(W, q, "t_pupil"); p.energy = 100;
+      const op1 = A.opinion(L, p.id); G.doBuilding(W, q, "t_quit");
+      t.check(p.job === from && !p.towerApprentice && A.opinion(L, p.id) < op1, `그만두면 ${A.JOBS[from].name} 일로 돌아간다`);
+      Object.assign(W, { day: save.day, ppos: save.ppos }); Object.assign(e, { missions: save.missions, tower: save.tower, sel: save.sel, pupil: null }); p.job = save.job; p.gold = save.gold; p.tower = null;
     } },
     { id: "handstart", name: "직업 없이 시작: 촌장이 이어 주는 세 가지 일을 거들어 보고, 마음 가는 일을 고르면 그 일의 첫 걸음이 이어진다 (마법사는 고를 수 없다)", run(t) {
       const W = t.w, p = t.p(), e = t.e();

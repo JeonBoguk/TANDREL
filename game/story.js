@@ -393,7 +393,7 @@
   }
   /* 두 번째 이야기 '마을에 자리 잡기': 첫 걸음 뒤 한 주쯤 붙잡을 목표 넷. 순서 없이 아무것부터 해도 되고, 미션 칸에는 아직 안 한 것 하나가 보인다.
    *  이웃 하나와 가까워지기 · 좋은 솜씨 한 번 · 마을 부탁 셋 · 내 방 손보기(목수가 없으면 금화 모으기). 다 하면 마을이 제 사람으로 쳐 준다 */
-  const isSide = (m) => !["story", "arc", "dream", "dreampick"].includes(m.type);
+  const isSide = (m) => !["story", "arc", "dream", "dreampick", "pupil"].includes(m.type);
   const stepWorks = (p) => A.worksOf(p.job).filter((x) => x.steps);
   const ARC = [
     { id: "friend", text: (w) => { const b = bestFriend(w); return `이웃 하나와 가까워지기 (${b ? `${b.name} ${Math.max(0, Math.round(opinion(b, w.player.id)))}/30` : "0/30"})`; },
@@ -883,6 +883,12 @@
       case "story": { const st = startsOf(m.job, m)[m.step], nm = m.job === "hand" ? "마을 일 거들기" : "첫 걸음"; return st ? `${nm} ${m.step + 1}/${startsOf(m.job, m).length}: ${stText(w, st, m)}` : nm; }
       case "levy": { const tn = w.towns[m.town] ? w.towns[m.town].name : "국경"; return !m.taken && !m.got && w.day <= m.due ? `징집: ${m.due === w.day ? "오늘" : m.due === w.day + 1 ? "내일" : "모레"} 아침 ${tn} 길드 집결` : `징집: ${tn} 국경 싸움 출전 (${Math.min(m.got || 0, m.n)}/${m.n})`; }
       case "dreampick": return "앞으로의 꿈 정하기 (믿는 사람과 이야기)";
+      case "pupil": { // 마탑 수습: 표본·연구를 채우면 탑에서 마친다
+        const E = (root.MAGIC_EL || {})[m.el] || {}, pu = G.ext(w).pupil;
+        if (!pu) return `${E.tower || "마탑"} 수습`;
+        if (G.pupilReady(pu)) return `${E.tower} 수습 마치기 (탑에서)`;
+        return `${E.tower} 수습: 표본 ${Math.min(pu.samples, G.PUPIL.samples)}/${G.PUPIL.samples} · 연구 ${Math.min(pu.research, G.PUPIL.research)}/${G.PUPIL.research}${pu.carry ? ` · 주머니 ${pu.carry}` : ""}`;
+      }
       case "dream": { const g = dreamNext(w, m), all = dreamStages(w, m), p = w.player; return g ? `꿈 ‘${A.dreamName(p) || A.DREAMS[m.path].name}’ ${all.indexOf(g) + 1}/${all.length}: ${g.text(w, p, m.d)} (${Math.min(g.need(w, p, m.d), Math.max(0, g.now(w, p, m.d)))}/${g.need(w, p, m.d)})` : "꿈"; }
       case "chore": { const c = CHORES.find((x) => x.kind === m.kind); return c ? `${c.title(w, m)} (${Math.min(c.need, Math.max(0, c.now(w) - m.base))}/${c.need})` : "잔일"; }
       case "arc": { const g = arcNext(w, m); return g ? `자리 잡기 ${m.doneG.length + 1}/${m.goals.length}: ${g.text(w, m)}` : "자리 잡기"; }
@@ -901,6 +907,7 @@
   }
   function missionWhere(w, m) {
     if (m.type === "levy") return w.towns[m.town] ? w.towns[m.town].name : "";
+    if (m.type === "pupil") return ((root.MAGIC_EL || {})[m.el] || {}).tower || "";
     if (["story", "arc", "chore", "dream", "dreampick"].includes(m.type)) return w.player && w.towns[w.player.town] ? w.towns[w.player.town].name : "";
     const id = m.type === "build" ? m.from : m.type === "visit" || m.type === "appt" ? m.to : m.type === "message" || m.type === "parcel" ? m.to : m.type === "match" ? m.b : m.type === "beat" || m.type === "bounty" ? m.target : m.type === "fetch" && m.from !== null && m.from !== undefined ? m.from : null;
     if (id === null || id === undefined) return m.type === "hunt" ? "들판과 숲" : m.board ? `${w.towns[m.board].name} 길드` : "";
@@ -965,6 +972,16 @@
     const here = G.townAt(w.ppos.x, w.ppos.y) || w.player.town;
     switch (m.type) {
       case "story": { const st = startsOf(m.job, m)[m.step]; return st && st.goal ? st.goal(w, m) : null; }
+      case "pupil": { // 주머니가 찼거나 표본을 다 모았거나 마칠 때면 탑으로, 아니면 오늘 아직 안 뜬 가장 가까운 표본 자리로
+        const pu = e.pupil, bd = G.towerOf(m.el), E = (root.MAGIC_EL || {})[m.el] || {};
+        if (!pu || !bd) return null;
+        const tower = { x: bd.door[0] + 0.5, y: bd.door[1] + 0.5, label: E.tower };
+        if (G.pupilReady(pu) || pu.carry >= G.PUPIL.carry || pu.samples + (pu.carry || 0) >= G.PUPIL.samples) return tower;
+        const LL = G.lordLandOf(m.el), ft = G.fieldTiles(w, bd).filter(([x, y]) => (pu.got || {})[x + "," + y] !== w.day);
+        let best = null, bdist = 1e9;
+        for (const [x, y] of ft) { const d = Math.hypot(x - w.ppos.x, y - w.ppos.y); if (d < bdist) { bdist = d; best = [x, y]; } }
+        return best ? { x: best[0] + 0.5, y: best[1] + 0.5, label: `${LL.name}의 표본 자리` } : tower;
+      }
       case "arc": { const g = arcNext(w, m); return g && g.goal ? g.goal(w, m) : null; }
       case "chore": { const c = CHORES.find((x) => x.kind === m.kind); return c ? c.goal(w, m) : null; }
       case "levy": return place(m.town, "guild", `${w.towns[m.town] ? w.towns[m.town].name : ""} 길드 (국경 싸움)`);
