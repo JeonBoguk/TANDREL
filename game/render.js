@@ -246,6 +246,95 @@
     c._water = hasWater;
     return c;
   }
+
+  // ---------------------------------------------------------------- 바닥 재질(32px): game/tex/*.png (Gemini로 생성, 참고 그림 색으로 다시 칠함)
+  // 버퍼 실제 픽셀(RES배)로 그린다. 칸마다 그 자리(세계 좌표)의 재질 색을 가져오고, 재질 경계는 예전처럼 잡음 섞인 경계로 가른다.
+  // 풀은 명암 번호(R)로 저장해 계절 단계로 칠한다(A 254인 칸은 조약돌 등 원래 색).
+  const TEXN = ["grass", "dirt", "pave", "field", "sand", "water", "waste"], TEX = {};
+  let texLoaded = 0;
+  if (typeof Image !== "undefined" && typeof document !== "undefined") for (const n of TEXN) {
+    const im = new Image();
+    im.onload = () => { const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const x = c.getContext("2d"); x.drawImage(im, 0, 0);
+      TEX[n] = { w: im.width, h: im.height, d: x.getImageData(0, 0, im.width, im.height).data }; texLoaded++; };
+    im.src = `tex/${n}.png`;
+  }
+  const texReady = () => texLoaded === TEXN.length;
+  const GRASS32 = {
+    봄: ["#3e4a2c", "#56622f", "#6e7a38", "#848c40", "#949a46", "#a8a85a", "#bcb674"],
+    여름: ["#2f3e28", "#42552e", "#566a34", "#687a3a", "#768640", "#8a9852", "#a2aa6c"],
+    가을: ["#4a3e26", "#62522c", "#7a6632", "#8e7838", "#9c8440", "#b09a58", "#c4b076"],
+    겨울: ["#7a8890", "#98a6ae", "#b4c0c6", "#ccd6da", "#dce4e6", "#eaf0f2", "#f8fafb"],
+  };
+  const hex2 = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  function paintChunk32(w, ccx, ccy, phase) {
+    const R = RES, x0t = ccx * CH - MARG, y0t = ccy * CH - MARG, nT = CH + MARG * 2, W = nT * TS * R, H = W;
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const ctx = c.getContext("2d"), img = ctx.createImageData(W, H), out = img.data;
+    const tiles = new Int16Array(nT * nT), cats = new Uint8Array((nT + 2) * (nT + 2));
+    for (let ty = -1; ty <= nT; ty++) for (let tx = -1; tx <= nT; tx++) { const t = MAP.getT(x0t + tx, y0t + ty); cats[(ty + 1) * (nT + 2) + tx + 1] = CAT(t); if (tx >= 0 && ty >= 0 && tx < nT && ty < nT) tiles[ty * nT + tx] = t; }
+    const catAt = (tx, ty) => { tx -= x0t; ty -= y0t; return tx < -1 || ty < -1 || tx > nT || ty > nT ? CAT(MAP.getT(tx + x0t, ty + y0t)) : cats[(ty + 1) * (nT + 2) + tx + 1]; };
+    const smooth = (cc, fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), u = sm3(fx - x0), v = sm3(fy - y0), k = (tx, ty) => (catAt(tx, ty) === cc ? 1 : 0);
+      return k(x0, y0) * (1 - u) * (1 - v) + k(x0 + 1, y0) * u * (1 - v) + k(x0, y0 + 1) * (1 - u) * v + k(x0 + 1, y0 + 1) * u * v; };
+    const f = new Uint8Array(W * H), gx0 = x0t * TS * R, gy0 = y0t * TS * R;
+    let hasWater = false;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const gx = (gx0 + x) / R, gy = (gy0 + y) / R, fx = gx / TS - 0.5, fy = gy / TS - 0.5, n = (ART.fbm(gx / 9, gy / 9, 3) - 0.5) * 0.5;
+      let k = 0;
+      if (smooth(1, fx, fy) + n > 0.5) k = 1;
+      if (smooth(4, fx, fy) + n > 0.5) k = 4;
+      if (smooth(3, fx, fy) + n > 0.5) k = 3;
+      if (smooth(5, fx, fy) + n * 0.6 > 0.5) k = 5;
+      if (smooth(2, fx, fy) + n * 0.7 > 0.5) { k = 2; hasWater = true; }
+      f[y * W + x] = k;
+    }
+    const dist = (pred) => { const d = new Int16Array(W * H).fill(99), q = []; for (let i = 0; i < W * H; i++) if (pred(f[i])) { d[i] = 0; q.push(i); }
+      for (let k = 0; k < q.length; k++) { const i = q[k], x = i % W, y = (i / W) | 0; if (d[i] >= 24) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = ny * W + nx; if (d[j] > d[i] + 1) { d[j] = d[i] + 1; q.push(j); } } } return d; };
+    const toLand = hasWater ? dist((v) => v !== 2) : null, toWater = hasWater ? dist((v) => v === 2) : null;
+    const near = (i, x, y, pred, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && pred(f[yy * W + xx])) return true; } return false; };
+    const G = (GRASS32[w.season] || GRASS32.봄).map(hex2), S = TEX;
+    const put = (i, r, g, b) => { out[i * 4] = r; out[i * 4 + 1] = g; out[i * 4 + 2] = b; out[i * 4 + 3] = 255; };
+    const samp = (n, gx, gy, i) => { const T = S[n], u = ((gx % T.w) + T.w) % T.w, v = ((gy % T.h) + T.h) % T.h, o = (v * T.w + u) * 4; put(i, T.d[o], T.d[o + 1], T.d[o + 2]); return o; };
+    const grass = (gx, gy, i, dk) => { const T = S.grass, u = ((gx % T.w) + T.w) % T.w, v = ((gy % T.h) + T.h) % T.h, o = (v * T.w + u) * 4;
+      if (T.d[o + 3] === 255) { const g = G[Math.max(0, Math.min(6, T.d[o] - dk))]; put(i, g[0], g[1], g[2]); } else put(i, T.d[o], T.d[o + 1], T.d[o + 2]); };
+    const Cl = ["#3a2e2a", "#54443a", "#6e5a4a", "#8a7460", "#a48e76", "#bca88e"].map(hex2), Wd = ART.RAMP.wood.map(hex2), shade = 0.78;
+    const dim = (i, k) => { out[i * 4] *= k; out[i * 4 + 1] *= k; out[i * 4 + 2] *= k; };
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, k = f[i], gx = gx0 + x, gy = gy0 + y, tile = tiles[Math.floor(y / (TS * R)) * nT + Math.floor(x / (TS * R))];
+      if (k === 2) {   // 물: 재질을 phase마다 살짝 밀어 반짝이게, 물가 한두 칸은 밝은 거품
+        samp("water", gx + phase * 3, gy, i);
+        const dl = toLand[i];
+        if (dl <= 1 && ART.hash(gx >> 1, gy >> 1, phase) < 0.7) put(i, 196, 214, 208);
+        else if (dl <= 4) dim(i, 1.12);
+        if (tile === T.DEEP && dl > 12) dim(i, 0.82);
+        continue;
+      }
+      if (hasWater && toWater[i] <= 4) { samp("sand", gx, gy, i); if (toWater[i] <= 1) dim(i, 0.8); continue; }   // 물가 모래
+      if (tile === T.PAVE) { samp("pave", gx, gy, i); continue; }
+      if (tile === T.FIELD) { samp("field", gx, gy, i); continue; }
+      if (tile === T.BRIDGE) {
+        const vert = MAP.getT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) - 1) === T.BRIDGE || MAP.getT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) + 1) === T.BRIDGE;
+        const lx = (x >> 1) % TS, ly = (y >> 1) % TS, kk = (vert ? ly : lx) % 4, e = vert ? lx : ly, cw = e === 0 || e === TS - 1 ? Wd[1] : e === 1 || e === TS - 2 ? Wd[3] : kk === 3 ? Wd[2] : kk === 0 ? Wd[6] : Wd[5];
+        put(i, cw[0], cw[1], cw[2]); continue;
+      }
+      if (k === 3) { samp("sand", gx, gy, i); continue; }
+      if (k === 4) { samp("waste", gx, gy, i); continue; }
+      if (k === 1) { samp("dirt", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, shade); continue; }   // 흙길: 풀과 닿은 한 칸은 그늘
+      if (k === 5) {   // 벼랑: 아래 끝 14칸은 깎아지른 면
+        let below = 0; while (below < 16 && y + below + 1 < H && f[(y + below + 1) * W + x] === 5) below++;
+        const cc = below < 14 ? (below >= 12 ? Cl[4] : below === 0 ? Cl[0] : ART.hash(gx >> 2, gy >> 1, 21) < 0.25 ? Cl[1] : below > 6 ? Cl[3] : Cl[2]) : ART.fbm(gx / 16, gy / 16, 23) > 0.62 ? Cl[5] : Cl[4];
+        put(i, cc[0], cc[1], cc[2]); continue;
+      }
+      // 풀: 길·흙과 닿는 가장자리는 한 단계 밝은 풀 끝이 들쭉날쭉 나온다
+      const edge = near(i, x, y, (v) => v !== 0 && v !== 2, 1);
+      grass(gx, gy, i, tile === T.FLOOR ? 1 : 0);
+      if (edge && ART.hash(gx, gy >> 1, 12) < 0.6) { const g = G[5]; put(i, g[0], g[1], g[2]); }
+    }
+    ctx.putImageData(img, 0, 0);
+    const cc2 = document.createElement("canvas"); cc2.width = CPX * R; cc2.height = CPX * R;
+    cc2.getContext("2d").drawImage(c, MARG * TS * R, MARG * TS * R, CPX * R, CPX * R, 0, 0, CPX * R, CPX * R);
+    cc2._water = hasWater; cc2._hi = true;
+    return cc2;
+  }
   // 소품 그림 (위치마다 씨앗이 달라 모양이 조금씩 다르다)
   const SPR = new Map();
   function sprite(key, make) { let s = SPR.get(key); if (!s) { const r = make(); s = { c: toCanvas(r.buf), ax: r.ax, ay: r.ay, sh: r.shadow }; SPR.set(key, s); } return s; }
@@ -630,16 +719,17 @@
       ctx.restore();
     }
     groundChunks(b, w, x0, x1, y0, y1, e) {
-      if (!this.gcache || this.gver !== MAP.ver) { this.gcache = new Map(); this.gver = MAP.ver; }
+      if (!this.gcache || this.gver !== MAP.ver || this.gtex !== texReady()) { this.gcache = new Map(); this.gver = MAP.ver; this.gtex = texReady(); }   // 재질을 다 불러오면 새로 그린다
+      const PC = this.gtex ? paintChunk32 : paintChunk;
       const ph = Math.floor(this.t * 1.6) % 2;
       for (let cy = Math.floor(y0 / CH); cy <= Math.floor(y1 / CH); cy++) for (let cx = Math.floor(x0 / CH); cx <= Math.floor(x1 / CH); cx++) {
         const k0 = `${cx},${cy},${w.season}`;
         let c0 = this.gcache.get(k0 + ",0");
-        if (!c0) { c0 = paintChunk(w, cx, cy, 0); this.gcache.set(k0 + ",0", c0); if (this.gcache.size > 400) this.gcache.delete(this.gcache.keys().next().value); }
+        if (!c0) { c0 = PC(w, cx, cy, 0); this.gcache.set(k0 + ",0", c0); if (this.gcache.size > 400) this.gcache.delete(this.gcache.keys().next().value); }
         let c = c0;
-        if (c0._water && ph) { c = this.gcache.get(k0 + ",1"); if (!c) { c = paintChunk(w, cx, cy, 1); this.gcache.set(k0 + ",1", c); } }
+        if (c0._water && ph) { c = this.gcache.get(k0 + ",1"); if (!c) { c = PC(w, cx, cy, 1); this.gcache.set(k0 + ",1", c); } }
         const [sx, sy] = this.toBuf(cx * CH, cy * CH);
-        b.drawImage(c, sx, sy);
+        b.drawImage(c, sx, sy, CPX, CPX);
       }
       // 밭은 매일 바뀌므로 따로 얹는다
       const D = ART.RAMP.dirt;
