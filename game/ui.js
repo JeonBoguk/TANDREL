@@ -529,8 +529,17 @@ function renderMenu() {
 // ------------------------------------------------------------ 알림
 /* 알림. 휴대폰은 화면이 좁아 한 번에 하나씩: 나머지는 줄을 서서 앞의 것이 사라지면 뜬다 (한꺼번에 화면 가운데를 덮지 않게) */
 const toastQ = [];
+/** 휴대폰: 알림을 왼쪽 위 칸(시계·상태·미션) 바로 아래에 띄워 미션 칸을 가리지 않게 */
+function placeToasts() {
+  const box = $("#toasts"), tl = $(".tl"), game = $("#game");
+  if (!box || !tl || !game || !matchMedia("(max-width: 760px)").matches) { if (game) game.style.removeProperty("--toast-top"); return; }
+  const z = parseFloat(getComputedStyle(box).zoom) || 1, y = tl.getBoundingClientRect().bottom - game.getBoundingClientRect().top + 6;
+  game.style.setProperty("--toast-top", `${Math.round(y / z)}px`);
+}
+addEventListener("resize", placeToasts);
 function toast(text, tone) {
   if (!text) return;
+  placeToasts();
   const box = $("#toasts"), narrow = matchMedia("(max-width: 760px)").matches;
   if ((box.lastChild && box.lastChild.textContent === text) || toastQ.some((q) => q[0] === text)) return;
   if (narrow && box.children.length) { toastQ.push([text, tone]); if (toastQ.length > 4) toastQ.shift(); return; }

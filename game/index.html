@@ -364,7 +364,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
   .opts { grid-template-columns: minmax(0, 1fr); padding: 6px 8px 8px; }
   .win { left: 8px; right: 8px; top: max(8px, env(safe-area-inset-top, 0px)); bottom: calc(54px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: none; transform: none; }
   .win .body { padding: 10px; }
-  .toasts { width: calc(100% - 16px); top: calc(max(8px, env(safe-area-inset-top, 0px)) + 176px); }
+  .toasts { width: calc(100% - 16px); top: var(--toast-top, calc(max(8px, env(safe-area-inset-top, 0px)) + 176px)); } /* --toast-top: 왼쪽 위 칸(시계·상태·미션) 바로 아래 (ui.js placeToasts) */
   .toast:not(:nth-last-child(-n+2)) { display: none; }
   .game.winopen .toasts { top: auto; bottom: calc(60px + env(safe-area-inset-bottom, 0px)); left: 8px; right: 8px; width: auto; align-items: center; }
   .game.winopen .toast:not(:last-child) { display: none; }
