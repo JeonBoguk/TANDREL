@@ -1333,7 +1333,7 @@ function setupTouch() {
   spc.addEventListener("click", () => { if (playing() && G.fight) useSkill("z"); }); cyc.addEventListener("click", () => { if (playing() && G.fight) useSkill("x"); });   // 휴대폰: 마법 칸 Z·X
   setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()); if (spc.hidden === on) { spc.hidden = !on; cyc.hidden = !on || !G.fight.myEls.length; } }, 250);
   // 버튼 글자는 지금 누르면 일어날 일 (말 걸기·갈기·줍기·들어가기…)
-  setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) act.textContent = a.label; const e = G.ext(W), wpn = !!(G.ITEMS[e.hot[e.sel]] || {}).weapon || (e.hot[e.sel] || "hand") === "hand" || !!(G.fight && !G.fight.done);   // 맨손이면 주먹질 버튼 if (use.hidden === wpn) use.hidden = !wpn; }, 200);
+  setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) act.textContent = a.label; const e = G.ext(W), wpn = !!(G.ITEMS[e.hot[e.sel]] || {}).weapon || (e.hot[e.sel] || "hand") === "hand" /* 맨손이면 주먹질 버튼 */ || !!(G.fight && !G.fight.done); if (use.hidden === wpn) use.hidden = !wpn; }, 200);
   let id = null;
   const dirs = ["left", "right", "up", "down"];
   const set = (ev) => {
