@@ -1477,7 +1477,7 @@
         if (Math.random() < 0.6) { const ang = Math.random() * Math.PI * 2; a.vx = Math.cos(ang) * def.speed; a.vy = Math.sin(ang) * def.speed; } else { a.vx = a.vy = 0; }
       }
       const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
-      const okA = (x, y) => walkable(w, Math.floor(x), Math.floor(y)) && (def.town || !townAt(x, y) || a.state === "chase") && (!def.town || townAt(x, y) === a.town);
+      const okA = (x, y) => walkable(w, Math.floor(x), Math.floor(y)) && MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] < 0 && (def.town || !townAt(x, y) || a.state === "chase") && (!def.town || townAt(x, y) === a.town); // 짐승은 건물(마탑 포함) 안으로 들어오지 않는다
       if (okA(nx, a.y)) a.x = nx; else a.vx = -a.vx;
       if (okA(a.x, ny)) a.y = ny; else a.vy = -a.vy;
     }
@@ -2504,7 +2504,7 @@
   }
   function npcAtTile(w, tx, ty) {
     let best = null, bd = 1.2;
-    for (const [id, k] of walkers) { if (k.inside) continue; const d = dist(k.x, k.y, tx + 0.5, ty + 0.5); if (d < bd) { bd = d; best = w.npcs[id]; } }
+    for (const { n, k } of visibleNPCs(w)) { const d = dist(k.x, k.y, tx + 0.5, ty + 0.5); if (d < bd) { bd = d; best = n; } } // 같은 건물·같은 층에서 일하는 사람도 앞에 있으면 잡힌다
     return best;
   }
   function attackNPC(w, x, dmg) {

@@ -654,6 +654,28 @@
       b.life = { act: "social", until: 9e9, day: W.day, place: "tavern", with: a.id, host: a.id };
       t.check(G.activity(W, a).includes(b.name), `같이 주점에 있으면 함께: ${G.activity(W, a)}`);
     } },
+    { id: "indoortalk", name: "건물 안에서 일하는 사람: 같은 건물·같은 층에 들어가면 앞 칸에서 잡혀 말을 걸 수 있고, 짐승은 건물 안으로 들어오지 않는다", run(t) {
+      const W = t.w; W.ppos = W.ppos || { x: 75, y: 60 };
+      W.clock = (10 - 6) * 60;
+      for (let i = 0; i < 1500; i++) G.updateWalkers(W, 0.1);
+      const it = [...G.walkers.entries()].find(([, k]) => k.inside && k.tix !== undefined && k.bd !== undefined && !(k.f > 0));
+      if (!it) { t.note("건물 안에 있는 사람이 없다"); return; }
+      const [id, k] = it, bd = G.MAP.buildings[k.bd];
+      t.check(!G.npcAtTile(W, Math.floor(k.x), Math.floor(k.y)) || G.npcAtTile(W, Math.floor(k.x), Math.floor(k.y)).id !== id, "밖에 있으면 건물 안 사람은 잡히지 않는다");
+      W.ppos = { x: k.x, y: k.y + 1, f: 0 };
+      const here = G.insideBuilding(W);
+      if (!here || here.id !== bd.id) { t.note(`그 자리가 ${bd.kind} 안이 아니다`); return; }
+      const n = G.npcAtTile(W, Math.floor(k.x), Math.floor(k.y));
+      t.check(n && n.id === id, `${bd.kind} 안에서 일하는 ${W.npcs[id].name}이(가) 앞 칸에서 잡힌다`);
+      // 늑대가 쫓아와도 건물 칸으로는 못 들어온다
+      const [ex, ey] = G.entryOf(bd); let sy = ey + 1; while (G.MAP.solid[G.MAP.I(ex, sy)] >= 0 && sy < ey + 6) sy++;   // 문 밖 첫 빈 칸
+      G.animals.length = 0; G.animals.push({ id: 999, type: "wolf", x: ex + 0.5, y: sy + 0.5, hp: 5, vx: 0, vy: 0, t: 0, state: "chase", hurt: 0, cd: 9 });
+      W.player.health = 100;
+      for (let i = 0; i < 100; i++) G.updateAnimals(W, 0.05);
+      const wf = G.animals.find((a) => a.id === 999);
+      t.check(!wf || G.MAP.solid[G.MAP.I(Math.floor(wf.x), Math.floor(wf.y))] < 0, `쫓던 늑대가 건물 안으로 들어오지 않는다 (${wf ? Math.floor(wf.x) + "," + Math.floor(wf.y) : "없음"})`);
+      G.animals.length = 0;
+    } },
     { id: "work", name: "일하는 몸짓: 일하는 시간에 일터 자리에 닿은 주민은 옆을 보고 일하는 중이 된다", run(t) {
       const R0 = Math.random; let sd = 12345; Math.random = () => { sd = (sd * 1103515245 + 12345) & 0x7fffffff; return sd / 0x80000000; };   // 이 시나리오는 정해진 난수로 (순찰·둘러보기가 운에 따라 흔들리지 않게)
       try {

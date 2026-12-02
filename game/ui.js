@@ -193,7 +193,8 @@ document.addEventListener("keydown", (e) => {
   if (wk) { e.preventDefault(); win === wk ? closeWin() : openWin(wk); return; }
   if (!playing() || win) return;
   if (/^[0-9]$/.test(k)) { const i = k === "0" ? 9 : +k - 1; const ex = G.ext(W); if (i < ex.hot.length) { ex.sel = i; renderHotbar(true); renderHud(); } return; }
-  if (k === " " || k === "e" || k === "enter") { e.preventDefault(); interactFront(); return; } // 행동 키 하나: 앞에 있는 것에 맞게
+  if (k === "e" || k === "enter") { e.preventDefault(); interactFront(); return; } // E: 말 걸기·들어가기·줍기… 앞에 있는 것에 맞게
+  if (k === " ") { e.preventDefault(); strikeFront(); return; } // Space: 공격·도구 쓰기 (말을 걸거나 건물 메뉴를 열지 않는다)
   if (k === "f") { e.preventDefault(); attackFront(); }
 });
 document.addEventListener("keyup", (e) => { const m = KEYMAP[e.key.toLowerCase()]; if (m) keys.delete(m); });
@@ -213,7 +214,7 @@ function moveOptFocus(k) {
   opts.forEach((o, i) => o.classList.toggle("kf", i === optFocus));
   opts[optFocus].scrollIntoView({ block: "nearest" });
 }
-/* 행동 키 하나(Space, E도 같다): 앞에 무엇이 있느냐에 따라 알맞은 일을 한다.
+/* 상호작용 키(E·Enter): 앞에 무엇이 있느냐에 따라 알맞은 일을 한다. Space는 strikeFront(공격·도구 쓰기)만.
  *  사람 → 말 걸기 (나와 싸우거나 나를 쫓는 사람에게 무기를 들고 있으면 공격) · 짐승 → 손에 든 것 쓰기(무기면 공격, 맨손이면 잡기)
  *  건물·작업대 → 들어가기·메뉴 · 그 밖 → 손에 든 도구 쓰기 (맨손이면 줍기·수확, 음식이면 먹기). 일부러 공격하려면 F */
 const TOOL_WORD = { hand: "줍기", hoe: "갈기", can: "물 주기", axe: "베기", stone_axe: "베기", skill: "기술 쓰기" };
@@ -233,6 +234,16 @@ function actionAt() {
   return { label: TOOL_WORD[item] || (it.weapon ? "휘두르기" : it.seed ? "심기" : it.food || it.energy ? "먹기" : "쓰기"), run: () => useTool(tx, ty) };
 }
 function interactFront() { actionAt().run(); }
+/** Space: 곁(1.6칸)에 덤비는 짐승이나 나와 싸우는 사람이 있으면 그쪽을 보고 친다. 없으면 앞 칸에 손에 든 도구를 쓴다. 사람에게 말 걸기·건물 메뉴는 E */
+function strikeFront() {
+  const P = W.ppos, near = (x, y) => Math.hypot(x - P.x, y - P.y);
+  const an = G.animals.filter((a) => a.type !== "chicken" && near(a.x, a.y) < 1.6).sort((a, b) => near(a.x, a.y) - near(b.x, b.y))[0];
+  const foe = an ? null : G.visibleNPCs(W).filter(({ k }) => (k.fight || k.chase) && near(k.x, k.y) < 1.6).sort((a, b) => near(a.k.x, a.k.y) - near(b.k.x, b.k.y))[0];
+  const t = an || (foe && foe.k);
+  if (t) G.face(W, Math.floor(t.x), Math.floor(t.y));
+  const [tx, ty] = G.facingTile(W);
+  useTool(tx, ty);
+}
 /** F: 일부러 공격 (무기를 들고 있을 때만) */
 let chickWarn = 0;
 /** 지도 위 싸움의 손 */
@@ -453,7 +464,7 @@ function openTalk(id, opener) {
   if (!playing() || busy() || G.blockedReason(W)) return;
   const x = W.npcs[id], k = G.walkers.get(id);
   if (!x || !x.alive) return;
-  if (k && k.inside) { toast(`${jo(x.name, "은/는")} 지금 ${G.activity(W, x)}이다.`); return; }
+  if (k && k.inside && !G.visibleNPCs(W).some((v) => v.n.id === id)) { toast(`${jo(x.name, "은/는")} 지금 ${G.activity(W, x)}이다.`); return; }
   if (G.isNight(W) && !opener) { toast(`${jo(x.name, "이/가")} 졸린 눈으로 고개를 저었다. 밤이 늦었다.`); return; }
   if (k && (k.fight || k.chase)) return;
   path = []; keys.clear();
@@ -1036,7 +1047,7 @@ function winChron() {
 function winHelp() {
   const k = (a, b) => [h("span", null, a.split(" ").map((x) => h("kbd", null, x))), h("span", null, b)];
   return [h("div", { class: "grid2" },
-    h("div", null, h("h3", null, "조작"), h("div", { class: "keys" }, k("W A S D", "걷기 (방향키도 된다)"), k("Shift", "달리기 (기력을 쓴다)"), k("Space", "행동: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기 · 맨손이면 줍기). E도 같다"), k("Space", "싸움: 공격 (무기·맨손 모두)"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
+    h("div", null, h("h3", null, "조작"), h("div", { class: "keys" }, k("W A S D", "걷기 (방향키도 된다)"), k("Shift", "달리기 (기력을 쓴다)"), k("E", "상호작용: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기). Enter도 같다"), k("Space", "공격·도구 쓰기: 곁에 덤비는 짐승이 있으면 그쪽을 친다 (말을 걸거나 건물을 열지 않는다)"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
       k("좌클릭", "도구 쓰기 · 걸어가기 · 말 걸기"), k("우클릭", "그냥 걸어가기"), k("휠", "확대 · 축소"), k("C I K R Q", "나: 정보·가방·만들기·관계·미션"), k("N J", "소식: 신문·이야기"), k("P T", "세계: 인물·마을"), k("M B H", "지도 · 도감 · 도움말"), k("Esc", "창 닫기"))),
     h("div", null, h("h3", null, "기본"), h("table", { class: "facts" }, h("tbody", null, [
       ["도감", "B. 얻어 본 것과 얻은 방법이 쌓인다"],
@@ -1119,7 +1130,7 @@ function birth(opts) {
     if (opts.gender) { W.player.gender = opts.gender; const L = W.player.look || {}; const pool = opts.gender === "여자" ? ["long", "pony", "bun", "bob"] : opts.gender === "남자" ? ["short", "spiky", "curly"] : null; if (pool && !pool.includes(L.style)) W.player.look = { ...L, style: pool[Math.floor(Math.random() * pool.length)] }; } // 부를 말에 따라 머리 모양
     view.cam = { x: W.ppos.x, y: W.ppos.y }; speed = settings.speed; obsRun = false; hotSig = ""; $("#bl").dataset.pid = ""; bornMode = null;
     S.welcomePaper(W); S.beginStory(W); // 직업마다 첫 걸음 이야기 (길 안내가 켜진다)
-    autosave(); closeWin(); toast(touchMode ? "왼쪽 아래 막대로 걷고, 오른쪽 버튼으로 행동" : "이동 WASD · 행동 Space(E) · 공격 F · 도움말 H");
+    autosave(); closeWin(); toast(touchMode ? "왼쪽 아래 막대로 걷고, 오른쪽 버튼으로 행동" : "이동 WASD · 말 걸기·들어가기 E · 공격·도구 Space · 도움말 H");
   }
 /* 새 삶: 직업을 고르는 서류 대신, 고른 마을의 촌장과 마주 앉는다. 촌장이 이름·겨레·부를 말·잘하는 일을 묻고,
  * 같은 일 하는 선배가 있으면 그 사람에게, 없으면 자기가 일러 주겠다며 여관 방을 내준다. 새 세계는 마을을 고르는 순간 빚는다 */
@@ -1341,7 +1352,7 @@ function setupTouch() {
   const end = (ev) => { if (ev.pointerId !== id) return; id = null; knob.style.transform = ""; for (const k of dirs) keys.delete(k); };
   stick.addEventListener("pointerup", end); stick.addEventListener("pointercancel", end);
   act.addEventListener("click", () => { if (!playing() || busy() || win) return; interactFront(); });
-  use.addEventListener("click", () => { if (!playing() || busy() || win) return; if (G.fight && !G.fight.done) { fightKey("f"); return; } attackFront(); });
+  use.addEventListener("click", () => { if (!playing() || busy() || win) return; if (G.fight && !G.fight.done) { fightKey("f"); return; } strikeFront(); });
 }
 
 // ------------------------------------------------------------ 테스트 단계
