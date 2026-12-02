@@ -872,15 +872,17 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   // 앞손에 쥐었으니 몸 앞에 그린다(마네킹·옷 다음). 머리 실루엣 위로는 그리지 않고(머리 뒤로 지나간다), 끝에 주먹을 다시 얹는다
   const putC = (x, y, c) => { if (y >= 0 && y < 25 && x >= 0 && x < 40 && MQ.views.right[0].rows[y][x] !== ".") return; set(x, y, c); };
   const carrySide = () => {
-  if (lowBlade) {   // 칼: 손에 쥐고 칼끝을 앞쪽 아래로 낮게(레퍼런스: 걸을 때 칼은 허리 높이에서 앞으로 비스듬히). 쥔 자리를 축으로 돌려 찍는다
-    // 칼끝이 발밑(54줄)보다 위에 오도록, 손 높이에 맞춰 내리는 각을 정한다 (손이 낮은 컷에서 칼끝이 땅에 박혀 잘리던 것)
-    const h = prop.rows.length, w = prop.rows[0].length, R0 = Math.ceil(Math.hypot(h, w));
-    let reach = 0; prop.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== ".") reach = Math.max(reach, Math.hypot(x - prop.ax, y - (prop.ay - 4))); });
-    const down = Math.max(0.2, Math.min(0.66, (54 - hand[1]) / Math.max(1, reach))), th = Math.acos(-down), c = Math.cos(th), sn = Math.sin(th);
-    for (let dy = -R0; dy <= R0; dy++) for (let dx = -R0; dx <= R0; dx++) {
-      const sx = Math.round(c * dx + sn * dy + prop.ax), sy = Math.round(-sn * dx + c * dy + prop.ay - 4);   // 쥐는 줄(ay)은 자루 끝이라 네 칸 위를 쥔다
+  if (lowBlade) {   // 칼: 앞손에 쥐고 칼날을 위로 세운다. 얼굴(머리 실루엣)에 닿지 않는 가장 작은 앞 기울기를 컷마다 고른다
+    const h = prop.rows.length, w = prop.rows[0].length, R0 = Math.ceil(Math.hypot(h, w)), py = prop.ay - 4;
+    const px = []; prop.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== ".") px.push([x - prop.ax, y - py, r[x]]); });
+    const head = (x, y) => y >= 0 && y < 25 && x >= 0 && x < 40 && MQ.views.right[0].rows[y][x] !== ".";
+    const place = (th) => { const c = Math.cos(th), sn = Math.sin(th); return px.map(([dx, dy, ch]) => [Math.round(hand[0] + c * dx - sn * dy), Math.round(hand[1] + sn * dx + c * dy), ch]); };
+    let th = 1.2;
+    for (let t = 0.12; t <= 1.2; t += 0.06) { if (!place(t).some(([x, y]) => head(x, y) || head(x, y + 1) || y < -15)) { th = t; break; } }
+    const c = Math.cos(th), sn = Math.sin(th);
+    for (let dy = -R0; dy <= R0; dy++) for (let dx = -R0; dx <= R0; dx++) {   // 빈칸 없이 찍으려고 역회전으로 원본 칸을 찾는다
+      const sx = Math.round(c * dx + sn * dy + prop.ax), sy = Math.round(-sn * dx + c * dy + py);
       if (sy < 0 || sy >= h || sx < 0 || sx >= w) continue; const ch = prop.rows[sy][sx]; if (ch === ".") continue;
-      if (hand[1] + dy > 56) continue;   // 땅 밑으로는 그리지 않는다
       putC(hand[0] + dx, hand[1] + dy, gp.pal[SYM.indexOf(ch)]);
     }
   } else if (slung) {
