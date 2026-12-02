@@ -574,6 +574,21 @@
       }
       t.check(worst <= 0.9 * 0.05 + 1e-6, `멈춘 사람이 한 번에 움직인 거리 ${worst.toFixed(3)}칸 (걸음 속도 이하여야)`);
     } },
+    { id: "work", name: "일하는 몸짓: 일하는 시간에 일터 자리에 닿은 주민은 옆을 보고 일하는 중이 된다", run(t) {
+      const W = t.w; W.ppos = W.ppos || { x: 75, y: 60 };
+      W.clock = (10 - 6) * 60;   // 오전 10시 (clock은 아침 6시부터 센 분)
+      for (let i = 0; i < 1500; i++) G.updateWalkers(W, 0.1);
+      const ks = [...G.walkers.entries()].map(([id, k]) => ({ n: W.npcs[id], k })).filter(({ n }) => n && n.alive);
+      const working = ks.filter(({ k }) => k.work);
+      t.check(working.length >= 3, `일하는 중인 주민 ${working.length}명`);
+      t.check(working.every(({ k }) => k.dir === "left" || k.dir === "right"), "일하는 사람은 옆을 본다(일하는 자세는 옆모습)");
+      t.check(working.every(({ k }) => !(k.path && k.path.length)), "일하는 사람은 걷고 있지 않다");
+      const indoorJobs = ["cook", "blacksmith", "priest", "doctor", "alchemist", "mage", "guard", "mercenary", "adventurer", "courier"];
+      t.check(working.every(({ n, k }) => k.inside || !indoorJobs.includes(n.job)), "건물이 일터인 사람은 문 앞 길바닥에서 일하지 않는다(건물 안에서만)");
+      t.check(working.some(({ k }) => k.inside), "건물 안에서 일하는 사람이 있다");
+      const one = working.find(({ k }) => !k.inside);
+      if (one) { one.k.seek = () => {}; G.updateWalkers(W, 0.1); t.check(!one.k.work, "말 걸러 다가오는 동안은 일하는 몸짓을 멈춘다"); one.k.seek = null; }
+    } },
     { id: "roads", name: "길: 마을이 번영하면 주민들이 돈을 모아 길을 깔고(흙길→자갈길→돌길→마찻길), 마차가 빨라지며, 버려지면 낡는다", run(t) {
       const W = t.w, T = W.towns[t.town()];
       const B = Object.values(W.towns).filter((u) => u !== T && !u.fallen && A.routeOf(W, T.id, u.id) && A.routeOf(W, T.id, u.id).path.length === 2)[0];

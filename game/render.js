@@ -609,11 +609,35 @@
     const vestC = pick(HAT_COLORS, 6), over = l.over || (L.kid ? null : hash(n.id + 5, 17, 3) < 0.18 ? "vest" : ["farmer", "builder"].includes(n.job) && hash(n.id + 6, 17, 3) < 0.35 ? "overalls" : null);
     return { ...l, hairStyle32: L.style || "short", hat32: L.hat ? HAT32[L.hat] || L.hat : null, hatPal: ramp3(pick(HAT_COLORS, 5)), blush: L.blush, age: band, eyeShape, brow, lash: L.lash !== undefined ? L.lash : hash(n.id + 3, 11, 5) < 0.45,
       beardPart: band === "y" ? "beard_short" : "beard", over, vest: over === "vest" ? ramp3(vestC) : null,
-      prop: held === "hoe" ? "hoe" : prop };
+      prop: L.workProp !== undefined ? L.workProp : held === "hoe" ? "hoe" : prop, pot: !!L.pot };
   }
   const PCACHE32 = new Map(), LAMPC = new Map();
+  // 일하는 몸짓: 직업과 그 사람이 든 것으로 고른다. [자세, 이때 쥘 것, 냄비]. 자세 컷은 mannequin32.js의 work(옆모습)
+  const WORK_MOTION = (job, pr) => {
+    switch (job) {
+      case "farmer": return pr === "hoe" || pr === "pitchfork" ? ["till", pr] : ["crouch", null];
+      case "blacksmith": return ["ham", pr === "axe" ? "axe" : "hammer"];
+      case "builder": return ["ham", pr === "axe" ? "axe" : "hammer"];
+      case "cook": case "baker": return ["stir", "ladle", true];
+      case "hand": return pr === "axe" ? ["ham", "axe"] : pr === "bucket" || pr === "basket" ? ["crouch", null] : ["sweep", "broom"];
+      case "merchant": case "courier": return pr === "book" ? ["read", "book"] : ["wave", null];
+      case "priest": return pr === "book" ? ["read", "book"] : ["pray", null];
+      case "doctor": return ["read", "book"];
+      case "alchemist": return pr === "staff" ? ["raise", "staff"] : ["stir", "ladle", true];
+      case "mage": return pr === "book" ? ["read", "book"] : ["raise", "staff"];
+      case "beekeeper": return ["crouch", null];
+      default: return null;
+    }
+  };
+  // 자세마다 [컷, 머무는 초] 차례. 0은 서 있는 컷 (손짓·기도는 사이사이 쉰다)
+  const WORK_SEQ = { till: [["till0", 0.55], ["till1", 0.6]], ham: [["ham0", 0.35], ["ham1", 0.3]], stir: [["stir0", 0.5], ["stir1", 0.5]], sweep: [["sweep0", 0.45], ["sweep1", 0.45]],
+    raise: [["raise0", 2.4], ["raise1", 1.2]], crouch: [["crouch0", 1.4], ["crouch1", 1.1]], pray: [["pray0", 3], ["pray1", 2.5]], read: [["read0", 3.2], ["read1", 0.7]],
+    wave: [["wave0", 1.8], [0, 2.2], ["wave1", 1.1], [0, 2.6]] };
+  const WORK_LEN = Object.fromEntries(Object.entries(WORK_SEQ).map(([k, v]) => [k, v.reduce((a, q) => a + q[1], 0)]));
+  const workFrame = (m, t) => { const seq = WORK_SEQ[m]; let x = t % WORK_LEN[m]; for (const [f, d] of seq) { if (x < d) return f; x -= d; } return seq[0][0]; };
   const WALK8 = [1, "h1", 0, "h3", 3, "h3", 0, "h1"];   // 디딤A → 반걸음A → 서기 → 반걸음B → 디딤B → 반걸음B → 서기 → 반걸음A
   const TORCHED = ["tavern", "guild", "temple", "tower", "market", "inn", "forge"];   // 밤에 문 양옆에 횃불을 켜는 건물
+  const MQ32W = () => { const R = typeof window !== "undefined" ? window : globalThis; return R.MQ32 && R.MQ32.work; };
   function person32(n, L, dir, frame) {
     const key = L.key + "|" + dir + frame;
     let c = PCACHE32.get(key);
@@ -804,7 +828,7 @@
           continue;
         }
         const mv = k.rx !== undefined && Math.hypot(k.x - k.rx, k.y - k.ry) > 0.0005 || (k.rx === undefined && !!(k.path && k.path.length)); k.rx = k.x; k.ry = k.y; // 실제로 움직였을 때만 걷는 그림 (멈춘 동안 제자리걸음 하지 않게)
-        items.push({ d: k.y, f: () => this.person(b, n, sx, sy, k.dir, mv || k.fight, false) });
+        items.push({ d: k.y, f: () => this.person(b, n, sx, sy, k.dir, mv || k.fight, false, k.work && !mv && !k.fight ? { work: true } : undefined) });
       }
       if (root.FXDEBUG && root.FXDEBUG.wagons && w.ppos) for (const [ox, oy, dx, dy, kd] of [[-4, 2, 1, 0, "cart"], [4, 2, -1, 0, "coach"], [-2, -3, 0, 1, "coach"], [2, -3, 0, -1, "cart"]]) {   // 콘솔 전용: 마차 네 방향 보기
         const [wx, wy] = this.toBuf(w.ppos.x + ox, w.ppos.y + oy); items.push({ d: w.ppos.y + oy, f: () => drawWagon(b, kd, wx, wy, dx, dy) });
@@ -1365,7 +1389,13 @@
       let ht;
       if (this.lamps && !L.kid) { let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); } if (pr === "lantern" || L.held === "lantern") this.lamps.push([sx * RES - 9, sy * RES - 15, n.id]); }
       if (ART && ART.personFrame32) { // 32×48 (판 40×56, 발끝 (20, 55)): 버퍼 해상도 그대로 찍는다
-        const frame = moving ? WALK8[Math.floor(this.t * 10 + n.id) % 8] : 0, spr = person32(n, L, dir || "down", frame);   // 걸음 8컷 (디딤·반걸음·서기)
+        let frame = moving ? WALK8[Math.floor(this.t * 10 + n.id) % 8] : 0;   // 걸음 8컷 (디딤·반걸음·서기)
+        if (state && state.work && !moving && !L.kid && (dir === "left" || dir === "right") && MQ32W()) {   // 일하는 몸짓
+          let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); }
+          const wm = WORK_MOTION(n.job, pr);
+          if (wm) { frame = workFrame(wm[0], this.t + (n.id % 17) * 0.37); if (frame) L = { ...L, workProp: wm[1], pot: !!wm[2], key: L.key + "|w" + wm[1] + (wm[2] ? "p" : "") }; }
+        }
+        const spr = person32(n, L, dir || "down", frame);
         const sc = L.kid ? 0.75 : 1; ht = Math.round(24 * sc);
         b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
         const fax = spr.width / 2, fay = spr.height - 1;   // 발끝 (판 40×56이면 (20, 55), 여백 둔 64×72면 (32, 71))

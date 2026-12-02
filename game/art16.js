@@ -826,10 +826,11 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const B = new Buf(BW, BH), view = dir === "left" || dir === "right" ? "right" : dir, fk = frame === 1 ? 1 : frame === 3 ? 3 : MQ.views[view] && MQ.views[view][frame] ? frame : 0;   // 반걸음 "h1"·"h3"도
   const r4 = (r) => [darken(r[0], 0.25), r[0], r[1], r[2]];
   const skin = r4(L.skin), pants = r4(L.pants), boots = L.boots ? [L.boots[0], L.boots[1], lighten(L.boots[1], 0.3)] : ["#3a2620", "#5a3e30", "#8a6a58"];
-  const set = (x, y, c) => { x += PX; y += PY; if (c && x >= 0 && y >= 0 && x < BW && y < BH) B.set(x, y, c); };
+  let HOX = 0, HOY = 0;   // 머리에 딸린 것(눈·머리카락·모자·귀·뿔)을 옮기는 만큼: 쪼그린 일하는 자세는 머리가 내려간다
+  const set = (x, y, c) => { x += PX + HOX; y += PY + HOY; if (c && x >= 0 && y >= 0 && x < BW && y < BH) B.set(x, y, c); };
   const top = L.top || "shirt", over = L.over || null, bottom = top === "robe" ? "robe" : L.bottom || "pants";
   // 손에 든 것: 생성 그림(PARTS32 "prop:이름", 쥔 자리 ax·ay)이 있으면 그것, 없으면 예전 코드 그림
-  const gp = PT && L.prop ? PT["prop:" + L.prop] : null, prop = gp ? { rows: gp.rows, ax: gp.long ? gripX(gp) : gp.ax, ay: gp.ay, back: gp.long, gen: true } : L.prop && PROPS32[L.prop] ? PROPS32[L.prop] : null, hatKey = L.hat32 || L.hat, hooded = hatKey === "hood";
+  const gp = PT && L.prop && PT["prop:" + L.prop] ? cleanProp(PT["prop:" + L.prop], L.prop) : null, prop = gp ? gpProp(gp, L.prop) : L.prop && PROPS32[L.prop] ? PROPS32[L.prop] : null, hatKey = L.hat32 || L.hat, hooded = hatKey === "hood";
   const P0 = { s: L.skin[1], S: L.skin[2], k: L.skin[0], h: L.hair[1], H: L.hair[2], j: L.hair[0], g: lighten(L.hair[2], 0.35),
     o: L.hornColor || "#e6dcc0", O: darken(L.hornColor || "#a8987a", L.hornColor ? 0.3 : 0), x: L.markColor || darken(L.skin[0], 0.25), X: lighten(L.markColor || L.skin[1], 0.25) };
   // 예전 머리 틀(14칸 폭, 판 x 13·y 12부터) 기준의 귀·뿔·꼬리·무늬를 새 머리(16칸 폭, 판 x 12~27·y 9~24)로: 왼쪽 반은 한 칸 왼쪽, 오른쪽 반은 한 칸 오른쪽, dy만큼 아래로
@@ -839,7 +840,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const pk = (id) => { const p = PT && id && PT[id]; if (!p) return null; return (view === "right" && fk && p.views["right" + fk]) || p.views[view] || null; };
   const lay = (pt, ramp, fromY = 0) => {
     if (!pt) return;
-    if (pt.erase) pt.erase.forEach((r, y) => { for (let x = 1; x <= 40 && x < r.length; x++) if (r[x] === "x") B.px[(y + PY) * BW + x - 1 + PX] = 0; });
+    if (pt.erase) pt.erase.forEach((r, y) => { for (let x = 1; x <= 40 && x < r.length; x++) if (r[x] === "x") B.px[(y + PY + HOY) * BW + x - 1 + PX + HOX] = 0; });
     pt.rows.forEach((r, y) => { if (y < fromY) return; for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(x - 1, y, ch >= "0" && ch <= "3" ? ramp[+ch] : pt.pal[SYM.indexOf(ch)]); } });
   };
   // 모자: 조각(PARTS32의 hat·hatfix)이 있으면 그것, 없으면 예전 코드 모자. 쓰면 챙(모자에서 가장 넓은 줄)보다 위의 머리카락은 모자 속이라 그리지 않는다. 머리띠·작은 관은 그대로
@@ -848,6 +849,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const HV = !pHat && hatKey && HATS32[hatKey] && !small ? HATS32[hatKey][view === "right" ? "side" : view] || HATS32[hatKey].down : null;
   const hairFrom = small ? 0 : pHat ? widest(pHat.rows) : HV ? HV.y + 5 + widest(HV.rows) : 0;
   const hand = MQ.hands[view][fk];
+  const WK = view === "right" && MQ.work ? MQ.work[fk] || null : null;   // 일하는 자세(옆모습): 막대 쥔 자리·방향·주먹 칸·머리 내려감
 
   // ---- 몸 뒤: 꼬리·긴 들것
   if (L.tail && TAIL[L.tail] && view !== "up") {   // 꼬리 뿌리: 옆모습은 엉덩이 뒤(판 x 13), 정면은 몸 오른쪽 옆으로 비어져 나온 끝만
@@ -857,13 +859,15 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const drawProp = (flip) => {
     if (!prop) return;
     const hx = flip ? 39 - MQ.hands.up[fk][0] : hand[0], hy = flip ? MQ.hands.up[fk][1] : hand[1];
+    const H = prop.rows.length;
     prop.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch === ".") continue;
-      const c = prop.gen ? gp.pal[SYM.indexOf(ch)] : prop.pal[ch], X = flip ? hx + prop.ax - x : hx - prop.ax + x; set(X, hy - prop.ay + (prop.gen && prop.back ? 3 : 0) + y, c); } });   // 긴 것은 자루 끝 세 칸 위를 쥔다
+      const c = prop.gen ? gp.pal[SYM.indexOf(ch)] : prop.pal[ch], X = flip ? hx + prop.ax - x : hx - prop.ax + x;
+      set(X, prop.hang ? hy + (prop.ay - y) : hy - prop.ay + (prop.gen && prop.back ? 3 : 0) + y, c); } });   // 긴 것은 자루 끝 세 칸 위를 쥐고, 짧은 연장은 거꾸로 늘어뜨린다   // 긴 것은 자루 끝 세 칸 위를 쥔다
   };
   // 뒷모습: 긴 것만 몸 뒤로 보인다(오른손은 보는 사람 오른쪽). 옆모습: 오른쪽을 보면 오른손이 가까운 손이라 몸 앞, 왼쪽을 보면 몸 뒤
   if (prop && prop.back && view === "up") drawProp(true);
   // 옆모습의 긴 것(검·괭이·지팡이·창): 그 프레임의 손에 쥔 채, 위쪽은 머리 뒤(판 x 9)로 넘어가게 기울인다. 몸 뒤에 그려 손이 자루를 덮는다
-  const slung = prop && prop.gen && prop.back && view === "right";
+  const slung = !WK && prop && prop.gen && prop.back && view === "right";
   const lowBlade = slung && /sword|dagger|blade/.test(L.prop);
   if (lowBlade) {   // 칼: 손에 쥐고 칼끝을 앞쪽 아래로 낮게(레퍼런스: 걸을 때 칼은 허리 높이에서 앞으로 비스듬히). 쥔 자리를 축으로 돌려 찍는다
     const th = 2.3, c = Math.cos(th), sn = Math.sin(th), h = prop.rows.length, w = prop.rows[0].length, R0 = Math.ceil(Math.hypot(h, w));
@@ -876,14 +880,16 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   } else if (slung) {
     const k = Math.max(0, hand[0] - 9) / prop.ay;
     prop.rows.forEach((r, y) => { const sh = Math.round((prop.ay - y) * k); for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(hand[0] - prop.ax + x - sh, hand[1] - prop.ay + y, gp.pal[SYM.indexOf(ch)]); } });
-  } else if (prop && view === "right" && (dir === "left" || (!prop.gen && prop.back))) drawProp(false);
+  } else if (!WK && prop && view === "right" && (dir === "left" || (!prop.gen && prop.back))) drawProp(false);
 
   // ---- 마네킹: 피부·바지·신발은 그 사람 색으로
   const M = MQ.views[view][fk];
-  M.rows.forEach((r, y) => { for (let x = 0; x < 40; x++) { const ch = r[x]; if (ch === ".") continue;
-    set(x, y, ch >= "0" && ch <= "3" ? skin[+ch] : ch >= "4" && ch <= "6" ? pants[+ch - 4] : ch === "W" ? boots[0] : ch === "X" ? boots[1] : ch === "Y" ? boots[2] : M.pal[ch.charCodeAt(0) - 97]); } });
+  const mqc = (ch) => (ch >= "0" && ch <= "3" ? skin[+ch] : ch >= "4" && ch <= "6" ? pants[+ch - 4] : ch === "W" ? boots[0] : ch === "X" ? boots[1] : ch === "Y" ? boots[2] : M.pal[ch.charCodeAt(0) - 97]);
+  M.rows.forEach((r, y) => { for (let x = 0; x < 40; x++) { const ch = r[x]; if (ch !== ".") set(x, y, mqc(ch)); } });
 
   // ---- 얼굴: 눈·눈썹·나이·볼
+  const HD = WK ? WK.hd || [0, 0] : [0, 0];
+  HOX = HD[0]; HOY = HD[1];
   if (view !== "up") {
     const E = EYES32[L.eyeShape] || EYES32.round, iris = L.eye || "#6a4a30";
     const C = { K: INK, W: "#f4eee4", I: iris, i: darken(iris, 0.4), H: "#ffffff", P: "#1e141a" };
@@ -914,9 +920,11 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
 
   // ---- 옷·수염·머리카락 조각 (옆모습은 수염이 머리카락 위, 정면·뒤는 머리카락이 수염 위)
   const pHair = hooded ? null : pk(L.hairStyle32 || "short"), pBeard = L.beard ? pk(L.beardPart || "beard") : null;
+  HOX = HOY = 0;
   lay(pk(top), r4(L.shirt));
   if (bottom === "skirt") lay(pk("skirt"), r4(L.pants));
   if (over) lay(pk(over), r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.pants));
+  HOX = HD[0]; HOY = HD[1];
   if (view === "right") { lay(pHair, r4(L.hair), hairFrom); lay(pBeard, r4(L.hair)); }
   else { lay(pBeard, r4(L.hair)); lay(pHair, r4(L.hair), hairFrom); }
 
@@ -930,8 +938,41 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     const H = HATS32[hatKey], P = { ...H.pal, ...(L.hatPal ? { 1: L.hatPal[0], 2: L.hatPal[1], 3: L.hatPal[2] } : {}) }, v = H[view === "right" ? "side" : view] || H.down;
     paint(v.rows, v.x + 4, v.y + 8 - 3, P);
   }
+  HOX = HOY = 0;
+  // ---- 일하는 자세의 연장: 생성 때 쥔 초록 막대의 방향(dir)대로 진짜 연장을 돌려, 막대를 쥔 자리(grip)에 연장의 같은 자리(자루 끝에서 butt칸)를 맞춘다.
+  //      머리 실루엣 위로는 그리지 않고(머리 뒤로 지나간다), 마지막에 막대를 쥔 주먹 칸을 다시 얹어 손이 자루를 감싸게 한다
+  if (WK && prop && prop.gen) {
+    if (WK.grip) {
+      const headDown = L.prop === "broom", op = prop.rows.map((r, i) => (/[^.]/.test(r) ? i : -1)).filter((i) => i >= 0);
+      const py = headDown ? Math.min(op[op.length - 1], op[0] + Math.round(WK.butt || 0)) : Math.max(op[0], op[op.length - 1] - Math.round(WK.butt || 0));
+      const xs = [...prop.rows[py]].map((ch, i) => (ch !== "." ? i : -1)).filter((i) => i >= 0), pxc = xs.length ? (xs[0] + xs[xs.length - 1]) / 2 : prop.ax;
+      const th = Math.atan2(WK.dir[0], -WK.dir[1]) + (headDown ? Math.PI : 0), c = Math.cos(th), sn = Math.sin(th);
+      const h = prop.rows.length, w = Math.max(...prop.rows.map((r) => r.length)), R0 = Math.ceil(Math.hypot(h, w)) + 2, gx = Math.round(WK.grip[0]), gy = Math.round(WK.grip[1]);
+      let tipX = gx, tipY = -99;
+      for (let dy = -R0; dy <= R0; dy++) for (let dx = -R0; dx <= R0; dx++) {
+        const sx = Math.round(c * dx + sn * dy + pxc), sy = Math.round(-sn * dx + c * dy + py);
+        if (sy < 0 || sy >= h || sx < 0 || sx >= prop.rows[sy].length) continue; const ch = prop.rows[sy][sx]; if (ch === ".") continue;
+        const X = gx + dx, Y = gy + dy;
+        if (Y > 55) continue;   // 땅 밑
+        const hy0 = Y - HD[1];   // 서 있는 머리 실루엣(0~24줄)을 hd만큼 옮긴 자리만 머리다 (들어 올린 팔은 아니다)
+        if (hy0 >= 0 && hy0 < 25 && X >= 0 && X < 40 && MQ.views.right[0].rows[hy0][X] !== "." && !(WK.fistSet || (WK.fistSet = new Set(WK.fist.map(([a, b]) => a + "," + b)))).has(X + "," + Y)) continue;   // 머리 뒤로
+        set(X, Y, gp.pal[SYM.indexOf(ch)]);
+        if (Y > tipY) { tipY = Y; tipX = X; }
+      }
+      if (L.pot) {   // 젓는 냄비: 국자 끝 아래 바닥에, 국자보다 앞에 그려 국자가 냄비 안에 든 것처럼
+        const POT = ["..aaaaaaaaaa..", ".abbbbbbbbbba.", "acddcdcddcddca", "aeeeeeeeeeeeea", ".affffffffffa.", ".agggggggggga.", "..agggggggga..", "...aaaaaaaa..."];
+        const PP = { a: "#22201f", b: "#7a7a80", c: "#a8642c", d: "#c8843c", e: "#4a4a50", f: "#3c3c42", g: "#303036" };
+        const ox = Math.round(tipX) - 7, oy = 56 - POT.length;
+        POT.forEach((r, y) => [...r].forEach((ch, x) => { if (PP[ch]) set(ox + x, oy + y, PP[ch]); }));
+      }
+      for (const [x, y] of WK.fist || []) { const ch = M.rows[y][x]; if (ch !== ".") set(x, y, mqc(ch)); }
+    } else if (WK.hand) {   // 막대 없는 자세(책 읽기 등): 손 자리에 물건을 그대로
+      const h = prop.rows.length, w = Math.max(...prop.rows.map((r) => r.length));
+      prop.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(WK.hand[0] - Math.floor(w / 2) + x, WK.hand[1] - Math.floor(h / 2) + y, gp.pal[SYM.indexOf(ch)]); } });
+    }
+  }
   // ---- 손에 든 것 (손 자리는 마네킹 프레임마다)
-  if (prop && !slung && (view === "down" || (view === "right" && dir === "right" && (prop.gen || !prop.back)))) { drawProp(false); if (!prop.gen) { set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); } else if (prop.back && view === "down") { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) set(hand[0] + dx, hand[1] + dy, dy === 1 || dx === 1 ? skin[0] : skin[1]); } }   // 정면: 긴 자루 위에 주먹을 다시 얹는다
+  if (prop && !slung && !WK && (view === "down" || (view === "right" && dir === "right" && (prop.gen || !prop.back)))) { drawProp(false); if (!prop.gen) { set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); } else if ((prop.back || TOOLS.has(L.prop)) && (view === "down" || view === "right")) { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) set(hand[0] + dx, hand[1] + dy, dy === 1 || dx === 1 ? skin[0] : skin[1]); } }   // 정면: 긴 자루 위에 주먹을 다시 얹는다
   B.outline(INK);
 
   // ---- 키 작은 종족: 허벅지 네 줄을 빼고 윗몸을 내린다
@@ -941,8 +982,54 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
 }
 
 // ------------------------------------------------------------ 그리기 (MQ32가 없을 때: 예전 코드 마네킹)
+// 연장 그림에 같이 그려진 손(붉은 주황 살색 덩어리)을 뺀다: 손은 마네킹의 주먹이 맡는다.
+// 손이 있던 줄(손 칸 위아래 두 줄까지)에서는 이웃 줄의 자루 폭 밖 칸을 지우고, 자루 폭 안의 빈칸·손 칸은 위나 아래 자루 칸의 색으로 잇는다. 외곽선은 게임이 다시 두른다
+const CLEAN = new Map(), TOOLS = new Set(["hoe", "pitchfork", "hammer", "axe", "ladle", "broom", "staff", "sword", "spear", "rod"]);
+function cleanProp(gp, id) {
+  if (!TOOLS.has(id)) return gp;
+  let c = CLEAN.get(gp); if (c) return c;
+  const hx = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const strong = gp.pal.map((h) => { const [r, g, b] = hx(h); return r >= 120 && g > 0 && b / g >= 0.68 && r - g >= 50; });
+  const weak = gp.pal.map((h) => { const [r, g, b] = hx(h); return r >= 85 && g > 0 && b / g >= 0.6 && r - g >= 35; });
+  const R = gp.rows.map((r) => [...r]), H = R.length;
+  const sym = (ch) => SYM.indexOf(ch);
+  const handRow = new Array(H).fill(false);
+  R.forEach((r, y) => r.forEach((ch) => { if (ch !== "." && strong[sym(ch)]) for (let d = -2; d <= 2; d++) if (y + d >= 0 && y + d < H) handRow[y + d] = true; }));
+  if (!handRow.some(Boolean)) { CLEAN.set(gp, gp); return gp; }
+  const span = (y) => { const xs = R[y].map((ch, x) => (ch !== "." ? x : -1)).filter((x) => x >= 0); return xs.length ? [xs[0], xs[xs.length - 1]] : null; };
+  for (let y0 = 0; y0 < H; y0++) {
+    if (!handRow[y0] || (y0 > 0 && handRow[y0 - 1])) continue;
+    let y1 = y0; while (y1 + 1 < H && handRow[y1 + 1]) y1++;
+    // 위아래에서 손이 아닌 가장 가까운 자루 줄(폭이 반대쪽보다 확 넓은 줄 — 코등이·도끼날 — 은 건너뛴다)
+    const find = (y, dir, maxW) => { for (let yy = y; yy >= 0 && yy < H; yy += dir) { if (handRow[yy]) continue; const q = span(yy); if (q && q[1] - q[0] <= maxW) return [yy, q]; } return null; };
+    const a0 = find(y0 - 1, -1, 99), b0 = find(y1 + 1, 1, 99);
+    const wA = a0 ? a0[1][1] - a0[1][0] : 99, wB = b0 ? b0[1][1] - b0[1][0] : 99;
+    const A = wA > wB + 2 ? find(y0 - 1, -1, wB + 2) : a0, B = wB > wA + 2 ? find(y1 + 1, 1, wA + 2) : b0;
+    if (!A && !B) continue;
+    const [yA, sA] = A || B, [yB, sB] = B || A;
+    for (let y = y0; y <= y1; y++) {
+      const t = yB === yA ? 0 : (y - yA) / (yB - yA), lo = Math.round(sA[0] + t * (sB[0] - sA[0])), hi = Math.round(sA[1] + t * (sB[1] - sA[1]));
+      while (R[y].length <= hi) R[y].push(".");
+      for (let x = 0; x < R[y].length; x++) {
+        const ch = R[y][x];
+        if (x < lo || x > hi) { R[y][x] = "."; continue; }
+        if (ch === "." || weak[sym(ch)]) {   // 같은 자리(왼쪽 끝에서 같은 칸)의 위·아래 자루 색
+          const k = x - lo, ca = R[yA][sA[0] + k], cb = R[yB][sB[0] + k];
+          R[y][x] = ca && ca !== "." && !weak[sym(ca)] ? ca : cb && cb !== "." ? cb : ".";
+        }
+      }
+    }
+  }
+  c = { ...gp, rows: R.map((r) => r.join("")) }; CLEAN.set(gp, c); return c;
+}
 // 긴 들것의 쥐는 칸: 생성 때 적은 ax는 실제 자루보다 옆에 있어(그림을 다듬으며 폭이 줄었다) 손에서 떠 보였다. 쥐는 줄(ay)의 칠한 칸 가운데로
 function gripX(gp) { const r = gp.rows[Math.min(gp.ay, gp.rows.length - 1)] || ""; let s = 0, n = 0; for (let x = 0; x < r.length; x++) if (r[x] !== ".") { s += x; n++; } return n ? Math.round(s / n) : gp.ax; }
+// 생성 연장을 그리기용으로: 짧은 연장(망치·국자)은 자루 끝에서 세 칸 위를 쥔다 (생성 때 적은 ay는 지운 손 자리라 얼굴 높이로 떠올랐다)
+function gpProp(gp, id) {
+  let ay = gp.ay;
+  if (TOOLS.has(id) && !gp.long) { const op = gp.rows.map((r, i) => (/[^.]/.test(r) ? i : -1)).filter((i) => i >= 0); const len = op[op.length - 1] - op[0]; ay = Math.min(op[op.length - 1] - 3, op[0] + 11 + Math.max(0, Math.round((len - 22) / 2))); }   // 늘어뜨린 머리가 발목 위에 오게
+  return { rows: gp.rows, ax: gp.long || TOOLS.has(id) ? gripX({ ...gp, ay }) : gp.ax, ay, back: gp.long, gen: true, hang: TOOLS.has(id) && !gp.long };   // hang: 걸을 땐 머리를 아래로 늘어뜨려 든다
+}
 function personFrame32(L, dir, frame) {
   const R = typeof window !== "undefined" ? window : globalThis;
   if (R.MQ32 && L.parts !== false) return personFrameMQ(L, dir, frame, R.MQ32, R.PARTS32 || null);
@@ -1133,7 +1220,7 @@ function personSheet32(L) {
   return out;
 }
 
-return { HATS32, PROPS32, EYES32, BROWS32, personFrame32, personSheet32 };
+return { HATS32, PROPS32, EYES32, BROWS32, cleanProp, personFrame32, personSheet32 };
 })();
 root.Art16 = Object.assign({}, M_art, M_props16, M_house16, M_person16, M_person32);
 })(typeof window !== "undefined" ? window : globalThis);

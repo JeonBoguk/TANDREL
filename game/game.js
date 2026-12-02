@@ -1937,6 +1937,17 @@
     }
     return [pl.x, pl.y];
   }
+  // 일하는 중인가: 오늘 하루 계획이 '일'이고 일터 자리에 와 멈춰 있으면. 일하는 동안은 옆(왼·오른쪽)을 보고 그 직업의 몸짓을 한다(그림은 render.js)
+  const workingNow = (w, n) => { const L = n.life && n.life.day === w.day ? n.life : null; return !!(L && L.act === "work") || (!L && isAdult(n) && 6 + w.clock / 60 >= 8 && 6 + w.clock / 60 < 17); };   // clock은 아침 6시부터 센 분
+  const sideDir = (n) => (n.id % 2 ? "right" : "left");
+  // 밖에서 일하는 몸짓을 하는 경우: 밭이 일터인 직업, 공사를 맡은 목수, 길을 쓰는 일손, 가게 앞에서 손님을 부르는 상인.
+  // 건물이 일터인 사람(요리사·대장장이·사제…)은 건물 안 자리에서만 일하고, 문 앞에 나와 있으면 쉬며 둘러본다
+  const outdoorWork = (w, n) => {
+    const J = JOBS[n.job] || {};
+    if (J.workplace === "fields" || n.job === "hand" || n.job === "merchant") return true;
+    if (n.job === "builder") { const rn = w.ext && w.ext.reno, tb = w.towns[n.town] && w.towns[n.town].build; return !!((rn && rn.builder === n.id) || (tb && tb.by === n.id)); }
+    return false;
+  };
   let lordDay = -1;
   function updateWalkers(w, dt) {
     if (lordDay !== w.day) { lordDay = w.day; ensureTowerLords(w); towerWorldDay(w); } // 하루에 한 번: 빈 탑이 있으면 탑주를 들이고, 탑 사이·학회
@@ -1964,6 +1975,7 @@
         walkers.set(n.id, k);
       }
       k.sayT = Math.max(0, k.sayT - dt); k.flee = Math.max(0, k.flee - dt); k.hitCd -= dt;
+      const wasWork = k.work; k.work = false;   // 일하는 중은 아래의 '일터 자리에 서 있음'에서만 다시 켠다 (말 걸기·도망·추격·걷기 중엔 꺼진다)
       if (w.holdNpc === n.id) continue; // 나와 이야기하는 사람은 그 자리에 선다
       const near = dist(k.x, k.y, px, py) < 45;
       const goalKey = sx + "," + sy + (ix !== undefined ? ">" + ix + "," + iy + (fl ? "@" + fl : "") : "");
@@ -1979,7 +1991,8 @@
         }
         const d = dist(k.x, k.y, gx, gy), sp = 1.6 * dt;
         if (d > 0.05) { k.dir = faceOf(gx - k.x, gy - k.y, k.dir); if (d <= sp) { k.x = gx; k.y = gy; } else { k.x += (gx - k.x) / d * sp; k.y += (gy - k.y) / d * sp; } }
-        else if (Math.random() < dt * 0.2) k.dir = ["down", "left", "right", "down"][Math.floor(Math.random() * 4)]; // 일하는 몸짓
+        else if (workingNow(w, n)) { if (!wasWork) k.dir = sideDir(n); k.work = true; }   // 일터 안 자리에 닿으면 일한다
+        else { if (Math.random() < dt * 0.2) k.dir = ["down", "left", "right", "down"][Math.floor(Math.random() * 4)]; }
         continue;
       }
       // 건물 안에서 다른 곳으로 가야 하면: 위층이면 계단으로 내려와 문간까지 걸어 나간 뒤, 문 밖에서 길을 찾는다 (가까이 있을 때만. 멀면 아래에서 바로 옮겨진다)
@@ -2029,6 +2042,9 @@
         k.dir = faceOf(nx - k.x, ny - k.y, k.dir);
         if (d <= sp) { k.x = nx; k.y = ny; k.path.shift(); if (!k.path.length) enter(); }
         else { k.x += (nx - k.x) / d * sp; k.y += (ny - k.y) / d * sp; }
+      } else if (!k.inside && workingNow(w, n) && outdoorWork(w, n)) {   // 밖이 일터인 자리: 옆을 보고 일한다 (그 밖의 사람은 아래에서 둘러보며 선다)
+        if (!wasWork) { k.dir = sideDir(n); k.amble = null; }
+        k.work = true;
       } else if (!k.inside) {   // 제자리: 순간 이동하지 않는다. 가끔 둘러보거나, 자리 둘레 한두 걸음을 실제로 걸어 옮긴다
         if (k.amble) {
           const [gx, gy] = k.amble, d = dist(k.x, k.y, gx, gy), sp = 0.9 * dt;
