@@ -1494,7 +1494,7 @@
         const spr = person32(n, L, dir || "down", frame);
         const sc = L.kid ? 0.75 : 1; ht = Math.round(24 * sc);
         b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
-        const fax = spr.width / 2, fay = spr.height - 1;   // 발끝 (판 40×56이면 (20, 55), 여백 둔 64×72면 (32, 71))
+        const fax = spr.width / 2, fay = spr.height - 1;   // 발끝 (판 40×56이면 (20, 55), 여백 둔 88×80이면 (44, 79))
         const srcImg = state && state.flash ? this.whiteFlash(spr) : spr;
         b.drawImage(srcImg, Math.round(sx * RES - fax * sc), Math.round(sy * RES - fay * sc), Math.round(spr.width * sc), Math.round(spr.height * sc));
         b.restore();

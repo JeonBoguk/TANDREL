@@ -4,7 +4,7 @@ global.window = globalThis;
 const path = require("path"), G = path.join(__dirname, "..", "game");
 require(path.join(G, "art16.js")); require(path.join(G, "mannequin32.js")); require(path.join(G, "parts32.js"));
 const ART = globalThis.Art16, R = ART.RAMPS, MQ = globalThis.MQ32;
-const PX = 12, PY = 16;
+const PX = 24, PY = 24;   // art/person32.js와 같게
 const base = { skin: R.skin.fair, hair: ["#4a3020", "#6a4830", "#8a6440"], hairStyle32: "short", eye: "#4a6a8a", shirt: ["#3a4a5a", "#56708a", "#7a96ae"], pants: ["#3a3026", "#5a4a3a", "#7a6650"], top: "shirt" };
 const looks = { shirt: base, robe: { ...base, top: "robe" }, overalls: { ...base, over: "overalls" }, apron: { ...base, top: "tunic", over: "apron", apron: ["#8a7a5a", "#b0a07a", "#d0c49c"] } };
 const TOOL = { till: ["hoe", "pitchfork"], ham: ["hammer", "axe"], stir: ["ladle"], sweep: ["broom"], raise: ["staff"] };
