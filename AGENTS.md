@@ -10,6 +10,13 @@ Tandrel(탄드렐): 브라우저에서 도는 판타지 생활 시뮬레이션. 
 4. `ROADMAP.md`: 한 일과 할 일
 5. 구조를 바꾸는 작업이면 `docs/DATA_ARCHITECTURE.md`, 죽음·사후 관련이면 `docs/AFTERLIFE.md`
 
+## 토큰 아끼기
+
+- 코드는 필요한 만큼만: `docs/PONYTAIL.md`(ponytail, MIT)의 규칙을 따른다. 묻지 않은 기능·추상화·설정을 더하지 않고, 이미 있는 함수와 짜임을 쓴다. 이 문서의 규칙(시험 시나리오, 화면 확인 등)이 먼저다.
+- 코드 지도(graphify, 로컬에서만 돌고 AI 호출 없음): `uv tool install graphifyy` 한 번, 작업 전 `graphify update game`(몇 초).
+  파일을 통째로 읽기 전에 `graphify explain "함수이름"`(누가 부르고 무엇을 부르나), `graphify affected "함수이름"`(바꾸면 닿는 곳)으로 범위를 좁힌다.
+  `const 이름 = () =>` 꼴은 잡히지 않으니 grep을 함께 쓴다. `game/graphify-out/`은 커밋하지 않는다.
+
 ## 작업 규칙
 
 - 시작 전에 원격의 최신 내용을 받아온다. 여러 환경(다른 계정, 다른 AI)에서 같이 작업한다.
