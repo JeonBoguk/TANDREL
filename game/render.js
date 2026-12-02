@@ -506,11 +506,12 @@
       const sx = Math.min(m.w - 1, srcX(X)), o = (Y * m.w + sx) * 4, a = d.data[o + 3], q = (Y * W + X) * 4;
       if (!a) continue;
       let col;
-      if (a === 255) { const t = d.data[o]; col = snow && Y < roofTop + (H - roofTop) * 0.28 + ((X * 7) % 5) ? SNOW4[t] : R[Math.min(R.length - 1, RI[t])]; }
+      if (a === 255) { const t = d.data[o], t4 = m.tones === 7 ? Math.min(3, Math.round(t * 3 / 6)) : t;   // tones 7: 재질 색표 7단을 그대로 (기와 결이 살게)
+        col = snow && Y < roofTop + (H - roofTop) * 0.28 + ((X * 7) % 5) ? SNOW4[t4] : m.tones === 7 ? R[Math.min(R.length - 1, t)] : R[Math.min(R.length - 1, RI[t])]; }
       else col = [d.data[o], d.data[o + 1], d.data[o + 2]];
       out.data[q] = col[0]; out.data[q + 1] = col[1]; out.data[q + 2] = col[2]; out.data[q + 3] = 255;
     }
-    softenEdges(out.data, W, H);
+    if (!m.crisp) softenEdges(out.data, W, H);   // 다시 그린 건물(crisp)은 테두리를 그대로 둔다 (부드럽게 하면 짙은 테두리가 사라져 캐릭터·나무와 따로 놀았다)
     x.putImageData(out, 0, 0);
     const doorC = (bd.door[0] - bd.x + 0.5) * TS, wL = W / RES, hL = H / RES;
     // 굴뚝 꼭대기 (그림마다 재 둔 자리, 늘린 벽 구간만큼 옮김): 연기가 굴뚝에서 나오게

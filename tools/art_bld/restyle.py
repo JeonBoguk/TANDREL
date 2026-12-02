@@ -52,6 +52,32 @@ def back(c, a0, roof):
     return out
 
 
+RED7 = ["#3c2024", "#62302e", "#874236", "#a4553f", "#a4553f", "#bc6e50", "#cf8a66"]   # art/house16.js MAT.red (게임이 지붕에 칠하는 7단 색표)
+
+
+def back7(c, a0, roof):
+    """새 컬러 → 지붕 칸은 재질 색표 7단 가운데 밝기가 가장 가까운 칸 번호(R 0~6, A 255). 지붕 자리라도 기와 색이 아닌 칸(굴뚝 돌 등)은 원래 색(A 254).
+    4단으로 줄이면 기와 틈·밝은 면의 결이 뭉개져서 7단을 다 쓴다 (kinds.json tones: 7)"""
+    import colorsys
+    out = back(c, a0, roof)
+    m = c[..., 3] > 0
+    rf = roof & m
+    L = c[..., :3].astype(float) @ np.array([0.3, 0.59, 0.11])
+    RL = np.array([rgb(h).astype(float) @ np.array([0.3, 0.59, 0.11]) for h in RED7])
+    hsv = {}
+    for y, x in zip(*np.nonzero(rf)): hsv[(y, x)] = colorsys.rgb_to_hsv(*(c[y, x, :3] / 255.0))
+    hs = np.array([h for h, sat, v in hsv.values() if sat > 0.25 and v > 0.3])
+    rh = float(np.median(hs)) if len(hs) else 0.03   # 새 지붕의 주된 색상
+    for (y, x), (hh, ss, vv) in hsv.items():
+        dh = min(abs(hh - rh), 1 - abs(hh - rh))
+        tile = (dh < 0.05 and ss > 0.2) or vv < 0.25   # 지붕 색상에 가까운 칸과 짙은 기와 틈만 기와 (창빛·회색 돌·나무 장식은 원래 색)
+        if tile:
+            out[y, x, 0] = int(np.argmin(np.abs(RL - L[y, x]))); out[y, x, 1] = 0; out[y, x, 2] = 0; out[y, x, 3] = 255
+        else:
+            out[y, x, :3] = c[y, x, :3]; out[y, x, 3] = 254
+    return out
+
+
 def pad(a):
     h, w = a.shape[:2]
     name = min(ASPECTS, key=lambda k: abs(np.log(ASPECTS[k] / (w / h)))); r = ASPECTS[name]
@@ -100,6 +126,20 @@ def restyle(name, char_ref, tree_ref):
     print(name, "FAILED"); return False
 
 
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "rebuild":   # 이미 받은 컬러 그림에서 다시 바꾸기 (생성 없이)
+    import json
+    km = os.path.join(KIND, "kinds.json"); meta = json.load(open(km))
+    orig = os.path.join(HERE, "kind_v1")
+    for n in sys.argv[2:] or ["house_a", "house_b", "inn", "tavern", "forge", "temple", "guild", "market"]:
+        a0 = np.array(Image.open(os.path.join(orig, n + ".png")).convert("RGBA")); roof = a0[..., 3] == 255
+        from scipy import ndimage as nd   # 예전 지붕 칸은 예전 기와 무늬를 따라 듬성듬성해서, 틈을 메운 덩어리를 지붕 영역으로 (새 기와 틈 줄이 원래 색으로 남지 않게)
+        roof = nd.binary_closing(roof, iterations=3) & (a0[..., 3] > 0)   # 지붕 영역 후보. 실제 기와인지는 back7이 색으로 가린다
+        c = np.array(Image.open(os.path.join(WORK, n + ".color.png")).convert("RGBA"))
+        Image.fromarray(back7(c, a0, roof), "RGBA").save(os.path.join(KIND, n + ".png"))
+        meta[n]["tones"] = 7; meta[n]["crisp"] = True
+        print(n, "다시 바꿈")
+    json.dump(meta, open(km, "w"), indent=0)
+    sys.exit(0)
 if __name__ == "__main__":
     os.makedirs(WORK, exist_ok=True)
     # 참고: 캐릭터(정면 서기 한 컷)와 나무(봄 색)
