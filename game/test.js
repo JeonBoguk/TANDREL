@@ -562,6 +562,18 @@
       G.give(t.w, "scroll_rune", 1); G.readScroll(t.w, "scroll_rune"); t.check(A.knows(t.p(), "rune"), "두루마리로 ‘룬 새기기’ 익힘");
       for (let i = 0; i < 12; i++) G.practice(t.w, "chop"); t.check(A.knows(t.p(), "woodwork"), "나무를 12번 베어 ‘목공’을 혼자 익힘");
     } },
+    { id: "idle", name: "제자리 주민은 순간 이동하지 않는다(한 번에 걸음 이상 움직이지 않음)", run(t) {
+      const W = t.w; W.ppos = W.ppos || { x: 75, y: 60 };
+      G.updateWalkers(W, 0.05);
+      const ks = [...G.walkers.values()].filter((k) => !k.inside && !k.road);
+      let worst = 0;
+      for (let i = 0; i < 600; i++) {
+        const before = ks.map((k) => [k.x, k.y, k.path && k.path.length]);
+        G.updateWalkers(W, 0.05);
+        ks.forEach((k, j) => { if (!before[j][2] && !(k.path && k.path.length) && !k.chase && !k.fight && !k.flee) worst = Math.max(worst, Math.hypot(k.x - before[j][0], k.y - before[j][1])); });
+      }
+      t.check(worst <= 0.9 * 0.05 + 1e-6, `멈춘 사람이 한 번에 움직인 거리 ${worst.toFixed(3)}칸 (걸음 속도 이하여야)`);
+    } },
     { id: "roads", name: "길: 마을이 번영하면 주민들이 돈을 모아 길을 깔고(흙길→자갈길→돌길→마찻길), 마차가 빨라지며, 버려지면 낡는다", run(t) {
       const W = t.w, T = W.towns[t.town()];
       const B = Object.values(W.towns).filter((u) => u !== T && !u.fallen && A.routeOf(W, T.id, u.id) && A.routeOf(W, T.id, u.id).path.length === 2)[0];

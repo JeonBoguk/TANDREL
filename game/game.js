@@ -2019,7 +2019,7 @@
       }
       const enter = () => { k.inside = !!inside; k.bd = bid; k.tix = undefined; k.f = k.tf = fl || 0; if (ix !== undefined) { k.x = ix + 0.5; k.y = iy + 0.5; k.tix = k.x; k.tiy = k.y; } }; // 문에 닿으면 안쪽 자리로
       if (k.goal !== goalKey) {
-        k.goal = goalKey; k.inside = false; k.bd = undefined; k.tix = undefined; k.f = 0;
+        k.goal = goalKey; k.inside = false; k.bd = undefined; k.tix = undefined; k.f = 0; k.amble = null;
         k.path = near ? findPath(w, k.x, k.y, tx, ty, 4000) || [] : [];
         if (!near) { k.x = tx; k.y = ty; enter(); }
         else if (!k.path.length && dist(k.x, k.y, tx, ty) < 1.5) enter(); // 이미 문 앞이면 바로 들어간다 (문 앞에서 서성이지 않게)
@@ -2029,9 +2029,14 @@
         k.dir = faceOf(nx - k.x, ny - k.y, k.dir);
         if (d <= sp) { k.x = nx; k.y = ny; k.path.shift(); if (!k.path.length) enter(); }
         else { k.x += (nx - k.x) / d * sp; k.y += (ny - k.y) / d * sp; }
-      } else if (!k.inside && Math.random() < dt * 0.15) {
-        const ox = (Math.random() - 0.5) * 1.2, oy = (Math.random() - 0.5) * 1.2;
-        if (walkable(w, Math.floor(k.x + ox), Math.floor(k.y + oy)) && dist(k.x + ox, k.y + oy, tx, ty) < 1.8) { k.x += ox * 0.3; k.y += oy * 0.3; }
+      } else if (!k.inside) {   // 제자리: 순간 이동하지 않는다. 가끔 둘러보거나, 자리 둘레 한두 걸음을 실제로 걸어 옮긴다
+        if (k.amble) {
+          const [gx, gy] = k.amble, d = dist(k.x, k.y, gx, gy), sp = 0.9 * dt;
+          if (d <= sp) { k.x = gx; k.y = gy; k.amble = null; } else { k.dir = faceOf(gx - k.x, gy - k.y, k.dir); k.x += (gx - k.x) / d * sp; k.y += (gy - k.y) / d * sp; }
+        } else if (Math.random() < dt * 0.12) {
+          if (Math.random() < 0.6) k.dir = ["down", "left", "right", "down", "up"][Math.floor(Math.random() * 5)];
+          else { const gx = tx + (Math.random() - 0.5) * 1.6, gy = ty + (Math.random() - 0.5) * 1.2; if (walkable(w, Math.floor(gx), Math.floor(gy)) && dist(k.x, k.y, gx, gy) > 0.4) k.amble = [gx, gy]; }
+        }
       }
     }
     for (const id of walkers.keys()) if (!seen.has(id)) walkers.delete(id);
