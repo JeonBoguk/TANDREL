@@ -187,7 +187,8 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (KEYMAP[k] && playing() && !win) { e.preventDefault(); keys.add(KEYMAP[k]); return; }
-  if (G.fight && !G.fight.done && playing() && !win && ["f", "g", "x"].includes(k)) { e.preventDefault(); fightKey(k); return; } // 싸움 중: F 공격 · G 특기 · X 속성
+  if (G.fight && !G.fight.done && playing() && !win && (k === " " || k === "f")) { e.preventDefault(); fightKey("f"); return; } // 싸움 중: Space 공격 (평소처럼)
+  if (SKILL_KEYS.includes(k) && playing() && !win && G.myMagic(W).length) { e.preventDefault(); useSkill(k); return; } // 마법 칸 Z X V G (‘나’ 창에서 넣는다)
   const wk = { b: "codex", c: "info", i: "bag", k: "craft", m: "map", r: "rel", j: "story", n: "paperToday", q: "missions", u: "inf", p: "people", t: "towns", h: "help" }[k];
   if (wk) { e.preventDefault(); win === wk ? closeWin() : openWin(wk); return; }
   if (!playing() || win) return;
@@ -235,12 +236,27 @@ function interactFront() { actionAt().run(); }
 /** F: 일부러 공격 (무기를 들고 있을 때만) */
 let chickWarn = 0;
 /** 지도 위 싸움의 손 */
+// 마법 칸: 마법을 익히면 Z X V G 네 칸에 '지금 속성 특기'·'속성 바꾸기'·속성별 특기를 골라 넣는다 (기본 Z 특기, X 속성 바꾸기)
+const SKILL_KEYS = ["z", "x", "v", "g"];
+function skillSlots() { const e = G.ext(W); if (!e.skillKeys) e.skillKeys = { z: "special", x: "cycle", v: null, g: null }; return e.skillKeys; }
+function skillLabel(v) { const E = window.MAGIC_EL || {}, cur = E[G.ext(W).spell]; return !v ? "비어 있음" : v === "cycle" ? "속성 바꾸기" : v === "special" ? `특기${cur ? ` (${cur.special})` : ""}` : E[v] ? E[v].special : v; }
+function useSkill(k) {
+  const mm = G.myMagic(W), v = skillSlots()[k], e = G.ext(W), E = window.MAGIC_EL || {};
+  if (!mm.length) return;
+  if (!v) { toast(`${k.toUpperCase()} 칸이 비었다. ‘나’ 창(C)의 익힌 마법에서 넣는다.`); return; }
+  if (v === "cycle") { const r = G.fightCycle(W); if (r) toast(r); renderHotbar(true); renderHud(); return; }
+  G.ensureSpell(W);
+  if (v !== "special" && mm.some((m) => m.id === v)) e.spell = v;
+  if (G.fight && !G.fight.done) { const r = G.fightSpecial(W); toast(r || "특기를 다시 쓰려면 조금 기다려야 한다."); renderHotbar(true); renderHud(); return; }
+  const i = e.hot.indexOf("spell"); if (i >= 0) e.sel = i;   // 싸움 밖: 그 속성 주문을 손에 쥔다 (Space로 부린다)
+  toast(`${E[e.spell] ? E[e.spell].name : ""} 마법 주문을 손에 쥐었다. Space로 부린다.`); renderHotbar(true); renderHud();
+}
 function fightKey(k) { const r = k === "f" ? G.fightAttack(W) : k === "g" ? G.fightSpecial(W) : G.fightCycle(W); if (r && k !== "f") toast(r); if (k === "f" && r) view.swing = 0.25; renderHud(); }
 function renderFight() {
   const F = G.fight, box = $("#fightHud");
   if (!F || !playing()) { if (!box.hidden) box.hidden = true; return; }
   const live = F.foes.filter((f) => f.hp > 0).length, el = G.ext(W).spell, E = window.MAGIC_EL || {}, cur = F.myEls.some((m) => m.id === el) ? E[el] : null;
-  const txt = F.done ? { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐" }[F.done] : `${F.foeName} ${live}/${F.foes.length} · 맞은 횟수 ${F.hits}/${F.maxHit} · ${cur ? cur.name : "맨손"} · ${cur ? cur.special : "휘둘러 베기"} ${F.spec > 0 ? Math.ceil(F.spec) + "초" : "준비"} · 남은 ${Math.max(0, Math.ceil(F.dur - F.t))}초`;
+  const txt = F.done ? { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐" }[F.done] : `${F.foeName} ${live}/${F.foes.length} · 맞은 횟수 ${F.hits}/${F.maxHit} · ${cur ? cur.name : "맨손"} · ${cur ? cur.special : "휘둘러 베기"} ${F.spec > 0 ? Math.ceil(F.spec) + "초" : "준비"} · 남은 ${Math.max(0, Math.ceil(F.dur - F.t))}초 · Space 공격${F.myEls.length ? " · Z X V G 마법" : ""}`;
   if (box.textContent !== txt) box.textContent = txt; box.hidden = false;
 }
 function attackFront() {
@@ -363,13 +379,18 @@ function renderHotbar(force) {
   if (!playing()) { $("#hotbar").hidden = true; return; }
   $("#hotbar").hidden = false;
   const e = G.ext(W);
-  const sig = e.hot.join() + "|" + e.sel + "|" + e.hot.map((id) => e.inv[id] || 0).join();
+  const mm = G.myMagic(W), sk = mm.length ? skillSlots() : null;
+  const sig = e.hot.join() + "|" + e.sel + "|" + e.hot.map((id) => e.inv[id] || 0).join() + "|" + (sk ? SKILL_KEYS.map((k) => sk[k]).join() + e.spell : "");
   if (sig === hotSig && !force) return; hotSig = sig;
+  const EL = window.MAGIC_EL || {}, elOf = (v) => (v === "special" ? e.spell : EL[v] ? v : null);
+  const skills = sk ? [h("span", { class: "sep", "aria-hidden": "true" })].concat(SKILL_KEYS.map((k) => { const v = sk[k], el = elOf(v);
+    return h("button", { class: "slot skill" + (v ? "" : " empty"), type: "button", title: `${k.toUpperCase()}: ${skillLabel(v)}`, "aria-label": `마법 칸 ${k.toUpperCase()} ${skillLabel(v)}`, onclick: () => useSkill(k), style: el && EL[el] ? `border-color:${EL[el].color}` : "" },
+      h("span", { class: "k" }, k.toUpperCase()), h("span", { class: "sk", style: el && EL[el] ? `color:${EL[el].color}` : "" }, v === "cycle" ? "⇄" : v ? (EL[el] ? EL[el].name.slice(0, 1) : "?") : "")); })) : [];
   $("#hotbar").replaceChildren(...e.hot.map((id, i) => {
     const it = G.ITEMS[id], n = e.inv[id] || 0;
     return h("button", { class: "slot" + (!it.tool && !n ? " empty" : ""), type: "button", "aria-pressed": String(i === e.sel), title: `${it.name}${it.tool ? "" : ` ×${n}`}`, "aria-label": `${i + 1}번 ${it.name}`, onclick: () => { e.sel = i; renderHotbar(true); renderHud(); $("#world").focus(); } },
       h("span", { class: "k" }, i === 9 ? "0" : String(i + 1)), icon(id), !it.tool ? h("span", { class: "n" }, String(n)) : null);
-  }));
+  }), ...skills);
 }
 function renderMini() {
   const e = G.ext(W), marks = [];
@@ -604,7 +625,12 @@ function winInfo() {
       p.job === "hand" ? h("button", { class: "wbtn gold", type: "button", style: "margin-top:6px", onclick: () => openWin("jobpick") }, "내 일 정하기") : null,
       (() => { const mm = G.myMagic(W), EL = window.MAGIC_EL || {}; if (!mm.length) return null; G.ensureSpell(W);
         return [h("h3", null, "익힌 마법"), h("div", { class: "chips" }, mm.map((m) => h("button", { type: "button", class: "chip" + (e.spell === m.id ? " gold" : ""), style: `border-color:${EL[m.id].color}`, "aria-pressed": String(e.spell === m.id), title: `싸움: ${EL[m.id].special} — ${EL[m.id].specialHint}. 싸움 밖: ${EL[m.id].use}`, onclick: () => { e.spell = m.id; renderWin(); } }, `${EL[m.id].name} Lv${m.lv}`))),
-          (() => { const D = EL[e.spell]; return D ? h("div", { class: "small muted" }, `‘주문’으로: ${D.use} · 싸움 특기: ${D.special}`) : null; })()]; })(),
+          (() => { const D = EL[e.spell]; return D ? h("div", { class: "small muted" }, `‘주문’으로: ${D.use} · 싸움 특기: ${D.special}`) : null; })(),
+          h("h3", null, "마법 칸 (Z X V G)"), h("div", { class: "skillkeys" }, SKILL_KEYS.map((k) => { const sk = skillSlots();
+            const opts = [["", "비우기"], ["special", "지금 속성 특기"], ["cycle", "속성 바꾸기"], ...mm.map((m) => [m.id, `${EL[m.id].name} · ${EL[m.id].special}`])];
+            return h("label", { class: "row small", style: "gap:6px;align-items:center" }, h("kbd", null, k.toUpperCase()),
+              h("select", { "aria-label": `${k.toUpperCase()} 칸`, onchange: (ev) => { sk[k] = ev.target.value || null; renderHotbar(true); } },
+                opts.map(([v, l]) => h("option", { value: v, selected: (sk[k] || "") === v ? "selected" : null }, l)))); }))]; })(),
       h("h3", null, "아는 것"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id)); return ks.length ? h("div", { class: "chips" }, ks.map((k) => { const lv = A.skillLv(p, k.id); return h("button", { type: "button", class: "chip" + (k.lost ? " accent" : ""), onclick: () => openWin("codex", "k:" + k.id) }, k.name, lv >= 2 ? h("span", { class: "muted" }, ` ${A.SKILL_LV_NAME[lv]}`) : null); })) : h("p", { class: "small muted", style: "margin:0" }, "없음"); })()),
     h("div", null,
       h("h3", null, "가족"),
@@ -1010,7 +1036,7 @@ function winChron() {
 function winHelp() {
   const k = (a, b) => [h("span", null, a.split(" ").map((x) => h("kbd", null, x))), h("span", null, b)];
   return [h("div", { class: "grid2" },
-    h("div", null, h("h3", null, "조작"), h("div", { class: "keys" }, k("W A S D", "걷기 (방향키도 된다)"), k("Shift", "달리기 (기력을 쓴다)"), k("Space", "행동: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기 · 맨손이면 줍기). E도 같다"), k("F", "공격 (무기를 들고 있을 때)"), k("1 … 0", "단축바 고르기"),
+    h("div", null, h("h3", null, "조작"), h("div", { class: "keys" }, k("W A S D", "걷기 (방향키도 된다)"), k("Shift", "달리기 (기력을 쓴다)"), k("Space", "행동: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기 · 맨손이면 줍기). E도 같다"), k("Space", "싸움: 공격 (무기·맨손 모두)"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
       k("좌클릭", "도구 쓰기 · 걸어가기 · 말 걸기"), k("우클릭", "그냥 걸어가기"), k("휠", "확대 · 축소"), k("C I K R Q", "나: 정보·가방·만들기·관계·미션"), k("N J", "소식: 신문·이야기"), k("P T", "세계: 인물·마을"), k("M B H", "지도 · 도감 · 도움말"), k("Esc", "창 닫기"))),
     h("div", null, h("h3", null, "기본"), h("table", { class: "facts" }, h("tbody", null, [
       ["도감", "B. 얻어 본 것과 얻은 방법이 쌓인다"],
@@ -1291,7 +1317,7 @@ function setupTouch() {
   const use = h("button", { class: "padbtn", type: "button", "aria-label": "공격", hidden: true }, "공격"); // 무기를 들었을 때만 보인다
   const spc = h("button", { class: "padbtn", type: "button", "aria-label": "특기", hidden: true }, "특기"), cyc = h("button", { class: "padbtn", type: "button", "aria-label": "속성 바꾸기", hidden: true }, "속성"); // 싸움 중에만
   $("#game").append(h("div", { class: "pad", id: "pad" }, stick, h("div", { class: "padacts" }, spc, cyc, use, act)));
-  spc.addEventListener("click", () => { if (playing() && G.fight) fightKey("g"); }); cyc.addEventListener("click", () => { if (playing() && G.fight) fightKey("x"); });
+  spc.addEventListener("click", () => { if (playing() && G.fight) useSkill("z"); }); cyc.addEventListener("click", () => { if (playing() && G.fight) useSkill("x"); });   // 휴대폰: 마법 칸 Z·X
   setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()); if (spc.hidden === on) { spc.hidden = !on; cyc.hidden = !on || !G.fight.myEls.length; } }, 250);
   // 버튼 글자는 지금 누르면 일어날 일 (말 걸기·갈기·줍기·들어가기…)
   setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) act.textContent = a.label; const e = G.ext(W), wpn = !!(G.ITEMS[e.hot[e.sel]] || {}).weapon || !!(G.fight && !G.fight.done); if (use.hidden === wpn) use.hidden = !wpn; }, 200);
