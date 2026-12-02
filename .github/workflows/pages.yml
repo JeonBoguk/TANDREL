@@ -3,7 +3,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: ["game/**", ".github/workflows/pages.yml"]
+    paths: ["game/**", "tasks/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,9 +19,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/configure-pages@v5
+      # 작업 지시서도 함께 올린다: git·터미널이 없는 AI(웹 채팅)가 주소로 읽도록. 목록은 /tasks/
+      - run: |
+          mkdir -p _site && cp -r game/. _site/ && mkdir -p _site/tasks
+          for f in tasks/*.md; do cp "$f" "_site/tasks/$(basename "$f" .md).txt"; done
+          { echo '<!doctype html><meta charset="utf-8"><title>작업 지시서</title><h1>작업 지시서</h1><ul>'
+            for f in tasks/*.md; do b=$(basename "$f" .md); st=$(grep -m1 '^상태:' "$f" || true); echo "<li><a href=\"$b.txt\">$b</a> $st</li>"; done
+            echo '</ul><p>코드는 이 사이트 주소에 파일 이름을 붙여 읽는다. 예: ../game.js, ../render.js</p>'; } > _site/tasks/index.html
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: game
+          path: _site
   deploy:
     needs: build
     runs-on: ubuntu-latest
