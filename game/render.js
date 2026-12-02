@@ -1429,102 +1429,44 @@
       x.drawImage(spr, 0, 0); x.globalCompositeOperation = "source-atop"; x.fillStyle = "#ffffff"; x.fillRect(0, 0, c.width, c.height);
       x.globalCompositeOperation = "source-over"; return c;
     }
-    /** 단색 픽셀 타격 파편 및 8속성 마법 피격 효과 (그라데이션·글로우 없음) */
+    /** 단색 픽셀 타격 파편 및 8속성 마법 피격 효과 (fx.js PFX.hit, 버퍼 실제 픽셀) */
     drawHitFx(b, f, EL) {
       const [cx, cy] = this.toBuf(f.x, f.y), p = Math.min(1, Math.max(0, 1 - f.t / (f.max || 0.3)));
-      const sd = f.seed || 1, el = f.el, c = (el && EL[el] && EL[el].color) || "#e8e4dc";
-      b.fillStyle = c;
-      if (!el) {
-        for (let i = 0; i < 5; i++) {
-          const a = hash(sd, i, 1) * Math.PI * 2, d = (2 + hash(sd, i, 2) * 8) * p;
-          const px = Math.round(cx + Math.cos(a) * d), py = Math.round(cy + Math.sin(a) * d - (1 - p) * 2);
-          b.fillStyle = i % 2 ? c : "#ffffff"; b.fillRect(px, py, p < 0.6 ? 2 : 1, p < 0.6 ? 2 : 1);
-        }
-        return;
-      }
-      if (el === "fire") { // 위로 튀는 불티
-        for (let i = 0; i < 6; i++) {
-          const dx = (hash(sd, i, 3) - 0.5) * 14 * p, dy = -(3 + hash(sd, i, 4) * 14) * p;
-          b.fillStyle = i % 2 ? c : "#ffe27a"; b.fillRect(Math.round(cx + dx), Math.round(cy + dy), p < 0.55 ? 2 : 1, 2);
-        }
-      } else if (el === "frost") { // 사방으로 흩어지는 조각
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2 + hash(sd, i, 5) * 0.4, d = 11 * p;
-          b.fillStyle = i % 2 ? c : "#ffffff"; b.fillRect(Math.round(cx + Math.cos(a) * d) - 1, Math.round(cy + Math.sin(a) * d) - 1, 2, 2);
-        }
-      } else if (el === "storm") { // 짧은 지그재그
-        for (let i = 0; i < 3; i++) {
-          const ox = (i - 1) * 5, oy = -8 + i * 2;
-          b.fillStyle = i === 1 ? "#ffffff" : c;
-          b.fillRect(Math.round(cx + ox), Math.round(cy + oy), 2, 3);
-          b.fillRect(Math.round(cx + ox + 2), Math.round(cy + oy + 3), 2, 3);
-          b.fillRect(Math.round(cx + ox), Math.round(cy + oy + 6), 2, 3);
-        }
-      } else if (el === "earth") { // 아래로 떨어지는 돌가루
-        for (let i = 0; i < 6; i++) {
-          const dx = (hash(sd, i, 6) - 0.5) * 12 * (0.4 + p), dy = -4 + (6 + hash(sd, i, 7) * 10) * p * p;
-          b.fillStyle = i % 2 ? c : "#6a5a48"; b.fillRect(Math.round(cx + dx), Math.round(cy + dy), 2, 2);
-        }
-      } else if (el === "wind") { // 둥근 고리 (픽셀 점 원)
-        const r = Math.round(3 + p * 10);
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * Math.PI * 2 + p * 1.2;
-          b.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r * 0.65), 2, 1);
-        }
-      } else if (el === "verdant") { // 아래에서 올라오는 잎
-        for (let i = 0; i < 5; i++) {
-          const dx = (i - 2) * 3 + Math.round(Math.sin(p * 6 + i) * 1.5), dy = 7 - (10 + hash(sd, i, 8) * 8) * p;
-          b.fillStyle = i % 2 ? c : "#a6e078"; b.fillRect(Math.round(cx + dx), Math.round(cy + dy), 2, 1); b.fillRect(Math.round(cx + dx + 1), Math.round(cy + dy - 1), 1, 1);
-        }
-      } else if (el === "light") { // 십자 반짝임
-        const L = Math.round((p < 0.5 ? p * 2 : (1 - p) * 2) * 9);
-        b.fillStyle = "#ffffff"; b.fillRect(Math.round(cx - L), Math.round(cy), L * 2 + 1, 1); b.fillRect(Math.round(cx), Math.round(cy - L), 1, L * 2 + 1);
-        b.fillStyle = c; b.fillRect(Math.round(cx - 1), Math.round(cy - 1), 3, 3);
-      } else if (el === "shadow") { // 안으로 빨려드는 점
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2 + p * 1.5, d = 12 * (1 - p);
-          b.fillStyle = i % 2 ? c : "#261830"; b.fillRect(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d), 2, 2);
-        }
-      }
+      const col = (f.el && EL[f.el] && EL[f.el].color) || "#e8e4dc";
+      if (!root.PFX || !root.PFX.hit) return;
+      b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
+      root.PFX.hit(b, cx * RES, cy * RES, p, f.el || null, col, f.seed || 1);
+      b.restore();
     }
-    /** 싸움 밖 타격 파편 + 줍기 아이템 아이콘·회복 초록 점 */
+    /** 싸움 밖 타격 파편 + 줍기 아이템 아이콘·회복 효과 (fx.js PFX.pickup / PFX.heal) */
     worldFxLayer(b, EL) {
       for (const f of G.worldFx || []) if (f.kind === "hit") this.drawHitFx(b, f, EL);
       for (const pop of G.popups || []) {
         const [sx, sy] = this.toBuf(pop.x, pop.y), p = Math.min(1, Math.max(0, 1 - pop.t / (pop.max || 0.6)));
         if (pop.kind === "item") {
-          if (p > 0.75 && (Math.floor(this.t * 24) & 1)) continue; // 사라질 때 픽셀 점멸
-          const ic = itemIconCanvas(pop.id), dy = Math.round(sy - 30 - p * 10);
-          b.drawImage(ic, Math.round(sx - 6), dy, 12, 12);
-        } else if (pop.kind === "heal") {
-          for (let i = 0; i < 5; i++) {
-            const dx = Math.round((hash(pop.seed || 1, i, 9) - 0.5) * 12), dy = Math.round(sy - 10 - (8 + hash(pop.seed || 1, i, 10) * 12) * p);
-            if (p > 0.7 && ((dx + dy) & 1)) continue;
-            b.fillStyle = i % 2 ? "#72d864" : "#b8f29e"; b.fillRect(Math.round(sx + dx), dy, 2, 2);
+          const dy = Math.round(sy - 30 - p * 10);
+          if (root.PFX && root.PFX.pickup) {
+            b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
+            root.PFX.pickup(b, sx * RES, (dy + 6) * RES, p, (pop.id || "").length * 17 + (pop.n || 1));
+            b.restore();
           }
+          if (p > 0.78 && (Math.floor(this.t * 24) & 1)) continue;
+          b.drawImage(itemIconCanvas(pop.id), Math.round(sx - 6), dy, 12, 12);
+        } else if (pop.kind === "heal" && root.PFX && root.PFX.heal) {
+          b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
+          root.PFX.heal(b, sx * RES, sy * RES, p, pop.seed || 1);
+          b.restore();
         }
       }
     }
-    /** 굴뚝 연기: 단색 픽셀 + 체크무늬 디더로 투명도 표현 */
-    chimneySmoke(b, w, bd, cx, cy) {   // (cx, cy)는 예전 단위. 점은 버퍼 1칸(캐릭터와 같은 도트)으로 찍는다
+    /** 굴뚝 연기: fx.js PFX.smoke (4×4 바이어 디더 + 3톤 명암) */
+    chimneySmoke(b, w, bd, cx, cy) {
       const h = 6 + w.clock / 60, wk = (w.weather || {}).kind;
       const dense = (h >= 19 || h < 6 || wk === "비" || wk === "폭풍") ? 1 : 0;
-      const count = w.season === "겨울" ? 4 : 3, sd = bd.x * 13 + bd.y * 7, X0 = Math.round(cx * RES), Y0 = Math.round(cy * RES);
+      const count = w.season === "겨울" ? 4 : 3, sd = bd.x * 13 + bd.y * 7;
+      if (!root.PFX || !root.PFX.smoke) return;
       b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
-      b.fillStyle = dense ? "#8a9098" : "#c6cbd2";
-      for (let i = 0; i < count; i++) {
-        const phase = ((this.t * 0.32 + hash(sd, i, 11)) % 1);
-        const px0 = Math.round(X0 + Math.sin(phase * 4 + i + sd) * 5 + phase * 6);
-        const py0 = Math.round(Y0 - 4 - phase * 28);
-        const r = phase < 0.35 ? 3 : phase < 0.7 ? 5 : 4;
-        const step = phase < 0.45 ? (dense ? 1 : 2) : phase < 0.75 ? 2 : 3;
-        for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-          if (dx * dx + dy * dy > r * r + 1) continue;
-          if (step === 2 && ((px0 + dx + py0 + dy) & 1)) continue;
-          if (step === 3 && ((px0 + dx + py0 + dy) % 3 !== 0)) continue;
-          b.fillRect(px0 + dx, py0 + dy, 1, 1);
-        }
-      }
+      root.PFX.smoke(b, Math.round(cx * RES), Math.round(cy * RES), this.t, sd, count, dense);
       b.restore();
     }
     person(b, n, sx, sy, dir, moving, isPlayer, state) {

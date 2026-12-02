@@ -240,5 +240,188 @@
     return out;
   }
 
-  root.PFX = { stamp, night, flicker, flame, torch, campfire, rain, snow, fog, rays, fireflies, bay };
+  // ------------------------------------------------------------ 타격·8속성 마법·줍기·회복·굴뚝 연기 (patch-gg/pixelfx 레시피 참고, 단색 픽셀+바이어 디더)
+  const dot = (ctx, x, y, c, s = 1) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), s, s); };
+  const seg = (ctx, x0, y0, x1, y1, c, s = 1) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+    ctx.fillStyle = c;
+    for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(x0 + (x1 - x0) * (i / n)), Math.round(y0 + (y1 - y0) * (i / n)), s, s);
+  };
+  const cross = (ctx, x, y, r, c, core = "#ffffff") => {
+    const X = Math.round(x), Y = Math.round(y), R = Math.round(r);
+    if (R <= 0) return;
+    ctx.fillStyle = c; ctx.fillRect(X - R, Y, R * 2 + 1, 1); ctx.fillRect(X, Y - R, 1, R * 2 + 1);
+    if (R >= 2) { ctx.fillStyle = core; ctx.fillRect(X - 1, Y, 3, 1); ctx.fillRect(X, Y - 1, 1, 3); }
+  };
+  const puff = (ctx, cx, cy, r, cLight, cMid, cDark, alpha) => {
+    const X = Math.round(cx), Y = Math.round(cy), R = Math.max(1, Math.round(r));
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const q = (dx * dx + dy * dy) / (R * R + 0.5);
+      if (q > 1) continue;
+      const a = alpha * (1 - q * 0.45);
+      if (a <= bay(X + dx, Y + dy)) continue;
+      ctx.fillStyle = (dx + dy < -R * 0.35) ? cLight : (dx + dy > R * 0.45) ? cDark : cMid;
+      ctx.fillRect(X + dx, Y + dy, 1, 1);
+    }
+  };
+  /** 타격·8속성 마법 피격 효과 (x, y: 버퍼 실제 픽셀, p: 0~1 진행도) */
+  function hit(ctx, x, y, p, el, col, sd = 1) {
+    const X = Math.round(x), Y = Math.round(y), c = col || "#e8e4dc", e = 1 - (1 - p) * (1 - p);
+    if (!el) { // impacts/blunt-hit + hit-spark: 흰 코어 + 잉크선 충격선 + 튀는 파편
+      if (p < 0.25) {
+        const rr = Math.round(5 * (1 - p * 2.5));
+        puff(ctx, X, Y, rr + 2, "#ffffff", "#f6ead2", "#1d1620", 1);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + hash(sd, i, 1) * 0.5, r0 = 4, r1 = 8 + hash(sd, i, 2) * 7;
+          seg(ctx, X + Math.cos(a) * r0, Y + Math.sin(a) * r0, X + Math.cos(a) * r1, Y + Math.sin(a) * r1, i % 2 ? "#ffffff" : "#1d1620", 1);
+        }
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = hash(sd, i, 3) * Math.PI * 2, d = (4 + hash(sd, i, 4) * 16) * e;
+        const px0 = X + Math.cos(a) * d, py0 = Y + Math.sin(a) * d + p * p * 7;
+        const tx = px0 - Math.cos(a) * 3 * (1 - p), ty = py0 - Math.sin(a) * 3 * (1 - p);
+        if (1 - p * 0.85 <= bay(Math.round(px0), Math.round(py0))) continue;
+        seg(ctx, tx, ty, px0, py0, p < 0.4 ? "#ffffff" : i % 2 ? "#f6ead2" : "#b09c90", 1);
+        dot(ctx, px0, py0, p < 0.3 ? "#ffffff" : "#1d1620", 1);
+      }
+      return;
+    }
+    if (el === "fire") { // fire/fireball: 백열 핵 + 위로 솟는 불티 줄기 + 잿가루
+      if (p < 0.35) puff(ctx, X, Y, Math.round(7 * (1 - p * 1.6)), "#fff7d6", "#ffe27a", "#f2762a", 1 - p);
+      for (let i = 0; i < 8; i++) {
+        const spread = (hash(sd, i, 5) - 0.5) * 24, rise = 6 + hash(sd, i, 6) * 24;
+        const px0 = X + spread * e + Math.sin(p * 8 + i) * 2, py0 = Y - rise * e;
+        const colI = p < 0.25 ? "#fff7d6" : p < 0.5 ? "#ffe27a" : p < 0.78 ? "#f2762a" : "#c0401e";
+        seg(ctx, px0, py0 + 3 * (1 - p), px0, py0, colI, p < 0.55 ? 2 : 1);
+      }
+    } else if (el === "frost") { // ice/frost-nova + ice-shatter: 다이아 결정 조각 + 눈꽃 반짝임
+      if (p < 0.3) cross(ctx, X, Y, 8 * (1 - p * 2), "#a6ecff", "#ffffff");
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + hash(sd, i, 7) * 0.4, d = (4 + hash(sd, i, 8) * 18) * e;
+        const px0 = Math.round(X + Math.cos(a) * d), py0 = Math.round(Y + Math.sin(a) * d);
+        if (p > 0.75 && bay(px0, py0) > 1 - p) continue;
+        dot(ctx, px0 - 1, py0, "#2c58aa", 1); dot(ctx, px0 + 1, py0, "#2c58aa", 1);
+        dot(ctx, px0, py0 - 1, "#a6ecff", 1); dot(ctx, px0, py0 + 1, "#a6ecff", 1);
+        dot(ctx, px0, py0, "#ffffff", 1);
+      }
+    } else if (el === "storm") { // lightning/chain-lightning: 프레임마다 튀는 지그재그 갈래 + 스파크
+      const step = Math.floor(p * 12);
+      for (let b = 0; b < 3; b++) {
+        let lx = X + (b - 1) * 7, ly = Y - 14;
+        for (let k = 0; k < 5; k++) {
+          const nx = lx + (hash(sd + step, b * 7 + k, 9) - 0.5) * 10, ny = ly + 5;
+          seg(ctx, lx - 1, ly, nx - 1, ny, c, 1);
+          seg(ctx, lx, ly, nx, ny, "#ffffff", 1);
+          lx = nx; ly = ny;
+        }
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = hash(sd, i, 10) * Math.PI * 2, d = (6 + hash(sd, i, 11) * 14) * e;
+        dot(ctx, X + Math.cos(a) * d, Y + Math.sin(a) * d, i % 2 ? "#ffffff" : c, 1);
+      }
+    } else if (el === "earth") { // impacts/blunt-hit + nature/earth-spike: 외곽선 있는 돌덩이 + 바닥 먼지
+      for (let i = 0; i < 4; i++) {
+        const ox = (i - 1.5) * 7 * (0.4 + e), oy = 5 - Math.abs(i - 1.5);
+        puff(ctx, X + ox, Y + oy, 3 + (1 - p) * 2, "#dccab4", "#b09c90", "#6e5a5a", 0.9 * (1 - p));
+      }
+      for (let i = 0; i < 6; i++) {
+        const vx = (hash(sd, i, 12) - 0.5) * 22, vy = -(6 + hash(sd, i, 13) * 14);
+        const px0 = Math.round(X + vx * p), py0 = Math.round(Y + vy * p + 26 * p * p);
+        dot(ctx, px0 - 1, py0 - 1, "#2a2226", 3);
+        dot(ctx, px0, py0, i % 2 ? c : "#b09c90", 2);
+        dot(ctx, px0, py0, "#dccab4", 1);
+      }
+    } else if (el === "wind") { // nature/tornado: 이중 회전 픽셀 고리 + 바람결
+      for (let ring = 0; ring < 2; ring++) {
+        const r = (5 + ring * 4) + p * (16 - ring * 3), spin = p * (ring ? -4.5 : 5.5);
+        for (let i = 0; i < 16; i++) {
+          if ((i + ring) % 4 === 0) continue;
+          const a = (i / 16) * Math.PI * 2 + spin;
+          const px0 = X + Math.cos(a) * r, py0 = Y + Math.sin(a) * r * 0.55;
+          dot(ctx, px0, py0, i % 3 === 0 ? "#ffffff" : c, p < 0.5 ? 2 : 1);
+        }
+      }
+    } else if (el === "verdant") { // nature/leaf-storm: 나선형으로 솟아오르며 뒤집히는 3톤 잎사귀
+      const LCOL = ["#2f7a2a", "#6cb83a", "#c8f070"];
+      for (let i = 0; i < 7; i++) {
+        const th = hash(sd, i, 14) * Math.PI * 2 + p * 6.2;
+        const r = 4 + (8 + hash(sd, i, 15) * 6) * e;
+        const px0 = Math.round(X + Math.cos(th) * r), py0 = Math.round(Y + 12 - (16 + hash(sd, i, 16) * 14) * e + Math.sin(th) * 3);
+        const flip = Math.cos(th * 2) > 0;
+        dot(ctx, px0, py0, LCOL[i % 3], 2);
+        dot(ctx, px0 + (flip ? 2 : -1), py0 - 1, "#c8f070", 1);
+        dot(ctx, px0 - (flip ? 1 : -2), py0 + 1, "#2f7a2a", 1);
+      }
+    } else if (el === "light") { // holy/blessing: 4방향 성광 + 확장 링 + 반짝임
+      const L = Math.round((p < 0.4 ? p / 0.4 : Math.max(0, 1 - (p - 0.4) / 0.6)) * 16);
+      cross(ctx, X, Y, L, "#f2b46a", "#ffffff");
+      cross(ctx, X, Y, Math.round(L * 0.65), "#fff0cf", "#ffffff");
+      const r = 4 + p * 14;
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const px0 = Math.round(X + Math.cos(a) * r), py0 = Math.round(Y + Math.sin(a) * r * 0.65);
+        if (1 - p > bay(px0, py0)) dot(ctx, px0, py0, i % 2 ? "#ffffff" : c, 1);
+      }
+    } else if (el === "shadow") { // shadow/black-hole: 바이어 디더 공허 핵 + 안으로 빨려드는 줄기
+      const coreR = Math.round(5 * (p < 0.5 ? p * 2 : 2 - p * 2) + 2);
+      puff(ctx, X, Y, coreR + 2, c, "#2e2440", "#120d1c", 0.95);
+      puff(ctx, X, Y, coreR, "#120d1c", "#120d1c", "#120d1c", 1);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + p * 3.2, d1 = 22 * (1 - p), d0 = Math.max(2, d1 - 6);
+        seg(ctx, X + Math.cos(a) * d1, Y + Math.sin(a) * d1, X + Math.cos(a) * d0, Y + Math.sin(a) * d0, i % 2 ? c : "#857399", 1);
+      }
+    }
+  }
+  /** 줍기: pickups/collect-burst (흰 십자 플래시 + 확장 고리 + 휘어지며 멈추는 별빛) */
+  function pickup(ctx, x, y, p, sd = 1) {
+    const X = Math.round(x), Y = Math.round(y), e = 1 - (1 - p) * (1 - p);
+    if (p < 0.28) cross(ctx, X, Y, Math.round(7 * (1 - p / 0.28)), "#ffd994", "#ffffff");
+    if (p < 0.55) {
+      const r = 3 + (p / 0.55) * 13;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        dot(ctx, X + Math.cos(a) * r, Y + Math.sin(a) * r * 0.7, i % 2 ? "#ffffff" : "#ffd994", 1);
+      }
+    }
+    for (let i = 0; i < 6; i++) {
+      const a0 = (i / 6) * Math.PI * 2 + hash(sd, i, 21) * 0.4, turn = (i % 2 ? 1 : -1) * 0.8 * e;
+      const d = (6 + hash(sd, i, 22) * 11) * e, px0 = X + Math.cos(a0 + turn) * d, py0 = Y + Math.sin(a0 + turn) * d;
+      if (1 - p * 0.9 <= bay(Math.round(px0), Math.round(py0))) continue;
+      if (i % 2 === 0 && p < 0.7) cross(ctx, px0, py0, 2, "#ffd994", "#ffffff");
+      else dot(ctx, px0, py0, i % 3 ? "#fff0cf" : "#ffffff", 1);
+    }
+  }
+  /** 회복: holy/heal (몸을 감싸고 오르는 빛의 고리 + 나선 입자 + 십자 반짝임) */
+  function heal(ctx, x, y, p, sd = 1) {
+    const X = Math.round(x), Y = Math.round(y), e = 1 - (1 - p) * (1 - p);
+    const hy = Y - 4 - 24 * e, rx = 11 * (1 - p * 0.25);
+    if (p < 0.85) {
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2 + p * 3;
+        const px0 = Math.round(X + Math.cos(a) * rx), py0 = Math.round(hy + Math.sin(a) * rx * 0.32);
+        if (1 - p * 0.85 > bay(px0, py0)) dot(ctx, px0, py0, i % 3 === 0 ? "#ffffff" : "#b8f29e", 1);
+      }
+    }
+    for (let i = 0; i < 6; i++) {
+      const th = hash(sd, i, 25) * Math.PI * 2 + p * 4.5, r = 6 + hash(sd, i, 26) * 7;
+      const px0 = Math.round(X + Math.cos(th) * r), py0 = Math.round(Y - 6 - (10 + hash(sd, i, 27) * 24) * e);
+      if (1 - p * 0.85 <= bay(px0, py0)) continue;
+      if (i < 3) cross(ctx, px0, py0, p < 0.55 ? 2 : 1, "#72d864", "#e8ffda");
+      else dot(ctx, px0, py0, i % 2 ? "#72d864" : "#b8f29e", 2);
+    }
+  }
+  /** 굴뚝 연기: 4×4 바이어 디더 + 3톤 명암 덩어리 */
+  function smoke(ctx, x, y, t, sd, count, dense) {
+    const cL = dense ? "#aeb4bc" : "#dce0e6", cM = dense ? "#828892" : "#aeb4be", cD = dense ? "#565c66" : "#7e8590";
+    for (let i = 0; i < count; i++) {
+      const phase = (t * 0.3 + hash(sd, i, 11)) % 1;
+      const sway = N(t * 0.7 + i, 1.3, sd + i) * (3 + phase * 5) + phase * 7;
+      const px0 = x + sway, py0 = y - 3 - phase * 30;
+      const r = 2.5 + Math.sin(phase * Math.PI) * 3.2;
+      const alpha = (dense ? 0.92 : 0.78) * (phase < 0.15 ? phase / 0.15 : 1 - (phase - 0.15) / 0.85);
+      puff(ctx, px0, py0, r, cL, cM, cD, alpha);
+    }
+  }
+
+  root.PFX = { stamp, night, flicker, flame, torch, campfire, rain, snow, fog, rays, fireflies, bay, hit, pickup, heal, smoke };
 })(typeof window !== "undefined" ? window : globalThis);
