@@ -225,7 +225,7 @@ function actionAt() {
   if (n) { const k = G.walkers.get(n.id); if (it.weapon && k && (k.fight || k.chase)) return { label: "공격", run: () => useTool(tx, ty) }; return { label: "말 걸기", run: () => openTalk(n.id) }; }
   const an = G.animals.find((a) => Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1);
   if (an && an.type === "chicken") return { label: "쓰다듬기", run: () => toast(pick1(["닭이 꼬꼬댁 하고 고개를 갸웃했다.", "닭이 손바닥을 콕 쪼았다.", "마을 사람이 기르는 닭이다. 순하다."])) }; // 마을 닭은 주인이 있다
-  if (an) return { label: it.weapon || it.act === "throw" ? "공격" : "잡기", run: () => useTool(tx, ty) };
+  if (an && (it.weapon || it.act === "throw")) return { label: "공격", run: () => useTool(tx, ty) };   // 맨손이면 짐승은 Space(주먹질)로 친다: E는 그대로 줍기
   if (item === "hand" && G.sampleSpot && G.sampleSpot(W, tx, ty)) return { label: "표본 모으기", run: () => useTool(tx, ty) }; // 마탑 수습
   const inB = G.insideBuilding(W), myHome = inB && G.MAP.buildings.find((b) => b.town === W.player.home && b.kind === "inn");
   const myFurn = myHome && inB.id === myHome.id && ((e.furn || {})[inB.id] || []).some((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
@@ -234,7 +234,7 @@ function actionAt() {
   return { label: TOOL_WORD[item] || (it.weapon ? "휘두르기" : it.seed ? "심기" : it.food || it.energy ? "먹기" : "쓰기"), run: () => useTool(tx, ty) };
 }
 function interactFront() { actionAt().run(); }
-/** Space: 곁(1.6칸)에 덤비는 짐승이나 나와 싸우는 사람이 있으면 그쪽을 보고 친다. 없으면 앞 칸에 손에 든 도구를 쓴다. 사람에게 말 걸기·건물 메뉴는 E */
+/** Space: 곁(1.6칸)에 덤비는 짐승이나 나와 싸우는 사람이 있으면 그쪽을 보고 친다. 없으면 앞 칸에 손에 든 도구를 쓴다(맨손이면 주먹질). 사람에게 말 걸기·건물 메뉴·줍기는 E */
 function strikeFront() {
   const P = W.ppos, near = (x, y) => Math.hypot(x - P.x, y - P.y);
   const an = G.animals.filter((a) => a.type !== "chicken" && near(a.x, a.y) < 1.6).sort((a, b) => near(a.x, a.y) - near(b.x, b.y))[0];
@@ -242,6 +242,8 @@ function strikeFront() {
   const t = an || (foe && foe.k);
   if (t) G.face(W, Math.floor(t.x), Math.floor(t.y));
   const [tx, ty] = G.facingTile(W);
+  const e = G.ext(W), held = e.hot[e.sel] || "hand";
+  if (held === "hand") { view.swing = 0.2; const r = G.punch(W, tx, ty); if (r) toast(r); renderHud(); return; }   // 맨손 Space: 주먹질 (줍기는 E)
   useTool(tx, ty);
 }
 /** F: 일부러 공격 (무기를 들고 있을 때만) */
@@ -1047,7 +1049,7 @@ function winChron() {
 function winHelp() {
   const k = (a, b) => [h("span", null, a.split(" ").map((x) => h("kbd", null, x))), h("span", null, b)];
   return [h("div", { class: "grid2" },
-    h("div", null, h("h3", null, "조작"), h("div", { class: "keys" }, k("W A S D", "걷기 (방향키도 된다)"), k("Shift", "달리기 (기력을 쓴다)"), k("E", "상호작용: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기). Enter도 같다"), k("Space", "공격·도구 쓰기: 곁에 덤비는 짐승이 있으면 그쪽을 친다 (말을 걸거나 건물을 열지 않는다)"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
+    h("div", null, h("h3", null, "조작"), h("div", { class: "keys" }, k("W A S D", "걷기 (방향키도 된다)"), k("Shift", "달리기 (기력을 쓴다)"), k("E", "상호작용: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기). Enter도 같다"), k("Space", "공격·도구 쓰기: 곁에 덤비는 짐승이 있으면 그쪽을 친다. 맨손이면 주먹질(줍기는 E). 말을 걸거나 건물을 열지 않는다"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
       k("좌클릭", "도구 쓰기 · 걸어가기 · 말 걸기"), k("우클릭", "그냥 걸어가기"), k("휠", "확대 · 축소"), k("C I K R Q", "나: 정보·가방·만들기·관계·미션"), k("N J", "소식: 신문·이야기"), k("P T", "세계: 인물·마을"), k("M B H", "지도 · 도감 · 도움말"), k("Esc", "창 닫기"))),
     h("div", null, h("h3", null, "기본"), h("table", { class: "facts" }, h("tbody", null, [
       ["도감", "B. 얻어 본 것과 얻은 방법이 쌓인다"],
@@ -1331,7 +1333,7 @@ function setupTouch() {
   spc.addEventListener("click", () => { if (playing() && G.fight) useSkill("z"); }); cyc.addEventListener("click", () => { if (playing() && G.fight) useSkill("x"); });   // 휴대폰: 마법 칸 Z·X
   setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()); if (spc.hidden === on) { spc.hidden = !on; cyc.hidden = !on || !G.fight.myEls.length; } }, 250);
   // 버튼 글자는 지금 누르면 일어날 일 (말 걸기·갈기·줍기·들어가기…)
-  setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) act.textContent = a.label; const e = G.ext(W), wpn = !!(G.ITEMS[e.hot[e.sel]] || {}).weapon || !!(G.fight && !G.fight.done); if (use.hidden === wpn) use.hidden = !wpn; }, 200);
+  setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) act.textContent = a.label; const e = G.ext(W), wpn = !!(G.ITEMS[e.hot[e.sel]] || {}).weapon || (e.hot[e.sel] || "hand") === "hand" || !!(G.fight && !G.fight.done);   // 맨손이면 주먹질 버튼 if (use.hidden === wpn) use.hidden = !wpn; }, 200);
   let id = null;
   const dirs = ["left", "right", "up", "down"];
   const set = (ev) => {

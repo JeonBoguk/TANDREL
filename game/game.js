@@ -1487,6 +1487,17 @@
       if (okA(a.x, ny)) a.y = ny; else a.vy = -a.vy;
     }
   }
+  /** 맨손 주먹질 (Space): 앞 칸의 야생 짐승을 약하게 친다. 마을 닭·사람은 치지 않는다(일부러 치려면 F). 짐승이 없으면 허공에 휘두를 뿐 */
+  const PUNCH = 0.7;   // 토끼(2)는 세 번, 늑대(5)는 여덟 번: 맨손 사냥은 되지만 사나운 짐승은 무기가 낫다
+  function punch(w, tx, ty) {
+    const p = w.player;
+    p.energy = Math.max(0, p.energy - 1);
+    G.onSwing && G.onSwing();
+    const a = animals.find((x) => x.type !== "chicken" && dist(x.x, x.y, tx + 0.5, ty + 0.5) < 1.1);
+    if (!a) return null;
+    const t = hitAnimal(w, a, PUNCH, "주먹으로 쳤다");
+    log(w, t); return t;
+  }
   function hitAnimal(w, a, dmg, verb = "베었다") {
     const def = ANIMAL[a.type];
     a.hp -= dmg; a.hurt = 0.3; feel(a.hp <= 0 ? "medium" : "small"); pushFx(G.worldFx, { kind: "hit", x: a.x, y: a.y - 0.3, t: 0.26, max: 0.26, seed: a.id });
@@ -2266,7 +2277,7 @@
     const npcHere = npcAtTile(w, tx, ty);
     const animal = animals.find((a) => dist(a.x, a.y, tx + 0.5, ty + 0.5) < 1.1);
     const out = (t, mins, en) => { if (mins || en) spend(w, mins || 0, en || 0); if (t) log(w, t); return t; };
-    if (tool.weapon || (item === "hand" && animal && animal.type !== "chicken" && false)) {
+    if (tool.weapon) {   // 맨손으로 짐승을 치는 것은 punch (Space)
       p.energy = Math.max(0, p.energy - 1.5);
       G.onSwing && G.onSwing();
       if (animal) return out(hitAnimal(w, animal, weaponDmg(w)));
@@ -3275,7 +3286,7 @@
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, fDamage, feel, FEEL, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, punch, PUNCH, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;

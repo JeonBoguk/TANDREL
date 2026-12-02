@@ -668,6 +668,21 @@
       b.life = { act: "social", until: 9e9, day: W.day, place: "tavern", with: a.id, host: a.id };
       t.check(G.activity(W, a).includes(b.name), `같이 주점에 있으면 함께: ${G.activity(W, a)}`);
     } },
+    { id: "punch", name: "맨손 주먹질: Space로 앞 칸 야생 짐승을 약하게 친다(토끼는 세 번에 잡힌다). 마을 닭은 치지 않고, 짐승이 없으면 허공에 휘두를 뿐", run(t) {
+      const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.energy = 100;
+      const tx = Math.floor(W.ppos.x) + 1, ty = Math.floor(W.ppos.y);
+      G.animals.length = 0;
+      t.check(G.punch(W, tx, ty) === null, "짐승이 없으면 아무것도 맞지 않는다");
+      G.animals.push({ id: 991, type: "chicken", town: "x", x: tx + 0.5, y: ty + 0.5, hp: 1, vx: 0, vy: 0, t: 9, state: "idle", hurt: 0, cd: 0 });
+      t.check(G.punch(W, tx, ty) === null && G.animals.some((a) => a.id === 991), "마을 닭은 주먹질로 치지 않는다 (F로만)");
+      G.animals.length = 0;
+      G.animals.push({ id: 992, type: "rabbit", x: tx + 0.5, y: ty + 0.5, hp: 2, vx: 0, vy: 0, t: 9, state: "idle", hurt: 0, cd: 0 });
+      const meat0 = (t.e().inv.meat || 0); let n = 0;
+      while (G.animals.some((a) => a.id === 992) && n < 10) { const a = G.animals.find((a) => a.id === 992); a.x = tx + 0.5; a.y = ty + 0.5; G.punch(W, tx, ty); n++; }
+      t.check(n === Math.ceil(2 / G.PUNCH) && (t.e().inv.meat || 0) > meat0, `토끼를 주먹 ${n}번에 잡아 고기를 얻는다`);
+      t.check(p.energy < 100, "주먹질은 기력을 쓴다");
+      G.animals.length = 0;
+    } },
     { id: "indoortalk", name: "건물 안에서 일하는 사람: 같은 건물·같은 층에 들어가면 앞 칸에서 잡혀 말을 걸 수 있고, 짐승은 건물 안으로 들어오지 않는다", run(t) {
       const W = t.w; W.ppos = W.ppos || { x: 75, y: 60 };
       W.clock = (10 - 6) * 60;
