@@ -178,10 +178,12 @@ const EYE_Y = 16, EYE_FX = [15, 22], EYE_SX = 23;
 const SYM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 function personFrameMQ(L, dir, frame, MQ, PT) {
-  const B = new Buf(40, 56), view = dir === "left" || dir === "right" ? "right" : dir, fk = frame === 1 ? 1 : frame === 3 ? 3 : 0;
+  // 그림판: 사람 좌표(40×56, 발끝 (20, 55))는 그대로, 실제 판은 사방에 여백을 둔 64×72 (긴 괭이·창·높은 모자가 잘리지 않게). 발끝은 판 (32, 71)
+  const PX = 12, PY = 16, BW = 64, BH = 72;
+  const B = new Buf(BW, BH), view = dir === "left" || dir === "right" ? "right" : dir, fk = frame === 1 ? 1 : frame === 3 ? 3 : 0;
   const r4 = (r) => [darken(r[0], 0.25), r[0], r[1], r[2]];
   const skin = r4(L.skin), pants = r4(L.pants), boots = L.boots ? [L.boots[0], L.boots[1], lighten(L.boots[1], 0.3)] : ["#3a2620", "#5a3e30", "#8a6a58"];
-  const set = (x, y, c) => { if (c && x >= 0 && y >= 0 && x < 40 && y < 56) B.set(x, y, c); };
+  const set = (x, y, c) => { x += PX; y += PY; if (c && x >= 0 && y >= 0 && x < BW && y < BH) B.set(x, y, c); };
   const top = L.top || "shirt", over = L.over || null, bottom = top === "robe" ? "robe" : L.bottom || "pants";
   // 손에 든 것: 생성 그림(PARTS32 "prop:이름", 쥔 자리 ax·ay)이 있으면 그것, 없으면 예전 코드 그림
   const gp = PT && L.prop ? PT["prop:" + L.prop] : null, prop = gp ? { rows: gp.rows, ax: gp.ax, ay: gp.ay, back: gp.long, gen: true } : L.prop && PROPS32[L.prop] ? PROPS32[L.prop] : null, hatKey = L.hat32 || L.hat, hooded = hatKey === "hood";
@@ -194,7 +196,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const pk = (id) => { const p = PT && id && PT[id]; if (!p) return null; return (view === "right" && fk && p.views["right" + fk]) || p.views[view] || null; };
   const lay = (pt, ramp, fromY = 0) => {
     if (!pt) return;
-    if (pt.erase) pt.erase.forEach((r, y) => { for (let x = 1; x <= 40 && x < r.length; x++) if (r[x] === "x") B.px[y * 40 + x - 1] = 0; });
+    if (pt.erase) pt.erase.forEach((r, y) => { for (let x = 1; x <= 40 && x < r.length; x++) if (r[x] === "x") B.px[(y + PY) * BW + x - 1 + PX] = 0; });
     pt.rows.forEach((r, y) => { if (y < fromY) return; for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(x - 1, y, ch >= "0" && ch <= "3" ? ramp[+ch] : pt.pal[SYM.indexOf(ch)]); } });
   };
   // 모자: 조각(PARTS32의 hat·hatfix)이 있으면 그것, 없으면 예전 코드 모자. 쓰면 챙(모자에서 가장 넓은 줄)보다 위의 머리카락은 모자 속이라 그리지 않는다. 머리띠·작은 관은 그대로
@@ -276,8 +278,8 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   B.outline(INK);
 
   // ---- 키 작은 종족: 허벅지 네 줄을 빼고 윗몸을 내린다
-  if (L.short) { const px = B.px.slice(); B.px.fill(0); for (let y = 4; y < 56; y++) { const sy = y <= 45 ? y - 4 : y; for (let x = 0; x < 40; x++) B.px[y * 40 + x] = px[sy * 40 + x]; } }
-  if (dir === "left") { const F = new Buf(40, 56); F.blit(B, 0, 0, true); return F; }
+  if (L.short) { const px = B.px.slice(); B.px.fill(0); for (let y = 4; y < BH; y++) { const sy = y <= 45 + PY ? y - 4 : y; for (let x = 0; x < BW; x++) B.px[y * BW + x] = px[sy * BW + x]; } }
+  if (dir === "left") { const F = new Buf(BW, BH); F.blit(B, 0, 0, true); return F; }
   return B;
 }
 

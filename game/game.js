@@ -1293,7 +1293,7 @@
     const e = ext(w);
     if (dx || dy) {
       const len = Math.hypot(dx, dy); dx /= len; dy /= len;
-      e.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+      e.facing = faceOf(dx, dy, e.facing);
     } else return false;
     const sp = (running && p.energy > 5 ? RUN : SPEED) * dt * ((e.hasteUntil || 0) > absMin(w) ? 1.4 : 1) * fightSpeedMul(); // 바람 마법: 발이 가볍다 · 싸움 중 느려짐·묶임
     const nx = w.ppos.x + dx * sp, ny = w.ppos.y + dy * sp;
@@ -1343,7 +1343,7 @@
   }
   function face(w, tx, ty) {
     const dx = tx + 0.5 - w.ppos.x, dy = ty + 0.5 - w.ppos.y;
-    ext(w).facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+    ext(w).facing = faceOf(dx, dy, ext(w).facing);
   }
 
   // ================================================================ 농사
@@ -1447,6 +1447,13 @@
     return `${jo(def.name, "을/를")} 잡았다! (${got.join(", ")})`;
   }
 
+  /** 걷는 방향 → 그림 방향. 대각선은 옆모습으로(정면·옆이 번갈아 깜빡이지 않게), 이미 옆을 보고 있으면 세로가 꽤 커져야 바꾼다 */
+  function faceOf(dx, dy, prev) {
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    if (ax + ay < 1e-6) return prev || "down";
+    const side = prev === "left" || prev === "right" ? ax >= ay * 0.45 : ax >= ay * 0.7;
+    return side ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+  }
   // ================================================================ 주민의 움직임
   const walkers = new Map();
   function scheduleSpot(w, n) {
@@ -1948,7 +1955,7 @@
         k = walkers.get(n.id);
         if (!k || !k.road || dist(k.x, k.y, sx, sy) > 6) { k = { x: sx, y: sy, town: n.town, war: false, road: true, path: [], goal: null, inside: false, flee: 0, chase: false, say: k ? k.say : null, sayT: k ? k.sayT : 0, dir: "down", hitCd: 0, fight: false }; walkers.set(n.id, k); }
         const ddx = sx - k.x, ddy = sy - k.y;
-        if (Math.abs(ddx) + Math.abs(ddy) > 0.01) k.dir = Math.abs(ddx) > Math.abs(ddy) ? (ddx > 0 ? "right" : "left") : ddy > 0 ? "down" : "up";
+        if (Math.abs(ddx) + Math.abs(ddy) > 0.01) k.dir = faceOf(ddx, ddy, k.dir);
         k.x += ddx * Math.min(1, dt * 3); k.y += ddy * Math.min(1, dt * 3); k.sayT = Math.max(0, k.sayT - dt);
         continue;
       }
@@ -1971,7 +1978,7 @@
           else { gx = sb.x + st[0] + 0.5; gy = sb.y + st[1] + 0.5; if (dist(k.x, k.y, gx, gy) < 0.06) { k.f = kf + dir; continue; } }
         }
         const d = dist(k.x, k.y, gx, gy), sp = 1.6 * dt;
-        if (d > 0.05) { k.dir = Math.abs(gx - k.x) > Math.abs(gy - k.y) ? (gx > k.x ? "right" : "left") : gy > k.y ? "down" : "up"; if (d <= sp) { k.x = gx; k.y = gy; } else { k.x += (gx - k.x) / d * sp; k.y += (gy - k.y) / d * sp; } }
+        if (d > 0.05) { k.dir = faceOf(gx - k.x, gy - k.y, k.dir); if (d <= sp) { k.x = gx; k.y = gy; } else { k.x += (gx - k.x) / d * sp; k.y += (gy - k.y) / d * sp; } }
         else if (Math.random() < dt * 0.2) k.dir = ["down", "left", "right", "down"][Math.floor(Math.random() * 4)]; // 일하는 몸짓
         continue;
       }
@@ -1984,7 +1991,7 @@
         if (out) { k.inside = false; k.bd = undefined; k.tix = undefined; k.f = k.tf = 0; k.x = ob.door[0] + 0.5; k.y = ob.door[1] + 0.5; k.goal = null; }
         else {
           const d = dist(k.x, k.y, gx, gy), sp = 1.8 * dt;
-          k.dir = Math.abs(gx - k.x) > Math.abs(gy - k.y) ? (gx > k.x ? "right" : "left") : gy > k.y ? "down" : "up";
+          k.dir = faceOf(gx - k.x, gy - k.y, k.dir);
           if (d <= sp) { k.x = gx; k.y = gy; } else { k.x += (gx - k.x) / d * sp; k.y += (gy - k.y) / d * sp; }
           continue;
         }
@@ -2019,7 +2026,7 @@
       }
       if (k.path.length) {
         const [nx, ny] = k.path[0], d = dist(k.x, k.y, nx, ny), sp = 2.6 * dt;
-        k.dir = Math.abs(nx - k.x) > Math.abs(ny - k.y) ? (nx > k.x ? "right" : "left") : ny > k.y ? "down" : "up";
+        k.dir = faceOf(nx - k.x, ny - k.y, k.dir);
         if (d <= sp) { k.x = nx; k.y = ny; k.path.shift(); if (!k.path.length) enter(); }
         else { k.x += (nx - k.x) / d * sp; k.y += (ny - k.y) / d * sp; }
       } else if (!k.inside && Math.random() < dt * 0.15) {
@@ -2035,7 +2042,7 @@
     const nx = k.x + (tx - k.x) / d * Math.min(sp, d), ny = k.y + (ty - k.y) / d * Math.min(sp, d);
     if (walkable(w, Math.floor(nx), Math.floor(k.y)) && crossOK(Math.floor(k.x), Math.floor(k.y), Math.floor(nx), Math.floor(k.y))) k.x = nx;
     if (walkable(w, Math.floor(k.x), Math.floor(ny)) && crossOK(Math.floor(k.x), Math.floor(k.y), Math.floor(k.x), Math.floor(ny))) k.y = ny;
-    k.dir = Math.abs(tx - k.x) > Math.abs(ty - k.y) ? (tx > k.x ? "right" : "left") : ty > k.y ? "down" : "up";
+    k.dir = faceOf(tx - k.x, ty - k.y, k.dir);
   }
   function visibleNPCs(w) {
     const out = [], here = insideBuilding(w); // 플레이어가 들어간 건물 안의 사람은 보인다

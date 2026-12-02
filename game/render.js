@@ -666,7 +666,7 @@
     if (ART) { // 새 도트: 정면 그림에서 머리와 어깨를 잘라 두 배로
       const src32 = ART.personFrame32 ? person32(n, L, "down", 0) : null, src = src32 || person16(n, L, "down", 0);
       c = document.createElement("canvas"); c.width = src32 ? 56 : 40; c.height = src32 ? 56 : 40;
-      const x = c.getContext("2d"); x.imageSmoothingEnabled = false; if (src32) x.drawImage(src, 6, 0, 28, 28, 0, 0, 56, 56); else x.drawImage(src, 0, 7, 20, 20, 0, 0, 40, 40); // 32×48: 모자 끝부터 어깨까지(머리 x 13~26)를 두 배로, 칸이 고르게
+      const x = c.getContext("2d"); x.imageSmoothingEnabled = false; if (src32) { const ox = (src.width - 40) / 2, oy = src.height - 56; x.drawImage(src, 6 + ox, oy, 28, 28, 0, 0, 56, 56); } else x.drawImage(src, 0, 7, 20, 20, 0, 0, 40, 40); // 32×48: 모자 끝부터 어깨까지(머리 x 13~26)를 두 배로, 칸이 고르게
       portraitCache.set(L.key, c);
       return c;
     }
@@ -704,8 +704,13 @@
       this.buf.width = this.bw * RES; this.buf.height = this.bh * RES;
     }
     zoom(d) { this.zoomPx = Math.max(2, Math.min(6, (this.zoomPx || this.px) + d)); this.resize(); }
-    toBuf(x, y) { return [Math.round((x - this.cam.x) * TS + this.bw / 2), Math.round((y - this.cam.y) * TS + this.bh / 2)]; }
-    toWorld(sx, sy) { return [(sx / this.px - this.bw / 2) / TS + this.cam.x, (sy / this.px - this.bh / 2) / TS + this.cam.y]; }
+    /** 세계 → 버퍼 좌표(예전 16px 단위). 카메라와 물체를 각각 반올림하면 카메라가 움직이는 동안 땅·건물·사람이 서로 1픽셀씩 어긋나 떨린다:
+     *  카메라를 실제 버퍼 픽셀(1/RES)에 한 번 맞추고(camQ), 물체도 같은 격자에 맞춘 뒤 뺀다 → 세계에 붙은 것끼리는 늘 같은 간격 */
+    toBuf(x, y) {
+      const qx = this.camQx ?? Math.round(this.cam.x * TS * RES), qy = this.camQy ?? Math.round(this.cam.y * TS * RES);
+      return [(Math.round(x * TS * RES) - qx) / RES + Math.floor(this.bw / 2), (Math.round(y * TS * RES) - qy) / RES + Math.floor(this.bh / 2)];
+    }
+    toWorld(sx, sy) { const qx = this.camQx ?? this.cam.x * TS * RES, qy = this.camQy ?? this.cam.y * TS * RES; return [(sx / this.px - Math.floor(this.bw / 2)) / TS + qx / (TS * RES), (sy / this.px - Math.floor(this.bh / 2)) / TS + qy / (TS * RES)]; }
     bind() {
       let drag = null;
       this.c.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, cam: { ...this.cam }, moved: false, btn: e.button }; this.c.setPointerCapture(e.pointerId); });
@@ -747,6 +752,7 @@
       const halfW = W / 2 / TS, halfH = H / 2 / TS;
       this.cam.x = Math.max(halfW, Math.min(MW - halfW, this.cam.x));
       this.cam.y = Math.max(halfH, Math.min(MH - halfH, this.cam.y));
+      this.camQx = Math.round(this.cam.x * TS * RES); this.camQy = Math.round(this.cam.y * TS * RES);   // 이 프레임의 카메라 (실제 버퍼 픽셀 격자)
       b.imageSmoothingEnabled = false;
       b.fillStyle = C.deep; b.fillRect(0, 0, W, H);
       const x0 = Math.max(0, Math.floor(this.cam.x - halfW) - 1), x1 = Math.min(MW - 1, Math.ceil(this.cam.x + halfW) + 1);
@@ -1361,7 +1367,8 @@
         const frame = moving ? Math.floor(this.t * 7 + n.id) % 4 : 0, spr = person32(n, L, dir || "down", frame);
         const sc = L.kid ? 0.75 : 1; ht = Math.round(24 * sc);
         b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
-        b.drawImage(spr, Math.round(sx * RES - 20 * sc), Math.round(sy * RES - 55 * sc), Math.round(40 * sc), Math.round(56 * sc));
+        const fax = spr.width / 2, fay = spr.height - 1;   // 발끝 (판 40×56이면 (20, 55), 여백 둔 64×72면 (32, 71))
+        b.drawImage(spr, Math.round(sx * RES - fax * sc), Math.round(sy * RES - fay * sc), Math.round(spr.width * sc), Math.round(spr.height * sc));
         b.restore();
       } else if (ART) {
         const frame = moving ? Math.floor(this.t * 7 + n.id) % 4 : 0, spr = person16(n, L, dir || "down", frame);
