@@ -985,7 +985,8 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   // 옆모습에서 든 것의 주먹: 마네킹의 그 손 둘레 피부 칸을 다시 얹는다
   const fistSide = () => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { if (Math.hypot(dx, dy) > 2.2) continue; const x = hand[0] + dx, y = hand[1] + dy; if (y < 0 || y >= 56 || x < 0 || x >= 40) continue; const ch = M.rows[y][x]; if (ch >= "0" && ch <= "3") set(x, y, mqc(ch)); } };
   if (slung) { carrySide(); fistSide(); }
-  if (prop && !slung && !WK && (view === "down" || (view === "right" && (prop.gen || (dir === "right" && !prop.back))))) { drawProp(false); if (!prop.gen) { set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); } else if (view === "right") fistSide(); else if ((prop.back || TOOLS.has(L.prop)) && view === "down") { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) set(hand[0] + dx, hand[1] + dy, dy === 1 || dx === 1 ? skin[0] : skin[1]); } }   // 정면: 긴 자루 위에 주먹을 다시 얹는다
+  else if (!WK && view === "down" && /^r/.test(String(fk))) fistSide();   // 정면 달리기: 배 앞으로 흔든 주먹이 서 있는 모양 옷에 가리지 않게
+  if (prop && !slung && !WK && (view === "down" || (view === "right" && (prop.gen || (dir === "right" && !prop.back))))) { drawProp(false); if (!prop.gen) { set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); } else if (view === "right" || /^r/.test(String(fk))) fistSide(); else if ((prop.back || TOOLS.has(L.prop)) && view === "down") { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) set(hand[0] + dx, hand[1] + dy, dy === 1 || dx === 1 ? skin[0] : skin[1]); } }   // 정면: 긴 자루 위에 주먹을 다시 얹는다
   B.outline(INK);
 
   // ---- 키 작은 종족: 허벅지 네 줄을 빼고 윗몸을 내린다
