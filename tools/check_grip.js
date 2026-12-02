@@ -53,6 +53,13 @@ for (const v of ["down", "right", "up"]) for (const k of ["rA", "rF1", "rB", "rF
   n++; const f = MQ.views[v][k], h = MQ.hands[v][k];
   if (!f || !h || h[0] < 0 || h[0] >= 40 || h[1] < 0 || h[1] >= 56) { bad++; console.log("✗ 달리기", v, k, "컷이나 손 자리가 없다"); }
 }
-for (const k of ["crouch0", "crouch1"]) { n++; if (!MQ.views.right[k]) { bad++; console.log("✗ 줍기", k, "없음"); } }
+for (const v of ["right", "down", "up"]) for (const k of ["crouch0", "crouch1"]) { n++; if (!MQ.views[v][k]) { bad++; console.log("✗ 줍기", v, k, "없음"); } }   // 줍기는 네 방향 (왼쪽은 오른쪽을 뒤집는다)
+// 줍기는 무릎을 펴고 숙인다: 다리(허리 아래) 가장 넓은 줄이 서 있을 때보다 크게 넓지 않다 (쪼그리면 넓적다리가 옆으로 눕는다)
+for (const k of ["crouch0", "crouch1"]) {
+  n++;
+  const w = (rows) => Math.max(...rows.slice(46, 56).map((r) => { const xs = [...r].map((c, i) => (c !== "." ? i : -1)).filter((i) => i >= 0); return xs.length ? xs[xs.length - 1] - xs[0] + 1 : 0; }));
+  const ws = w(MQ.views.right[0].rows), wc = w(MQ.views.right[k].rows);
+  if (wc > ws + 6) { bad++; console.log("✗ 줍기", k, "다리가 쪼그린 폭", wc, "(서 있을 때", ws + ")"); }
+}
 console.log(bad ? `실패 ${bad}/${n}` : `통과 ${n}/${n}: 모든 연장이 주먹을 지나가고, 달리기·줍기 컷이 다 있다`);
 process.exit(bad ? 1 : 0);

@@ -295,7 +295,7 @@ function useTool(tx, ty) {
   if (it && it.weapon) view.swing = 0.25;
   const invSum = () => Object.values(e.inv || {}).reduce((a, b) => a + b, 0), before = invSum();
   const r = G.useAt(W, tx, ty);
-  if ((!it || e.hot[e.sel] === "hand") && invSum() > before) { view.pickT = 0.7; view.pickDir = tx + 0.5 < W.ppos.x ? "left" : "right"; }   // 맨손으로 주웠으면 줍는 쪽을 보고 숙였다 일어난다
+  if ((!it || e.hot[e.sel] === "hand") && invSum() > before) { view.pickT = 0.7; const ddx = tx + 0.5 - W.ppos.x, ddy = ty + 0.5 - W.ppos.y; view.pickDir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? "left" : "right") : ddy < 0 ? "up" : "down"; }   // 맨손으로 주웠으면 줍는 쪽(네 방향)을 보고 숙였다 일어난다
   if (r && !(it && it.weapon && !r)) { if (!G.onLog || !W.todayLog.length || W.todayLog[W.todayLog.length - 1].text !== r) toast(r); }
   renderHotbar(true); renderHud();
 }

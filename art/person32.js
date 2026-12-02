@@ -277,7 +277,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const HV = !pHat && hatKey && HATS32[hatKey] && !small ? HATS32[hatKey][view === "right" ? "side" : view] || HATS32[hatKey].down : null;
   const hairFrom = small ? 0 : pHat ? widest(pHat.rows) : HV ? HV.y + 5 + widest(HV.rows) : 0;
   const hand = MQ.hands[view][fk];
-  const WK = view === "right" && MQ.work ? MQ.work[fk] || null : null;   // 일하는 자세(옆모습): 막대 쥔 자리·방향·주먹 칸·머리 내려감
+  const WK = view === "right" && MQ.work ? MQ.work[fk] || null : (MQ.workv && MQ.workv[view] && MQ.workv[view][fk]) || null;   // 일하는 자세(옆모습): 막대 쥔 자리·방향·주먹 칸·머리 내려감. 정면·뒤 줍기는 머리 내려감만
 
   // ---- 몸 뒤: 꼬리·긴 들것
   if (BK && view !== "up") beastTail();   // 수인 꼬리는 몸 뒤 (뒷모습은 옷 다음에 몸 앞)

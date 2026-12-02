@@ -1478,7 +1478,7 @@
       if (this.lamps && !L.kid) { let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); } if (pr === "lantern" || L.held === "lantern") this.lamps.push([sx * RES - 9, sy * RES - 15, n.id]); }
       if (ART && ART.personFrame32) { // 32×48 (판 40×56, 발끝 (20, 55)): 버퍼 해상도 그대로 찍는다
         let frame = moving ? (state && state.running && MQ32W() ? RUN4[Math.floor(this.t * 12 + n.id) % 4] : WALK8[Math.floor(this.t * 10 + n.id) % 8]) : 0;   // 걸음 8컷 (디딤·반걸음·서기), 달리기 4컷
-        if (isPlayer && this.pickT > 0 && MQ32W()) {   // 줍기: 줍는 쪽 옆을 보고 반쯤 숙였다(crouch1) → 손을 땅에(crouch0) → 일어난다
+        if (isPlayer && this.pickT > 0 && MQ32W()) {   // 줍기: 줍는 쪽(네 방향)을 보고 무릎을 편 채 반쯤 숙였다(crouch1) → 깊이(crouch0) → 일어난다
           const p = 1 - this.pickT / 0.7; frame = p < 0.25 || p > 0.8 ? "crouch1" : "crouch0"; dir = this.pickDir;
           L = { ...L, workProp: null, key: L.key + "|pick" };
         }
