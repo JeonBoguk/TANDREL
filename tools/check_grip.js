@@ -32,6 +32,22 @@ for (const [m, tools] of Object.entries(TOOL)) for (const j of [0, 1]) {
     if (!ok) { bad++; console.log("✗", key, t, ln, dir, "주먹별 닿은 연장 칸", res, "주먹을 덮은 칸", covered); }
   }
 }
+// 걷기·달리기·서기: 든 연장이 그 컷의 손(초록 피부 주먹)에 닿아 있나. 뒷모습은 몸 뒤라 빼고, 왼쪽을 볼 땐 먼 손(몸 뒤)에 들려 손이 가린다
+const WALK = [0, 1, 3, "h1", "h3", "rA", "rF1", "rB", "rF2"];
+for (const t of ["sword", "hoe", "pitchfork", "hammer", "axe", "staff", "spear", "broom", "ladle"]) for (const dir of ["right", "left", "down"]) for (const f of WALK) {
+  n++;
+  const view = dir === "down" ? "down" : "right", G3 = ["#00c000", "#00e000", "#00ff00"], L = { ...base, skin: G3 };
+  const a = ART.personFrame32({ ...L, prop: t }, dir, f), b = ART.personFrame32({ ...L, prop: null }, dir, f), h = MQ.hands[view][f];
+  const green = (v) => { const r = v & 255, g = (v >> 8) & 255, bl = (v >> 16) & 255; return g > r + 60 && g > bl + 60; };
+  const X0 = dir === "left" ? a.w - 1 - (h[0] + PX) : h[0] + PX, Y0 = h[1] + PY;
+  let fist = 0, touch = 0;
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+    const x = X0 + dx, y = Y0 + dy, i = y * a.w + x;
+    if (green(b.px[i])) fist++;
+    if (a.px[i] !== b.px[i] && !green(a.px[i])) { let nb = false; for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (green(a.px[(y + ey) * a.w + x + ex])) nb = true; if (nb || Math.abs(dx) + Math.abs(dy) <= 1) touch++; }
+  }
+  if (!(fist >= 2 && touch >= 2)) { bad++; console.log("✗ 들고 걷기", t, dir, f, "손 자리 주먹 칸", fist, "주먹에 닿은 연장 칸", touch); }
+}
 // 달리기(세 방향 4컷)와 줍기(옆모습 쪼그리기) 컷이 있고, 손 자리가 판 안에 있나
 for (const v of ["down", "right", "up"]) for (const k of ["rA", "rF1", "rB", "rF2"]) {
   n++; const f = MQ.views[v][k], h = MQ.hands[v][k];

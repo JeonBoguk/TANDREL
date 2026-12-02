@@ -869,6 +869,9 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   // 옆모습의 긴 것(검·괭이·지팡이·창): 그 프레임의 손에 쥔 채, 위쪽은 머리 뒤(판 x 9)로 넘어가게 기울인다. 몸 뒤에 그려 손이 자루를 덮는다
   const slung = !WK && prop && prop.gen && prop.back && view === "right";
   const lowBlade = slung && /sword|dagger|blade/.test(L.prop);
+  // 앞손에 쥐었으니 몸 앞에 그린다(마네킹·옷 다음). 머리 실루엣 위로는 그리지 않고(머리 뒤로 지나간다), 끝에 주먹을 다시 얹는다
+  const putC = (x, y, c) => { if (y >= 0 && y < 25 && x >= 0 && x < 40 && MQ.views.right[0].rows[y][x] !== ".") return; set(x, y, c); };
+  const carrySide = () => {
   if (lowBlade) {   // 칼: 손에 쥐고 칼끝을 앞쪽 아래로 낮게(레퍼런스: 걸을 때 칼은 허리 높이에서 앞으로 비스듬히). 쥔 자리를 축으로 돌려 찍는다
     // 칼끝이 발밑(54줄)보다 위에 오도록, 손 높이에 맞춰 내리는 각을 정한다 (손이 낮은 컷에서 칼끝이 땅에 박혀 잘리던 것)
     const h = prop.rows.length, w = prop.rows[0].length, R0 = Math.ceil(Math.hypot(h, w));
@@ -878,12 +881,14 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
       const sx = Math.round(c * dx + sn * dy + prop.ax), sy = Math.round(-sn * dx + c * dy + prop.ay - 4);   // 쥐는 줄(ay)은 자루 끝이라 네 칸 위를 쥔다
       if (sy < 0 || sy >= h || sx < 0 || sx >= w) continue; const ch = prop.rows[sy][sx]; if (ch === ".") continue;
       if (hand[1] + dy > 56) continue;   // 땅 밑으로는 그리지 않는다
-      set(hand[0] + dx, hand[1] + dy, gp.pal[SYM.indexOf(ch)]);
+      putC(hand[0] + dx, hand[1] + dy, gp.pal[SYM.indexOf(ch)]);
     }
   } else if (slung) {
     const k = Math.max(0, hand[0] - 9) / prop.ay;
-    prop.rows.forEach((r, y) => { const sh = Math.round((prop.ay - y) * k); for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(hand[0] - prop.ax + x - sh, hand[1] - prop.ay + y, gp.pal[SYM.indexOf(ch)]); } });
-  } else if (!WK && prop && view === "right" && (dir === "left" || (!prop.gen && prop.back))) drawProp(false);
+    prop.rows.forEach((r, y) => { const sh = Math.round((prop.ay - y) * k); for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") putC(hand[0] - prop.ax + x - sh, hand[1] - prop.ay + y, gp.pal[SYM.indexOf(ch)]); } });
+  }
+  };
+  if (!WK && prop && !prop.gen && view === "right" && (dir === "left" || prop.back)) drawProp(false);   // 예전 코드 그림은 그대로
 
   // ---- 마네킹: 피부·바지·신발은 그 사람 색으로
   const M = MQ.views[view][fk];
@@ -975,7 +980,10 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     }
   }
   // ---- 손에 든 것 (손 자리는 마네킹 프레임마다)
-  if (prop && !slung && !WK && (view === "down" || (view === "right" && dir === "right" && (prop.gen || !prop.back)))) { drawProp(false); if (!prop.gen) { set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); } else if ((prop.back || TOOLS.has(L.prop)) && (view === "down" || view === "right")) { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) set(hand[0] + dx, hand[1] + dy, dy === 1 || dx === 1 ? skin[0] : skin[1]); } }   // 정면: 긴 자루 위에 주먹을 다시 얹는다
+  // 옆모습에서 든 것의 주먹: 마네킹의 그 손 둘레 피부 칸을 다시 얹는다
+  const fistSide = () => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { if (Math.hypot(dx, dy) > 2.2) continue; const x = hand[0] + dx, y = hand[1] + dy; if (y < 0 || y >= 56 || x < 0 || x >= 40) continue; const ch = M.rows[y][x]; if (ch >= "0" && ch <= "3") set(x, y, mqc(ch)); } };
+  if (slung) { carrySide(); fistSide(); }
+  if (prop && !slung && !WK && (view === "down" || (view === "right" && (prop.gen || (dir === "right" && !prop.back))))) { drawProp(false); if (!prop.gen) { set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); } else if (view === "right") fistSide(); else if ((prop.back || TOOLS.has(L.prop)) && view === "down") { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) set(hand[0] + dx, hand[1] + dy, dy === 1 || dx === 1 ? skin[0] : skin[1]); } }   // 정면: 긴 자루 위에 주먹을 다시 얹는다
   B.outline(INK);
 
   // ---- 키 작은 종족: 허벅지 네 줄을 빼고 윗몸을 내린다
