@@ -221,7 +221,9 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
       for (let y = y0; y < y0 + 3; y++) { clr(xo[0], y); clr(xo[1], y); if (view === "up") { clr(xo[0] - 1, y); clr(xo[1] + 1, y); }
         for (const x of view === "down" ? [12, 27] : [11, 12, 27, 28]) set(x, y, L.hair[0]); }
     } else if (view === "right") {
-      for (let y = 17; y <= 20; y++) for (let x = 13; x <= 16; x++) set(x, y, (x + y) % 3 ? L.hair[1] : L.hair[0]);
+      // 서 있는 옆모습 머리의 귀: 16~21줄, x 13~18의 어두운 살색 칸('0'·'1')을 모두 털색으로 (밝은 뺨 '2'는 그대로)
+      const HR = MQ.views.right[0].rows;
+      for (let y = 16; y <= 21; y++) for (let x = 13; x <= 18; x++) { const ch = HR[y][x]; if (ch === "0" || ch === "1") set(x, y, (x + y) % 3 ? L.hair[1] : L.hair[0]); }
     }
     const E = BK.ear, w = E[0].length, h = E.length, back = view === "up";
     let P = back ? { ...furP, p: L.hair[1] } : furP;
