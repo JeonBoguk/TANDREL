@@ -110,7 +110,7 @@ function frame(now) {
     const marks = new Set([...W.episodes.map((x) => x.who), ...e.missions.filter((m) => !m.done).flatMap((m) => [m.to, m.b, m.target])].filter((x) => x !== null && x !== undefined));
     const navM = playing() && e.nav ? e.missions.find((m) => m.id === e.nav && !m.done) : null;
     if (e.nav && !navM) e.nav = null; // 끝난 미션의 길 안내는 멈춘다
-    view.draw(W, { dt, follow: playing(), showPlayer: playing(), walking, item: e.hot[e.sel], marks, wanted: e.wanted.level, target: aimTile(), nav: navM ? S.missionGoal(W, navM) : null });
+    view.draw(W, { dt, follow: playing(), showPlayer: playing(), walking, running: walking && keys.has("run"), item: e.hot[e.sel], marks, wanted: e.wanted.level, target: aimTile(), nav: navM ? S.missionGoal(W, navM) : null });
     hudT -= dt; miniT -= dt; hereT -= dt;
     if (hudT <= 0) { hudT = 0.25; renderHud(); renderHotbar(); }
     if (miniT <= 0) { miniT = 0.5; renderMini(); }
@@ -266,7 +266,9 @@ function nearPlace() {
 function useTool(tx, ty) {
   const e = G.ext(W), it = G.ITEMS[e.hot[e.sel]];
   if (it && it.weapon) view.swing = 0.25;
+  const invSum = () => Object.values(e.inv || {}).reduce((a, b) => a + b, 0), before = invSum();
   const r = G.useAt(W, tx, ty);
+  if ((!it || e.hot[e.sel] === "hand") && invSum() > before) { view.pickT = 0.7; view.pickDir = tx + 0.5 < W.ppos.x ? "left" : "right"; }   // 맨손으로 주웠으면 줍는 쪽을 보고 숙였다 일어난다
   if (r && !(it && it.weapon && !r)) { if (!G.onLog || !W.todayLog.length || W.todayLog[W.todayLog.length - 1].text !== r) toast(r); }
   renderHotbar(true); renderHud();
 }

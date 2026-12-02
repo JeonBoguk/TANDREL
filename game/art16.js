@@ -870,7 +870,10 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const slung = !WK && prop && prop.gen && prop.back && view === "right";
   const lowBlade = slung && /sword|dagger|blade/.test(L.prop);
   if (lowBlade) {   // 칼: 손에 쥐고 칼끝을 앞쪽 아래로 낮게(레퍼런스: 걸을 때 칼은 허리 높이에서 앞으로 비스듬히). 쥔 자리를 축으로 돌려 찍는다
-    const th = 2.3, c = Math.cos(th), sn = Math.sin(th), h = prop.rows.length, w = prop.rows[0].length, R0 = Math.ceil(Math.hypot(h, w));
+    // 칼끝이 발밑(54줄)보다 위에 오도록, 손 높이에 맞춰 내리는 각을 정한다 (손이 낮은 컷에서 칼끝이 땅에 박혀 잘리던 것)
+    const h = prop.rows.length, w = prop.rows[0].length, R0 = Math.ceil(Math.hypot(h, w));
+    let reach = 0; prop.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== ".") reach = Math.max(reach, Math.hypot(x - prop.ax, y - (prop.ay - 4))); });
+    const down = Math.max(0.2, Math.min(0.66, (54 - hand[1]) / Math.max(1, reach))), th = Math.acos(-down), c = Math.cos(th), sn = Math.sin(th);
     for (let dy = -R0; dy <= R0; dy++) for (let dx = -R0; dx <= R0; dx++) {
       const sx = Math.round(c * dx + sn * dy + prop.ax), sy = Math.round(-sn * dx + c * dy + prop.ay - 4);   // 쥐는 줄(ay)은 자루 끝이라 네 칸 위를 쥔다
       if (sy < 0 || sy >= h || sx < 0 || sx >= w) continue; const ch = prop.rows[sy][sx]; if (ch === ".") continue;

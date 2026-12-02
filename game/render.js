@@ -635,7 +635,8 @@
     wave: [["wave0", 1.8], [0, 2.2], ["wave1", 1.1], [0, 2.6]] };
   const WORK_LEN = Object.fromEntries(Object.entries(WORK_SEQ).map(([k, v]) => [k, v.reduce((a, q) => a + q[1], 0)]));
   const workFrame = (m, t) => { const seq = WORK_SEQ[m]; let x = t % WORK_LEN[m]; for (const [f, d] of seq) { if (x < d) return f; x -= d; } return seq[0][0]; };
-  const WALK8 = [1, "h1", 0, "h3", 3, "h3", 0, "h1"];   // 디딤A → 반걸음A → 서기 → 반걸음B → 디딤B → 반걸음B → 서기 → 반걸음A
+  const WALK8 = [1, "h1", 0, "h3", 3, "h3", 0, "h1"];
+  const RUN4 = ["rA", "rF1", "rB", "rF2"];   // 달리기: 내딛기 A → 뜬 순간 → 내딛기 B → 뜬 순간   // 디딤A → 반걸음A → 서기 → 반걸음B → 디딤B → 반걸음B → 서기 → 반걸음A
   const TORCHED = ["tavern", "guild", "temple", "tower", "market", "inn", "forge"];   // 밤에 문 양옆에 횃불을 켜는 건물
   const MQ32W = () => { const R = typeof window !== "undefined" ? window : globalThis; return R.MQ32 && R.MQ32.work; };
   function person32(n, L, dir, frame) {
@@ -773,6 +774,7 @@
       b.setTransform(RES, 0, 0, RES, 0, 0); // 예전 그림은 16px 단위로 그린다
       this.t += state.dt;
       this.fires = []; this.lamps = [];
+      if (this.pickT > 0) this.pickT -= state.dt;
       if (w.ppos && state.follow && !this.peek) { this.cam.x += (w.ppos.x - this.cam.x) * Math.min(1, state.dt * 8); this.cam.y += (w.ppos.y - 0.3 - this.cam.y) * Math.min(1, state.dt * 8); }
       const halfW = W / 2 / TS, halfH = H / 2 / TS;
       this.cam.x = Math.max(halfW, Math.min(MW - halfW, this.cam.x));
@@ -828,7 +830,7 @@
           continue;
         }
         const mv = k.rx !== undefined && Math.hypot(k.x - k.rx, k.y - k.ry) > 0.0005 || (k.rx === undefined && !!(k.path && k.path.length)); k.rx = k.x; k.ry = k.y; // 실제로 움직였을 때만 걷는 그림 (멈춘 동안 제자리걸음 하지 않게)
-        items.push({ d: k.y, f: () => this.person(b, n, sx, sy, k.dir, mv || k.fight, false, k.work && !mv && !k.fight ? { work: true } : undefined) });
+        items.push({ d: k.y, f: () => this.person(b, n, sx, sy, k.dir, mv || k.fight, false, k.work && !mv && !k.fight ? { work: true } : mv && (k.flee > 0 || k.chase || k.fight) ? { running: true } : undefined) });
       }
       if (root.FXDEBUG && root.FXDEBUG.wagons && w.ppos) for (const [ox, oy, dx, dy, kd] of [[-4, 2, 1, 0, "cart"], [4, 2, -1, 0, "coach"], [-2, -3, 0, 1, "coach"], [2, -3, 0, -1, "cart"]]) {   // 콘솔 전용: 마차 네 방향 보기
         const [wx, wy] = this.toBuf(w.ppos.x + ox, w.ppos.y + oy); items.push({ d: w.ppos.y + oy, f: () => drawWagon(b, kd, wx, wy, dx, dy) });
@@ -1389,7 +1391,11 @@
       let ht;
       if (this.lamps && !L.kid) { let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); } if (pr === "lantern" || L.held === "lantern") this.lamps.push([sx * RES - 9, sy * RES - 15, n.id]); }
       if (ART && ART.personFrame32) { // 32×48 (판 40×56, 발끝 (20, 55)): 버퍼 해상도 그대로 찍는다
-        let frame = moving ? WALK8[Math.floor(this.t * 10 + n.id) % 8] : 0;   // 걸음 8컷 (디딤·반걸음·서기)
+        let frame = moving ? (state && state.running && MQ32W() ? RUN4[Math.floor(this.t * 12 + n.id) % 4] : WALK8[Math.floor(this.t * 10 + n.id) % 8]) : 0;   // 걸음 8컷 (디딤·반걸음·서기), 달리기 4컷
+        if (isPlayer && this.pickT > 0 && MQ32W()) {   // 줍기: 줍는 쪽 옆을 보고 반쯤 숙였다(crouch1) → 손을 땅에(crouch0) → 일어난다
+          const p = 1 - this.pickT / 0.7; frame = p < 0.25 || p > 0.8 ? "crouch1" : "crouch0"; dir = this.pickDir;
+          L = { ...L, workProp: null, key: L.key + "|pick" };
+        }
         if (state && state.work && !moving && !L.kid && (dir === "left" || dir === "right") && MQ32W()) {   // 일하는 몸짓
           let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); }
           const wm = WORK_MOTION(n.job, pr);

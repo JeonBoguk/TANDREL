@@ -32,5 +32,11 @@ for (const [m, tools] of Object.entries(TOOL)) for (const j of [0, 1]) {
     if (!ok) { bad++; console.log("✗", key, t, ln, dir, "주먹별 닿은 연장 칸", res, "주먹을 덮은 칸", covered); }
   }
 }
-console.log(bad ? `실패 ${bad}/${n}` : `통과 ${n}/${n}: 모든 연장이 주먹을 지나간다`);
+// 달리기(세 방향 4컷)와 줍기(옆모습 쪼그리기) 컷이 있고, 손 자리가 판 안에 있나
+for (const v of ["down", "right", "up"]) for (const k of ["rA", "rF1", "rB", "rF2"]) {
+  n++; const f = MQ.views[v][k], h = MQ.hands[v][k];
+  if (!f || !h || h[0] < 0 || h[0] >= 40 || h[1] < 0 || h[1] >= 56) { bad++; console.log("✗ 달리기", v, k, "컷이나 손 자리가 없다"); }
+}
+for (const k of ["crouch0", "crouch1"]) { n++; if (!MQ.views.right[k]) { bad++; console.log("✗ 줍기", k, "없음"); } }
+console.log(bad ? `실패 ${bad}/${n}` : `통과 ${n}/${n}: 모든 연장이 주먹을 지나가고, 달리기·줍기 컷이 다 있다`);
 process.exit(bad ? 1 : 0);
