@@ -809,8 +809,9 @@
       this.cam.x = Math.max(halfW, Math.min(MW - halfW, this.cam.x));
       this.cam.y = Math.max(halfH, Math.min(MH - halfH, this.cam.y));
       if (G.tickFx) G.tickFx(state.dt, !!G.fight);
-      const shkX = G.shake > 0 ? Math.round(Math.sin(this.t * 95) * 2.5 * RES) : 0;
-      const shkY = G.shake > 0 ? Math.round(Math.cos(this.t * 113) * 2 * RES) : 0;
+      const amp = (G.shake || 0) * (G.shakeScale ?? 1);   // trauma² × 설정의 흔들림 세기 (0이면 끔)
+      const shkX = amp > 0 ? Math.round(Math.sin(this.t * 95) * 12 * amp * RES) : 0;
+      const shkY = amp > 0 ? Math.round(Math.cos(this.t * 113) * 9 * amp * RES) : 0;
       this.camQx = Math.round(this.cam.x * TS * RES) + shkX; this.camQy = Math.round(this.cam.y * TS * RES) + shkY;   // 이 프레임의 카메라 (실제 버퍼 픽셀 격자)
       b.imageSmoothingEnabled = false;
       b.fillStyle = C.deep; b.fillRect(0, 0, W, H);
@@ -891,7 +892,7 @@
       if (p && p.alive && w.ppos && state.showPlayer) {
         const [sx, sy] = this.toBuf(w.ppos.x, w.ppos.y);
         this.playerBuf = [sx, sy];
-        items.push({ d: w.ppos.y, f: () => this.person(b, p, sx, sy, e.facing, state.walking, true, { ...state, held: (e.hot || [])[e.sel || 0] || "hand", flash: G.meFlash > 0 }) });
+        items.push({ d: w.ppos.y, f: () => this.person(b, p, sx, sy, e.facing, state.walking, true, { ...state, held: (e.hot || [])[e.sel || 0] || "hand", flash: G.meFlash > 0 && G.flashOn !== false }) });
       } else this.playerBuf = null;
       items.sort((a, c) => a.d - c.d);
       for (const it of items) it.f();

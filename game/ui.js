@@ -65,10 +65,10 @@ function loadAuto() { // 옛 자동 저장을 저장 칸 하나로 옮긴다
 }
 // ---- 설정 (이 브라우저에만 저장)
 const SETTINGS_KEY = "asteria.settings.v1";
-let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true };
+let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1 };
 try { Object.assign(settings, JSON.parse(store.get(SETTINGS_KEY)) || {}); } catch (e) {}
 function saveSettings() { try { store.set(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} applySettings(); }
-function applySettings() { document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale)); }
+function applySettings() { document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; }
 applySettings();
 function freshWorld(seed, name) { return A.freshWorld(seed, name); }
 function setWorld(w, note) {
@@ -93,7 +93,7 @@ function frame(now) {
         const whole = Math.floor(carry);
         if (whole >= 1) { carry -= whole; const d0 = W.day; G.tick(W, whole); if (W.day !== d0) onNewDay(); }
         walking = moveStep(dt);
-        G.updateWalkers(W, dt); G.updateAnimals(W, dt); G.updateFight(W, dt);
+        { const gdt = G.hitStop > 0 ? 0 : dt; G.updateWalkers(W, gdt); G.updateAnimals(W, gdt); G.updateFight(W, gdt); } // 멈춤(hit-stop) 동안 사람·짐승·싸움이 선다. 내 걸음과 화면은 돈다
       } else if ((session || bmenu) && speed !== 0 && !document.hidden && !titleOpen && !win) { // 대화·건물 메뉴 중: 시간은 멈추지만 둘레 사람들은 가던 길을 마저 간다 (말 건 상대만 멈춘다)
         W.holdNpc = session ? session.nid : null; G.updateWalkers(W, dt); delete W.holdNpc; /* 찾아오던 이웃은 이 동안 말을 걸지 않는다 (game.js k.seek) */
       }
@@ -1304,7 +1304,7 @@ G.onLog = (text, tone) => { if (tone !== "quiet") toast(text, tone); };
 G.onFaint = () => { if (session) { S.endTalk(W, session); session = null; } if (bmenu) closeMenu(); };
 G.onFightEnd = (how, text) => { toast(`${{ won: "적을 모두 물리쳤다!", time: "싸움이 끝났다.", fled: "싸움터에서 물러났다.", down: "쓰러졌다…" }[how]} ${text || ""}`, how === "won" ? "good" : "warn"); renderAll(); };
 G.onCodex = (id) => toast(`도감에 추가: ${G.ITEMS[id].name}`);
-G.onHurt = () => { view.hurt = 0.35; };
+G.onHurt = () => { if (settings.flash !== 0) view.hurt = 0.35; };
 G.onTalk = (id) => openTalk(id);
 G.onMapChange = (home) => { if (!home) toast("지도에 새 나라가 생겼다", "good"); renderMini(); };
 S.onOpenTalk = (id, opener) => openTalk(id, opener);
@@ -1513,6 +1513,8 @@ function renderTitle() {
       row("처음 게임 속도", sel("speed", [[1, "×1 (보통)"], [2, "×2"], [4, "×4"]])),
       row("자동 저장 간격", sel("autosave", [[30, "30초"], [90, "1분 30초"], [300, "5분"]])),
       row("화면 글자·창 크기", sel("uiScale", [[0.85, "작게"], [1, "보통"], [1.15, "크게"], [1.3, "아주 크게"]])),
+      row("화면 흔들림", sel("shake", [[1, "보통"], [0.5, "약하게"], [0, "끄기"]])),
+      row("번쩍임", sel("flash", [[1, "켜기"], [0, "끄기"]])),
       h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."), back);
   } else body = h("div", { class: "tpanel" }, h("h3", null, "종료"), h("p", null, W && W.player ? "지금 세계를 저장했다. 이 탭을 닫으면 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫으면 된다."), back);
   el.replaceChildren(h("div", { class: "tbox" }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));

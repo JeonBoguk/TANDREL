@@ -1,5 +1,5 @@
 # 004 타격감 다듬기 (game-feel 스킬 적용)
-상태: 할 일
+상태: 끝
 
 ## 왜
 002로 효과(흔들림·번쩍임·터짐)는 들어갔지만 크기가 모두 같다: 적을 살짝 맞혀도, 쓰러뜨려도, 내가 맞아도 똑같이 흔들린다. 맞는 순간의 '멈칫'(hit-stop)도 없고, 흔들림·번쩍임을 끌 수도 없다.
@@ -187,4 +187,8 @@ G.onHurt = () => { if (settings.flash !== 0) view.hurt = 0.35; };
 - 화면: 적을 맞히면 살짝, 쓰러뜨리면 크게 흔들리며 잠깐 멈칫한다. 메인 화면 설정에서 '화면 흔들림: 끄기', '번쩍임: 끄기'를 고르면 흔들림·번쩍임이 없다 (데스크톱·휴대폰).
 
 ## 결과
-(작업한 쪽이 쓴다. git이 없는 환경이면 바꾼 부분을 diff로 적는다.)
+- `game/game.js`: `FEEL` 3단계 표(small/medium/large)와 `feel()` 추가, `tickFx`에서 `trauma`(-1.6/s)·`hitStop` 감쇠 및 `G.shake = G.trauma²` 계산, `fHitMe`(medium)·`fDamage`(small/large)·`hitAnimal`(small/medium) 적용 및 `fDamage, feel, FEEL` 내보내기 추가.
+- `game/render.js`: `amp = G.shake * G.shakeScale` 비례 카메라 흔들림 및 `G.flashOn !== false` 번쩍임 토글 반영.
+- `game/ui.js`: 설정 기본값(`shake: 1, flash: 1`), `applySettings`·`onHurt` 연동, 설정 창 '화면 흔들림'·'번쩍임' 항목 추가, `hitStop > 0` 시 `updateWalkers`/`updateAnimals`/`updateFight`에 `gdt = 0` 전달.
+- `game/test.js`: 기존 `fxstate`를 `trauma` 기준으로 수정하고 `feel` 시나리오 추가.
+- 검증: `node tools/runtests.js` 전체 8시드 통과(640/640). (실화면 데스크톱·휴대폰 확인은 이 환경의 `localhost` 차단으로 생략)

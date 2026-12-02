@@ -538,6 +538,20 @@
       const g0 = p.gold, front = W.war.front; for (const f of F.foes) f.hp = 0; G.endFight(W, "won");
       t.check(p.gold > g0 && W.war.front === front && !G.banditNews(W, town), "이기면 금화, 전선은 그대로, 소식이 끝난다");
     } },
+    { id: "feel", name: "타격감 단계: 작은 일·중간·큰 일마다 흔들림과 멈춤이 정해진 크기, 쌓여도 1을 넘지 않고, 시간이 지나면 0으로 돌아온다", run(t) {
+      const W = t.w, p = t.p();
+      W.war.active = true; p.at_war = true; p.health = 10; W.war.front = 50; G.startFight(W, "frontline"); const F = G.fight;
+      const zero = () => { G.trauma = 0; G.hitStop = 0; G.shake = 0; };
+      zero(); G.fDamage(F.foes[0], 0.01, null);
+      t.check(Math.abs(G.trauma - G.FEEL.small.trauma) < 1e-9 && G.hitStop === 0, `적을 맞히면 작게: 흔들림 ${G.trauma}, 멈춤 없음`);
+      zero(); G.fDamage(F.foes[1], 99, null);
+      t.check(Math.abs(G.trauma - G.FEEL.large.trauma) < 1e-9 && G.hitStop === G.FEEL.large.stop, `쓰러뜨리면 크게: 흔들림 ${G.trauma}, 멈춤 ${G.hitStop}초`);
+      for (let i = 0; i < 5; i++) G.feel("large");
+      t.check(G.trauma <= 1, "여러 번 쌓여도 1을 넘지 않는다");
+      G.tickFx(0.016, true); t.check(Math.abs(G.shake - G.trauma * G.trauma) < 1e-9, "흔들림 세기 = trauma²");
+      G.tickFx(1 / 1.6 + 0.01, true); t.check(G.trauma === 0 && G.hitStop === 0 && G.shake === 0, "시간이 지나면 0으로 돌아온다");
+      G.endFight(W, "fled"); G.updateFight(W, 3); p.at_war = false; W.war.active = false; zero();
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
@@ -574,8 +588,8 @@
       G.startFight(W, "bandit");
       const F = G.fight; F.inv = 0;
       G.fHitMe(W, "arrow");
-      t.check(G.shake > 0 && G.meFlash > 0, `피격 뒤 흔들림(${G.shake.toFixed(2)})·번쩍임(${G.meFlash.toFixed(2)}) 발생`);
-      G.updateFight(W, 0.2);
+      t.check(G.trauma > 0 && G.meFlash > 0, `피격 뒤 흔들림(${G.trauma.toFixed(2)})·번쩍임(${G.meFlash.toFixed(2)}) 발생`);
+      G.tickFx(1, true); G.updateFight(W, 0.2);
       t.check(G.shake === 0 && G.meFlash === 0, "시간이 지나면 흔들림·번쩍임이 0으로 복귀");
       G.endFight(W, "fled"); G.updateFight(W, 3);
       G.popups.length = 0;

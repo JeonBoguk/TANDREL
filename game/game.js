@@ -820,8 +820,13 @@
   const MAX_FX = 60;
   function pushFx(list, item) { if (list.length >= MAX_FX) list.shift(); list.push(item); }
   function popHeal(w) { if (w && w.ppos) pushFx(G.popups, { kind: "heal", x: w.ppos.x, y: w.ppos.y, t: 0.65, max: 0.65, seed: Math.floor(Math.random() * 9999) }); }
+  /* 타격감 단계 (.claude/skills/game-feel): 사건마다 흔들림(trauma)과 멈춤(hit-stop)을 정해진 크기로 준다.
+   *  흔들림 세기 = trauma의 제곱, trauma는 초당 1.6씩 준다(작은 일은 금방, 큰 일은 길게). 멈춤 동안 세계는 서고 화면·입력은 돈다 */
+  const FEEL = { small: { trauma: 0.15, stop: 0 }, medium: { trauma: 0.4, stop: 0.05 }, large: { trauma: 0.8, stop: 0.12 } };
+  function feel(tier) { const f = FEEL[tier]; if (!f) return; G.trauma = Math.min(1, (G.trauma || 0) + f.trauma); G.hitStop = Math.max(G.hitStop || 0, f.stop); }
   function tickFx(dt, inFight) {
-    if (!inFight) { G.shake = Math.max(0, G.shake - dt); G.meFlash = Math.max(0, G.meFlash - dt); }
+    G.trauma = Math.max(0, (G.trauma || 0) - dt * 1.6); G.hitStop = Math.max(0, (G.hitStop || 0) - dt); G.shake = G.trauma * G.trauma; // 실제 시간으로 줄인다 (render.js가 매 장면 부른다)
+    if (!inFight) G.meFlash = Math.max(0, G.meFlash - dt);
     for (let i = G.popups.length - 1; i >= 0; i--) { G.popups[i].t -= dt; if (G.popups[i].t <= 0) G.popups.splice(i, 1); }
     for (let i = G.worldFx.length - 1; i >= 0; i--) { G.worldFx[i].t -= dt; if (G.worldFx[i].t <= 0) G.worldFx.splice(i, 1); }
   }
@@ -960,7 +965,7 @@
   }
   const fLive = () => (fight ? fight.foes.filter((f) => f.hp > 0) : []);
   function fNearest(x, y, list) { let best = null, bd = 1e9; for (const f of list) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } } return best; }
-  function fDamage(f, d, k) { const E = EL(), opp = k && E[k] && E[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); f.hurt = 0.1; pushFx(fight.fx, { kind: "hit", x: f.x, y: f.y - 0.5, t: k ? 0.34 : 0.26, max: k ? 0.34 : 0.26, el: k || null, seed: Math.floor(Math.random() * 9999) }); if (opp) pushFx(fight.fx, { x: f.x, y: f.y - 1.2, t: 0.6, text: "상극!" }); if (f.hp <= 0) pushFx(fight.fx, { x: f.x, y: f.y - 1, t: 0.8, text: "쓰러뜨렸다" }); }
+  function fDamage(f, d, k) { const E = EL(), opp = k && E[k] && E[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); f.hurt = 0.1; feel(f.hp <= 0 ? "large" : "small"); pushFx(fight.fx, { kind: "hit", x: f.x, y: f.y - 0.5, t: k ? 0.34 : 0.26, max: k ? 0.34 : 0.26, el: k || null, seed: Math.floor(Math.random() * 9999) }); if (opp) pushFx(fight.fx, { x: f.x, y: f.y - 1.2, t: 0.6, text: "상극!" }); if (f.hp <= 0) pushFx(fight.fx, { x: f.x, y: f.y - 1, t: 0.8, text: "쓰러뜨렸다" }); }
   function fShoot(x, y, a, kind, from, extra = {}) { const v = FS[kind] || 5; fight.shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, kind, from, life: 5, t: 0, ...extra }); }
   const fCur = (w) => { const e = ext(w); return fight && fight.myEls.some((m) => m.id === e.spell) ? e.spell : null; };
   const fLv = (w) => { const k = fCur(w); return k ? Math.max(1, A.skillLv(w.player, "magic_" + k)) : 1; };
@@ -993,7 +998,7 @@
   function fightCycle(w) { const e = ext(w), mm = fight ? fight.myEls : myMagic(w); if (!mm.length) return null; const i = mm.findIndex((m) => m.id === e.spell); e.spell = mm[(i + 1) % mm.length].id; return `${EL()[e.spell].name} 마법으로`; }
   function fHitMe(w, why) {
     if (!fight || fight.inv > 0 || fight.done) return false;
-    const p = w.player; fight.hits++; fight.inv = 0.9; p.health = Math.max(0, p.health - 1); G.shake = 0.15; G.meFlash = 0.1; G.onHurt && G.onHurt(why || "공격");
+    const p = w.player; fight.hits++; fight.inv = 0.9; p.health = Math.max(0, p.health - 1); feel("medium"); G.meFlash = 0.1; G.onHurt && G.onHurt(why || "공격");
     if (fight.hits >= fight.maxHit || p.health <= 0) endFight(w, "down");
     return true;
   }
@@ -1014,10 +1019,10 @@
   /** 실시간: 화면이 매 프레임 부른다 */
   function updateFight(w, dt) {
     if (!fight) return; const F = fight, me = w.ppos, p = w.player;
-    if (F.done) { G.shake = Math.max(0, G.shake - dt); G.meFlash = Math.max(0, G.meFlash - dt); F.doneT -= dt; if (F.doneT <= 0) { fight = null; if (w.player && w.player.at_war && w.player.alive) syncPos(w); } return; } // 전선 복무 중이면 진지로 돌아온다
+    if (F.done) { G.meFlash = Math.max(0, G.meFlash - dt); F.doneT -= dt; if (F.doneT <= 0) { fight = null; if (w.player && w.player.at_war && w.player.alive) syncPos(w); } return; } // 전선 복무 중이면 진지로 돌아온다
     if (!p || !p.alive || !me) { fight = null; return; }
     F.t += dt; F.inv = Math.max(0, F.inv - dt); F.spec = Math.max(0, F.spec - dt); F.fire = Math.max(0, F.fire - dt); F.wall = Math.max(0, F.wall - dt);
-    G.shake = Math.max(0, G.shake - dt); G.meFlash = Math.max(0, G.meFlash - dt);
+    G.meFlash = Math.max(0, G.meFlash - dt);   // 흔들림은 tickFx가 trauma로 줄인다
     for (const f of F.foes) if (f.hurt > 0) f.hurt = Math.max(0, f.hurt - dt);
     if (Math.hypot(me.x - F.arena[0], me.y - F.arena[1]) > 18) { endFight(w, "fled"); return; }
     // 적: 거리를 두고 좌우로 움직이며 나(또는 가까운 아군)를 노린다
@@ -1173,7 +1178,7 @@
     if (p && (!w.ppos || !Number.isFinite(w.ppos.x) || !walkable(w, Math.floor(w.ppos.x), Math.floor(w.ppos.y)))) placeIn(w, p.town, "square");
     if (!w.dayOpen) A.beginDay(w);
     ensureTowerLords(w); towerWorldDay(w); lordDay = w.day;
-    walkers.clear(); animals.length = 0; G.shake = 0; G.meFlash = 0; G.popups.length = 0; G.worldFx.length = 0;
+    walkers.clear(); animals.length = 0; G.shake = 0; G.trauma = 0; G.hitStop = 0; G.meFlash = 0; G.popups.length = 0; G.worldFx.length = 0;
   }
   function placeIn(w, town, kind) {
     const pl = placeOf(town, kind) || placeOf(town, "square");
@@ -1484,7 +1489,7 @@
   }
   function hitAnimal(w, a, dmg, verb = "베었다") {
     const def = ANIMAL[a.type];
-    a.hp -= dmg; a.hurt = 0.3; pushFx(G.worldFx, { kind: "hit", x: a.x, y: a.y - 0.3, t: 0.26, max: 0.26, seed: a.id });
+    a.hp -= dmg; a.hurt = 0.3; feel(a.hp <= 0 ? "medium" : "small"); pushFx(G.worldFx, { kind: "hit", x: a.x, y: a.y - 0.3, t: 0.26, max: 0.26, seed: a.id });
     if (def.chase) a.state = "chase";
     if (a.hp > 0) return `${jo(def.name, "을/를")} ${verb}.`;
     animals.splice(animals.indexOf(a), 1);
@@ -3270,7 +3275,7 @@
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;
