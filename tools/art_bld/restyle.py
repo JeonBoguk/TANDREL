@@ -134,8 +134,12 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "tower":   # 
     cr = np.array(Image.open(os.path.join(HERE, "ref_char.png")).convert("RGBA"))
     t = np.array(Image.open(os.path.join(HERE, "..", "..", "game", "tex", "props", "oak0.png")).convert("RGBA"))
     leaf = t[..., 3] == 255; t[leaf, :3] = np.stack([rgb(h) for h in LEAF])[np.clip(t[leaf, 0], 0, 3)]; t[..., 3] = np.where(t[..., 3] > 0, 255, 0)
+    WAGON = {"cart_side": "a small horse-drawn covered cargo wagon seen from the side, one brown horse", "cart_front": "a small horse-drawn covered cargo wagon seen from the front with a CREAM WHITE canvas cover (keep it cream canvas, not wood), one brown horse in front",
+             "cart_back": "a small horse-drawn covered cargo wagon seen from behind, one brown horse ahead", "coach_side": "a small horse-drawn passenger carriage painted DEEP RED-BROWN with yellow wheels (keep the red paint) seen from the side, one brown horse",
+             "coach_front": "a small horse-drawn passenger carriage painted DEEP RED-BROWN with yellow wheels (keep the red paint) seen from the front, one brown horse in front", "coach_back": "a small horse-drawn passenger carriage seen from behind, one brown horse ahead"}
     for el in sys.argv[2:] or list(TOWER):
-        n = "tower_" + el; WHAT[n] = f"a tall round wizard tower of grey stone with a conical roof, {TOWER[el]}"
+        if el in WAGON: n = el; WHAT[n] = WAGON[el]   # 마차도 같은 방식 (python restyle.py tower cart_side …)
+        else: n = "tower_" + el; WHAT[n] = f"a tall round wizard tower of grey stone with a conical roof, {TOWER[el]}"
         a0 = np.array(Image.open(os.path.join(KIND, n + ".png")).convert("RGBA"))
         Image.fromarray(np.where(a0[..., 3:4] > 0, np.concatenate([a0[..., :3], np.full(a0.shape[:2] + (1,), 254, np.uint8)], -1), 0).astype(np.uint8), "RGBA").save(os.path.join(WORK, n + ".src.png"))
         KIND_SAVE = KIND
