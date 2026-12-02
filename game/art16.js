@@ -795,7 +795,8 @@ const BEAST = {
          tail: { len: 15, r: [1.6, 3.3, 1.4], dir: [-1, 0.55], k: -0.06, tip: 0.28 } },
   wolf: { ear: ["h.....", "hh....", "hHh...", "hph...", "hpph..", "hpphh.", "jhhhhh"], x0: 11, bot: 11, side: [13, 11],
           tail: { len: 13, r: [1.4, 2.5, 1.2], dir: [-1, 0.95], k: 0.0, tip: null } },
-  dog: { ear: [".jj.", "jhhj", "jhhj", "jhjj", "jhjj", "jjjj", "jjj.", ".jj."], x0: 8, bot: 19, flop: true, dark: true, side: [14, 19],
+  dog: { ear: [".jj.", "jhhj", "jhhj", "jhjj", "jhjj", "jjjj", "jjj.", ".jj."], x0: 8, bot: 19, flop: true, dark: true, side: [10, 20],
+         sideEar: [".kkk.", "kjhjk", "kjhjk", "kjhjk", "kjjhk", "kjjhk", "kjjjk", ".kjjk", "..kk."],   // 옆모습: 머리 안쪽에 겹쳐 머리색에 묻혀서 테두리를 두르고 뒤통수에서 늘어뜨린다
          tail: { len: 11, r: [1.3, 1.7, 1.0], dir: [-1, -0.25], k: -0.16, tip: null } },
   rabbit: { ear: [".hh.", "hHhh", "hHph", "hHph", "hHph", "hHph", "hpph", "hpph", "hpph", "jhhh", ".jh."], x0: 13, bot: 10, side: [14, 10],
             tail: { puff: 2.4 } },
@@ -856,6 +857,15 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const furP = { h: L.hair[1], H: L.hair[2], j: L.hair[0], p: "#e5a49c", t: "#3a2a26" };
   const beastEars = () => {
     if (!BK) return;
+    // 사람 귀를 없앤다 (동물 귀와 함께면 귀가 넷): 정면·뒤는 머리 옆으로 튀어나온 칸을 지우고 그 안쪽을 털색으로, 옆모습은 귀 자리를 털색으로
+    const clr = (x, y) => { const X = x + PX + HOX, Y = y + PY + HOY; if (X >= 0 && Y >= 0 && X < BW && Y < BH) B.px[Y * BW + X] = 0; };
+    if (view === "down" || view === "up") {
+      const y0 = view === "down" ? 18 : 19, xo = view === "down" ? [11, 28] : [10, 29];
+      for (let y = y0; y < y0 + 3; y++) { clr(xo[0], y); clr(xo[1], y); if (view === "up") { clr(xo[0] - 1, y); clr(xo[1] + 1, y); }
+        for (const x of view === "down" ? [12, 27] : [11, 12, 27, 28]) set(x, y, L.hair[0]); }
+    } else if (view === "right") {
+      for (let y = 17; y <= 20; y++) for (let x = 13; x <= 16; x++) set(x, y, (x + y) % 3 ? L.hair[1] : L.hair[0]);
+    }
     const E = BK.ear, w = E[0].length, h = E.length, back = view === "up";
     let P = back ? { ...furP, p: L.hair[1] } : furP;
     if (BK.dark) P = { ...P, h: L.hair[0], H: L.hair[1], j: darken(L.hair[0], 0.25) };   // 늘어진 개 귀: 머리카락보다 한 단계 짙게 (머리와 섞여 부푼 머리처럼 보이지 않게)
@@ -863,7 +873,8 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     if (view === "right") {
       const [sx, sb] = BK.side, far = { ...P, h: L.hair[0], H: L.hair[1], p: L.hair[0] };
       if (!BK.flop) stamp(sx + 4, sb - h + 2, true, far);   // 먼 귀(조금 앞, 짙게)
-      stamp(sx, sb - h + 1, BK.flop ? false : true, P);
+      if (BK.sideEar) { const SE = BK.sideEar, Pk = { ...P, k: INK }; SE.forEach((r, y) => [...r].forEach((ch, x) => { if (Pk[ch]) set(sx + x, sb - SE.length + 1 + y, Pk[ch]); })); }
+      else stamp(sx, sb - h + 1, BK.flop ? false : true, P);
     } else { stamp(BK.x0, BK.bot - h + 1, false, P); stamp(39 - BK.x0 - w + 1, BK.bot - h + 1, true, P); }
   };
   // 꼬리: 엉덩이에서 시작하는 곡선을 굵기대로 칠한다. 위쪽 가장자리는 밝게, 아래는 짙게, 여우는 끝이 하얗다. 걸음 컷마다 살랑 흔들린다
