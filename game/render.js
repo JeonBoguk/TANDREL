@@ -513,10 +513,14 @@
     softenEdges(out.data, W, H);
     x.putImageData(out, 0, 0);
     const doorC = (bd.door[0] - bd.x + 0.5) * TS, wL = W / RES, hL = H / RES;
-    s = { full: c, c, ax: wL / 2 - doorC, ay: hL - 2, sh: { wallH: Math.round(hL * 0.4), h: hL } };
+    // 굴뚝 꼭대기 (그림마다 재 둔 자리, 늘린 벽 구간만큼 옮김): 연기가 굴뚝에서 나오게
+    const CH = CHIMNEY[name]; let chim = null;
+    if (CH) { const X = CH[0] < bandL ? CH[0] : CH[0] >= bandR ? CH[0] + extra : CH[0] + half; chim = [X / RES, CH[1] / RES]; }
+    s = { full: c, c, ax: wL / 2 - doorC, ay: hL - 2, sh: { wallH: Math.round(hL * 0.4), h: hL }, chim };
     SPR.set(key, s);
     return s;
   }
+  const CHIMNEY = { house_a: [115.5, 0], house_b: [46, 1], inn: [117, 0], tavern: [199, 0] };   // 그림(game/tex/bld/kind)의 굴뚝 꼭대기 (실제 픽셀)
   /* 해: 시간·날씨로 그림자의 길이·방향·진하기를 정한다. 그림의 명암이 '빛은 왼쪽 위'라 방향은 오른쪽 아래 범위에서만 움직인다.
    * 아침(동쪽 낮은 해)은 오른쪽으로 길게, 한낮은 짧고 진하게, 저녁(서쪽 낮은 해)은 아래로 길게, 해 질 녘엔 보랏빛, 밤과 흐린 날은 옅게.
    * R: 오른쪽으로 뻗는 길이, Dn: 아래로 뻗는 길이(버퍼 픽셀), a: 진하기 배율, dusk: 해 질 녘 정도(0~1), len: 그림자 길이(0 한낮 ~ 1 해 뜰 녘·질 녘) */
@@ -803,7 +807,10 @@
       const halfW = W / 2 / TS, halfH = H / 2 / TS;
       this.cam.x = Math.max(halfW, Math.min(MW - halfW, this.cam.x));
       this.cam.y = Math.max(halfH, Math.min(MH - halfH, this.cam.y));
-      this.camQx = Math.round(this.cam.x * TS * RES); this.camQy = Math.round(this.cam.y * TS * RES);   // 이 프레임의 카메라 (실제 버퍼 픽셀 격자)
+      if (G.tickFx) G.tickFx(state.dt, !!G.fight);
+      const shkX = G.shake > 0 ? Math.round(Math.sin(this.t * 95) * 2.5 * RES) : 0;
+      const shkY = G.shake > 0 ? Math.round(Math.cos(this.t * 113) * 2 * RES) : 0;
+      this.camQx = Math.round(this.cam.x * TS * RES) + shkX; this.camQy = Math.round(this.cam.y * TS * RES) + shkY;   // 이 프레임의 카메라 (실제 버퍼 픽셀 격자)
       b.imageSmoothingEnabled = false;
       b.fillStyle = C.deep; b.fillRect(0, 0, W, H);
       const x0 = Math.max(0, Math.floor(this.cam.x - halfW) - 1), x1 = Math.min(MW - 1, Math.ceil(this.cam.x + halfW) + 1);
@@ -872,7 +879,7 @@
         const [sx, sy] = this.toBuf(f.x, f.y);
         items.push({ d: f.y, f: () => {
           if (f.hp <= 0) { b.fillStyle = "rgba(20,12,10,0.5)"; b.fillRect(sx - 6, sy - 2, 12, 3); return; }
-          this.person(b, f.n, sx, sy, foe ? "down" : "up", !f.frozen && !f.rooted, false);
+          this.person(b, f.n, sx, sy, foe ? "down" : "up", !f.frozen && !f.rooted, false, f.hurt > 0 ? { flash: true } : undefined);
           b.fillStyle = "#1a1410"; b.fillRect(sx - 7, sy - 44, 14, 3); b.fillStyle = foe ? "#e0604a" : "#8fdc8a"; b.fillRect(sx - 6, sy - 43, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
           if (foe) { const c = ELc[f.kind] ? ELc[f.kind].color : f.kind === "gun" ? "#e8b040" : "#d8d0c0"; b.fillStyle = c; b.fillRect(sx - 5, sy + 2, 10, 2); }
           if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - 8, sy - 36, 16, 38); }
@@ -883,11 +890,12 @@
       if (p && p.alive && w.ppos && state.showPlayer) {
         const [sx, sy] = this.toBuf(w.ppos.x, w.ppos.y);
         this.playerBuf = [sx, sy];
-        items.push({ d: w.ppos.y, f: () => this.person(b, p, sx, sy, e.facing, state.walking, true, { ...state, held: (e.hot || [])[e.sel || 0] || "hand" }) });
+        items.push({ d: w.ppos.y, f: () => this.person(b, p, sx, sy, e.facing, state.walking, true, { ...state, held: (e.hot || [])[e.sel || 0] || "hand", flash: G.meFlash > 0 }) });
       } else this.playerBuf = null;
       items.sort((a, c) => a.d - c.d);
       for (const it of items) it.f();
       if (FG) this.fightLayer(b, FG, ELc);
+      this.worldFxLayer(b, ELc);
       for (const pr of G.projectiles) {
         const k = Math.min(1, pr.t / pr.dur), x = pr.x0 + (pr.x1 - pr.x0) * k, y = pr.y0 + (pr.y1 - pr.y0) * k - Math.sin(k * Math.PI) * 0.6;
         const [px, py] = this.toBuf(x, y);
@@ -1193,6 +1201,7 @@
         b.fillStyle = "#e8c04a"; b.fillRect(sx + W / 2 - 6, sy + H - 20, 12, 4); b.fillStyle = "#26180f"; b.fillRect(sx + W / 2 - 4, sy + H - 19, 2, 2); b.fillRect(sx + W / 2 + 2, sy + H - 19, 2, 2);
       }
       const ex = G.ext(w);
+      if ((BKIND[bd.kind] || {}).chimney) this.chimneySmoke(b, w, bd, sx + Math.round(W * 0.7), top + 2);
       if (bd.kind === "inn" && p && p.home === bd.town && ex.stations && ex.stations.workbench === bd.town) {
         const wx = sx + W + 3, wy = sy + H - 9; // 집 오른쪽의 작업대
         b.fillStyle = C.shadow; b.fillRect(wx, wy + 9, 14, 2);
@@ -1216,6 +1225,10 @@
         b.fillStyle = "#8a6238"; for (let k = -2; k <= W; k += 12) b.fillRect(sx + k, top, 2, sy + H - top); b.fillRect(sx - 3, roofBottom - 2, W + 6, 2); b.fillRect(sx - 3, top + 10, W + 6, 2);
       }
       const ex = G.ext(w);
+      if ((BKIND[bd.kind] || {}).chimney) {   // 그림에 굴뚝이 있으면 그 꼭대기에서, 없으면 연기도 없다
+        if (s.chim) this.chimneySmoke(b, w, bd, Math.round(sx - s.ax + s.chim[0]), Math.round(sy + H - s.ay + s.chim[1]));
+        else if (!s.full) this.chimneySmoke(b, w, bd, sx + Math.round(W * 0.7), top + 2);
+      }
       if (bd.kind === "inn" && p && p.home === bd.town && ex.stations && ex.stations.workbench === bd.town) {
         const wx = sx + W + 3, wy = sy + H - 9;
         b.fillStyle = C.shadow; b.fillRect(wx, wy + 9, 14, 2);
@@ -1399,13 +1412,119 @@
       }
       for (const f of F.fx) {
         b.strokeStyle = f.color || "#fff"; b.fillStyle = f.color || "#fff"; b.lineWidth = 2;
-        if (f.ring) { const [x, y] = T(f.x, f.y); b.beginPath(); b.ellipse(x, y, f.ring * TS, f.ring * TS * 0.5, 0, 0, Math.PI * 2); b.stroke(); }
+        if (f.kind === "hit") { this.drawHitFx(b, f, EL); }
+        else if (f.ring) { const [x, y] = T(f.x, f.y); b.beginPath(); b.ellipse(x, y, f.ring * TS, f.ring * TS * 0.5, 0, 0, Math.PI * 2); b.stroke(); }
         else if (f.column) { const [x, y] = T(f.x, f.y); b.fillRect(x - 3, y - 200, 6, 200); b.fillRect(x - 8, y - 2, 16, 4); }
         else if (f.beam) { const [x0, y0] = T(f.x, f.y - 0.5); b.save(); b.translate(x0, y0); b.rotate(f.a); b.globalAlpha = 0.85; b.fillRect(0, -TS * 0.6, 600, TS * 1.2); b.restore(); b.globalAlpha = 1; }
         else if (f.bolt) { const [x, y] = T(f.x, f.y - 1); b.beginPath(); b.moveTo(x - 4, y - 30); b.lineTo(x + 4, y - 14); b.lineTo(x - 2, y - 10); b.lineTo(x + 2, y + 6); b.stroke(); }
         else if (f.text) { const [x, y] = T(f.x, f.y - 1.5); b.font = "10px sans-serif"; b.textAlign = "center"; b.fillStyle = "#1a1410"; b.fillText(f.text, x + 1, y + 1); b.fillStyle = "#f0d060"; b.fillText(f.text, x, y); }
       }
       if (F.wall > 0 && G.fight) { const p = this.playerBuf; if (p) { b.fillStyle = "#1a1410"; b.fillRect(p[0] - 26, p[1] - 44, 52, 8); b.fillStyle = col("earth"); b.fillRect(p[0] - 25, p[1] - 43, 50, 6); } }
+    }
+    whiteFlash(spr) {
+      if (!this._flashC) this._flashC = document.createElement("canvas");
+      const c = this._flashC; if (c.width !== spr.width || c.height !== spr.height) { c.width = spr.width; c.height = spr.height; }
+      const x = c.getContext("2d"); x.globalCompositeOperation = "source-over"; x.clearRect(0, 0, c.width, c.height);
+      x.drawImage(spr, 0, 0); x.globalCompositeOperation = "source-atop"; x.fillStyle = "#ffffff"; x.fillRect(0, 0, c.width, c.height);
+      x.globalCompositeOperation = "source-over"; return c;
+    }
+    /** 단색 픽셀 타격 파편 및 8속성 마법 피격 효과 (그라데이션·글로우 없음) */
+    drawHitFx(b, f, EL) {
+      const [cx, cy] = this.toBuf(f.x, f.y), p = Math.min(1, Math.max(0, 1 - f.t / (f.max || 0.3)));
+      const sd = f.seed || 1, el = f.el, c = (el && EL[el] && EL[el].color) || "#e8e4dc";
+      b.fillStyle = c;
+      if (!el) {
+        for (let i = 0; i < 5; i++) {
+          const a = hash(sd, i, 1) * Math.PI * 2, d = (2 + hash(sd, i, 2) * 8) * p;
+          const px = Math.round(cx + Math.cos(a) * d), py = Math.round(cy + Math.sin(a) * d - (1 - p) * 2);
+          b.fillStyle = i % 2 ? c : "#ffffff"; b.fillRect(px, py, p < 0.6 ? 2 : 1, p < 0.6 ? 2 : 1);
+        }
+        return;
+      }
+      if (el === "fire") { // 위로 튀는 불티
+        for (let i = 0; i < 6; i++) {
+          const dx = (hash(sd, i, 3) - 0.5) * 14 * p, dy = -(3 + hash(sd, i, 4) * 14) * p;
+          b.fillStyle = i % 2 ? c : "#ffe27a"; b.fillRect(Math.round(cx + dx), Math.round(cy + dy), p < 0.55 ? 2 : 1, 2);
+        }
+      } else if (el === "frost") { // 사방으로 흩어지는 조각
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + hash(sd, i, 5) * 0.4, d = 11 * p;
+          b.fillStyle = i % 2 ? c : "#ffffff"; b.fillRect(Math.round(cx + Math.cos(a) * d) - 1, Math.round(cy + Math.sin(a) * d) - 1, 2, 2);
+        }
+      } else if (el === "storm") { // 짧은 지그재그
+        for (let i = 0; i < 3; i++) {
+          const ox = (i - 1) * 5, oy = -8 + i * 2;
+          b.fillStyle = i === 1 ? "#ffffff" : c;
+          b.fillRect(Math.round(cx + ox), Math.round(cy + oy), 2, 3);
+          b.fillRect(Math.round(cx + ox + 2), Math.round(cy + oy + 3), 2, 3);
+          b.fillRect(Math.round(cx + ox), Math.round(cy + oy + 6), 2, 3);
+        }
+      } else if (el === "earth") { // 아래로 떨어지는 돌가루
+        for (let i = 0; i < 6; i++) {
+          const dx = (hash(sd, i, 6) - 0.5) * 12 * (0.4 + p), dy = -4 + (6 + hash(sd, i, 7) * 10) * p * p;
+          b.fillStyle = i % 2 ? c : "#6a5a48"; b.fillRect(Math.round(cx + dx), Math.round(cy + dy), 2, 2);
+        }
+      } else if (el === "wind") { // 둥근 고리 (픽셀 점 원)
+        const r = Math.round(3 + p * 10);
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2 + p * 1.2;
+          b.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r * 0.65), 2, 1);
+        }
+      } else if (el === "verdant") { // 아래에서 올라오는 잎
+        for (let i = 0; i < 5; i++) {
+          const dx = (i - 2) * 3 + Math.round(Math.sin(p * 6 + i) * 1.5), dy = 7 - (10 + hash(sd, i, 8) * 8) * p;
+          b.fillStyle = i % 2 ? c : "#a6e078"; b.fillRect(Math.round(cx + dx), Math.round(cy + dy), 2, 1); b.fillRect(Math.round(cx + dx + 1), Math.round(cy + dy - 1), 1, 1);
+        }
+      } else if (el === "light") { // 십자 반짝임
+        const L = Math.round((p < 0.5 ? p * 2 : (1 - p) * 2) * 9);
+        b.fillStyle = "#ffffff"; b.fillRect(Math.round(cx - L), Math.round(cy), L * 2 + 1, 1); b.fillRect(Math.round(cx), Math.round(cy - L), 1, L * 2 + 1);
+        b.fillStyle = c; b.fillRect(Math.round(cx - 1), Math.round(cy - 1), 3, 3);
+      } else if (el === "shadow") { // 안으로 빨려드는 점
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + p * 1.5, d = 12 * (1 - p);
+          b.fillStyle = i % 2 ? c : "#261830"; b.fillRect(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d), 2, 2);
+        }
+      }
+    }
+    /** 싸움 밖 타격 파편 + 줍기 아이템 아이콘·회복 초록 점 */
+    worldFxLayer(b, EL) {
+      for (const f of G.worldFx || []) if (f.kind === "hit") this.drawHitFx(b, f, EL);
+      for (const pop of G.popups || []) {
+        const [sx, sy] = this.toBuf(pop.x, pop.y), p = Math.min(1, Math.max(0, 1 - pop.t / (pop.max || 0.6)));
+        if (pop.kind === "item") {
+          if (p > 0.75 && (Math.floor(this.t * 24) & 1)) continue; // 사라질 때 픽셀 점멸
+          const ic = itemIconCanvas(pop.id), dy = Math.round(sy - 30 - p * 10);
+          b.drawImage(ic, Math.round(sx - 6), dy, 12, 12);
+        } else if (pop.kind === "heal") {
+          for (let i = 0; i < 5; i++) {
+            const dx = Math.round((hash(pop.seed || 1, i, 9) - 0.5) * 12), dy = Math.round(sy - 10 - (8 + hash(pop.seed || 1, i, 10) * 12) * p);
+            if (p > 0.7 && ((dx + dy) & 1)) continue;
+            b.fillStyle = i % 2 ? "#72d864" : "#b8f29e"; b.fillRect(Math.round(sx + dx), dy, 2, 2);
+          }
+        }
+      }
+    }
+    /** 굴뚝 연기: 단색 픽셀 + 체크무늬 디더로 투명도 표현 */
+    chimneySmoke(b, w, bd, cx, cy) {   // (cx, cy)는 예전 단위. 점은 버퍼 1칸(캐릭터와 같은 도트)으로 찍는다
+      const h = 6 + w.clock / 60, wk = (w.weather || {}).kind;
+      const dense = (h >= 19 || h < 6 || wk === "비" || wk === "폭풍") ? 1 : 0;
+      const count = w.season === "겨울" ? 4 : 3, sd = bd.x * 13 + bd.y * 7, X0 = Math.round(cx * RES), Y0 = Math.round(cy * RES);
+      b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
+      b.fillStyle = dense ? "#8a9098" : "#c6cbd2";
+      for (let i = 0; i < count; i++) {
+        const phase = ((this.t * 0.32 + hash(sd, i, 11)) % 1);
+        const px0 = Math.round(X0 + Math.sin(phase * 4 + i + sd) * 5 + phase * 6);
+        const py0 = Math.round(Y0 - 4 - phase * 28);
+        const r = phase < 0.35 ? 3 : phase < 0.7 ? 5 : 4;
+        const step = phase < 0.45 ? (dense ? 1 : 2) : phase < 0.75 ? 2 : 3;
+        for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy > r * r + 1) continue;
+          if (step === 2 && ((px0 + dx + py0 + dy) & 1)) continue;
+          if (step === 3 && ((px0 + dx + py0 + dy) % 3 !== 0)) continue;
+          b.fillRect(px0 + dx, py0 + dy, 1, 1);
+        }
+      }
+      b.restore();
     }
     person(b, n, sx, sy, dir, moving, isPlayer, state) {
       let L = lookOf(n, isPlayer);
@@ -1429,12 +1548,13 @@
         const sc = L.kid ? 0.75 : 1; ht = Math.round(24 * sc);
         b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
         const fax = spr.width / 2, fay = spr.height - 1;   // 발끝 (판 40×56이면 (20, 55), 여백 둔 64×72면 (32, 71))
-        b.drawImage(spr, Math.round(sx * RES - fax * sc), Math.round(sy * RES - fay * sc), Math.round(spr.width * sc), Math.round(spr.height * sc));
+        const srcImg = state && state.flash ? this.whiteFlash(spr) : spr;
+        b.drawImage(srcImg, Math.round(sx * RES - fax * sc), Math.round(sy * RES - fay * sc), Math.round(spr.width * sc), Math.round(spr.height * sc));
         b.restore();
       } else if (ART) {
         const frame = moving ? Math.floor(this.t * 7 + n.id) % 4 : 0, spr = person16(n, L, dir || "down", frame);
         const sc = L.kid ? 0.75 : 1; ht = Math.round(32 * sc);
-        b.drawImage(spr, Math.round(sx - 10 * sc), Math.round(sy - 38 * sc), Math.round(20 * sc), Math.round(40 * sc));
+        b.drawImage(state && state.flash ? this.whiteFlash(spr) : spr, Math.round(sx - 10 * sc), Math.round(sy - 38 * sc), Math.round(20 * sc), Math.round(40 * sc));
       } else {
         const frame = moving ? 1 + (Math.floor(this.t * 8 + n.id) % 2) : 0;
         const spr = personSprite(L, dir || "down", frame);

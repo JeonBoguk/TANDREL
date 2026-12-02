@@ -817,11 +817,20 @@
   const codexHas = (w, id) => !!(ext(w).codex || {})[id];
   /** 내가 아는 만드는 법: 필요한 지식을 알거나 지식이 필요 없는 것 */
   const knownRecipes = (w) => A.CONTENT.recipes.filter((r) => !r.know || (w.player && A.knows(w.player, r.know)));
+  const MAX_FX = 60;
+  function pushFx(list, item) { if (list.length >= MAX_FX) list.shift(); list.push(item); }
+  function popHeal(w) { if (w && w.ppos) pushFx(G.popups, { kind: "heal", x: w.ppos.x, y: w.ppos.y, t: 0.65, max: 0.65, seed: Math.floor(Math.random() * 9999) }); }
+  function tickFx(dt, inFight) {
+    if (!inFight) { G.shake = Math.max(0, G.shake - dt); G.meFlash = Math.max(0, G.meFlash - dt); }
+    for (let i = G.popups.length - 1; i >= 0; i--) { G.popups[i].t -= dt; if (G.popups[i].t <= 0) G.popups.splice(i, 1); }
+    for (let i = G.worldFx.length - 1; i >= 0; i--) { G.worldFx[i].t -= dt; if (G.worldFx[i].t <= 0) G.worldFx.splice(i, 1); }
+  }
   function give(w, id, n = 1, how, at) {
     const e = ext(w);
     if (n > 0) note(w, id, how, at);
     e.inv[id] = (e.inv[id] || 0) + n;
     if (e.inv[id] <= 0) delete e.inv[id];
+    if (n > 0 && w.player && w.ppos && ITEMS[id]) pushFx(G.popups, { kind: "item", id, n, x: w.ppos.x, y: w.ppos.y, t: 0.6, max: 0.6 });
     if (n > 0 && !e.hot.includes(id) && e.hot.length < 10 && (ITEMS[id].tool || ITEMS[id].act || ITEMS[id].seed || ITEMS[id].food || ITEMS[id].heal)) e.hot.push(id);
     if (typeof root.Story !== "undefined") root.Story.onItem(w, id, n);
   }
@@ -895,9 +904,42 @@
     if (demon) { n.race = A.RACES.dragonkin ? "dragonkin" : base.race; n.look = { ...(base.look || {}), skin: ["#7a5a9a", "#5a4a7a", "#8a4a6a"][i % 3], hair: "#20142a", eye: "#e05040" }; }
     return n;
   }
+  /* 산적: 그 마을 근처에 최근(40일) 산적 소식이 있고 아직 아무도 몰아내지 않았을 때만, 마을 밖을 오래 걸으면 드물게 덮친다 */
+  const nearTown = (w) => Object.keys(TOWN_POS).filter((id) => w.towns[id] && !w.towns[id].fallen).sort((a, b) => dist(w.ppos.x, w.ppos.y, ...TOWN_POS[a]) - dist(w.ppos.x, w.ppos.y, ...TOWN_POS[b]))[0];
+  function banditNews(w, town) {
+    const news = w.events.filter((e) => e && e.kind === "bandits" && e.town === town && w.day - e.day <= 40).pop();
+    return !!news && !w.events.some((e) => e && e.kind === "bandits_beaten" && e.town === town && e.day >= news.day);
+  }
+  function banditCheck(w, stepLen) {
+    const p = w.player, e = ext(w);
+    if (!p || fight || p.trip || p.at_war || !p.outside) return false;
+    e.banditWalk = (e.banditWalk || 0) + stepLen;
+    if (e.banditWalk < 40) return false;
+    e.banditWalk = 0;
+    if (w.day - (e.banditDay ?? -99) < 7) return false;
+    const town = nearTown(w);
+    if (!town || dist(w.ppos.x, w.ppos.y, ...TOWN_POS[town]) > 60 || !banditNews(w, town)) return false;
+    if (w.rng.next() > (isNight(w) ? 0.2 : 0.1)) return false;
+    e.banditDay = w.day;
+    return startFight(w, "bandit").ok;
+  }
+  function startBandit(w) {
+    const [ax, ay] = openGround(w, w.ppos.x, w.ppos.y - 3), foes = [];
+    for (let i = 0; i < 3; i++) {
+      let fx = ax + (i - 1) * 2.2, fy = ay - 3;
+      for (let k = 0; k < 6 && !walkable(w, Math.floor(fx), Math.floor(fy)); k++) fy += 0.8;
+      foes.push({ x: fx, y: fy, hp: 2, max: 2, kind: "arrow", cd: 1.5 + Math.random() * 1.5, dir: i % 2 ? 1 : -1, frozen: 0, rooted: 0, burn: 0, n: { ...soldierLook(w, null, i + 30, false), job: "mercenary" } });
+    }
+    fight = { kind: "bandit", arena: [w.ppos.x, w.ppos.y], foes, allies: [], shots: [], warns: [], fx: [], t: 0, dur: 120, hits: 0, maxHit: 5, spec: 0, fire: 0, wall: 0, slow: 0, root: 0, inv: 0,
+      foeName: "산적", myEls: myMagic(w), done: null };
+    ensureSpell(w);
+    log(w, "길목에서 산적이 덮쳤다! F 공격, G 특기, X 속성 바꾸기. 멀리 달아나면 물러난다.", "warn");
+    return { ok: true, text: "산적이 덮쳤다." };
+  }
   function startFight(w, kind) {
     const p = w.player; if (fight) return { ok: false, text: "이미 싸우는 중이다." };
     if (kind === "duel") return startDuel(w); // 마탑 학회 대련
+    if (kind === "bandit") return startBandit(w);
     const isFront = kind === "frontline", foeNat = isFront ? "demon" : (natSide(w) === w.natWar.a ? w.natWar.b : w.natWar.a);
     const kinds = foeKinds(w, foeNat), [ax, ay] = arenaFor(w, kind), n = isFront ? 5 : 4, hp = isFront ? 4 : 3;
     w.ppos = { x: ax, y: ay + 4 }; if (!walkable(w, Math.floor(ax), Math.floor(ay + 4))) w.ppos = { x: ax, y: ay }; ext(w).facing = "up"; p.outside = true;
@@ -918,7 +960,7 @@
   }
   const fLive = () => (fight ? fight.foes.filter((f) => f.hp > 0) : []);
   function fNearest(x, y, list) { let best = null, bd = 1e9; for (const f of list) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } } return best; }
-  function fDamage(f, d, k) { const E = EL(), opp = k && E[k] && E[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); if (opp) fight.fx.push({ x: f.x, y: f.y - 1.2, t: 0.6, text: "상극!" }); if (f.hp <= 0) fight.fx.push({ x: f.x, y: f.y - 1, t: 0.8, text: "쓰러뜨렸다" }); }
+  function fDamage(f, d, k) { const E = EL(), opp = k && E[k] && E[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); f.hurt = 0.1; pushFx(fight.fx, { kind: "hit", x: f.x, y: f.y - 0.5, t: k ? 0.34 : 0.26, max: k ? 0.34 : 0.26, el: k || null, seed: Math.floor(Math.random() * 9999) }); if (opp) pushFx(fight.fx, { x: f.x, y: f.y - 1.2, t: 0.6, text: "상극!" }); if (f.hp <= 0) pushFx(fight.fx, { x: f.x, y: f.y - 1, t: 0.8, text: "쓰러뜨렸다" }); }
   function fShoot(x, y, a, kind, from, extra = {}) { const v = FS[kind] || 5; fight.shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, kind, from, life: 5, t: 0, ...extra }); }
   const fCur = (w) => { const e = ext(w); return fight && fight.myEls.some((m) => m.id === e.spell) ? e.spell : null; };
   const fLv = (w) => { const k = fCur(w); return k ? Math.max(1, A.skillLv(w.player, "magic_" + k)) : 1; };
@@ -943,7 +985,7 @@
     else if (k === "earth") fight.wall = 4 + lv * 0.5;
     else if (k === "wind") { fight.shots = fight.shots.filter((b) => b.from !== "foe"); fight.warns.length = 0; fight.fx.push({ x: me.x, y: me.y, t: 0.5, ring: 5, color: E.wind.color }); }
     else if (k === "verdant") for (const g of fLive()) g.rooted = 3 + lv * 0.5;
-    else if (k === "light") { if (fight.hits > 0) fight.hits--; w.player.health = Math.min(10, w.player.health + 1); fight.fx.push({ x: me.x, y: me.y, t: 0.6, ring: 1.4, color: E.light.color }); }
+    else if (k === "light") { if (fight.hits > 0) fight.hits--; const h0 = w.player.health; w.player.health = Math.min(10, w.player.health + 1); if (w.player.health > h0) popHeal(w); pushFx(fight.fx, { x: me.x, y: me.y, t: 0.6, ring: 1.4, color: E.light.color }); }
     else if (k === "shadow") { const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[ext(w).facing] || [0, -1]; const nx = me.x + dir[0] * 4, ny = me.y + dir[1] * 4; if (walkable(w, Math.floor(nx), Math.floor(ny))) w.ppos = { x: nx, y: ny }; fight.inv = 1.3; }
     return `${E[k].special}!`;
   }
@@ -951,7 +993,7 @@
   function fightCycle(w) { const e = ext(w), mm = fight ? fight.myEls : myMagic(w); if (!mm.length) return null; const i = mm.findIndex((m) => m.id === e.spell); e.spell = mm[(i + 1) % mm.length].id; return `${EL()[e.spell].name} 마법으로`; }
   function fHitMe(w, why) {
     if (!fight || fight.inv > 0 || fight.done) return false;
-    const p = w.player; fight.hits++; fight.inv = 0.9; p.health = Math.max(0, p.health - 1); G.onHurt && G.onHurt(why || "공격");
+    const p = w.player; fight.hits++; fight.inv = 0.9; p.health = Math.max(0, p.health - 1); G.shake = 0.15; G.meFlash = 0.1; G.onHurt && G.onHurt(why || "공격");
     if (fight.hits >= fight.maxHit || p.health <= 0) endFight(w, "down");
     return true;
   }
@@ -972,9 +1014,11 @@
   /** 실시간: 화면이 매 프레임 부른다 */
   function updateFight(w, dt) {
     if (!fight) return; const F = fight, me = w.ppos, p = w.player;
-    if (F.done) { F.doneT -= dt; if (F.doneT <= 0) { fight = null; if (w.player && w.player.at_war && w.player.alive) syncPos(w); } return; } // 전선 복무 중이면 진지로 돌아온다
+    if (F.done) { G.shake = Math.max(0, G.shake - dt); G.meFlash = Math.max(0, G.meFlash - dt); F.doneT -= dt; if (F.doneT <= 0) { fight = null; if (w.player && w.player.at_war && w.player.alive) syncPos(w); } return; } // 전선 복무 중이면 진지로 돌아온다
     if (!p || !p.alive || !me) { fight = null; return; }
     F.t += dt; F.inv = Math.max(0, F.inv - dt); F.spec = Math.max(0, F.spec - dt); F.fire = Math.max(0, F.fire - dt); F.wall = Math.max(0, F.wall - dt);
+    G.shake = Math.max(0, G.shake - dt); G.meFlash = Math.max(0, G.meFlash - dt);
+    for (const f of F.foes) if (f.hurt > 0) f.hurt = Math.max(0, f.hurt - dt);
     if (Math.hypot(me.x - F.arena[0], me.y - F.arena[1]) > 18) { endFight(w, "fled"); return; }
     // 적: 거리를 두고 좌우로 움직이며 나(또는 가까운 아군)를 노린다
     for (const f of fLive()) {
@@ -1072,6 +1116,13 @@
       N.front = clamp(N.front + dir * (win ? 2 + 6 * q : -(1 + 3 * (1 - q))), 0, 100);
       text = win ? `${foe} 병사들을 물리쳤다. 전선이 우리 쪽으로 밀렸다.` : `${foe} 병사들에게 밀려 물러났다.`;
       if (win) w.record("skirmish", `${jo(p.name, "이/가")} ${w.towns[N.town] ? w.towns[N.town].name : ""} 국경 싸움에서 ${A.nationName(w, side)}의 이름을 높였다`, { actor: p.id, town: N.town, imp: 3, wr: 0.3 });
+    } else if (id === "bandit") {
+      const town = nearTown(w);
+      if (win) {
+        if (w.rng.next() < 0.3) give(w, "old_coin", 1, "산적에게서", "길목");
+        w.record("bandits_beaten", `${jo(p.name, "이/가")} ${w.towns[town].name} 근처 길목에서 산적을 몰아냈다`, { actor: p.id, town, imp: 3, wr: 0.5 });
+        text = "산적을 몰아냈다.";
+      } else { const lost = Math.round(p.gold * 0.3); p.gold -= lost; text = `산적에게 금화 ${lost}닢을 빼앗겼다.`; }
     } else {
       w.war.front = clamp(w.war.front + (win ? 1 + 4 * q : -(1 + 2 * (1 - q))), 0, 100);
       text = win ? "마왕군의 마법사들을 쓰러뜨렸다. 전선이 조금 밀려 올라갔다." : "마왕군의 마법에 밀려 물러났다.";
@@ -1122,7 +1173,7 @@
     if (p && (!w.ppos || !Number.isFinite(w.ppos.x) || !walkable(w, Math.floor(w.ppos.x), Math.floor(w.ppos.y)))) placeIn(w, p.town, "square");
     if (!w.dayOpen) A.beginDay(w);
     ensureTowerLords(w); towerWorldDay(w); lordDay = w.day;
-    walkers.clear(); animals.length = 0;
+    walkers.clear(); animals.length = 0; G.shake = 0; G.meFlash = 0; G.popups.length = 0; G.worldFx.length = 0;
   }
   function placeIn(w, town, kind) {
     const pl = placeOf(town, kind) || placeOf(town, "square");
@@ -1321,6 +1372,7 @@
       if (p.outside || p.town !== t) { p.outside = false; p.town = t; log(w, `${w.towns[t].name}에 들어섰다.`); if (root.Story) root.Story.onEnterTown(w, t); }
     } else {
       p.outside = true;
+      banditCheck(w, sp);
       // 마을 밖에서도 시간은 평소처럼 흐른다 (예전엔 한 칸에 4분씩 더 흘렀다)
     }
     return true;
@@ -1432,7 +1484,7 @@
   }
   function hitAnimal(w, a, dmg, verb = "베었다") {
     const def = ANIMAL[a.type];
-    a.hp -= dmg; a.hurt = 0.3;
+    a.hp -= dmg; a.hurt = 0.3; pushFx(G.worldFx, { kind: "hit", x: a.x, y: a.y - 0.3, t: 0.26, max: 0.26, seed: a.id });
     if (def.chase) a.state = "chase";
     if (a.hp > 0) return `${jo(def.name, "을/를")} ${verb}.`;
     animals.splice(animals.indexOf(a), 1);
@@ -1456,6 +1508,23 @@
   }
   // ================================================================ 주민의 움직임
   const walkers = new Map();
+  const INTENT_LABEL = { forage: "먹을 것 찾으러 나감", heal: "몸을 고치러 신전에", job: "새 일자리 알아보는 중", travel: "길 떠날 채비" };
+  function dailyIntentWindow(w, n) {
+    const dur = 2 + Math.floor(h2(n.id, w.day, 31) * 3);
+    const start = 8 + Math.floor(h2(n.id, w.day, 37) * (10 - dur));
+    return [start, start + dur];
+  }
+  function dailyIntentActive(w, n) {
+    if (!n || !n.alive || n.controller === "player" || !isAdult(n) || n.at_war || n.trip || n.away || n.jail > 0 || n.towerLord || n.towerApprentice) return null;   // 아이는 혼자 숲·길목으로 나가지 않는다
+    const h = hour(w);
+    if (h < 8 || h >= 17) return null;
+    const L = n.life && n.life.day === w.day ? n.life : null;
+    if (L && (L.act === "sleep" || L.act === "meal" || L.act === "rite")) return null;
+    const d = A.dayOf && A.dayOf(n, w), intent = d && d.intent;
+    if (!intent || !INTENT_LABEL[intent]) return null;
+    const [s, e] = dailyIntentWindow(w, n);
+    return h >= s && h < e ? intent : null;
+  }
   function scheduleSpot(w, n) {
     if (!n.alive || n.outside || n.controller === "player") return null;
     if (n.at_war) { const c = placeOf(FRONT, "camp"); return [c.x + ((n.id % 7) - 3), c.y + 2 + (n.id % 3)]; }
@@ -1484,6 +1553,39 @@
         for (let ry = 1; ry < hb.h; ry++) for (let rx = 0; rx < hb.w; rx++) { const x = hb.x + rx, y = hb.y + ry; if ((x === ex && y === ey) || (x === hx && y === hy) || fur.some((f) => f.block && f.rx === rx && f.ry === ry)) continue; free.push([x, y]); }
         const i = mates.indexOf(n.id);
         if (i >= 0 && i < free.length) return free[i];
+      }
+    }
+    // 낮(8~17시) 중 2~4시간은 그날 마음먹은 일(intent)을 화면에서도 한다
+    const di = dailyIntentActive(w, n);
+    if (di) {
+      const bdOf = (kind) => MAP.buildings.find((q) => q.town === t && q.kind === kind);
+      const slotI = Math.floor(h);
+      if (di === "forage") {
+        const baseAng = h2(n.id, w.day, 43) * Math.PI * 2 + Math.floor(h * 2) * 0.15;
+        const baseR = 20 + Math.floor(h2(n.id, w.day, 47) * 11);
+        for (let tries = 0; tries < 24; tries++) {
+          const ang = baseAng + (tries * 0.35), r = tries < 12 ? baseR : 20 + (tries % 11);
+          const x = Math.round(cx + Math.cos(ang) * r), y = Math.round(cy + Math.sin(ang) * r);
+          if (walkable(w, x, y) && !townAt(x, y)) return [x, y, false];
+        }
+      } else if (di === "heal") {
+        const sp = workSpot(w, bdOf("temple"), n, slotI + 53);
+        if (sp) return sp;
+        return spotNear(w, placeOf(t, "temple"), n.id, 2);
+      } else if (di === "job") {
+        const want = n.pioneer && JOBS[n.pioneer] ? n.pioneer : (n.dream && n.dream.job && JOBS[n.dream.job] ? n.dream.job : null);
+        const kind = (want && JOBS[want] && JOBS[want].workplace) || "guild";
+        return spotNear(w, placeOf(t, kind) || placeOf(t, "guild"), n.id, 2);
+      } else if (di === "travel") {
+        const gates = [[cx + TOWN_BOX.x0, cy], [cx + TOWN_BOX.x1, cy], [cx, cy + TOWN_BOX.y0], [cx, cy + 10]];
+        const others = Object.keys(TOWN_POS).filter((id) => id !== t && w.towns[id] && !w.towns[id].fallen);
+        const to = n.going && n.going.to && TOWN_POS[n.going.to] ? n.going.to : others[Math.floor(h2(n.id, w.day, 59) * others.length)];
+        const g = to && TOWN_POS[to] ? gates.reduce((p, r) => (dist(...r, ...TOWN_POS[to]) < dist(...p, ...TOWN_POS[to]) ? r : p)) : gates[0];
+        for (let k = 0; k < 16; k++) {
+          const x = g[0] + ((k * 3 + n.id) % 3) - 1, y = g[1] + (Math.floor(k / 3) % 3) - 1;
+          if (walkable(w, x, y)) return [x, y, false];
+        }
+        return [g[0], g[1], false];
       }
     }
     // 삶의 층(engine)이 정한 지금 할 일을 따라간다
@@ -1938,7 +2040,7 @@
     return [pl.x, pl.y];
   }
   // 일하는 중인가: 오늘 하루 계획이 '일'이고 일터 자리에 와 멈춰 있으면. 일하는 동안은 옆(왼·오른쪽)을 보고 그 직업의 몸짓을 한다(그림은 render.js)
-  const workingNow = (w, n) => { const L = n.life && n.life.day === w.day ? n.life : null; return !!(L && L.act === "work") || (!L && isAdult(n) && 6 + w.clock / 60 >= 8 && 6 + w.clock / 60 < 17); };   // clock은 아침 6시부터 센 분
+  const workingNow = (w, n) => { if (dailyIntentActive(w, n)) return false; const L = n.life && n.life.day === w.day ? n.life : null; return !!(L && L.act === "work") || (!L && isAdult(n) && 6 + w.clock / 60 >= 8 && 6 + w.clock / 60 < 17); };   // clock은 아침 6시부터 센 분
   const sideDir = (n) => (n.id % 2 ? "right" : "left");
   // 밖에서 일하는 몸짓을 하는 경우: 밭이 일터인 직업, 공사를 맡은 목수, 길을 쓰는 일손, 가게 앞에서 손님을 부르는 상인.
   // 건물이 일터인 사람(요리사·대장장이·사제…)은 건물 안 자리에서만 일하고, 문 앞에 나와 있으면 쉬며 둘러본다
@@ -2347,7 +2449,7 @@
     if (!take(w, item)) return `${jo(it.name, "이/가")} 없다.`;
     if (it.food) p.hunger = Math.max(0, p.hunger - it.food);
     if (it.energy) p.energy = Math.min(100, p.energy + it.energy);
-    if (it.heal) p.health = Math.min(10, p.health + it.heal);
+    if (it.heal) { const h0 = p.health; p.health = Math.min(10, p.health + it.heal); if (p.health > h0) popHeal(w); }
     const t = `${jo(it.name, "을/를")} 먹었다.${it.energy ? ` 기력 +${it.energy}` : ""}${it.heal ? ` 체력 +${it.heal}` : ""}`;
     log(w, t); spend(w, 5, 0);
     return t;
@@ -3096,6 +3198,8 @@
       if (I && !n.trip && (!L || ["rest", "sleep"].includes(L.act))) return I.hurt ? "다쳐서 쉬는 중" : `${jo(I.name, "으로/로")} 앓는 중`;
       if (L && L.act === "rite") { const R = (w.rites || []).find((x) => x.id === L.rite); if (R) return R.kind === "wedding" ? ([R.a, R.b].includes(n.id) ? `${jo(w.npcs[n.id === R.a ? R.b : R.a].name, "과/와")} 혼례 올리는 중` : `${jo(w.npcs[R.a].name, "과/와")} ${w.npcs[R.b].name}의 혼례에`) : `${w.npcs[R.a].name}의 장례에`; }
       if (L && L.act === "help") { const par = w.npcs[L.with]; return `${par ? par.name + " 곁에서 " : ""}${(JOBS[L.job] || {}).name || ""} 일 거드는 중`; } }
+    const di = dailyIntentActive(w, n);
+    if (di) return INTENT_LABEL[di];
     const k = walkers.get(n.id);
     if (!k) return n.at_war ? "전선" : "어딘가";
     if (n.jail > 0) return "감옥";
@@ -3160,12 +3264,13 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    get fight() { return fight; }, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, myMagic, ensureSpell, castSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    get fight() { return fight; }, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
-    buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, weaponDmg, log, attackNPC,
+    buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
+    fHitMe, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;

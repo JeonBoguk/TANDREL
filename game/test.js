@@ -520,6 +520,24 @@
       t.check(hk.x === h0[0] && hk.y === h0[1], "말 건 사람은 멈춘다");
       t.check(ok.x !== o0[0] || ok.y !== o0[1], "다른 사람은 움직인다");
     } },
+    { id: "bandit", name: "산적: 소식이 없으면 안 나오고, 소식이 있으면 그 근처를 오래 걸을 때 드물게, 이기면 소식이 끝난다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = p.town, [cx, cy] = G.TOWN_POS[town];
+      W.events = W.events.filter((x) => !x || (x.kind !== "bandits" && x.kind !== "bandits_beaten"));
+      const reset = () => { p.outside = true; p.trip = null; p.at_war = false; p.energy = 100; p.health = 10; W.ppos = { x: cx + 25.5, y: cy + 0.5 }; e.banditDay = -99; }; // 싸움마다 기력이 줄어 쓰러지면 마을로 옮겨지므로 매번 되돌린다
+      reset();
+      let n0 = 0; for (let i = 0; i < 500; i++) { reset(); if (G.banditCheck(W, 40)) { n0++; G.endFight(W, "fled"); G.updateFight(W, 3); } }
+      t.check(n0 === 0, `소식이 없으면 500번 굴려도 0번 (${n0})`);
+      W.record("bandits", "산적 떼가 근처 길목에 나타났다", { town, imp: 4 });
+      let n1 = 0; for (let i = 0; i < 200; i++) { reset(); if (G.banditCheck(W, 40)) { n1++; G.endFight(W, "fled"); G.updateFight(W, 3); } }
+      t.check(n1 > 5 && n1 < 60, `소식이 있으면 200번에 ${n1}번 (10~20%쯤)`);
+      reset(); e.banditDay = W.day; let n2 = 0; for (let i = 0; i < 200; i++) if (G.banditCheck(W, 40)) n2++;
+      t.check(n2 === 0, "한 번 만나면 7일 동안 안 나온다");
+      let ok = false; for (let i = 0; i < 300 && !ok; i++) { reset(); ok = G.banditCheck(W, 40); }
+      const F = G.fight; // (끝난 싸움은 2.5초 뒤에 치워지므로 위에서 G.updateFight(W, 3)으로 넘긴다)
+      t.check(ok && F && F.kind === "bandit" && F.foes.length === 3 && F.allies.length === 0 && Math.hypot(W.ppos.x - (cx + 25.5), W.ppos.y - (cy + 0.5)) < 0.01, "산적 셋, 아군 없음, 그 자리에서");
+      const g0 = p.gold, front = W.war.front; for (const f of F.foes) f.hp = 0; G.endFight(W, "won");
+      t.check(p.gold > g0 && W.war.front === front && !G.banditNews(W, town), "이기면 금화, 전선은 그대로, 소식이 끝난다");
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, F 공격·G 특기·X 속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
@@ -549,6 +567,53 @@
       G.doBuilding(W, c, "frontline"); const F2 = G.fight; W.ppos = { x: F2.arena[0] + 30, y: F2.arena[1] }; G.updateFight(W, 0.1);
       t.check(F2.done === "fled", "싸움터에서 멀리 벗어나면 물러난다");
       G.updateFight(W, 3); p.at_war = false; W.war.active = false;
+    } },
+    { id: "fxstate", name: "타격·줍기·회복 효과 상태: 피격 시 흔들림/번쩍임 생성·감쇠, 줍기 아이콘 목록 생성", run(t) {
+      const W = t.w, p = t.p();
+      p.health = 10; p.energy = 100;
+      G.startFight(W, "bandit");
+      const F = G.fight; F.inv = 0;
+      G.fHitMe(W, "arrow");
+      t.check(G.shake > 0 && G.meFlash > 0, `피격 뒤 흔들림(${G.shake.toFixed(2)})·번쩍임(${G.meFlash.toFixed(2)}) 발생`);
+      G.updateFight(W, 0.2);
+      t.check(G.shake === 0 && G.meFlash === 0, "시간이 지나면 흔들림·번쩍임이 0으로 복귀");
+      G.endFight(W, "fled"); G.updateFight(W, 3);
+      G.popups.length = 0;
+      G.give(W, "bread", 1);
+      t.check(G.popups.some((x) => x.kind === "item" && x.id === "bread"), "give 뒤 떠오르는 아이템 목록에 항목 생성");
+      G.tickFx(1, false);
+      t.check(G.popups.length === 0, "시간 경과 뒤 떠오르는 아이템 소멸");
+    } },
+    { id: "dailyintent", name: "주민 일일 의도(intent) 화면 위치와 활동 글자 반영", run(t) {
+      const W = t.w;
+      const n = W.alive().find((x) => x.controller !== "player" && A.isAdult(x) && !x.at_war && !x.trip && !x.away && !(x.jail > 0) && !x.towerLord && !x.towerApprentice && G.TOWN_POS[x.town]);
+      t.check(!!n, "대상 주민 확보");
+      if (!n) return;
+      const [hStart] = G.dailyIntentWindow(W, n);
+      const clock0 = W.clock, life0 = n.life;
+      W.clock = (hStart - 6) * 60 + 30;
+      n.life = { day: W.day, act: "work" };
+      // forage: 마을 밖 자리 & 문구
+      A.dayOf(n, W).intent = "forage";
+      const spF = G.scheduleSpot(W, n);
+      t.check(spF && !G.townAt(spF[0], spF[1]) && !spF[2], `forage: 마을 밖(${spF && spF[0]},${spF && spF[1]})`);
+      t.check(G.activity(W, n) === "먹을 것 찾으러 나감", `forage 활동 문구: ${G.activity(W, n)}`);
+      // heal: 신전 안 자리 & 문구
+      A.dayOf(n, W).intent = "heal";
+      const spH = G.scheduleSpot(W, n), temple = G.MAP.buildings.find((b) => b.town === n.town && b.kind === "temple");
+      const inTemple = spH && temple && spH[2] === true && spH[5] === temple.id && spH[3] >= temple.x && spH[3] < temple.x + temple.w && spH[4] >= temple.y && spH[4] < temple.y + temple.h;
+      t.check(inTemple, "heal: 신전 건물 안 자리");
+      t.check(G.activity(W, n) === "몸을 고치러 신전에", `heal 활동 문구: ${G.activity(W, n)}`);
+      // job & travel 문구
+      A.dayOf(n, W).intent = "job";
+      t.check(G.activity(W, n) === "새 일자리 알아보는 중", `job 활동 문구: ${G.activity(W, n)}`);
+      A.dayOf(n, W).intent = "travel";
+      t.check(G.activity(W, n) === "길 떠날 채비", `travel 활동 문구: ${G.activity(W, n)}`);
+      const kid = W.alive().find((x) => x.controller !== "player" && !A.isAdult(x) && G.TOWN_POS[x.town]);
+      if (kid) { A.dayOf(kid, W).intent = "forage"; const kl = kid.life; kid.life = { day: W.day, act: "play" };
+        const [ks] = G.dailyIntentWindow(W, kid); W.clock = (ks - 6) * 60 + 30;
+        t.check(G.activity(W, kid) !== "먹을 것 찾으러 나감", "아이는 혼자 마을 밖으로 먹을 것을 찾으러 가지 않는다"); kid.life = kl; }
+      W.clock = clock0; n.life = life0;
     } },
     { id: "dream", name: "주민에게 꿈 물어보기", run(t) {
       const n = t.npcs((x) => A.isAdult(x) && x.dream)[0];

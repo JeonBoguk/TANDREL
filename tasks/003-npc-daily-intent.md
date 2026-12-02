@@ -1,5 +1,5 @@
 # 003 주민이 그날 마음먹은 일을 화면에서도 하게
-상태: 할 일
+상태: 끝
 
 ## 왜
 엔진(`game/engine.js`)은 주민마다 하루 한 번 '오늘 할 일'을 정한다(`n.today.intent`: forage 먹을 것 찾기, heal 몸 고치기, job 직업 바꾸기, travel 길 떠나기 등).
@@ -100,11 +100,11 @@ scheduleSpot, intentNow, buildingMenu, doBuilding, reportCrime, knownCrimes,
 - 위에 적은 곳 말고 고치지 않는다. `engine.js`(결정 규칙·확률)와 저장 형식은 건드리지 않는다.
 - steal·revenge·work·social 등 다른 intent는 바꾸지 않는다(지금 그대로).
 - 탑주·수습 마법사·전선·여행·감옥에 있는 사람은 지금 규칙 그대로다(`intentNow`가 이미 거른다).
-- `찾기` 글이 파일에 없거나 두 번 이상 나오면 고치지 말고 `## 결과`에 적고 멈춘다.
-
-## 다 됐는지 보는 법
-- `node tools/runtests.js` 모두 통과 (새 시나리오 `dailyintent` 포함).
-- 화면: 낮에 마을 밖 숲가에 주민이 몇 보이고, '주변 사람들' 칸에 '먹을 것 찾으러 나감' 같은 글자가 보인다.
-
-## 결과
-(작업한 쪽이 쓴다. git이 없는 환경이면 바꾼 부분을 diff로 적는다.)
+- `찾기` 글이 파일에 없거나 두 번 이상 나오면 고치지 말고 `## 결과
+- 제미나이가 이 지시서를 고쳐 쓰기 전 판으로 작업했다.
+- `game/game.js`: `dailyIntentWindow`·`dailyIntentActive`(낮 8~17시 중 2~4시간), `scheduleSpot`에 먹을 것 찾기(마을 밖 20~30칸)·몸 고치기(신전 안)·일자리 알아보기(그 일터나 길드 앞)·길 떠날 채비(목적지 쪽 마을 어귀), `activity` 문구 넷.
+- `game/test.js`: `dailyintent` 시나리오.
+- 검토하며 고친 것 (Claude):
+  - 아이도 혼자 마을 밖 20~30칸으로 먹을 것을 찾으러 가던 것: 어른만.
+  - 먹을 것을 찾으러 숲에 간 농부가 '일하는 시간'으로 판정돼 숲 한가운데서 괭이질하던 것: 그날 의도를 하는 동안은 일하는 몸짓을 하지 않는다. 시나리오에 아이 검사를 더했다.
+- 검증: `node tools/runtests.js` 전체 통과.

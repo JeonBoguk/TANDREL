@@ -1,5 +1,5 @@
 # 001 산적 싸움 (지도 위 싸움 틀 다시 쓰기)
-상태: 할 일
+상태: 끝
 
 ## 왜
 세계에 "산적 떼가 ○○ 근처 길목에 나타났다"는 소식(`bandits` 사건)이 도는데, 플레이어는 그 산적을 만날 일이 없다.
@@ -119,4 +119,6 @@
 - 화면: 산적 소식이 있는 마을 밖을 걸으면 가끔 산적 셋이 화살을 쏘고, F로 공격·걸어서 피하기가 된다.
 
 ## 결과
-(작업한 쪽이 쓴다. git이 없는 환경이면 바꾼 부분을 diff로 적는다.)
+- `game/game.js`: 최신 지시서(커밋 `12fe7a2`) 기준으로 `nearTown`, `banditNews`, `banditCheck`, `startBandit` 추가, `startFight`·`move`·`finishBattle`의 `bandit` 갈래 추가, `Game`에 `banditCheck`, `banditNews` 내보내기 반영.
+- `game/test.js`: `fieldfight` 앞에 `bandit` 시나리오 추가(소식 없을 때 0회, 소식 있을 때 10~20% 빈도, 7일 쿨다운, 산적 3명/아군 0명/제자리 전투, 승리 시 금화 증가·전선 유지·소식 종료 확인).
+- 검증: `node tools/runtests.js` 전체 8시드 통과. (웹 브라우저 실화면 확인은 별도 환경에서 권장)
