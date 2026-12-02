@@ -661,7 +661,7 @@
   // 일하는 몸짓: 두 자세 사이에 사이 컷(…2)이나 서기(0)를 넣어 두 장이 깜빡이지 않고 이어지게 (내려치기는 빠르게, 들어 올리기는 천천히)
   const WORK_SEQ = { till: [["till0", 0.45], ["till2", 0.1], ["till1", 0.45], ["till2", 0.2]], ham: [["ham0", 0.28], ["ham2", 0.07], ["ham1", 0.25], ["ham2", 0.12]],
     stir: [["stir0", 0.35], ["stir2", 0.3], ["stir1", 0.35], ["stir2", 0.3]], sweep: [["sweep0", 0.35], ["sweep2", 0.2], ["sweep1", 0.35], ["sweep2", 0.2]],
-    raise: [["raise0", 2], ["raise2", 0.35], ["raise1", 1.1], ["raise2", 0.35]], crouch: [[0, 0.6], ["crouch1", 0.4], ["crouch0", 1.3], ["crouch1", 0.4]],
+    raise: [["raise0", 2], ["raise2", 0.35], ["raise1", 1.1], ["raise2", 0.35]], crouch: [[0, 1.2], ["crouch0", 1.4]],   // 줍기: 숙여 줍기 ↔ 바로 서기 (반쯤 숙인 사이 컷은 어색했다)
     pray: [[0, 1.4], ["pray0", 2.6], ["pray1", 2.4], ["pray0", 0.8]], read: [["read0", 3], ["read2", 0.3], ["read1", 0.7], ["read2", 0.3]],
     wave: [["wave0", 1.8], [0, 2.2], ["wave1", 1.1], [0, 2.6]] };
   const WORK_LEN = Object.fromEntries(Object.entries(WORK_SEQ).map(([k, v]) => [k, v.reduce((a, q) => a + q[1], 0)]));
@@ -1482,8 +1482,8 @@
       if (this.lamps && !L.kid) { let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); } if (pr === "lantern" || L.held === "lantern") this.lamps.push([sx * RES - 9, sy * RES - 15, n.id]); }
       if (ART && ART.personFrame32) { // 32×48 (판 40×56, 발끝 (20, 55)): 버퍼 해상도 그대로 찍는다
         let frame = moving ? (state && state.running && MQ32W() ? RUN4[Math.floor(this.t * 12 + n.id) % 4] : WALK8[Math.floor(this.t * 10 + n.id) % 8]) : 0;   // 걸음 8컷 (디딤·반걸음·서기), 달리기 4컷
-        if (isPlayer && this.pickT > 0 && MQ32W()) {   // 줍기: 줍는 쪽(네 방향)을 보고 무릎을 편 채 반쯤 숙였다(crouch1) → 깊이(crouch0) → 일어난다
-          const p = 1 - this.pickT / 0.7; frame = p < 0.25 || p > 0.8 ? "crouch1" : "crouch0"; dir = this.pickDir;
+        if (isPlayer && this.pickT > 0 && MQ32W()) {   // 줍기: 줍는 쪽(네 방향)을 보고 숙여 줍고(crouch0) 바로 선다
+          const p = 1 - this.pickT / 0.7; frame = p < 0.15 || p > 0.85 ? 0 : "crouch0"; dir = this.pickDir;
           L = { ...L, workProp: null, key: L.key + "|pick" };
         }
         if (state && state.work && !moving && !L.kid && (dir === "left" || dir === "right") && MQ32W()) {   // 일하는 몸짓
