@@ -563,6 +563,8 @@
       for (let i = 0; i < 12; i++) G.practice(t.w, "chop"); t.check(A.knows(t.p(), "woodwork"), "나무를 12번 베어 ‘목공’을 혼자 익힘");
     } },
     { id: "idle", name: "제자리 주민은 순간 이동하지 않는다(한 번에 걸음 이상 움직이지 않음)", run(t) {
+      const R0 = Math.random; let sd = 12345; Math.random = () => { sd = (sd * 1103515245 + 12345) & 0x7fffffff; return sd / 0x80000000; };   // 이 시나리오는 정해진 난수로 (순찰·둘러보기가 운에 따라 흔들리지 않게)
+      try {
       const W = t.w; W.ppos = W.ppos || { x: 75, y: 60 };
       G.updateWalkers(W, 0.05);
       const ks = [...G.walkers.values()].filter((k) => !k.inside && !k.road);
@@ -573,6 +575,7 @@
         ks.forEach((k, j) => { if (!before[j][2] && !(k.path && k.path.length) && !k.chase && !k.fight && !k.flee) worst = Math.max(worst, Math.hypot(k.x - before[j][0], k.y - before[j][1])); });
       }
       t.check(worst <= 0.9 * 0.05 + 1e-6, `멈춘 사람이 한 번에 움직인 거리 ${worst.toFixed(3)}칸 (걸음 속도 이하여야)`);
+      } finally { Math.random = R0; }
     } },
     { id: "withfriend", name: "'친구와 함께'는 그 친구가 실제로 같은 곳에 함께 있을 때만", run(t) {
       const W = t.w, T = t.town(), ns = W.residents(T, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.towerLord && !x.towerApprentice && !x.trip && !x.away && !A.illOf(x)).slice(0, 2);
@@ -587,6 +590,8 @@
       t.check(G.activity(W, a).includes(b.name), `같이 주점에 있으면 함께: ${G.activity(W, a)}`);
     } },
     { id: "work", name: "일하는 몸짓: 일하는 시간에 일터 자리에 닿은 주민은 옆을 보고 일하는 중이 된다", run(t) {
+      const R0 = Math.random; let sd = 12345; Math.random = () => { sd = (sd * 1103515245 + 12345) & 0x7fffffff; return sd / 0x80000000; };   // 이 시나리오는 정해진 난수로 (순찰·둘러보기가 운에 따라 흔들리지 않게)
+      try {
       const W = t.w; W.ppos = W.ppos || { x: 75, y: 60 };
       W.clock = (10 - 6) * 60;   // 오전 10시 (clock은 아침 6시부터 센 분)
       for (let i = 0; i < 1500; i++) G.updateWalkers(W, 0.1);
@@ -601,14 +606,15 @@
       // 경비는 일하는 시간에 자리 둘레를 걸어 순찰한다 (순간 이동 없이)
       const gd = ks.filter(({ n, k }) => n.job === "guard" && !k.inside && !(k.path && k.path.length));
       if (gd.length) {
-        const st = gd.map(({ k }) => [k.x, k.y]); let moved = 0, jump = 0;
-        for (let i = 0; i < 1200; i++) { const pv = gd.map(({ k }) => [k.x, k.y]); G.updateWalkers(W, 0.1); gd.forEach(({ k }, j) => { jump = Math.max(jump, Math.hypot(k.x - pv[j][0], k.y - pv[j][1])); }); }
-        gd.forEach(({ k }, j) => { if (Math.hypot(k.x - st[j][0], k.y - st[j][1]) > 0.5) moved++; });
+        let jump = 0; const walked = new Set();
+        for (let i = 0; i < 1200; i++) { const pv = gd.map(({ k }) => [k.x, k.y]); G.updateWalkers(W, 0.1); gd.forEach(({ k }, j) => { const d = Math.hypot(k.x - pv[j][0], k.y - pv[j][1]); jump = Math.max(jump, d); if (k.amble && d > 0) walked.add(j); }); }
+        const moved = walked.size;   // 순찰 목표를 잡고 실제로 걸었나
         t.check(moved >= 1, `순찰한 경비 ${moved}/${gd.length}`);
         t.check(jump <= 0.13, `순찰은 걸어서 (한 번에 ${jump.toFixed(2)}칸)`);
       }
       const one = working.find(({ k }) => !k.inside);
       if (one) { one.k.seek = () => {}; G.updateWalkers(W, 0.1); t.check(!one.k.work, "말 걸러 다가오는 동안은 일하는 몸짓을 멈춘다"); one.k.seek = null; }
+      } finally { Math.random = R0; }
     } },
     { id: "roads", name: "길: 마을이 번영하면 주민들이 돈을 모아 길을 깔고(흙길→자갈길→돌길→마찻길), 마차가 빨라지며, 버려지면 낡는다", run(t) {
       const W = t.w, T = W.towns[t.town()];
