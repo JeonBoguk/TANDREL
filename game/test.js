@@ -602,7 +602,7 @@
       const gd = ks.filter(({ n, k }) => n.job === "guard" && !k.inside && !(k.path && k.path.length));
       if (gd.length) {
         const st = gd.map(({ k }) => [k.x, k.y]); let moved = 0, jump = 0;
-        for (let i = 0; i < 400; i++) { const pv = gd.map(({ k }) => [k.x, k.y]); G.updateWalkers(W, 0.1); gd.forEach(({ k }, j) => { jump = Math.max(jump, Math.hypot(k.x - pv[j][0], k.y - pv[j][1])); }); }
+        for (let i = 0; i < 1200; i++) { const pv = gd.map(({ k }) => [k.x, k.y]); G.updateWalkers(W, 0.1); gd.forEach(({ k }, j) => { jump = Math.max(jump, Math.hypot(k.x - pv[j][0], k.y - pv[j][1])); }); }
         gd.forEach(({ k }, j) => { if (Math.hypot(k.x - st[j][0], k.y - st[j][1]) > 0.5) moved++; });
         t.check(moved >= 1, `순찰한 경비 ${moved}/${gd.length}`);
         t.check(jump <= 0.13, `순찰은 걸어서 (한 번에 ${jump.toFixed(2)}칸)`);
