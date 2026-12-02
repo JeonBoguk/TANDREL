@@ -3,3 +3,6 @@ node_modules/
 *.log
 .DS_Store
 graphify-out/
+tools/art_map/props_v1/
+tools/art_map/props_refine_work/
+tools/art_map/_*
