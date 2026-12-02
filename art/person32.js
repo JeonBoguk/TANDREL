@@ -194,7 +194,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const head = (rows, x0, y0, dy, spread = 1) => rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) set(13 + x0 + x + (x0 + x < 7 ? -spread : spread), y0 + y + 8 + dy, P0[ch]); }));
   const paint = (rows, ox, oy, P) => rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P[ch]) set(x + ox, y + oy, P[ch]); }));
   // 조각: 옆모습 걸음 프레임은 걸음 자세에 맞춰 다시 생성한 옷(right1·right3)이 있으면 그것으로
-  const pk = (id) => { const p = PT && id && PT[id]; if (!p) return null; return (view === "right" && fk && p.views["right" + fk]) || p.views[view] || null; };
+  const pk = (id) => { const p = PT && id && PT[id]; if (!p) return null; return (fk && p.views[view + fk]) || p.views[view] || null; };   // 그 방향 그 컷에 맞춰 다시 입힌 옷(right1·downrA…)이 있으면 그것
   const lay = (pt, ramp, fromY = 0) => {
     if (!pt) return;
     if (pt.erase) pt.erase.forEach((r, y) => { for (let x = 1; x <= 40 && x < r.length; x++) if (r[x] === "x") B.px[(y + PY + HOY) * BW + x - 1 + PX + HOX] = 0; });
@@ -251,7 +251,8 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
 
   // ---- 마네킹: 피부·바지·신발은 그 사람 색으로
   const M = MQ.views[view][fk];
-  const mqc = (ch) => (ch >= "0" && ch <= "3" ? skin[+ch] : ch >= "4" && ch <= "6" ? pants[+ch - 4] : ch === "W" ? boots[0] : ch === "X" ? boots[1] : ch === "Y" ? boots[2] : M.pal[ch.charCodeAt(0) - 97]);
+  const shirtR = r4(L.shirt);   // 'U'·'V': 마네킹의 밝은 속옷 자리는 윗옷 색 (옷 조각 틈이 하얗게 비치지 않게)
+  const mqc = (ch) => (ch >= "0" && ch <= "3" ? skin[+ch] : ch >= "4" && ch <= "6" ? pants[+ch - 4] : ch === "W" ? boots[0] : ch === "X" ? boots[1] : ch === "Y" ? boots[2] : ch === "U" ? shirtR[2] : ch === "V" ? shirtR[1] : M.pal[ch.charCodeAt(0) - 97]);
   M.rows.forEach((r, y) => { for (let x = 0; x < 40; x++) { const ch = r[x]; if (ch !== ".") set(x, y, mqc(ch)); } });
 
   // ---- 얼굴: 눈·눈썹·나이·볼

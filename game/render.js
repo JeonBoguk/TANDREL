@@ -626,6 +626,8 @@
       case "alchemist": return pr === "staff" ? ["raise", "staff"] : ["stir", "ladle", true];
       case "mage": return pr === "book" ? ["read", "book"] : ["raise", "staff"];
       case "beekeeper": return ["crouch", null];
+      case "mercenary": return ["wave", null];            // 주점에서 이야기하며 손짓
+      case "adventurer": return ["read", "scroll"];       // 길드에서 의뢰서를 읽는다
       default: return null;
     }
   };

@@ -598,6 +598,15 @@
       const indoorJobs = ["cook", "blacksmith", "priest", "doctor", "alchemist", "mage", "guard", "mercenary", "adventurer", "courier"];
       t.check(working.every(({ n, k }) => k.inside || !indoorJobs.includes(n.job)), "건물이 일터인 사람은 문 앞 길바닥에서 일하지 않는다(건물 안에서만)");
       t.check(working.some(({ k }) => k.inside), "건물 안에서 일하는 사람이 있다");
+      // 경비는 일하는 시간에 자리 둘레를 걸어 순찰한다 (순간 이동 없이)
+      const gd = ks.filter(({ n, k }) => n.job === "guard" && !k.inside && !(k.path && k.path.length));
+      if (gd.length) {
+        const st = gd.map(({ k }) => [k.x, k.y]); let moved = 0, jump = 0;
+        for (let i = 0; i < 400; i++) { const pv = gd.map(({ k }) => [k.x, k.y]); G.updateWalkers(W, 0.1); gd.forEach(({ k }, j) => { jump = Math.max(jump, Math.hypot(k.x - pv[j][0], k.y - pv[j][1])); }); }
+        gd.forEach(({ k }, j) => { if (Math.hypot(k.x - st[j][0], k.y - st[j][1]) > 0.5) moved++; });
+        t.check(moved >= 1, `순찰한 경비 ${moved}/${gd.length}`);
+        t.check(jump <= 0.13, `순찰은 걸어서 (한 번에 ${jump.toFixed(2)}칸)`);
+      }
       const one = working.find(({ k }) => !k.inside);
       if (one) { one.k.seek = () => {}; G.updateWalkers(W, 0.1); t.check(!one.k.work, "말 걸러 다가오는 동안은 일하는 몸짓을 멈춘다"); one.k.seek = null; }
     } },

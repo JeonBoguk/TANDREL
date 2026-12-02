@@ -2049,9 +2049,13 @@
         if (k.amble) {
           const [gx, gy] = k.amble, d = dist(k.x, k.y, gx, gy), sp = 0.9 * dt;
           if (d <= sp) { k.x = gx; k.y = gy; k.amble = null; } else { k.dir = faceOf(gx - k.x, gy - k.y, k.dir); k.x += (gx - k.x) / d * sp; k.y += (gy - k.y) / d * sp; }
-        } else if (Math.random() < dt * 0.12) {
-          if (Math.random() < 0.6) k.dir = ["down", "left", "right", "down", "up"][Math.floor(Math.random() * 5)];
-          else { const gx = tx + (Math.random() - 0.5) * 1.6, gy = ty + (Math.random() - 0.5) * 1.2; if (walkable(w, Math.floor(gx), Math.floor(gy)) && dist(k.x, k.y, gx, gy) > 0.4) k.amble = [gx, gy]; }
+        } else {
+          // 경비는 일하는 시간에 자리 둘레를 천천히 순찰하고 자주 좌우를 둘러본다 (다른 사람은 가끔 둘러보거나 한두 걸음)
+          const patrol = n.job === "guard" && workingNow(w, n), rate = patrol ? 0.35 : 0.12, R = patrol ? 5 : 1.6;
+          if (Math.random() < dt * rate) {
+            if (Math.random() < (patrol ? 0.45 : 0.6)) k.dir = patrol ? ["left", "right", "down"][Math.floor(Math.random() * 3)] : ["down", "left", "right", "down", "up"][Math.floor(Math.random() * 5)];
+            else { const gx = tx + (Math.random() - 0.5) * R, gy = ty + (Math.random() - 0.5) * R * 0.7; if (walkable(w, Math.floor(gx), Math.floor(gy)) && dist(k.x, k.y, gx, gy) > 0.4) k.amble = [gx, gy]; }
+          }
         }
       }
     }
