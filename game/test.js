@@ -629,6 +629,21 @@
         t.check(G.activity(W, kid) !== "먹을 것 찾으러 나감", "아이는 혼자 마을 밖으로 먹을 것을 찾으러 가지 않는다"); kid.life = kl; }
       W.clock = clock0; n.life = life0;
     } },
+    { id: "welcomebread", name: "이웃 인사(welcome): 형편이 어려운 주민은 빵을 나눠주지 않고, 여유 있는 주민만 선물한다", run(t) {
+      const W = t.w, e = t.e();
+      const n = t.npcs((x) => A.isAdult(x) && x.town === t.p().town)[0];
+      if (!n) return;
+      const g0 = n.gold, h0 = n.hunger, b0 = (e.inv.bread || 0) + (e.inv.apple || 0);
+      n.gold = 1; n.hunger = 3;
+      const s1 = S.talk(W, n.id, "welcome"); S.endTalk(W, s1);
+      const b1 = (e.inv.bread || 0) + (e.inv.apple || 0);
+      t.check(b1 === b0, "배고프고 가난한 이웃은 빵·사과를 주지 않는다");
+      n.gold = 20; n.hunger = 0;
+      const s2 = S.talk(W, n.id, "welcome"); S.endTalk(W, s2);
+      const b2 = (e.inv.bread || 0) + (e.inv.apple || 0);
+      t.check(b2 === b1 + 2, "여유 있는 이웃은 빵·사과 2개를 선물한다");
+      n.gold = g0; n.hunger = h0;
+    } },
     { id: "dream", name: "주민에게 꿈 물어보기", run(t) {
       const n = t.npcs((x) => A.isAdult(x) && x.dream)[0];
       if (!n) { t.note("꿈을 가진 주민이 없어 건너뜀"); return; }

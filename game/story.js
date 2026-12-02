@@ -141,7 +141,12 @@
     const mentorId = (e.missions.find((m) => m.type === "story") || {}).mentor;
     let n = null;
     if (due === "checkin") n = mentorId !== undefined && mentorId !== null && town.find((x) => x.id === mentorId) || null;
-    else { const used = new Set([mentorId, ea.welcomer]); n = town.filter((x) => !used.has(x.id) && opinion(x, p.id) > -10).sort((a, b) => b.traits.kindness - a.traits.kindness + (due === "favor" ? (w.rng.next() - 0.5) : 0))[0] || null; }
+    else {
+      const used = new Set([mentorId, ea.welcomer]);
+      const base = town.filter((x) => !used.has(x.id) && opinion(x, p.id) > -10);
+      const pool = due === "welcome" && base.some((x) => x.gold >= 5 && x.hunger < 2) ? base.filter((x) => x.gold >= 5 && x.hunger < 2) : base;
+      n = pool.sort((a, b) => b.traits.kindness - a.traits.kindness + (due === "favor" ? (w.rng.next() - 0.5) : 0))[0] || null;
+    }
     if (!n) { if (due === "checkin" && d >= 2) ea.done.checkin = true; return; }
     const k = G.walkers.get(n.id); if (k.seek) return;
     ea.pending = { day: w.day, kind: due, who: n.id };
@@ -155,9 +160,14 @@
       const gift = (EX(w).inv.bread || 0) < 3 ? "bread" : "apple";
       say("npc", { warm: "새로 이사 오셨다면서요? 이웃끼리 인사는 해야죠!", bold: "어이, 새로 왔다는 게 너구나.", greedy: "새로 온 사람이라고요? 소문 듣고 와 봤어요.", proud: "새로 오신 분이 계시다기에 인사드리러 왔습니다.", shy: "저, 저기… 새로 오셨다고 해서요…", plain: "새로 이사 오셨다면서요? 반가워요." }[tn]);
       if (!met) say("npc", introduce(w, n));
-      G.give(w, gift, 2, `${n.name}에게 받기`, w.towns[n.town].name); adjust(n, p.id, 6); adjust(p, n.id, 4);
-      say("npc", gift === "bread" ? "아침에 빵을 넉넉히 샀어요. 두 개 가져왔으니 드세요. 이사 첫날은 끼니 챙기기 힘들잖아요." : "우리 집 사과 두 알이에요. 맛있어요.");
-      say("sys", `${jo(n.name, "이/가")} ${gift === "bread" ? "빵" : "사과"} 두 개를 줬다.`);
+      adjust(n, p.id, 6); adjust(p, n.id, 4);
+      if (n.gold >= 5 && n.hunger < 2) {
+        G.give(w, gift, 2, `${n.name}에게 받기`, w.towns[n.town].name);
+        say("npc", gift === "bread" ? "아침에 빵을 넉넉히 샀어요. 두 개 가져왔으니 드세요. 이사 첫날은 끼니 챙기기 힘들잖아요." : "우리 집 사과 두 알이에요. 맛있어요.");
+        say("sys", `${jo(n.name, "이/가")} ${gift === "bread" ? "빵" : "사과"} 두 개를 줬다.`);
+      } else {
+        say("npc", "빈손이라 미안해요. 궁금한 게 있으면 언제든 물어보세요.");
+      }
     } else if (kind === "checkin") {
       const m = e.missions.find((x) => x.type === "story"), st = m && !m.done ? startsOf(m.job, m)[m.step] : null;
       if (p.job === "farmer" && m && m.step >= 2) {
