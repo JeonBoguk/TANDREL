@@ -21,6 +21,21 @@ Tandrel(탄드렐): 브라우저에서 도는 판타지 생활 시뮬레이션. 
   파일을 통째로 읽기 전에 `graphify explain "함수이름"`(누가 부르고 무엇을 부르나), `graphify affected "함수이름"`(바꾸면 닿는 곳)으로 범위를 좁힌다.
   `const 이름 = () =>` 꼴은 잡히지 않으니 grep을 함께 쓴다. `game/graphify-out/`은 커밋하지 않는다.
 
+## 게임 개발 스킬
+
+`.claude/skills/`에 게임 개발 지침 일곱 개가 있다(gamedev-skills, Apache-2.0, 엔진에 매이지 않는 것만 골랐다). Claude Code는 저절로 찾아 쓰고, 다른 AI는 해당 일을 할 때만 그 `SKILL.md` 하나를 읽는다(필요하면 그 폴더의 `references/`).
+예시 코드가 Godot·Unity 등으로 되어 있어도 원리만 가져와 이 프로젝트(순수 JS) 짜임에 맞춘다. 이 문서의 규칙이 먼저다.
+
+| 일 | 스킬 |
+|---|---|
+| 타격감·흔들림·멈춤·번쩍임 | `game-feel` |
+| 주민 판단(점수로 고르기) | `ai-behavior-trees-utility-ai` |
+| 저장·불러오기·저장 형식 옮기기 | `save-systems` |
+| 대화·선택지 | `dialogue-systems` |
+| 화면·창·휴대폰 배치 | `game-ui-ux` |
+| 능력치·경험치·장비·의뢰 | `rpg` |
+| 채집·제작·배고픔 | `survival-crafting` |
+
 ## 작업 규칙
 
 - 시작 전에 원격의 최신 내용을 받아온다. 여러 환경(다른 계정, 다른 AI)에서 같이 작업한다.
