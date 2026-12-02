@@ -126,6 +126,27 @@ def restyle(name, char_ref, tree_ref):
     print(name, "FAILED"); return False
 
 
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "tower":   # 마탑·마차(game/tex/bld/tower): 명암 번호 없이 색 그대로, 실루엣은 원래대로
+    KIND = os.path.join(HERE, "..", "..", "game", "tex", "bld", "tower")
+    os.makedirs(WORK, exist_ok=True)
+    TOWER = {"fire": "crimson roof, orange glowing windows, braziers", "frost": "icy pale blue roof with icicles, light blue glowing windows", "earth": "brown-ochre roof, amber windows, mossy boulders",
+             "wind": "mint green roof with pennants and a weather vane", "verdant": "leaf green roof, ivy vines, green windows", "light": "cream and gold roof, golden windows, a sun emblem"}
+    cr = np.array(Image.open(os.path.join(HERE, "ref_char.png")).convert("RGBA"))
+    t = np.array(Image.open(os.path.join(HERE, "..", "..", "game", "tex", "props", "oak0.png")).convert("RGBA"))
+    leaf = t[..., 3] == 255; t[leaf, :3] = np.stack([rgb(h) for h in LEAF])[np.clip(t[leaf, 0], 0, 3)]; t[..., 3] = np.where(t[..., 3] > 0, 255, 0)
+    for el in sys.argv[2:] or list(TOWER):
+        n = "tower_" + el; WHAT[n] = f"a tall round wizard tower of grey stone with a conical roof, {TOWER[el]}"
+        a0 = np.array(Image.open(os.path.join(KIND, n + ".png")).convert("RGBA"))
+        Image.fromarray(np.where(a0[..., 3:4] > 0, np.concatenate([a0[..., :3], np.full(a0.shape[:2] + (1,), 254, np.uint8)], -1), 0).astype(np.uint8), "RGBA").save(os.path.join(WORK, n + ".src.png"))
+        KIND_SAVE = KIND
+        globals()["KIND"] = os.path.join(WORK); os.replace(os.path.join(WORK, n + ".src.png"), os.path.join(WORK, n + ".png"))
+        ok = restyle(n, cr, t)
+        globals()["KIND"] = KIND_SAVE
+        if ok:
+            c = np.array(Image.open(os.path.join(WORK, n + ".color.png")).convert("RGBA")); m0 = a0[..., 3] > 0; mc = c[..., 3] > 0
+            out = np.zeros_like(a0); out[m0 & mc] = c[m0 & mc]; out[m0 & ~mc] = a0[m0 & ~mc]; out[..., 3] = np.where(m0, 255, 0)
+            Image.fromarray(out, "RGBA").save(os.path.join(WORK, n + ".final.png"))
+    sys.exit(0)
 if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "rebuild":   # 이미 받은 컬러 그림에서 다시 바꾸기 (생성 없이)
     import json
     km = os.path.join(KIND, "kinds.json"); meta = json.load(open(km))
