@@ -862,7 +862,12 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   };
   // 뒷모습: 긴 것만 몸 뒤로 보인다(오른손은 보는 사람 오른쪽). 옆모습: 오른쪽을 보면 오른손이 가까운 손이라 몸 앞, 왼쪽을 보면 몸 뒤
   if (prop && prop.back && view === "up") drawProp(true);
-  if (prop && view === "right" && (dir === "left" || (!prop.gen && prop.back))) drawProp(false);
+  // 옆모습의 긴 것(검·괭이·지팡이·창): 흔드는 손을 따라 세우면 얼굴을 가로지른다. 등 뒤에 비스듬히 메고(위는 등 쪽으로), 몸 뒤에 그린다
+  const slung = prop && prop.gen && prop.back && view === "right";
+  if (slung) {
+    const h = prop.rows.length, hx = 15, hy = Math.min(40, 50 - (h - prop.ay));
+    prop.rows.forEach((r, y) => { const sh = Math.round((prop.ay - y) * 0.3); for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(hx - prop.ax + x - sh, hy - prop.ay + y, gp.pal[SYM.indexOf(ch)]); } });
+  } else if (prop && view === "right" && (dir === "left" || (!prop.gen && prop.back))) drawProp(false);
 
   // ---- 마네킹: 피부·바지·신발은 그 사람 색으로
   const M = MQ.views[view][fk];
@@ -917,7 +922,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     paint(v.rows, v.x + 4, v.y + 8 - 3, P);
   }
   // ---- 손에 든 것 (손 자리는 마네킹 프레임마다)
-  if (prop && (view === "down" || (view === "right" && dir === "right" && (prop.gen || !prop.back)))) { drawProp(false); if (!prop.gen) { set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); } }
+  if (prop && !slung && (view === "down" || (view === "right" && dir === "right" && (prop.gen || !prop.back)))) { drawProp(false); if (!prop.gen) { set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); } }
   B.outline(INK);
 
   // ---- 키 작은 종족: 허벅지 네 줄을 빼고 윗몸을 내린다
