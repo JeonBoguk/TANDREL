@@ -612,6 +612,7 @@
       prop: held === "hoe" ? "hoe" : prop };
   }
   const PCACHE32 = new Map(), LAMPC = new Map();
+  const WALK8 = [1, "h1", 0, "h3", 3, "h3", 0, "h1"];   // 디딤A → 반걸음A → 서기 → 반걸음B → 디딤B → 반걸음B → 서기 → 반걸음A
   const TORCHED = ["tavern", "guild", "temple", "tower", "market", "inn", "forge"];   // 밤에 문 양옆에 횃불을 켜는 건물
   function person32(n, L, dir, frame) {
     const key = L.key + "|" + dir + frame;
@@ -1364,7 +1365,7 @@
       let ht;
       if (this.lamps && !L.kid) { let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); } if (pr === "lantern" || L.held === "lantern") this.lamps.push([sx * RES - 9, sy * RES - 15, n.id]); }
       if (ART && ART.personFrame32) { // 32×48 (판 40×56, 발끝 (20, 55)): 버퍼 해상도 그대로 찍는다
-        const frame = moving ? Math.floor(this.t * 7 + n.id) % 4 : 0, spr = person32(n, L, dir || "down", frame);
+        const frame = moving ? WALK8[Math.floor(this.t * 10 + n.id) % 8] : 0, spr = person32(n, L, dir || "down", frame);   // 걸음 8컷 (디딤·반걸음·서기)
         const sc = L.kid ? 0.75 : 1; ht = Math.round(24 * sc);
         b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
         const fax = spr.width / 2, fay = spr.height - 1;   // 발끝 (판 40×56이면 (20, 55), 여백 둔 64×72면 (32, 71))

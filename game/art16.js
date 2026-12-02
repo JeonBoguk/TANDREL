@@ -823,7 +823,7 @@ const SYM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 function personFrameMQ(L, dir, frame, MQ, PT) {
   // 그림판: 사람 좌표(40×56, 발끝 (20, 55))는 그대로, 실제 판은 사방에 여백을 둔 64×72 (긴 괭이·창·높은 모자가 잘리지 않게). 발끝은 판 (32, 71)
   const PX = 12, PY = 16, BW = 64, BH = 72;
-  const B = new Buf(BW, BH), view = dir === "left" || dir === "right" ? "right" : dir, fk = frame === 1 ? 1 : frame === 3 ? 3 : 0;
+  const B = new Buf(BW, BH), view = dir === "left" || dir === "right" ? "right" : dir, fk = frame === 1 ? 1 : frame === 3 ? 3 : MQ.views[view] && MQ.views[view][frame] ? frame : 0;   // 반걸음 "h1"·"h3"도
   const r4 = (r) => [darken(r[0], 0.25), r[0], r[1], r[2]];
   const skin = r4(L.skin), pants = r4(L.pants), boots = L.boots ? [L.boots[0], L.boots[1], lighten(L.boots[1], 0.3)] : ["#3a2620", "#5a3e30", "#8a6a58"];
   const set = (x, y, c) => { x += PX; y += PY; if (c && x >= 0 && y >= 0 && x < BW && y < BH) B.set(x, y, c); };
