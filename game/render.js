@@ -517,15 +517,33 @@
     SPR.set(key, s);
     return s;
   }
-  /* 건물 그림자: 빛이 왼쪽 위라 오른쪽 아래로 진다. 디더(체크무늬)로 반투명하게, 벽 밑에 짙은 접지선 */
-  let SHADE_PAT = null;
+  /* 해: 시간·날씨로 그림자의 길이·방향·진하기를 정한다. 그림의 명암이 '빛은 왼쪽 위'라 방향은 오른쪽 아래 범위에서만 움직인다.
+   * 아침(동쪽 낮은 해)은 오른쪽으로 길게, 한낮은 짧고 진하게, 저녁(서쪽 낮은 해)은 아래로 길게, 해 질 녘엔 보랏빛, 밤과 흐린 날은 옅게.
+   * R: 오른쪽으로 뻗는 길이, Dn: 아래로 뻗는 길이(버퍼 픽셀), a: 진하기 배율, dusk: 해 질 녘 정도(0~1), len: 그림자 길이(0 한낮 ~ 1 해 뜰 녘·질 녘) */
+  let SUN = { R: 20, Dn: 8, a: 1, dusk: 0, len: 0.5 };
+  function sunOf(h, wk) {
+    const day = Math.max(0, Math.min(1, (h - 6) / 12)), elev = Math.sin(Math.PI * day), len = 1 - elev;
+    const R = 4 + len * (day < 0.5 ? 46 : 12), Dn = 3 + len * (day < 0.5 ? 4 : 30);
+    let a = 0.6 + elev * 0.4;
+    if (h < 5 || h > 20.5) a = 0.18;                                   // 밤: 달빛 그림자만 옅게
+    else if (h < 6) a = 0.18 + (a - 0.18) * (h - 5);                  // 새벽: 서서히
+    else if (h > 19.5) a = 0.18 + (a - 0.18) * (20.5 - h);            // 저녁 어스름: 서서히
+    if (wk && /비|눈|안개|흐림|폭풍/.test(wk)) a *= 0.45;              // 흐린 날은 그림자가 흐리다
+    const dusk = h > 16.5 && h < 20 ? Math.min(1, (h - 16.5) / 1.5) * Math.min(1, (20 - h) / 1) : 0;
+    return { R, Dn, a, dusk, len };
+  }
+  /* 건물 그림자: 해(SUN)에 따라 오른쪽 벽 그림자와 발치가 늘고 준다. 디더(체크무늬)로 반투명하게, 벽 밑에 짙은 접지선 */
+  let SHADE_PAT = null, SHADE_DUSK = null;
   function groundShadow(b, x, y, w, h) {
-    if (!SHADE_PAT) { const c = document.createElement("canvas"); c.width = c.height = 2; const g = c.getContext("2d"); g.fillStyle = "rgba(30,24,20,0.55)"; g.fillRect(0, 0, 1, 1); g.fillRect(1, 1, 1, 1); SHADE_PAT = b.createPattern(c, "repeat"); }
+    const pat = (rgba) => { const c = document.createElement("canvas"); c.width = c.height = 2; const g = c.getContext("2d"); g.fillStyle = rgba; g.fillRect(0, 0, 1, 1); g.fillRect(1, 1, 1, 1); return b.createPattern(c, "repeat"); };
+    if (!SHADE_PAT) { SHADE_PAT = pat("rgba(30,24,20,0.55)"); SHADE_DUSK = pat("rgba(48,26,54,0.55)"); }
     b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
-    const X = Math.round(x * RES), Y = Math.round(y * RES), Wd = Math.round(w * RES), Hd = Math.round(h * RES);
-    b.fillStyle = SHADE_PAT;
-    b.beginPath(); b.moveTo(X + Wd - 6, Y + Hd * 0.32); b.lineTo(X + Wd + 14, Y + Hd * 0.4); b.lineTo(X + Wd + 14, Y + Hd + 8); b.lineTo(X + 10, Y + Hd + 8); b.lineTo(X + 4, Y + Hd - 2); b.closePath(); b.fill();   // 오른쪽 벽 그림자 + 발치
-    b.fillStyle = "rgba(30,24,20,0.35)"; b.fillRect(X + 2, Y + Hd - 3, Wd - 4, 4);   // 접지선
+    const X = Math.round(x * RES), Y = Math.round(y * RES), Wd = Math.round(w * RES), Hd = Math.round(h * RES), R = Math.round(SUN.R), Dn = Math.round(SUN.Dn);
+    b.globalAlpha = Math.min(1, SUN.a);
+    b.fillStyle = SUN.dusk > 0.5 ? SHADE_DUSK : SHADE_PAT;
+    b.beginPath(); b.moveTo(X + Wd - 6, Y + Hd * 0.32); b.lineTo(X + Wd - 6 + R, Y + Hd * (0.32 + 0.08 * SUN.len) + Dn * 0.3); b.lineTo(X + Wd - 6 + R, Y + Hd + Dn); b.lineTo(X + 4 + Math.round(R * 0.3), Y + Hd + Dn); b.lineTo(X + 4, Y + Hd - 2); b.closePath(); b.fill();   // 오른쪽 벽 그림자 + 발치
+    b.globalAlpha = 0.5 + 0.5 * Math.min(1, SUN.a);
+    b.fillStyle = "rgba(30,24,20,0.35)"; b.fillRect(X + 2, Y + Hd - 3, Wd - 4, 4);   // 접지선 (밤에도 땅에 붙어 보이게 조금 남긴다)
     b.restore();
   }
   // ---------------------------------------------------------------- 건물 둘레 장식 (game/tex/decor: Gemini로 그려 격자를 다듬은 것)
@@ -779,6 +797,7 @@
       b.setTransform(RES, 0, 0, RES, 0, 0); // 예전 그림은 16px 단위로 그린다
       this.t += state.dt;
       this.fires = []; this.lamps = [];
+      { const D = root.FXDEBUG; SUN = sunOf(D && D.h !== undefined ? D.h : 6 + w.clock / 60, D && D.wk !== undefined ? D.wk : w.weather && w.weather.kind); }   // 이 프레임의 해
       if (this.pickT > 0) this.pickT -= state.dt;
       if (w.ppos && state.follow && !this.peek) { this.cam.x += (w.ppos.x - this.cam.x) * Math.min(1, state.dt * 8); this.cam.y += (w.ppos.y - 0.3 - this.cam.y) * Math.min(1, state.dt * 8); }
       const halfW = W / 2 / TS, halfH = H / 2 / TS;
@@ -1034,7 +1053,7 @@
       const ready = G.forageReady(w, x, y);
       if (ART && (o === O.OAK || o === O.APPLE || o === O.PINE || o === O.BUSH || o === O.ROCK || o === O.STUMP)) {
         const s = propSprite(o, 1 + Math.floor(v * 5), w.season, o === O.BUSH ? G.berryReady(w, x, y) : ready);
-        if (s.sh) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, s.sh.rx, s.sh.ry + 0.5, 0, 0, Math.PI * 2); b.fill(); }
+        if (s.sh) { b.save(); b.globalAlpha = Math.min(1, SUN.a); b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx + (SUN.R - 14) * 0.12, by + 1 + (SUN.Dn - 8) * 0.12, s.sh.rx * (1 + 0.35 * SUN.len), s.sh.ry + 0.5 + 0.6 * SUN.len, 0, 0, Math.PI * 2); b.fill(); b.restore(); }   // 해에 따라 그림자가 비키고 늘어난다
         if (s.hi) b.drawImage(s.c, cx - s.ax, by + 1 - s.ay, s.c.width / RES, s.c.height / RES); else b.drawImage(s.c, cx - s.ax, by + 1 - s.ay);
         return;
       }
