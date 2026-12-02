@@ -862,11 +862,11 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   };
   // 뒷모습: 긴 것만 몸 뒤로 보인다(오른손은 보는 사람 오른쪽). 옆모습: 오른쪽을 보면 오른손이 가까운 손이라 몸 앞, 왼쪽을 보면 몸 뒤
   if (prop && prop.back && view === "up") drawProp(true);
-  // 옆모습의 긴 것(검·괭이·지팡이·창): 흔드는 손을 따라 세우면 얼굴을 가로지른다. 등 뒤에 비스듬히 메고(위는 등 쪽으로), 몸 뒤에 그린다
+  // 옆모습의 긴 것(검·괭이·지팡이·창): 그 프레임의 손에 쥔 채, 위쪽은 머리 뒤(판 x 9)로 넘어가게 기울인다. 몸 뒤에 그려 손이 자루를 덮는다
   const slung = prop && prop.gen && prop.back && view === "right";
   if (slung) {
-    const h = prop.rows.length, hx = 15, hy = Math.min(40, 50 - (h - prop.ay));
-    prop.rows.forEach((r, y) => { const sh = Math.round((prop.ay - y) * 0.3); for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(hx - prop.ax + x - sh, hy - prop.ay + y, gp.pal[SYM.indexOf(ch)]); } });
+    const k = Math.max(0, hand[0] - 9) / prop.ay;
+    prop.rows.forEach((r, y) => { const sh = Math.round((prop.ay - y) * k); for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(hand[0] - prop.ax + x - sh, hand[1] - prop.ay + y, gp.pal[SYM.indexOf(ch)]); } });
   } else if (prop && view === "right" && (dir === "left" || (!prop.gen && prop.back))) drawProp(false);
 
   // ---- 마네킹: 피부·바지·신발은 그 사람 색으로
