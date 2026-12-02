@@ -604,13 +604,15 @@
     // 얼굴: 나이(사는 햇수 가운데 얼마나 살았나)로 주름, 사람마다 고정된 눈 모양·눈썹·속눈썹. 비늘 무늬가 있는 종족은 세로 동공
     const fr = A.lifeFrac ? A.lifeFrac(n) : 0.3, band = L.kid || fr < 0.4 ? "y" : fr < 0.7 ? "m" : "o";
     const pick = (arr, k) => arr[Math.floor(hash(n.id + k, 13, 7) * arr.length) % arr.length];
-    const eyeShape = L.eyeShape || (L.marks === "scales" ? "slit" : pick(["round", "round", "doll", "calm", "sharp", "gentle", "dot", "wide"], 1));
+    // 수인: 사람마다 동물 종류(귀·꼬리 모양)가 다르다. 고양이는 세로 동공
+    const beast = L.ears === "animal" ? pick(["cat", "cat", "fox", "dog", "wolf", "rabbit", "bear"], 21) : null;
+    const eyeShape = L.eyeShape || (L.marks === "scales" || beast === "cat" ? "slit" : pick(["round", "round", "doll", "calm", "sharp", "gentle", "dot", "wide"], 1));
     const brow = L.brow || pick(["flat", "flat", "thin", "stern", "worry", "thick"], 2);
     const props = PROP_CHOICES[n.job], prop = L.held !== undefined ? l.prop : L.kid ? null : props ? pick(props, 4) : l.prop;
     const vestC = pick(HAT_COLORS, 6), over = l.over || (L.kid ? null : hash(n.id + 5, 17, 3) < 0.18 ? "vest" : ["farmer", "builder"].includes(n.job) && hash(n.id + 6, 17, 3) < 0.35 ? "overalls" : null);
     return { ...l, hairStyle32: L.style || "short", hat32: L.hat ? HAT32[L.hat] || L.hat : null, hatPal: ramp3(pick(HAT_COLORS, 5)), blush: L.blush, age: band, eyeShape, brow, lash: L.lash !== undefined ? L.lash : hash(n.id + 3, 11, 5) < 0.45,
       beardPart: band === "y" ? "beard_short" : "beard", over, vest: over === "vest" ? ramp3(vestC) : null,
-      prop: L.workProp !== undefined ? L.workProp : held === "hoe" ? "hoe" : prop, pot: !!L.pot };
+      prop: L.workProp !== undefined ? L.workProp : held === "hoe" ? "hoe" : prop, pot: !!L.pot, beast };
   }
   const PCACHE32 = new Map(), LAMPC = new Map();
   // 일하는 몸짓: 직업과 그 사람이 든 것으로 고른다. [자세, 이때 쥘 것, 냄비]. 자세 컷은 mannequin32.js의 work(옆모습)

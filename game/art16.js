@@ -786,6 +786,21 @@ const EARS = {
   fin: { down: ["S..............k", "sx............xk", "sS............kx", ".x............x."], side: ["..S...........", "..xS..........", "..sx..........", "...x.........."], x: { down: -1, side: 0 }, y: 8 },
   animal: { down: [".hh........hh.", "hHhj......hHhj", "hhhj......hhhj"], side: ["..hh..........", ".hHhj.........", ".hhhj........."], up: [".hh........hh.", "hhhj......hhhj", "hhhj......hhhj"], x: { down: 0, side: 0, up: 0 }, y: 0 },
 };
+// 수인: 동물 종류마다 귀(정면 왼쪽 귀 그림, 오른쪽은 좌우 뒤집기)와 꼬리(곡선). h 털 · H 밝은 털 · j 짙은 털 · p 귀 안쪽 · t 귀 끝(여우)
+// 귀: rows(위→아래), x0(정면 왼쪽 귀 왼쪽 끝), bot(아래 끝 줄), side: 옆모습에서 x0·bot, flop: 머리 옆으로 늘어지는 귀
+const BEAST = {
+  cat: { ear: ["h.....", "hh....", "hph...", "hpph..", "hpphh.", "jhhhhh"], x0: 11, bot: 11, side: [13, 11],
+         tail: { len: 17, r: [1.2, 1.1, 0.9], dir: [-1, 0.35], k: -0.13, tip: null } },
+  fox: { ear: ["t......", "tt.....", "tht....", "hph....", "hpph...", "hppph..", "hpppHh.", "jhhhhhh"], x0: 10, bot: 11, side: [12, 11],
+         tail: { len: 15, r: [1.6, 3.3, 1.4], dir: [-1, 0.55], k: -0.06, tip: 0.28 } },
+  wolf: { ear: ["h.....", "hh....", "hHh...", "hph...", "hpph..", "hpphh.", "jhhhhh"], x0: 11, bot: 11, side: [13, 11],
+          tail: { len: 13, r: [1.4, 2.5, 1.2], dir: [-1, 0.95], k: 0.0, tip: null } },
+  dog: { ear: [".jj.", "jhhj", "jhhj", "jhjj", "jhjj", "jjjj", "jjj.", ".jj."], x0: 8, bot: 19, flop: true, dark: true, side: [14, 19],
+         tail: { len: 11, r: [1.3, 1.7, 1.0], dir: [-1, -0.25], k: -0.16, tip: null } },
+  rabbit: { ear: [".hh.", "hHhh", "hHph", "hHph", "hHph", "hHph", "hpph", "hpph", "hpph", "jhhh", ".jh."], x0: 13, bot: 10, side: [14, 10],
+            tail: { puff: 2.4 } },
+  bear: { ear: [".hhh.", "hHpph", "hpppj", "hpppj", "jhhhj"], x0: 10, bot: 11, side: [13, 11], tail: { puff: 1.6 } },
+};
 const TAIL = {
   thin: { rows: ["....hh", "...hhj", "..hhj.", ".hhj..", "hhj...", "hj...."], y: 26 },
   fluffy: { rows: ["..HHh.", ".HHhhh", "HHhhhj", "hhhhhj", ".hhhj.", ".hhj..", "hhj..."], y: 24 },
@@ -836,6 +851,49 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   // 예전 머리 틀(14칸 폭, 판 x 13·y 12부터) 기준의 귀·뿔·꼬리·무늬를 새 머리(16칸 폭, 판 x 12~27·y 9~24)로: 왼쪽 반은 한 칸 왼쪽, 오른쪽 반은 한 칸 오른쪽, dy만큼 아래로
   const head = (rows, x0, y0, dy, spread = 1) => rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) set(13 + x0 + x + (x0 + x < 7 ? -spread : spread), y0 + y + 8 + dy, P0[ch]); }));
   const paint = (rows, ox, oy, P) => rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P[ch]) set(x + ox, y + oy, P[ch]); }));
+  // ---- 수인 귀·꼬리 (BEAST): 털은 머리색, 귀 안쪽은 분홍 살색
+  const BK = L.beast && BEAST[L.beast] ? BEAST[L.beast] : null;
+  const furP = { h: L.hair[1], H: L.hair[2], j: L.hair[0], p: "#e5a49c", t: "#3a2a26" };
+  const beastEars = () => {
+    if (!BK) return;
+    const E = BK.ear, w = E[0].length, h = E.length, back = view === "up";
+    let P = back ? { ...furP, p: L.hair[1] } : furP;
+    if (BK.dark) P = { ...P, h: L.hair[0], H: L.hair[1], j: darken(L.hair[0], 0.25) };   // 늘어진 개 귀: 머리카락보다 한 단계 짙게 (머리와 섞여 부푼 머리처럼 보이지 않게)
+    const stamp = (x0, y0, flip, Pp) => E.forEach((r, y) => [...r].forEach((ch, x) => { if (Pp[ch]) set(flip ? x0 + w - 1 - x : x0 + x, y0 + y, Pp[ch]); }));
+    if (view === "right") {
+      const [sx, sb] = BK.side, far = { ...P, h: L.hair[0], H: L.hair[1], p: L.hair[0] };
+      if (!BK.flop) stamp(sx + 4, sb - h + 2, true, far);   // 먼 귀(조금 앞, 짙게)
+      stamp(sx, sb - h + 1, BK.flop ? false : true, P);
+    } else { stamp(BK.x0, BK.bot - h + 1, false, P); stamp(39 - BK.x0 - w + 1, BK.bot - h + 1, true, P); }
+  };
+  // 꼬리: 엉덩이에서 시작하는 곡선을 굵기대로 칠한다. 위쪽 가장자리는 밝게, 아래는 짙게, 여우는 끝이 하얗다. 걸음 컷마다 살랑 흔들린다
+  const SWAY = { 1: 1, 3: -1, h1: 0.5, h3: -0.5, rA: 1, rB: -1, rF1: 0.4, rF2: -0.4 };
+  const beastTail = () => {
+    if (!BK) return;
+    const T = BK.tail, sw = (SWAY[fk] || 0) * 0.22;
+    const root = view === "right" ? [14, 37] : [20, 37];
+    if (T.puff) {   // 토끼·곰: 동그란 꼬리 (정면에선 몸에 가린다)
+      if (view === "down") return;
+      const [cx, cy] = view === "right" ? [root[0] - 1, root[1]] : [root[0], root[1] + 1], R = T.puff;
+      for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) { const d = Math.hypot(x, y); if (d <= R) set(cx + x, cy + y, d > R - 0.8 ? (y > 0 ? L.hair[0] : L.hair[1]) : y < 0 ? L.hair[2] : L.hair[1]); }
+      return;
+    }
+    // 방향: 옆모습은 뒤(왼쪽)로, 정면은 몸 뒤에서 보는 사람 오른쪽으로 비어져 나오고, 뒷모습은 아래로 늘어졌다 옆으로 휜다
+    const d0 = view === "right" ? T.dir : view === "down" ? [-T.dir[0], T.dir[1] - 0.2] : [0.25, 1];
+    const k = view === "right" ? -T.k : view === "down" ? T.k : -Math.abs(T.k || 0.08);
+    let a = Math.atan2(d0[1], d0[0]) + sw, x = root[0], y = root[1];
+    const steps = Math.ceil(T.len * 2);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, r = t < 0.5 ? T.r[0] + (T.r[1] - T.r[0]) * t * 2 : T.r[1] + (T.r[2] - T.r[1]) * (t - 0.5) * 2;
+      const tipW = T.tip && t > 1 - T.tip;
+      for (let oy = -4; oy <= 4; oy++) for (let ox = -4; ox <= 4; ox++) {
+        const d = Math.hypot(ox, oy); if (d > r) continue;
+        const edge = d > r - 0.9, c = tipW ? (edge && oy > 0 ? "#cfc6b8" : "#f1ece2") : edge ? (oy > 0 ? L.hair[0] : L.hair[2]) : L.hair[1];
+        set(Math.round(x + ox), Math.round(y + oy), c);
+      }
+      x += Math.cos(a) * 0.5; y += Math.sin(a) * 0.5; a += k * 0.5;
+    }
+  };
   // 조각: 옆모습 걸음 프레임은 걸음 자세에 맞춰 다시 생성한 옷(right1·right3)이 있으면 그것으로
   const pk = (id) => { const p = PT && id && PT[id]; if (!p) return null; return (fk && p.views[view + fk]) || p.views[view] || null; };   // 그 방향 그 컷에 맞춰 다시 입힌 옷(right1·downrA…)이 있으면 그것
   const lay = (pt, ramp, fromY = 0) => {
@@ -852,7 +910,8 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const WK = view === "right" && MQ.work ? MQ.work[fk] || null : null;   // 일하는 자세(옆모습): 막대 쥔 자리·방향·주먹 칸·머리 내려감
 
   // ---- 몸 뒤: 꼬리·긴 들것
-  if (L.tail && TAIL[L.tail] && view !== "up") {   // 꼬리 뿌리: 옆모습은 엉덩이 뒤(판 x 13), 정면은 몸 오른쪽 옆으로 비어져 나온 끝만
+  if (BK && view !== "up") beastTail();   // 수인 꼬리는 몸 뒤 (뒷모습은 옷 다음에 몸 앞)
+  else if (L.tail && TAIL[L.tail] && view !== "up") {   // 꼬리 뿌리: 옆모습은 엉덩이 뒤(판 x 13), 정면은 몸 오른쪽 옆으로 비어져 나온 끝만
     const T = TAIL[L.tail], rows = view === "right" ? T.rows : T.rows.map((r) => [...r].reverse().join(""));
     rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) set((view === "right" ? 8 : 24) + x, 34 + y, P0[ch]); }));
   }
@@ -940,7 +999,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   else { lay(pBeard, r4(L.hair)); lay(pHair, r4(L.hair), hairFrom); }
 
   // ---- 귀·뿔
-  if (L.ears && EARS[L.ears] && (view !== "up" || L.ears === "animal") && !(hooded && L.ears !== "animal")) { const E = EARS[L.ears], v = view === "right" ? "side" : view; if (E[v]) head(E[v], E.x[v] || 0, E.y, L.ears === "animal" ? -3 : 1, L.ears === "animal" || v === "side" ? 1 : 3); }   // 귀는 머리카락 밖으로 나오게 더 벌린다
+  if (!BK && L.ears && EARS[L.ears] && (view !== "up" || L.ears === "animal") && !(hooded && L.ears !== "animal")) { const E = EARS[L.ears], v = view === "right" ? "side" : view; if (E[v]) head(E[v], E.x[v] || 0, E.y, L.ears === "animal" ? -3 : 1, L.ears === "animal" || v === "side" ? 1 : 3); }   // 귀는 머리카락 밖으로 나오게 더 벌린다
   if (L.horns) { const hs = HORN[L.horns] || HORN.long; head(hs[view === "up" ? "down" : view === "right" ? "side" : view], 0, hs.y, -3); }
 
   // ---- 모자 (조각이 없으면 예전 머리에 맞춘 코드 모자를 새 머리 꼭대기, 세 칸 위로)
@@ -950,6 +1009,9 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     paint(v.rows, v.x + 4, v.y + 8 - 3, P);
   }
   HOX = HOY = 0;
+  // ---- 수인 귀는 모자 위로 (모자를 뚫고 나온다)·뒷모습 꼬리는 몸 앞
+  HOX = HD[0]; HOY = HD[1]; beastEars(); HOX = HOY = 0;
+  if (BK && view === "up") beastTail();
   // ---- 일하는 자세의 연장: 생성 때 쥔 초록 막대의 방향(dir)대로 진짜 연장을 돌려, 막대를 쥔 자리(grip)에 연장의 같은 자리(자루 끝에서 butt칸)를 맞춘다.
   //      머리 실루엣 위로는 그리지 않고(머리 뒤로 지나간다), 마지막에 막대를 쥔 주먹 칸을 다시 얹어 손이 자루를 감싸게 한다
   if (WK && prop && prop.gen) {
