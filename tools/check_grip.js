@@ -9,7 +9,7 @@ const base = { skin: R.skin.fair, hair: ["#4a3020", "#6a4830", "#8a6440"], hairS
 const looks = { shirt: base, robe: { ...base, top: "robe" }, overalls: { ...base, over: "overalls" }, apron: { ...base, top: "tunic", over: "apron", apron: ["#8a7a5a", "#b0a07a", "#d0c49c"] } };
 const TOOL = { till: ["hoe", "pitchfork"], ham: ["hammer", "axe"], stir: ["ladle"], sweep: ["broom"], raise: ["staff"] };
 let bad = 0, n = 0;
-for (const [m, tools] of Object.entries(TOOL)) for (const j of [0, 1]) {
+for (const [m, tools] of Object.entries(TOOL)) for (const j of [0, 1, 2]) {   // 2: 사이 컷
   const key = m + j, W = MQ.work[key];
   if (!W || !W.grip) { console.log("✗", key, "막대 정보 없음"); bad++; continue; }
   // 주먹 덩어리 (8방향 이웃)

@@ -658,8 +658,11 @@
     }
   };
   // 자세마다 [컷, 머무는 초] 차례. 0은 서 있는 컷 (손짓·기도는 사이사이 쉰다)
-  const WORK_SEQ = { till: [["till0", 0.55], ["till1", 0.6]], ham: [["ham0", 0.35], ["ham1", 0.3]], stir: [["stir0", 0.5], ["stir1", 0.5]], sweep: [["sweep0", 0.45], ["sweep1", 0.45]],
-    raise: [["raise0", 2.4], ["raise1", 1.2]], crouch: [["crouch0", 1.4], ["crouch1", 1.1]], pray: [["pray0", 3], ["pray1", 2.5]], read: [["read0", 3.2], ["read1", 0.7]],
+  // 일하는 몸짓: 두 자세 사이에 사이 컷(…2)이나 서기(0)를 넣어 두 장이 깜빡이지 않고 이어지게 (내려치기는 빠르게, 들어 올리기는 천천히)
+  const WORK_SEQ = { till: [["till0", 0.45], ["till2", 0.1], ["till1", 0.45], ["till2", 0.2]], ham: [["ham0", 0.28], ["ham2", 0.07], ["ham1", 0.25], ["ham2", 0.12]],
+    stir: [["stir0", 0.35], ["stir2", 0.3], ["stir1", 0.35], ["stir2", 0.3]], sweep: [["sweep0", 0.35], ["sweep2", 0.2], ["sweep1", 0.35], ["sweep2", 0.2]],
+    raise: [["raise0", 2], ["raise2", 0.35], ["raise1", 1.1], ["raise2", 0.35]], crouch: [[0, 0.6], ["crouch1", 0.4], ["crouch0", 1.3], ["crouch1", 0.4]],
+    pray: [[0, 1.4], ["pray0", 2.6], ["pray1", 2.4], ["pray0", 0.8]], read: [["read0", 3], ["read2", 0.3], ["read1", 0.7], ["read2", 0.3]],
     wave: [["wave0", 1.8], [0, 2.2], ["wave1", 1.1], [0, 2.6]] };
   const WORK_LEN = Object.fromEntries(Object.entries(WORK_SEQ).map(([k, v]) => [k, v.reduce((a, q) => a + q[1], 0)]));
   const workFrame = (m, t) => { const seq = WORK_SEQ[m]; let x = t % WORK_LEN[m]; for (const [f, d] of seq) { if (x < d) return f; x -= d; } return seq[0][0]; };
