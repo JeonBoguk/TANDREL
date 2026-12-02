@@ -574,6 +574,18 @@
       }
       t.check(worst <= 0.9 * 0.05 + 1e-6, `멈춘 사람이 한 번에 움직인 거리 ${worst.toFixed(3)}칸 (걸음 속도 이하여야)`);
     } },
+    { id: "withfriend", name: "'친구와 함께'는 그 친구가 실제로 같은 곳에 함께 있을 때만", run(t) {
+      const W = t.w, T = t.town(), ns = W.residents(T, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.towerLord && !x.towerApprentice && !x.trip && !x.away && !A.illOf(x)).slice(0, 2);
+      if (ns.length < 2) { t.note("어른 주민이 둘 없다"); return; }
+      const [a, b] = ns;
+      a.life = { act: "social", until: 9e9, day: W.day, place: "tavern", with: b.id, host: a.id };
+      b.life = { act: "social", until: 9e9, day: W.day, place: "square" };
+      W.ppos = W.ppos || { x: 75, y: 60 }; G.updateWalkers(W, 0.05);
+      if (!G.walkers.get(a.id)) { t.note("걷는 사람 목록에 없다"); return; }
+      t.check(!G.activity(W, a).includes(b.name), `친구가 광장에 있으면 주점에서 '함께'라고 하지 않는다: ${G.activity(W, a)}`);
+      b.life = { act: "social", until: 9e9, day: W.day, place: "tavern", with: a.id, host: a.id };
+      t.check(G.activity(W, a).includes(b.name), `같이 주점에 있으면 함께: ${G.activity(W, a)}`);
+    } },
     { id: "work", name: "일하는 몸짓: 일하는 시간에 일터 자리에 닿은 주민은 옆을 보고 일하는 중이 된다", run(t) {
       const W = t.w; W.ppos = W.ppos || { x: 75, y: 60 };
       W.clock = (10 - 6) * 60;   // 오전 10시 (clock은 아침 6시부터 센 분)

@@ -3100,7 +3100,10 @@
     const L = n.life && n.life.day === w.day ? n.life : null;
     if (L) {
       const where = { tavern: "주점에서 ", market: "시장에서 ", temple: "신전에서 ", meadow: "들판에서 ", river: "냇가에서 ", hill: "언덕에서 ", square: "광장에서 ", house: "집에서 " }[L.place] || "";
-      const withN = L.with !== undefined && w.npcs[L.with] ? ` (${jo(w.npcs[L.with].name, "과/와")})` : "";
+      // '○○와 함께'는 그 사람이 지금 실제로 같은 자리에서 나와 함께일 때만 (그 사람의 하루가 바뀌었으면 쓰지 않는다)
+      const fw = L.with !== undefined ? w.npcs[L.with] : null, FL = fw && fw.life && fw.life.day === w.day ? fw.life : null;
+      const together = fw && fw.alive && (fw.controller === "player" ? L.appt !== undefined : FL && FL.with === n.id && FL.place === L.place && FL.act === L.act);
+      const withN = together ? ` (${jo(fw.name, "과/와")})` : "";
       if (k.path && k.path.length && L.act !== "sleep") return { work: "일하러 가는 중", meal: "밥 먹으러 가는 중", play: "놀러 가는 중", social: "만나러 가는 중", shop: "장 보러 가는 중", pray: "기도하러 가는 중" }[L.act] || "걷는 중";
       if (L.act === "work") return `${(JOBS[n.job] || {}).name || ""} 일하는 중`;
       if (L.feast) return `광장에서 ${A.LIFE_LABEL_FEAST}`;

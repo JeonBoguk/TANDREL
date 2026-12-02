@@ -2119,7 +2119,7 @@
       n.life = { act, until: m0 + hours * 60, day: w.day, ...pl };
       if (par) { n.life.with = par.id; n.life.job = par.job; }
       // 친구를 불렀다: 그 사람도 같은 자리로 (자거나 일하는 중이 아니면)
-      if (pl.with !== undefined) { const f = w.npcs[pl.with]; if (f && f.alive && f.controller !== "player" && !(f.life && f.life.appt && f.life.day === w.day) && !f.ill && w.rng.next() < 0.5) { f.life = { act: "social", until: n.life.until, day: w.day, place: pl.place, with: n.id, host: pl.host }; } }
+      if (pl.with !== undefined) { const f = w.npcs[pl.with]; if (f && f.alive && f.controller !== "player" && !(f.life && f.life.appt && f.life.day === w.day) && !f.ill && w.rng.next() < 0.5) { f.life = { act: "social", until: n.life.until, day: w.day, place: pl.place, with: n.id, host: pl.host }; } else { delete n.life.with; delete n.life.host; } }   // 친구가 오지 않으면 혼자다
       // 놀러 가는 친구를 꼬드긴다 (맑은 날 무리 지어)
       if (act === "play" && fine(w)) { const f = friendFor(w, n); if (f && !(f.life && f.life.appt && f.life.day === w.day) && !f.ill && w.rng.next() < 0.6) { f.life = { act: "play", until: n.life.until, day: w.day, place: n.life.place, spot: n.life.spot, with: n.id }; n.life.with = f.id; } }
     }
