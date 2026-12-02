@@ -864,7 +864,16 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   if (prop && prop.back && view === "up") drawProp(true);
   // 옆모습의 긴 것(검·괭이·지팡이·창): 그 프레임의 손에 쥔 채, 위쪽은 머리 뒤(판 x 9)로 넘어가게 기울인다. 몸 뒤에 그려 손이 자루를 덮는다
   const slung = prop && prop.gen && prop.back && view === "right";
-  if (slung) {
+  const lowBlade = slung && /sword|dagger|blade/.test(L.prop);
+  if (lowBlade) {   // 칼: 손에 쥐고 칼끝을 앞쪽 아래로 낮게(레퍼런스: 걸을 때 칼은 허리 높이에서 앞으로 비스듬히). 쥔 자리를 축으로 돌려 찍는다
+    const th = 2.3, c = Math.cos(th), sn = Math.sin(th), h = prop.rows.length, w = prop.rows[0].length, R0 = Math.ceil(Math.hypot(h, w));
+    for (let dy = -R0; dy <= R0; dy++) for (let dx = -R0; dx <= R0; dx++) {
+      const sx = Math.round(c * dx + sn * dy + prop.ax), sy = Math.round(-sn * dx + c * dy + prop.ay);
+      if (sy < 0 || sy >= h || sx < 0 || sx >= w) continue; const ch = prop.rows[sy][sx]; if (ch === ".") continue;
+      if (hand[1] + dy > 56) continue;   // 땅 밑으로는 그리지 않는다
+      set(hand[0] + dx, hand[1] + dy, gp.pal[SYM.indexOf(ch)]);
+    }
+  } else if (slung) {
     const k = Math.max(0, hand[0] - 9) / prop.ay;
     prop.rows.forEach((r, y) => { const sh = Math.round((prop.ay - y) * k); for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(hand[0] - prop.ax + x - sh, hand[1] - prop.ay + y, gp.pal[SYM.indexOf(ch)]); } });
   } else if (prop && view === "right" && (dir === "left" || (!prop.gen && prop.back))) drawProp(false);
