@@ -6,3 +6,6 @@ graphify-out/
 tools/art_map/props_v1/
 tools/art_map/props_refine_work/
 tools/art_map/_*
+tools/art_bld/restyle_work/
+tools/art_bld/kind_v1/
+tools/art_bld/_*
