@@ -7,6 +7,20 @@
 - 끝나면: `node tools/runtests.js` 모두 통과 → 맨 위 `상태:`를 `끝`으로, `## 결과`에 한 일·확인한 것·남은 문제를 적고 main에 커밋·푸시한다 (그러면 https://jeonboguk.github.io/TANDREL/ 에 저절로 올라간다).
 - 공통 규칙은 `AGENTS.md`.
 
+## 여러 환경에서 (다른 계정·다른 AI·웹 채팅·휴대폰)
+
+기준은 GitHub 저장소 하나뿐이다. 내 컴퓨터의 파일이나 어느 대화의 기억에 기대지 않는다.
+
+- 지시서는 그것만 읽어도 일할 수 있게 쓴다: 고칠 파일과 함수 이름, 확인 방법까지. 다른 지시서나 대화를 전제하지 않는다.
+- 저장소에 git으로 붙는 환경(Claude Code, Gemini CLI, Codex 등):
+  1. 시작 전 `git pull`. 2. 맨 위를 `상태: 하는 중 (환경 이름, 날짜)`로 바꿔 바로 푸시한다(다른 환경이 같은 일을 잡지 않게).
+     이미 `하는 중`이면 손대지 않는다. 3. 끝나면 `git pull --rebase` 뒤 푸시.
+- git이 없는 환경(웹 채팅 등): 지시서 주소를 그대로 준다.
+  `https://github.com/JeonBoguk/TANDREL/blob/main/tasks/NNN-이름.md`
+  코드는 `https://raw.githubusercontent.com/JeonBoguk/TANDREL/main/game/파일.js` 로 읽는다.
+  이 경우 작업 결과는 바꾼 파일 전체(또는 diff)로 받아, git이 되는 환경에서 넣는다.
+- 할 일 목록은 이 폴더의 파일들 맨 위 `상태:` 줄이 전부다.
+
 ## 지시서 틀
 
 ```
