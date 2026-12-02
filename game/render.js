@@ -534,8 +534,9 @@
   if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/decor/decor.json").then((r) => r.json()).then((m) => {
     for (const k of Object.keys(m)) { const im = new Image(); im.onload = () => { DECOR.img[k] = im; if (Object.keys(DECOR.img).length === Object.keys(m).length) DECOR.meta = m; }; im.src = `tex/decor/${k}.png`; }
   }).catch(() => {});
-  const DECOR_KIND = { house: ["planter", "pot", "shrub", "bucket", "barrel", "woodpile", "basket"], inn: ["bench", "barrel", "pot", "planter", "crate", "shrub"], tavern: ["barrels", "bench", "barrel", "crates", "crate", "bucket"],
-    forge: ["woodpile", "crates", "bucket", "barrel", "crate", "sacks"], market: ["crates", "sacks", "basket", "crate", "barrels", "barrel"], temple: ["planter", "pot", "shrub", "bench"], guild: ["crates", "barrel", "crate", "bench", "sacks", "bucket"] };
+  const DECOR_KIND = { house: ["planter", "pot", "shrub", "bucket", "barrel", "woodpile", "basket", "haybale", "wheelbarrow"], inn: ["bench", "barrel", "pot", "planter", "lamppost", "table", "shrub"],
+    tavern: ["barrels", "bench", "table", "lamppost", "barrel", "crates", "bucket"], forge: ["anvil", "grindstone", "woodpile", "crates", "bucket", "barrel", "sacks"],
+    market: ["crates", "sacks", "basket", "pumpkins", "wheelbarrow", "barrels", "haybale"], temple: ["candles", "planter", "pot", "shrub", "bench", "lamppost"], guild: ["noticeboard", "dummy", "chest", "crates", "barrel", "bench"] };
   const FLOWERS = new Set(["planter", "pot"]);
   // ---------------------------------------------------------------- 마탑(속성마다)·마차(짐수레·손님 마차, 옆·앞·뒤): game/tex/bld/tower (Gemini, 격자 다듬기)
   const TW = { meta: null, img: {} };
