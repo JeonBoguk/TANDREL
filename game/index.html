@@ -4,22 +4,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Gowun+Batang:wght@400;700&display=swap">
 <style>
-/* 화면 규칙
- * - 토큰 밖의 색·글꼴·모서리를 쓰지 않는다. 필요한 값은 :root에 먼저 더한다.
- * - 그라데이션·글로·이모지 아이콘·장식 그림자를 쓰지 않는다. 구분은 1px 선과 바탕 단계로 한다.
- * - 강조색(--accent)은 누를 수 있는 것, 지금 고른 것, 진행 중인 일에만 쓴다. 상태는 색과 함께 글자로 알린다.
- * - 게임 화면 위의 HUD는 그래파이트 판, 읽을거리(신문)만 종이색이다. */
+/* 화면 규칙 (docs/UI_DIRECTION.md, docs/DESIGN.md)
+ * - 토큰 밖의 색·글꼴을 쓰지 않는다. 필요한 값은 :root에 먼저 더한다.
+ * - 판은 A '마을 수첩': 밝은 종이 속 + 호두나무 도트 테(game/ui/frame_a.png). 체력·기력·허기 판만 B '밤의 등불'(frame_b.png).
+ *   테는 tools/ui_frames.py로 그린다. 그라데이션·CSS 글로우·이모지 아이콘·장식 그림자를 쓰지 않는다.
+ * - 강조색(--accent, 이끼 초록)은 누를 수 있는 것, 지금 고른 것, 진행 중인 일에만. 상태는 색과 함께 글자로.
+ * - UI 글꼴은 하나(--font). 명조(--serif)는 신문·제목처럼 감정이 실린 곳만. */
 :root {
-  --bg: #16191C; --hud: rgba(30, 33, 36, 0.94); --surface: #1E2124; --raised: #282C30; --sunk: #141619;
-  --line: #3A3F45; --line-2: #4E555C; --text: #E4E6E8; --text-2: #A9B0B6; --text-3: #8A9198;
-  --accent: #7CB7E8; --accent-ink: #0E1C28; --ok: #86C9A0; --warn: #E3B969; --danger: #EA9384;
-  --hp: #D97A6C; --en: #86C9A0; --paper: #F2EEE4; --ink: #23201B; --scrim: rgba(12, 14, 16, 0.78); --overlay-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --bg: #2b2219; --hud: #efe7d2; --surface: #f4eedd; --raised: #e6dcc3; --sunk: #e0d4b8;
+  --line: #c4b28c; --line-2: #9c8462; --text: #2a2118; --text-2: #5e5040; --text-3: #7d6d58;
+  --accent: #4f6b33; --accent-ink: #f4eedd; --ok: #4f7a3a; --warn: #a8691b; --danger: #a8432f;
+  --hp: #b94a3a; --en: #4f7a3a; --paper: #F2EEE4; --ink: #23201B; --scrim: rgba(24, 16, 8, 0.55); --overlay-shadow: 0 6px 0 rgba(43, 29, 18, 0.25);
   --font: "Noto Sans KR", "Pretendard", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --serif: "Gowun Batang", "Noto Serif KR", "AppleMyungjo", serif;
   --fs-1: 12px; --fs-2: 13px; --fs-3: 14px; --fs-4: 16px; --fs-5: 20px; --fs-6: 32px;
-  --r1: 6px; --r2: 8px; --r3: 10px; --tap: 36px;
+  --r1: 4px; --r2: 6px; --r3: 8px; --tap: 36px;
+  --frame: 10px;   /* 도트 테 두께 (테 그림 5칸 × 2). 휴대폰은 5px */
   --ui: var(--font); --body: var(--font); --print: var(--serif); --gold: var(--accent); --red: var(--danger); --green: var(--ok); --blue: var(--accent); --dim: var(--text-2);
-  color-scheme: dark;
+  color-scheme: light;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -34,7 +36,10 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 
 .game { position: relative; width: 100%; height: 100%; height: 100dvh; overflow: hidden; }
 #world { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
-.frame { background: var(--hud); border: 1px solid var(--line); border-radius: var(--r2); }
+.frame { background: var(--hud); border: var(--frame) solid transparent; border-image: url(ui/frame_a.png) 5 fill / var(--frame) round; border-radius: 0; image-rendering: pixelated; }
+/* B '밤의 등불': 체력·기력·허기 판만. 안쪽 글자·막대 토큰도 어둡게 */
+.frame.stats { border-image-source: url(ui/frame_b.png); background: #241a14;
+  --text: #f1e6cf; --text-2: #cdb896; --text-3: #a89272; --sunk: #17110c; --line: #5a4330; --line-2: #8a6420; --raised: #33251a; color: var(--text); }
 .title { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--line); font-size: var(--fs-2); font-weight: 500; color: var(--text-2); }
 .title > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toggle { flex: none; background: none; border: 0; color: var(--accent); font-size: var(--fs-1); padding: 4px; white-space: nowrap; }
@@ -298,8 +303,8 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 /* 메인 화면 */
 .titlescreen { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--scrim); padding: 16px; overflow-y: auto; }
 .tbox { width: min(420px, 100%); display: flex; flex-direction: column; gap: 20px; }
-.tl1 { font-family: var(--serif); font-size: var(--fs-6); font-weight: 700; letter-spacing: 0.12em; text-align: center; color: var(--text); }
-.tl2 { font-size: var(--fs-3); text-align: center; color: var(--text-2); margin-top: 6px; }
+.tl1 { font-family: var(--serif); font-size: var(--fs-6); font-weight: 700; letter-spacing: 0.12em; text-align: center; color: #f4eedd; }   /* 어두운 막 위: 종이색 */
+.tl2 { font-size: var(--fs-3); text-align: center; color: #d9ccb0; margin-top: 6px; }
 .tmenu { display: flex; flex-direction: column; gap: 6px; }
 .tbtn { min-height: 48px; font-size: var(--fs-4); font-weight: 500; padding: 8px 14px; border-radius: var(--r2); border: 1px solid var(--line); background: var(--surface); color: var(--text); display: flex; flex-direction: column; align-items: flex-start; gap: 0; text-align: left; }
 .tbtn small { font-size: var(--fs-1); color: var(--text-2); font-weight: 400; }
@@ -335,6 +340,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 
 /* 좁은 화면 (휴대폰) */
 @media (max-width: 760px) {
+  :root { --frame: 5px; }   /* 휴대폰: 도트 테 한 배 */
   :root { --tap: 40px; }
   .tl { width: auto; max-width: calc(100% - 150px); left: 8px; top: max(8px, env(safe-area-inset-top, 0px)); }
   .here { display: none; }
