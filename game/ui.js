@@ -1042,8 +1042,8 @@ function winPeople() {   /* 왼쪽 쪽: 보기 탭 + 찾기 + 얼굴·이름·�
   const right = bioId !== null && W.npcs[bioId] ? [bioCard(W.npcs[bioId])] : [pghead("　"), h("p", { class: "faint" }, "왼쪽에서 사람을 고르면 여기에 그 사람에 대해 아는 것이 적힌다.")];
   return [spread(left, right, "rfirst")];   /* 휴대폰: 고른 사람이 목록 위에 */
 }
-/** 곳간을 말 세 단계로: 한 사람당 비축이 겨울 날 만큼(40일치)이면 가득, 15일치면 보통, 그보다 적으면 바닥 (engine.js FOOD.winter·keep) */
-const storeWord = (t, pop) => { const d = (t.store || 0) / Math.max(1, pop); return d >= 40 ? "가득" : d >= 15 ? "보통" : "바닥"; };
+/** 곳간을 말 세 단계로: 한 사람당 비축이 겨울 날 만큼(40일치)이면 가득, 15일치면 보통, 그보다 적으면 부족 (engine.js FOOD.winter·keep) */
+const storeWord = (t, pop) => { const d = (t.store || 0) / Math.max(1, pop); return d >= 40 ? ["가득", "good"] : d >= 15 ? ["보통", "mid"] : ["부족", "bad"]; };
 const MOOD = (t, price) => (t.fallen ? ["함락됨", "bad"] : price >= 4 ? ["굶주림", "bad"] : t.worry ? ["겨울 걱정", "mid"] : price >= 2 ? ["빠듯함", "mid"] : ["넉넉함", "good"]);
 const TRAIT_WORDS = [["kindness", 0.68, "다정함"], ["kindness", -0.25, "냉정함"], ["greed", 0.68, "돈에 밝음"], ["bravery", 0.72, "용감함"], ["bravery", -0.3, "겁이 많음"], ["ambition", 0.72, "야심만만"], ["ambition", -0.2, "욕심 없음"]];
 function traitWords(n) { return TRAIT_WORDS.filter(([k, v]) => (v > 0 ? n.traits[k] >= v : n.traits[k] <= -v)).map(([, , l]) => l); }
@@ -1150,7 +1150,7 @@ function winTowns() {   /* 왼쪽 쪽: 마을 줄, 오른쪽 쪽: 한 마을 (�
   const here = p && !p.outside && !p.trip && p.town === t.id, seen = here ? { day: W.day, stock: t.stock || {} } : (G.ext(W).stockSeen || {})[t.id];
   const stock = seen ? Object.entries(seen.stock).filter(([id]) => G.ITEMS[id]).sort((a, b) => b[1] - a[1]).slice(0, 8) : [];
   const right = [pghead(t.name), h("div", { class: "townhead" }, h("span", { class: "faint" }, `${A.nationName(W, t.nation)}${t.border ? " · 국경" : ""}`), h("span", { class: "mood big " + m[1] }, m[0])),
-    h("div", { class: "bstats" }, h("span", { class: "bstat", title: "주민" }, `주민 ${res.length}`), h("span", { class: "bstat", title: "곳간 비축 (한 사람당 겨울을 날 만큼이면 가득)" }, `곳간 ${storeWord(t, res.length)}`)),   /* 먹을 것 사정은 위 도장(넉넉함·빠듯함·굶주림) 하나로. 숫자로 다시 적지 않는다 */
+    h("div", { class: "bstats" }, h("span", { class: "bstat", title: "주민" }, `주민 ${res.length}`), h("span", { class: "bstat", title: "곳간 비축 (한 사람당 겨울을 날 만큼이면 가득)" }, "곳간 ", h("span", { class: "lv " + storeWord(t, res.length)[1] }, storeWord(t, res.length)[0]))),   /* 단계 말은 색으로 숫자와 구분 */   /* 먹을 것 사정은 위 도장(넉넉함·빠듯함·굶주림) 하나로. 숫자로 다시 적지 않는다 */
     h("h3", null, here ? "시장 (지금)" : seen ? `시장 (${W.day - seen.day === 0 ? "오늘" : W.day - seen.day + "일 전"} ${seen.how && seen.how !== "seen" ? seen.how + "에게 들음" : "본 것"})` : "시장"),
     stock.length ? h("div", { class: "bgrid small" }, stock.map(([id, k]) => h("span", { class: "bslot", title: `${G.ITEMS[id].name} ${k}${here ? ` · ${A.stockPrice(W, t, id)}닢` : ""}` }, icon(id, 24), h("span", { class: "n" }, String(k))))) : h("p", { class: "faint" }, seen ? "물건이 없다." : "가 보거나 짐꾼에게 들어야 안다."),
     h("h3", null, "하는 일"), h("div", { class: "chips" }, Object.entries(jobs).sort((a, b) => b[1] - a[1]).map(([j, c]) => h("span", { class: "chip" }, `${A.JOBS[j].name} ${c}`))),
