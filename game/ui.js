@@ -679,8 +679,13 @@ function renderWin() {
 /** 펼친 두 쪽(U3, docs/UI_U3_PAGES.md): 왼쪽 쪽은 고르는 곳, 오른쪽 쪽은 고른 것의 자세한 쪽. 가운데에 고리 줄 */
 function spread(left, right, cls) { return h("div", { class: "spread" + (cls ? " " + cls : "") }, h("section", { class: "page l" }, left), h("span", { class: "gutter", "aria-hidden": "true" }), h("section", { class: "page r" }, right)); }
 const pghead = (text, extra) => h("div", { class: "pghead" }, h("span", null, text), extra || null);
-/** 하트 다섯: 호감은 빨강, 미움은 검게 */
-function hearts(v) { const n = Math.min(5, Math.round(Math.abs(v) / 20)); return h("span", { class: "hearts" + (v < 0 ? " bad" : ""), title: S.attitudeWord(v) }, [0, 1, 2, 3, 4].map((i) => h("i", { class: i < n ? "on" : "" }))); }
+/** 나와의 사이를 말 한마디로. 숫자·하트·막대로 보이지 않는다(수치를 올리는 공략 놀이가 되므로).
+   내 마음은 플레이어가 정하는 것이라 적지 않고, 가족·연인 같은 꼬리표나 상대가 나를 대하는 모습만 적는다 */
+function relWord(p, n) {
+  const tag = S.relTag(p, n); if (tag) return tag;
+  const t = A.opinion(n, p.id); if (Math.abs(t) < 15 && Math.abs(A.opinion(p, n.id)) < 8) return "모르는 사이";
+  return t >= 50 ? "나를 반기는 사이" : t >= 20 ? "가까운 사이" : t > -20 ? "아는 사이" : t > -50 ? "서먹한 사이" : "사이가 나쁘다";
+}
 function winInfo() {   /* 왼쪽 쪽: 얼굴·이름·사는 곳·가족, 오른쪽 쪽: 성격·기술·마법·아는 것 */
   if (!playing()) return [h("p", null, "캐릭터가 없다.")];
   const p = W.player, e = G.ext(W), fam = S.familyList(W, p);
@@ -784,30 +789,29 @@ function winRel() {
   out.push(h("h3", null, "가족"), fam.length ? h("div", { class: "fam", style: "margin-bottom:6px" }, fam.map((f) => h("button", { type: "button", onclick: () => { graphSel = f.x.id; renderWin(); } }, h("b", null, f.rel), f.x.name))) : h("p", { class: "muted small" }, "아직 가족이 없다."));
   if (!nodes.length) return [...out, h("p", { class: "muted" }, "아직 깊은 인연이 없다. 사람들과 이야기를 나눠 봐.")];
   const Wd = 540, Hd = 400, cx = Wd / 2, cy = Hd / 2, pos = {};
-  const sorted = nodes.slice().sort((a, b) => b.mine - a.mine);
-  sorted.forEach((n, i) => { const ang = -Math.PI / 2 + (i / sorted.length) * Math.PI * 2, r = 70 + (100 - Math.min(100, Math.abs(n.mine))) * 0.95; pos[n.id] = [cx + Math.cos(ang) * r * 1.25, cy + Math.sin(ang) * r * 0.85]; });
+  const sorted = nodes.slice().sort((a, b) => b.theirs - a.theirs);   /* 거리·색은 상대가 나를 대하는 모습으로 (내 마음은 그리지 않는다) */
+  sorted.forEach((n, i) => { const ang = -Math.PI / 2 + (i / sorted.length) * Math.PI * 2, r = 70 + (100 - Math.min(100, Math.abs(n.theirs))) * 0.95; pos[n.id] = [cx + Math.cos(ang) * r * 1.25, cy + Math.sin(ang) * r * 0.85]; });
   const col = (v) => (v >= 20 ? "#8fdc8a" : v <= -20 ? "#ff7a68" : "#8a93a6");
   const g = [];
   for (const e of edges) { const [x1, y1] = pos[e.a], [x2, y2] = pos[e.b]; g.push(s("line", { x1, y1, x2, y2, stroke: col(e.v), "stroke-width": 1.2, "stroke-opacity": 0.5, "stroke-dasharray": e.tag ? "" : "3 3" })); }
-  for (const n of nodes) { const [x, y] = pos[n.id]; const mis = Math.sign(Math.round(n.mine / 20)) !== Math.sign(Math.round(n.theirs / 20)); g.push(s("line", { x1: cx, y1: cy, x2: x, y2: y, stroke: col(n.mine), "stroke-width": 1 + Math.abs(n.mine) / 25, "stroke-dasharray": mis ? "6 4" : "", "stroke-linecap": "round" })); }
+  for (const n of nodes) { const [x, y] = pos[n.id]; g.push(s("line", { x1: cx, y1: cy, x2: x, y2: y, stroke: col(n.theirs), "stroke-width": 2, "stroke-linecap": "round" })); }
   g.push(s("circle", { cx, cy, r: 24, fill: "#7CB7E8", stroke: "#0E1C28", "stroke-width": 1.5 }), s("text", { x: cx, y: cy + 5, "text-anchor": "middle", "font-family": "Noto Sans KR, sans-serif", "font-size": 14, fill: "#0E1C28" }, p.name));
   for (const n of nodes) {
     const [x, y] = pos[n.id], sel = graphSel === n.id;
-    const grp = s("g", { class: "node", tabindex: 0, role: "button", "aria-label": `${n.name} 관계 보기` }, s("circle", { cx: x, cy: y, r: sel ? 19 : 16, fill: "#1E2124", stroke: col(n.mine), "stroke-width": sel ? 4 : 2.5 }),
+    const grp = s("g", { class: "node", tabindex: 0, role: "button", "aria-label": `${n.name} 관계 보기` }, s("circle", { cx: x, cy: y, r: sel ? 19 : 16, fill: "#1E2124", stroke: col(n.theirs), "stroke-width": sel ? 4 : 2.5 }),
       s("text", { x, y: y + 4.5, "text-anchor": "middle", "font-family": "Noto Sans KR, sans-serif", "font-size": 12.5, fill: "#E4E6E8" }, n.name.length > 3 ? n.name.slice(0, 3) : n.name),
-      n.tag ? s("text", { x, y: y + 31, "text-anchor": "middle", "font-size": 11, "font-family": "Noto Sans KR, sans-serif", fill: col(n.mine) }, n.tag) : null);
+      n.tag ? s("text", { x, y: y + 31, "text-anchor": "middle", "font-size": 11, "font-family": "Noto Sans KR, sans-serif", fill: col(n.theirs) }, n.tag) : null);
     const pk = () => { graphSel = n.id; renderWin(); };
     grp.addEventListener("click", pk); grp.addEventListener("keydown", (e) => { if (e.key === "Enter") pk(); });
     g.push(grp);
   }
   out.push(h("div", { class: "graph" }, s("svg", { viewBox: `0 0 ${Wd} ${Hd}`, role: "img", "aria-label": "나를 중심으로 한 관계도" }, ...g)),
-    h("p", { class: "small muted" }, "가까울수록 마음이 깊다. 초록은 호감, 빨강은 미움, 점선은 내 마음과 상대의 태도가 엇갈리는 사이다."));
+    h("p", { class: "small muted" }, "가까이 있을수록 가까운 사이다. 초록 선은 좋은 사이, 빨강 선은 나쁜 사이."));
   const selId = graphSel !== null && W.npcs[graphSel] ? graphSel : sorted[0].id;
-  const x = W.npcs[selId], mine = A.opinion(p, x.id), theirs = A.opinion(x, p.id);
-  const att = theirs >= 50 ? "나를 무척 반기는 것 같다" : theirs >= 20 ? "호의적인 것 같다" : theirs > -20 ? "그저 그렇게 대한다" : theirs > -50 ? "탐탁지 않아 한다" : "노골적으로 미워한다";
+  const x = W.npcs[selId];
   const rs = S.reasons(W, x.id);
   out.push(h("div", { class: "card" }, h("div", { class: "ttl" }, h("span", null, `${x.name} · ${A.RACES[x.race].name} ${W.jobName(x)}${S.relTag(p, x) ? " · " + S.relTag(p, x) : ""}`), h("span", { class: "small muted" }, x.alive ? (x.at_war ? "전선" : W.towns[x.town].name) : "고인")),
-    h("div", null, `내 마음: ${S.attitudeWord(mine)} (${mine > 0 ? "+" : ""}${Math.round(mine)})`), h("div", null, `상대의 태도: ${att}`, h("span", { class: "small muted" }, " · 짐작일 뿐")),
+    h("div", null, relWord(p, x)),
     h("h3", null, "이 관계를 만든 일들"),
     rs.length ? h("ul", { class: "list" }, rs.map(({ e, j }) => h("li", null, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text, h("span", { class: "src " + j.s }, S.sourceText(W, j)))))) : h("p", { class: "small muted" }, "큰 사건은 없다. 이야기를 나누며 쌓인 사이다.")));
   return out;
@@ -969,7 +973,7 @@ function winPeople() {   /* 왼쪽 쪽: 얼굴·이름·하트 줄 목록, 오�
     h("div", { class: "plist" }, list.map((n) => h("div", { class: "prow" + (n.alive ? "" : " dead") + (bioId === n.id ? " sel" : ""), role: "button", tabindex: 0, onclick: () => { bioId = n.id; renderWin(); }, onkeydown: (e) => { if (e.key === "Enter") { bioId = n.id; renderWin(); } } },
       h("span", { class: "pface" }, portraitCanvas(n, 32)),
       h("span", { class: "pnm" }, h("b", null, n.name, n.controller === "player" ? " · 나" : ""), h("span", { class: "small muted" }, `${W.jobName(n)} · ${n.alive ? (n.at_war ? "전선" : W.towns[n.town].name) : "고인"}`)),
-      p && n.id !== p.id ? hearts(A.opinion(p, n.id)) : h("span"),
+      p && n.id !== p.id ? h("span", { class: "rel" }, relWord(p, n)) : h("span"),
       h("button", { class: "starbtn", type: "button", "aria-pressed": String(following(n.id)), "aria-label": `${n.name} 관심 인물`, onclick: (e) => { e.stopPropagation(); toggleFollow(n.id); renderWin(); } }, following(n.id) ? "★" : "☆"))))];
   const right = bioId !== null && W.npcs[bioId] ? [bioCard(W.npcs[bioId])] : [pghead("　"), h("p", { class: "muted" }, "왼쪽에서 사람을 고르면 여기에 그 사람에 대해 아는 것이 적힌다.")];
   return [spread(left, right, "rfirst")];   /* 휴대폰: 고른 사람이 목록 위에 */
@@ -998,9 +1002,7 @@ function bioCard(n) {
       : !n.dream ? h("p", { class: "small muted" }, pov && !acquainted ? "아직 모른다. 말을 걸어 ‘꿈이 뭐예요?’라고 물어보자." : "지금은 딱히 바라는 것이 없어 보인다.")
       : dreamKnown ? [h("div", { class: "dream" }, A.dreamName(n)), h("div", { class: "small muted" }, A.DREAMS[n.dream.id].text(n, W, n.dream)), h("div", { class: "row", style: "margin-top:6px" }, meter(A.dreamProgress(n, W), "#8fdc8a"), h("span", { class: "small num" }, `${Math.round(A.dreamProgress(n, W) * 100)}%`))]
       : h("p", { class: "small muted" }, "무언가를 바라며 사는 것 같지만, 아직 들은 적이 없다. ‘꿈이 뭐예요?’라고 물어보자."));
-  const relBox = pov ? h("div", { class: "card soft" }, h("div", { class: "ttl" }, h("span", null, "나와의 사이"), tag ? h("span", { class: "chip gold" }, tag) : null),
-    h("div", { class: "relrow" }, h("span", null, "내 마음"), meter((mine + 100) / 200, mine >= 0 ? "#8fdc8a" : "#ff7a68"), h("span", { class: "small" }, S.attitudeWord(mine))),
-    h("div", { class: "relrow" }, h("span", { title: "말과 행동으로 짐작한 것" }, "상대 태도"), acquainted ? meter((theirs + 100) / 200, theirs >= 0 ? "#8fdc8a" : "#ff7a68") : meter(0, "#666"), h("span", { class: "small" }, acquainted ? S.attitudeWord(theirs) : "모름"))) : null;
+  const relBox = pov ? h("div", { class: "card soft" }, h("div", { class: "ttl" }, h("span", null, "나와의 사이")), h("div", null, relWord(p, n))) : null;   /* 말 한마디만 (relWord) */
   return h("div", { class: "bio" },
     h("div", { class: "biohead" }, portraitCanvas(n, 76),
       h("div", { style: "min-width:0;flex:1" },
@@ -1014,8 +1016,7 @@ function bioCard(n) {
       h("div", { class: "bioacts" },
         n.id !== (p && p.id) ? h("button", { class: "wbtn" + (following(n.id) ? " gold" : ""), type: "button", "aria-pressed": String(following(n.id)), title: "관심 인물의 소식은 작은 일까지 매일 아침 신문에 실린다", onclick: () => { toggleFollow(n.id); renderWin(); } }, following(n.id) ? "관심 인물 해제" : "관심 인물로 두기") : null,
         here ? h("button", { class: "wbtn", type: "button", onclick: () => { const id = n.id; closeWin(); walkTo(k.x, k.y, () => openTalk(id)); } }, "찾아가 말 걸기") : null,
-        canTake ? h("button", { class: "link small", type: "button", onclick: () => takeOver(n) }, "이 인물로 살아보기") : null,
-        h("button", { class: "link small", type: "button", onclick: () => { bioId = null; renderWin(); } }, "수첩 닫기"))),
+        canTake ? h("button", { class: "link small", type: "button", onclick: () => takeOver(n) }, "이 인물로 살아보기") : null)),   /* 닫기는 창 오른쪽 위 하나뿐 */
     h("div", { class: "grid2" },
       h("div", null, dreamBox, relBox,
         (fam.length || mixed) ? h("div", { class: "card soft" }, h("div", { class: "ttl" }, "가족"),
