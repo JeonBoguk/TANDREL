@@ -1045,9 +1045,20 @@ function takeOver(n) {
   S.welcomePaper(W);
   autosave(); closeWin();
 }
+let chronTown = "all";
+/** 세계 연대기: 해마다 묶고, 마을로 골라 보고, 기록에 나온 사람을 누르면 그 사람 수첩이 열린다 */
 function winChron() {
-  const ids = W.chronicle.slice().reverse().slice(0, 80), chains = A.feuds(W, 5);
-  return [h("h3", null, "세계 연대기"), ids.length ? h("ul", { class: "list" }, ids.map((id) => { const e = W.events[id]; return e ? h("li", null, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text)) : null; })) : h("p", { class: "muted" }, "아직 역사에 남을 일은 없다."),
+  const chains = A.feuds(W, 5);
+  const all = W.chronicle.slice().reverse().map((id) => W.events[id]).filter(Boolean);
+  const towns = [...new Set(all.map((e) => e.town).filter((t) => t && W.towns[t]))];
+  const evs = all.filter((e) => chronTown === "all" || e.town === chronTown).slice(0, 400);
+  const yearOf = (e) => (String(W.date(e.day)).match(/^(\d+)년/) || [])[1] || "?";
+  const who = (id) => (id !== undefined && id !== null && W.npcs[id] ? h("button", { class: "link small", type: "button", onclick: () => { bioId = id; openWin("people"); } }, W.npcs[id].name) : null);
+  const groups = [];
+  for (const e of evs) { const y = yearOf(e); if (!groups.length || groups[groups.length - 1].y !== y) groups.push({ y, list: [] }); groups[groups.length - 1].list.push(e); }
+  return [h("h3", null, "세계 연대기"),
+    towns.length > 1 ? h("div", { class: "chips", style: "margin-bottom:8px" }, [["all", "모든 곳"], ...towns.map((t) => [t, W.towns[t].name])].map(([id, nm]) => h("button", { class: "chip" + (chronTown === id ? " gold" : ""), type: "button", "aria-pressed": String(chronTown === id), onclick: () => { chronTown = id; renderWin(); } }, nm))) : null,
+    groups.length ? groups.map((g) => [h("div", { class: "sub" }, `${g.y}년`), h("ul", { class: "list" }, g.list.map((e) => h("li", null, h("span", { class: "d" }, W.date(e.day).replace(/^\d+년 /, "")), h("span", { class: "t" }, e.text, " ", who(e.actor), e.target !== e.actor ? who(e.target) : null))))]) : h("p", { class: "muted" }, chronTown === "all" ? "아직 역사에 남을 일은 없다." : "이곳에선 아직 역사에 남을 일이 없다."),
     h("h3", null, "원한의 사슬"), chains.length ? chains.map((ch) => h("div", { class: "chain" }, h("ul", { class: "list" }, ch.map((e) => h("li", null, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" + (e.kind === "vow" ? " muted" : "") }, e.text)))))) : h("p", { class: "muted" }, "꼬리를 무는 원한은 아직 없다.")];
 }
 function winHelp() {
