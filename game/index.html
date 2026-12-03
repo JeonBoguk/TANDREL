@@ -561,7 +561,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .mkeys { display: flex; gap: 14px; flex-wrap: wrap; font: 12px var(--pix); color: #3a2416; }
 .mkey { display: flex; gap: 4px; align-items: center; }
 .mkey i { width: 10px; height: 10px; border: 1px solid #3a2416; }
-@media (max-width: 760px), (max-height: 500px) {   /* 휴대폰: 두 쪽을 위아래로 */
+@media (max-width: 760px) {   /* 세로 휴대폰: 두 쪽을 위아래로 */
   .win.spreadwin { width: auto; height: auto; background: #e8d7b0; background-clip: padding-box; }
   .win.spreadwin .body { overflow: auto; display: block; }
   .win.spreadwin .tabs { margin-right: 0; }
@@ -601,6 +601,21 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
   .pghead { font-size: 15px; }
   .ribbon:not([aria-current="true"]) { opacity: .8; }
   .game.winopen .book { display: none; }
+}
+@media (max-height: 500px) and (min-width: 761px) {   /* 가로 휴대폰: 수첩이 화면을 채우고 두 쪽은 나란히, HUD·단축바는 접는다 */
+  .win, .win.spreadwin { left: 8px; right: 8px; top: max(6px, env(safe-area-inset-top, 0px)); bottom: max(6px, env(safe-area-inset-bottom, 0px)); width: auto; height: auto; max-height: none; transform: none; }
+  .game.winopen .tl, .game.winopen .hotbar, .game.winopen .handname, .game.winopen .book, .game.winopen .pad { display: none; }
+  .pghead { font-size: 15px; padding: 2px 0; margin-bottom: 6px; }
+  .pghead.long { padding-top: 2px; }
+  .bgrid { grid-template-columns: repeat(auto-fill, 52px); gap: 3px; }
+  .bslot { width: 52px; height: 52px; border-width: 12px; border-image-width: 12px; }
+  .bslot canvas { width: 28px !important; height: 28px !important; }
+  .bbig { width: 80px; height: 84px; }
+  .bbig canvas { width: 44px !important; height: 44px !important; }
+  .idcard .pframe canvas, .pframe canvas { width: 64px !important; height: 64px !important; }
+  .spread .biohead > canvas { width: 64px !important; height: 64px !important; }
+  .ptab { min-height: 34px; } .ptab[aria-selected="true"] { min-height: 38px; }
+  .win .title { font-size: 12px; }
 }
 @media (max-height: 500px) {   /* 가로 휴대폰: 수첩을 펴는 동안 알림은 숨긴다(자리가 없다) */
   .game.winopen .toasts { display: none; }
