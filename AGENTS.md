@@ -23,7 +23,7 @@ Tandrel(탄드렐): 브라우저에서 도는 판타지 생활 시뮬레이션. 
 
 ## 게임 개발 스킬
 
-`.claude/skills/`에 게임 개발 지침 열두 개가 있다(gamedev-skills 일곱 개 Apache-2.0, MengTo/Skills 다섯 개 MIT. 엔진에 매이지 않는 것만 골랐다. Three.js 전용·3D 모델 스킬과 반투명 유리 UI 스킬은 일부러 뺐다: 이 게임의 UI 규칙(docs/DESIGN.md)은 불투명 패널·1px 선이다). Claude Code는 저절로 찾아 쓰고, 다른 AI는 해당 일을 할 때만 그 `SKILL.md` 하나를 읽는다(필요하면 그 폴더의 `references/`).
+`.claude/skills/`에 게임 개발 지침 열두 개가 있다(gamedev-skills 일곱 개 Apache-2.0, MengTo/Skills 다섯 개 MIT. 엔진에 매이지 않는 것만 골랐다. Three.js 전용·3D 모델 스킬과 반투명 유리 UI 스킬은 일부러 뺐다: 이 게임의 UI는 종이·나무 재질의 불투명 판이다, docs/UI_DIRECTION.md). Claude Code는 저절로 찾아 쓰고, 다른 AI는 해당 일을 할 때만 그 `SKILL.md` 하나를 읽는다(필요하면 그 폴더의 `references/`).
 예시 코드가 Godot·Unity 등으로 되어 있어도 원리만 가져와 이 프로젝트(순수 JS) 짜임에 맞춘다. 이 문서의 규칙이 먼저다.
 
 | 일 | 스킬 |
