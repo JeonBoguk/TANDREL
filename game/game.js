@@ -251,8 +251,9 @@
         if (!inb(x, y) || h2(x, y, 91) > p) continue;
         const i = I(x, y);
         if (obj[i] || solid[i] >= 0 || getT(x, y) !== T.GRASS || getT(x, y + 1) === T.PAVE && x === bd.door[0]) continue;
-        if (buildings.some((o) => o !== bd && o.door[0] === x && o.door[1] === y)) continue;
-        const shut = (ax, ay) => !inb(ax, ay) || solid[I(ax, ay)] >= 0 || BLOCK_OBJ.has(obj[I(ax, ay)]) || [T.WATER, T.DEEP, T.CLIFF].includes(getT(ax, ay)) || buildings.some((o) => o.door[0] === ax && o.door[1] === ay);
+        const doorFront = (o, ax, ay) => o.door[1] === ay && (o.door[0] === ax || (o.w % 2 === 0 && o.door[0] - 1 === ax));
+        if (buildings.some((o) => o !== bd && doorFront(o, x, y))) continue;
+        const shut = (ax, ay) => !inb(ax, ay) || solid[I(ax, ay)] >= 0 || BLOCK_OBJ.has(obj[I(ax, ay)]) || [T.WATER, T.DEEP, T.CLIFF].includes(getT(ax, ay)) || buildings.some((o) => doorFront(o, ax, ay));
         if ((shut(x - 1, y) && shut(x + 1, y)) || (shut(x, y - 1) && shut(x, y + 1))) continue; // 한 칸짜리 통로(건물과 울타리 사이 등)는 막지 않는다
         obj[i] = O.DECOR;
       }
@@ -499,7 +500,10 @@
   function footRects(w, tx, ty) {
     if (MAP.inb(tx, ty) && MAP.solid[MAP.I(tx, ty)] >= 0) { // 건물 터인데 내가 그 건물 밖이면: 지붕 뒤 깊이까지만 (문간은 그대로)
       const bd = MAP.buildings[MAP.solid[MAP.I(tx, ty)]], [ex, ey] = entryOf(bd);
-      if (!(tx === ex && ty === ey) && insideBuilding(w) !== bd) { const D = roofDepth(bd), row = ty - bd.y; return row + 1 <= D ? [] : row < D ? [[0, 1, D - row, 1]] : null; }
+      if (insideBuilding(w) !== bd) {
+        if (bd.w % 2 === 0 && tx === ex - 1 && ty === ey) return canEnter(w, bd) && interiorWalkable(w, bd, tx, ty) ? [[0, 0.5, 0, 1]] : null;
+        if (!(tx === ex && ty === ey)) { const D = roofDepth(bd), row = ty - bd.y; return row + 1 <= D ? [] : row < D ? [[0, 1, D - row, 1]] : null; }
+      }
     }
     if (walkable(w, tx, ty)) return [];
     if (!MAP.inb(tx, ty)) return null;
@@ -604,21 +608,26 @@
     }
   }
   const entryOf = (bd) => [bd.door[0], bd.y + bd.h - 1];
+  const isEntry = (bd, x, y) => { const [ex, ey] = entryOf(bd); return y === ey && (x === ex || (bd.w % 2 === 0 && x === ex - 1)); };
   /** 벽: 건물 안과 밖은 문(문간 ↔ 문 앞)으로만 오갈 수 있다 */
   function crossOK(ax, ay, bx, by) {
     if (!MAP.inb(ax, ay) || !MAP.inb(bx, by)) return true;
     const sa = MAP.solid[MAP.I(ax, ay)], sb = MAP.solid[MAP.I(bx, by)];
     if (sa === sb) return true;
-    const pair = (s, ix, iy, ox, oy) => { if (s < 0) return false; const bd = MAP.buildings[s], [ex, ey] = entryOf(bd); return ix === ex && iy === ey && ox === bd.door[0] && oy === bd.door[1]; };
+    const pair = (s, ix, iy, ox, oy) => {
+      if (s < 0) return false;
+      const bd = MAP.buildings[s], [ex, ey] = entryOf(bd);
+      const xOk = (x) => x === ex || (bd.w % 2 === 0 && x === ex - 1);
+      return iy === ey && oy === bd.door[1] && xOk(ix) && xOk(ox);
+    };
     if (sa >= 0 && sb >= 0) return false; // 건물에서 건물로 바로 넘어갈 수 없다
     return pair(sa, ax, ay, bx, by) || pair(sb, bx, by, ax, ay);
   }
   /** 이 건물 안에 놓인 것들: 원래 가구 + (내 집이면) 내가 놓은 가구 */
   function furnitureIn(w, bd, f) {
     if (f === undefined) f = w ? floorOf(w, bd) : 0; // 층을 말하지 않으면 플레이어가 서 있는 층
-    const [ex, ey] = entryOf(bd); // 집을 넓혀 문이 옮겨져도 원래 가구가 문간을 막지 않게
     const F = floorsOf(bd), list = f > 0 && F && F[f] ? F[f].furn || [] : FURN[bd.kind] || [];
-    const base = list.filter(([rx, ry]) => f > 0 || !(bd.x + rx === ex && bd.y + ry === ey)).map(([rx, ry, type]) => ({ rx, ry, type, block: !STAIRS[type], stairs: STAIRS[type] || 0 }));
+    const base = list.filter(([rx, ry]) => f > 0 || !isEntry(bd, bd.x + rx, bd.y + ry)).map(([rx, ry, type]) => ({ rx, ry, type, block: !STAIRS[type], stairs: STAIRS[type] || 0 }));
     if (f > 0) return base; // 내가 놓은 가구는 아직 1층에만
     const mine = w && w.ext && w.ext.furn && w.ext.furn[furnKey(bd)] ? w.ext.furn[furnKey(bd)].map((f) => ({ rx: f.rx, ry: f.ry, type: ITEMS[f.id] ? ITEMS[f.id].furniture : "crate", item: f.id, block: !(ITEMS[f.id] && ITEMS[f.id].walk) })) : [];
     return [...base, ...mine];
@@ -679,8 +688,7 @@
     if (!canEnter(w, bd) || y <= bd.y) return false;
     const rx = x - bd.x, ry = y - bd.y;
     if (furnitureIn(w, bd).some((f) => f.block && f.rx === rx && f.ry === ry && !(thinOK && FURN_FOOT[f.type]))) return false;
-    const [ex, ey] = entryOf(bd);
-    if (x === ex && y === ey) return true; // 문간은 누구나 디딜 수 있다
+    if (isEntry(bd, x, y)) return true; // 문간은 누구나 디딜 수 있다
     if (bd.kind === "house") return true;   // 초대받은 집: 집주인도 손님도 안을 걸어 다닌다
     const cur = insideBuilding(w);
     return !!cur && cur.id === bd.id;
@@ -1503,13 +1511,21 @@
       if (sa >= 0 && sb < 0) return roofOf(w) === sa;
       return false;
     };
-    const ok = (x, y) => (crossOK(cx0, cy0, Math.floor(x), Math.floor(y)) || roofX(Math.floor(x), Math.floor(y))) && bodyFits(w, x, y) && (!upBd || MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] === upBd.id);
+    const wallOut = (x, y) => { // 짝수 폭 건물 안쪽 (ex-1, ey) 왼쪽 절반은 앞벽이라 밖으로 나가지 못한다
+      const bx = Math.floor(x), by = Math.floor(y);
+      if (!MAP.inb(bx, by) || !MAP.inb(cx0, cy0)) return false;
+      const sa = MAP.solid[MAP.I(cx0, cy0)], sb = MAP.solid[MAP.I(bx, by)];
+      if (sa < 0 || sb >= 0 || roofOf(w) === sa) return false;
+      const bd = MAP.buildings[sa], [ex] = entryOf(bd);
+      return bd.w % 2 === 0 && cx0 === ex - 1 && x - BODY.l < ex - 0.5;
+    };
+    const ok = (x, y) => (crossOK(cx0, cy0, Math.floor(x), Math.floor(y)) || roofX(Math.floor(x), Math.floor(y))) && !wallOut(x, y) && bodyFits(w, x, y) && (!upBd || MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] === upBd.id);
     let moved = false;
     if (ok(nx, w.ppos.y)) { w.ppos.x = nx; moved = true; }
     if (ok(w.ppos.x, ny)) { w.ppos.y = ny; moved = true; }
     if (!moved) return false;
     { const sid = MAP.solid[MAP.I(Math.floor(w.ppos.x), Math.floor(w.ppos.y))], sa = MAP.solid[MAP.I(cx0, cy0)];
-      if (sid < 0) delete w.ppos.roof; else if (sa < 0 && !(Math.floor(w.ppos.x) === entryOf(MAP.buildings[sid])[0] && Math.floor(w.ppos.y) === entryOf(MAP.buildings[sid])[1])) w.ppos.roof = sid; } // 문 말고 다른 데로 터에 들어서면 지붕 뒤
+      if (sid < 0) delete w.ppos.roof; else if (sa < 0 && !isEntry(MAP.buildings[sid], Math.floor(w.ppos.x), Math.floor(w.ppos.y))) w.ppos.roof = sid; } // 문 말고 다른 데로 터에 들어서면 지붕 뒤
     if (Math.floor(w.ppos.x) !== cx0 || Math.floor(w.ppos.y) !== cy0) stepOnStairs(w); // 계단 칸에 막 들어섰으면 층을 옮긴다
     if (running) p.energy = Math.max(0, p.energy - dt * 1.2);
     const t = townAt(w.ppos.x, w.ppos.y);
@@ -2437,7 +2453,7 @@
       const rx = tx - inBd.x, ry = ty - inBd.y, list = (e.furn = e.furn || {})[furnKey(inBd)] = e.furn[furnKey(inBd)] || [];
       const here = list.findIndex((f) => f.rx === rx && f.ry === ry);
       if (tool.furniture) {
-        if (ry < 1 || here >= 0 || furnitureIn(w, inBd).some((f) => f.rx === rx && f.ry === ry) || (tx === entryOf(inBd)[0] && ty === entryOf(inBd)[1])) return "거기엔 놓을 수 없다.";
+        if (ry < 1 || here >= 0 || furnitureIn(w, inBd).some((f) => f.rx === rx && f.ry === ry) || isEntry(inBd, tx, ty)) return "거기엔 놓을 수 없다.";
         take(w, item, 1); list.push({ id: item, rx, ry });
         return out(`${jo(tool.name, "을/를")} 놓았다. 집이 조금 더 내 집 같아졌다.`, 5, 1);
       }
@@ -2815,16 +2831,27 @@
   const workReady = (wk) => !!SIMS[wk.sim] && (!wk.steps || A.toolsOf(wk).every(toolReady));
   /** 플레이어가 이 직업을 가질 수 있는가: 준비된 업무가 하나는 있어야 한다 */
   const jobReady = (j) => A.worksOf(j.id).some(workReady);
+  /** 공동 밭에서 일한 시간을 그 마을 밭 진행에 바로 보탠다 (농부가 아니어도 거들면 보태진다) */
+  function addFieldWork(w, town, mins) {
+    const f = town && town.field; if (!f) return;
+    const h = (mins || 60) / 60;
+    if (w.season === "봄" || w.season === "여름") f.planted = Math.min(45, (f.planted || 0) + h / 3);
+    else if (w.season === "가을") f.harvested = Math.min(f.planted || 0, (f.harvested || 0) + h / 2.5);
+  }
   /** 업무를 마친다. scores: 단계별 점수(직접 조작) 또는 null(맡기기 → 자동, 조금 서툴다). grade를 직접 주면 단계 없이 그 품질로 */
   function finishWork(w, pl, wk, scores, grade, townArg) {
     const wid = typeof wk === "string" ? wk : wk && wk.id;
     if (wid === "skirmish" || wid === "frontline") return finishBattle(w, pl, wid, scores);
     const p = w.player, town = townArg || w.towns[pl.town];
-    if (typeof wk === "string") { const tr = root.Story && root.Story.trialWork ? root.Story.trialWork(w) : null; wk = [...A.worksOf(p.job), ...(p.side ? A.worksOf(p.side) : []), ...(tr ? [tr] : [])].find((x) => x.id === wk); }
+    if (typeof wk === "string") {
+      const tr = root.Story && root.Story.trialWork ? root.Story.trialWork(w) : null;
+      const fv = root.Story && root.Story.favorWorks ? root.Story.favorWorks(w, pl).map((x) => x.wk) : [];
+      wk = [...A.worksOf(p.job), ...(p.side ? A.worksOf(p.side) : []), ...(tr ? [tr] : []), ...fv].find((x) => x.id === wk);
+    }
     if (!wk) return { text: "할 수 없는 일이다" };
     const lack = Object.entries(wk.needs || {}).filter(([id, n]) => !has(w, id, n));
     if (!lack.length && (hour(w) >= 19.5 || hour(w) < 5)) { const e = ext(w); e.tally = e.tally || {}; e.tally.night = (e.tally.night || 0) + 1; } // 밤일 (경비병의 밤 순찰)
-    if (!lack.length) { const e = ext(w); e.tally = e.tally || {}; e.tally.work = (e.tally.work || 0) + 1; e.tally.wk = e.tally.wk || {}; e.tally.wk[wk.id] = (e.tally.wk[wk.id] || 0) + 1; const td = A.dayOf(p, w); td.worked = (td.worked || 0) + (wk.mins || 60) / 60; } // 내가 일한 시간도 공동 밭에 보탠다
+    if (!lack.length) { const e = ext(w); e.tally = e.tally || {}; e.tally.work = (e.tally.work || 0) + 1; e.tally.wk = e.tally.wk || {}; e.tally.wk[wk.id] = (e.tally.wk[wk.id] || 0) + 1; }
     if (lack.length) return { text: "재료가 모자라다" };
     const auto = !scores && !grade;
     if (auto) scores = A.autoScores(p, wk, w.rng, 0.12);
@@ -2841,6 +2868,8 @@
     }
     if (wk.skill) A.addXp(p, wk.skill, 2 + Math.round(q * 4));
     ext(w).works = ext(w).works || {}; const rec = ext(w).works[wk.id] || (ext(w).works[wk.id] = { n: 0, best: 0 }); rec.n++; rec.best = Math.max(rec.best, Math.round(q * 100) / 100);
+    if (wk.place === "fields") addFieldWork(w, town, wk.mins);
+    if (root.Story && root.Story.onWork) root.Story.onWork(w, wk.id, town && town.id);
     if (g.id === "master") {
       p.fame += 1;
       w.record("masterwork", `${jo(p.name, "이/가")} ${wk.name}에서 걸작을 내놓았다`, { actor: p.id, town: town.id, imp: 3, wr: 0.2, data: { work: wk.id, q: Math.round(q * 100) / 100 } });
@@ -3020,6 +3049,13 @@
       const lack = Object.entries(tr.needs || {}).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`), client = tr.client ? A.workClient(w, p, tr) : null;
       add({ id: "wk:" + tr.id, label: `${tr.name} 거들어 보기 · ${tr.steps.length}단계`, min: tr.mins, e: tr.energy, hint: `${JOBS[tr.job].name}의 일${client ? ` · 손님 ${client.name}` : ""}`, ok: workReady(tr) && !lack.length && (!tr.client || !!client), why: lack.length ? `재료가 모자라다: ${lack.join(", ")}` : "지금은 손님이 없다", work: tr, client });
     }
+    // 이웃 부탁(type: "work"): 농부가 아니어도 그 마을 공동 밭 등에서 거들기 업무가 열린다
+    for (const { wk, m } of (root.Story && root.Story.favorWorks ? root.Story.favorWorks(w, pl) : [])) {
+      if (v.some((x) => x.id === "wk:" + wk.id)) continue;
+      const lack = Object.entries(wk.needs || {}).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`), client = wk.client ? A.workClient(w, p, wk) : null;
+      const who = w.npcs[m.from] ? w.npcs[m.from].name : "이웃";
+      add({ id: "wk:" + wk.id, label: `${wk.name} 거들기${wk.steps ? ` · ${wk.steps.length}단계` : ""}`, min: wk.mins, e: wk.energy, hint: `${who}의 부탁${client ? ` · 손님 ${client.name}` : ""}`, ok: workReady(wk) && !lack.length && (!wk.client || !!client), why: lack.length ? `재료가 모자라다: ${lack.join(", ")}` : "지금은 손님이 없다", work: wk, client });
+    }
     const jobsHere = A.CONTENT.jobs.filter((j) => (j.workplace || "square") === pl.kind && !j.hidden && !j.tower && w.jobOpen(j.id) && jobReady(j)).map((j) => j.id);
     // 부업: 이 일터의 직업 기술을 안다면, 지금 직업은 그대로 두고 그 일도 맡는다
     for (const j of jobsHere) if (j !== p.job && j !== p.side && (JOBS[j].teaches || []).some((k) => A.knows(p, k)) && A.worksOf(j).some((x) => x.steps && workReady(x)))
@@ -3189,7 +3225,11 @@
     if (id.startsWith("wk:")) {
       text = SIMS[def.work.sim](w, def.work, { town, pl });
       if (def.work.sim !== "steps" && text) { const ev = workEvent(w, def.work, town); text += ev.text; if (ev.mins) spend(w, ev.mins, 0); }
-      e.tally = e.tally || {}; e.tally.work = (e.tally.work || 0) + 1;
+      if (def.work.sim !== "make") {
+        e.tally = e.tally || {}; e.tally.work = (e.tally.work || 0) + 1; e.tally.wk = e.tally.wk || {}; e.tally.wk[def.work.id] = (e.tally.wk[def.work.id] || 0) + 1;
+        if (def.work.place === "fields") addFieldWork(w, town, def.work.mins);
+        if (root.Story && root.Story.onWork) root.Story.onWork(w, def.work.id, town && town.id);
+      }
     } else if (id.startsWith("job:")) {
       const j = JOBS[id.slice(4)], old = JOBS[p.job].name, from = p.job;
       const cost = from === "hand" ? 0 : j.entry_cost; p.gold -= cost; A.setJob(p, j.id);

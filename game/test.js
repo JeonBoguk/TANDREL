@@ -1970,6 +1970,69 @@
       const npc = w3.npcs.find((n) => n.alive && n.controller !== "player" && !n.at_war);
       t.check(npc.house === A.houseId(npc.town, 1 + (npc.id % 5)) && w3.assets[A.houseId(styled.town, styled.hid)].style.roof === "blue", "옛 저장의 집 배정과 집 꾸밈이 그대로 옮겨진다");
     } },
+    { id: "talkfavor", name: "대화 맥락 ↔ 부탁 연결: 농부 봄 심기→비농부 밭 거들기, 빵 품귀→밀 부탁, 앓는 중→약초, 짝수 폭 가운데 문 출입", run(t) {
+      const W = t.w, p = t.p(), T = W.towns[t.town()], yr = Math.floor(W.day / A.DPY);
+      W.day = yr * A.DPY + 5; // 봄
+      W.weather = { kind: "맑음", until: W.day + 5 };
+      T.field = { year: yr, crop: "wheat", planted: 10, harvested: 0, growth: 0 };
+      T.short = {};
+      A.setJob(p, "merchant"); p.energy = 100;
+      const fm = W.spawn(t.town(), { race: "human", job: "farmer", ageYears: 30 });
+      fm.gold = 50; fm.fatigue = 0; fm.hunger = 0; fm.rel[p.id] = 10;
+      let s = null;
+      for (let i = 0; i < 20; i++) {
+        s = S.talk(W, fm.id);
+        const o = s.options.find((x) => x.label.startsWith("요즘 어때요?")); if (o) o.go();
+        if (s.jobCue && s.jobCue.kind === "field") break;
+      }
+      t.check(s && s.jobCue && s.jobCue.kind === "field", "봄 농부 '요즘 어때요?'에서 공동 밭 심기 단서가 잡힌다");
+      const ask1 = s.options.find((x) => x.label.startsWith("도울 일 있어요?")); if (ask1) ask1.go();
+      const acc1 = s.options.find((x) => x.label.startsWith("거들어 줄게요")); if (acc1) acc1.go();
+      const mw = t.e().missions.find((m) => !m.done && m.type === "work" && m.from === fm.id);
+      t.check(!!mw && mw.work === "tend_field" && mw.reward === 12 && !!S.missionGoal(W, mw), "농부가 공동 밭 거들기 미션(보상 12)을 청한다");
+      const fields = t.placeOf("fields");
+      const menu = G.buildingMenu(W, fields);
+      t.check(menu.some((v) => v.id === "wk:tend_field" && /거들기/.test(v.label) && v.ok), "비농부라도 그 마을 공동 밭 메뉴에 '밭 가꾸기 거들기'가 열린다");
+      const g0 = p.gold, p0 = T.field.planted;
+      G.finishWork(W, fields, "tend_field", [0.8, 0.8, 0.8, 0.8]);
+      t.check(mw && mw.done && p.gold >= g0 + 12, `비농부 밭 거들기 완료·보상 (금화 ${Math.floor(g0)} → ${Math.floor(p.gold)})`);
+      t.check(T.field.planted > p0, `비농부가 거들어도 공동 밭 진행에 보태진다 (${p0} → ${T.field.planted.toFixed(1)})`);
+      // 빵 품귀 → 밀 부탁
+      T.short = { bread: 5 };
+      const bk = W.spawn(t.town(), { race: "human", job: "baker", ageYears: 30 });
+      bk.gold = 50; bk.fatigue = 0; bk.hunger = 0; bk.rel[p.id] = 10;
+      let s2 = null;
+      for (let i = 0; i < 20; i++) {
+        s2 = S.talk(W, bk.id);
+        const o = s2.options.find((x) => x.label.startsWith("요즘 어때요?")); if (o) o.go();
+        if (s2.jobCue && s2.jobCue.kind === "short") break;
+      }
+      t.check(s2 && s2.jobCue && s2.jobCue.item === "bread", "빵 품귀 때 빵집 주인에게 품귀 단서가 잡힌다");
+      const ask2 = s2.options.find((x) => x.label.startsWith("도울 일 있어요?")); if (ask2) ask2.go();
+      const acc2 = s2.options.find((x) => x.label.startsWith("맡겨 주세요")); if (acc2) acc2.go();
+      const mf = t.e().missions.find((m) => !m.done && m.type === "fetch" && m.from === bk.id);
+      t.check(!!mf && mf.item === "wheat", `빵 품귀 뒤 '도울 일 있어요?'에서 밀 부탁을 청한다 (${mf ? mf.item : "없음"})`);
+      // 앓는 중 → 약초 3개 부탁 (직접 호출 포함)
+      const sk = W.spawn(t.town(), { race: "human", job: "merchant", ageYears: 30 });
+      sk.gold = 50; sk.ill = { id: "cold", until: W.day + 5 }; sk.rel[p.id] = 10;
+      const s3 = S.talk(W, sk.id);
+      const fav = s3.options.find((x) => x.label.startsWith("부탁")); if (fav) fav.go();
+      const ask3 = s3.options.find((x) => x.label.startsWith("도울 일 있어요?")); if (ask3) ask3.go();
+      const acc3 = s3.options.find((x) => x.label.startsWith("맡겨 주세요")); if (acc3) acc3.go();
+      const mi = t.e().missions.find((m) => !m.done && m.type === "fetch" && m.from === sk.id);
+      t.check(!!mi && mi.item === "herb" && mi.n === 3, "앓는 주민에게 바로 부탁을 물어도 약초 3개를 먼저 청한다");
+      // 짝수 폭 건물(내 집 inn w=4) 가운데 문(bd.x + bd.w / 2) 출입: ex-1, ey가 막히지 않고 지붕 뒤로도 치지 않는다
+      const inn = G.MAP.buildings.find((b) => b.town === t.town() && b.kind === "inn");
+      const [ex, ey] = G.entryOf(inn);
+      W.ppos = { x: inn.x + inn.w / 2 - 0.1, y: ey + 1.35 }; // 가운데 문 약간 왼쪽(ex-1 쪽)
+      for (let i = 0; i < 15; i++) G.move(W, 0, -1, 0.05, false);
+      t.check(G.insideBuilding(W) === inn && W.ppos.roof === undefined, `짝수 폭 내 집 가운데 문(ex-1 쪽)으로 걸어 들어간다 (${W.ppos.x.toFixed(2)}, ${W.ppos.y.toFixed(2)})`);
+      const house = G.MAP.buildings.find((b) => b.town === t.town() && b.kind === "house" && !G.canEnter(W, b));
+      if (house) {
+        const [hx, hy] = G.entryOf(house);
+        t.check(G.footRects(W, hx - 1, hy) === null, "잠긴 짝수 폭 주민 집의 ex-1 문간은 그대로 막혀 있다");
+      }
+    } },
   ];
 
   /** 모든 점검을 돌린다. base: 지금 세계를 저장한 JSON. 끝나면 결과 목록을 돌려준다 */

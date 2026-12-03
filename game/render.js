@@ -434,7 +434,7 @@
   function buildingSprite(w, bd, sty) {
     const K = BKIND[bd.kind] || BKIND.house, roof = sty.roofKey && ART.MAT[sty.roofKey] ? sty.roofKey : K.roof, wall = sty.wallKey && ART.MAT[sty.wallKey] ? sty.wallKey : K.wall;
     const ks = kindSprite(bd, roof, w.season === "겨울"); if (ks) return ks;   // 새 건물 통 그림
-    const doorX = (bd.door[0] - bd.x) * TS + 2, snow = w.season === "겨울", key = `${bd.kind}|${bd.w}|${bd.h}|${doorX}|${roof}|${wall}|${snow ? 1 : 0}`;
+    const doorX = Math.round((bd.w * TS - 12) / 2), snow = w.season === "겨울", key = `${bd.kind}|${bd.w}|${bd.h}|${doorX}|${roof}|${wall}|${snow ? 1 : 0}`;
     return sprite(key, () => {
       const Wp = bd.w * TS, wallH = Math.min(40, Math.max(30, bd.h * TS - 14)), gableH = Math.round(Math.min(26, Math.max(12, Wp * 0.2))), depth = Math.max(12, bd.h * TS + 24 - wallH - gableH - 7);
       const windows = [];
@@ -513,11 +513,11 @@
     }
     if (!m.crisp) softenEdges(out.data, W, H);   // 다시 그린 건물(crisp)은 테두리를 그대로 둔다 (부드럽게 하면 짙은 테두리가 사라져 캐릭터·나무와 따로 놀았다)
     x.putImageData(out, 0, 0);
-    const doorC = (bd.door[0] - bd.x + 0.5) * TS, wL = W / RES, hL = H / RES;
+    const wL = W / RES, hL = H / RES;
     // 굴뚝 꼭대기 (그림마다 재 둔 자리, 늘린 벽 구간만큼 옮김): 연기가 굴뚝에서 나오게
     const CH = CHIMNEY[name]; let chim = null;
     if (CH) { const X = CH[0] < bandL ? CH[0] : CH[0] >= bandR ? CH[0] + extra : CH[0] + half; chim = [X / RES, CH[1] / RES]; }
-    s = { full: c, c, ax: wL / 2 - doorC, ay: hL - 2, sh: { wallH: Math.round(hL * 0.4), h: hL }, chim };
+    s = { full: c, c, ax: (wL - bd.w * TS) / 2, ay: hL - 2, sh: { wallH: Math.round(hL * 0.4), h: hL }, chim };
     SPR.set(key, s);
     return s;
   }
@@ -935,9 +935,9 @@
         const lights = [], t = this.t, P = (wx, wy) => { const [bx, by] = this.toBuf(wx, wy); return [bx * RES, by * RES]; };
         for (const bd of MAP.buildings) {
           if (bd.x + bd.w < x0 - 2 || bd.x > x1 + 2 || bd.y + bd.h < y0 - 2 || bd.y > y1 + 2) continue;
-          const asleep = bd.kind === "house" && hash(bd.x, bd.y, w.day) > 0.6 && h > 23, [dx, dy] = P(bd.door[0] + 0.5, bd.y + bd.h - 0.2);
-          if (!asleep) { lights.push({ x: dx, y: dy, r: bd.kind === "tavern" ? 70 : 38, k: 0.9 * FX.flicker(t * 0.4, bd.x), color: "#ffb860" }); const [mx, my] = P(bd.x + bd.w / 2, bd.y + bd.h - 1.3); lights.push({ x: mx, y: my, r: 30, k: 0.55, color: "#ffc070" }); }
-          if (TORCHED.includes(bd.kind)) for (const side of [-1, 1]) { const [tx, ty] = P(bd.door[0] + 0.5 + side * 0.95, bd.y + bd.h - 1); this.fires.push([tx / RES, ty / RES + 8, bd.x * 7 + side, "torch"]); }
+          const dcx = bd.x + bd.w / 2, asleep = bd.kind === "house" && hash(bd.x, bd.y, w.day) > 0.6 && h > 23, [dx, dy] = P(dcx, bd.y + bd.h - 0.2);
+          if (!asleep) { lights.push({ x: dx, y: dy, r: bd.kind === "tavern" ? 70 : 38, k: 0.9 * FX.flicker(t * 0.4, bd.x), color: "#ffb860" }); const [mx, my] = P(dcx, bd.y + bd.h - 1.3); lights.push({ x: mx, y: my, r: 30, k: 0.55, color: "#ffc070" }); }
+          if (TORCHED.includes(bd.kind)) for (const side of [-1, 1]) { const [tx, ty] = P(dcx + side * 0.95, bd.y + bd.h - 1); this.fires.push([tx / RES, ty / RES + 8, bd.x * 7 + side, "torch"]); }
         }
         for (const [fx, fy, sd, kind] of this.fires) lights.push({ x: fx * RES, y: fy * RES - (kind ? 16 : 6), r: kind ? 56 : 80, k: FX.flicker(t, sd) * 1.15, color: "#ff8a30" });
         for (const [lx, ly, sd] of this.lamps) lights.push({ x: lx, y: ly, r: 34, k: 0.85 * FX.flicker(t * 0.5, sd), color: "#ffd070" });
@@ -1183,7 +1183,7 @@
       b.fillStyle = "rgba(0,0,0,0.12)"; b.fillRect(sx, roofBottom, W, 2);
       for (let k = 0; k < W; k += 8) { b.fillStyle = "rgba(0,0,0,0.06)"; b.fillRect(sx + k, roofBottom + 2, 1, wallH - 2); }
       // 문
-      const dx = (bd.door[0] - bd.x) * TS + 4;
+      const dx = Math.round(W / 2 - 4);
       b.fillStyle = "#4a3020"; b.fillRect(sx + dx, sy + H - 12, 8, 12); b.fillStyle = "#e0b04a"; b.fillRect(sx + dx + 6, sy + H - 6, 1, 1);
       // 창
       b.fillStyle = "#f4dd8c";
@@ -1314,14 +1314,14 @@
     }
     frontWall(b, bd, w) {
       if (ART) {
-        const [sx, sy] = this.toBuf(bd.x, bd.y), Wd = bd.w * TS, Hd = bd.h * TS, dx = (bd.door[0] - bd.x) * TS, St = ART.MAT.stone;
+        const [sx, sy] = this.toBuf(bd.x, bd.y), Wd = bd.w * TS, Hd = bd.h * TS, dx = Math.round((Wd - TS) / 2), St = ART.MAT.stone;
         if (G.floorOf && G.floorOf(w, bd) > 0) { b.fillStyle = INK16; b.fillRect(sx - 2, sy + Hd - 3, Wd + 4, 5); b.fillStyle = St[3]; b.fillRect(sx - 2, sy + Hd - 2, Wd + 4, 3); b.fillStyle = St[5]; b.fillRect(sx - 2, sy + Hd - 2, Wd + 4, 1); return; } // 위층: 문이 없는 벽
         for (const [x0, x1] of [[-2, dx], [dx + TS, Wd + 2]]) { b.fillStyle = INK16; b.fillRect(sx + x0, sy + Hd - 3, x1 - x0, 5); b.fillStyle = St[3]; b.fillRect(sx + x0, sy + Hd - 2, x1 - x0, 3); b.fillStyle = St[5]; b.fillRect(sx + x0, sy + Hd - 2, x1 - x0, 1); }
         b.fillStyle = ART.MAT.timber[2]; b.fillRect(sx + dx, sy + Hd, 2, 2); b.fillRect(sx + dx + TS - 2, sy + Hd, 2, 2);
         return;
       }
       const [sx, sy] = this.toBuf(bd.x, bd.y), Wd = bd.w * TS, Hd = bd.h * TS, wall = (w && G.styleOf(w, bd).wall) || WALL[bd.kind] || WALL.house;
-      const dx = (bd.door[0] - bd.x) * TS;
+      const dx = Math.round((Wd - TS) / 2);
       b.fillStyle = shade(wall, -0.35); b.fillRect(sx - 2, sy + Hd - 2, dx + 2, 4); b.fillRect(sx + dx + TS, sy + Hd - 2, Wd - dx - TS + 2, 4);
       b.fillStyle = "#4a3020"; b.fillRect(sx + dx, sy + Hd, 2, 2); b.fillRect(sx + dx + TS - 2, sy + Hd, 2, 2);
     }
@@ -1367,8 +1367,8 @@
     tower(b, bd) {
       const [sx, sy] = this.toBuf(bd.x, bd.y), W = bd.w * TS, H = bd.h * TS, cx = Math.round(sx + W / 2), bot = sy + H;
       const tn = "tower_" + bd.el, tm = TW.meta && TW.meta[tn];
-      if (tm && TW.img[tn]) {   // 새 그림: 속성마다 다른 탑. 문(그림 아래 가운데)을 실제 문 칸에 맞춘다
-        const w2 = tm.w / RES, h2 = tm.h / RES, dxm = sx + (bd.door[0] - bd.x + 0.5) * TS;
+      if (tm && TW.img[tn]) {   // 새 그림: 속성마다 다른 탑. 충돌 터 정가운데(cx)에 맞춘다
+        const w2 = tm.w / RES, h2 = tm.h / RES, dxm = cx;
         groundShadow(b, dxm - w2 / 2, bot + 2 - Math.min(h2, 40), w2, Math.min(h2, 40));   // 키 큰 탑은 발치 쪽만 (온 높이로 지우면 큰 사각 그늘이 진다)
         b.drawImage(TW.img[tn], Math.round((dxm - w2 / 2) * RES) / RES, bot + 2 - h2, w2, h2);
         bd._signAt = [dxm, bot + 2 - h2 - 4];
@@ -1577,7 +1577,7 @@
         const [sx, sy] = P(bd._signAt[0], bd._signAt[1]);
         const sg = { tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "bread" }[bd.kind]; // 간판 그림
         if (sg) { const sz = Math.round(this.px * 7); ctx.imageSmoothingEnabled = false; ctx.drawImage(itemIconCanvas(sg), Math.round(sx - sz / 2), Math.round(sy - sz / 2), sz, sz); }
-        const near = w.ppos && Math.hypot(bd.door[0] + 0.5 - w.ppos.x, bd.door[1] + 0.5 - w.ppos.y) < 5;
+        const near = w.ppos && Math.hypot(bd.x + bd.w / 2 - w.ppos.x, bd.door[1] + 0.5 - w.ppos.y) < 5;
         if (bd.kind === "tower") { outline(bd.name, sx, sy, 13, ((window.MAGIC_EL || {})[bd.el] || {}).color || "#ffe9a8"); continue; } // 마탑 이름은 멀리서도 보인다
         if (near || (this.hover && this.hover.building === bd)) { const [tx, ty] = P(...this.toBuf(bd.x + bd.w / 2, bd.y - 0.7)); outline(bd.kind === "inn" && w.player && w.player.home === bd.town ? "내 집" : bd.name, tx, ty, 14, "#ffe9a8"); }
       }

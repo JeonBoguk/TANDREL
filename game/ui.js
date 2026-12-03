@@ -230,6 +230,9 @@ function actionAt() {
   if (item === "hand" && G.sampleSpot && G.sampleSpot(W, tx, ty)) return { label: "표본 모으기", run: () => useTool(tx, ty) }; // 마탑 수습
   const inB = G.insideBuilding(W), myHome = inB && G.MAP.buildings.find((b) => b.town === W.player.home && b.kind === "inn");
   const myFurn = myHome && inB.id === myHome.id && ((e.furn || {})[inB.id] || []).some((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
+  const fm = item === "hand" && (e.farm || {})[tx + "," + ty];
+  if (fm && fm.crop && (fm.crop.dead || (G.CROPS[fm.crop.type] && fm.crop.g >= G.CROPS[fm.crop.type].days)))
+    return { label: fm.crop.dead ? "뽑기" : "거두기", run: () => useTool(tx, ty) };
   const pl = myFurn ? null : nearPlace();
   if (pl) return { label: inB ? "할 일 보기" : pl.kind === "fields" ? "밭 보기" : `${pl.name || "들어가기"}`, run: () => openMenu(pl) };
   return { label: TOOL_WORD[item] || (it.weapon ? "휘두르기" : it.seed ? "심기" : it.food || it.energy ? "먹기" : "쓰기"), run: () => useTool(tx, ty) };
@@ -286,12 +289,24 @@ function attackFront() {
 const pick1 = (arr) => arr[Math.floor(Math.random() * arr.length)];
 function nearestNPC(r) { let best = null, bd = r; for (const { n, k } of G.visibleNPCs(W)) { const d = Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y); if (d < bd) { bd = d; best = n; } } return best; }
 function nearPlace() {
-  const t = G.townAt(W.ppos.x, W.ppos.y);
-  const st = G.stationPlaces(W).find((p) => Math.hypot(p.x + 0.5 - W.ppos.x, p.y + 0.5 - W.ppos.y) < 1.6);
+  const px = W.ppos.x, py = W.ppos.y, t = G.townAt(px, py);
+  const st = G.stationPlaces(W).find((p) => Math.hypot(p.x + 0.5 - px, p.y + 0.5 - py) < 1.6);
   if (st) return st;
   const inB = G.insideBuilding(W);
   if (inB) return G.MAP.places.find((p) => p.b === inB.id) || null;
-  return G.MAP.places.filter((p) => (p.town === t || p.kind === "camp" || p.kind === "tower") && p.kind !== "square").find((p) => Math.hypot(p.x + 0.5 - W.ppos.x, p.y + 0.5 - W.ppos.y) < (p.kind === "fields" ? 2.2 : 1.4)) || null;
+  const [fx, fy] = G.facingTile(W);
+  const onField = G.MAP.getT(Math.floor(px), Math.floor(py)) === G.T.FIELD, faceField = G.MAP.getT(fx, fy) === G.T.FIELD;
+  if (onField || faceField) {
+    const ft = onField ? t : G.townAt(fx + 0.5, fy + 0.5);
+    const fp = G.MAP.places.find((p) => p.kind === "fields" && p.town === ft);
+    if (fp) return fp;
+  }
+  return G.MAP.places.filter((p) => (p.town === t || p.kind === "camp" || p.kind === "tower") && p.kind !== "square").find((p) => {
+    if (p.kind === "camp") return Math.abs(px - (p.x + 0.5)) <= 6.5 && py >= p.y - 5.5 && py <= p.y + 1.8;
+    const bd = p.b !== undefined ? G.MAP.buildings[p.b] : null;
+    const cx = bd ? bd.x + bd.w / 2 : p.x + 0.5;
+    return Math.hypot(cx - px, p.y + 0.5 - py) < (p.kind === "fields" ? 2.2 : 1.4);
+  }) || null;
 }
 function useTool(tx, ty) {
   const e = G.ext(W), it = G.ITEMS[e.hot[e.sel]];
@@ -335,19 +350,24 @@ function onWorldClick({ tx, ty, hit, right }) {
       const later = G.ext(W).missions.find((m) => !m.done && m.type === "visit" && m.town === bd.town && m.hid === bd.hid);
       if (later) { toast(`${W.npcs[later.to].name}의 집이다. ${String(Math.floor(later.start)).padStart(2, "0")}시부터 오라고 했다.`); return; }
       if (!job) { toast(W.player.job === "builder" ? "남의 집이다. 집주인에게 ‘고칠 데 없어요?’라고 물어보자." : "남의 집이다."); return; }
-      if (reach(hpl.x + 0.5, hpl.y + 0.5) < 1.4) openMenu(hpl); else walkTo(hpl.x, hpl.y, () => openMenu(hpl)); return;
+      if (reach(bd.x + bd.w / 2, hpl.y + 0.5) < 1.4) openMenu(hpl); else walkTo(hpl.x, hpl.y, () => openMenu(hpl)); return;
     }
     const pl = G.MAP.places.find((p) => p.b === bd.id);
     if (pl && G.canEnter(W, bd)) { const [ex, ey] = G.entryOf(bd); walkTo(ex, ey, () => { walkTo(ex, ey - 1); toast(`${bd.kind === "inn" && W.player.home === bd.town ? "내 집" : bd.name}에 들어왔다. 안에서 E를 누르면 볼일을 볼 수 있다.`); }); return; }
-    if (pl) { if (reach(pl.x + 0.5, pl.y + 0.5) < 1.4) openMenu(pl); else walkTo(pl.x, pl.y, () => openMenu(pl)); }
+    if (pl) { if (reach(bd.x + bd.w / 2, pl.y + 0.5) < 1.4) openMenu(pl); else walkTo(pl.x, pl.y, () => openMenu(pl)); }
     return;
   }
   if (G.objAt(W, tx, ty) === G.O.SIGN) { const pl = G.MAP.places.find((p) => p.kind === "fields" && Math.abs(p.x - tx) <= 2 && Math.abs(p.y - ty) <= 2); if (pl) { reach(tx + 0.5, ty + 0.5) < 1.8 ? openMenu(pl) : walkTo(tx, ty + 1, () => openMenu(pl)); return; } }
+  if (G.objAt(W, tx, ty) === G.O.TENT) { const pl = G.placeOf(G.FRONT, "camp"); if (pl) { reach(tx + 0.5, ty + 0.5) < 2.2 ? openMenu(pl) : walkTo(tx, ty + 1, () => openMenu(pl)); return; } }
   const near = reach(tx + 0.5, ty + 0.5) < 1.9;
   const farm = e.farm[tx + "," + ty];
   if (item !== "hand" && tool && !tool.weapon) { if (near) useTool(tx, ty); else walkTo(tx, ty, () => useTool(tx, ty)); return; }
   if (tool && tool.weapon) { G.face(W, tx, ty); useTool(tx, ty); return; }
   if (G.forageReady(W, tx, ty) || farm) { if (near) useTool(tx, ty); else walkTo(tx, ty, () => useTool(tx, ty)); return; }
+  if (G.MAP.getT(tx, ty) === G.T.FIELD) {
+    const ft = G.townAt(tx + 0.5, ty + 0.5), pl = G.MAP.places.find((p) => p.kind === "fields" && p.town === ft);
+    if (pl) { if (near) openMenu(pl); else walkTo(tx, ty, () => openMenu(pl)); return; }
+  }
   walkTo(tx, ty);
 }
 
