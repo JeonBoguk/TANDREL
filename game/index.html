@@ -4,10 +4,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Gowun+Batang:wght@400;700&display=swap">
 <style>
+@font-face { font-family: "Galmuri11"; src: url(fonts/Galmuri11.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Galmuri11"; src: url(fonts/Galmuri11-Bold.woff2) format("woff2"); font-weight: 700; font-display: swap; }
 /* 화면 규칙 (docs/UI_DIRECTION.md, docs/DESIGN.md)
  * - 토큰 밖의 색·글꼴을 쓰지 않는다. 필요한 값은 :root에 먼저 더한다.
- * - 판은 A '마을 수첩': 밝은 종이 속 + 호두나무 도트 테(game/ui/frame_a.png). 체력·기력·허기 판만 B '밤의 등불'(frame_b.png).
- *   테는 tools/ui_frames.py로 그린다. 그라데이션·CSS 글로우·이모지 아이콘·장식 그림자를 쓰지 않는다.
+ * - 판은 A '마을 수첩': 밝은 종이 속 + 호두나무 도트 테(game/ui/panel_a.png). 체력·기력·허기 판만 B '밤의 등불'(status.png 한 덩어리).
+ *   UI 조각 그림은 art/ui_src(AI로 만든 원본)를 tools/ui_cut.py로 잘라 game/ui/에 둔다. 데스크톱 2배, 휴대폰 1배. 그라데이션·CSS 글로우·이모지 아이콘·장식 그림자를 쓰지 않는다.
  * - 강조색(--accent, 이끼 초록)은 누를 수 있는 것, 지금 고른 것, 진행 중인 일에만. 상태는 색과 함께 글자로.
  * - UI 글꼴은 하나(--font). 명조(--serif)는 신문·제목처럼 감정이 실린 곳만. */
 :root {
@@ -16,10 +18,12 @@
   --accent: #4f6b33; --accent-ink: #f4eedd; --ok: #4f7a3a; --warn: #a8691b; --danger: #a8432f;
   --hp: #b94a3a; --en: #4f7a3a; --paper: #F2EEE4; --ink: #23201B; --scrim: rgba(24, 16, 8, 0.55); --overlay-shadow: 0 6px 0 rgba(43, 29, 18, 0.25);
   --font: "Noto Sans KR", "Pretendard", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --pix: "Galmuri11", var(--font);   /* 도트 글꼴(갈무리, OFL, game/fonts). 12px·24px로만 쓴다 */
   --serif: "Gowun Batang", "Noto Serif KR", "AppleMyungjo", serif;
   --fs-1: 12px; --fs-2: 13px; --fs-3: 14px; --fs-4: 16px; --fs-5: 20px; --fs-6: 32px;
   --r1: 4px; --r2: 6px; --r3: 8px; --tap: 36px;
-  --frame: 10px;   /* 도트 테 두께 (테 그림 5칸 × 2). 휴대폰은 5px */
+  --frame: 18px;   /* 도트 테 두께 (panel_a 9칸 × 2). 휴대폰은 1배 */
+  --dot: 2;
   --ui: var(--font); --body: var(--font); --print: var(--serif); --gold: var(--accent); --red: var(--danger); --green: var(--ok); --blue: var(--accent); --dim: var(--text-2);
   color-scheme: light;
 }
@@ -36,10 +40,8 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 
 .game { position: relative; width: 100%; height: 100%; height: 100dvh; overflow: hidden; }
 #world { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
-.frame { background: var(--hud); border: var(--frame) solid transparent; border-image: url(ui/frame_a.png) 5 fill / var(--frame) round; border-radius: 0; image-rendering: pixelated; }
+.frame { background: var(--hud); border: var(--frame) solid transparent; border-image: url(ui/panel_a.png) 9 fill / var(--frame) stretch; border-radius: 0; image-rendering: pixelated; }
 /* B '밤의 등불': 체력·기력·허기 판만. 안쪽 글자·막대 토큰도 어둡게 */
-.frame.stats { border-image-source: url(ui/frame_b.png); background: #241a14;
-  --text: #f1e6cf; --text-2: #cdb896; --text-3: #a89272; --sunk: #17110c; --line: #5a4330; --line-2: #8a6420; --raised: #33251a; color: var(--text); }
 .title { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--line); font-size: var(--fs-2); font-weight: 500; color: var(--text-2); }
 .title > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toggle { flex: none; background: none; border: 0; color: var(--accent); font-size: var(--fs-1); padding: 4px; white-space: nowrap; }
@@ -80,9 +82,6 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .bl > * { pointer-events: auto; }
 .portrait { width: 64px; height: 64px; border-radius: var(--r2); border: 1px solid var(--line-2); background: var(--raised); overflow: hidden; flex: none; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .portrait canvas { image-rendering: pixelated; }
-.stats { padding: 6px 10px; min-width: 200px; }
-.stats .who { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font-weight: 500; }
-.stats .job { color: var(--text-2); font-size: var(--fs-1); font-weight: 400; }
 .bar { display: grid; grid-template-columns: 40px 1fr 52px; white-space: nowrap; gap: 6px; align-items: center; font-size: var(--fs-1); }
 .bar .track { height: 8px; border-radius: 4px; background: var(--sunk); border: 1px solid var(--line); overflow: hidden; }
 .bar .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
@@ -90,7 +89,7 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .wanted { color: var(--danger); font-weight: 700; }
 
 /* 단축바 */
-.hotbar { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(58px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 4px; padding: 4px; max-width: calc(100% - 20px); overflow-x: auto; }
+.hotbar { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 4px; padding: 4px; max-width: calc(100% - 20px); overflow-x: auto; }
 .slot { width: 44px; height: 44px; flex: none; position: relative; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r1); display: grid; place-items: center; padding: 0; }
 .slot[aria-pressed="true"] { border: 2px solid var(--accent); }
 .slot .k { position: absolute; top: 1px; left: 3px; font-size: 10px; color: var(--text-3); }
@@ -99,7 +98,7 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .skillkeys { display: grid; gap: 4px; }
 .slot .n { position: absolute; bottom: 0; right: 3px; font-size: 11px; font-variant-numeric: tabular-nums; }
 .slot.empty { opacity: 0.45; }
-.handname { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(112px + env(safe-area-inset-bottom, 0px)); font-size: var(--fs-2); color: var(--text); background: var(--hud); border: 1px solid var(--line); border-radius: var(--r1); padding: 2px 8px; pointer-events: none; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; }
+.handname { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); font-size: var(--fs-2); color: var(--text); background: var(--hud); border: 1px solid var(--line); border-radius: var(--r1); padding: 2px 8px; pointer-events: none; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; }
 .handname:empty { display: none; }
 
 /* 메뉴 줄 */
@@ -115,7 +114,7 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .msep { flex: none; width: 1px; align-self: stretch; background: var(--line); margin: 2px 4px; }
 
 /* 대화·건물 선택창 */
-.talk { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(112px + env(safe-area-inset-bottom, 0px)); width: min(780px, calc(100% - 20px)); max-height: 58vh; display: grid; grid-template-columns: 96px minmax(0, 1fr); z-index: 4; box-shadow: var(--overlay-shadow); }
+.talk { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); width: min(780px, calc(100% - 20px)); max-height: 58vh; display: grid; grid-template-columns: 96px minmax(0, 1fr); z-index: 4; box-shadow: var(--overlay-shadow); }
 .talk .face { border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; padding: 10px 6px; gap: 6px; }
 .talk .face canvas { image-rendering: pixelated; border-radius: var(--r1); background: var(--raised); }
 .talk .face .nm { font-weight: 700; text-align: center; }
@@ -323,9 +322,76 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .natrow { padding: 6px 0; border-top: 1px solid var(--line); }
 .natrow:first-child { border-top: 0; }
 .natrow .nm { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+/* U2 (docs/UI_DIRECTION.md, 시안 docs/ui-mock/A_pc.jpg): 위 왼쪽 = 얼굴 + 내 상태(B, 아이콘과 굵은 막대만), 위 오른쪽 = 날짜·하늘·둥근 시계·돈 작은 판들,
+   아래 가운데 = 단축바, 아래 오른쪽 = 수첩(누르면 메뉴·빠르기). 미니맵·이곳의 사람들·아래 메뉴줄은 쓰지 않는다. 판 안의 글자는 도트 글꼴 */
+.tl, .tr, .hotbar, .book, .bookpop, .handname, .toasts, .pad { font-family: var(--pix); font-size: 12px; line-height: 1.5; }
+.tr .mini, .tr .here { display: none; }
+.tr { width: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: none; }
+.tr > * { pointer-events: auto; }
+/* 위 오른쪽 '달력': 시계·날짜·날씨·돈이 한 그림(game/ui/almanac.png, 133×98 도트). 글자·바늘만 그 자리에 얹는다. 자리는 도트 좌표 × --dot */
+.almanac { position: relative; width: calc(var(--dot) * 133px); height: calc(var(--dot) * 98px); background: url(ui/almanac.png) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; color: #3a2416; }
+.almanac > * { position: absolute; }
+.almanac .date { left: calc(var(--dot) * 8px); top: calc(var(--dot) * 7px); width: calc(var(--dot) * 55px); height: calc(var(--dot) * 16px); display: grid; place-items: center; font-weight: 700; white-space: nowrap; overflow: hidden; }
+.almanac .wx { left: calc(var(--dot) * 31px); top: calc(var(--dot) * 33px); width: calc(var(--dot) * 32px); height: calc(var(--dot) * 20px); background: center / contain no-repeat; image-rendering: pixelated; }
+.almanac .time { left: calc(var(--dot) * 29px); top: calc(var(--dot) * 53px); width: calc(var(--dot) * 36px); text-align: center; font-weight: 700; line-height: 1; }
+.almanac canvas { left: calc(var(--dot) * 72px); top: calc(var(--dot) * 9px); width: calc(var(--dot) * 52px); height: calc(var(--dot) * 52px); image-rendering: pixelated; }
+.almanac .coin { left: calc(var(--dot) * 94px); top: calc(var(--dot) * 75px); width: calc(var(--dot) * 31px); height: calc(var(--dot) * 16px); display: flex; align-items: center; font-weight: 700; color: #6b3f10; }
+.plaque { padding: 2px 6px; white-space: nowrap; border-image: url(ui/plaque.png) 6 fill / calc(var(--frame) * 6 / 9) stretch; }
+/* 위 왼쪽 상태판: 얼굴 창 + 막대 홈 셋이 한 그림(game/ui/status.png, 149×58 도트) */
+.tl { width: auto; max-width: none; align-items: flex-start; }
+.tl .bl { position: relative; bottom: auto; left: auto; width: calc(var(--dot) * 149px); height: calc(var(--dot) * 58px); background: url(ui/status.png) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; display: block; }
+.tl .bl .portrait { position: absolute; left: calc(var(--dot) * 7px); top: calc(var(--dot) * 7px); width: calc(var(--dot) * 42px); height: calc(var(--dot) * 42px); padding: 0; border: 0; border-radius: 0; background: none; overflow: hidden; display: grid; place-items: end center; }
+.tl .bl .portrait canvas { width: calc(var(--dot) * 42px) !important; height: calc(var(--dot) * 42px) !important; }
+.stats { position: absolute; inset: 0; }
+.stats .fill { position: absolute; left: calc(var(--dot) * 76px); width: calc(var(--dot) * 61px); height: calc(var(--dot) * 8px); display: block; }
+.stats .fill > span { display: block; height: 100%; box-shadow: inset 0 calc(var(--dot) * 2px) 0 rgba(255, 255, 255, .28), inset 0 calc(var(--dot) * -1px) 0 rgba(0, 0, 0, .25); }
+.stats .fill.r1 { top: calc(var(--dot) * 12px); } .stats .fill.r2 { top: calc(var(--dot) * 26px); } .stats .fill.r3 { top: calc(var(--dot) * 40px); }
+.stats .snote { position: absolute; left: calc(100% + 4px); top: 0; display: flex; gap: 8px; color: var(--text); }
+.quests .title { display: none; }
+.quests { padding: 0; width: calc(var(--dot) * 149px); }
+.quests .body { padding: 0 2px; flex-direction: row; align-items: center; }
+.quests .q ~ .q { display: none; }
+.quests .q { flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr); padding: 2px 4px; }
+.quests .q .qt { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quests .q .where { display: none; }
+.quests .qall { flex: none; background: none; border: 0; color: var(--accent); padding: 2px 4px; font-weight: 700; }
+.hotbar { padding: 2px; gap: 4px; }
+.slot { width: 64px; height: 64px; background: none; border: 16px solid transparent; border-image: url(ui/slot.png) 8 fill / 16px stretch; border-radius: 0; image-rendering: pixelated; }
+.slot[aria-pressed="true"] { border: 16px solid transparent; border-image: url(ui/slot_sel.png) 8 fill / 16px stretch; }
+.slot.skill { border-image-source: url(ui/slot.png); }
+.hotbar.frame { background: none; border: 0; border-image: none; padding: 0; }
+.slot .k { font-size: 12px; top: -12px; left: -10px; color: #6b4528; }
+.slot .n { font-size: 12px; bottom: -13px; right: -10px; font-weight: 700; }
+.slot canvas { width: 32px !important; height: 32px !important; }
+.handname { font-size: 12px; border-radius: 0; }
+.book { position: absolute; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: calc(35px * var(--dot)); height: calc(34px * var(--dot)); padding: 0; border: 0; background: url(ui/book.png) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; z-index: 5; }
+.book[aria-expanded="true"] { transform: translateY(2px); }
+.bookpop { position: absolute; right: 10px; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); width: 220px; padding: 4px; z-index: 6; display: none; flex-direction: column; gap: 6px; }
+.game.menuopen .bookpop { display: flex; }
+.bookpop .speed { margin: 0; justify-content: space-between; }
+.bookpop .speed button { flex: 1; border-radius: 0; font: inherit; }
+.bookpop .menubar { position: static; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 0; background: none; border: 0; overflow: visible; }
+.bookpop .menubar .msep { display: none; }
+.bookpop .mbtn { justify-content: space-between; width: 100%; border-radius: 0; font: inherit; font-size: 12px; }
+.bookpop .mbtn kbd { font-size: 12px; }
+.toast { border: calc(var(--frame) * 6 / 9) solid transparent; border-image: url(ui/plaque.png) 6 fill / calc(var(--frame) * 6 / 9) stretch; border-radius: 0; background: none; font-size: 12px; padding: 2px 8px; image-rendering: pixelated; }
+.toast.warn { color: var(--danger); } .toast.good { color: var(--ok); }
+@media (max-width: 760px), (max-height: 500px) {   /* 휴대폰 세로·가로: 도트 1배 */
+  :root { --frame: 9px; --dot: 1; }
+  .almanac .time { display: none; }
+  .almanac .wx { top: 36px; height: 24px; }
+  .almanac .date .yr { display: none; }
+  .book { width: 70px; height: 68px; }
+  .plaque.sky .time { font-size: 12px; }
+  .slot, .slot[aria-pressed="true"] { width: 48px; height: 48px; border-width: 8px; border-image-width: 8px; }
+  .slot canvas { width: 28px !important; height: 28px !important; }
+  .slot .k, .slot .n { display: none; }
+  .bookpop { right: 8px; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); width: 200px; }
+}
+
 /* 터치 조작 패드 */
 .pad { display: none; }
-.touch .pad { display: flex; position: absolute; left: 12px; right: 12px; bottom: calc(112px + env(safe-area-inset-bottom, 0px)); justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 3; }
+.touch .pad { display: flex; position: absolute; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 3; }
 .touch .pad > * { pointer-events: auto; }
 .stick { width: 116px; height: 116px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--hud); display: grid; place-items: center; touch-action: none; }
 .stick .knob { width: 46px; height: 46px; border-radius: 50%; background: var(--raised); border: 1px solid var(--line-2); transition: transform 60ms linear; }
@@ -336,11 +402,10 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .touch:has(#talk .simwrap) .pad { display: none; } /* 일 조작 화면이 떠 있는 동안 조이스틱이 뒤로 비치지 않게 */
 .touch .handname { display: none; }
 
-.tl, .tr, .bl, .hotbar, .menubar, .win, .talk, .toasts, .handname, .pad { zoom: var(--ui-zoom, 1); }
+.tl, .tr, .bl, .hotbar, .bookpop, .book, .win, .talk, .toasts, .handname, .pad { zoom: var(--ui-zoom, 1); }
 
 /* 좁은 화면 (휴대폰) */
 @media (max-width: 760px) {
-  :root { --frame: 5px; }   /* 휴대폰: 도트 테 한 배 */
   :root { --tap: 40px; }
   .tl { width: auto; max-width: calc(100% - 150px); left: 8px; top: max(8px, env(safe-area-inset-top, 0px)); }
   .here { display: none; }
@@ -352,17 +417,15 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
   .clock .time { font-size: var(--fs-4); }
   .clock .date { font-size: var(--fs-1); }
   .speed button { min-width: 30px; min-height: 30px; }
-  .tr { width: 128px; right: 8px; top: max(8px, env(safe-area-inset-top, 0px)); }
+  .tr { width: auto; right: 8px; top: max(8px, env(safe-area-inset-top, 0px)); }
   .mini canvas { height: 92px; }
-  .tl .bl { position: static; }
   .touch kbd, .menubar kbd { display: none; }
-  .portrait { display: none; }
-  .stats { min-width: 0; width: min(210px, 52vw); padding: 4px 8px; }
-  .hotbar { bottom: calc(54px + env(safe-area-inset-bottom, 0px)); }
+  .hotbar { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .book { width: 70px; height: 68px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
   .slot { width: 40px; height: 40px; }
-  .touch .pad { bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
+  .touch .pad { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
   .menubar { padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }
-  .talk { left: 8px; right: 8px; width: auto; transform: none; bottom: calc(54px + env(safe-area-inset-bottom, 0px)); max-height: 62dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .talk { left: 8px; right: 8px; width: auto; transform: none; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-height: 62dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .talk .face { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); padding: 6px 10px; justify-content: flex-start; }
   .talk .face canvas { width: 40px !important; height: 40px !important; }
   .talk .face .nm, .talk .face .sub { text-align: left; }
@@ -371,7 +434,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
   .simwrap { padding: 8px 10px 10px; gap: 6px; }
   .talk .lines { max-height: 20dvh; padding: 8px 10px 4px; }
   .opts { grid-template-columns: minmax(0, 1fr); padding: 6px 8px 8px; }
-  .win { left: 8px; right: 8px; top: max(8px, env(safe-area-inset-top, 0px)); bottom: calc(54px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: none; transform: none; }
+  .win { left: 8px; right: 8px; top: max(8px, env(safe-area-inset-top, 0px)); bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: none; transform: none; }
   .win .body { padding: 10px; }
   .toasts { width: calc(100% - 16px); top: var(--toast-top, calc(max(8px, env(safe-area-inset-top, 0px)) + 176px)); } /* --toast-top: 왼쪽 위 칸(시계·상태·미션) 바로 아래 (ui.js placeToasts) */
   .toast:not(:nth-last-child(-n+2)) { display: none; }
@@ -416,22 +479,23 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
   .cxlist { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
 }
 /* 포커스가 게임 밖에 있을 때 */
-.focushint { display: none; position: absolute; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 7; pointer-events: none; background: var(--hud); border: 1px solid var(--line); border-radius: var(--r1); padding: 4px 12px; font-size: var(--fs-2); color: var(--text-2); }
+.focushint { display: none; position: absolute; left: 50%; bottom: calc(110px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 7; pointer-events: none; background: var(--hud); border: 1px solid var(--line); border-radius: var(--r1); padding: 4px 12px; font-size: var(--fs-2); color: var(--text-2); }
 .game.nofocus .focushint { display: block; }
 .touch .focushint { display: none !important; }
+}
 </style>
 
 <div class="game" id="game">
   <canvas id="world" tabindex="0" aria-label="탄드렐 세계. 방향키나 WASD로 움직이고, E로 말을 걸거나 들어가고, 스페이스로 공격하거나 도구를 쓴다"></canvas>
   <div class="tl">
-    <div class="frame clock"><span class="time num" id="clock">06:00</span><span class="date" id="date"></span><div class="speed" id="speed"></div></div>
+    <div class="bl" id="bl"></div>
     <div class="frame quests"><div class="title"><span>미션</span><button class="toggle" type="button" data-open="missions">전체</button></div><div class="body" id="questBody"></div></div>
   </div>
   <div class="tr">
+    <div class="almanac"><div class="date" id="date"></div><div class="wx" id="wx" aria-hidden="true"></div><span class="time num" id="clock">06:00</span><canvas id="clockc" width="52" height="52" aria-hidden="true"></canvas><span class="coin num" id="coin"></span></div>
     <div class="frame mini"><div class="title"><span id="where">탄드렐</span><button class="toggle" type="button" data-open="map" aria-label="전체 지도">⤢</button></div><canvas id="minimap" aria-label="미니맵. 누르면 전체 지도"></canvas></div>
     <div class="frame here"><div class="title"><span id="hereTitle">이곳의 사람들</span><button class="toggle" type="button" id="hereToggle" aria-expanded="true">접기</button></div><div class="body" id="hereBody"></div></div>
   </div>
-  <div class="bl" id="bl"></div>
   <div class="handname" id="handname"></div>
   <div class="frame hotbar" id="hotbar" role="toolbar" aria-label="단축바"></div>
   <div class="frame talk" id="talk" hidden></div>
@@ -439,7 +503,8 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
   <div class="fighthud" id="fightHud" hidden role="status"></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <div class="frame win" id="win" hidden role="dialog"></div>
-  <nav class="menubar" id="menubar" aria-label="메뉴"></nav>
+  <button class="book" id="bookBtn" type="button" aria-label="수첩 (메뉴)" aria-expanded="false" aria-controls="menubar"></button>
+  <div class="frame bookpop" id="bookpop"><div class="speed" id="speed"></div><nav class="menubar" id="menubar" aria-label="메뉴"></nav></div>
 </div>
 
 <script src="engine.js"></script>

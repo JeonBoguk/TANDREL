@@ -352,26 +352,57 @@ function onWorldClick({ tx, ty, hit, right }) {
 
 // ------------------------------------------------------------ HUD
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
+/** 위 오른쪽 판의 작은 하늘: 낮엔 해, 밤엔 달이 반원을 따라 돌고, 흐림·비·눈을 도트로 (30×16, 2배로 보인다) */
+function drawWeather() {   /* 위 오른쪽 날씨 칸: 해·구름·비·눈·달 그림 하나 (game/ui/ic_*.png) */
+  const hr = 6 + W.clock / 60, wk = W.weather ? W.weather.kind : "", night = hr < 6 || hr >= 19;
+  const k = wk === "눈" ? "snow" : wk === "비" ? "rain" : night ? "moon" : wk === "흐림" ? "suncloud" : "sun";
+  const el = $("#wx"); if (el && el.dataset.k !== k) { el.dataset.k = k; el.style.backgroundImage = `url(ui/ic_${k}.png)`; }
+}
+function drawClockFace() {   /* 24시간 시계 (시계판은 game/ui/almanac.png 안, 가운데 (98, 35)): 바늘 하나가 하루에 한 바퀴, 정오가 위·자정이 아래.
+   안쪽 원판은 낮(6~19시) 하늘색·밤 남색으로 실제 길이만큼 칠해 두고, 바늘 끝에 해나 달을 단다 */
+  const c = $("#clockc"); if (!c || !W) return; const x = c.getContext("2d"), t = 360 + W.clock, hr = (t / 60) % 24;
+  const key = Math.floor(t / 5); if (c.dataset.k === String(key)) return; c.dataset.k = String(key);
+  const DAY0 = 6, DAY1 = 19, isDay = (h) => h >= DAY0 && h < DAY1, ang = (h) => (((h + 12) % 24) / 24) * Math.PI * 2, R = 16;
+  x.clearRect(0, 0, 52, 52);
+  for (let y = 0; y < 52; y++) for (let xx = 0; xx < 52; xx++) {
+    const dx = xx + 0.5 - 26, dy = y + 0.5 - 26, d = Math.hypot(dx, dy); if (d > R) continue;
+    const ph = ((Math.atan2(dx, -dy) / (Math.PI * 2)) * 24 + 36) % 24, lit = dx + dy < -4;
+    x.fillStyle = d > R - 1 ? "#5a3a22" : isDay(ph) ? (lit ? "#b8e0f0" : "#9ccbe2") : (lit ? "#34407a" : "#26305e"); x.fillRect(xx, y, 1, 1); }
+  const at = (a, r) => [Math.round(26 + Math.sin(a) * r), Math.round(26 - Math.cos(a) * r)];
+  x.fillStyle = "#f4eedd"; for (const [h, r] of [[20.5, 11], [22, 5], [23.2, 12], [1, 8], [2.6, 12], [4, 6]]) { const [px, py] = at(ang(h), r); x.fillRect(px, py, 1, 1); }   /* 밤 쪽 별 */
+  const a = ang(hr), hand = (len, col, wdt) => { x.fillStyle = col; for (let r = 0; r <= len; r += 0.5) { const [px, py] = at(a, r); x.fillRect(px - (wdt >> 1), py - (wdt >> 1), wdt, wdt); } };
+  hand(7, isDay(hr) ? "#3a2416" : "#c99a3a", 2);   /* 바늘: 낮엔 짙은 밤색, 밤엔 놋쇠색이라 남색 위에서도 보인다 */
+  const [mx, my] = at(a, 12);
+  if (isDay(hr)) { x.fillStyle = "#b86a1c"; x.fillRect(mx - 3, my - 2, 6, 4); x.fillRect(mx - 2, my - 3, 4, 6); x.fillStyle = "#f6d25a"; x.fillRect(mx - 2, my - 2, 4, 4); }
+  else { const M = ["..###..", ".###...", "###....", "###....", "###....", ".###...", "..###.."];   /* 초승달 */
+    M.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === "#") { x.fillStyle = i + j < 5 ? "#fffbe0" : "#efe2a0"; x.fillRect(mx - 3 + i, my - 3 + j, 1, 1); } })); }
+  x.fillStyle = "#3a2416"; x.fillRect(24, 24, 4, 4); x.fillStyle = "#c99a3a"; x.fillRect(25, 25, 2, 2);
+}
 function renderHud() {
   $("#clock").textContent = playing() || W.dayOpen ? G.clockText(W) : "—";
-  $("#date").textContent = `${W.date()}${W.weather ? " · " + W.weather.kind : ""}${W.holiday ? " · " + W.holiday.name : ""}${W.day < W.droughtUntil ? " · 가뭄" : ""}${W.war.active ? ` · 전선 ${Math.round(W.war.front)}` : " · 평화"}`;
+  $("#coin").textContent = playing() && W.player ? String(Math.floor(W.player.gold)) : ""; $("#coin").title = "가진 돈"; drawWeather(); drawClockFace();
+  { const d = W.date(), sp = d.indexOf(" "), rest = `${d.slice(sp + 1)}${W.holiday ? " · " + W.holiday.name : ""}${W.day < W.droughtUntil ? " · 가뭄" : ""}`;   /* 날씨는 그림, 전선은 마우스를 올리면. 휴대폰은 해(년)를 뺀다 */
+    if ($("#date").dataset.t !== d + rest) { $("#date").dataset.t = d + rest; $("#date").replaceChildren(h("span", null, h("span", { class: "yr" }, d.slice(0, sp) + " "), rest)); } }
+  $("#date").title = `${W.weather ? W.weather.kind + " · " : ""}${W.war.active ? `전선 ${Math.round(W.war.front)}` : "평화"}`;
   renderQuests(); renderMenubar();
   if (playing() && G.ext(W).jobPick && !busy() && !(window.Sims && Sims.running())) { G.ext(W).jobPick = false; setTimeout(() => { if (!busy()) openWin("jobpick"); }, 400); } // 다 거들어 봤다: 일 고르는 창
   const p = W.player, e = G.ext(W);
   if (!playing()) { $("#bl").replaceChildren(); $("#handname").textContent = ""; return; }
-  const bar = (lab, v, max, col) => h("div", { class: "bar" }, h("span", null, lab), h("span", { class: "track", role: "meter", "aria-label": lab, "aria-valuenow": Math.round(v), "aria-valuemin": 0, "aria-valuemax": max }, h("span", { style: `display:block;height:100%;width:${clamp01(v / max) * 100}%;background:${col}` })), h("span", { class: "v" }, `${Math.max(0, Math.round(v))}/${max}`));
+  /* 상태판 그림(game/ui/status.png)의 막대 홈 셋에 채움만 얹는다. 아이콘은 그림에 있다 */
+  const bar = (lab, v, max, col, row) => h("span", { class: "fill r" + row, role: "meter", "aria-label": lab, "aria-valuenow": Math.round(v), "aria-valuemin": 0, "aria-valuemax": max, title: `${lab} ${Math.max(0, Math.round(v))}/${max}` },
+    h("span", { style: `width:${clamp01(v / max) * 100}%;background:${col}` }));
   const br = G.blockedReason(W);
-  const st = h("div", { class: "frame stats" },
-    h("div", { class: "who" }, p.name, h("span", { class: "job" }, `${A.RACES[p.race].name} ${W.jobName(p)}`), e.wanted.level ? h("span", { class: "wanted", title: "수배" }, "★".repeat(e.wanted.level)) : null),
-    bar("체력", p.health, 10, "#e5574a"), bar("기력", p.energy, 100, p.energy > 30 ? "#6cc26a" : "#e0b03a"),
-    bar("배부름", Math.max(0, 4 - (p.hunger || 0)) * 25, 100, (p.hunger || 0) < 2 ? "#e0a050" : (p.hunger || 0) < 3 ? "#e0b03a" : "#e5574a"),
-    h("div", { class: "row", style: "justify-content:space-between;font-size:12px;margin-top:2px" }, h("span", { class: "gold" }, `₲ ${Math.floor(p.gold)}`), p.hunger >= 2 ? h("span", { style: "color:var(--red)" }, p.hunger >= 4 ? "몹시 배고픔" : "배고픔") : h("span", { class: "muted" }, `명성 ${p.fame}`)),
-    br ? h("div", { class: "small", style: "color:var(--gold)" }, br) : null,
-    p.jail > 0 ? h("div", { class: "row", style: "gap:6px;margin-top:4px" }, // 감옥: 하루를 보내거나 보석금을 낸다
+  const note = [e.wanted.level ? h("span", { class: "wanted", title: "수배" }, "★".repeat(e.wanted.level)) : null,
+    p.hunger >= 2 ? h("span", { style: "color:var(--red)" }, p.hunger >= 4 ? "몹시 배고픔" : "배고픔") : null, br ? h("span", null, br) : null].filter(Boolean);
+  const st = h("div", { class: "stats" },
+    bar("체력", p.health, 10, "#e5574a", 1), bar("기력", p.energy, 100, p.energy > 30 ? "#6cc26a" : "#e0b03a", 2),
+    bar("배부름", Math.max(0, 4 - (p.hunger || 0)) * 25, 100, (p.hunger || 0) < 2 ? "#e0a050" : (p.hunger || 0) < 3 ? "#e0b03a" : "#e5574a", 3),
+    note.length ? h("div", { class: "frame plaque snote" }, ...note) : null,   /* 수배·배고픔·막힌 까닭은 판 아래 쪽지로 */
+    p.jail > 0 ? h("div", { class: "frame plaque snote row", style: "gap:6px" }, // 감옥: 하루를 보내거나 보석금을 낸다
       h("button", { class: "wbtn", type: "button", onclick: () => { toast(G.jailDay(W)); renderAll(); } }, "하루 보내기"),
       h("button", { class: "wbtn", type: "button", disabled: p.gold < G.bailOf(W), onclick: () => { toast(G.bail(W)); renderAll(); } }, `보석금 ${G.bailOf(W)}닢`)) : null);
   const bl = $("#bl");
-  if (!bl.firstChild || bl.dataset.pid !== String(p.id)) { bl.dataset.pid = String(p.id); bl.replaceChildren(h("div", { class: "portrait", title: "정보 (C)", onclick: () => openWin("info") }, portraitCanvas(p, 64)), st); }
+  if (!bl.firstChild || bl.dataset.pid !== String(p.id)) { bl.dataset.pid = String(p.id); bl.replaceChildren(h("button", { class: "portrait", type: "button", title: `${p.name} · ${A.RACES[p.race].name} ${W.jobName(p)} (C)`, onclick: () => openWin("info") }, portraitCanvas(p, 64)), st); }
   else bl.replaceChild(st, bl.children[1]);
   const id = e.hot[e.sel], it = G.ITEMS[id];
   $("#handname").textContent = it ? (id === "skill" ? G.SKILL[p.job].name : `${it.name}${!it.tool ? ` ×${e.inv[id] || 0}` : ""}`) : "";
@@ -385,7 +416,7 @@ function renderQuests() {
   $("#questBody").replaceChildren(...(act.length ? act.slice(0, 3).map((m) => h("button", { class: "q" + (e.nav === m.id ? " nav" : ""), type: "button", title: e.nav === m.id ? "길 안내 끄기" : "이 미션으로 길 안내", "aria-pressed": String(e.nav === m.id),
       onclick: () => { if (m.type === "story" && m.job === "hand" && W.player.job === "hand" && !S.trialWork(W)) { openWin("jobpick"); return; } e.nav = e.nav === m.id ? null : m.id; const g = e.nav && S.missionGoal(W, m); toast(e.nav ? (g ? `길 안내: ${g.label}` : "지금은 갈 곳을 알 수 없다") : "길 안내를 껐다"); renderQuests(); } },
       h("span", { class: "qt" }, (e.nav === m.id ? "▸ " : "") + S.missionTitle(W, m)), h("span", { class: "where" }, S.missionWhere(W, m))))
-    : [h("div", { class: "muted small" }, playing() ? "없음" : "—")]));
+    : [h("div", { class: "muted small q" }, playing() ? "할 일 없음" : "—")]), h("button", { class: "qall", type: "button", title: "미션 전체", onclick: () => openWin("missions") }, "전체"));
 }
 let hotSig = "";
 function renderHotbar(force) {
@@ -1333,10 +1364,17 @@ window.asteriaView = () => view; // 디버그: 화면 (peek = {x,y}로 카메라
 
 // ------------------------------------------------------------ 터치 조작 (휴대폰·태블릿)
 /* 왼쪽 아래 막대로 걷고, 오른쪽 아래 행동 버튼(글자가 지금 할 일)과 무기를 들었을 때의 공격 버튼. 화면을 누르면 그곳으로 걸어간다. */
+/** 아래 오른쪽 수첩 하나: 누르면 메뉴(나·가방·소식·세계·지도·도감…)가 펼쳐진다. 고르거나 Esc·화면을 누르면 접힌다 */
+function setupBook() {
+  const set = (open) => { $("#game").classList.toggle("menuopen", open); $("#bookBtn").setAttribute("aria-expanded", String(open)); };
+  $("#bookBtn").addEventListener("click", () => set(!$("#game").classList.contains("menuopen")));
+  $("#menubar").addEventListener("click", (e) => { if (e.target.closest("button")) set(false); });   /* 빠르기 버튼은 눌러도 열어 둔다 */
+  $("#world").addEventListener("pointerdown", () => set(false));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); }, true);
+}
 function setupTouch() {
   // 좁은 화면에서는 내 상태 판을 시계 아래에 붙인다
-  const placeStats = () => { const narrow = matchMedia("(max-width: 760px)").matches; const bl = $("#bl"); if (narrow && bl.parentNode !== $(".tl")) $(".tl").insertBefore(bl, $(".quests")); else if (!narrow && bl.parentNode === $(".tl")) $("#game").insertBefore(bl, $("#handname")); };
-  placeStats(); addEventListener("resize", placeStats);
+  setupBook();   // 내 상태 판은 늘 위 왼쪽(.tl) 맨 위에 있다 (U2)
   if (!touchMode) return;
   $("#game").classList.add("touch");
   const knob = h("span", { class: "knob" });
