@@ -683,6 +683,30 @@
       b.life = { act: "social", until: 9e9, day: W.day, place: "tavern", with: a.id, host: a.id };
       t.check(G.activity(W, a).includes(b.name), `같이 주점에 있으면 함께: ${G.activity(W, a)}`);
     } },
+    { id: "foetiming", name: "싸움의 적: 예고(!) → 공격 → 빈틈 순서, 예고 중엔 쏘지 않고, 맞으면 비틀거리며 밀려나고 예고가 끊기며, 바짝 붙으면 내 걸음보다 느리게 물러난다", run(t) {
+      const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.health = 10; p.at_war = false;
+      const R0 = Math.random; Math.random = () => 0.3;
+      try {
+        if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); }
+        G.startFight(W, "bandit"); const F = G.fight; F.inv = 99; F.maxHit = 99;
+        const f = F.foes[0]; for (const g of F.foes) g.cd = 99; f.cd = 0.01;
+        G.updateFight(W, 0.02);
+        t.check(f.wind > 0 && F.shots.length === 0, `쏘기 전에 예고한다 (예고 ${f.wind && f.wind.toFixed(2)}초, 화살 ${F.shots.length})`);
+        const x0 = f.x, y0 = f.y; for (let i = 0; i < 10; i++) G.updateFight(W, 0.03);
+        t.check(Math.hypot(f.x - x0, f.y - y0) < 0.01 && F.shots.length === 0, "예고 중엔 서서 쏘지 않는다");
+        for (let i = 0; i < 10; i++) G.updateFight(W, 0.03);
+        t.check(F.shots.length > 0 && f.rec > 0, `예고가 끝나면 쏘고 빈틈이 생긴다 (화살 ${F.shots.length}, 빈틈 ${f.rec && f.rec.toFixed(2)})`);
+        F.shots.length = 0; f.rec = 0; f.cd = 0.01; G.updateFight(W, 0.02); t.check(f.wind > 0, "다시 예고");
+        W.ppos = { x: f.x - 1, y: f.y }; const hx = f.x; G.fDamage(f, 0.1, null); G.updateFight(W, 0.05);
+        t.check(f.wind === 0 && f.stag > 0 && f.x > hx, `맞으면 예고가 끊기고 비틀거리며 밀려난다 (밀림 ${(f.x - hx).toFixed(2)}칸)`);
+        f.stag = 0; f.kx = f.ky = 0; f.cd = 99;
+        // 물러날 틈이 있는 쪽에서 붙는다 (나무·벽에 막힌 자리는 시험이 아니다)
+        const side = [[-1.2, 0], [1.2, 0], [0, -1.2], [0, 1.2]].find(([dx, dy]) => G.walkable(W, Math.floor(f.x - dx * 0.5), Math.floor(f.y - dy * 0.5)) && G.walkable(W, Math.floor(f.x - dx), Math.floor(f.y - dy)));
+        if (!side) { t.note("적 둘레가 막혀 물러나기는 건너뜀"); return; }
+        W.ppos = { x: f.x + side[0], y: f.y + side[1] }; const d0 = Math.hypot(f.x - W.ppos.x, f.y - W.ppos.y); G.updateFight(W, 0.5);
+        const v = (Math.hypot(f.x - W.ppos.x, f.y - W.ppos.y) - d0) / 0.5; t.check(v > 0 && v < 4, `바짝 붙으면 물러나되 내 걸음보다 느리다 (초당 ${v.toFixed(2)}칸)`);
+      } finally { Math.random = R0; if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); } }
+    } },
     { id: "hungerwarn", name: "굶주림 경고: 밥값이 없어 배가 고프거나 굶주려 몸이 상하면 하루 한 번 알린다 (조용히 굶어 죽지 않게)", run(t) {
       const W = t.w, p = t.p(), e = t.e(); const logs = []; const L0 = G.onLog; G.onLog = (x, tone) => logs.push([x, tone]);
       const g0 = p.gold, h0 = p.hunger, hp0 = p.health; delete e.hungerDay;

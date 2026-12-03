@@ -884,9 +884,12 @@
         const [sx, sy] = this.toBuf(f.x, f.y);
         items.push({ d: f.y, f: () => {
           if (f.hp <= 0) { b.fillStyle = "rgba(20,12,10,0.5)"; b.fillRect(sx - 6, sy - 2, 12, 3); return; }
-          this.person(b, f.n, sx, sy, foe ? "down" : "up", !f.frozen && !f.rooted, false, f.hurt > 0 ? { flash: true } : undefined);
+          this.person(b, f.n, sx, sy, foe ? "down" : "up", !f.frozen && !f.rooted && !(f.wind > 0) && !(f.rec > 0) && !(f.stag > 0), false, f.hurt > 0 || f.stag > 0.25 ? { flash: true } : undefined);   // 예고·빈틈·비틀거림엔 선다
           b.fillStyle = "#1a1410"; b.fillRect(sx - 7, sy - 44, 14, 3); b.fillStyle = foe ? "#e0604a" : "#8fdc8a"; b.fillRect(sx - 6, sy - 43, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
           if (foe) { const c = ELc[f.kind] ? ELc[f.kind].color : f.kind === "gun" ? "#e8b040" : "#d8d0c0"; b.fillStyle = c; b.fillRect(sx - 5, sy + 2, 10, 2); }
+          if (foe && f.wind > 0) {   // 공격 예고: 머리 위 노란 '!' (끝 무렵 깜빡인다) — 이때 치면 공격이 끊긴다
+            if (f.wind > 0.15 || Math.floor(this.t * 20) % 2) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, sy - 58, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, sy - 57, 4, 6); b.fillRect(sx - 2, sy - 49, 4, 2); }
+          }
           if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - 8, sy - 36, 16, 38); }
           if (f.rooted > 0) { b.fillStyle = (ELc.verdant || {}).color || "#6cbf5a"; b.fillRect(sx - 8, sy - 1, 16, 3); }
         } });
