@@ -557,6 +557,10 @@ function renderMenu() {
       if (r.fight) { closeMenu(); toast(r.text, "warn"); renderAll(); return; } // 지도 위 싸움이 시작됐다
       bmenu.result = r.text; renderMenu(); renderHotbar(true); renderHud();
     } }, h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, v.label), h("span", null, v.ok ? `${v.hint || ""}${v.min ? ` · ${v.min >= 60 ? Math.floor(v.min / 60) + "시간" + (v.min % 60 ? ` ${v.min % 60}분` : "") : v.min + "분"}` : ""}` : v.why || "지금은 할 수 없다")));
+    // 이 건물 안(같은 층)에서 일하는 사람에게 말 걸기: 좁은 실내라 바로 앞 칸에 설 수 없어도 말을 걸 수 있게
+    const inB = G.insideBuilding(W);
+    if (inB && inB.id === pl.b) for (const { n, k } of G.visibleNPCs(W).filter((v) => v.k.inside && v.k.bd === inB.id))
+      opts.push(h("button", { class: "opt", type: "button", onclick: () => { closeMenu(); openTalk(n.id); } }, h("b", null, `${n.name}에게 말 걸기`), h("span", null, G.activity(W, n))));
     opts.push(h("button", { class: "opt", type: "button", onclick: closeMenu }, h("b", null, "나가기")));
   }
   $("#talk").replaceChildren(
