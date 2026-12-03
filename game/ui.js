@@ -27,7 +27,7 @@ let W = null, view = null;
 let speed = 1, obsRun = false, obsSpeed = 2;
 let session = null, bmenu = null, win = null, winArg = null, epView = null;
 let keys = new Set(), path = [], pathThen = null, carry = 0, lastT = performance.now(), sinceSave = 0, hudT = 0, miniT = 0, hereT = 0, hereOpen = true;
-let bagSel = null, bagCat = "all";
+let bagSel = null, bagCat = "all", misSel = null, misDone = false, infSel = null, craftSel = null, craftCat = "all", storySel = null, epSel = null, townSel = null, natSel = null, chronSel = null, mapFocus = null;
 let bioId = null, graphSel = null, storyFilter = "all", godView = false, confirmKey = null, pSearch = "", pMode = "alive";
 const AUTO_KEY = "asteria.autosave.v3";
 
@@ -629,8 +629,8 @@ function toast(text, tone) {
 const GROUPS = {
   me: { title: "나", tabs: [["info", "정보", "C"], ["rel", "관계", "R"], ["missions", "미션", "Q"], ["inf", "영향력", "U"]] },
   bag: { title: "가방", tabs: [["bag", "가방", "I"], ["craft", "만들기", "K"]] },
-  news: { title: "소식", tabs: [["paperToday", "오늘 신문", "N"], ["paperList", "지난 신문"], ["story", "내가 아는 이야기", "J"], ["news", "답을 기다리는 일"]] },
-  world: { title: "세계", tabs: [["people", "인물", "P"], ["towns", "마을", "T"], ["nations", "나라·직업"], ["chron", "연대기"]] },
+  news: { title: "소식", tabs: [["paperToday", "신문", "N"], ["story", "이야기", "J"], ["news", "답을 기다리는 일"]] },
+  world: { title: "세계", tabs: [["people", "인물", "P"], ["towns", "마을", "T"], ["nations", "나라"], ["chron", "연대기"]] },
   map: { title: "지도", tabs: [["map", "탄드렐 전도", "M"]] },
   codex: { title: "도감", tabs: [["codex", "도감", "B"]] },
 };
@@ -642,10 +642,10 @@ function ribbons() {   /* 수첩 오른쪽 가장자리의 책갈피 리본. 지
 }
 const GROUP_OF = {};
 for (const [g, d] of Object.entries(GROUPS)) for (const [id] of d.tabs) GROUP_OF[id] = g;
-GROUP_OF.paper = "news";
+GROUP_OF.paper = "news"; GROUP_OF.paperList = "news";
 const groupOf = (id) => (id ? GROUP_OF[id] || id : null);
 function openWin(id, arg) {
-  if (id === "paperToday") { const pp = W.papers[W.papers.length - 1]; if (pp) arg = pp; else id = "paperList"; }
+  if (id === "paperToday" && !arg) arg = W.papers[W.papers.length - 1];
   if (session) { S.endTalk(W, session); session = null; } bmenu = null; if (!blockingEp()) { epView = null; $("#talk").hidden = true; }
   if (id === "codex" && arg) { codexSel = arg; codexCat = arg.startsWith("k:") ? (A.KNOW(arg.slice(2)).lost ? "magic" : "tech") : G.catOf(arg); }
   win = id; winArg = arg; path = []; keys.clear(); if ((id === "paper" || id === "paperToday") && arg) arg.unread = false; renderWin(); renderMenubar();
@@ -655,7 +655,7 @@ function tabStrip() {
   const g = GROUPS[groupOf(win)];
   if (!g || g.tabs.length < 2) return null;
   const eps = W.episodes.filter((e) => !e.block).length;
-  const cur = win === "paper" ? (winArg === W.papers[W.papers.length - 1] ? "paperToday" : "paperList") : win;
+  const cur = win === "paper" || win === "paperList" ? "paperToday" : win;
   return h("div", { class: "tabs", role: "tablist" }, g.tabs.map(([id, label, key]) => h("button", { type: "button", role: "tab", class: "tab", "aria-selected": String(cur === id), onclick: () => openWin(id) },
     label, id === "news" && eps ? h("span", { class: "badge" }, String(eps)) : null, key ? h("kbd", null, key) : null)));
 }
@@ -664,7 +664,7 @@ function renderWin() {
   if (!win) { box.hidden = true; return; }
   if (win === "jobmake" && window.Sims && Sims.running() && $("#win .simwrap")) return; // 시험 중에는 다시 그리지 않는다
   const titles = { jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "도움말", born: "탄드렐에 어서 와", test: "테스트 단계", jobpick: "내 일 정하기" };
-  const fn = { jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, story: winStory, paperList: winPapers, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
+  const fn = { jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
   const g = GROUPS[groupOf(win)];
   box.hidden = false;
   const scroll = box.querySelector(".body") && box.dataset.win === win ? box.querySelector(".body").scrollTop : 0;
@@ -678,7 +678,7 @@ function renderWin() {
 }
 /** 펼친 두 쪽(U3, docs/UI_U3_PAGES.md): 왼쪽 쪽은 고르는 곳, 오른쪽 쪽은 고른 것의 자세한 쪽. 가운데에 고리 줄 */
 function spread(left, right, cls) { return h("div", { class: "spread" + (cls ? " " + cls : "") }, h("section", { class: "page l" }, left), h("span", { class: "gutter", "aria-hidden": "true" }), h("section", { class: "page r" }, right)); }
-const pghead = (text, extra) => h("div", { class: "pghead" }, h("span", null, text), extra || null);
+const pghead = (text, extra) => h("div", { class: "pghead" + (String(text).length > 14 ? " long" : "") }, h("span", null, text), extra || null);   /* 긴 제목은 본문 크기로 */
 /** 나와의 사이를 말 한마디로. 숫자·하트·막대로 보이지 않는다(수치를 올리는 공략 놀이가 되므로).
    내 마음은 플레이어가 정하는 것이라 적지 않고, 가족·연인 같은 꼬리표나 상대가 나를 대하는 모습만 적는다 */
 function relWord(p, n) {
@@ -686,84 +686,122 @@ function relWord(p, n) {
   const t = A.opinion(n, p.id); if (Math.abs(t) < 15 && Math.abs(A.opinion(p, n.id)) < 8) return "모르는 사이";
   return t >= 50 ? "나를 반기는 사이" : t >= 20 ? "가까운 사이" : t > -20 ? "아는 사이" : t > -50 ? "서먹한 사이" : "사이가 나쁘다";
 }
-function winInfo() {   /* 왼쪽 쪽: 얼굴·이름·사는 곳·가족, 오른쪽 쪽: 성격·기술·마법·아는 것 */
+/** 쪽 탭(나무 탭 줄): items = [[값, 글, 아이콘 id?]] */
+function ptabs(items, cur, pick) {
+  return h("div", { class: "ptabs", role: "tablist" }, items.map(([v, l, ic]) => h("button", { type: "button", role: "tab", class: "ptab", "aria-selected": String(cur === v), title: l, onclick: () => pick(v) }, ic ? icon(ic, 20) : null, h("span", null, l))));
+}
+/** 자세히 쪽 머리: 둥근 판 큰 아이콘 + 이름 + 한 줄 */
+function bigItem(id, name, sub) {
+  return [h("div", { class: "bbig" }, id ? icon(id, 64) : h("span", { class: "bglyph" }, name.slice(0, 1))), h("div", { class: "bname" }, name), sub ? h("div", { class: "bsub" }, sub) : null];
+}
+/** 재료 줄: 아이콘 이름 ······ 가진 수 / 필요한 수 */
+function needRows(needs) {
+  const inv = G.ext(W).inv;
+  return h("div", { class: "needrows" }, needs.map(([id, n]) => { const have = inv[id] || 0, it = G.ITEMS[id];
+    return h("div", { class: "needrow" + (have >= n ? " ok" : "") }, icon(id, 24), h("span", { class: "nm" }, it ? it.name : id), h("span", { class: "lead" }), h("b", null, `${Math.min(have, n)} / ${n}`)); }));
+}
+/** 얼굴 버튼: 누르면 세계 › 인물의 그 사람 */
+function faceBtn(n, label, size) {
+  return h("button", { class: "facebtn", type: "button", title: n.name, onclick: () => { bioId = n.id; openWin("people"); } }, h("span", { class: "pface" }, portraitCanvas(n, size || 36)), h("span", { class: "fl" }, label || n.name));
+}
+/** 고르기 줄 (왼쪽 쪽 목록 한 줄) */
+function pickRow(sel, onpick, kids, cls) {
+  return h("div", { class: "prow" + (sel ? " sel" : "") + (cls ? " " + cls : ""), role: "button", tabindex: 0, onclick: onpick, onkeydown: (e) => { if (e.key === "Enter") onpick(); } }, ...kids);
+}
+/** 이웃들의 호감을 말로 */
+function tg2word(v) { return v >= 40 ? "두텁다" : v >= 15 ? "괜찮다" : v > -15 ? "그저 그렇다" : "싸늘하다"; }
+function craftCatOf(r) { return r.build ? "build" : G.ITEMS[r.out] && (G.ITEMS[r.out].food || G.ITEMS[r.out].heal) ? "food" : "tool"; }
+function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·나이·사는 곳·돈·명성) + 가족 얼굴, 오른쪽 쪽: 솜씨(성격·직업 기술·마법·아는 것) */
   if (!playing()) return [h("p", null, "캐릭터가 없다.")];
   const p = W.player, e = G.ext(W), fam = S.familyList(W, p);
-  const row = (ic, label, val) => h("div", { class: "irow" }, ic, h("span", { class: "muted" }, label), h("b", null, val));
   const icI = (k) => h("i", { class: "ic", style: `background-image:url(ui/ic_${k}.png)` });
   const left = [pghead("나"),
-    h("div", { class: "mecard" }, h("div", { class: "pframe" }, portraitCanvas(p, 96)),
-      h("div", { class: "plate" }, p.name), h("div", { class: "small muted" }, `${A.RACES[p.race].name} · ${A.age(p)}세`)),
-    row(icon("skill", 16), "일", `${W.jobName(p)}${p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : ""}`),
-    row(icon("table", 16), "사는 곳", p.home ? `${W.towns[p.home].name}의 집` : "없음"),
-    row(icI("coin"), "가진 돈", `${Math.floor(p.gold)}닢`), row(icI("scroll"), "명성", String(p.fame)),
+    h("div", { class: "idcard" }, h("div", { class: "pframe" }, portraitCanvas(p, 96)),
+      h("div", { class: "idtext" }, h("div", { class: "idname" }, p.name), h("div", { class: "bioline gold" }, W.jobName(p) + (p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : "")),
+        h("div", { class: "bioline" }, `${A.RACES[p.race].name} · ${A.age(p)}세 · ${p.home ? `${W.towns[p.home].name}의 집` : "집 없음"}`),
+        h("div", { class: "idnums" }, h("span", null, icI("coin"), `${Math.floor(p.gold)}닢`), h("span", { title: "명성" }, icI("scroll"), `명성 ${p.fame}`)),
+        p.job === "hand" ? h("button", { class: "linkbtn", type: "button", onclick: () => openWin("jobpick") }, "내 일 정하기") : null),
+      e.wanted.level ? h("div", { class: "stamp" }, `수배 ${"★".repeat(e.wanted.level)}`, h("small", null, W.towns[e.wanted.town].name)) : null),
     h("h3", null, "가족"),
-    fam.length ? h("div", { class: "fam" }, fam.map((f) => h("button", { type: "button", onclick: () => { bioId = f.x.id; openWin("people"); } }, h("b", null, f.rel), f.x.name, f.x.alive ? ` · ${f.x.at_war ? "전선" : W.towns[f.x.town].name}` : " (고인)"))) : h("p", { class: "muted small" }, "없음"),
-    p.goal ? [h("h3", null, "품은 마음"), h("div", { style: "color:var(--red)" }, `${W.npcs[p.goal.target].name}에게 복수를 다짐했다.`)] : null,
-    e.wanted.level ? [h("h3", null, "수배"), h("div", { class: "wanted" }, `${"★".repeat(e.wanted.level)} ${W.towns[e.wanted.town].name}에서 쫓기는 중`)] : null];
+    fam.length ? h("div", { class: "faces" }, fam.map((f) => faceBtn(f.x, f.rel + (f.x.alive ? "" : " (고인)")))) : h("p", { class: "faint" }, "아직 가족이 없다."),
+    p.goal ? [h("h3", null, "품은 마음"), h("p", { class: "bioline", style: "color:var(--red)" }, `${W.npcs[p.goal.target].name}에게 복수를 다짐했다.`)] : null];
   const seg = (v, col) => { const n = Math.round(Math.max(0, Math.min(1, (v + 1) / 2)) * 10); return h("span", { class: "segs" }, [...Array(10)].map((_, i) => h("i", { style: i < n ? `background:${col}` : "" }))); };
-  const right = [pghead("마음과 솜씨"),
+  const mm = G.myMagic(W), EL = window.MAGIC_EL || {};
+  if (mm.length) G.ensureSpell(W);
+  const slotOpts = mm.length ? ["", "special", "cycle", ...mm.map((m) => m.id)] : [];
+  const right = [pghead("솜씨"),
     h("h3", null, "성격"), h("div", { class: "traits2" }, [["탐욕", "greed", "#c8963a"], ["선량", "kindness", "#6c9a4a"], ["용기", "bravery", "#b9563f"], ["야망", "ambition", "#5a74a8"]].map(([l, k, c]) => [h("span", null, l), seg(p.traits[k], c)])),
-    h("h3", null, "직업 기술"), h("div", { class: "row", style: "gap:8px;align-items:center" }, h("span", { class: "badge2" }, icon("skill", 28)), G.SKILL[p.job].name),
-    p.job === "hand" ? h("button", { class: "wbtn gold", type: "button", style: "margin-top:6px", onclick: () => openWin("jobpick") }, "내 일 정하기") : null,
-    (() => { const mm = G.myMagic(W), EL = window.MAGIC_EL || {}; if (!mm.length) return null; G.ensureSpell(W);
-        return [h("h3", null, "익힌 마법"), h("div", { class: "chips" }, mm.map((m) => h("button", { type: "button", class: "chip" + (e.spell === m.id ? " gold" : ""), style: `border-color:${EL[m.id].color}`, "aria-pressed": String(e.spell === m.id), title: `싸움: ${EL[m.id].special} — ${EL[m.id].specialHint}. 싸움 밖: ${EL[m.id].use}`, onclick: () => { e.spell = m.id; renderWin(); } }, `${EL[m.id].name} Lv${m.lv}`))),
-          (() => { const D = EL[e.spell]; return D ? h("div", { class: "small muted" }, `‘주문’으로: ${D.use} · 싸움 특기: ${D.special}`) : null; })(),
-          h("h3", null, "마법 칸 (Z X V G)"), h("div", { class: "skillkeys" }, SKILL_KEYS.map((k) => { const sk = skillSlots();
-            const opts = [["", "비우기"], ["special", "지금 속성 특기"], ["cycle", "속성 바꾸기"], ...mm.map((m) => [m.id, `${EL[m.id].name} · ${EL[m.id].special}`])];
-            return h("label", { class: "row small", style: "gap:6px;align-items:center" }, h("kbd", null, k.toUpperCase()),
-              h("select", { "aria-label": `${k.toUpperCase()} 칸`, onchange: (ev) => { sk[k] = ev.target.value || null; renderHotbar(true); } },
-                opts.map(([v, l]) => h("option", { value: v, selected: (sk[k] || "") === v ? "selected" : null }, l)))); }))]; })(),
-    h("h3", null, "아는 것"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id)); return ks.length ? h("div", { class: "chips" }, ks.map((k) => { const lv = A.skillLv(p, k.id); return h("button", { type: "button", class: "chip" + (k.lost ? " accent" : ""), onclick: () => openWin("codex", "k:" + k.id) }, k.name, lv >= 2 ? h("span", { class: "muted" }, ` ${A.SKILL_LV_NAME[lv]}`) : null); })) : h("p", { class: "small muted", style: "margin:0" }, "없음"); })()]; 
+    h("h3", null, "직업 기술"), h("div", { class: "skillrow" }, h("span", { class: "badge2" }, icon("skill", 28)), h("div", null, h("b", null, G.SKILL[p.job].name), G.SKILL[p.job].hint ? h("div", { class: "faint" }, G.SKILL[p.job].hint) : null)),
+    mm.length ? [h("h3", null, "마법"), h("div", { class: "magicrow" },
+      h("div", { class: "badges" }, mm.map((m) => h("button", { type: "button", class: "badge2 mbadge", "aria-pressed": String(e.spell === m.id), style: `color:${EL[m.id].color}`, title: `${EL[m.id].name} Lv${m.lv} · 싸움: ${EL[m.id].special} · 싸움 밖: ${EL[m.id].use}`, onclick: () => { e.spell = m.id; renderWin(); } }, EL[m.id].name.slice(0, 1)))),
+      h("div", { class: "keyslots" }, SKILL_KEYS.map((k) => { const sk = skillSlots(), v = sk[k] || "";   /* 칸을 누를 때마다 넣을 것이 바뀐다 */
+        return h("button", { type: "button", class: "keyslot", title: `${k.toUpperCase()}: ${skillLabel(v)} (누르면 바뀐다)`, onclick: () => { sk[k] = slotOpts[(slotOpts.indexOf(v) + 1) % slotOpts.length] || null; renderHotbar(true); renderWin(); } }, h("kbd", null, k.toUpperCase()), h("span", null, v ? skillLabel(v).slice(0, 4) : "—")); }))),
+      (() => { const D = EL[e.spell]; return D ? h("p", { class: "faint" }, `‘주문’으로: ${D.use} · 싸움 특기: ${D.special}`) : null; })()] : null,
+    h("h3", null, "아는 것"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id));   /* 아는 것만 (모르는 것의 수는 알려 주지 않는다) */
+      return ks.length ? h("div", { class: "badges" }, ks.map((k) => h("button", { type: "button", class: "badge2 kbadge" + (k.lost ? " lost" : ""), title: `${k.name}${A.skillLv(p, k.id) >= 2 ? ` · ${A.SKILL_LV_NAME[A.skillLv(p, k.id)]}` : ""}`, onclick: () => openWin("codex", "k:" + k.id) }, k.name.slice(0, 2)))) : h("p", { class: "faint" }, "아직 없다."); })()];
   return [spread(left, right)];
 }
 const BAG_CATS = [["all", "전체", "bag"], ["food", "먹을 것", "bread"], ["tool", "도구", "axe"], ["stuff", "재료", "stone"]];
 const bagCatOf = (it) => (it.food || it.heal ? "food" : it.tool ? "tool" : "stuff");
-function winBag() {   /* 왼쪽 쪽: 분류 탭 + 칸 격자, 오른쪽 쪽: 고른 물건 */
+function winBag() {   /* 왼쪽 쪽: 분류 탭 + 가진 만큼의 칸 + 단축바 칸(물건을 고르고 칸을 누르면 넣고 뺀다), 오른쪽 쪽: 고른 물건 */
   const e = G.ext(W), all = Object.keys(e.inv).filter((id) => e.inv[id] > 0 && G.ITEMS[id]);
   const ids = all.filter((id) => bagCat === "all" || bagCatOf(G.ITEMS[id]) === bagCat);
   if (!all.includes(bagSel)) bagSel = ids[0] || all[0] || null;
   const slots = ids.map((id) => { const it = G.ITEMS[id];
     return h("button", { class: "bslot", type: "button", "aria-pressed": String(id === bagSel), title: it.name, "aria-label": `${it.name}${it.tool ? "" : ` ${e.inv[id]}개`}`, onclick: () => { bagSel = id; renderWin(); } },
-      icon(id, 32), !it.tool ? h("span", { class: "n" }, String(e.inv[id])) : null, e.hot.includes(id) ? h("span", { class: "hot", title: "단축바에 있음" }) : null); });
-  while (slots.length < Math.max(20, Math.ceil(slots.length / 5) * 5)) slots.push(h("span", { class: "bslot empty", "aria-hidden": "true" }));
-  const left = [pghead("가방", h("span", { class: "small muted" }, `${all.length}가지`)),
-    h("div", { class: "bcats", role: "tablist" }, BAG_CATS.map(([c, l, ic]) => h("button", { type: "button", role: "tab", class: "bcat", "aria-selected": String(bagCat === c), title: l, "aria-label": l, onclick: () => { bagCat = c; renderWin(); } }, icon(ic || "bag", 24)))),
-    h("div", { class: "bgrid" }, slots)];
-  if (!bagSel) return [spread(left, [pghead("　"), h("p", { class: "muted" }, "가방이 비었다.")])];
-  const id = bagSel, it = G.ITEMS[id], inHot = e.hot.includes(id), name = id === "skill" ? G.SKILL[W.player.job].name : it.name, src = G.sourcesOf(W, id);
+      icon(id, 32), !it.tool ? h("span", { class: "n" }, String(e.inv[id])) : null); });
+  while (slots.length < Math.max(6, Math.ceil(slots.length / 6) * 6)) slots.push(h("span", { class: "bslot empty", "aria-hidden": "true" }));   /* 칸은 가진 만큼(줄 단위로)만 */
+  const putHot = (i) => {   /* 단축바 칸 i를 누르면: 고른 물건이 그 칸에 있으면 빼고, 아니면 그 칸에 넣는다 */
+    if (!bagSel) return;
+    if (e.hot[i] === bagSel) e.hot.splice(i, 1);
+    else { const at = e.hot.indexOf(bagSel); if (at >= 0) e.hot.splice(at, 1); if (i < e.hot.length) e.hot[i] = bagSel; else if (e.hot.length < 10) e.hot.push(bagSel); }
+    e.sel = Math.max(0, Math.min(e.sel, e.hot.length - 1)); renderHotbar(true); renderWin();
+  };
+  const hot = [...Array(10)].map((_, i) => { const id = e.hot[i];
+    return h("button", { class: "bslot hot" + (id ? "" : " empty"), type: "button", "aria-pressed": String(!!id && id === bagSel), title: id ? `${G.ITEMS[id].name} (누르면 ${id === bagSel ? "뺀다" : "이 칸에 고른 물건을 넣는다"})` : "빈 칸 (누르면 고른 물건을 넣는다)", onclick: () => putHot(i) },
+      h("span", { class: "k" }, i === 9 ? "0" : String(i + 1)), id ? icon(id, 32) : null); });
+  const left = [pghead("가방", h("span", null, `${all.length}가지`)),
+    ptabs(BAG_CATS.map(([c, l, ic]) => [c, l, ic]), bagCat, (c) => { bagCat = c; renderWin(); }),
+    h("div", { class: "bgrid" }, slots),
+    h("h3", null, "단축바"), h("div", { class: "bgrid" }, hot), h("p", { class: "faint" }, "물건을 고르고 단축바 칸을 누르면 넣는다. 같은 칸을 다시 누르면 뺀다.")];
+  if (!bagSel) return [spread(left, [pghead("　"), h("p", { class: "faint" }, "가방이 비었다.")])];
+  const id = bagSel, it = G.ITEMS[id], name = id === "skill" ? G.SKILL[W.player.job].name : it.name, src = G.sourcesOf(W, id);
   const stat = (ic, v, t) => (v ? h("span", { class: "bstat", title: t }, h("i", { class: "ic", style: `background-image:url(ui/ic_${ic}.png)` }), String(v)) : null);
-  const right = [pghead(name),
-    h("div", { class: "bbig" }, icon(id, 64)),
-    h("p", { class: "bdesc" }, it.hint || (src[0] ? src[0] : "")),
+  const act = (it.food || it.heal) ? ["먹기", () => { toast(G.eat(W, id)); renderWin(); renderHotbar(true); }] : it.teaches ? ["읽기", () => { toast(G.readScroll(W, id), "good"); renderWin(); renderHotbar(true); }] : null;
+  const right = [pghead(name), ...bigItem(id, name, it.hint || src[0] || ""),
     h("div", { class: "bstats" }, stat("fd", it.food, "배부름"), stat("en", it.energy, "기력"), stat("hp", it.heal, "체력"), stat("coin", it.sell, "팔면 받는 값")),
-    !it.tool ? h("p", { class: "small muted", style: "text-align:center;margin:0" }, `${e.inv[id]}개 가지고 있다`) : null,
-    h("div", { class: "bacts" },
-      (it.food || it.heal) ? h("button", { class: "wbtn gold", type: "button", onclick: () => { toast(G.eat(W, id)); renderWin(); renderHotbar(true); } }, "먹기") : null,
-      it.teaches ? h("button", { class: "wbtn gold", type: "button", onclick: () => { toast(G.readScroll(W, id), "good"); renderWin(); renderHotbar(true); } }, "읽기") : null,
-      h("button", { class: "wbtn" + (it.food || it.heal || it.teaches ? "" : " gold"), type: "button", onclick: () => { if (inHot) { e.hot = e.hot.filter((x) => x !== id); e.sel = Math.min(e.sel, e.hot.length - 1); } else if (e.hot.length < 10) e.hot.push(id); renderHotbar(true); renderWin(); } }, inHot ? "단축바에서 빼기" : "단축바에 넣기")),
-    h("div", { class: "blinks" }, h("button", { class: "linkbtn", type: "button", onclick: () => openWin("codex", id === "skill" ? "k:job" : id) }, "도감에서 보기"),
-      !it.tool ? h("button", { class: "linkbtn danger", type: "button", onclick: () => { G.take(W, id, 1); renderHotbar(true); renderWin(); } }, "1개 버리기") : null)];
+    !it.tool ? h("p", { class: "faint", style: "text-align:center" }, `${e.inv[id]}개 가지고 있다`) : null,
+    h("div", { class: "pagefoot" },
+      h("button", { class: "linkbtn", type: "button", onclick: () => openWin("codex", id === "skill" ? "k:job" : id) }, "도감에서 보기"),
+      !it.tool ? h("button", { class: "linkbtn danger", type: "button", onclick: () => { G.take(W, id, 1); renderHotbar(true); renderWin(); } }, "1개 버리기") : null,
+      act ? h("button", { class: "wbtn gold", type: "button", onclick: act[1] }, act[0]) : null)];
   return [spread(left, right)];
 }
+const CRAFT_CATS = [["all", "전체", "bag"], ["food", "음식", "bread"], ["tool", "도구", "axe"], ["build", "세우기", "table"]];
 /** 재료 칩: 가진 수/필요한 수. 도감에 있으면 눌러서 본다 */
 function needChip(id, n) {
   const have = G.ext(W).inv[id] || 0, known = G.codexHas(W, id);
   return h(known ? "button" : "span", { class: "need" + (have >= n ? " have" : ""), type: known ? "button" : undefined, onclick: known ? () => openWin("codex", id) : undefined }, icon(id, 14), ` ${G.ITEMS[id].name} ${Math.min(have, n)}/${n}`);
 }
-/** 만들기(K): 아는 만드는 법만 보인다. 작업대 물건은 작업대 앞에서 만든다 */
-function winCraft() {
+function winCraft() {   /* 왼쪽 쪽: 아는 만드는 법 격자(만들 수 있는 것만 또렷하게), 오른쪽 쪽: 재료 '가진 수 / 필요한 수'와 만들기 버튼 */
   if (!playing()) return [h("p", null, "캐릭터가 없다.")];
-  const list = G.recipes(W).filter((c) => (!c.r.station || c.r.station === "home") && !c.unknown);
-  const card = (c) => {
-    const r = c.r, name = r.build ? r.name : G.ITEMS[r.out].name, ic = icon(r.build ? "table" : r.out, 32);
-    return h("section", { class: "recipe" + (c.ok ? " ok" : "") },
-      h("div", { class: "rhead" }, ic, h("div", null, r.build || !G.codexHas(W, r.out) ? h("div", { class: "nm" }, name) : h("button", { class: "nm link", type: "button", onclick: () => openWin("codex", r.out) }, name), (r.n || 1) > 1 ? ` ×${r.n}` : "")),
-      h("div", { class: "needs" }, Object.entries(r.needs).map(([id, n]) => needChip(id, n))),
-      h("div", { class: "rfoot" }, h("button", { class: "wbtn" + (c.ok ? " gold" : ""), type: "button", disabled: !c.ok, onclick: () => { toast(G.craft(W, r.id), "good"); renderWin(); renderHotbar(true); renderHud(); } }, r.build ? "세우기" : "만들기"),
-        h("span", { class: "small muted" }, c.where || `${r.mins >= 60 ? r.mins / 60 + "시간" : r.mins + "분"} · 기력 ${r.energy || 0}`)));
-  };
-  return [h("div", { class: "bag" }, list.map(card))];
+  const all = G.recipes(W).filter((c) => (!c.r.station || c.r.station === "home") && !c.unknown);
+  const list = all.filter((c) => craftCat === "all" || craftCatOf(c.r) === craftCat);
+  if (!all.some((c) => c.r.id === craftSel)) craftSel = (list[0] || all[0] || { r: {} }).r.id ?? null;
+  const cells = list.map((c) => { const r = c.r, nm = r.build ? r.name : G.ITEMS[r.out].name;
+    return h("button", { class: "bslot" + (c.ok ? "" : " dim"), type: "button", "aria-pressed": String(r.id === craftSel), title: nm, onclick: () => { craftSel = r.id; renderWin(); } }, icon(r.build ? "table" : r.out, 32), (r.n || 1) > 1 ? h("span", { class: "n" }, "×" + r.n) : null); });
+  while (cells.length < Math.max(6, Math.ceil(cells.length / 6) * 6)) cells.push(h("span", { class: "bslot empty", "aria-hidden": "true" }));
+  const left = [pghead("만들기"), ptabs(CRAFT_CATS, craftCat, (c) => { craftCat = c; renderWin(); }), h("div", { class: "bgrid" }, cells),
+    h("p", { class: "faint" }, "재료가 모자란 것은 흐리게 보인다. 작업대 물건은 집 작업대 앞에서 만든다.")];
+  const c = all.find((x) => x.r.id === craftSel);
+  if (!c) return [spread(left, [pghead("　"), h("p", { class: "faint" }, "아는 만드는 법이 없다.")])];
+  const r = c.r, nm = r.build ? r.name : G.ITEMS[r.out].name;
+  const right = [pghead(nm + ((r.n || 1) > 1 ? ` ×${r.n}` : "")), ...bigItem(r.build ? "table" : r.out, nm, r.build ? "" : (G.ITEMS[r.out].hint || "")),
+    h("h3", null, "재료"), needRows(Object.entries(r.needs)),
+    h("p", { class: "faint", style: "text-align:center" }, c.where || `걸리는 시간 ${r.mins >= 60 ? r.mins / 60 + "시간" : r.mins + "분"} · 기력 ${r.energy || 0}`),
+    h("div", { class: "pagefoot" }, !r.build && G.codexHas(W, r.out) ? h("button", { class: "linkbtn", type: "button", onclick: () => openWin("codex", r.out) }, "도감에서 보기") : null,
+      h("button", { class: "wbtn gold", type: "button", disabled: !c.ok, onclick: () => { toast(G.craft(W, r.id), "good"); renderWin(); renderHotbar(true); renderHud(); } }, r.build ? "세우기" : "만들기"))];
+  return [spread(left, right)];
 }
 function drawFullMap() {
   const cv = $("#fullmap"); if (!cv) return;
@@ -771,155 +809,173 @@ function drawFullMap() {
   for (const m of e.missions) if (!m.done) { const id = m.to ?? m.b ?? m.target ?? m.from; const x = id !== undefined && id !== null ? W.npcs[id] : null; if (x && x.alive && !x.at_war) { const k = G.walkers.get(id); const [tx, ty] = k ? [k.x, k.y] : G.TOWN_POS[x.town]; marks.push({ x: tx, y: ty, color: "#ffd75a", label: x.name }); } }
   if (playing()) for (const f of S.familyList(W, W.player)) if (f.x.alive && !f.x.at_war) { const k = G.walkers.get(f.x.id); const [tx, ty] = k ? [k.x, k.y] : G.TOWN_POS[f.x.town]; marks.push({ x: tx, y: ty, color: "#ff9ac8", label: `${f.rel} ${f.x.name}` }); }
   if (W.war.active) { const c = G.placeOf(G.FRONT, "camp"); marks.push({ x: c.x, y: c.y, color: "#ff6a5a", label: "전선 진지" }); }
-  if (playing()) for (const [id, k] of G.walkers) { const n = W.npcs[id]; if (!n || !n.alive || k.inside || n.at_war || n === W.player) continue;   /* 바깥에 나와 있는 주민. 관심 인물은 이름까지 */
-    const v = A.opinion(W.player, id); marks.unshift({ x: k.x, y: k.y, r: 2.5, color: v >= 20 ? "#8fdc8a" : v <= -20 ? "#ff7a68" : "#e8e0d0", label: following(id) ? n.name : null }); }
+  if (playing()) for (const [id, k] of G.walkers) { const n = W.npcs[id]; if (!n || !n.alive || k.inside || n.at_war || n === W.player) continue;   /* 바깥에 나와 있는 주민 (색은 하나: 사이를 점 색으로 드러내지 않는다) */
+    const f = mapFocus === id; marks[f ? "push" : "unshift"]({ x: k.x, y: k.y, r: f ? 5 : 2.5, color: f ? "#ffd75a" : "#e8e0d0", label: f || following(id) ? n.name : null }); }
   for (const t of G.MAP.places.filter((q) => q.kind === "tower")) marks.push({ x: t.x, y: t.y, color: ((window.MAGIC_EL || {})[t.el] || {}).color || "#c8b8f0", label: t.name });
   const hb = playing() && G.homeBuilding ? G.homeBuilding(W) : null;
   if (hb) marks.push({ x: hb.x + hb.w / 2, y: hb.y + hb.h / 2, color: "#7CB7E8", shape: "home", label: "내 집" });
   window.drawMap(cv, W, { full: true, marks });
 }
-function winMap() {
-  return [h("canvas", { id: "fullmap", "aria-label": "전체 지도" }),
-    h("div", { class: "row small", style: "margin-top:8px;gap:14px" }, h("span", { style: "color:#ffd75a" }, "▲ 나"), h("span", { style: "color:#7CB7E8" }, "■ 내 집"), h("span", { style: "color:#ffd75a" }, "● 미션 대상"), h("span", { style: "color:#ff9ac8" }, "● 가족·연인"), h("span", { style: "color:#ff6a5a" }, "● 전선"), h("span", { class: "muted" }, "· 바깥의 주민(초록 호감·빨강 미움·★ 관심 인물은 이름)"),
-      h("span", { class: "muted" }, "짙은 초록은 숲(멧돼지·사슴·약초·버섯), 연두는 들판(토끼·사과나무), 북쪽 갈색은 황무지(늑대), 서쪽은 바다다. 동쪽과 남쪽은 아직 아무도 살지 않는 땅이다. 곳곳에 옛 유적과 수상한 흙더미가 있다."))];
+/* 도감: 내가 얻어 본 것, 내가 아는 것만 있다. 전체가 몇 개인지는 알려 주지 않는다 */
+function winMap() {   /* 두 쪽에 걸친 큰 지도. 왼쪽 가장자리에 주민 얼굴 세로줄(누르면 지도에서 그 사람), 아래 범례 한 줄 */
+  const p = W.player, outside = playing() ? [...G.walkers].filter(([id, k]) => W.npcs[id] && W.npcs[id].alive && !k.inside && !W.npcs[id].at_war && W.npcs[id] !== p).map(([id]) => W.npcs[id]) : [];
+  const fam = playing() ? new Set(S.familyList(W, p).map((f) => f.x.id)) : new Set(), sc = A.storyScore(W);
+  const faces = outside.sort((a, b) => (following(b.id) - following(a.id)) || (fam.has(b.id) - fam.has(a.id)) || (sc.get(b.id) || 0) - (sc.get(a.id) || 0)).slice(0, 12);
+  const key = (c, t) => h("span", { class: "mkey" }, h("i", { style: `background:${c}` }), t);
+  return [h("div", { class: "spread full" },
+    h("div", { class: "mapfaces" }, h("div", { class: "faint" }, "바깥의 사람"), faces.length ? faces.map((n) => h("button", { class: "facebtn" + (mapFocus === n.id ? " on" : ""), type: "button", title: `${n.name} · ${W.jobName(n)}`, onclick: () => { mapFocus = mapFocus === n.id ? null : n.id; renderWin(); } }, h("span", { class: "pface" }, portraitCanvas(n, 32)), h("span", { class: "fl" }, (following(n.id) ? "★" : "") + n.name))) : h("p", { class: "faint" }, "없다")),
+    h("div", { class: "mapbox" }, h("canvas", { id: "fullmap", "aria-label": "전체 지도" }),
+      h("div", { class: "mkeys" }, key("#ffd75a", "나·미션"), key("#7CB7E8", "내 집"), key("#ff9ac8", "가족"), key("#e8e0d0", "주민"), key("#ff6a5a", "전선"))))];
 }
-function winRel() {
+function winRel() {   /* 왼쪽 쪽: 관계도(가족 포함), 오른쪽 쪽: 고른 사람 · 사이 말 한마디 · 이 사이를 만든 일들 */
   if (!playing()) return [h("p", null, "캐릭터가 있어야 관계도가 생긴다.")];
-  const p = W.player, { nodes, edges } = S.relGraph(W, 14), fam = S.familyList(W, p), out = [];
-  out.push(h("h3", null, "가족"), fam.length ? h("div", { class: "fam", style: "margin-bottom:6px" }, fam.map((f) => h("button", { type: "button", onclick: () => { graphSel = f.x.id; renderWin(); } }, h("b", null, f.rel), f.x.name))) : h("p", { class: "muted small" }, "아직 가족이 없다."));
-  if (!nodes.length) return [...out, h("p", { class: "muted" }, "아직 깊은 인연이 없다. 사람들과 이야기를 나눠 봐.")];
-  const Wd = 540, Hd = 400, cx = Wd / 2, cy = Hd / 2, pos = {};
+  const p = W.player, { nodes, edges } = S.relGraph(W, 14);
+  if (!nodes.length) return [spread([pghead("관계도"), h("p", { class: "faint" }, "아직 깊은 인연이 없다. 사람들과 이야기를 나눠 봐.")], [pghead("　")])];
+  const Wd = 420, Hd = 440, cx = Wd / 2, cy = Hd / 2, pos = {};
   const sorted = nodes.slice().sort((a, b) => b.theirs - a.theirs);   /* 거리·색은 상대가 나를 대하는 모습으로 (내 마음은 그리지 않는다) */
-  sorted.forEach((n, i) => { const ang = -Math.PI / 2 + (i / sorted.length) * Math.PI * 2, r = 70 + (100 - Math.min(100, Math.abs(n.theirs))) * 0.95; pos[n.id] = [cx + Math.cos(ang) * r * 1.25, cy + Math.sin(ang) * r * 0.85]; });
-  const col = (v) => (v >= 20 ? "#8fdc8a" : v <= -20 ? "#ff7a68" : "#8a93a6");
+  sorted.forEach((n, i) => { const ang = -Math.PI / 2 + (i / sorted.length) * Math.PI * 2, r = 64 + (100 - Math.min(100, Math.abs(n.theirs))) * 0.9; pos[n.id] = [cx + Math.cos(ang) * r, cy + Math.sin(ang) * r]; });
+  const col = (v) => (v >= 20 ? "#5f9a48" : v <= -20 ? "#b9563f" : "#9c8462");
   const g = [];
-  for (const e of edges) { const [x1, y1] = pos[e.a], [x2, y2] = pos[e.b]; g.push(s("line", { x1, y1, x2, y2, stroke: col(e.v), "stroke-width": 1.2, "stroke-opacity": 0.5, "stroke-dasharray": e.tag ? "" : "3 3" })); }
-  for (const n of nodes) { const [x, y] = pos[n.id]; g.push(s("line", { x1: cx, y1: cy, x2: x, y2: y, stroke: col(n.theirs), "stroke-width": 2, "stroke-linecap": "round" })); }
-  g.push(s("circle", { cx, cy, r: 24, fill: "#7CB7E8", stroke: "#0E1C28", "stroke-width": 1.5 }), s("text", { x: cx, y: cy + 5, "text-anchor": "middle", "font-family": "Noto Sans KR, sans-serif", "font-size": 14, fill: "#0E1C28" }, p.name));
+  for (const e of edges) { const [x1, y1] = pos[e.a], [x2, y2] = pos[e.b]; g.push(s("line", { x1, y1, x2, y2, stroke: col(e.v), "stroke-width": 1.5, "stroke-opacity": 0.45, "stroke-dasharray": e.tag ? "" : "3 3" })); }
+  for (const n of nodes) { const [x, y] = pos[n.id]; g.push(s("line", { x1: cx, y1: cy, x2: x, y2: y, stroke: col(n.theirs), "stroke-width": 2.5, "stroke-linecap": "round" })); }
+  g.push(s("circle", { cx, cy, r: 26, fill: "#f4eedd", stroke: "#3a2416", "stroke-width": 3 }), s("text", { x: cx, y: cy + 5, "text-anchor": "middle", "font-family": "Galmuri11, sans-serif", "font-size": 13, "font-weight": 700, fill: "#3a2416" }, p.name.slice(0, 3)));
+  const selId = graphSel !== null && W.npcs[graphSel] && pos[graphSel] ? graphSel : sorted[0].id;
   for (const n of nodes) {
-    const [x, y] = pos[n.id], sel = graphSel === n.id;
-    const grp = s("g", { class: "node", tabindex: 0, role: "button", "aria-label": `${n.name} 관계 보기` }, s("circle", { cx: x, cy: y, r: sel ? 19 : 16, fill: "#1E2124", stroke: col(n.theirs), "stroke-width": sel ? 4 : 2.5 }),
-      s("text", { x, y: y + 4.5, "text-anchor": "middle", "font-family": "Noto Sans KR, sans-serif", "font-size": 12.5, fill: "#E4E6E8" }, n.name.length > 3 ? n.name.slice(0, 3) : n.name),
-      n.tag ? s("text", { x, y: y + 31, "text-anchor": "middle", "font-size": 11, "font-family": "Noto Sans KR, sans-serif", fill: col(n.theirs) }, n.tag) : null);
+    const [x, y] = pos[n.id], sel = selId === n.id;
+    const grp = s("g", { class: "node", tabindex: 0, role: "button", "aria-label": `${n.name} 관계 보기` }, s("circle", { cx: x, cy: y, r: sel ? 21 : 18, fill: sel ? "#e2edcf" : "#f4eedd", stroke: col(n.theirs), "stroke-width": sel ? 4 : 3 }),
+      s("text", { x, y: y + 4.5, "text-anchor": "middle", "font-family": "Galmuri11, sans-serif", "font-size": 12, fill: "#3a2416" }, n.name.length > 3 ? n.name.slice(0, 3) : n.name),
+      n.tag ? s("text", { x, y: y + 34, "text-anchor": "middle", "font-size": 11, "font-family": "Galmuri11, sans-serif", fill: "#6b3f10" }, n.tag) : null);
     const pk = () => { graphSel = n.id; renderWin(); };
     grp.addEventListener("click", pk); grp.addEventListener("keydown", (e) => { if (e.key === "Enter") pk(); });
     g.push(grp);
   }
-  out.push(h("div", { class: "graph" }, s("svg", { viewBox: `0 0 ${Wd} ${Hd}`, role: "img", "aria-label": "나를 중심으로 한 관계도" }, ...g)),
-    h("p", { class: "small muted" }, "가까이 있을수록 가까운 사이다. 초록 선은 좋은 사이, 빨강 선은 나쁜 사이."));
-  const selId = graphSel !== null && W.npcs[graphSel] ? graphSel : sorted[0].id;
-  const x = W.npcs[selId];
-  const rs = S.reasons(W, x.id);
-  out.push(h("div", { class: "card" }, h("div", { class: "ttl" }, h("span", null, `${x.name} · ${A.RACES[x.race].name} ${W.jobName(x)}${S.relTag(p, x) ? " · " + S.relTag(p, x) : ""}`), h("span", { class: "small muted" }, x.alive ? (x.at_war ? "전선" : W.towns[x.town].name) : "고인")),
-    h("div", null, relWord(p, x)),
-    h("h3", null, "이 관계를 만든 일들"),
-    rs.length ? h("ul", { class: "list" }, rs.map(({ e, j }) => h("li", null, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text, h("span", { class: "src " + j.s }, S.sourceText(W, j)))))) : h("p", { class: "small muted" }, "큰 사건은 없다. 이야기를 나누며 쌓인 사이다.")));
-  return out;
+  const x = W.npcs[selId], rs = S.reasons(W, x.id);
+  const left = [pghead("관계도"), h("div", { class: "graph" }, s("svg", { viewBox: `0 0 ${Wd} ${Hd}`, role: "img", "aria-label": "나를 가운데 둔 관계도" }, ...g)),
+    h("p", { class: "faint" }, "가까이 있을수록 가까운 사이. 초록 선은 좋은 사이, 빨강 선은 나쁜 사이.")];
+  const right = [pghead(x.name),
+    h("div", { class: "who" }, h("span", { class: "pframe sm" }, portraitCanvas(x, 64)), h("div", null, h("div", { class: "bioline gold" }, relWord(p, x)), h("div", { class: "bioline" }, `${A.RACES[x.race].name} ${W.jobName(x)} · ${x.alive ? (x.at_war ? "전선" : W.towns[x.town].name) : "고인"}`))),
+    h("h3", null, "이 사이를 만든 일들"),
+    rs.length ? h("div", { class: "lines" }, rs.map(({ e }) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text)))) : h("p", { class: "faint" }, "큰 일은 없다. 이야기를 나누며 쌓인 사이다."),
+    h("div", { class: "pagefoot" }, h("button", { class: "wbtn", type: "button", onclick: () => { bioId = x.id; openWin("people"); } }, "인물 쪽에서 보기"))];
+  return [spread(left, right)];
 }
-function winNews() {
+function winNews() {   /* 답을 기다리는 일: 왼쪽 쪽 목록, 오른쪽 쪽 글 + 고르기 */
   const eps = W.episodes.filter((e) => !e.block);
-  if (!eps.length) return [h("p", { class: "muted" }, "답을 기다리는 일이 없다.")];
-  return [h("p", { class: "small muted", style: "margin-top:0" }, "사흘 안에 답하지 않으면 그냥 지나간다."), ...eps.map((ep) => h("div", { class: "card" }, h("div", { class: "ttl" }, h("span", null, ep.title), h("span", { class: "small muted" }, `${W.date(ep.day)} ${ep.t}`)), h("p", { style: "margin:6px 0" }, ep.text),
-    h("div", { class: "row" }, ep.choices.map((c) => h("button", { class: "wbtn", type: "button", title: c.hint || "", onclick: () => { const r = S.resolve(W, ep.id, c.id); if (r) toast(r); renderWin(); } }, c.label)))))];
+  if (!eps.some((x) => x.id === epSel)) epSel = eps[0] ? eps[0].id : null;
+  const left = [pghead("답을 기다리는 일"), eps.length ? h("div", { class: "plist" }, eps.map((ep) => pickRow(epSel === ep.id, () => { epSel = ep.id; renderWin(); }, [h("span", { class: "mark new" }, "!"), h("span", { class: "pnm" }, h("b", null, ep.title), h("span", { class: "faint" }, `${W.date(ep.day)} ${ep.t}`))])))
+    : h("p", { class: "faint" }, "답을 기다리는 일이 없다."), h("p", { class: "faint" }, "사흘 안에 답하지 않으면 그냥 지나간다.")];
+  const ep = eps.find((x) => x.id === epSel);
+  if (!ep) return [spread(left, [pghead("　")])];
+  const right = [pghead(ep.title), h("p", { class: "story" }, ep.text),
+    h("div", { class: "choices" }, ep.choices.map((c) => h("button", { class: "wbtn", type: "button", title: c.hint || "", onclick: () => { const r = S.resolve(W, ep.id, c.id); if (r) toast(r); renderWin(); } }, c.label)))];
+  return [spread(left, right)];
 }
-function winStory() {
-  const p = W.player, out = [];
-  if (!playing() || godView) {
-    out.push(h("div", { class: "filters" }, playing() ? h("label", { class: "row small" }, h("input", { type: "checkbox", checked: true, onchange: () => { godView = false; renderWin(); } }), "신의 시점 (모든 사건)") : h("span", { class: "small muted" }, "캐릭터가 없어서 세계의 모든 일을 보여 준다.")));
-    const list = [];
-    for (let i = W.events.length - 1; i >= 0 && list.length < 150; i--) { const e = W.events[i]; if (!e || e.imp < 3) continue; const known = p && p.known.has(e.id); list.push(h("li", null, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text, playing() ? h("span", { class: "src " + (known ? "self" : "unknown") }, known ? "알고 있음" : "모르는 일") : null))); }
-    out.push(h("ul", { class: "list" }, list));
-    return out;
-  }
-  out.push(h("div", { class: "filters" },
-    h("select", { "aria-label": "출처", onchange: (e) => { storyFilter = e.target.value; renderWin(); } }, [["all", "모든 출처"], ["seen", "직접 본 일"], ["told", "들은 이야기"], ["paper", "신문에서 읽은 일"], ["self", "내가 겪은 일"]].map(([v, l]) => h("option", { value: v, selected: storyFilter === v }, l))),
-    h("label", { class: "row small" }, h("input", { type: "checkbox", onchange: () => { godView = true; renderWin(); } }), "신의 시점")),
-    h("p", { class: "small muted", style: "margin:0 0 6px" }, "어떻게 알게 됐는지와 함께 기록된다. 직접 보지 않은 일은 누군가에게 듣거나 신문에서 읽어야만 알 수 있다."));
-  const seen = new Set(), list = [];
-  for (let i = W.journal.length - 1; i >= 0 && list.length < 200; i--) {
-    const j = W.journal[i], e = W.events[j.e];
-    if (!e || seen.has(e.id) || (storyFilter !== "all" && j.s !== storyFilter)) continue;
-    seen.add(e.id);
-    list.push(h("li", null, h("span", { class: "d" }, W.date(j.d)), h("span", { class: "t" }, e.text, h("span", { class: "src " + j.s }, S.sourceText(W, j)), e.day !== j.d ? h("span", { class: "small muted" }, ` · 일어난 날 ${W.date(e.day)}`) : null)));
-  }
-  out.push(list.length ? h("ul", { class: "list" }, list) : h("p", { class: "muted" }, "아직 아는 이야기가 없다."));
-  return out;
+function winStory() {   /* 왼쪽 쪽: 출처 탭 + 날짜 한 줄 목록, 오른쪽 쪽: 고른 이야기 전문 · 날짜 · 나오는 사람 */
+  const p = W.player, god = !playing() || godView, rows = [];
+  if (god) { for (let i = W.events.length - 1; i >= 0 && rows.length < 150; i--) { const e = W.events[i]; if (e && e.imp >= 3) rows.push({ e, j: null }); } }
+  else { const seen = new Set(); for (let i = W.journal.length - 1; i >= 0 && rows.length < 200; i--) { const j = W.journal[i], e = W.events[j.e]; if (!e || seen.has(e.id) || (storyFilter !== "all" && j.s !== storyFilter)) continue; seen.add(e.id); rows.push({ e, j }); } }
+  if (!rows.some((r) => r.e.id === storySel)) storySel = rows[0] ? rows[0].e.id : null;
+  const left = [pghead("이야기", playing() ? h("button", { class: "linkbtn", type: "button", onclick: () => { godView = !godView; renderWin(); } }, godView ? "내가 아는 것만" : "신의 시점") : null),
+    god ? h("p", { class: "faint" }, playing() ? "신의 시점: 세상의 큰 일을 모두 본다." : "캐릭터가 없어서 세계의 큰 일을 보여 준다.") : ptabs(STORY_SRC, storyFilter, (v) => { storyFilter = v; renderWin(); }),
+    rows.length ? h("div", { class: "plist" }, rows.map(({ e, j }) => pickRow(storySel === e.id, () => { storySel = e.id; renderWin(); }, [h("span", { class: "pnm" }, h("b", null, W.date(j ? j.d : e.day)), h("span", { class: "clip" }, e.text))])))
+      : h("p", { class: "faint" }, "아직 아는 이야기가 없다.")];
+  const r = rows.find((x) => x.e.id === storySel);
+  if (!r) return [spread(left, [pghead("　")])];
+  const e = r.e, ppl = [e.actor, e.target].filter((id, i, a) => id !== undefined && id !== null && W.npcs[id] && a.indexOf(id) === i).map((id) => W.npcs[id]);
+  const right = [pghead("이야기"), h("p", { class: "story" }, e.text),
+    h("div", { class: "lines" }, h("div", { class: "line" }, h("span", { class: "d" }, "일어난 날"), h("span", { class: "t" }, W.date(e.day))),
+      r.j ? h("div", { class: "line" }, h("span", { class: "d" }, "알게 된 날"), h("span", { class: "t" }, `${W.date(r.j.d)} · ${S.sourceText(W, r.j)}`)) : (playing() ? h("div", { class: "line" }, h("span", { class: "d" }, "나는"), h("span", { class: "t" }, p.known.has(e.id) ? "알고 있다" : "모르는 일")) : null),
+      e.town && W.towns[e.town] ? h("div", { class: "line" }, h("span", { class: "d" }, "곳"), h("span", { class: "t" }, W.towns[e.town].name)) : null),
+    ppl.length ? [h("h3", null, "나오는 사람"), h("div", { class: "faces" }, ppl.map((n) => faceBtn(n)))] : null];
+  return [spread(left, right)];
 }
-function winPapers() {
-  if (!W.papers.length) return [h("p", { class: "muted" }, "아침 6시가 되면 신문이 온다.")];
-  const pick = (pp) => { win = "paper"; winArg = pp; pp.unread = false; renderWin(); };
-  return [h("ul", { class: "list" }, W.papers.slice().reverse().map((pp) => { const top = W.events[pp.items[0]]; return h("li", { class: "click", onclick: () => pick(pp) }, h("span", { class: "d" }, W.date(pp.day)), h("span", { class: "t" }, `${pp.unread ? "🆕 " : ""}${top ? top.text : (pp.local || []).length ? W.events[pp.local[0]].text : "조용한 하루"}`, h("span", { class: "small muted" }, ` · 기사 ${pp.items.length + (pp.follow || []).length + (pp.local || []).length}건`))); }))];
-}
-function winPaper() {
-  const pp = winArg, items = pp.items.map((id) => W.events[id]).filter(Boolean), top = items[0], bySec = {};
+function winPaper() {   /* 신문: 왼쪽 쪽 날짜별 목록(새 것 점), 오른쪽 쪽 그 날 신문 */
+  if (!W.papers.length) return [spread([pghead("신문"), h("p", { class: "faint" }, "아침 6시가 되면 신문이 온다.")], [pghead("　")])];
+  const pp = winArg && W.papers.includes(winArg) ? winArg : W.papers[W.papers.length - 1]; pp.unread = false;
+  const head = (q) => { const top = W.events[q.items[0]]; return top ? top.text : (q.local || []).length && W.events[q.local[0]] ? W.events[q.local[0]].text : "조용한 하루"; };
+  const left = [pghead("신문"), h("div", { class: "plist" }, W.papers.slice().reverse().slice(0, 60).map((q) => pickRow(q === pp, () => { winArg = q; q.unread = false; renderWin(); }, [
+    h("span", { class: "mark" + (q.unread ? " new" : "") }, q.unread ? "●" : ""), h("span", { class: "pnm" }, h("b", null, W.date(q.day)), h("span", { class: "faint clip" }, head(q)))])))];
+  const items = pp.items.map((id) => W.events[id]).filter(Boolean), top = items[0], bySec = {};
   for (const e of items.slice(1)) (bySec[S.paperSection(e.kind)] = bySec[S.paperSection(e.kind)] || []).push(e);
-  return [h("article", { class: "paper" },
-    h("div", { class: "mast" }, h("h2", null, "탄드렐 조간"), pp.special ? h("div", { class: "special" }, pp.special) : null, h("div", null, h("span", null, W.date(pp.day)), h("span", null, `${pp.season}호`), h("span", null, pp.active ? `전황 · ${pp.lord}의 군대와 대치, 전선 ${pp.front}` : "전황 · 평화"))),
-    top ? [h("div", { class: "sec" }, S.paperSection(top.kind)), h("h4", null, `${top.town ? "[" + W.towns[top.town].name + "] " : ""}${top.text}`)] : h("p", null, "간밤에 아스테리아는 조용했다."),
-    Object.entries(bySec).map(([sec, es]) => [h("div", { class: "sec" }, sec), h("ul", null, es.map((e) => h("li", null, `${e.town ? "[" + W.towns[e.town].name + "] " : ""}${e.text}`)))]),
-    (pp.local || []).length ? [h("div", { class: "sec" }, "우리 동네 단신"), h("ul", null, pp.local.map((id) => W.events[id]).filter(Boolean).map((e) => h("li", null, `[${W.towns[e.town].name}] ${e.text}`)))] : null,
-    (pp.follow || []).length || (pp.diary || []).length ? [h("div", { class: "sec" }, "관심 인물 소식"), h("ul", null, (pp.follow || []).map((id) => W.events[id]).filter(Boolean).map((e) => h("li", null, h("b", null, e.text))), (pp.diary || []).map((d) => h("li", null, d.text)))]
-      : null,
-    h("p", { class: "small", style: "opacity:.7;margin:12px 0 0" }, "여기 실린 소식은 ‘이야기’에 ‘조간 신문’ 출처로 남는다."))];
+  const tn = (e) => (e.town && W.towns[e.town] ? `[${W.towns[e.town].name}] ` : "");
+  const right = [h("article", { class: "paper" },
+    h("div", { class: "mast" }, h("h2", null, "탄드렐 조간"), pp.special ? h("div", { class: "special" }, pp.special) : null, h("div", null, h("span", null, W.date(pp.day)), h("span", null, `${pp.season}호`), h("span", null, pp.active ? `${pp.lord}의 군대와 대치 · 전선 ${pp.front}` : "평화"))),
+    top ? [h("div", { class: "sec" }, S.paperSection(top.kind)), h("h4", null, tn(top) + top.text)] : h("p", null, "간밤에 탄드렐은 조용했다."),
+    Object.entries(bySec).map(([sec, es]) => [h("div", { class: "sec" }, sec), h("ul", null, es.map((e) => h("li", null, tn(e) + e.text)))]),
+    (pp.local || []).length ? [h("div", { class: "sec" }, "우리 동네 단신"), h("ul", null, pp.local.map((id) => W.events[id]).filter(Boolean).map((e) => h("li", null, tn(e) + e.text)))] : null,
+    (pp.follow || []).length || (pp.diary || []).length ? [h("div", { class: "sec" }, "관심 인물 소식"), h("ul", null, (pp.follow || []).map((id) => W.events[id]).filter(Boolean).map((e) => h("li", null, h("b", null, e.text))), (pp.diary || []).map((d) => h("li", null, d.text)))] : null)];
+  return [spread(left, right)];
 }
+const STORY_SRC = [["all", "전체"], ["seen", "본 것"], ["told", "들은 것"], ["paper", "신문"], ["self", "겪은 일"]];
 /** 미션에 필요한 물건 */
 function missionNeeds(m) {
   if (m.type === "fetch") return [[m.item, m.n]];
   if (m.type === "build" && !m.started) return Object.entries(m.needs);
   return [];
 }
-/** 영향력: 마을과 나라에서 내 말이 얼마나 먹히는지 (메인 화면에는 띄우지 않는다) */
+/** 영향력: 마을과 나라에서 내 말이 얼마나 먹히는지. 숫자 대신 말과 막대로 */
 function winInfluence() {
   if (!playing()) return [h("p", null, "캐릭터가 있어야 영향력이 생긴다.")];
-  const p = W.player, inf = p.inf || { t: {}, n: {} }, out = [];
+  const p = W.player, inf = p.inf || { t: {}, n: {} };
   const ago = (tid) => { const d = (p.deed || {})[tid]; return d === undefined ? null : W.day - d; };
-  const state = (here, active, v, goal) => (!here ? ["자리를 비워 줄어드는 중", "var(--red)"] : !active ? ["요즘 한 일이 없어 줄어드는 중", "var(--red)"] : goal > v + 0.5 ? ["오르는 중", "var(--green)"] : goal < v - 0.5 ? ["줄어드는 중", "var(--red)"] : ["제자리", ""]);
+  const state = (here, active, v, goal) => (!here ? "자리를 비워 줄어드는 중" : !active ? "요즘 한 일이 없어 줄어드는 중" : goal > v + 0.5 ? "오르는 중" : goal < v - 0.5 ? "줄어드는 중" : "제자리");
   const towns = [...new Set([p.town, ...Object.keys(inf.t)])].filter((t) => W.towns[t]);
-  out.push(h("h3", null, "마을"));
-  for (const tid of towns) {
-    const t = W.towns[tid], v = A.influence(p, tid), here = p.town === tid && !p.away, tg = A.infTarget(W, p, tid), d = ago(tid), active = d !== null && d <= A.INF_ACTIVE;
-    const [st, col] = state(here, active, v, here ? (active ? tg.v : tg.v * 0.5) : 0);
-    const rank = W.residents(tid, true).filter((x) => A.isAdult(x)).sort((a, b) => A.influence(b, tid) - A.influence(a, tid)), mine = rank.indexOf(p) + 1;
-    const ch = t.chief !== null && t.chief !== undefined ? W.npcs[t.chief] : null;
-    out.push(h("div", { class: "card soft", style: "margin-bottom:8px" },
-      h("div", { class: "ttl" }, h("span", null, t.name), h("span", { class: "small", style: col ? `color:${col}` : "" }, st)),
-      h("div", { class: "infrow" }, h("span", null, "영향력"), meter(v / 100, "var(--gold)"), h("b", null, String(Math.round(v)))),
-      here ? h("div", { class: "small muted" }, `이웃들의 호감 ${Math.round(tg.rel)} · 자리 ${tg.office}${tg.why.length ? `(${tg.why.join(", ")})` : ""} · 따르는 사람 ${tg.follow}`) : null,
-      h("div", { class: "small muted" }, `마지막 공적인 일: ${d === null ? "없음" : d === 0 ? "오늘" : `${d}일 전`}${here && mine ? ` · 마을에서 ${mine}번째` : ""}`),
-      ch ? h("div", { class: "small" }, ch === p ? "내가 이 마을의 촌장이다." : `촌장: ${ch.name} · 영향력 ${Math.round(A.influence(ch, tid))}`) : null,
-      (() => { const N = W.nations && W.nations[t.nation], k = N && N.ruler !== null && N.ruler !== undefined ? W.npcs[N.ruler] : null; return k && k.alive && k.town === tid ? h("div", { class: "small muted" }, `왕이 머무는 마을: ${N.rulerTitle || "국왕"} ${k.name}`) : null; })()));
-  }
   const nats = [...new Set([W.towns[p.town] && W.towns[p.town].nation, ...Object.keys(inf.n)])].filter((n) => n && W.nations && W.nations[n]);
-  if (nats.length) out.push(h("h3", null, "나라"));
-  for (const nid of nats) {
-    const v = A.nationInfluence(p, nid), N = W.nations[nid], king = N.ruler !== null && N.ruler !== undefined ? W.npcs[N.ruler] : null;
-    out.push(h("div", { class: "card soft", style: "margin-bottom:8px" },
-      h("div", { class: "ttl" }, h("span", null, A.nationName(W, nid))),
-      h("div", { class: "infrow" }, h("span", null, "영향력"), meter(v / 100, "var(--gold)"), h("b", null, String(Math.round(v)))),
-      king && king.alive ? h("div", { class: "small muted" }, `${N.rulerTitle || "국왕"}: ${king.name} · 영향력 ${Math.round(A.nationInfluence(king, nid))}`) : null));
+  const keys = [...towns.map((t) => "t:" + t), ...nats.map((n) => "n:" + n)];
+  if (!keys.includes(infSel)) infSel = keys[0];
+  const tInfo = (tid) => { const v = A.influence(p, tid), here = p.town === tid && !p.away, tg = A.infTarget(W, p, tid), d = ago(tid), active = d !== null && d <= A.INF_ACTIVE; return { v, here, tg, d, st: state(here, active, v, here ? (active ? tg.v : tg.v * 0.5) : 0) }; };
+  const left = [pghead("영향력"), h("h3", null, "마을"),
+    h("div", { class: "plist" }, towns.map((tid) => { const t = tInfo(tid); return pickRow(infSel === "t:" + tid, () => { infSel = "t:" + tid; renderWin(); }, [h("span", { class: "pnm" }, h("b", null, W.towns[tid].name), h("span", { class: "faint" }, t.st)), meter(t.v / 100, "#c8963a")]); })),
+    nats.length ? [h("h3", null, "나라"), h("div", { class: "plist" }, nats.map((nid) => pickRow(infSel === "n:" + nid, () => { infSel = "n:" + nid; renderWin(); }, [h("span", { class: "pnm" }, h("b", null, A.nationName(W, nid))), meter(A.nationInfluence(p, nid) / 100, "#c8963a")])))] : null];
+  let right;
+  if (infSel.startsWith("t:")) {
+    const tid = infSel.slice(2), T = W.towns[tid], t = tInfo(tid), ch = T.chief !== null && T.chief !== undefined ? W.npcs[T.chief] : null;
+    const rank = W.residents(tid, true).filter((x) => A.isAdult(x)).sort((a, b) => A.influence(b, tid) - A.influence(a, tid)).indexOf(p) + 1;
+    const N = W.nations && W.nations[T.nation], k = N && N.ruler !== null && N.ruler !== undefined ? W.npcs[N.ruler] : null;
+    right = [pghead(T.name), h("div", { class: "bigmeter" }, meter(t.v / 100, "#c8963a")), h("div", { class: "bioline gold", style: "text-align:center" }, t.st),
+      t.here ? [h("h3", null, "무엇이 받쳐 주나"), h("div", { class: "lines" },
+        h("div", { class: "line" }, h("span", { class: "t" }, `이웃들의 마음: ${tg2word(t.tg.rel)}`)),
+        h("div", { class: "line" }, h("span", { class: "t" }, `맡은 자리: ${t.tg.office ? (t.tg.why.length ? t.tg.why.join(", ") : "있다") : "없다"}`)),
+        h("div", { class: "line" }, h("span", { class: "t" }, `따르는 사람: ${t.tg.follow ? `${t.tg.follow}명` : "없다"}`)))] : null,
+      h("h3", null, "요즘"), h("div", { class: "lines" },
+        h("div", { class: "line" }, h("span", { class: "t" }, `마지막 공적인 일: ${t.d === null ? "없음" : t.d === 0 ? "오늘" : `${t.d}일 전`}`)),
+        t.here && rank ? h("div", { class: "line" }, h("span", { class: "t" }, `마을에서 ${rank}번째로 말이 먹힌다`)) : null,
+        ch ? h("div", { class: "line" }, h("span", { class: "t" }, ch === p ? "내가 이 마을의 촌장이다." : `촌장: ${ch.name}`)) : null,
+        k && k.alive && k.town === tid ? h("div", { class: "line" }, h("span", { class: "t" }, `왕이 머무는 마을: ${N.rulerTitle || "국왕"} ${k.name}`)) : null),
+      h("p", { class: "faint" }, `그 마을에 살며 ${A.INF_ACTIVE}일 안에 기록에 남을 일을 해야 오른다. 떠나거나 손을 놓으면 줄어든다.`)];
+  } else {
+    const nid = infSel.slice(2), N = W.nations[nid], king = N.ruler !== null && N.ruler !== undefined ? W.npcs[N.ruler] : null;
+    right = [pghead(A.nationName(W, nid)), h("div", { class: "bigmeter" }, meter(A.nationInfluence(p, nid) / 100, "#c8963a")),
+      king && king.alive ? h("div", { class: "who" }, h("span", { class: "pframe sm" }, portraitCanvas(king, 48)), h("div", { class: "bioline" }, `${N.rulerTitle || "국왕"} ${king.name}`)) : null];
   }
-  out.push(h("p", { class: "small muted" }, `그 마을에 살며 ${A.INF_ACTIVE}일 안에 기록에 남을 일을 해야 오른다. 떠나거나 손을 놓으면 줄어든다.`));
-  return out;
+  return [spread(left, right)];
 }
-function winMissions() {
+function winMissions() {   /* 왼쪽 쪽: 미션 줄(마친 미션은 접어 둠), 오른쪽 쪽: 한 건 자세히 + '길 안내' 버튼 하나 */
   const e = G.ext(W), act = e.missions.filter((m) => !m.done), done = e.missions.filter((m) => m.done).slice(-10).reverse();
-  return [h("h3", null, `진행 중 ${act.filter((m) => m.type !== "story" && m.type !== "arc").length}/6`), act.length ? h("div", { class: "mlist" }, act.map((m) => {
-      const needs = missionNeeds(m);
-      return h("section", { class: "mcard" },
-        h("div", { class: "mhead" }, h("b", null, S.missionTitle(W, m)), h("span", { class: "muted small" }, [S.missionWhere(W, m), m.reward ? `금화 ${m.reward}` : ""].filter(Boolean).join(" · "))),
-        needs.length ? h("div", { class: "needs" }, needs.map(([id, n]) => needChip(id, n))) : null,
-        h("div", { class: "row" },
-          h("button", { class: "wbtn" + (e.nav === m.id ? " gold" : ""), type: "button", "aria-pressed": String(e.nav === m.id), onclick: () => { e.nav = e.nav === m.id ? null : m.id; renderWin(); renderQuests(); } }, e.nav === m.id ? "길 안내 끄기" : "길 안내"),
-          (() => { const g = S.missionGoal(W, m); return h("span", { class: "small muted" }, g ? `지금 할 일: ${g.label}` : ""); })(),
-          h("button", { class: "link small", type: "button", onclick: () => { m.done = true; m.gaveUp = true; if (e.nav === m.id) e.nav = null; renderWin(); renderQuests(); } }, "포기")));
-    }))
-    : h("p", { class: "muted small" }, "없음"),
-    done.length ? [h("h3", null, "마친 미션"), h("ul", { class: "list" }, done.map((m) => h("li", null, h("span", { class: "d" }, W.date(m.day)), h("span", { class: "t muted" }, `${m.gaveUp ? "(포기) " : ""}${S.missionTitle(W, m)}`))))] : null];
+  if (!act.some((m) => m.id === misSel)) misSel = (act.find((m) => m.id === e.nav) || act[0] || {}).id ?? null;
+  const left = [pghead("미션", h("span", null, `${act.filter((m) => m.type !== "story" && m.type !== "arc").length} / 6`)),
+    act.length ? h("div", { class: "plist" }, act.map((m) => pickRow(misSel === m.id, () => { misSel = m.id; renderWin(); }, [
+      h("span", { class: "mark" }, e.nav === m.id ? "▸" : "·"), h("span", { class: "pnm" }, h("b", null, S.missionTitle(W, m)), h("span", { class: "faint" }, [S.missionWhere(W, m), m.reward ? `금화 ${m.reward}` : ""].filter(Boolean).join(" · ")))], "mrow")))
+      : h("p", { class: "faint" }, "할 미션이 없다. 게시판이나 이웃의 부탁을 찾아보자."),
+    done.length ? [h("button", { class: "foldbtn", type: "button", "aria-expanded": String(misDone), onclick: () => { misDone = !misDone; renderWin(); } }, `마친 미션 ${done.length} ${misDone ? "▾" : "▸"}`),
+      misDone ? h("div", { class: "lines" }, done.map((m) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(m.day)), h("span", { class: "t faint" }, `${m.gaveUp ? "(포기) " : ""}${S.missionTitle(W, m)}`)))) : null] : null];
+  const m = act.find((x) => x.id === misSel);
+  if (!m) return [spread(left, [pghead("　")])];
+  const giver = m.from !== null && m.from !== undefined ? W.npcs[m.from] : null, goal = S.missionGoal(W, m), needs = missionNeeds(m);
+  const right = [pghead(S.missionTitle(W, m)),
+    giver ? h("div", { class: "who" }, h("span", { class: "pframe sm" }, portraitCanvas(giver, 48)), h("div", null, h("div", { class: "bioline" }, `${giver.name}의 부탁`), h("div", { class: "faint" }, S.missionWhere(W, m)))) : h("div", { class: "faint" }, S.missionWhere(W, m)),
+    h("div", { class: "todo" }, "▸ ", goal ? goal.label : "할 일을 찾아보자"),
+    needs.length ? [h("h3", null, "필요한 것"), needRows(needs)] : null,
+    m.reward ? [h("h3", null, "보상"), h("div", { class: "bstats" }, h("span", { class: "bstat" }, h("i", { class: "ic", style: "background-image:url(ui/ic_coin.png)" }), String(m.reward)))] : null,
+    h("div", { class: "pagefoot" },
+      h("button", { class: "linkbtn danger", type: "button", onclick: () => { m.done = true; m.gaveUp = true; if (e.nav === m.id) e.nav = null; renderWin(); renderQuests(); } }, "포기"),
+      h("button", { class: "wbtn" + (e.nav === m.id ? "" : " gold"), type: "button", "aria-pressed": String(e.nav === m.id), onclick: () => { e.nav = e.nav === m.id ? null : m.id; renderWin(); renderQuests(); } }, e.nav === m.id ? "길 안내 끄기" : "길 안내 켜기"))];
+  return [spread(left, right)];
 }
-/* 도감: 내가 얻어 본 것, 내가 아는 것만 있다. 전체가 몇 개인지는 알려 주지 않는다 */
 let codexCat = "mat", codexSel = null;
 function codexEntries(cat) {
   const p = W.player, e = G.ext(W), c = e.codex || {};
+  if (cat === "race") return A.racesInWorld(W).map((r) => ({ key: "r:" + r.id, name: r.name }));   /* 겨레 (나라·직업 쪽에서 옮겨 옴) */
   if (cat === "magic" || cat === "tech") {
     const ks = A.CONTENT.knowledge.filter((k) => !!k.lost === (cat === "magic") && p && A.knows(p, k.id)).map((k) => ({ key: "k:" + k.id, name: k.name }));
     if (cat === "tech" && p) ks.unshift({ key: "k:job", name: G.SKILL[p.job].name });
@@ -927,57 +983,66 @@ function codexEntries(cat) {
   }
   return Object.keys(c).filter((id) => G.ITEMS[id] && G.catOf(id) === cat).sort((a, b) => c[a].d - c[b].d).map((id) => ({ key: id, name: G.ITEMS[id].name, id }));
 }
-function codexDetail(key) {
+function codexDetail(key) {   /* 오른쪽 쪽: 큰 아이콘 · 이름 · 분류와 처음 얻은 날 · 수치 · 얻는 법 · 재료 · 쓰이는 곳 */
   const p = W.player, e = G.ext(W);
-  const rlist = (rs) => h("div", { class: "chips" }, rs.map((r) => r.build ? h("span", { class: "chip" }, r.name) : h(G.codexHas(W, r.out) ? "button" : "span", { class: "chip", type: "button", onclick: G.codexHas(W, r.out) ? () => openWin("codex", r.out) : undefined }, G.ITEMS[r.out].name)));
+  const rgrid = (rs) => h("div", { class: "bgrid small" }, rs.map((r) => r.build ? h("span", { class: "bslot", title: r.name }, icon("table", 24)) : h(G.codexHas(W, r.out) ? "button" : "span", { class: "bslot", type: "button", title: G.ITEMS[r.out].name, onclick: G.codexHas(W, r.out) ? () => openWin("codex", r.out) : undefined }, icon(r.out, 24))));
+  if (key.startsWith("r:")) {
+    const r = A.racesInWorld(W).find((x) => "r:" + x.id === key); if (!r) return [];
+    const n = W.alive().filter((x) => x.race === r.id).length, cu = r.culture;
+    return [pghead(r.name), ...bigItem(null, r.name, r.mix ? "두 겨레 사이에서 태어났다" : r.hidden ? "어느 날 나타났다" : ""),
+      h("div", { class: "lines" }, h("div", { class: "line" }, h("span", { class: "d" }, "지금"), h("span", { class: "t" }, `${n}명이 산다`)),
+        cu ? h("div", { class: "line" }, h("span", { class: "d" }, "귀히 여기는 것"), h("span", { class: "t" }, ({ honor: "명예", wealth: "재물", harmony: "조화", lore: "앎", wild: "자연", craft: "솜씨" })[cu.value])) : null,
+        cu ? h("div", { class: "line" }, h("span", { class: "d" }, "명절"), h("span", { class: "t" }, `${cu.festival.season} ‘${cu.festival.name}’`)) : null),
+      (() => { const ev = W.events.filter((x) => x && ["race_born", "contact"].includes(x.kind) && x.text.includes(r.name)); return ev.length ? [h("h3", null, "이 겨레의 일"), h("div", { class: "lines" }, ev.slice(-6).reverse().map((x) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(x.day)), h("span", { class: "t" }, x.text))))] : null; })()];
+  }
   if (key.startsWith("k:")) {
     const kid = key.slice(2);
-    if (kid === "job") { const sk = G.SKILL[p.job]; return [h("div", { class: "cxhead" }, icon("skill", 40), h("div", null, h("div", { class: "nm" }, sk.name), h("div", { class: "muted small" }, `직업 기술 · ${W.jobName(p)}`))), sk.hint ? h("p", null, sk.hint) : null]; }
+    if (kid === "job") { const sk = G.SKILL[p.job]; return [pghead(sk.name), ...bigItem("skill", sk.name, `직업 기술 · ${W.jobName(p)}`), sk.hint ? h("p", { class: "story" }, sk.hint) : null]; }
     const K = A.KNOW(kid), rs = A.CONTENT.recipes.filter((r) => r.know === kid);
-    return [h("div", { class: "cxhead" }, h("div", null, h("div", { class: "nm" }, K.name), h("div", { class: "muted small" }, `${K.lost ? "마법" : "기술"} · ${A.SKILL_LV_NAME[Math.max(1, A.skillLv(p, kid))]}`))), K.desc ? h("p", null, K.desc) : null,
-      rs.length ? [h("h4", null, "만들 수 있는 것"), rlist(rs)] : null];
+    return [pghead(K.name), ...bigItem(null, K.name, `${K.lost ? "마법" : "기술"} · ${A.SKILL_LV_NAME[Math.max(1, A.skillLv(p, kid))]}`), K.desc ? h("p", { class: "story" }, K.desc) : null, rs.length ? [h("h3", null, "만들 수 있는 것"), rgrid(rs)] : null];
   }
   const id = key, it = G.ITEMS[id], ent = (e.codex || {})[id] || { ways: [] };
-  const facts = [it.energy ? `기력 +${it.energy}` : null, it.heal ? `체력 +${it.heal}` : null, it.weapon ? `공격 ${it.weapon}` : null, it.yield ? `나무 ${it.yield}` : null, it.price ? `값 ${it.price}닢` : null, it.sell ? `팔면 ${it.sell}닢` : null].filter(Boolean);
   const known = G.knownRecipes(W), makes = known.filter((r) => r.out === id), uses = known.filter((r) => r.needs[id]);
   const crop = Object.values(G.CROPS).find((c) => c.item === id || "seed_" + c.item === id || (id === "seed_berry" && c.item === "strawberry"));
-  return [h("div", { class: "cxhead" }, icon(id, 40), h("div", null, h("div", { class: "nm" }, it.name), h("div", { class: "muted small" }, `${(G.CODEX_CATS.find(([k]) => k === G.catOf(id)) || [, ""])[1]} · ${W.date(ent.d)}`))),
-    facts.length ? h("div", { class: "chips" }, facts.map((f) => h("span", { class: "chip" }, f))) : null,
-    crop && it.seed ? h("div", { class: "chips" }, h("span", { class: "chip" }, crop.seasons.join("·")), h("span", { class: "chip" }, `${crop.days}일`)) : null,
-    ent.ways.length ? [h("h4", null, "얻은 방법"), h("table", { class: "facts" }, h("tbody", null, ent.ways.map((wy) => h("tr", null, h("th", null, wy.how), h("td", null, wy.at.join(", "))))))] : null,
-    makes.length ? [h("h4", null, "재료"), makes.map((r) => h("div", { class: "needs" }, Object.entries(r.needs).map(([nid, n]) => needChip(nid, n)), r.station === "workbench" ? h("span", { class: "chip" }, "작업대") : null))] : null,
-    uses.length ? [h("h4", null, "쓰이는 곳"), rlist(uses)] : null];
+  const stat = (ic, v, t) => (v ? h("span", { class: "bstat", title: t }, h("i", { class: "ic", style: `background-image:url(ui/ic_${ic}.png)` }), String(v)) : null);
+  return [pghead(it.name), ...bigItem(id, it.name, `${(G.CODEX_CATS.find(([k]) => k === G.catOf(id)) || [, ""])[1]} · ${W.date(ent.d)}에 처음 얻음`),
+    h("div", { class: "bstats" }, stat("fd", it.food, "배부름"), stat("en", it.energy, "기력"), stat("hp", it.heal, "체력"), stat("coin", it.sell, "팔면 받는 값"), it.weapon ? h("span", { class: "bstat" }, `공격 ${it.weapon}`) : null, crop && it.seed ? h("span", { class: "bstat" }, `${crop.seasons.join("·")} · ${crop.days}일`) : null),
+    ent.ways.length ? [h("h3", null, "얻은 방법"), h("div", { class: "lines" }, ent.ways.map((wy) => h("div", { class: "line" }, h("span", { class: "d" }, wy.how), h("span", { class: "t" }, wy.at.join(", ")))))] : null,
+    makes.length ? [h("h3", null, "재료"), ...makes.map((r) => needRows(Object.entries(r.needs))), makes.some((r) => r.station === "workbench") ? h("p", { class: "faint" }, "집 작업대에서 만든다.") : null] : null,
+    uses.length ? [h("h3", null, "쓰이는 곳"), rgrid(uses)] : null];
 }
-function winCodex() {
+function winCodex() {   /* 왼쪽 쪽: 분류 탭 + 얻은 것 격자, 오른쪽 쪽: 고른 것 */
   if (!playing()) return [h("p", null, "캐릭터가 없다.")];
+  const cats = [...G.CODEX_CATS, ["race", "겨레"]];
   const list = codexEntries(codexCat);
   if (!list.some((x) => x.key === codexSel)) codexSel = list[0] ? list[0].key : null;
-  return [h("div", { class: "cats", role: "tablist" }, G.CODEX_CATS.map(([k, label]) => { const n = codexEntries(k).length; return h("button", { type: "button", role: "tab", "aria-selected": String(codexCat === k), onclick: () => { codexCat = k; codexSel = null; renderWin(); } }, label, h("span", { class: "cnt" }, String(n))); })),
-    h("div", { class: "codex" },
-      h("div", { class: "cxlist" }, list.length ? list.map((x) => h("button", { type: "button", class: "cxitem", "aria-pressed": String(codexSel === x.key), onclick: () => { codexSel = x.key; renderWin(); } }, x.id ? icon(x.id, 28) : null, h("span", null, x.name))) : h("p", { class: "muted small" }, "비어 있다")),
-      codexSel ? h("div", { class: "cxdetail" }, codexDetail(codexSel)) : null)];
+  const left = [pghead("도감"), ptabs(cats.map(([k, l]) => [k, l]), codexCat, (k) => { codexCat = k; codexSel = null; renderWin(); }),
+    list.length ? h("div", { class: "bgrid" }, list.map((x) => h("button", { type: "button", class: "bslot", "aria-pressed": String(codexSel === x.key), title: x.name, onclick: () => { codexSel = x.key; renderWin(); } }, x.id ? icon(x.id, 32) : h("span", { class: "bglyph sm" }, x.name.slice(0, 2)))))
+      : h("p", { class: "faint" }, "아직 비어 있다. 얻거나 배우면 여기에 적힌다.")];
+  return [spread(left, codexSel ? codexDetail(codexSel) : [pghead("　")])];
 }
 let pTown = "", pJob = "";
-function winPeople() {   /* 왼쪽 쪽: 얼굴·이름·하트 줄 목록, 오른쪽 쪽: 고른 사람의 인물 수첩 */
+function winPeople() {   /* 왼쪽 쪽: 보기 탭 + 찾기 + 얼굴·이름·사이 줄, 오른쪽 쪽: 고른 사람의 인물 수첩 */
   const sc = A.storyScore(W), p = playing() ? W.player : null;
   const list = W.npcs.filter((n) => (pMode === "all" || (pMode === "follow" ? following(n.id) : (pMode === "alive") === n.alive)) && (!pSearch || n.name.includes(pSearch))
       && (!pTown || (n.alive && !n.at_war && n.town === pTown)) && (!pJob || n.job === pJob))
     .sort((a, b) => (following(b.id) - following(a.id)) || (sc.get(b.id) || 0) - (sc.get(a.id) || 0)).slice(0, 80);
   if ((bioId === null || !W.npcs[bioId]) && list.length) bioId = list[0].id;
   const sel = (label, val, opts, set) => h("select", { "aria-label": label, onchange: (e) => { set(e.target.value); renderWin(); } }, opts.map(([v, l]) => h("option", { value: v, selected: val === v }, l)));
-  const left = [pghead("인물", h("span", { class: "small muted" }, `${list.length}명`)),
+  const left = [pghead("인물", h("span", null, `${list.length}명`)),
+    ptabs([["alive", "사는 사람"], ["follow", "관심 ★"], ["dead", "고인"]], pMode, (v) => { pMode = v; renderWin(); }),
     h("div", { class: "filters" }, h("input", { type: "search", placeholder: "이름 (엔터)", "aria-label": "이름 검색", value: pSearch, onchange: (e) => { pSearch = e.target.value; renderWin(); } }),
-      sel("보기", pMode, [["alive", "살아 있는 사람"], ["follow", "관심 인물"], ["dead", "세상을 떠난 사람"], ["all", "모두"]], (v) => { pMode = v; }),
       sel("마을", pTown, [["", "모든 마을"], ...Object.values(W.towns).map((t) => [t.id, t.name])], (v) => { pTown = v; }),
       sel("직업", pJob, [["", "모든 직업"], ...A.CONTENT.jobs.map((j) => [j.id, j.name])], (v) => { pJob = v; })),
-    h("div", { class: "plist" }, list.map((n) => h("div", { class: "prow" + (n.alive ? "" : " dead") + (bioId === n.id ? " sel" : ""), role: "button", tabindex: 0, onclick: () => { bioId = n.id; renderWin(); }, onkeydown: (e) => { if (e.key === "Enter") { bioId = n.id; renderWin(); } } },
+    h("div", { class: "plist" }, list.map((n) => pickRow(bioId === n.id, () => { bioId = n.id; renderWin(); }, [
       h("span", { class: "pface" }, portraitCanvas(n, 32)),
-      h("span", { class: "pnm" }, h("b", null, n.name, n.controller === "player" ? " · 나" : ""), h("span", { class: "small muted" }, `${W.jobName(n)} · ${n.alive ? (n.at_war ? "전선" : W.towns[n.town].name) : "고인"}`)),
+      h("span", { class: "pnm" }, h("b", null, n.name, n.controller === "player" ? " · 나" : ""), h("span", { class: "faint" }, `${W.jobName(n)} · ${n.alive ? (n.at_war ? "전선" : W.towns[n.town].name) : "고인"}`)),
       p && n.id !== p.id ? h("span", { class: "rel" }, relWord(p, n)) : h("span"),
-      h("button", { class: "starbtn", type: "button", "aria-pressed": String(following(n.id)), "aria-label": `${n.name} 관심 인물`, onclick: (e) => { e.stopPropagation(); toggleFollow(n.id); renderWin(); } }, following(n.id) ? "★" : "☆"))))];
-  const right = bioId !== null && W.npcs[bioId] ? [bioCard(W.npcs[bioId])] : [pghead("　"), h("p", { class: "muted" }, "왼쪽에서 사람을 고르면 여기에 그 사람에 대해 아는 것이 적힌다.")];
+      h("button", { class: "starbtn", type: "button", "aria-pressed": String(following(n.id)), "aria-label": `${n.name} 관심 인물`, onclick: (e) => { e.stopPropagation(); toggleFollow(n.id); renderWin(); } }, following(n.id) ? "★" : "☆")], n.alive ? "" : "dead")))];
+  const right = bioId !== null && W.npcs[bioId] ? [bioCard(W.npcs[bioId])] : [pghead("　"), h("p", { class: "faint" }, "왼쪽에서 사람을 고르면 여기에 그 사람에 대해 아는 것이 적힌다.")];
   return [spread(left, right, "rfirst")];   /* 휴대폰: 고른 사람이 목록 위에 */
 }
+const MOOD = (t, price) => (t.fallen ? ["함락됨", "bad"] : price >= 4 ? ["굶주림", "bad"] : t.worry ? ["겨울 걱정", "mid"] : price >= 2 ? ["빠듯함", "mid"] : ["넉넉함", "good"]);
 const TRAIT_WORDS = [["kindness", 0.68, "다정함"], ["kindness", -0.25, "냉정함"], ["greed", 0.68, "돈에 밝음"], ["bravery", 0.72, "용감함"], ["bravery", -0.3, "겁이 많음"], ["ambition", 0.72, "야심만만"], ["ambition", -0.2, "욕심 없음"]];
 function traitWords(n) { return TRAIT_WORDS.filter(([k, v]) => (v > 0 ? n.traits[k] >= v : n.traits[k] <= -v)).map(([, , l]) => l); }
 function meter(v, col) { return h("span", { class: "meter" }, h("span", { style: `width:${Math.round(v * 100)}%;background:${col || "var(--gold)"}` })); }
@@ -1015,61 +1080,52 @@ function bioCard(n) {
         n.follows !== undefined && n.follows !== null && W.npcs[n.follows] ? h("div", { class: "bioline" }, `${W.npcs[n.follows].name}의 새 나라에 함께하기로 했다`) : null,
         n.bio ? h("div", { class: "bioline quote" }, `“${n.bio}”`) : null,
         h("div", { class: "chips" }, tw.length ? tw.map((t) => h("span", { class: "chip" }, t)) : h("span", { class: "bioline faint" }, pov ? "아직 잘 모르는 사람이다." : ""), n.dream && dreamKnown ? h("span", { class: "chip green" }, "꿈: " + A.dreamName(n)) : null)),
-      h("div", { class: "bioacts" },
-        here ? h("button", { class: "wbtn", type: "button", onclick: () => { const id = n.id; closeWin(); walkTo(k.x, k.y, () => openTalk(id)); } }, "찾아가 말 걸기") : null,
-        canTake ? h("button", { class: "link small", type: "button", onclick: () => takeOver(n) }, "이 인물로 살아보기") : null)),   /* 닫기는 창 오른쪽 위 하나뿐 */
-    h("div", { class: "grid2" },
-      h("div", null, dreamBox, relBox,
-        (fam.length || mixed) ? h("div", { class: "card soft" }, h("div", { class: "ttl" }, "가족"),
-          fam.length ? h("div", { class: "fam" }, fam.map((f) => h("button", { type: "button", onclick: () => { bioId = f.x.id; renderWin(); } }, h("b", null, f.rel), f.x.name, f.x.alive ? "" : " (고인)"))) : null,
-          mixed ? h("div", { class: "small muted" }, `혈통 ${mixed}`) : null) : null),
-      h("div", null, h("h3", { style: "margin-top:0" }, pov ? `내가 아는 ${n.name}의 일` : "일대기"),
-        life.length ? h("ul", { class: "list compact" }, life.slice(-30).reverse().map((e) => { return h("li", null, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text)); }))
-          : h("p", { class: "small muted" }, pov ? "아는 일이 아직 없다." : "기록된 일이 없다."))));
+    ),
+    dreamBox, relBox,   /* 순서: 머리 → 꿈 → 나와의 사이 → 가족 → 내가 아는 일 → 버튼 (docs/ui-wire/08_people.png) */
+    (fam.length || mixed) ? h("div", { class: "card soft" }, h("div", { class: "ttl" }, "가족"),
+      fam.length ? h("div", { class: "faces" }, fam.map((f) => h("button", { class: "facebtn", type: "button", title: f.x.name, onclick: () => { bioId = f.x.id; renderWin(); } }, h("span", { class: "pface" }, portraitCanvas(f.x, 36)), h("span", { class: "fl" }, f.rel + (f.x.alive ? "" : " (고인)"))))) : null,
+      mixed ? h("div", { class: "faint" }, `혈통 ${mixed}`) : null) : null,
+    h("div", { class: "card soft" }, h("div", { class: "ttl" }, pov ? `내가 아는 ${n.name}의 일` : "일대기"),
+      life.length ? h("div", { class: "lines" }, life.slice(-30).reverse().map((e) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text))))
+        : h("p", { class: "faint" }, pov ? "아는 일이 아직 없다." : "기록된 일이 없다.")),
+    here || canTake ? h("div", { class: "pagefoot" },   /* 닫기는 창 오른쪽 위 하나뿐 */
+      canTake ? h("button", { class: "linkbtn", type: "button", onclick: () => takeOver(n) }, "이 인물로 살아보기") : null,
+      here ? h("button", { class: "wbtn gold", type: "button", onclick: () => { const id = n.id; closeWin(); walkTo(k.x, k.y, () => openTalk(id)); } }, "찾아가 말 걸기") : null) : null);
 }
-/** 나라·직업: 이 세계에서 스스로 생겨난 것들. 세계마다 다르다 */
-function winNations() {
+function winNations() {   /* 왼쪽 쪽: 마계·전쟁 띠 + 나라 줄 (+ 나라 사이), 오른쪽 쪽: 한 나라. 겨레는 도감, 처음 생긴 일은 연대기로 옮겼다 */
   const nations = {};
   for (const t of Object.values(W.towns)) (nations[t.nation] = nations[t.nation] || []).push(t);
-  const nm = (id) => A.nationName(W, id);
-  const founded = W.founded || [], born = W.events.filter((e) => e && e.kind === "job_born");
-  const dreamer = W.alive().find((n) => n.dream && n.dream.id === "nation");
-  const who = (id) => W.npcs[id] ? h("button", { class: "link", type: "button", onclick: () => { bioId = id; openWin("people"); } }, W.npcs[id].name) : "누군가";
-  const L = A.lordOf(W), R = A.realmOf(W), K = A.kingsMood(W);
-  const warBox = h("div", { class: "card soft", style: "margin-bottom:10px" }, h("div", { class: "ttl" }, h("span", null, W.war.needLord ? "북쪽 마계" : L.name), h("span", { class: "chip" + (W.war.active ? " gold" : "") }, W.war.active ? `전쟁 중 · 전선 ${Math.round(W.war.front)}` : "평화")),
-    h("div", { class: "small" }, W.war.needLord ? "앞의 마왕이 쓰러진 뒤 아직 새 마왕이 일어서지 않았다." : `${A.lordWords(L).join(", ")}고들 한다.`),
-    h("div", { class: "small muted" }, `마계의 곳간은 ${A.realmWord(R.wealth)}는 소문이다.${K.kings.length ? ` 왕들은 ${K.resolve > 0.6 ? "싸울 뜻이 굳다" : K.mercy > 0.6 ? "싸움보다 화친을 바란다" : "신중하다"}.` : ""}`));
-  // 나라 사이와 왕국 전쟁
-  const NW = W.natWar, live = A.liveNations(W), pairs = [];
-  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) pairs.push([live[i], live[j], A.tieOf(W, live[i], live[j])]);
-  pairs.sort((x, y) => x[2] - y[2]);
-  const bandChip = (lb) => ({ 우호: "chip", 무난: "chip", 긴장: "chip gold", 적대: "chip red" })[lb];
-  const natBox = live.length > 1 ? h("div", { class: "card soft", style: "margin-bottom:10px" }, h("div", { class: "ttl" }, h("span", null, "나라 사이"), NW ? h("span", { class: "chip red" }, "왕국 전쟁 중") : null),
-    NW ? h("div", { style: "margin:4px 0 8px" }, h("div", { class: "small" }, `${jo(nm(NW.a), "이/가")} ${nm(NW.b)}의 ${W.towns[NW.town] ? W.towns[NW.town].name : ""}${W.towns[NW.town] ? jo(W.towns[NW.town].name, "을/를").slice(W.towns[NW.town].name.length) : ""} 두고 싸운 지 ${W.day - NW.since}일 · 전사 ${NW.dead[NW.a] || 0}명 대 ${NW.dead[NW.b] || 0}명`),
-      h("div", { class: "infrow" }, h("span", { class: "small" }, nm(NW.b)), meter(NW.front / 100, "var(--red)"), h("span", { class: "small" }, NW.front >= 60 ? "밀림" : NW.front <= 40 ? "버팀" : "팽팽"))) : null,
-    h("div", null, pairs.map(([a, b, v]) => { const bl = A.tieBaseline(W, a, b); return h("div", { class: "natrow" }, h("div", { class: "nm" }, h("span", null, `${nm(a)} · ${nm(b)}`), (() => { const lb = A.bandWithMargin((W.tieBands || {})[a < b ? `${a}|${b}` : `${b}|${a}`], v); return h("span", { class: bandChip(lb) }, lb); })()), bl.why.length ? h("div", { class: "small muted" }, bl.why.slice(0, 2).join(", ")) : null); })),
-    A.humanWoe(W) > 0.35 ? h("div", { class: "small", style: "color:var(--red);margin-top:4px" }, "인간 세계가 흔들리고 있다. 마계가 이 틈을 노릴지 모른다.") : null) : null;
-  return [
-    warBox,
-    natBox,
-    h("h3", { style: "margin-top:0" }, "이 세계의 나라"),
-    h("div", { class: "towns" }, Object.entries(nations).map(([nid, ts]) => {
-      const N = W.nations[nid] || {}, name = nm(nid);
-      const f = N.founder !== null && N.founder !== undefined ? { founder: N.founder, day: N.since, indep: N.from ? nm(N.from) : null } : null;
-      const pop = ts.reduce((s, t) => s + W.residents(t.id).length, 0);
-      return h("div", { class: "card town" + (f ? " here" : "") }, h("div", { class: "ttl" }, h("span", null, name), f ? h("span", { class: "chip gold" }, f.indep ? `${f.indep}에서 독립` : "이 세계에서 세워짐") : h("span", { class: "chip" }, "옛 나라")),
-        h("div", { class: "small" }, `마을 ${ts.map((t) => t.name).join(", ")} · 주민 ${pop}명${N.race && A.RACES[N.race] ? ` · ${A.RACES[N.race].name}의 나라` : ""}`),
-        N.ruler !== undefined && N.ruler !== null && W.npcs[N.ruler] && W.npcs[N.ruler].alive ? h("div", { class: "small" }, `${N.rulerTitle || "국왕"} `, who(N.ruler)) : null,
-        f ? h("div", { class: "small", style: "margin-top:4px" }, `${W.date(f.day)}, `, who(f.founder), W.npcs[f.founder] ? jo(W.npcs[f.founder].name, "이/가").slice(W.npcs[f.founder].name.length) + " 세웠다" : " 세웠다", W.npcs[f.founder] && W.npcs[f.founder].title ? ` · ${W.npcs[f.founder].title}` : "") : null);
-    })),
-    (() => { const gone = Object.values(W.nations).filter((N) => N.ended !== undefined && N.ended !== null); return gone.length ? h("p", { class: "small muted", style: "margin:8px 0 0" }, "사라진 나라: ", gone.map((N) => `${N.name} (${W.date(N.since)} ~ ${W.date(N.ended)})`).join(", ")) : null; })(),
-    dreamer ? h("div", { class: "card soft", style: "margin-top:10px" }, h("div", { class: "ttl" }, "새 나라를 꿈꾸는 사람"), h("div", { class: "small" }, who(dreamer.id), ` (${W.towns[dreamer.town].name}) — ${A.DREAMS.nation.text(dreamer, W, dreamer.dream)}`), h("div", { class: "small muted" }, "그를 찾아가 ‘꿈이 뭐예요?’라고 물으면 함께할 수 있다.")) : null,
-    h("h3", null, "이 세계의 종족"),
-    h("div", { class: "chips" }, A.racesInWorld(W).map((r) => h("span", { class: "chip" + (r.hidden || r.mix ? " gold" : ""), title: r.culture ? `${({ honor: "명예", wealth: "재물", harmony: "조화", lore: "앎", wild: "자연", craft: "솜씨" })[r.culture.value]}를 귀하게 여긴다 · ${r.culture.festival.season} ‘${r.culture.festival.name}’` : r.mix ? "두 종족 사이에서 태어났다" : r.hidden ? "어느 날 나타났다" : "" }, `${r.name} ${W.alive().filter((n) => n.race === r.id).length}명`))),
-    (() => { const ev = W.events.filter((e) => e && ["race_born", "contact", "independence", "discovery"].includes(e.kind)); return ev.length ? h("ul", { class: "list", style: "margin-top:6px" }, ev.slice(-8).reverse().map((e) => h("li", null, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text)))) : null; })(),
-    h("h3", null, "이 세계에서 처음 생긴 일"),
-    born.length ? h("ul", { class: "list" }, born.map((e) => h("li", null, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text)))) : h("p", { class: "small muted" }, "아직 없다. 사람들의 삶에 필요가 쌓이면 누군가 새 일을 시작한다."),
-    h("p", { class: "small muted" }, `아직 이 세계에 없는 일: ${A.CONTENT.jobs.filter((j) => !W.jobOpen(j.id)).map((j) => j.name).join(", ") || "없음"}`)];
+  const nm = (id) => A.nationName(W, id), L = A.lordOf(W), R = A.realmOf(W), K = A.kingsMood(W), NW = W.natWar, live = A.liveNations(W);
+  const who = (id) => (W.npcs[id] ? faceBtn(W.npcs[id]) : null);
+  const keys = [...Object.keys(nations), ...(live.length > 1 ? ["ties"] : [])];
+  if (!keys.includes(natSel)) natSel = keys[0];
+  const dreamer = W.alive().find((n) => n.dream && n.dream.id === "nation"), gone = Object.values(W.nations).filter((N) => N.ended !== undefined && N.ended !== null);
+  const left = [pghead("나라"),
+    h("div", { class: "warband" + (W.war.active ? " war" : "") }, h("b", null, W.war.needLord ? "북쪽 마계" : L.name), h("span", null, W.war.active ? `전쟁 중 · 전선 ${Math.round(W.war.front)}` : "평화"),
+      h("div", { class: "faint" }, W.war.needLord ? "앞의 마왕이 쓰러진 뒤 아직 새 마왕이 일어서지 않았다." : `${A.lordWords(L).join(", ")}고들 한다. 마계의 곳간은 ${A.realmWord(R.wealth)}는 소문이다.${K.kings.length ? ` 왕들은 ${K.resolve > 0.6 ? "싸울 뜻이 굳다" : K.mercy > 0.6 ? "화친을 바란다" : "신중하다"}.` : ""}`)),
+    h("div", { class: "plist" }, Object.entries(nations).map(([nid, ts]) => { const N = W.nations[nid] || {};
+      return pickRow(natSel === nid, () => { natSel = nid; renderWin(); }, [h("span", { class: "pnm" }, h("b", null, nm(nid)), h("span", { class: "faint" }, `마을 ${ts.length} · 주민 ${ts.reduce((s, t) => s + W.residents(t.id).length, 0)}`)), h("span", { class: "mood" }, N.founder !== null && N.founder !== undefined ? (N.from ? "독립" : "새 나라") : "옛 나라")]); }),
+      live.length > 1 ? pickRow(natSel === "ties", () => { natSel = "ties"; renderWin(); }, [h("span", { class: "pnm" }, h("b", null, "나라 사이"), h("span", { class: "faint" }, NW ? "왕국 전쟁 중" : "서로를 어떻게 보나"))], "mrow") : null),
+    dreamer ? h("p", { class: "faint" }, `${dreamer.name}(${W.towns[dreamer.town].name})이 새 나라를 꿈꾼다. 찾아가 ‘꿈이 뭐예요?’라고 물으면 함께할 수 있다.`) : null,
+    gone.length ? h("p", { class: "faint" }, "사라진 나라: ", gone.map((N) => `${N.name} (${W.date(N.since)} ~ ${W.date(N.ended)})`).join(", ")) : null];
+  let right;
+  if (natSel === "ties") {
+    const pairs = []; for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) pairs.push([live[i], live[j], A.tieOf(W, live[i], live[j])]);
+    pairs.sort((x, y) => x[2] - y[2]);
+    right = [pghead("나라 사이"),
+      NW ? h("div", { class: "warband war" }, h("b", null, `${nm(NW.a)} 대 ${nm(NW.b)}`), h("span", null, NW.front >= 60 ? "밀림" : NW.front <= 40 ? "버팀" : "팽팽"), h("div", { class: "faint" }, `${W.towns[NW.town] ? W.towns[NW.town].name + "을 두고 " : ""}싸운 지 ${W.day - NW.since}일 · 전사 ${NW.dead[NW.a] || 0}명 대 ${NW.dead[NW.b] || 0}명`)) : null,
+      h("div", { class: "lines" }, pairs.map(([a, b, v]) => { const bl = A.tieBaseline(W, a, b), lb = A.bandWithMargin((W.tieBands || {})[a < b ? `${a}|${b}` : `${b}|${a}`], v);
+        return h("div", { class: "line" }, h("span", { class: "t" }, h("b", null, `${nm(a)} · ${nm(b)}`), bl.why.length ? h("div", { class: "faint" }, bl.why.slice(0, 2).join(", ")) : null), h("span", { class: "mood " + ({ 우호: "good", 무난: "", 긴장: "mid", 적대: "bad" })[lb] }, lb)); })),
+      A.humanWoe(W) > 0.35 ? h("p", { class: "bioline", style: "color:var(--red)" }, "인간 세계가 흔들리고 있다. 마계가 이 틈을 노릴지 모른다.") : null];
+  } else {
+    const N = W.nations[natSel] || {}, ts = nations[natSel], f = N.founder !== null && N.founder !== undefined;
+    const king = N.ruler !== undefined && N.ruler !== null && W.npcs[N.ruler] && W.npcs[N.ruler].alive ? W.npcs[N.ruler] : null;
+    right = [pghead(nm(natSel)), h("div", { class: "townhead" }, h("span", { class: "faint" }, N.race && A.RACES[N.race] ? `${A.RACES[N.race].name}의 나라` : ""), h("span", { class: "mood big" }, f ? (N.from ? `${nm(N.from)}에서 독립` : "이 세계에서 세워짐") : "옛 나라")),
+      h("h3", null, "마을"), h("div", { class: "chips" }, ts.map((t) => h("button", { class: "chip", type: "button", onclick: () => { townSel = t.id; openWin("towns"); } }, t.name))),
+      king ? [h("h3", null, N.rulerTitle || "국왕"), h("div", { class: "faces" }, who(king.id))] : null,
+      f ? [h("h3", null, "세운 사람"), h("div", { class: "faces" }, who(N.founder)), h("p", { class: "faint" }, `${W.date(N.since)}에 세웠다${W.npcs[N.founder] && W.npcs[N.founder].title ? ` · ${W.npcs[N.founder].title}` : ""}`)] : null];
+  }
+  return [spread(left, right)];
 }
 /** 마을 재고: 지금 있는 마을은 눈앞의 것, 다른 마을은 가 봤거나 짐꾼에게 들은 만큼만 */
 function stockLine(t) {
@@ -1080,25 +1136,26 @@ function stockLine(t) {
   const when = here ? "" : ` (${W.day - seen.day === 0 ? "오늘" : W.day - seen.day + "일 전"} ${seen.how && seen.how !== "seen" ? seen.how + "에게 들음" : "본 것"})`;
   return h("div", { class: "small muted" }, `재고${when} ${items.length ? items.map(([id, k]) => `${G.ITEMS[id].name} ${k}${here ? `(${A.stockPrice(W, t, id)}닢)` : ""}`).join(" · ") : "없음"}`);
 }
-/** 마을: 세계를 마을 단위로 훑어본다 */
-function winTowns() {
-  const p = playing() ? W.player : null, sc = A.storyScore(W);
-  return [
-    h("div", { class: "towns" }, Object.values(W.towns).map((t) => {
-      const res = W.residents(t.id), adults = res.filter(A.isAdult), price = W.foodPrice(t);
-      const recent = W.events.filter((e) => e && e.town === t.id && e.imp >= 3 && W.day - e.day <= 30 && (!p || p.known.has(e.id))).slice(-3).reverse();
-      const notable = adults.slice().sort((a, b) => (sc.get(b.id) || 0) - (sc.get(a.id) || 0)).slice(0, 4);
-      const jobs = {}; for (const n of adults) jobs[n.job] = (jobs[n.job] || 0) + 1;
-      const mood = t.fallen ? ["함락됨", "bad"] : price >= 4 ? ["굶주림", "bad"] : t.worry ? ["겨울 걱정", "mid"] : price >= 2 ? ["빠듯함", "mid"] : ["넉넉함", "good"];
-      return h("div", { class: "town card" + (p && p.town === t.id ? " here" : "") },
-        h("div", { class: "ttl" }, h("span", null, t.name, h("span", { class: "small muted" }, ` · ${A.nationName(W, t.nation)}${t.border ? " · 국경" : ""}`)), h("span", { class: "chip " + mood[1] }, mood[0])),
-        h("div", { class: "small" }, `주민 ${res.length}명 · 곡식 한 끼 ${price}닢${t.store >= 1 ? ` · 곳간 비축 ${Math.round(t.store)}` : ""}${p && p.home === t.id ? " · 내 집" : ""}`),
-        stockLine(t),
-        t.agri && (t.agri.ids.length || t.agri.breed) ? h("div", { class: "small muted" }, `농법 ${t.agri.ids.map((id) => (A.CONTENT.innovations.find((x) => x.id === id) || {}).name).join("·")}${t.agri.breed ? ` · ${t.agri.breed}대 개량` : ""} · 수확 ×${A.farmMult(t).toFixed(2)}`) : null,
-        h("div", { class: "jobs" }, Object.entries(jobs).sort((a, b) => b[1] - a[1]).map(([j, c]) => h("span", { class: "chip" }, `${A.JOBS[j].name} ${c}`))),
-        h("div", { class: "sub" }, "이름난 사람"), h("div", { class: "fam" }, notable.map((n) => h("button", { type: "button", onclick: () => { bioId = n.id; openWin("people"); } }, following(n.id) ? "★ " : "", n.name, h("span", { class: "muted" }, ` ${W.jobName(n)}`)))),
-        h("div", { class: "sub" }, "요즘 이 마을"), recent.length ? h("ul", { class: "mini" }, recent.map((e) => h("li", null, h("span", { class: "muted" }, W.ago(e.day) + " "), e.text))) : h("div", { class: "small muted" }, p ? "들려온 소식이 없다." : "조용하다."));
-    }))];
+function winTowns() {   /* 왼쪽 쪽: 마을 줄, 오른쪽 쪽: 한 마을 (상태 도장 · 숫자 셋 · 시장 · 하는 일 · 이름난 사람 · 요즘 일) */
+  const p = playing() ? W.player : null, sc = A.storyScore(W), towns = Object.values(W.towns);
+  if (!W.towns[townSel]) townSel = p && W.towns[p.town] ? p.town : towns[0].id;
+  const left = [pghead("마을"), h("div", { class: "plist" }, towns.map((t) => { const m = MOOD(t, W.foodPrice(t));
+    return pickRow(townSel === t.id, () => { townSel = t.id; renderWin(); }, [h("span", { class: "pnm" }, h("b", null, t.name + (p && p.home === t.id ? " · 내 집" : "")), h("span", { class: "faint" }, `${A.nationName(W, t.nation)} · 주민 ${W.residents(t.id).length}`)), h("span", { class: "mood " + m[1] }, m[0])]); }))];
+  const t = W.towns[townSel], res = W.residents(t.id), adults = res.filter(A.isAdult), price = W.foodPrice(t), m = MOOD(t, price);
+  const recent = W.events.filter((e) => e && e.town === t.id && e.imp >= 3 && W.day - e.day <= 30 && (!p || p.known.has(e.id))).slice(-3).reverse();
+  const notable = adults.slice().sort((a, b) => (sc.get(b.id) || 0) - (sc.get(a.id) || 0)).slice(0, 5);
+  const jobs = {}; for (const n of adults) jobs[n.job] = (jobs[n.job] || 0) + 1;
+  const here = p && !p.outside && !p.trip && p.town === t.id, seen = here ? { day: W.day, stock: t.stock || {} } : (G.ext(W).stockSeen || {})[t.id];
+  const stock = seen ? Object.entries(seen.stock).filter(([id]) => G.ITEMS[id]).sort((a, b) => b[1] - a[1]).slice(0, 8) : [];
+  const right = [pghead(t.name), h("div", { class: "townhead" }, h("span", { class: "faint" }, `${A.nationName(W, t.nation)}${t.border ? " · 국경" : ""}`), h("span", { class: "mood big " + m[1] }, m[0])),
+    h("div", { class: "bstats" }, h("span", { class: "bstat", title: "주민" }, `주민 ${res.length}`), h("span", { class: "bstat", title: "곡식 한 끼" }, h("i", { class: "ic", style: "background-image:url(ui/ic_coin.png)" }), `한 끼 ${price}`), t.store >= 1 ? h("span", { class: "bstat", title: "곳간 비축" }, `곳간 ${Math.round(t.store)}`) : null),
+    h("h3", null, here ? "시장 (지금)" : seen ? `시장 (${W.day - seen.day === 0 ? "오늘" : W.day - seen.day + "일 전"} ${seen.how && seen.how !== "seen" ? seen.how + "에게 들음" : "본 것"})` : "시장"),
+    stock.length ? h("div", { class: "bgrid small" }, stock.map(([id, k]) => h("span", { class: "bslot", title: `${G.ITEMS[id].name} ${k}${here ? ` · ${A.stockPrice(W, t, id)}닢` : ""}` }, icon(id, 24), h("span", { class: "n" }, String(k))))) : h("p", { class: "faint" }, seen ? "물건이 없다." : "가 보거나 짐꾼에게 들어야 안다."),
+    h("h3", null, "하는 일"), h("div", { class: "chips" }, Object.entries(jobs).sort((a, b) => b[1] - a[1]).map(([j, c]) => h("span", { class: "chip" }, `${A.JOBS[j].name} ${c}`))),
+    t.agri && (t.agri.ids.length || t.agri.breed) ? h("p", { class: "faint" }, `농법 ${t.agri.ids.map((id) => (A.CONTENT.innovations.find((x) => x.id === id) || {}).name).join("·")}${t.agri.breed ? ` · ${t.agri.breed}대 개량` : ""}`) : null,
+    h("h3", null, "이름난 사람"), h("div", { class: "faces" }, notable.map((n) => faceBtn(n, (following(n.id) ? "★ " : "") + n.name))),
+    h("h3", null, "요즘 이 마을"), recent.length ? h("div", { class: "lines" }, recent.map((e) => h("div", { class: "line" }, h("span", { class: "d" }, W.ago(e.day)), h("span", { class: "t" }, e.text)))) : h("p", { class: "faint" }, p ? "들려온 소식이 없다." : "조용하다.")];
+  return [spread(left, right)];
 }
 function takeOver(n) {
   const old = W.player;
@@ -1118,20 +1175,31 @@ function takeOver(n) {
   autosave(); closeWin();
 }
 let chronTown = "all";
-/** 세계 연대기: 해마다 묶고, 마을로 골라 보고, 기록에 나온 사람을 누르면 그 사람 수첩이 열린다 */
-function winChron() {
-  const chains = A.feuds(W, 5);
+function winChron() {   /* 왼쪽 쪽: 마을 탭 + 해 목록 + 원한의 사슬·처음 생긴 일, 오른쪽 쪽: 고른 것 */
   const all = W.chronicle.slice().reverse().map((id) => W.events[id]).filter(Boolean);
   const towns = [...new Set(all.map((e) => e.town).filter((t) => t && W.towns[t]))];
+  if (chronTown !== "all" && !towns.includes(chronTown)) chronTown = "all";
   const evs = all.filter((e) => chronTown === "all" || e.town === chronTown).slice(0, 400);
   const yearOf = (e) => (String(W.date(e.day)).match(/^(\d+)년/) || [])[1] || "?";
-  const who = (id) => (id !== undefined && id !== null && W.npcs[id] ? h("button", { class: "link small", type: "button", onclick: () => { bioId = id; openWin("people"); } }, W.npcs[id].name) : null);
-  const groups = [];
-  for (const e of evs) { const y = yearOf(e); if (!groups.length || groups[groups.length - 1].y !== y) groups.push({ y, list: [] }); groups[groups.length - 1].list.push(e); }
-  return [h("h3", null, "세계 연대기"),
-    towns.length > 1 ? h("div", { class: "chips", style: "margin-bottom:8px" }, [["all", "모든 곳"], ...towns.map((t) => [t, W.towns[t].name])].map(([id, nm]) => h("button", { class: "chip" + (chronTown === id ? " gold" : ""), type: "button", "aria-pressed": String(chronTown === id), onclick: () => { chronTown = id; renderWin(); } }, nm))) : null,
-    groups.length ? groups.map((g) => [h("div", { class: "sub" }, `${g.y}년`), h("ul", { class: "list" }, g.list.map((e) => h("li", null, h("span", { class: "d" }, W.date(e.day).replace(/^\d+년 /, "")), h("span", { class: "t" }, e.text, " ", who(e.actor), e.target !== e.actor ? who(e.target) : null))))]) : h("p", { class: "muted" }, chronTown === "all" ? "아직 역사에 남을 일은 없다." : "이곳에선 아직 역사에 남을 일이 없다."),
-    h("h3", null, "원한의 사슬"), chains.length ? chains.map((ch) => h("div", { class: "chain" }, h("ul", { class: "list" }, ch.map((e) => h("li", null, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" + (e.kind === "vow" ? " muted" : "") }, e.text)))))) : h("p", { class: "muted" }, "꼬리를 무는 원한은 아직 없다.")];
+  const years = []; for (const e of evs) { const y = yearOf(e); if (!years.length || years[years.length - 1].y !== y) years.push({ y, list: [] }); years[years.length - 1].list.push(e); }
+  if (!(chronSel === "feud" || chronSel === "first" || years.some((g) => g.y === chronSel))) chronSel = years[0] ? years[0].y : "first";
+  const left = [pghead("연대기"),
+    towns.length > 1 ? ptabs([["all", "모든 곳"], ...towns.map((t) => [t, W.towns[t].name])], chronTown, (v) => { chronTown = v; renderWin(); }) : null,
+    years.length ? h("div", { class: "plist" }, years.map((g) => pickRow(chronSel === g.y, () => { chronSel = g.y; renderWin(); }, [h("span", { class: "pnm" }, h("b", null, `${g.y}년`)), h("span", { class: "faint" }, `${g.list.length}가지 일`)]))) : h("p", { class: "faint" }, chronTown === "all" ? "아직 역사에 남을 일은 없다." : "이곳에선 아직 역사에 남을 일이 없다."),
+    h("div", { class: "plist", style: "margin-top:10px" },
+      pickRow(chronSel === "feud", () => { chronSel = "feud"; renderWin(); }, [h("span", { class: "pnm" }, h("b", null, "원한의 사슬"))], "mrow"),
+      pickRow(chronSel === "first", () => { chronSel = "first"; renderWin(); }, [h("span", { class: "pnm" }, h("b", null, "이 세계에서 처음 생긴 일"))], "mrow"))];
+  const whoL = (id) => (id !== undefined && id !== null && W.npcs[id] ? h("button", { class: "linkbtn", type: "button", onclick: () => { bioId = id; openWin("people"); } }, W.npcs[id].name) : null);
+  let right;
+  if (chronSel === "feud") { const chains = A.feuds(W, 5);
+    right = [pghead("원한의 사슬"), chains.length ? chains.map((ch) => h("div", { class: "lines chain" }, ch.map((e) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" + (e.kind === "vow" ? " faint" : "") }, e.text))))) : h("p", { class: "faint" }, "꼬리를 무는 원한은 아직 없다.")];
+  } else if (chronSel === "first") { const born = W.events.filter((e) => e && e.kind === "job_born");
+    right = [pghead("처음 생긴 일"), born.length ? h("div", { class: "lines" }, born.map((e) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text)))) : h("p", { class: "faint" }, "아직 없다. 사람들의 삶에 필요가 쌓이면 누군가 새 일을 시작한다."),
+      h("p", { class: "faint" }, `아직 이 세계에 없는 일: ${A.CONTENT.jobs.filter((j) => !W.jobOpen(j.id)).map((j) => j.name).join(", ") || "없음"}`)];
+  } else { const g = years.find((x) => x.y === chronSel);
+    right = [pghead(`${chronSel}년`), h("div", { class: "lines" }, g.list.map((e) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(e.day).replace(/^\d+년 /, "")), h("span", { class: "t" }, e.text, " ", whoL(e.actor), e.target !== e.actor ? whoL(e.target) : null))))];
+  }
+  return [spread(left, right)];
 }
 function winHelp() {
   const k = (a, b) => [h("span", null, a.split(" ").map((x) => h("kbd", null, x))), h("span", null, b)];
