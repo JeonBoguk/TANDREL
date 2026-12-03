@@ -27,6 +27,7 @@ let W = null, view = null;
 let speed = 1, obsRun = false, obsSpeed = 2;
 let session = null, bmenu = null, win = null, winArg = null, epView = null;
 let keys = new Set(), path = [], pathThen = null, carry = 0, lastT = performance.now(), sinceSave = 0, hudT = 0, miniT = 0, hereT = 0, hereOpen = true;
+let bagSel = null, bagCat = "all";
 let bioId = null, graphSel = null, storyFilter = "all", godView = false, confirmKey = null, pSearch = "", pMode = "alive";
 const AUTO_KEY = "asteria.autosave.v3";
 
@@ -669,19 +670,38 @@ function renderWin() {
   const scroll = box.querySelector(".body") && box.dataset.win === win ? box.querySelector(".body").scrollTop : 0;
   box.dataset.win = win;
   $("#game").classList.add("winopen");
-  box.replaceChildren(...(g ? [ribbons()] : []), h("div", { class: "title" }, h("span", null, g ? g.title : titles[win]), h("button", { class: "x", type: "button", onclick: closeWin, "aria-label": "닫기" }, "✕ 닫기")), ...[tabStrip()].filter(Boolean), h("div", { class: "body" + (win === "map" ? " mapwin" : "") + (win === "born" ? " born" : "") }, fn()));
+  const content = fn(), two = content && content[0] && content[0].classList && content[0].classList.contains("spread");
+  box.classList.toggle("spreadwin", !!two);
+  box.replaceChildren(...(g ? [ribbons()] : []), h("div", { class: "title" }, h("span", null, g ? g.title : titles[win]), h("button", { class: "x", type: "button", onclick: closeWin, "aria-label": "닫기" }, "✕ 닫기")), ...[tabStrip()].filter(Boolean), h("div", { class: "body" + (win === "map" ? " mapwin" : "") + (win === "born" ? " born" : "") }, content));
   box.querySelector(".body").scrollTop = scroll;
   if (win === "map") requestAnimationFrame(drawFullMap);
 }
-function winInfo() {
+/** 펼친 두 쪽(U3, docs/UI_U3_PAGES.md): 왼쪽 쪽은 고르는 곳, 오른쪽 쪽은 고른 것의 자세한 쪽. 가운데에 고리 줄 */
+function spread(left, right, cls) { return h("div", { class: "spread" + (cls ? " " + cls : "") }, h("section", { class: "page l" }, left), h("span", { class: "gutter", "aria-hidden": "true" }), h("section", { class: "page r" }, right)); }
+const pghead = (text, extra) => h("div", { class: "pghead" }, h("span", null, text), extra || null);
+/** 하트 다섯: 호감은 빨강, 미움은 검게 */
+function hearts(v) { const n = Math.min(5, Math.round(Math.abs(v) / 20)); return h("span", { class: "hearts" + (v < 0 ? " bad" : ""), title: S.attitudeWord(v) }, [0, 1, 2, 3, 4].map((i) => h("i", { class: i < n ? "on" : "" }))); }
+function winInfo() {   /* 왼쪽 쪽: 얼굴·이름·사는 곳·가족, 오른쪽 쪽: 성격·기술·마법·아는 것 */
   if (!playing()) return [h("p", null, "캐릭터가 없다.")];
   const p = W.player, e = G.ext(W), fam = S.familyList(W, p);
-  return [h("div", { class: "grid2" },
-    h("div", null, h("div", { class: "row" }, portraitCanvas(p, 72), h("div", null, h("div", { style: "font-family:var(--ui);font-size:20px" }, p.name), h("div", { class: "muted" }, `${A.RACES[p.race].name} · ${W.jobName(p)}${p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : ""} · ${A.age(p)}세`), h("div", { class: "gold" }, `₲ ${Math.floor(p.gold)} · 명성 ${p.fame}`))),
-      h("h3", null, "성격"), h("div", { class: "traits" }, [["탐욕", "greed"], ["선량", "kindness"], ["용기", "bravery"], ["야망", "ambition"]].map(([l, k]) => [h("span", null, l), h("span", { class: "tb" }, h("span", { style: `width:${p.traits[k] * 100}%` }))])),
-      h("h3", null, "직업 기술"), h("div", null, G.SKILL[p.job].name),
-      p.job === "hand" ? h("button", { class: "wbtn gold", type: "button", style: "margin-top:6px", onclick: () => openWin("jobpick") }, "내 일 정하기") : null,
-      (() => { const mm = G.myMagic(W), EL = window.MAGIC_EL || {}; if (!mm.length) return null; G.ensureSpell(W);
+  const row = (ic, label, val) => h("div", { class: "irow" }, ic, h("span", { class: "muted" }, label), h("b", null, val));
+  const icI = (k) => h("i", { class: "ic", style: `background-image:url(ui/ic_${k}.png)` });
+  const left = [pghead("나"),
+    h("div", { class: "mecard" }, h("div", { class: "pframe" }, portraitCanvas(p, 96)),
+      h("div", { class: "plate" }, p.name), h("div", { class: "small muted" }, `${A.RACES[p.race].name} · ${A.age(p)}세`)),
+    row(icon("skill", 16), "일", `${W.jobName(p)}${p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : ""}`),
+    row(icon("table", 16), "사는 곳", p.home ? `${W.towns[p.home].name}의 집` : "없음"),
+    row(icI("coin"), "가진 돈", `${Math.floor(p.gold)}닢`), row(icI("scroll"), "명성", String(p.fame)),
+    h("h3", null, "가족"),
+    fam.length ? h("div", { class: "fam" }, fam.map((f) => h("button", { type: "button", onclick: () => { bioId = f.x.id; openWin("people"); } }, h("b", null, f.rel), f.x.name, f.x.alive ? ` · ${f.x.at_war ? "전선" : W.towns[f.x.town].name}` : " (고인)"))) : h("p", { class: "muted small" }, "없음"),
+    p.goal ? [h("h3", null, "품은 마음"), h("div", { style: "color:var(--red)" }, `${W.npcs[p.goal.target].name}에게 복수를 다짐했다.`)] : null,
+    e.wanted.level ? [h("h3", null, "수배"), h("div", { class: "wanted" }, `${"★".repeat(e.wanted.level)} ${W.towns[e.wanted.town].name}에서 쫓기는 중`)] : null];
+  const seg = (v, col) => { const n = Math.round(Math.max(0, Math.min(1, (v + 1) / 2)) * 10); return h("span", { class: "segs" }, [...Array(10)].map((_, i) => h("i", { style: i < n ? `background:${col}` : "" }))); };
+  const right = [pghead("마음과 솜씨"),
+    h("h3", null, "성격"), h("div", { class: "traits2" }, [["탐욕", "greed", "#c8963a"], ["선량", "kindness", "#6c9a4a"], ["용기", "bravery", "#b9563f"], ["야망", "ambition", "#5a74a8"]].map(([l, k, c]) => [h("span", null, l), seg(p.traits[k], c)])),
+    h("h3", null, "직업 기술"), h("div", { class: "row", style: "gap:8px;align-items:center" }, h("span", { class: "badge2" }, icon("skill", 28)), G.SKILL[p.job].name),
+    p.job === "hand" ? h("button", { class: "wbtn gold", type: "button", style: "margin-top:6px", onclick: () => openWin("jobpick") }, "내 일 정하기") : null,
+    (() => { const mm = G.myMagic(W), EL = window.MAGIC_EL || {}; if (!mm.length) return null; G.ensureSpell(W);
         return [h("h3", null, "익힌 마법"), h("div", { class: "chips" }, mm.map((m) => h("button", { type: "button", class: "chip" + (e.spell === m.id ? " gold" : ""), style: `border-color:${EL[m.id].color}`, "aria-pressed": String(e.spell === m.id), title: `싸움: ${EL[m.id].special} — ${EL[m.id].specialHint}. 싸움 밖: ${EL[m.id].use}`, onclick: () => { e.spell = m.id; renderWin(); } }, `${EL[m.id].name} Lv${m.lv}`))),
           (() => { const D = EL[e.spell]; return D ? h("div", { class: "small muted" }, `‘주문’으로: ${D.use} · 싸움 특기: ${D.special}`) : null; })(),
           h("h3", null, "마법 칸 (Z X V G)"), h("div", { class: "skillkeys" }, SKILL_KEYS.map((k) => { const sk = skillSlots();
@@ -689,28 +709,37 @@ function winInfo() {
             return h("label", { class: "row small", style: "gap:6px;align-items:center" }, h("kbd", null, k.toUpperCase()),
               h("select", { "aria-label": `${k.toUpperCase()} 칸`, onchange: (ev) => { sk[k] = ev.target.value || null; renderHotbar(true); } },
                 opts.map(([v, l]) => h("option", { value: v, selected: (sk[k] || "") === v ? "selected" : null }, l)))); }))]; })(),
-      h("h3", null, "아는 것"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id)); return ks.length ? h("div", { class: "chips" }, ks.map((k) => { const lv = A.skillLv(p, k.id); return h("button", { type: "button", class: "chip" + (k.lost ? " accent" : ""), onclick: () => openWin("codex", "k:" + k.id) }, k.name, lv >= 2 ? h("span", { class: "muted" }, ` ${A.SKILL_LV_NAME[lv]}`) : null); })) : h("p", { class: "small muted", style: "margin:0" }, "없음"); })()),
-    h("div", null,
-      h("h3", null, "가족"),
-      fam.length ? h("div", { class: "fam" }, fam.map((f) => h("button", { type: "button", onclick: () => { bioId = f.x.id; openWin("people"); } }, h("b", null, f.rel), f.x.name, f.x.alive ? ` · ${f.x.at_war ? "전선" : W.towns[f.x.town].name}` : " (고인)")))
-        : h("p", { class: "muted small" }, "없음"),
-      h("h3", null, "살아가는 곳"), h("div", null, p.home ? `${W.towns[p.home].name}의 집` : "없음"),
-      p.goal ? [h("h3", null, "품은 마음"), h("div", { style: "color:var(--red)" }, `${W.npcs[p.goal.target].name}에게 복수를 다짐했다.`)] : null,
-      e.wanted.level ? [h("h3", null, "수배"), h("div", { class: "wanted" }, `${"★".repeat(e.wanted.level)} ${W.towns[e.wanted.town].name}에서 쫓기는 중`)] : null))];
+    h("h3", null, "아는 것"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id)); return ks.length ? h("div", { class: "chips" }, ks.map((k) => { const lv = A.skillLv(p, k.id); return h("button", { type: "button", class: "chip" + (k.lost ? " accent" : ""), onclick: () => openWin("codex", "k:" + k.id) }, k.name, lv >= 2 ? h("span", { class: "muted" }, ` ${A.SKILL_LV_NAME[lv]}`) : null); })) : h("p", { class: "small muted", style: "margin:0" }, "없음"); })()]; 
+  return [spread(left, right)];
 }
-function winBag() {
-  const e = G.ext(W), ids = Object.keys(e.inv).filter((id) => e.inv[id] > 0);
-  if (!ids.length) return [h("p", { class: "muted" }, "가방이 비었다.")];
-  return [h("div", { class: "bag" }, ids.map((id) => {
-    const it = G.ITEMS[id], inHot = e.hot.includes(id);
-    const look = id === "skill" ? () => openWin("codex", "k:job") : () => openWin("codex", id);
-    return h("div", { class: "item" }, h("button", { class: "ic", type: "button", "aria-label": `${it.name} 도감`, onclick: look }, icon(id)), h("div", null, h("button", { class: "nm link", type: "button", onclick: look }, id === "skill" ? G.SKILL[W.player.job].name : it.name), h("div", { class: "small muted" }, it.tool ? "" : `×${e.inv[id]}`)),
-      h("div", { class: "acts" },
-        (it.food || it.heal) ? h("button", { class: "wbtn", type: "button", onclick: () => { toast(G.eat(W, id)); renderWin(); renderHotbar(true); } }, "먹기") : null,
-        it.teaches ? h("button", { class: "wbtn gold", type: "button", onclick: () => { toast(G.readScroll(W, id), "good"); renderWin(); renderHotbar(true); } }, "읽기") : null,
-        h("button", { class: "wbtn", type: "button", onclick: () => { if (inHot) { e.hot = e.hot.filter((x) => x !== id); e.sel = Math.min(e.sel, e.hot.length - 1); } else if (e.hot.length < 10) e.hot.push(id); renderHotbar(true); renderWin(); } }, inHot ? "단축바에서 빼기" : "단축바에 넣기"),
-        !it.tool ? h("button", { class: "wbtn danger", type: "button", onclick: () => { G.take(W, id, 1); renderHotbar(true); renderWin(); } }, "1개 버리기") : null));
-  }))];
+const BAG_CATS = [["all", "전체", "bag"], ["food", "먹을 것", "bread"], ["tool", "도구", "axe"], ["stuff", "재료", "stone"]];
+const bagCatOf = (it) => (it.food || it.heal ? "food" : it.tool ? "tool" : "stuff");
+function winBag() {   /* 왼쪽 쪽: 분류 탭 + 칸 격자, 오른쪽 쪽: 고른 물건 */
+  const e = G.ext(W), all = Object.keys(e.inv).filter((id) => e.inv[id] > 0 && G.ITEMS[id]);
+  const ids = all.filter((id) => bagCat === "all" || bagCatOf(G.ITEMS[id]) === bagCat);
+  if (!all.includes(bagSel)) bagSel = ids[0] || all[0] || null;
+  const slots = ids.map((id) => { const it = G.ITEMS[id];
+    return h("button", { class: "bslot", type: "button", "aria-pressed": String(id === bagSel), title: it.name, "aria-label": `${it.name}${it.tool ? "" : ` ${e.inv[id]}개`}`, onclick: () => { bagSel = id; renderWin(); } },
+      icon(id, 32), !it.tool ? h("span", { class: "n" }, String(e.inv[id])) : null, e.hot.includes(id) ? h("span", { class: "hot", title: "단축바에 있음" }) : null); });
+  while (slots.length < Math.max(20, Math.ceil(slots.length / 5) * 5)) slots.push(h("span", { class: "bslot empty", "aria-hidden": "true" }));
+  const left = [pghead("가방", h("span", { class: "small muted" }, `${all.length}가지`)),
+    h("div", { class: "bcats", role: "tablist" }, BAG_CATS.map(([c, l, ic]) => h("button", { type: "button", role: "tab", class: "bcat", "aria-selected": String(bagCat === c), title: l, "aria-label": l, onclick: () => { bagCat = c; renderWin(); } }, icon(ic || "bag", 24)))),
+    h("div", { class: "bgrid" }, slots)];
+  if (!bagSel) return [spread(left, [pghead("　"), h("p", { class: "muted" }, "가방이 비었다.")])];
+  const id = bagSel, it = G.ITEMS[id], inHot = e.hot.includes(id), name = id === "skill" ? G.SKILL[W.player.job].name : it.name, src = G.sourcesOf(W, id);
+  const stat = (ic, v, t) => (v ? h("span", { class: "bstat", title: t }, h("i", { class: "ic", style: `background-image:url(ui/ic_${ic}.png)` }), String(v)) : null);
+  const right = [pghead(name),
+    h("div", { class: "bbig" }, icon(id, 64)),
+    h("p", { class: "bdesc" }, it.hint || (src[0] ? src[0] : "")),
+    h("div", { class: "bstats" }, stat("fd", it.food, "배부름"), stat("en", it.energy, "기력"), stat("hp", it.heal, "체력"), stat("coin", it.sell, "팔면 받는 값")),
+    !it.tool ? h("p", { class: "small muted", style: "text-align:center;margin:0" }, `${e.inv[id]}개 가지고 있다`) : null,
+    h("div", { class: "bacts" },
+      (it.food || it.heal) ? h("button", { class: "wbtn gold", type: "button", onclick: () => { toast(G.eat(W, id)); renderWin(); renderHotbar(true); } }, "먹기") : null,
+      it.teaches ? h("button", { class: "wbtn gold", type: "button", onclick: () => { toast(G.readScroll(W, id), "good"); renderWin(); renderHotbar(true); } }, "읽기") : null,
+      h("button", { class: "wbtn" + (it.food || it.heal || it.teaches ? "" : " gold"), type: "button", onclick: () => { if (inHot) { e.hot = e.hot.filter((x) => x !== id); e.sel = Math.min(e.sel, e.hot.length - 1); } else if (e.hot.length < 10) e.hot.push(id); renderHotbar(true); renderWin(); } }, inHot ? "단축바에서 빼기" : "단축바에 넣기")),
+    h("div", { class: "blinks" }, h("button", { class: "linkbtn", type: "button", onclick: () => openWin("codex", id === "skill" ? "k:job" : id) }, "도감에서 보기"),
+      !it.tool ? h("button", { class: "linkbtn danger", type: "button", onclick: () => { G.take(W, id, 1); renderHotbar(true); renderWin(); } }, "1개 버리기") : null)];
+  return [spread(left, right)];
 }
 /** 재료 칩: 가진 수/필요한 수. 도감에 있으면 눌러서 본다 */
 function needChip(id, n) {
@@ -925,27 +954,25 @@ function winCodex() {
       codexSel ? h("div", { class: "cxdetail" }, codexDetail(codexSel)) : null)];
 }
 let pTown = "", pJob = "";
-function winPeople() {
-  const out = [];
-  if (bioId !== null && W.npcs[bioId]) out.push(bioCard(W.npcs[bioId]));
+function winPeople() {   /* 왼쪽 쪽: 얼굴·이름·하트 줄 목록, 오른쪽 쪽: 고른 사람의 인물 수첩 */
   const sc = A.storyScore(W), p = playing() ? W.player : null;
   const list = W.npcs.filter((n) => (pMode === "all" || (pMode === "follow" ? following(n.id) : (pMode === "alive") === n.alive)) && (!pSearch || n.name.includes(pSearch))
       && (!pTown || (n.alive && !n.at_war && n.town === pTown)) && (!pJob || n.job === pJob))
-    .sort((a, b) => (following(b.id) - following(a.id)) || (sc.get(b.id) || 0) - (sc.get(a.id) || 0)).slice(0, 120);
+    .sort((a, b) => (following(b.id) - following(a.id)) || (sc.get(b.id) || 0) - (sc.get(a.id) || 0)).slice(0, 80);
+  if ((bioId === null || !W.npcs[bioId]) && list.length) bioId = list[0].id;
   const sel = (label, val, opts, set) => h("select", { "aria-label": label, onchange: (e) => { set(e.target.value); renderWin(); } }, opts.map(([v, l]) => h("option", { value: v, selected: val === v }, l)));
-  out.push(h("div", { class: "filters" }, h("input", { type: "search", placeholder: "이름 검색 (엔터)", "aria-label": "이름 검색", value: pSearch, onchange: (e) => { pSearch = e.target.value; renderWin(); } }),
-    sel("보기", pMode, [["alive", "살아 있는 사람"], ["follow", "관심 인물"], ["dead", "세상을 떠난 사람"], ["all", "모두"]], (v) => { pMode = v; }),
-    sel("마을", pTown, [["", "모든 마을"], ...Object.values(W.towns).map((t) => [t.id, t.name])], (v) => { pTown = v; }),
-    sel("직업", pJob, [["", "모든 직업"], ...A.CONTENT.jobs.map((j) => [j.id, j.name])], (v) => { pJob = v; }),
-    h("span", { class: "small muted" }, `${list.length}명`)));
-  out.push(h("div", { class: "tablewrap" }, h("table", { class: "people" }, h("thead", null, h("tr", null, ["", "이름", "종족·직업", "나이", "마을", p ? "나와의 사이" : "꿈", "명성"].map((t) => h("th", null, t)))),
-    h("tbody", null, list.map((n) => h("tr", { class: (n.alive ? "" : "dead") + (bioId === n.id ? " sel" : ""), onclick: () => { bioId = n.id; renderWin(); $("#win .body").scrollTop = 0; } },
-      h("td", null, h("button", { class: "starbtn", type: "button", "aria-pressed": String(following(n.id)), "aria-label": `${n.name} 관심 인물`, onclick: (e) => { e.stopPropagation(); toggleFollow(n.id); renderWin(); } }, following(n.id) ? "★" : "☆")),
-      h("td", null, h("span", { class: "jdot", style: `background:${jobColor(n.job)}` }), n.name, n.controller === "player" ? " · 나" : ""), h("td", null, `${A.RACES[n.race].name} ${W.jobName(n)}`), h("td", { class: "num" }, A.age(n)),
-      h("td", null, n.alive ? (n.at_war ? "전선" : W.towns[n.town].name) : "고인"),
-      h("td", { class: "muted" }, p ? (n.id === p.id ? "" : S.relTag(p, n) || (Math.abs(A.opinion(p, n.id)) >= 8 ? S.attitudeWord(A.opinion(p, n.id)) : "모르는 사이")) : n.dream ? A.dreamName(n) : "—"),
-      h("td", { class: "num" }, n.fame)))))));
-  return out;
+  const left = [pghead("인물", h("span", { class: "small muted" }, `${list.length}명`)),
+    h("div", { class: "filters" }, h("input", { type: "search", placeholder: "이름 (엔터)", "aria-label": "이름 검색", value: pSearch, onchange: (e) => { pSearch = e.target.value; renderWin(); } }),
+      sel("보기", pMode, [["alive", "살아 있는 사람"], ["follow", "관심 인물"], ["dead", "세상을 떠난 사람"], ["all", "모두"]], (v) => { pMode = v; }),
+      sel("마을", pTown, [["", "모든 마을"], ...Object.values(W.towns).map((t) => [t.id, t.name])], (v) => { pTown = v; }),
+      sel("직업", pJob, [["", "모든 직업"], ...A.CONTENT.jobs.map((j) => [j.id, j.name])], (v) => { pJob = v; })),
+    h("div", { class: "plist" }, list.map((n) => h("div", { class: "prow" + (n.alive ? "" : " dead") + (bioId === n.id ? " sel" : ""), role: "button", tabindex: 0, onclick: () => { bioId = n.id; renderWin(); }, onkeydown: (e) => { if (e.key === "Enter") { bioId = n.id; renderWin(); } } },
+      h("span", { class: "pface" }, portraitCanvas(n, 32)),
+      h("span", { class: "pnm" }, h("b", null, n.name, n.controller === "player" ? " · 나" : ""), h("span", { class: "small muted" }, `${W.jobName(n)} · ${n.alive ? (n.at_war ? "전선" : W.towns[n.town].name) : "고인"}`)),
+      p && n.id !== p.id ? hearts(A.opinion(p, n.id)) : h("span"),
+      h("button", { class: "starbtn", type: "button", "aria-pressed": String(following(n.id)), "aria-label": `${n.name} 관심 인물`, onclick: (e) => { e.stopPropagation(); toggleFollow(n.id); renderWin(); } }, following(n.id) ? "★" : "☆"))))];
+  const right = bioId !== null && W.npcs[bioId] ? [bioCard(W.npcs[bioId])] : [pghead("　"), h("p", { class: "muted" }, "왼쪽에서 사람을 고르면 여기에 그 사람에 대해 아는 것이 적힌다.")];
+  return [spread(left, right, "rfirst")];   /* 휴대폰: 고른 사람이 목록 위에 */
 }
 const TRAIT_WORDS = [["kindness", 0.68, "다정함"], ["kindness", -0.25, "냉정함"], ["greed", 0.68, "돈에 밝음"], ["bravery", 0.72, "용감함"], ["bravery", -0.3, "겁이 많음"], ["ambition", 0.72, "야심만만"], ["ambition", -0.2, "욕심 없음"]];
 function traitWords(n) { return TRAIT_WORDS.filter(([k, v]) => (v > 0 ? n.traits[k] >= v : n.traits[k] <= -v)).map(([, , l]) => l); }

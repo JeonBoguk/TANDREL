@@ -41,9 +41,20 @@ for k, name in enumerate(ICONS):
 for name, dot in (("almanac", 8.5), ("status", 10)):
     im, bg = load(f"art/ui_src/{name}.png"); ys, xs = np.where(~bg)
     pixelize(im, bg, xs.min(), ys.min(), xs.max() + 1, ys.max() + 1, dot).save(f"game/ui/{name}.png")
-# 수첩(U3): 창 하나의 가죽 표지 + 종이 + 왼쪽 고리, 책갈피 리본 여섯(위에서부터 나·가방·소식·세계·지도·도감)
-im, bg = load("art/ui_src/notebook.png"); ys, xs = np.where(~bg)
-pixelize(im, bg, xs.min(), ys.min(), xs.max() + 1, ys.max() + 1, 6).save("game/ui/notebook.png")
+# 책갈피 리본 여섯(위에서부터 나·가방·소식·세계·지도·도감)
 im, bg = load("art/ui_src/ribbons.png")
 for k, b in enumerate(sorted(boxes(bg), key=lambda b: b[1])[:6]): pixelize(im, bg, *b, dot=6).save(f"game/ui/ribbon{k}.png")
+# 펼친 두 쪽 수첩(U3 둘째): 가운데 고리 줄을 빼고 붙인 바깥 틀(spread.png, 9칸 조각 12 7 8 12)과 고리 한 마디(spine.png, 세로로 이어 붙인다)
+im, bg = load("art/ui_src/spread.png"); ys, xs = np.where(~bg)
+sp = np.array(pixelize(im, bg, xs.min(), ys.min(), xs.max() + 1, ys.max() + 1, 6))   # 214×119, 고리 줄은 x 98~115, 고리 한 마디는 y 17~25
+Image.fromarray(np.concatenate([sp[:, :98], sp[:, 116:]], axis=1)).save("game/ui/spread.png")
+Image.fromarray(sp[17:26, 98:116]).save("game/ui/spine.png")
+# 수첩 쪽 부품(U3 셋째, docs/ui-mock/U3_*.jpg 결): 둥근 판·분류 탭·큰 버튼·둥근 배지·선택 상자. 한 도트 ≈ 7px
+im, bg = load("art/ui_src/parts.png"); bs = boxes(bg, 200)
+PARTS = {"plate_round": (250, 260), "tab": (620, 180), "tab_on": (870, 175), "btn": (270, 600), "btn_on": (750, 600), "badge": (140, 860), "select": (750, 800)}
+for name, (x, y) in PARTS.items(): pixelize(im, bg, *find(bs, x, y), dot=7).save(f"game/ui/{name}.png")
+# 줄 친 종이 (쪽 바탕): 24px마다 옅은 줄 한 픽셀
+ru = Image.new("RGBA", (4, 24), (0, 0, 0, 0))
+for x in range(4): ru.putpixel((x, 23), (176, 148, 104, 70))
+ru.save("game/ui/ruled.png")
 print("ok")
