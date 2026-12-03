@@ -1425,7 +1425,7 @@
         else if (f.column) { const [x, y] = T(f.x, f.y); b.fillRect(x - 3, y - 200, 6, 200); b.fillRect(x - 8, y - 2, 16, 4); }
         else if (f.beam) { const [x0, y0] = T(f.x, f.y - 0.5); b.save(); b.translate(x0, y0); b.rotate(f.a); b.globalAlpha = 0.85; b.fillRect(0, -TS * 0.6, 600, TS * 1.2); b.restore(); b.globalAlpha = 1; }
         else if (f.bolt) { const [x, y] = T(f.x, f.y - 1); b.beginPath(); b.moveTo(x - 4, y - 30); b.lineTo(x + 4, y - 14); b.lineTo(x - 2, y - 10); b.lineTo(x + 2, y + 6); b.stroke(); }
-        else if (f.text) { const [x, y] = T(f.x, f.y - 1.5); b.font = "10px sans-serif"; b.textAlign = "center"; b.fillStyle = "#1a1410"; b.fillText(f.text, x + 1, y + 1); b.fillStyle = "#f0d060"; b.fillText(f.text, x, y); }
+        /* 싸움 중 글자 팝업(끊었다·쓰러뜨렸다·상극)은 그리지 않는다: 효과는 그림과 움직임으로만 */
       }
       if (F.wall > 0 && G.fight) { const p = this.playerBuf; if (p) { b.fillStyle = "#1a1410"; b.fillRect(p[0] - 26, p[1] - 44, 52, 8); b.fillStyle = col("earth"); b.fillRect(p[0] - 25, p[1] - 43, 50, 6); } }
     }

@@ -970,8 +970,8 @@
   const FOE = { wind: 0.5, rec: 0.6, stag: 0.35, push: 3.2, interruptCd: 1.1, closeRetreat: 1.0 };
   let fW = null;   // 싸움 중인 세계 (맞은 적이 내 반대쪽으로 밀려나게: 내 자리는 그때그때 w.ppos)
   function fDamage(f, d, k) { const E = EL(), opp = k && E[k] && E[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); f.hurt = 0.1;
-    f.stag = FOE.stag; if (f.wind > 0) { f.wind = 0; f.cd = FOE.interruptCd; pushFx(fight.fx, { x: f.x, y: f.y - 1.3, t: 0.5, text: "끊었다!" }); }
-    const fMe = fW && fW.ppos; if (fMe) { const dx = f.x - fMe.x, dy = f.y - fMe.y, L = Math.hypot(dx, dy) || 1; f.kx = dx / L * FOE.push; f.ky = dy / L * FOE.push; } feel(f.hp <= 0 ? "large" : "small"); pushFx(fight.fx, { kind: "hit", x: f.x, y: f.y - 0.5, t: k ? 0.34 : 0.26, max: k ? 0.34 : 0.26, el: k || null, seed: Math.floor(Math.random() * 9999) }); if (opp) pushFx(fight.fx, { x: f.x, y: f.y - 1.2, t: 0.6, text: "상극!" }); if (f.hp <= 0) pushFx(fight.fx, { x: f.x, y: f.y - 1, t: 0.8, text: "쓰러뜨렸다" }); }
+    f.stag = FOE.stag; if (f.wind > 0) { f.wind = 0; f.cd = FOE.interruptCd; pushFx(fight.fx, { x: f.x, y: f.y - 0.9, t: 0.3, ring: 0.7, color: "#efe3c4" });   /* 끊김: 글자 대신 옅은 고리 하나 */ }
+    const fMe = fW && fW.ppos; if (fMe) { const dx = f.x - fMe.x, dy = f.y - fMe.y, L = Math.hypot(dx, dy) || 1; f.kx = dx / L * FOE.push; f.ky = dy / L * FOE.push; } feel(f.hp <= 0 ? "large" : "small"); pushFx(fight.fx, { kind: "hit", x: f.x, y: f.y - 0.5, t: k ? 0.34 : 0.26, max: k ? 0.34 : 0.26, el: k || null, seed: Math.floor(Math.random() * 9999) }); }
   function fShoot(x, y, a, kind, from, extra = {}) { const v = FS[kind] || 5; fight.shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, kind, from, life: 5, t: 0, ...extra }); }
   const fCur = (w) => { const e = ext(w); return fight && fight.myEls.some((m) => m.id === e.spell) ? e.spell : null; };
   const fLv = (w) => { const k = fCur(w); return k ? Math.max(1, A.skillLv(w.player, "magic_" + k)) : 1; };
@@ -1081,7 +1081,7 @@
         if (F.wall > 0 && b.y < me.y && b.y > me.y - 2 && Math.abs(b.x - me.x) < 2.2) { F.shots.splice(i, 1); continue; } // 바위 방벽
         const rr = { fireball: 0.45, ember: 0.25, shard: 0.25, blade: 0.3, shade: 0.25, seek: 0.3 }[b.kind] || 0.2;
         if (Math.hypot(b.x - me.x, b.y - me.y) < 0.35 + rr) { if (fHitMe(w, b.kind) && b.kind === "shard") F.slow = 1.5; F.shots.splice(i, 1); continue; }
-        const al = F.allies.find((x) => x.hp > 0 && Math.hypot(b.x - x.x, b.y - x.y) < 0.5); if (al) { al.hp -= 1; F.shots.splice(i, 1); if (al.hp <= 0) F.fx.push({ x: al.x, y: al.y - 1, t: 0.8, text: "아군이 쓰러졌다" }); }
+        const al = F.allies.find((x) => x.hp > 0 && Math.hypot(b.x - x.x, b.y - x.y) < 0.5); if (al) { al.hp -= 1; F.shots.splice(i, 1); }
       } else {
         const f = fLive().find((x) => Math.hypot(x.x - b.x, x.y - b.y) < 0.55); if (f) { fDamage(f, b.from === "ally" ? (Math.random() < 0.5 ? 1 : 0) : b.dmg, b.k); F.shots.splice(i, 1); }
       }

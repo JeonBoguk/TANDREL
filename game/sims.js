@@ -242,7 +242,7 @@
       const end = () => { if (over) return; over = true; root.__battleSpell = cel(); const killed = foes.filter((f) => f.hp <= 0).length / n; setTimeout(() => ctx.done(clamp(0.55 * killed + 0.45 * (1 - hits / maxHit) + (killed === 1 ? 0.1 : 0), 0, 1)), 500); };
       const shoot = (x, y, a, v, kind, extra = {}) => shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, kind, life: 6, t: 0, ...extra });
       const hitMe = (why) => { if (me.inv > 0 || over) return false; hits++; me.inv = 0.9; msg = why || "맞았다!"; if (hits >= maxHit) { msg = "쓰러졌다…"; end(); } return true; };
-      const dmgTo = (f, d, k) => { const opp = k && EL[k] && EL[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); if (opp) fx.push({ x: f.x, y: f.y - 16, t: 0.6, text: "상극!" }); if (f.hp <= 0) msg = `${P.foe || "적"} 하나를 쓰러뜨렸다`; };
+      const dmgTo = (f, d, k) => { const opp = k && EL[k] && EL[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); if (f.hp <= 0) msg = `${P.foe || "적"} 하나를 쓰러뜨렸다`; };
       const live = () => foes.filter((f) => f.hp > 0);
       const nearest = () => live().reduce((a, b) => (!a || Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a), null);
       const cdOf = () => Math.max(2, (cel() ? 6 : 4) - (lv() - 1) * 0.8);
