@@ -1,0 +1,4 @@
+design-action-combat, tune-enemy-ai, test-playable-web-games, author-game-foley, build-game-audio-feedback
+are copied unchanged (SKILL.md only; the agents/openai.yaml files were left out) from
+https://github.com/MengTo/Skills/tree/main/agent-skills/game-development
+Copyright (c) 2026 Meng To. MIT License: see LICENSE-mengto-skills (author-game-foley also ships its own LICENSE).
