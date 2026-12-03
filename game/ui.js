@@ -1042,8 +1042,8 @@ function winPeople() {   /* 왼쪽 쪽: 보기 탭 + 찾기 + 얼굴·이름·�
   const right = bioId !== null && W.npcs[bioId] ? [bioCard(W.npcs[bioId])] : [pghead("　"), h("p", { class: "faint" }, "왼쪽에서 사람을 고르면 여기에 그 사람에 대해 아는 것이 적힌다.")];
   return [spread(left, right, "rfirst")];   /* 휴대폰: 고른 사람이 목록 위에 */
 }
-/** 곳간을 말 세 단계로: 한 사람당 비축이 겨울 날 만큼(40일치)이면 가득, 15일치면 조금, 그보다 적으면 바닥 (engine.js FOOD.winter·keep) */
-const storeWord = (t, pop) => { const d = (t.store || 0) / Math.max(1, pop); return d >= 40 ? "가득" : d >= 15 ? "조금" : "바닥"; };
+/** 곳간을 말 세 단계로: 한 사람당 비축이 겨울 날 만큼(40일치)이면 가득, 15일치면 보통, 그보다 적으면 바닥 (engine.js FOOD.winter·keep) */
+const storeWord = (t, pop) => { const d = (t.store || 0) / Math.max(1, pop); return d >= 40 ? "가득" : d >= 15 ? "보통" : "바닥"; };
 const MOOD = (t, price) => (t.fallen ? ["함락됨", "bad"] : price >= 4 ? ["굶주림", "bad"] : t.worry ? ["겨울 걱정", "mid"] : price >= 2 ? ["빠듯함", "mid"] : ["넉넉함", "good"]);
 const TRAIT_WORDS = [["kindness", 0.68, "다정함"], ["kindness", -0.25, "냉정함"], ["greed", 0.68, "돈에 밝음"], ["bravery", 0.72, "용감함"], ["bravery", -0.3, "겁이 많음"], ["ambition", 0.72, "야심만만"], ["ambition", -0.2, "욕심 없음"]];
 function traitWords(n) { return TRAIT_WORDS.filter(([k, v]) => (v > 0 ? n.traits[k] >= v : n.traits[k] <= -v)).map(([, , l]) => l); }
