@@ -1024,7 +1024,7 @@ function bioCard(n) {
           fam.length ? h("div", { class: "fam" }, fam.map((f) => h("button", { type: "button", onclick: () => { bioId = f.x.id; renderWin(); } }, h("b", null, f.rel), f.x.name, f.x.alive ? "" : " (고인)"))) : null,
           mixed ? h("div", { class: "small muted" }, `혈통 ${mixed}`) : null) : null),
       h("div", null, h("h3", { style: "margin-top:0" }, pov ? `내가 아는 ${n.name}의 일` : "일대기"),
-        life.length ? h("ul", { class: "list compact" }, life.slice(-30).reverse().map((e) => { const j = pov ? [...W.journal].reverse().find((x) => x.e === e.id) : null; return h("li", null, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text, j ? h("span", { class: "src " + j.s }, S.sourceText(W, j)) : null)); }))
+        life.length ? h("ul", { class: "list compact" }, life.slice(-30).reverse().map((e) => { return h("li", null, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text)); }))
           : h("p", { class: "small muted" }, pov ? "아는 일이 아직 없다." : "기록된 일이 없다."))));
 }
 /** 나라·직업: 이 세계에서 스스로 생겨난 것들. 세계마다 다르다 */
