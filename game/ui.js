@@ -244,7 +244,7 @@ function strikeFront() {
   if (t) G.face(W, Math.floor(t.x), Math.floor(t.y));
   const [tx, ty] = G.facingTile(W);
   const e = G.ext(W), held = e.hot[e.sel] || "hand";
-  if (held === "hand") { view.swing = 0.2; const r = G.punch(W, tx, ty); if (r) toast(r); renderHud(); return; }   // 맨손 Space: 주먹질 (줍기는 E)
+  if (held === "hand") { view.swing = 0.24; view.swingMax = 0.24; const r = G.punch(W, tx, ty); if (r) toast(r); renderHud(); return; }   // 맨손 Space: 주먹질 (줍기는 E)
   useTool(tx, ty);
 }
 /** F: 일부러 공격 (무기를 들고 있을 때만) */
@@ -261,11 +261,11 @@ function useSkill(k) {
   if (v === "cycle") { const r = G.fightCycle(W); if (r) toast(r); renderHotbar(true); renderHud(); return; }
   G.ensureSpell(W);
   if (v !== "special" && mm.some((m) => m.id === v)) e.spell = v;
-  if (G.fight && !G.fight.done) { const r = G.fightSpecial(W); toast(r || "특기를 다시 쓰려면 조금 기다려야 한다."); renderHotbar(true); renderHud(); return; }
+  if (G.fight && !G.fight.done) { const r = G.fightSpecial(W); if (r) { if (r === "휘둘러 베기!") { view.swing = 0.32; view.swingMax = 0.32; view.slashCol = null; } else { view.castT = 0.45; view.castCol = (E[e.spell] && E[e.spell].color) || "#a87ce8"; } } toast(r || "특기를 다시 쓰려면 조금 기다려야 한다."); renderHotbar(true); renderHud(); return; }
   const i = e.hot.indexOf("spell"); if (i >= 0) e.sel = i;   // 싸움 밖: 그 속성 주문을 손에 쥔다 (Space로 부린다)
   toast(`${E[e.spell] ? E[e.spell].name : ""} 마법 주문을 손에 쥐었다. Space로 부린다.`); renderHotbar(true); renderHud();
 }
-function fightKey(k) { const r = k === "f" ? G.fightAttack(W) : k === "g" ? G.fightSpecial(W) : G.fightCycle(W); if (r && k !== "f") toast(r); if (k === "f" && r) view.swing = 0.25; renderHud(); }
+function fightKey(k) { const r = k === "f" ? G.fightAttack(W) : k === "g" ? G.fightSpecial(W) : G.fightCycle(W); if (r && k !== "f") toast(r); const E = window.MAGIC_EL || {}, el = G.ext(W).spell, ec = (E[el] && E[el].color) || "#a87ce8"; if (k === "f" && r) { if (r === "주문을 날렸다") { view.castT = 0.36; view.castCol = ec; } else { view.swing = 0.28; view.swingMax = 0.28; view.slashCol = r.includes("검기") ? ec : null; } } if (k === "g" && r) { if (r === "휘둘러 베기!") { view.swing = 0.32; view.swingMax = 0.32; view.slashCol = null; } else { view.castT = 0.45; view.castCol = ec; } } renderHud(); }
 function renderFight() {
   const F = G.fight, box = $("#fightHud");
   if (!F || !playing()) { if (!box.hidden) box.hidden = true; return; }
@@ -295,7 +295,7 @@ function nearPlace() {
 }
 function useTool(tx, ty) {
   const e = G.ext(W), it = G.ITEMS[e.hot[e.sel]];
-  if (it && it.weapon) view.swing = 0.25;
+  if (it && it.weapon) { const E = window.MAGIC_EL || {}; view.swing = 0.28; view.swingMax = 0.28; view.slashCol = (G.hasManaRing && G.hasManaRing(W) && e.spell && E[e.spell]) ? E[e.spell].color : null; } else if (it && it.act === "spell") { const E = window.MAGIC_EL || {}; view.castT = 0.45; view.castCol = (E[e.spell] && E[e.spell].color) || "#a87ce8"; }
   const invSum = () => Object.values(e.inv || {}).reduce((a, b) => a + b, 0), before = invSum();
   const r = G.useAt(W, tx, ty);
   if ((!it || e.hot[e.sel] === "hand") && invSum() > before) { view.pickT = 0.7; const ddx = tx + 0.5 - W.ppos.x, ddy = ty + 0.5 - W.ppos.y; view.pickDir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? "left" : "right") : ddy < 0 ? "up" : "down"; }   // 맨손으로 주웠으면 줍는 쪽(네 방향)을 보고 숙였다 일어난다
@@ -728,15 +728,18 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
   const seg = (v, col) => { const n = Math.round(Math.max(0, Math.min(1, (v + 1) / 2)) * 10); return h("span", { class: "segs" }, [...Array(10)].map((_, i) => h("i", { style: i < n ? `background:${col}` : "" }))); };
   const mm = G.myMagic(W), EL = window.MAGIC_EL || {};
   if (mm.length) G.ensureSpell(W);
+  const catT = G.staffTierOf ? G.staffTierOf(W) : 1, bm = !!(G.hasManaRing && G.hasManaRing(W));
   const slotOpts = mm.length ? ["", "special", "cycle", ...mm.map((m) => m.id)] : [];
   const right = [pghead("솜씨"),
     h("h3", null, "성격"), h("div", { class: "traits2" }, [["탐욕", "greed", "#c8963a"], ["선량", "kindness", "#6c9a4a"], ["용기", "bravery", "#b9563f"], ["야망", "ambition", "#5a74a8"]].map(([l, k, c]) => [h("span", null, l), seg(p.traits[k], c)])),
     h("h3", null, "직업 기술"), h("div", { class: "skillrow" }, h("span", { class: "badge2" }, icon("skill", 28)), h("div", null, h("b", null, G.SKILL[p.job].name), G.SKILL[p.job].hint ? h("div", { class: "faint" }, G.SKILL[p.job].hint) : null)),
-    mm.length ? [h("h3", null, "마법"), h("div", { class: "magicrow" },
-      h("div", { class: "badges" }, mm.map((m) => h("button", { type: "button", class: "badge2 mbadge", "aria-pressed": String(e.spell === m.id), style: `color:${EL[m.id].color}`, title: `${EL[m.id].name} Lv${m.lv} · 싸움: ${EL[m.id].special} · 싸움 밖: ${EL[m.id].use}`, onclick: () => { e.spell = m.id; renderWin(); } }, EL[m.id].name.slice(0, 1)))),
+    mm.length ? [h("h3", null, `마법 · 촉매 ${catT}계층${bm ? " · 마력 반지" : ""}`), h("div", { class: "magicrow" },
+      h("div", { class: "badges" }, mm.map((m) => h("button", { type: "button", class: "badge2 mbadge", "aria-pressed": String(e.spell === m.id), style: `color:${EL[m.id].color}`, title: `${EL[m.id].name} Lv${m.lv} · ${G.magicTier ? G.magicTier(W, m.id) : 1}계층 · 싸움: ${EL[m.id].special} · 싸움 밖: ${EL[m.id].use}`, onclick: () => { e.spell = m.id; renderWin(); } }, EL[m.id].name.slice(0, 1)))),
       h("div", { class: "keyslots" }, SKILL_KEYS.map((k) => { const sk = skillSlots(), v = sk[k] || "";   /* 칸을 누를 때마다 넣을 것이 바뀐다 */
         return h("button", { type: "button", class: "keyslot", title: `${k.toUpperCase()}: ${skillLabel(v)} (누르면 바뀐다)`, onclick: () => { sk[k] = slotOpts[(slotOpts.indexOf(v) + 1) % slotOpts.length] || null; renderHotbar(true); renderWin(); } }, h("kbd", null, k.toUpperCase()), h("span", null, v ? skillLabel(v).slice(0, 4) : "—")); }))),
-      (() => { const D = EL[e.spell]; return D ? h("p", { class: "faint" }, `‘주문’으로: ${D.use} · 싸움 특기: ${D.special}`) : null; })()] : null,
+      (() => { const D = EL[e.spell]; if (!D) return null; const ut = G.magicTier ? G.magicTier(W, e.spell) : 1;   /* 계층: 지팡이(촉매)가 정한다 */
+        const tl = D.tiers ? D.tiers.map((t) => `${t.tier <= ut ? "★" : "☆"}${t.tier} ${t.name}`).join(" · ") : `싸움 특기: ${D.special}`;
+        return h("p", { class: "faint" }, `‘주문’으로: ${D.use} · ${tl}${bm ? " · 검을 들면 속성 검기" : ""}`); })()] : null,
     h("h3", null, "아는 것"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id));   /* 아는 것만 (모르는 것의 수는 알려 주지 않는다) */
       return ks.length ? h("div", { class: "badges" }, ks.map((k) => h("button", { type: "button", class: "badge2 kbadge" + (k.lost ? " lost" : ""), title: `${k.name}${A.skillLv(p, k.id) >= 2 ? ` · ${A.SKILL_LV_NAME[A.skillLv(p, k.id)]}` : ""}`, onclick: () => openWin("codex", "k:" + k.id) }, k.name.slice(0, 2)))) : h("p", { class: "faint" }, "아직 없다."); })()];
   return [spread(left, right)];

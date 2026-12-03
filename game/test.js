@@ -566,7 +566,16 @@
       // 내 공격·특기·속성
       const hp0 = F.foes.reduce((a, f) => a + Math.max(0, f.hp), 0);
       t.check(G.fightAttack(W) === "주문을 날렸다", "F: 고른 속성의 마법탄");
-      t.check(/연쇄 번개/.test(G.fightSpecial(W) || ""), "G: 번개 특기는 연쇄 번개");
+      t.check(/정전기|연쇄 번개/.test(G.fightSpecial(W) || ""), "G: 번개 특기(1계층 정전기 / 3계층 연쇄 번개)");
+      // 5계층 마법(지팡이 등급) & 배틀메이지(마력 반지) 검증
+      e.inv.staff_silver = 1; for (let i = 0; i < 20; i++) A.addXp(p, "magic_storm", 3); F.spec = 0;
+      t.check(/연쇄 번개/.test(G.fightSpecial(W) || ""), "은심 지팡이 3계층: 연쇄 번개 해금");
+      e.inv.sword = 1; e.hot = ["sword", "spell"]; e.sel = 0; F.fire = 0;
+      if (F.foes[0]) { F.foes[0].hp = 10; F.foes[0].x = W.ppos.x + 1.0; F.foes[0].y = W.ppos.y; }
+      t.check(G.fightAttack(W) === "베었다", "검을 쥐면 마법을 알아도 근접 베기 유지");
+      e.inv.mana_ring = 1; F.fire = 0;
+      t.check(/검기/.test(G.fightAttack(W) || ""), "마력 반지 보유 시 배틀메이지 속성 검기 발동");
+      e.sel = 1; delete e.inv.mana_ring; delete e.inv.staff_silver;
       t.check(F.foes.reduce((a, f) => a + Math.max(0, f.hp), 0) < hp0, "적이 다쳤다");
       t.check(/얼음/.test(G.fightCycle(W) || ""), "X: 속성을 바꾼다");
       // 맞으면 체력이 준다

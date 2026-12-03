@@ -195,7 +195,8 @@ const SYM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 function personFrameMQ(L, dir, frame, MQ, PT) {
   // 그림판: 사람 좌표(40×56, 발끝 (20, 55))는 그대로, 실제 판은 사방에 여백을 둔 64×72 (긴 괭이·창·높은 모자가 잘리지 않게). 발끝은 판 (32, 71)
-  const PX = 24, PY = 24, BW = 88, BH = 80;   // 판 40×56 둘레 여백: 길게 뻗은 연장(괭이·지팡이) 끝이 잘리지 않게. 발끝 (PX+20, BH-1), 초상화는 (BW-40)/2·BH-56으로 잰다
+  const RUN_LIFT = frame === "rF1" || frame === "rF2" ? -2 : 0;
+  const PX = 24, PY = 24 + RUN_LIFT, BW = 88, BH = 80;   // 판 40×56 둘레 여백: 길게 뻗은 연장(괭이·지팡이) 끝이 잘리지 않게. 발끝 (PX+20, BH-1), 초상화는 (BW-40)/2·BH-56으로 잰다
   const B = new Buf(BW, BH), view = dir === "left" || dir === "right" ? "right" : dir, fk = frame === 1 ? 1 : frame === 3 ? 3 : MQ.views[view] && MQ.views[view][frame] ? frame : 0;   // 반걸음 "h1"·"h3"도
   const r4 = (r) => [darken(r[0], 0.25), r[0], r[1], r[2]];
   const skin = r4(L.skin), pants = r4(L.pants), boots = L.boots ? [L.boots[0], L.boots[1], lighten(L.boots[1], 0.3)] : ["#3a2620", "#5a3e30", "#8a6a58"];
@@ -323,8 +324,10 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
 
   // ---- 마네킹: 피부·바지·신발은 그 사람 색으로
   const M = MQ.views[view][fk];
-  const shirtR = r4(L.shirt);   // 'U'·'V': 마네킹의 밝은 속옷 자리는 윗옷 색 (옷 조각 틈이 하얗게 비치지 않게)
-  const mqc = (ch) => (ch >= "0" && ch <= "3" ? skin[+ch] : ch >= "4" && ch <= "6" ? pants[+ch - 4] : ch === "W" ? boots[0] : ch === "X" ? boots[1] : ch === "Y" ? boots[2] : ch === "U" ? shirtR[2] : ch === "V" ? shirtR[1] : M.pal[ch.charCodeAt(0) - 97]);
+  const isCustomAct = typeof fk === "string" && /^(atk|cast)[012]$/.test(fk);
+  const shirtR = r4(L.shirt);   // 'T'·'U'·'V': 마네킹 윗옷 3톤 (어둠·중간·밝음)
+  const legR = isCustomAct && top === "robe" ? shirtR : pants;
+  const mqc = (ch) => (ch >= "0" && ch <= "3" ? skin[+ch] : ch >= "4" && ch <= "6" ? legR[+ch - 4] : ch === "W" ? boots[0] : ch === "X" ? boots[1] : ch === "Y" ? boots[2] : ch === "T" ? shirtR[0] : ch === "U" ? shirtR[2] : ch === "V" ? shirtR[1] : M.pal[ch.charCodeAt(0) - 97]);
   M.rows.forEach((r, y) => { for (let x = 0; x < 40; x++) { const ch = r[x]; if (ch !== ".") set(x, y, mqc(ch)); } });
 
   // ---- 얼굴: 눈·눈썹·나이·볼
@@ -343,8 +346,11 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
       else if (L.age === "m") { set(14, 18, skin[1]); set(25, 18, skin[1]); }
       if (L.blush !== false) { set(14, 21, "#e89a8e"); set(25, 21, "#e89a8e"); }
     } else {
+      const eyeDy = view === "right" && fk === "crouch0" ? 1 : 0;
+      const oldHOY = HOY; HOY += eyeDy;
       stamp(E[1], EYE_SX, false);
       for (const [dx, dy] of BR[1]) set(EYE_SX + dx, EYE_Y + dy, brow);
+      HOY = oldHOY;
       if (L.lash) set(EYE_SX - 1, EYE_Y, INK);
       if (L.age === "o") { set(23, 20, skin[0]); set(24, 20, skin[0]); set(24, 23, skin[0]); }
       else if (L.age === "m") set(21, 18, skin[1]);
@@ -361,9 +367,11 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   // ---- 옷·수염·머리카락 조각 (옆모습은 수염이 머리카락 위, 정면·뒤는 머리카락이 수염 위)
   const pHair = hooded ? null : pk(L.hairStyle32 || "short"), pBeard = L.beard ? pk(L.beardPart || "beard") : null;
   HOX = HOY = 0;
-  lay(pk(top), r4(L.shirt));
-  if (bottom === "skirt") lay(pk("skirt"), r4(L.pants));
-  if (over) lay(pk(over), r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.pants));
+  if (!isCustomAct) {
+    lay(pk(top), r4(L.shirt));
+    if (bottom === "skirt") lay(pk("skirt"), r4(L.pants));
+    if (over) lay(pk(over), r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.pants));
+  }
   HOX = HD[0]; HOY = HD[1];
   if (view === "right") { lay(pHair, r4(L.hair), hairFrom); lay(pBeard, r4(L.hair)); }
   else { lay(pBeard, r4(L.hair)); lay(pHair, r4(L.hair), hairFrom); }
@@ -392,21 +400,52 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
       const th = Math.atan2(WK.dir[0], -WK.dir[1]) + (headDown ? Math.PI : 0), c = Math.cos(th), sn = Math.sin(th);
       const h = prop.rows.length, w = Math.max(...prop.rows.map((r) => r.length)), R0 = Math.ceil(Math.hypot(h, w)) + 2, gx = Math.round(WK.grip[0]), gy = Math.round(WK.grip[1]);
       let tipX = gx, tipY = -99;
-      for (let dy = -R0; dy <= R0; dy++) for (let dx = -R0; dx <= R0; dx++) {
-        const sx = Math.round(c * dx + sn * dy + pxc), sy = Math.round(-sn * dx + c * dy + py);
-        if (sy < 0 || sy >= h || sx < 0 || sx >= prop.rows[sy].length) continue; const ch = prop.rows[sy][sx]; if (ch === ".") continue;
-        const X = gx + dx, Y = gy + dy;
-        if (Y > 55) continue;   // 땅 밑
-        const hy0 = Y - HD[1];   // 서 있는 머리 실루엣(0~24줄)을 hd만큼 옮긴 자리만 머리다 (들어 올린 팔은 아니다)
-        if (hy0 >= 0 && hy0 < 25 && X >= 0 && X < 40 && MQ.views.right[0].rows[hy0][X] !== "." && !(WK.fistSet || (WK.fistSet = new Set(WK.fist.map(([a, b]) => a + "," + b)))).has(X + "," + Y)) continue;   // 머리 뒤로
-        set(X, Y, gp.pal[SYM.indexOf(ch)]);
-        if (Y > tipY) { tipY = Y; tipX = X; }
-      }
-      if (L.pot) {   // 젓는 냄비: 국자 끝 아래 바닥에, 국자보다 앞에 그려 국자가 냄비 안에 든 것처럼
+      if (L.pot) {   // 가마솥 젓기: 고정된 냄비 안쪽(x=24..33, y<=50)으로만 들어가는 깔끔한 나무 국자
+        const soupX = fk === "stir0" ? 26 : fk === "stir1" ? 31 : 29;
+        const topX = fk === "stir0" ? gx + 1 : fk === "stir1" ? gx - 1 : gx;
+        const topY = gy - 5, botY = 50;
+        const WD = ["#2a2226", "#5c3c24", "#8c5e38", "#b48252"];
+        // 국자 자루 (손잡이 위쪽부터 솥 수면 y=50까지, 솥 밖으로 절대 나가지 않게)
+        for (let Y = topY; Y <= botY; Y++) {
+          const t = (Y - topY) / (botY - topY);
+          const cx = Math.round(topX + (soupX - topX) * t);
+          if (Y === topY) {
+            set(cx, Y - 1, WD[0]); set(cx + 1, Y - 1, WD[0]);
+          }
+          set(cx - 1, Y, WD[0]);
+          set(cx, Y, Y < gy ? WD[3] : WD[2]);
+          set(cx + 1, Y, WD[1]);
+          set(cx + 2, Y, WD[0]);
+        }
         const POT = ["..aaaaaaaaaa..", ".abbbbbbbbbba.", "acddcdcddcddca", "aeeeeeeeeeeeea", ".affffffffffa.", ".agggggggggga.", "..agggggggga..", "...aaaaaaaa..."];
         const PP = { a: "#22201f", b: "#7a7a80", c: "#a8642c", d: "#c8843c", e: "#4a4a50", f: "#3c3c42", g: "#303036" };
-        const ox = Math.round(tipX) - 7, oy = 56 - POT.length;
-        POT.forEach((r, y) => [...r].forEach((ch, x) => { if (PP[ch]) set(ox + x, oy + y, PP[ch]); }));
+        const ox = 22, oy = 56 - POT.length;
+        // 뒤쪽 테두리와 국물(0~2줄)은 국자 뒤로, 앞쪽 솥 벽(3~7줄)은 국자 앞으로 그려 솥 안에 담긴 입체감
+        POT.forEach((r, y) => [...r].forEach((ch, x) => {
+          if (!PP[ch]) return;
+          if (y >= 3 || (y === 2 && (x <= 1 || x >= 12))) set(ox + x, oy + y, PP[ch]);
+          else if (y <= 1) {
+            const pxX = ox + x, pxY = oy + y;
+            if (Math.abs(pxX - soupX) > 1) set(pxX, pxY, PP[ch]);
+          } else if (y === 2 && Math.abs(ox + x - soupX) > 1) {
+            set(ox + x, oy + y, PP[ch]);
+          }
+        }));
+        // 국자가 국물에 닿는 지점의 잔물결 하이라이트
+        set(soupX - 1, oy + 2, "#e0a458");
+        set(soupX + 1, oy + 2, "#e0a458");
+      } else {
+        const flipX = L.prop === "hoe";
+        for (let dy = -R0; dy <= R0; dy++) for (let dx = -R0; dx <= R0; dx++) {
+          const sx = Math.round((flipX ? -1 : 1) * (c * dx + sn * dy) + pxc), sy = Math.round(-sn * dx + c * dy + py);
+          if (sy < 0 || sy >= h || sx < 0 || sx >= prop.rows[sy].length) continue; const ch = prop.rows[sy][sx]; if (ch === ".") continue;
+          const X = gx + dx, Y = gy + dy;
+          if (Y > 55) continue;   // 땅 밑
+          const hy0 = Y - HD[1];   // 서 있는 머리 실루엣(0~24줄)을 hd만큼 옮긴 자리만 머리다 (들어 올린 팔은 아니다)
+          if (hy0 >= 0 && hy0 < 25 && X >= 0 && X < 40 && MQ.views.right[0].rows[hy0][X] !== "." && !(WK.fistSet || (WK.fistSet = new Set(WK.fist.map(([a, b]) => a + "," + b)))).has(X + "," + Y)) continue;   // 머리 뒤로
+          set(X, Y, gp.pal[SYM.indexOf(ch)]);
+          if (Y > tipY) { tipY = Y; tipX = X; }
+        }
       }
       for (const [x, y] of WK.fist || []) { const ch = M.rows[y][x]; if (ch !== ".") set(x, y, mqc(ch)); }
     } else if (WK.hand) {   // 막대 없는 자세(책 읽기 등): 손 자리에 물건을 그대로
@@ -424,6 +463,50 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
 
   // ---- 키 작은 종족: 허벅지 네 줄을 빼고 윗몸을 내린다
   if (L.short) { const px = B.px.slice(); B.px.fill(0); for (let y = 4; y < BH; y++) { const sy = y <= 45 + PY ? y - 4 : y; for (let x = 0; x < BW; x++) B.px[y * BW + x] = px[sy * BW + x]; } }
+  // 공격 베기 궤적 & 마법 시전 이펙트 (pixelfx MIT by Patch, agent-sprite-forge fx_pixelfx.py로 추출·팔레트 스냅)
+  if (WK && fk === "atk2") {
+    const hasWpn = !!L.prop;
+    const sc = L.slashCol;
+    const ramp = sc ? { 1: darken(sc, 0.38), 2: sc, 3: lighten(sc, 0.48), 4: "#ffffff" } : { 1: "#2a2226", 2: "#667890", 3: "#a8bdd4", 4: "#f4f8fc" };
+    if (hasWpn) {
+      const PFX_SLASH = ["..........4...............", "..........3.444444........", ".........333333334444.....", "......323..233332334444...", "...............222234444..", "..................233444..", "...................333444.", "...................333444.", "....................33444.", "....................33444.", "....................3344..", "....................3444..", "..................23344...", "..................23443...", "..................34443...", ".................44332....", "................44333.....", "...................4......", "..................4.......", ".........................."];
+      const ox = 25, oy = 16;
+      PFX_SLASH.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const c = ramp[r[x]]; if (c) set(ox + x, oy + y, c); } });
+    } else {
+      const PFX_PUNCH = ["..34.", "...34", "....4", "...34", "..34."];
+      PFX_PUNCH.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const c = ramp[r[x]]; if (c) set(31 + x, 29 + y, c); } });
+    }
+  }
+  if (WK && typeof fk === "string" && fk.startsWith("cast")) {
+    const mc = L.castCol || "#a87ce8", mcHi = lighten(mc, 0.55), mcDk = darken(mc, 0.35);
+    const ramp = { 1: mcDk, 2: mc, 3: mcHi, 4: "#ffffff" };
+    const hasStaff = !!L.prop;
+    const fx = fk === "cast0" ? (hasStaff ? 26 : 32) : fk === "cast2" ? (hasStaff ? 38 : 36) : (hasStaff ? 52 : 36);
+    const fy = fk === "cast0" ? (hasStaff ? 7 : 32) : fk === "cast2" ? (hasStaff ? 4 : 23) : (hasStaff ? 16 : 30);
+    if (fk === "cast0") {
+      const PFX_CHARGE = ["..3..", ".343.", "34443", ".343.", "..3.."];
+      PFX_CHARGE.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const c = ramp[r[x]]; if (c) set(fx - 2 + x, fy - 2 + y, c); } });
+      for (const [dx, dy] of [[4,0],[-4,0],[0,4],[0,-4]]) set(fx + dx, fy + dy, mc);
+    } else if (fk === "cast2") {
+      if (!hasStaff) {
+        const T1_FLARE = ["...2...","..232..",".23432.","2344432",".23432.","..232..","...2..."];
+        T1_FLARE.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const c = ramp[r[x]]; if (c) set(33 - 3 + x, 24 - 3 + y, c); } });
+      } else {
+      const PFX_BURST = [".....4444444.....", "....44......4....", "..44....4....44..", "..4.....33....4..", ".4...333333....4.", "4....34332333..34", "4....33332333...4", "4...322333333...4", "4..443333323234.4", "4...3443343334..4", "4...333333333...4", "43...3222223....3", ".4......2......4.", "................."];
+      const ox = fx - Math.floor(PFX_BURST[0].length / 2), oy = fy - Math.floor(PFX_BURST.length / 2);
+      PFX_BURST.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const c = ramp[r[x]]; if (c) set(ox + x, oy + y, c); } });
+      }
+    } else {
+      const PFX_REL = [
+        "..23..........",
+        ".2343...32....",
+        "2344432..43...",
+        ".2343...2.....",
+        "..23.........."
+      ];
+      PFX_REL.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const c = ramp[r[x]]; if (c) set(fx - 2 + x, fy - 2 + y, c); } });
+    }
+  }
   if (dir === "left") { const F = new Buf(BW, BH); F.blit(B, 0, 0, true); return F; }
   return B;
 }

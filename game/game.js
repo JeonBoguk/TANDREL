@@ -855,6 +855,25 @@
     if (!e.inv.spell) give(w, "spell", 1, "마법을 익히며");
     if (!e.spell || !mm.some((m) => m.id === e.spell)) e.spell = mm[0].id;
   }
+  /** 보유한 지팡이 최고 등급 (맨손 1, 나무 2, 은심 3, 보석 4, 고대 5) */
+  function staffTierOf(w) {
+    const inv = ext(w).inv || {};
+    let best = 1;
+    for (const [id, n] of Object.entries(inv)) if (n > 0 && ITEMS[id] && ITEMS[id].staffTier) best = Math.max(best, ITEMS[id].staffTier);
+    return best;
+  }
+  /** 학회 대련 우승 상품 '마력 반지' 보유 여부 (배틀메이지 속성 검기 해금) */
+  function hasManaRing(w) { return !!((ext(w).inv || {}).mana_ring > 0); }
+  /** 속성별 현재 시전 가능한 최고 계층 (1~5: 촉매 등급과 숙련도 중 작은 값, 단 보유 지팡이가 2등급 이상이면 최소 2계층) */
+  function magicTier(w, el) {
+    const p = w.player; if (!p || !el || !A.knows(p, "magic_" + el)) return 0;
+    return Math.max(1, Math.min(5, staffTierOf(w)));
+  }
+  function spellOf(w, el) {
+    const D = EL()[el]; if (!D || !D.tiers) return null;
+    const t = Math.max(1, magicTier(w, el));
+    return D.tiers[t - 1] || D.tiers[0];
+  }
   /** 싸움 밖에서 주문을 부린다: 고른 속성마다 쓰임이 다르다 */
   function castSpell(w, tx, ty, npc, f, o) {
     const p = w.player, e = ext(w); ensureSpell(w);
@@ -975,30 +994,121 @@
   function fShoot(x, y, a, kind, from, extra = {}) { const v = FS[kind] || 5; fight.shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, kind, from, life: 5, t: 0, ...extra }); }
   const fCur = (w) => { const e = ext(w); return fight && fight.myEls.some((m) => m.id === e.spell) ? e.spell : null; };
   const fLv = (w) => { const k = fCur(w); return k ? Math.max(1, A.skillLv(w.player, "magic_" + k)) : 1; };
-  /** F: 기본 공격 */
+  /** F/Space: 기본 공격 (무기를 쥐고 있으면 근접 베기 + 마력 반지 시 속성 검기; 주문/지팡이면 계층별 마법탄) */
   function fightAttack(w) {
     if (!fight || fight.done) return null; if (fight.fire > 0) return null;
+    const e = ext(w), held = (e.hot && e.hot[e.sel]) || "hand", it = ITEMS[held];
     const k = fCur(w), me = w.ppos, f = fNearest(me.x, me.y, fLive()); if (!f) return null;
-    if (k) { fight.fire = 0.42; fight.shots.push({ x: me.x, y: me.y - 0.5, vx: 0, vy: 0, kind: "mine", from: "me", k, dmg: Math.max(1, weaponDmg(w)) * (1 + 0.15 * (fLv(w) - 1)), life: 2, target: f }); return "주문을 날렸다"; }
-    fight.fire = 0.5; G.onSwing && G.onSwing();
-    if (Math.hypot(f.x - me.x, f.y - me.y) < 1.7) { fDamage(f, Math.max(1, weaponDmg(w)), null); return "베었다"; }
+    const useMelee = !!(it && it.weapon) || !k;
+    if (!useMelee && k) {
+      const tier = magicTier(w, k), lv = fLv(w);
+      // 1계층 맨손 마법은 사거리·위력이 낮아 강철 검을 대체하지 않음; 지팡이 등급이 오를수록 본격 강화
+      const dmg = tier === 1 ? (1.0 + 0.1 * (lv - 1)) : (1.25 + (tier - 1) * 0.55) * (1 + 0.12 * (lv - 1));
+      fight.fire = tier === 1 ? 0.52 : Math.max(0.32, 0.44 - (tier - 2) * 0.03);
+      const life = tier === 1 ? 0.95 : 2.0;
+      fight.shots.push({ x: me.x, y: me.y - 0.5, vx: 0, vy: 0, kind: "mine", from: "me", k, dmg, life, target: f });
+      if (tier >= 4) {
+        const f2 = fLive().find((g) => g !== f);
+        if (f2) fight.shots.push({ x: me.x, y: me.y - 0.5, vx: 0, vy: 0, kind: "mine", from: "me", k, dmg: dmg * 0.7, life, target: f2 });
+      }
+      return "주문을 날렸다";
+    }
+    // 근접 공격: 빠른 연타(0.38초), 마력 소모 0, 적 예고 끊기 & 밀쳐내기
+    fight.fire = it && it.weapon ? 0.38 : 0.48; G.onSwing && G.onSwing();
+    if (Math.hypot(f.x - me.x, f.y - me.y) < (it && it.weapon ? 2.0 : 1.7)) {
+      const bm = !!(it && it.weapon && hasManaRing(w) && k);
+      const baseDmg = Math.max(1, weaponDmg(w)) + (bm ? 1 : 0);
+      fDamage(f, baseDmg, bm ? k : null);
+      if (bm) {
+        const E = EL();
+        if (k === "fire") f.burn = Math.max(f.burn || 0, 2.5);
+        else if (k === "frost") f.frozen = Math.max(f.frozen || 0, 1.2);
+        else if (k === "storm") { const g2 = fLive().find((g) => g !== f && Math.hypot(g.x - f.x, g.y - f.y) < 3.2); if (g2) { fDamage(g2, 1, k); fight.fx.push({ x: g2.x, y: g2.y, t: 0.25, bolt: true, color: E.storm.color }); } }
+        else if (k === "earth") fight.wall = Math.max(fight.wall || 0, 1.6);
+        else if (k === "wind") fight.shots = fight.shots.filter((b) => b.from !== "foe" || Math.hypot(b.x - me.x, b.y - me.y) > 2.4);
+        else if (k === "verdant") f.rooted = Math.max(f.rooted || 0, 1.6);
+        else if (k === "light" && w.player.health < 10 && Math.random() < 0.3) { w.player.health = Math.min(10, w.player.health + 1); popHeal(w); }
+        else if (k === "shadow") fight.inv = Math.max(fight.inv || 0, 0.45);
+        return `${E[k].name} 검기!`;
+      }
+      return "베었다";
+    }
     return "닿지 않는다";
   }
-  /** G: 속성 특기 (마법이 없으면 돌진 베기) */
+  /** G/Z: 5계층 속성 특기 (마법이 없으면 돌진 베기) */
   function fightSpecial(w) {
     if (!fight || fight.done || fight.spec > 0) return null;
-    const k = fCur(w), lv = fLv(w), me = w.ppos, E = EL(), d = Math.max(1, weaponDmg(w)) + lv;
-    fight.spec = Math.max(2.5, (k ? 7 : 5) - (lv - 1) * 0.8);
-    if (!k) { for (const f of fLive()) if (Math.hypot(f.x - me.x, f.y - me.y) < 2.6) fDamage(f, d, null); fight.fx.push({ x: me.x, y: me.y, t: 0.4, ring: 2.6, color: "#e8e8e8" }); return "휘둘러 베기!"; }
-    if (k === "fire") { const f = fNearest(me.x, me.y, fLive()); if (f) { fight.fx.push({ x: f.x, y: f.y, t: 0.5, ring: 2.6, color: E.fire.color }); for (const g of fLive()) if (Math.hypot(g.x - f.x, g.y - f.y) < 2.6) { fDamage(g, d, k); g.burn = 3; } } }
-    else if (k === "frost") for (const g of fLive()) { g.frozen = 2.5 + lv * 0.5; if (g.kind === "fire") fDamage(g, 1, k); }
-    else if (k === "storm") fLive().sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y)).slice(0, 3).forEach((g) => { fDamage(g, d, k); fight.fx.push({ x: g.x, y: g.y, t: 0.35, bolt: true, color: E.storm.color }); });
-    else if (k === "earth") fight.wall = 4 + lv * 0.5;
-    else if (k === "wind") { fight.shots = fight.shots.filter((b) => b.from !== "foe"); fight.warns.length = 0; fight.fx.push({ x: me.x, y: me.y, t: 0.5, ring: 5, color: E.wind.color }); }
-    else if (k === "verdant") for (const g of fLive()) g.rooted = 3 + lv * 0.5;
-    else if (k === "light") { if (fight.hits > 0) fight.hits--; const h0 = w.player.health; w.player.health = Math.min(10, w.player.health + 1); if (w.player.health > h0) popHeal(w); pushFx(fight.fx, { x: me.x, y: me.y, t: 0.6, ring: 1.4, color: E.light.color }); }
-    else if (k === "shadow") { const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[ext(w).facing] || [0, -1]; const nx = me.x + dir[0] * 4, ny = me.y + dir[1] * 4; if (walkable(w, Math.floor(nx), Math.floor(ny))) w.ppos = { x: nx, y: ny }; fight.inv = 1.3; }
-    return `${E[k].special}!`;
+    const k = fCur(w), lv = fLv(w), me = w.ppos, E = EL();
+    if (!k) {
+      const d = Math.max(1, weaponDmg(w)) + lv;
+      fight.spec = Math.max(2.5, 5 - (lv - 1) * 0.6);
+      for (const f of fLive()) if (Math.hypot(f.x - me.x, f.y - me.y) < 2.6) fDamage(f, d, null);
+      fight.fx.push({ x: me.x, y: me.y, t: 0.4, ring: 2.6, color: "#e8e8e8" });
+      return "휘둘러 베기!";
+    }
+    const tier = magicTier(w, k), sp = spellOf(w, k) || { tier, name: E[k].special, cd: 5, mul: 1.2, r: 2.6 };
+    const d = Math.max(1, Math.round((1.5 + lv * 0.6) * sp.mul * 10) / 10);
+    fight.spec = Math.max(2.2, sp.cd - (lv - 1) * 0.35);
+    if (k === "fire") {
+      const f = fNearest(me.x, me.y, fLive());
+      if (f) {
+        fight.fx.push({ x: f.x, y: f.y, t: 0.55, ring: sp.r, color: E.fire.color });
+        if (tier >= 5) fight.fx.push({ x: f.x, y: f.y, t: 0.5, column: true, color: E.fire.color });
+        for (const g of fLive()) if (Math.hypot(g.x - f.x, g.y - f.y) < sp.r) { fDamage(g, d, k); g.burn = 2 + tier; }
+      }
+    } else if (k === "frost") {
+      fight.fx.push({ x: me.x, y: me.y, t: 0.5, ring: sp.r, color: E.frost.color });
+      for (const g of fLive()) {
+        if (tier >= 3 || Math.hypot(g.x - me.x, g.y - me.y) < sp.r + 1.5) {
+          g.frozen = 1.8 + tier * 0.6 + lv * 0.3;
+          if (tier >= 2 || g.kind === "fire") fDamage(g, tier >= 4 ? d : Math.max(1, d * 0.6), k);
+        }
+      }
+    } else if (k === "storm") {
+      const cnt = Math.min(fLive().length, tier + 1);
+      fLive().sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y)).slice(0, cnt).forEach((g) => {
+        fDamage(g, d, k);
+        fight.fx.push({ x: g.x, y: g.y, t: 0.4, bolt: true, color: E.storm.color });
+        if (tier >= 5) fight.fx.push({ x: g.x, y: g.y, t: 0.45, ring: 1.5, color: E.storm.color });
+      });
+    } else if (k === "earth") {
+      fight.wall = 2.5 + tier * 0.9 + lv * 0.3;
+      if (tier >= 2) {
+        fight.fx.push({ x: me.x, y: me.y, t: 0.45, ring: sp.r, color: E.earth.color });
+        for (const g of fLive()) if (Math.hypot(g.x - me.x, g.y - me.y) < sp.r) fDamage(g, d * 0.85, k);
+      }
+    } else if (k === "wind") {
+      fight.shots = fight.shots.filter((b) => b.from !== "foe" || (tier === 1 && Math.hypot(b.x - me.x, b.y - me.y) > sp.r));
+      if (tier >= 3) fight.warns.length = 0;
+      fight.fx.push({ x: me.x, y: me.y, t: 0.5, ring: sp.r, color: E.wind.color });
+      if (tier >= 2) for (const g of fLive()) if (Math.hypot(g.x - me.x, g.y - me.y) < sp.r) fDamage(g, d * 0.75, k);
+    } else if (k === "verdant") {
+      fight.fx.push({ x: me.x, y: me.y, t: 0.5, ring: sp.r, color: E.verdant.color });
+      for (const g of fLive()) {
+        if (tier >= 3 || Math.hypot(g.x - me.x, g.y - me.y) < sp.r + 1.2) {
+          g.rooted = 2.0 + tier * 0.6 + lv * 0.3;
+          if (tier >= 2) fDamage(g, d * 0.75, k);
+        }
+      }
+      if (tier >= 5 && w.player.health < 10) { w.player.health = Math.min(10, w.player.health + 1); popHeal(w); }
+    } else if (k === "light") {
+      if (fight.hits > 0) fight.hits = Math.max(0, fight.hits - (tier >= 5 ? 2 : 1));
+      const h0 = w.player.health, heal = tier >= 5 ? 3 : tier >= 3 ? 2 : 1;
+      w.player.health = Math.min(10, w.player.health + heal);
+      if (w.player.health > h0) popHeal(w);
+      pushFx(fight.fx, { x: me.x, y: me.y, t: 0.6, ring: sp.r, color: E.light.color });
+      if (tier >= 4) for (const g of fLive()) if (Math.hypot(g.x - me.x, g.y - me.y) < sp.r) fDamage(g, d * 0.8, k);
+    } else if (k === "shadow") {
+      const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[ext(w).facing] || [0, -1];
+      const step = tier >= 3 ? 4 : 2.5, nx = me.x + dir[0] * step, ny = me.y + dir[1] * step;
+      if (walkable(w, Math.floor(nx), Math.floor(ny))) w.ppos = { x: nx, y: ny };
+      fight.inv = 0.8 + tier * 0.25;
+      if (tier >= 2) {
+        const f = fNearest(w.ppos.x, w.ppos.y, fLive());
+        if (f && Math.hypot(f.x - w.ppos.x, f.y - w.ppos.y) < sp.r) fDamage(f, d, k);
+      }
+    }
+    return `[${tier}계층] ${sp.name}!`;
   }
   /** X: 익힌 속성을 돌아가며 고른다 */
   function fightCycle(w) { const e = ext(w), mm = fight ? fight.myEls : myMagic(w); if (!mm.length) return null; const i = mm.findIndex((m) => m.id === e.spell); e.spell = mm[(i + 1) % mm.length].id; return `${EL()[e.spell].name} 마법으로`; }
@@ -1935,7 +2045,12 @@
     adjust(on, p.id, win ? -1 : 2);
     cupAdvance(w, w.day, false);
     let text = win ? `${rn}에서 ${jo(on.name, "을/를")} 꺾었다!` : `${rn}에서 ${on.name}에게 졌다.`;
-    if (C.done && win) text += ` 학회 대련 우승! 상금 금화 ${CUP.prize[0]}닢, 명성 +${CUP.fame[0]}.`;
+    if (C.done && win) {
+      const e = ext(w), trophies = [];
+      if (!e.inv.mana_ring) { give(w, "mana_ring", 1, "학회 대련 우승"); trophies.push("마력 반지"); }
+      if (!e.inv.staff_ancient) { give(w, "staff_ancient", 1, "학회 대련 우승"); trophies.push("고대 지팡이"); }
+      text += ` 학회 대련 우승! 상금 금화 ${CUP.prize[0]}닢, 명성 +${CUP.fame[0]}.${trophies.length ? ` 우승 부상으로 ${trophies.join("·")}을(를) 받았다!` : ""}`;
+    }
     else if (C.done && !win && C.last && C.last.lose === me) text += ` 준우승. 상금 금화 ${CUP.prize[1]}닢.`;
     if (!C.done && C.pend) { const o = cupOpp(w, C); text += ` 다음은 ${cupRound(C)}, 상대는 ${towerName(o.el)}의 ${o.name}. 탑에서 ‘학회 대련’으로 나간다.`; }
     return { text };
@@ -2988,6 +3103,15 @@
       if (C && !C.done && C.pend && C.host === el && w.day === C.day) { const o = cupOpp(w, C); add({ id: "t_duel", label: `학회 대련 ${cupRound(C)}: ${o.name}`, min: 0, e: 0, hint: `${towerName(o.el)} · ${(root.MAGIC_EL[o.el] || {}).name} 마법 · 쓰러뜨리면 다음 판으로` }); }
       if (C && !C.done && !C.cur && !C.reg && mine === el && w.day <= C.day) add({ id: "t_cupjoin", label: "학회 대련에 대표로 나가기", min: 10, e: 0, hint: `가을 22일 ${towerName(C.host)} · 우승 금화 ${CUP.prize[0]}` });
       add({ id: "t_ties", label: "다른 탑들과의 사이", min: 0, e: 0, hint: "탑주들의 사이 · 학회 소식" });
+      if (myMagic(w).length > 0 && root.STAFF_TIERS) {
+        const curT = staffTierOf(w);
+        const nextSt = root.STAFF_TIERS.find((s) => s.tier === curT + 1 && s.price > 0);
+        if (nextSt) {
+          const hasGem = !nextSt.needGem || (e.inv.gem || 0) >= nextSt.needGem;
+          const costTxt = nextSt.needGem ? `금화 ${nextSt.price} · 보석 ${nextSt.needGem}` : `금화 ${nextSt.price}`;
+          add({ id: "t_staff:" + nextSt.id, label: `${nextSt.name} 맞추기 (${costTxt})`, min: 30, e: 0, hint: nextSt.hint, ok: p.gold >= nextSt.price && hasGem, why: !hasGem ? "다듬은 보석이 필요하다 (세공사)" : `금화 ${nextSt.price}닢이 필요하다` });
+        }
+      }
       if (pu) { // 이 탑의 수습: 표본 넘기기·마치기·그만두기
         add({ id: "t_give", label: `모은 표본 넘기기 (${pu.carry || 0})`, min: 20, e: 2, hint: `${lordLandOf(el).sample} · 표본 ${pu.samples}/${PUPIL.samples}`, ok: (pu.carry || 0) > 0, why: `탑 둘레 ${lordLandOf(el).name}에서 맨손으로 표본을 모아 와야 한다` });
         add({ id: "t_grad", label: "수습 마치기", min: 60, e: 5, hint: `${E.tower}의 마법사가 된다`, ok: pupilReady(pu), why: `표본 ${pu.samples}/${PUPIL.samples} · 연구 ${pu.research}/${PUPIL.research}` });
@@ -3118,6 +3242,16 @@
       const ties = towerEls().filter((x) => x !== pl.el).map((x) => `${towerName(x)} ${tieBandName(towerTie(w, pl.el, x))}`).join(" · ");
       const cup = C && !C.done ? ` 올해 학회는 가을 22일 ${towerName(C.host)}.` : "";
       text = `${ties}.${cup}${last ? ` 지난 학회 우승은 ${towerName(last.champ.el)}의 ${last.champ.name}.` : ""}`;
+    }
+    else if (id.startsWith("t_staff:")) {
+      const sid = id.slice(8), st = (root.STAFF_TIERS || []).find((s) => s.id === sid);
+      if (!st || p.gold < st.price || (st.needGem && (e.inv.gem || 0) < st.needGem)) text = "재료나 금화가 모자라다.";
+      else {
+        p.gold -= st.price;
+        if (st.needGem) take(w, "gem", st.needGem);
+        give(w, st.id, 1, "마탑에서 지팡이 맞춤");
+        text = `${st.name}를 손에 넣었다! 이제 ${st.tier}계층 마법까지 시전할 수 있다.`;
+      }
     }
     else if (id === "t_help" || id === "t_learn" || id === "t_join") {
       const el = pl.el, E = (root.MAGIC_EL || {})[el] || {}, k = "magic_" + el, tw = e.tower = e.tower || {};
@@ -3310,7 +3444,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    get fight() { return fight; }, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    get fight() { return fight; }, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

@@ -635,7 +635,7 @@
     const vestC = pick(HAT_COLORS, 6), over = l.over || (L.kid ? null : hash(n.id + 5, 17, 3) < 0.18 ? "vest" : ["farmer", "builder"].includes(n.job) && hash(n.id + 6, 17, 3) < 0.35 ? "overalls" : null);
     return { ...l, hairStyle32: L.style || "short", hat32: L.hat ? HAT32[L.hat] || L.hat : null, hatPal: ramp3(pick(HAT_COLORS, 5)), blush: L.blush, age: band, eyeShape, brow, lash: L.lash !== undefined ? L.lash : hash(n.id + 3, 11, 5) < 0.45,
       beardPart: band === "y" ? "beard_short" : "beard", over, vest: over === "vest" ? ramp3(vestC) : null,
-      prop: L.workProp !== undefined ? L.workProp : held === "hoe" ? "hoe" : prop, pot: !!L.pot, beast };
+      prop: L.workProp !== undefined ? L.workProp : held === "hoe" ? "hoe" : prop, pot: !!L.pot, castCol: L.castCol || null, slashCol: L.slashCol || null, beast };
   }
   const PCACHE32 = new Map(), LAMPC = new Map();
   // 일하는 몸짓: 직업과 그 사람이 든 것으로 고른다. [자세, 이때 쥘 것, 냄비]. 자세 컷은 mannequin32.js의 work(옆모습)
@@ -745,7 +745,7 @@
     constructor(canvas, opts) {
       this.c = canvas; this.ctx = canvas.getContext("2d");
       this.buf = document.createElement("canvas"); this.b = this.buf.getContext("2d");
-      this.opts = opts; this.cam = { x: 76, y: 62 }; this.t = 0; this.hover = null; this.swing = 0; this.hurt = 0;
+      this.opts = opts; this.cam = { x: 76, y: 62 }; this.t = 0; this.hover = null; this.swing = 0; this.swingMax = 0.28; this.castT = 0; this.castCol = "#a87ce8"; this.lastHDir = "right"; this.hurt = 0;
       this.flakes = Array.from({ length: 90 }, (_, i) => ({ x: hash(i, 1), y: hash(i, 2), s: 0.4 + hash(i, 3) * 0.8 }));
       this.ents = [];
       this.bind();
@@ -807,6 +807,7 @@
       this.fires = []; this.lamps = [];
       { const D = root.FXDEBUG; SUN = sunOf(D && D.h !== undefined ? D.h : 6 + w.clock / 60, D && D.wk !== undefined ? D.wk : w.weather && w.weather.kind); }   // 이 프레임의 해
       if (this.pickT > 0) this.pickT -= state.dt;
+      if (this.castT > 0) this.castT -= state.dt;
       if (w.ppos && state.follow && !this.peek) { this.cam.x += (w.ppos.x - this.cam.x) * Math.min(1, state.dt * 8); this.cam.y += (w.ppos.y - 0.3 - this.cam.y) * Math.min(1, state.dt * 8); }
       const halfW = W / 2 / TS, halfH = H / 2 / TS;
       this.cam.x = Math.max(halfW, Math.min(MW - halfW, this.cam.x));
@@ -1485,7 +1486,20 @@
       if (this.lamps && !L.kid) { let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); } if (pr === "lantern" || L.held === "lantern") this.lamps.push([sx * RES - 9, sy * RES - 15, n.id]); }
       if (ART && ART.personFrame32) { // 32×48 (판 40×56, 발끝 (20, 55)): 버퍼 해상도 그대로 찍는다
         let frame = moving ? (state && state.running && MQ32W() ? RUN4[Math.floor(this.t * 12 + n.id) % 4] : WALK8[Math.floor(this.t * 10 + n.id) % 8]) : 0;   // 걸음 8컷 (디딤·반걸음·서기), 달리기 4컷
-        if (isPlayer && this.pickT > 0 && MQ32W()) {   // 줍기: 줍는 쪽(네 방향)을 보고 숙여 줍고(crouch0) 바로 선다
+        if (isPlayer && (dir === "left" || dir === "right")) this.lastHDir = dir;
+        if (isPlayer && this.castT > 0 && MQ32W()) {   // 마법 시전: cast0(영창) → cast2(증폭) → cast1(방출)
+          const p = Math.max(0, Math.min(1, 1 - this.castT / 0.45));
+          frame = p < 0.34 ? "cast0" : p < 0.68 ? "cast2" : "cast1";
+          if (dir !== "left" && dir !== "right") dir = this.lastHDir || "right";
+          const cProp = L.held === "staff" || L.held === "wand" ? L.held : null;
+          L = { ...L, workProp: cProp, castCol: this.castCol || "#a87ce8", key: L.key + "|cast|" + (cProp || "hand") + "|" + (this.castCol || "") };
+        } else if (isPlayer && this.swing > 0 && MQ32W()) {   // 근접 공격: atk0(예비) → atk2(베기) → atk1(마무리)
+          const p = Math.max(0, Math.min(1, 1 - this.swing / (this.swingMax || 0.28)));
+          frame = p < 0.28 ? "atk0" : p < 0.64 ? "atk2" : "atk1";
+          if (dir !== "left" && dir !== "right") dir = this.lastHDir || "right";
+          const aProp = L.held && L.held !== "none" ? L.held : null;
+          L = { ...L, workProp: aProp, slashCol: this.slashCol || null, key: L.key + "|atk|" + (aProp || "hand") + "|" + (this.slashCol || "") };
+        } else if (isPlayer && this.pickT > 0 && MQ32W()) {   // 줍기: 줍는 쪽(네 방향)을 보고 숙여 줍고(crouch0) 바로 선다
           const p = 1 - this.pickT / 0.7; frame = p < 0.15 || p > 0.85 ? 0 : "crouch0"; dir = this.pickDir;
           L = { ...L, workProp: null, key: L.key + "|pick" };
         }
@@ -1517,9 +1531,11 @@
         const dx = { up: 0, down: 4, left: -7, right: 7 }[dir], dy = { up: -8, down: -6, left: -7, right: -7 }[dir];
         if (this.swing > 0) {
           this.swing -= state.dt;
-          const a = (1 - this.swing / 0.25) * Math.PI * 0.9 - 0.45 * Math.PI;
-          const base = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 }[dir];
-          b.strokeStyle = "rgba(255,255,255,0.85)"; b.lineWidth = 2; b.beginPath(); b.arc(sx, sy - 9, 12, base + a - 0.6, base + a); b.stroke();
+          if (!(ART && ART.personFrame32 && MQ32W())) {
+            const a = (1 - this.swing / 0.25) * Math.PI * 0.9 - 0.45 * Math.PI;
+            const base = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 }[dir];
+            b.strokeStyle = "rgba(255,255,255,0.85)"; b.lineWidth = 2; b.beginPath(); b.arc(sx, sy - 9, 12, base + a - 0.6, base + a); b.stroke();
+          }
         } else if (it && item !== "hand" && item !== "skill") {
           const col = it.weapon ? "#d6dbe2" : it.act === "water" ? "#6fa8d8" : it.act === "chop" || it.act === "till" ? "#8a6a3a" : it.act === "throw" ? "#9a9ea6" : "#e0c070";
           b.fillStyle = "#26180f"; b.fillRect(sx + dx - 1, sy + dy - 1, 5, 5); b.fillStyle = col; b.fillRect(sx + dx, sy + dy, 3, 3);
