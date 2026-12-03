@@ -1242,7 +1242,16 @@
     syncPos(w);
     seeOut(w);
     if (w.ppos && w.player && w.player.alive) unstick(w);
+    hungerWarn(w);
     if (root.Story) root.Story.afterTick(w);
+  }
+  /** 하루에 한 번: 배고픔이 위험하면 알린다. 예전엔 HUD 막대 색만 바뀌어, 돈이 떨어진 사람이 모르는 사이 굶어 죽었다 */
+  function hungerWarn(w) {
+    const p = w.player, e = ext(w);
+    if (!p || !p.alive || p.at_war || (p.hunger || 0) < 2 || e.hungerDay === w.day) return;
+    const town = w.towns[p.town] || w.towns[p.home], broke = p.gold < (town ? w.foodPrice(town) : 1);   // 마을 밖(떠도는 중)이면 밥값 1로 본다
+    if (p.hunger >= 4) { e.hungerDay = w.day; log(w, `굶주려 몸이 상하고 있다 (체력 ${Math.round(p.health)}). 빵·사과·고기를 먹거나 주점에서 밥을 사 먹어야 한다.`, "warn"); }
+    else if (broke && w.clock >= 600) { e.hungerDay = w.day; log(w, "배가 고프다. 밥값이 모자라 오늘 밤 마을 밥을 먹지 못한다. 일을 거들어 돈을 벌거나 먹을 것을 구해야 한다.", "warn"); }
   }
   function spend(w, mins, energy) {
     const p = w.player;
@@ -1251,6 +1260,7 @@
     if (afterMidnight(w)) p.energy = Math.max(0, p.energy - mins * 0.12);
     syncPos(w);
     if (p.alive && p.energy <= 0 && !p.at_war && p.jail === 0) faint(w, "기력이 다해 쓰러졌다.");
+    hungerWarn(w);
     if (root.Story) root.Story.afterTick(w);
   }
   function sleep(w, how) {

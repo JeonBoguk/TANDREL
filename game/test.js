@@ -683,6 +683,16 @@
       b.life = { act: "social", until: 9e9, day: W.day, place: "tavern", with: a.id, host: a.id };
       t.check(G.activity(W, a).includes(b.name), `같이 주점에 있으면 함께: ${G.activity(W, a)}`);
     } },
+    { id: "hungerwarn", name: "굶주림 경고: 밥값이 없어 배가 고프거나 굶주려 몸이 상하면 하루 한 번 알린다 (조용히 굶어 죽지 않게)", run(t) {
+      const W = t.w, p = t.p(), e = t.e(); const logs = []; const L0 = G.onLog; G.onLog = (x, tone) => logs.push([x, tone]);
+      const g0 = p.gold, h0 = p.hunger, hp0 = p.health; delete e.hungerDay;
+      p.gold = 0; p.hunger = 2.5; W.clock = Math.max(W.clock, 610); G.tick(W, 0);   // 0분: 이 사이 품삯·보상이 들어와 돈이 생기지 않게
+      t.check(logs.some(([x, tone]) => tone === "warn" && x.includes("밥값")), "돈이 없고 배고프면 알린다");
+      const n1 = logs.length; G.tick(W, 0); t.check(logs.length === n1, "같은 날엔 다시 알리지 않는다");
+      delete e.hungerDay; p.hunger = 4.5; G.tick(W, 0);
+      t.check(logs.some(([x]) => x.includes("굶주려 몸이 상하고")), "굶주려 몸이 상하면 알린다");
+      p.gold = g0; p.hunger = h0; p.health = hp0; G.onLog = L0;
+    } },
     { id: "punch", name: "맨손 주먹질: Space로 앞 칸 야생 짐승을 약하게 친다(토끼는 세 번에 잡힌다). 마을 닭은 치지 않고, 짐승이 없으면 허공에 휘두를 뿐", run(t) {
       const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.energy = 100;
       const tx = Math.floor(W.ppos.x) + 1, ty = Math.floor(W.ppos.y);
