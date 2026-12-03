@@ -623,12 +623,22 @@ function toast(text, tone) {
 }
 
 // ------------------------------------------------------------ 창
-/* 창은 세 묶음으로 나뉜다: 나(내 상태) · 소식(내가 알게 된 것) · 세계(세계 자체). 묶음 안에서는 탭으로 옮겨 다닌다. */
+/* 창은 수첩 한 권이다(U3). 책갈피 리본 여섯: 나 · 가방 · 소식(내가 알게 된 것) · 세계(세계 자체) · 지도 · 도감. 리본 안에서는 쪽 머리 탭으로 옮겨 다닌다.
+   리본 색은 game/ui/ribbon0~5.png 순서. 도움말·저장·직업 고르기 같은 창은 리본 없이 같은 수첩에 뜬다 */
 const GROUPS = {
-  me: { title: "나", tabs: [["info", "정보", "C"], ["bag", "가방", "I"], ["craft", "만들기", "K"], ["rel", "관계", "R"], ["missions", "미션", "Q"], ["inf", "영향력", "U"]] },
+  me: { title: "나", tabs: [["info", "정보", "C"], ["rel", "관계", "R"], ["missions", "미션", "Q"], ["inf", "영향력", "U"]] },
+  bag: { title: "가방", tabs: [["bag", "가방", "I"], ["craft", "만들기", "K"]] },
   news: { title: "소식", tabs: [["paperToday", "오늘 신문", "N"], ["paperList", "지난 신문"], ["story", "내가 아는 이야기", "J"], ["news", "답을 기다리는 일"]] },
   world: { title: "세계", tabs: [["people", "인물", "P"], ["towns", "마을", "T"], ["nations", "나라·직업"], ["chron", "연대기"]] },
+  map: { title: "지도", tabs: [["map", "탄드렐 전도", "M"]] },
+  codex: { title: "도감", tabs: [["codex", "도감", "B"]] },
 };
+function ribbons() {   /* 수첩 오른쪽 가장자리의 책갈피 리본. 지금 펼친 장의 리본이 더 길게 나온다 */
+  const cur = groupOf(win), eps = W.episodes.filter((e) => !e.block).length, unread = W.papers.some((p) => p.unread);
+  const first = { me: "info", bag: playing() ? "bag" : "craft", news: eps ? "news" : "paperToday", world: "people", map: "map", codex: "codex" };
+  return h("nav", { class: "ribbons", "aria-label": "수첩 장" }, Object.keys(first).map((g, i) => h("button", { type: "button", class: "ribbon", style: `border-image-source:url(ui/ribbon${i}.png)`, "aria-current": String(cur === g), onclick: () => openWin(first[g]) },
+    GROUPS[g].title, g === "news" && (eps || unread) ? h("span", { class: "dot", "aria-label": "새 소식" }) : null)));
+}
 const GROUP_OF = {};
 for (const [g, d] of Object.entries(GROUPS)) for (const [id] of d.tabs) GROUP_OF[id] = g;
 GROUP_OF.paper = "news";
@@ -642,7 +652,7 @@ function openWin(id, arg) {
 function closeWin() { win = null; $("#win").hidden = true; $("#game").classList.remove("winopen"); renderAll(); refocus(); }
 function tabStrip() {
   const g = GROUPS[groupOf(win)];
-  if (!g) return null;
+  if (!g || g.tabs.length < 2) return null;
   const eps = W.episodes.filter((e) => !e.block).length;
   const cur = win === "paper" ? (winArg === W.papers[W.papers.length - 1] ? "paperToday" : "paperList") : win;
   return h("div", { class: "tabs", role: "tablist" }, g.tabs.map(([id, label, key]) => h("button", { type: "button", role: "tab", class: "tab", "aria-selected": String(cur === id), onclick: () => openWin(id) },
@@ -659,7 +669,7 @@ function renderWin() {
   const scroll = box.querySelector(".body") && box.dataset.win === win ? box.querySelector(".body").scrollTop : 0;
   box.dataset.win = win;
   $("#game").classList.add("winopen");
-  box.replaceChildren(h("div", { class: "title" }, h("span", null, g ? g.title : titles[win]), h("button", { class: "x", type: "button", onclick: closeWin, "aria-label": "닫기" }, "✕ 닫기")), ...[tabStrip()].filter(Boolean), h("div", { class: "body" + (win === "map" ? " mapwin" : "") + (win === "born" ? " born" : "") }, fn()));
+  box.replaceChildren(...(g ? [ribbons()] : []), h("div", { class: "title" }, h("span", null, g ? g.title : titles[win]), h("button", { class: "x", type: "button", onclick: closeWin, "aria-label": "닫기" }, "✕ 닫기")), ...[tabStrip()].filter(Boolean), h("div", { class: "body" + (win === "map" ? " mapwin" : "") + (win === "born" ? " born" : "") }, fn()));
   box.querySelector(".body").scrollTop = scroll;
   if (win === "map") requestAnimationFrame(drawFullMap);
 }
@@ -727,6 +737,8 @@ function drawFullMap() {
   for (const m of e.missions) if (!m.done) { const id = m.to ?? m.b ?? m.target ?? m.from; const x = id !== undefined && id !== null ? W.npcs[id] : null; if (x && x.alive && !x.at_war) { const k = G.walkers.get(id); const [tx, ty] = k ? [k.x, k.y] : G.TOWN_POS[x.town]; marks.push({ x: tx, y: ty, color: "#ffd75a", label: x.name }); } }
   if (playing()) for (const f of S.familyList(W, W.player)) if (f.x.alive && !f.x.at_war) { const k = G.walkers.get(f.x.id); const [tx, ty] = k ? [k.x, k.y] : G.TOWN_POS[f.x.town]; marks.push({ x: tx, y: ty, color: "#ff9ac8", label: `${f.rel} ${f.x.name}` }); }
   if (W.war.active) { const c = G.placeOf(G.FRONT, "camp"); marks.push({ x: c.x, y: c.y, color: "#ff6a5a", label: "전선 진지" }); }
+  if (playing()) for (const [id, k] of G.walkers) { const n = W.npcs[id]; if (!n || !n.alive || k.inside || n.at_war || n === W.player) continue;   /* 바깥에 나와 있는 주민. 관심 인물은 이름까지 */
+    const v = A.opinion(W.player, id); marks.unshift({ x: k.x, y: k.y, r: 2.5, color: v >= 20 ? "#8fdc8a" : v <= -20 ? "#ff7a68" : "#e8e0d0", label: following(id) ? n.name : null }); }
   for (const t of G.MAP.places.filter((q) => q.kind === "tower")) marks.push({ x: t.x, y: t.y, color: ((window.MAGIC_EL || {})[t.el] || {}).color || "#c8b8f0", label: t.name });
   const hb = playing() && G.homeBuilding ? G.homeBuilding(W) : null;
   if (hb) marks.push({ x: hb.x + hb.w / 2, y: hb.y + hb.h / 2, color: "#7CB7E8", shape: "home", label: "내 집" });
@@ -734,7 +746,7 @@ function drawFullMap() {
 }
 function winMap() {
   return [h("canvas", { id: "fullmap", "aria-label": "전체 지도" }),
-    h("div", { class: "row small", style: "margin-top:8px;gap:14px" }, h("span", { style: "color:#ffd75a" }, "▲ 나"), h("span", { style: "color:#7CB7E8" }, "■ 내 집"), h("span", { style: "color:#ffd75a" }, "● 미션 대상"), h("span", { style: "color:#ff9ac8" }, "● 가족·연인"), h("span", { style: "color:#ff6a5a" }, "● 전선"),
+    h("div", { class: "row small", style: "margin-top:8px;gap:14px" }, h("span", { style: "color:#ffd75a" }, "▲ 나"), h("span", { style: "color:#7CB7E8" }, "■ 내 집"), h("span", { style: "color:#ffd75a" }, "● 미션 대상"), h("span", { style: "color:#ff9ac8" }, "● 가족·연인"), h("span", { style: "color:#ff6a5a" }, "● 전선"), h("span", { class: "muted" }, "· 바깥의 주민(초록 호감·빨강 미움·★ 관심 인물은 이름)"),
       h("span", { class: "muted" }, "짙은 초록은 숲(멧돼지·사슴·약초·버섯), 연두는 들판(토끼·사과나무), 북쪽 갈색은 황무지(늑대), 서쪽은 바다다. 동쪽과 남쪽은 아직 아무도 살지 않는 땅이다. 곳곳에 옛 유적과 수상한 흙더미가 있다."))];
 }
 function winRel() {

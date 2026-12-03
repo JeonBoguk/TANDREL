@@ -162,7 +162,8 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .toast.warn { border-color: var(--danger); } .toast.good { border-color: var(--ok); }
 @keyframes fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
-.game.winopen .toasts { left: auto; right: 10px; transform: none; width: min(300px, 44vw); align-items: flex-end; }
+.game.winopen .toasts { top: auto; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); left: 10px; transform: none; width: max(160px, min(220px, calc(50vw - 410px))); align-items: flex-start; }   /* 수첩을 펴면 알림은 왼쪽 아래 빈자리로 */
+.game.winopen .tr { visibility: hidden; }   /* 수첩을 펴면 달력은 접는다(리본 자리) */
 
 /* 창 */
 .win { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%); width: min(800px, calc(100% - 20px)); max-height: calc(100% - 140px); display: flex; flex-direction: column; z-index: 5; box-shadow: var(--overlay-shadow); background: var(--surface); }
@@ -374,10 +375,33 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .bookpop .menubar .msep { display: none; }
 .bookpop .mbtn { justify-content: space-between; width: 100%; border-radius: 0; font: inherit; font-size: 12px; }
 .bookpop .mbtn kbd { font-size: 12px; }
+/* U3 수첩: 창은 가죽 표지·왼쪽 고리의 수첩 한 권(game/ui/notebook.png, 도트 1배). 오른쪽 가장자리에 책갈피 리본(ribbon0~5.png) */
+.win.frame { border-style: solid; border-color: transparent; border-width: 12px 16px 11px 24px; border-image: url(ui/notebook.png) 12 16 11 24 / 12px 16px 11px 24px round; background: #e9d9b5; background-clip: padding-box; image-rendering: pixelated; }
+.win .title { font-family: var(--pix); font-size: 24px; font-weight: 700; padding: 2px 12px 0; border-bottom: 0; color: #3a2416; }
+.win .title > span { overflow: visible; }
+.win .x { font-family: var(--pix); font-size: 12px; }
+.win .tabs { font-family: var(--pix); border-bottom: 2px solid #c9b48e; margin: 0 12px; padding: 0; }
+.win .tab { font-size: 12px; padding: 4px 8px; }
+.win .tab[aria-selected="true"] { border-bottom: 3px solid #3a2416; color: #3a2416; font-weight: 700; }
+.win h3 { font-family: var(--pix); font-size: 12px; color: #6b3f10; }
+.ribbons { position: absolute; left: calc(100% + 10px); top: 18px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.ribbon { height: 22px; min-width: 74px; padding: 0 6px; border-style: solid; border-color: transparent; border-width: 3px 14px 3px 3px; border-image: url(ui/ribbon0.png) 3 14 3 3 fill / 3px 14px 3px 3px stretch; background: none; image-rendering: pixelated;
+  font-family: var(--pix); font-size: 12px; line-height: 16px; color: #fff4dc; text-align: left; display: flex; gap: 4px; align-items: center; transform: translateX(-14px); transition: transform .15s; }
+.ribbon:hover { transform: translateX(-8px); }
+.ribbon[aria-current="true"] { transform: translateX(0); min-width: 92px; font-weight: 700; }
+.ribbon .dot { width: 6px; height: 6px; background: #fff4dc; flex: none; }
 .toast { border: calc(var(--frame) * 6 / 9) solid transparent; border-image: url(ui/plaque.png) 6 fill / calc(var(--frame) * 6 / 9) stretch; border-radius: 0; background: none; font-size: 12px; padding: 2px 8px; image-rendering: pixelated; }
 .toast.warn { color: var(--danger); } .toast.good { color: var(--ok); }
 @media (max-width: 760px), (max-height: 500px) {   /* 휴대폰 세로·가로: 도트 1배 */
   :root { --frame: 9px; --dot: 1; }
+  .ribbons { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px; margin: 0 4px 2px; }
+  .ribbon, .ribbon:hover, .ribbon[aria-current="true"] { transform: none; min-width: 0; padding: 0 4px; }
+  .ribbon:not([aria-current="true"]) { opacity: .8; }
+  .game.winopen .book { display: none; }
+}
+@media (max-height: 500px) {   /* 가로 휴대폰: 수첩을 펴는 동안 알림은 숨긴다(자리가 없다) */
+  .game.winopen .toasts { display: none; }
+  .win .title { font-size: 12px; }
   .almanac .time { display: none; }
   .almanac .wx { top: 36px; height: 24px; }
   .almanac .date .yr { display: none; }

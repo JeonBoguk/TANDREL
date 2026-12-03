@@ -41,4 +41,9 @@ for k, name in enumerate(ICONS):
 for name, dot in (("almanac", 8.5), ("status", 10)):
     im, bg = load(f"art/ui_src/{name}.png"); ys, xs = np.where(~bg)
     pixelize(im, bg, xs.min(), ys.min(), xs.max() + 1, ys.max() + 1, dot).save(f"game/ui/{name}.png")
+# 수첩(U3): 창 하나의 가죽 표지 + 종이 + 왼쪽 고리, 책갈피 리본 여섯(위에서부터 나·가방·소식·세계·지도·도감)
+im, bg = load("art/ui_src/notebook.png"); ys, xs = np.where(~bg)
+pixelize(im, bg, xs.min(), ys.min(), xs.max() + 1, ys.max() + 1, 6).save("game/ui/notebook.png")
+im, bg = load("art/ui_src/ribbons.png")
+for k, b in enumerate(sorted(boxes(bg), key=lambda b: b[1])[:6]): pixelize(im, bg, *b, dot=6).save(f"game/ui/ribbon{k}.png")
 print("ok")
