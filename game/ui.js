@@ -1303,6 +1303,22 @@ function srcOf(e, src) {
   const p = W.player; if (e.actor === p.id || e.target === p.id) return "me";
   const s = src && src.get(e.id); if (s === "told") return "rumor"; if (s || p.known.has(e.id)) return "seen"; return "rumor";
 }
+/* 글 속 이름·곳·직업에 색을 입힌다 (사람 = 파랑, 누르면 그 사람 / 곳 = 초록 / 직업 = 갈색) */
+let hiCache = null;
+function hiText(t, e) {
+  if (!hiCache || hiCache.w !== W) {
+    const towns = Object.values(W.towns).map((x) => x.name), jobs = A.CONTENT.jobs.map((j) => j.name);
+    hiCache = { w: W, kind: new Map([...towns.map((x) => [x, "place"]), ...jobs.map((x) => [x, "job"])]), re: null, list: [...towns, ...jobs] }; }
+  const ppl = [e.actor, e.target].filter((id) => id !== null && id !== undefined && W.npcs[id]).map((id) => W.npcs[id]);
+  const words = [...ppl.map((n) => n.name), ...hiCache.list].filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!words.length) return t;
+  const re = new RegExp(`(${words.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g"), out = [];
+  for (const part of t.split(re)) {
+    const who = ppl.find((n) => n.name === part), k = who ? "who" : hiCache.kind.get(part);
+    out.push(!k ? part : who ? h("button", { class: "hi who", type: "button", onclick: () => { bioId = who.id; pMode = who.alive ? "alive" : "dead"; openWin("people"); } }, part) : h("span", { class: "hi " + k }, part));
+  }
+  return out;
+}
 const rumorText = (t) => t.replace(/다\.?$/, "다고 한다");
 function memCard(n) {   /* 나와의 기억: 이 사람과 내가 함께 겪은 일 (새것부터) */
   if (!playing() || n.id === W.player.id) return null;
@@ -1481,7 +1497,7 @@ function winChron() {   /* 왼쪽 쪽: 마을 탭 + 해 목록 + 원한의 사�
       h("p", { class: "faint" }, `아직 이 세계에 없는 일: ${A.CONTENT.jobs.filter((j) => !W.jobOpen(j.id)).map((j) => j.name).join(", ") || "없음"}`)];
   } else { const g = years.find((x) => x.y === chronSel), src = srcMap(), list = g.list.slice().reverse();   /* 한 해 = 책 한 장: 일어난 차례대로, 첫 글자는 머리글자 */
     right = [pghead(`${chronSel}년의 일`), h("div", { class: "chapter" }, list.map((e, i) => { const m = srcOf(e, src), t = m === "rumor" ? rumorText(e.text) : e.text;
-      return h("p", { class: "cline " + m }, i === 0 ? [h("span", { class: "dropcap" }, t.slice(0, 1)), t.slice(1)] : t, " ", h("span", { class: "cwhen" }, W.date(e.day).replace(/^\d+년 /, "")), h("span", { class: "cmark " + m }, SRC_WORD[m])); }))];
+      return h("p", { class: "cline " + m }, hiText(t, e), " ", h("span", { class: "cwhen" }, W.date(e.day).replace(/^\d+년 /, "")), h("span", { class: "cmark " + m }, SRC_WORD[m])); }))];
   }
   return [spread(left, right)];
 }

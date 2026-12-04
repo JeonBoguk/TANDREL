@@ -999,6 +999,14 @@ html, body, .game { touch-action: manipulation; }
 .stone p { margin: 2px 0; font-size: 12px; color: #dcc59a; }
 .game.winopen .stone, .game.talking .stone { display: none; }
 @media (max-height: 500px) { .stone { top: calc(56px + env(safe-area-inset-top, 0px)); } }
+
+/* 연대기 글의 색: 사람(파랑, 누르면 그 사람) · 곳(초록) · 직업(갈색). 소문 줄은 색도 흐리게 */
+.hi { font-weight: 700; }
+.hi.who { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: #2f5f86; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.hi.place { color: #4f7a3a; }
+.hi.job { color: #a8642a; }
+.cline.rumor .hi { opacity: 0.7; }
+.win .cline .hi.who { display: inline; width: auto; min-width: 0; min-height: 0; height: auto; margin: 0; padding: 0; line-height: inherit; vertical-align: baseline; border: 0; border-image: none; box-shadow: none; }
 </style>
 
 <div class="game" id="game">
