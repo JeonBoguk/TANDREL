@@ -715,7 +715,7 @@ function openLetter(m) {
     ep ? h("div", { class: "choices" }, ep.choices.map((c) => h("button", { class: "wbtn", type: "button", title: c.hint || "", onclick: done(() => { const r = S.resolve(W, ep.id, c.id); if (r) toast(r); renderAll(); }) }, c.label))) : null,
     h("div", { class: "lfoot" }, goto ? h("button", { class: "linkbtn", type: "button", onclick: done(goto) }, "수첩에서 보기") : null,
       h("button", { class: "linkbtn", type: "button", onclick: () => closeLetter() }, "접어 두기"),
-      ep ? null : h("button", { class: "wbtn gold", type: "button", onclick: done() }, "알겠다"))));
+      ep ? null : h("button", { class: "wbtn gold", type: "button", onclick: done() }, "닫기"))));
   $("#letter").hidden = false; const b = $("#letter .wbtn"); if (b) b.focus();
 }
 function closeLetter() { letterOn = null; $("#letter").hidden = true; renderMail(); refocus(); }
