@@ -107,13 +107,21 @@ function frame(now) {
     }
     G.updateProjectiles(dt);
     // 건물 메뉴(업무 창)는 그 자리에 있을 때만: 쓰러져 신전에서 깨거나, 붙잡혀 가거나, 죽거나, 마차를 타면 닫는다
-    if (bmenu && playing() && (!W.player.alive || W.player.jail > 0 || W.player.trip || Math.hypot(bmenu.pl.x + 0.5 - W.ppos.x, bmenu.pl.y + 0.5 - W.ppos.y) > 3)) closeMenu();
+    if (bmenu && playing() && (!W.player.alive || W.player.jail > 0 || W.player.trip || (!bmenu.anywhere && Math.hypot(bmenu.pl.x + 0.5 - W.ppos.x, bmenu.pl.y + 0.5 - W.ppos.y) > 3))) closeMenu();
     if (bmenu && !playing()) closeMenu();
     const e = G.ext(W);
+    if (playing() && !busy() && e.round && e.round.ready) {
+      const rd = G.takeReadyRound(W);
+      if (rd) {
+        if (rd.wk.steps) { bmenu = { pl: rd.pl, pick: "sim", sim: rd.wk, result: null, anywhere: true }; path = []; keys.clear(); renderTalk(); }
+        else { const r = G.finishWork(W, rd.pl, rd.wk, null); toast(r.text, "good"); renderAll(); }
+      }
+    }
     const marks = new Set([...W.episodes.map((x) => x.who), ...e.missions.filter((m) => !m.done).flatMap((m) => [m.to, m.b, m.target])].filter((x) => x !== null && x !== undefined));
     const navM = playing() && e.nav ? e.missions.find((m) => m.id === e.nav && !m.done) : null;
     if (e.nav && !navM) e.nav = null; // 끝난 미션의 길 안내는 멈춘다
-    view.draw(W, { dt, follow: playing(), showPlayer: playing(), walking, running: walking && keys.has("run"), item: e.hot[e.sel], marks, wanted: e.wanted.level, target: aimTile(), nav: navM ? S.missionGoal(W, navM) : null });
+    const rGoal = playing() ? G.roundGoal(W) : null;
+    view.draw(W, { dt, follow: playing(), showPlayer: playing(), walking, running: walking && keys.has("run"), item: e.hot[e.sel], marks, wanted: e.wanted.level, target: aimTile(), nav: rGoal || (navM ? S.missionGoal(W, navM) : null) });
     hudT -= dt; miniT -= dt; hereT -= dt;
     if (hudT <= 0) { hudT = 0.25; renderHud(); renderHotbar(); renderMail(); refreshHint(); }
     placeThink(dt); placeHint();
@@ -475,7 +483,7 @@ function renderMini() {
   if (e.trackUntil > G.absMin(W)) for (const a of G.animals) marks.push({ x: a.x, y: a.y, color: "#ff6a5a", r: 1.6 });
   const hb = playing() && G.homeBuilding ? G.homeBuilding(W) : null;
   if (hb) marks.push({ x: hb.x + hb.w / 2, y: hb.y + hb.h / 2, color: "#7CB7E8", shape: "home" });
-  const nm = e.nav && e.missions.find((m) => m.id === e.nav && !m.done), ng = nm && S.missionGoal(W, nm);
+  const nm = e.nav && e.missions.find((m) => m.id === e.nav && !m.done), ng = (playing() && G.roundGoal(W)) || (nm && S.missionGoal(W, nm));
   if (ng) marks.push({ x: ng.x, y: ng.y, color: "#7be07b", r: 3.5 });
   window.drawMap($("#minimap"), W, { marks, scale: 2 });
   const p = W.player;
@@ -595,8 +603,13 @@ function renderMenu() {
     $("#talk").replaceChildren(h("div", { class: "main full" }, host));
     Sims.run(host, wk, A.workLv(p, wk), (res) => {
       if (!bmenu) return;
+      const anywhere = !!bmenu.anywhere;
       bmenu.pick = null; bmenu.sim = null;
-      if (res) { const r = G.finishWork(W, pl, wk.id, res.auto ? null : res.scores); bmenu.result = r.text; }
+      if (res) {
+        const r = G.finishWork(W, pl, wk.id, res.auto ? null : res.scores);
+        if (anywhere) { closeMenu(); toast(r.text, "good"); return; }
+        bmenu.result = r.text;
+      } else if (anywhere) { closeMenu(); return; }
       renderMenu(); renderHotbar(true); renderHud(); refocus();
     }, { client: wk.client ? A.workClient(W, p, wk) : null, vocab: wk.skill ? A.KNOW(wk.skill).vocab : null });
     return;
@@ -625,6 +638,7 @@ function renderMenu() {
       if (r.craft) { bmenu = null; renderTalk(); openWin("craft"); return; }
       if (r.report) { bmenu.pick = "report"; renderMenu(); return; }
       if (r.jobmake) { const J = A.JOBS[p.job]; jmDraft = G.jobDraft(W, J && J.creator === p.id ? p.job : null); closeMenu(); openWin("jobmake"); return; }
+      if (r.round) { closeMenu(); toast(r.text, "good"); renderAll(); return; } // 현장 돌기 시작: 메뉴를 닫고 길 안내를 따라 걷는다
       if (r.sim) { bmenu.pick = "sim"; bmenu.sim = r.sim; bmenu.result = null; renderMenu(); return; }
       if (r.talk !== undefined) { const id = r.talk; closeMenu(); toast(r.text); openTalk(id); return; } // 노크: 문을 열고 나온 사람과 이야기
       if (r.fight) { closeMenu(); toast(r.text, "warn"); renderAll(); return; } // 지도 위 싸움이 시작됐다

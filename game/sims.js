@@ -228,7 +228,7 @@
      *   · 대지: 그림자가 먼저 보이고 떨어지는 바위 · 바람: 휘어 오는 칼바람 · 덩굴: 발밑에서 솟는 뿌리(걸리면 묶임) · 빛: 경고 뒤 넓은 빛줄기 · 그림자: 가까이 와야 보이는 화살
      * 내 특기 — 마법이 없으면 세 갈래 공격. 상극 속성으로 치면 1.5배. 솜씨(lv)가 높을수록 특기가 빨리 돌아온다. 다섯 번 맞으면 쓰러진다 */
     battle: { name: "싸움", how: "화살표(끌기)로 피하고, 공격은 저절로. 숫자키로 속성 바꾸기, Space는 특기", play(ctx) {
-      const S = stage(ctx.box, 250), P = ctx.p, EL = root.MAGIC_EL || {}, maxHit = 5, dur = 34;
+      const S = stage(ctx.box, root.innerHeight && root.innerHeight <= 500 ? 190 : 250), P = ctx.p, EL = root.MAGIC_EL || {}, maxHit = 5, dur = 34;
       const kinds = (P.foeKinds && P.foeKinds.length ? P.foeKinds : [P.style === "magic" ? "fire" : P.style || "arrow"]);
       const mine = (P.myEls || []).filter((m) => EL[m.id]);
       let cur = Math.max(0, mine.findIndex((m) => m.id === P.spell));
