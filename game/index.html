@@ -5,9 +5,10 @@
 .mirfoot .wbtn.gold { min-width: 120px; }
 .mirback { width: 40px; height: 36px; padding: 0; background: none; border: 0; font-family: var(--pix); font-size: 32px; font-weight: 700; line-height: 1; color: #3a2416; cursor: pointer; }
 .mirback:hover { color: #6b3f10; }
-.dicebtn { flex: none; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; background: #f6ecd6; border: 2px solid #3a2416; border-radius: 4px; cursor: pointer; box-shadow: 0 2px 0 #3a2416; }
-.dicebtn:active { transform: translateY(2px); box-shadow: none; }
-.dicebtn img { width: 24px; height: 24px; image-rendering: pixelated; }
+.dicebtn { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; background: none; border: 0; cursor: pointer; }
+.dicebtn:hover img { transform: rotate(-12deg); }
+.dicebtn:active img { transform: rotate(12deg) scale(0.9); }
+.dicebtn img { width: 32px; height: 32px; image-rendering: pixelated; }
 .mirbox .dicebtn { position: absolute; top: 8px; right: 8px; }
 .mirstage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 24px; width: 100%; background: #efe2c4; border: 2px solid #3a2416; border-radius: 4px; padding: 8px; }
 .mirhead { position: sticky; top: 0; z-index: 2; padding-right: 64px; background: #efe2c4; border-bottom: 2px solid #c9b48e; margin: 0 0 8px; }
@@ -357,6 +358,8 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .tbtn.gold small { color: var(--accent-ink); }
 .tpanel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r2); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; max-height: 72vh; overflow: auto; }
 .tpanel h3 { margin: 0; font-size: var(--fs-4); }
+.tpanel h3.thead { display: flex; align-items: center; gap: 4px; margin-left: -8px; }   /* 뒤로 < 는 제목 앞에 */
+.tpanel h3.thead .mirback { width: 32px; height: 32px; font-size: 28px; }
 .tpanel label { display: flex; flex-direction: column; gap: 4px; }
 .srow { display: grid !important; grid-template-columns: 1fr auto; align-items: center; gap: 10px; }
 

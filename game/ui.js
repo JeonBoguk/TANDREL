@@ -1653,7 +1653,7 @@ function winMirror(say, back) {
     a.classList.add("mirbig"); b.classList.add("mirbig"); return [a, b]; };   /* 앞 · 뒤를 한눈에 (도트라 얼굴은 따로 키우지 않는다) */
   const dice = diceBtn("생김새 새로 뽑기", () => { iv.look = A.randomLook({ race: iv.race }); mirRedraw(); });
   const left = [h("div", { class: "mirbox" }, h("div", { class: "mirstage" }, ...stage()), dice),   /* 주사위는 미리보기 오른쪽 위 그림 단추 */
-    h("div", { class: "mirfoot" }, h("button", { class: "mirback", type: "button", title: "앞 질문으로", "aria-label": "앞 질문으로", onclick: () => { iv.step = "gender"; renderWin(); } }, "<"),
+    h("div", { class: "mirfoot" }, back,
       h("button", { class: "wbtn gold", type: "button", onclick: () => { iv.step = "done"; renderWin(); } }, "확인"))];
   const thumb = (patch, face, eyes, slot) => { if (slot) { const id = patch[slot]; return id == null ? h("span", { class: "mirnone" }) : itemPic(L, slot, id); }   /* 옷은 그 옷만 */
     const n = mirPerson({ ...L, ...(face && !("hat" in patch) ? { hat: null } : {}), ...patch });
@@ -1728,7 +1728,7 @@ function winBorn() {
   const c = ch.n, cr = A.RACES[c.race] || {};
   const say = (text) => h("div", { class: "row", style: "gap:12px;align-items:flex-start;margin:0 0 12px" }, portraitCanvas(c, 64),
     h("div", { style: "min-width:0" }, h("div", { class: "small muted" }, `${T.name}의 ${ch.title} ${c.name} · ${cr.name || ""}`), h("p", { style: "margin:4px 0 0" }, text)));
-  const back = h("button", { class: "link small", type: "button", onclick: () => next({ step: { name: "town", race: "name", gender: "race", look: "gender", done: "look" }[iv.step] }) }, "← 앞 질문으로");
+  const back = h("button", { class: "mirback", type: "button", title: "앞 질문으로", "aria-label": "앞 질문으로", onclick: () => next({ step: { name: "town", race: "name", gender: "race", look: "gender", done: "look" }[iv.step] }) }, "<");   /* 뒤로는 큰 < 하나 */
   if (iv.step === "name") {
     if (!iv.name) iv.name = nickName();
     const input = h("input", { class: "field", id: "bName", maxlength: 10, required: true, placeholder: "예: 하늘", value: iv.name });
@@ -2115,7 +2115,7 @@ function renderTitle() {
     if (W && view && !playing()) { const t = Object.values(W.towns).filter((x) => !x.fallen && G.TOWN_POS[x.id]).sort((a, b) => W.residents(b.id, true).length - W.residents(a.id, true).length)[0];   /* 첫 화면 뒤로는 가장 붐비는 마을이 흐른다 */
       if (t) { const [x, y] = G.TOWN_POS[t.id]; view.cam = { x: x - 6, y }; } } }
   const slots = slotsList(), when = (t) => new Date(t).toLocaleString("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  const back = h("button", { class: "link", type: "button", onclick: () => { titlePanel = "main"; renderTitle(); } }, "← 처음으로");
+  const back = h("button", { class: "mirback", type: "button", title: "처음으로", "aria-label": "처음으로", onclick: () => { titlePanel = "main"; renderTitle(); } }, "<");
   let body;
   if (titlePanel === "main") body = h("div", { class: "tmenu" },
     slots.length ? h("button", { class: "tbtn gold", type: "button", onclick: () => { const w = loadSlotLocal(slots[0].id); if (w) { slotId = slots[0].id; startWorld(w, `이어하기 · ${slots[0].name}`); } } }, "이어하기", h("small", null, `${slots[0].name} · ${slots[0].date}${slots[0].player ? " · " + slots[0].player : ""}`)) : null,
@@ -2126,29 +2126,29 @@ function renderTitle() {
     h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "quit"; if (W && playing()) autosave(); renderTitle(); } }, "종료"));
   else if (titlePanel === "new") {
     const nm = h("input", { class: "field", maxlength: 20, value: "탄드렐", "aria-label": "세계 이름" }), sd = h("input", { class: "field num", type: "number", min: 1, max: 999999, value: 1 + Math.floor(Math.random() * 999998), "aria-label": "시드" });
-    body = h("div", { class: "tpanel" }, h("h3", null, "새 게임"), h("label", { class: "small" }, "세계 이름", nm), h("label", { class: "small" }, "시드 (같은 시드면 같은 세계로 시작한다)", sd),
+    body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "새 게임"), h("label", { class: "small" }, "세계 이름", nm), h("label", { class: "small" }, "시드 (같은 시드면 같은 세계로 시작한다)", sd),
       slots.length >= MAX_SLOTS ? h("p", { class: "small", style: "color:var(--red)" }, `저장 칸이 가득 찼다 (${MAX_SLOTS}개). 불러오기에서 하나를 지워 줘.`) : null,
-      h("div", { class: "row" }, h("button", { class: "wbtn gold", type: "button", disabled: slots.length >= MAX_SLOTS, onclick: (ev) => { ev.target.textContent = "세계를 빚는 중…"; setTimeout(() => { const seed = Math.max(1, Math.min(999999, parseInt(sd.value, 10) || 1)); startWorld(freshWorld(seed, nm.value.trim().slice(0, 20) || "탄드렐"), `새 세계 · 시드 ${seed}`, true); }, 20); } }, "이 세계로 시작"), back),
+      h("div", { class: "row" }, h("button", { class: "wbtn gold", type: "button", disabled: slots.length >= MAX_SLOTS, onclick: (ev) => { ev.target.textContent = "세계를 빚는 중…"; setTimeout(() => { const seed = Math.max(1, Math.min(999999, parseInt(sd.value, 10) || 1)); startWorld(freshWorld(seed, nm.value.trim().slice(0, 20) || "탄드렐"), `새 세계 · 시드 ${seed}`, true); }, 20); } }, "이 세계로 시작")),
       h("p", { class: "small muted" }, "새 세계는 새 저장 칸에 저장된다. 지금까지의 세계는 그대로 남는다."));
-  } else if (titlePanel === "load") body = h("div", { class: "tpanel" }, h("h3", null, "불러오기"),
+  } else if (titlePanel === "load") body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "불러오기"),
     slots.length ? h("ul", { class: "slots" }, slots.map((sl) => h("li", { class: "sslot" + (sl.id === slotId ? " cur" : "") },
       h("div", { style: "min-width:0" }, h("div", { style: "font-family:var(--ui)" }, `${sl.name} · ${sl.date} ${sl.clock || ""}`), h("div", { class: "small muted" }, `${sl.player ? sl.player + (sl.job ? " (" + sl.job + ")" : "") : "캐릭터 없음"} · 나라 ${sl.nations || "?"}개 · ${when(sl.savedAt)} · ${Math.round((sl.size || 0) / 1024)}KB`)),
       h("div", { class: "row" }, h("button", { class: "wbtn gold", type: "button", onclick: () => { const w = loadSlotLocal(sl.id); if (!w) { toast("이 저장을 읽지 못했다.", "warn"); return; } slotId = sl.id; startWorld(w, `불러옴 · ${sl.name}`); } }, "불러오기"),
         confirmKey === "del:" + sl.id ? h("button", { class: "wbtn danger", type: "button", onclick: () => { confirmKey = null; store.del(SLOT_PREFIX + sl.id); writeSlots(slotsList().filter((x) => x.id !== sl.id)); if (slotId === sl.id) slotId = null; renderTitle(); } }, "정말 지우기")
           : h("button", { class: "link small", type: "button", onclick: () => { confirmKey = "del:" + sl.id; renderTitle(); } }, "지우기"))))) : h("p", { class: "muted" }, "저장된 세계가 없다."),
-    h("p", { class: "small muted" }, "게임 중에는 지금 칸에 자동 저장된다. 파일 내보내기와 공유 보관함은 게임 안 메뉴 > 저장에 있다."), back);
+    h("p", { class: "small muted" }, "게임 중에는 지금 칸에 자동 저장된다. 파일 내보내기와 공유 보관함은 게임 안 메뉴 > 저장에 있다."));
   else if (titlePanel === "settings") {
     const row = (label, ctl) => h("label", { class: "srow" }, h("span", null, label), ctl);
     const sel = (key, opts) => h("select", { class: "field", onchange: (e) => { settings[key] = +e.target.value; saveSettings(); renderTitle(); } }, opts.map(([v, l]) => h("option", { value: v, selected: settings[key] === v }, l)));
-    body = h("div", { class: "tpanel" }, h("h3", null, "설정"),
+    body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "설정"),
       row("처음 게임 속도", sel("speed", [[1, "×1 (보통)"], [2, "×2"], [4, "×4"]])),
       row("자동 저장 간격", sel("autosave", [[30, "30초"], [90, "1분 30초"], [300, "5분"]])),
       row("화면 글자·창 크기", sel("uiScale", [[0.85, "작게"], [1, "보통"], [1.15, "크게"], [1.3, "아주 크게"]])),
       row("화면 흔들림", sel("shake", [[1, "보통"], [0.5, "약하게"], [0, "끄기"]])),
       row("번쩍임", sel("flash", [[1, "켜기"], [0, "끄기"]])),
       row("소리", sel("sound", [[1, "켜기"], [0, "끄기"]])),
-      h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."), back);
-  } else body = h("div", { class: "tpanel" }, h("h3", null, "종료"), h("p", null, W && W.player ? "지금 세계를 저장했다. 이 탭을 닫으면 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫으면 된다."), back);
+      h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."));
+  } else body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "종료"), h("p", null, W && W.player ? "지금 세계를 저장했다. 이 탭을 닫으면 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫으면 된다."));
   el.replaceChildren(h("div", { class: "ttbox" + (titlePanel === "main" ? "" : " sub") }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));
   $("#game").classList.add("titling");
 }
