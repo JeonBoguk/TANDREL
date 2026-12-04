@@ -36,7 +36,8 @@ const playing = () => !!(W && W.player && W.player.controller === "player" && W.
 const blockingEp = () => W.episodes.find((e) => e.block);
 const busy = () => !!(session || bmenu || win || epView || blockingEp() || lifeOn || letterOn || tipOn);
 let titleOpen = false;
-const paused = () => !playing() || speed === 0 || busy() || document.hidden || titleOpen;
+const portraitPhone = () => touchMode && matchMedia("(orientation: portrait)").matches;   /* 휴대폰은 가로만 (U6) */
+const paused = () => !playing() || speed === 0 || busy() || document.hidden || titleOpen || portraitPhone();
 
 // ------------------------------------------------------------ 저장
 let autoNote = "";
@@ -1740,37 +1741,70 @@ function setupTouch() {
   setupBook();   // 내 상태 판은 늘 위 왼쪽(.tl) 맨 위에 있다 (U2)
   if (!touchMode) return;
   $("#game").classList.add("touch");
+  /* U6 휴대폰 가로 (docs/UI_U6_LANDSCAPE.md): 왼쪽 35%는 엄지가 닿는 곳에 생기는 막대, 오른쪽은 엄지 호(큰 버튼 + 공격 + 도구). 도구를 길게 누르면 단축칸 부채꼴 */
   const knob = h("span", { class: "knob" });
-  const stick = h("div", { class: "stick", role: "group", "aria-label": "이동" }, knob);
-  const act = h("button", { class: "padbtn", type: "button", "aria-label": "행동" }, "말 걸기");
-  const use = h("button", { class: "padbtn", type: "button", "aria-label": "공격", hidden: true }, "공격"); // 무기를 들었을 때만 보인다
+  const stick = h("div", { class: "stick", "aria-hidden": "true" }, knob);
+  const zone = h("div", { class: "stickzone", role: "group", "aria-label": "이동" }, stick);
+  const act = h("button", { class: "padbtn big", type: "button", "aria-label": "행동" }, "말 걸기");
+  const use = h("button", { class: "padbtn atk", type: "button", "aria-label": "공격", hidden: true }, "공격"); // 무기를 들었거나 맨손·싸움 중일 때
+  const tool = h("button", { class: "padbtn tool", type: "button", "aria-label": "도구 (길게 누르면 단축칸)" });
   const spc = h("button", { class: "padbtn", type: "button", "aria-label": "특기", hidden: true }, "특기"), cyc = h("button", { class: "padbtn", type: "button", "aria-label": "속성 바꾸기", hidden: true }, "속성"); // 싸움 중에만
-  $("#game").append(h("div", { class: "pad", id: "pad" }, stick, h("div", { class: "padacts" }, spc, cyc, use, act)));
+  const fan = h("div", { class: "fan", hidden: true });
+  $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, h("div", { class: "fightbtns" }, spc, cyc), use, tool, act, fan)));
   spc.addEventListener("click", () => { if (playing() && G.fight) useSkill("z"); }); cyc.addEventListener("click", () => { if (playing() && G.fight) useSkill("x"); });   // 휴대폰: 마법 칸 Z·X
   setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()); if (spc.hidden === on) { spc.hidden = !on; cyc.hidden = !on || !G.fight.myEls.length; } }, 250);
   // 버튼 글자는 지금 누르면 일어날 일 (말 걸기·갈기·줍기·들어가기…)
   setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) { act.textContent = a.label; if (W.day - tut().t0 < 3 && !tut().off) { act.classList.remove("ping"); void act.offsetWidth; act.classList.add("ping"); } } const e = G.ext(W), wpn = !!(G.ITEMS[e.hot[e.sel]] || {}).weapon || (e.hot[e.sel] || "hand") === "hand" /* 맨손이면 주먹질 버튼 */ || !!(G.fight && !G.fight.done); if (use.hidden === wpn) use.hidden = !wpn; }, 200);
-  let id = null;
-  const dirs = ["left", "right", "up", "down"];
+  let toolSig = "";
+  setInterval(() => { if (!playing()) return; const e = G.ext(W), id = e.hot[e.sel] || "hand"; if (toolSig === id) return; toolSig = id; tool.replaceChildren(icon(id, 28)); }, 250);   /* 도구 버튼: 지금 든 것 */
+  // 막대: 왼쪽 35% 어디든 누르면 그 자리에 생기고, 떼면 사라진다
+  let id = null, ox = 0, oy = 0;
+  const dirs = ["left", "right", "up", "down"], R = 52;
   const set = (ev) => {
-    const r = stick.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2;
-    let dx = (ev.clientX - cx) / R, dy = (ev.clientY - cy) / R; const d = Math.hypot(dx, dy);
+    let dx = (ev.clientX - ox) / R, dy = (ev.clientY - oy) / R; const d = Math.hypot(dx, dy);
     if (d > 1) { dx /= d; dy /= d; }
-    knob.style.transform = `translate(${dx * R * 0.55}px, ${dy * R * 0.55}px)`;
+    knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
     for (const k of dirs) keys.delete(k);
     if (d < 0.25) return;
     if (dx < -0.38) keys.add("left"); if (dx > 0.38) keys.add("right"); if (dy < -0.38) keys.add("up"); if (dy > 0.38) keys.add("down");
   };
-  stick.addEventListener("pointerdown", (ev) => {
-    ev.preventDefault(); id = ev.pointerId; stick.setPointerCapture(id);
+  zone.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault(); id = ev.pointerId; zone.setPointerCapture(id);
     if (session) endSession(); if (bmenu) closeMenu(); if (epView) { epView = null; renderTalk(); }
+    const r = zone.getBoundingClientRect(); ox = ev.clientX; oy = ev.clientY;
+    stick.style.left = `${ox - r.left}px`; stick.style.top = `${oy - r.top}px`; zone.classList.add("on");
     path = []; set(ev);
   });
-  stick.addEventListener("pointermove", (ev) => { if (ev.pointerId === id) set(ev); });
-  const end = (ev) => { if (ev.pointerId !== id) return; id = null; knob.style.transform = ""; for (const k of dirs) keys.delete(k); };
-  stick.addEventListener("pointerup", end); stick.addEventListener("pointercancel", end);
+  zone.addEventListener("pointermove", (ev) => { if (ev.pointerId === id) set(ev); });
+  const end = (ev) => { if (ev.pointerId !== id) return; id = null; knob.style.transform = ""; zone.classList.remove("on"); for (const k of dirs) keys.delete(k); };
+  zone.addEventListener("pointerup", end); zone.addEventListener("pointercancel", end);
   act.addEventListener("click", () => { if (!playing() || busy() || win) return; interactFront(); });
   use.addEventListener("click", () => { if (!playing() || busy() || win) return; if (G.fight && !G.fight.done) { fightKey("f"); return; } strikeFront(); });
+  // 도구: 짧게 누르면 든 것을 쓰고, 길게(0.35초) 누르면 엄지 둘레에 단축칸 부채꼴. 미끄러뜨려 고르고 떼면 든다
+  let fanT = null, fanOn = false, fanPick = -1, tid = null;
+  const openFan = () => {
+    const e = G.ext(W), items = e.hot.slice(0, 6); if (!items.length) return;
+    fanOn = true; fanPick = e.sel;
+    const n = items.length, a0 = 190, a1 = n > 1 ? 300 : 245, rr = 96;
+    fan.replaceChildren(...items.map((it, i) => { const a = (a0 + (n > 1 ? (a1 - a0) * i / (n - 1) : 0)) * Math.PI / 180;
+      return h("span", { class: "fslot" + (i === e.sel ? " on" : ""), style: `transform: translate(${Math.round(Math.cos(a) * rr)}px, ${Math.round(Math.sin(a) * rr)}px)` }, icon(it, 24)); }));
+    fan.hidden = false;
+  };
+  const pickAt = (ev) => {
+    let best = -1, bd = 40; [...fan.children].forEach((el, i) => { const r = el.getBoundingClientRect(), d = Math.hypot(ev.clientX - (r.left + r.width / 2), ev.clientY - (r.top + r.height / 2)); if (d < bd) { bd = d; best = i; } });
+    fanPick = best; [...fan.children].forEach((el, i) => el.classList.toggle("on", i === best));
+  };
+  tool.addEventListener("pointerdown", (ev) => { if (!playing() || busy() || win) return; ev.preventDefault(); tid = ev.pointerId; tool.setPointerCapture(tid); fanOn = false; fanT = setTimeout(openFan, 350); });
+  tool.addEventListener("pointermove", (ev) => { if (ev.pointerId === tid && fanOn) pickAt(ev); });
+  const toolEnd = (ev, cancel) => {
+    if (ev.pointerId !== tid) return; tid = null; clearTimeout(fanT);
+    if (fanOn) { fan.hidden = true; fanOn = false; if (!cancel && fanPick >= 0) { G.ext(W).sel = fanPick; renderHotbar(true); renderHud(); } return; }
+    if (!cancel && playing() && !busy() && !win) { if (G.fight && !G.fight.done) fightKey("f"); else strikeFront(); }
+  };
+  tool.addEventListener("pointerup", (ev) => toolEnd(ev, false)); tool.addEventListener("pointercancel", (ev) => toolEnd(ev, true));
+  // 휴대폰은 가로만: 세로로 들면 덮는 화면 (게임은 멈춘다)
+  $("#game").append(h("div", { class: "rotate", id: "rotate", role: "alert" }, h("span", { class: "rotic", "aria-hidden": "true" }), h("b", null, "휴대폰을 눕혀 주세요")));
+  $("#game").addEventListener("contextmenu", (ev) => ev.preventDefault());   /* 길게 누를 때 뜨는 메뉴를 막는다 */
 }
 
 // ------------------------------------------------------------ 테스트 단계

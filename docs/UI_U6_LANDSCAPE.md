@@ -41,3 +41,11 @@
 
 - 단축칸이 일곱 개 넘으면: 부채꼴은 여섯 개까지, 나머지는 수첩 '가방'에서 고른다.
 - 휴대폰은 가로만 낸다(2026-12-04). 세로 화면 배치는 더 손보지 않는다.
+
+## 6. 만든 것 (2026-12-04)
+
+- `game/ui.js` 휴대폰 묶음: stickzone(떠 있는 막대), padbtn big·atk·tool, fan(길게 0.35초), rotate(세로 덮개, `portraitPhone()`이면 `paused()`).
+- 화면 전체에 글자 고르기·끌기·길게 눌러 뜨는 메뉴를 막는다. 입력칸만 예외.
+- 홈 화면 웹앱: `game/manifest.webmanifest`(전체 화면·가로), `apple-mobile-web-app-capable`, 아이콘은 `python tools/app_icon.py`.
+- 아이폰에서 시험하기: 사파리로 연 뒤 공유 → '홈 화면에 추가' → 홈 화면 아이콘으로 열면 주소창 없이 꽉 찬다. 맥에서 고치는 중이면 `cd game && python3 -m http.server 8766` 후 같은 와이파이에서 `http://맥IP:8766`. 오류는 아이폰 설정 → Safari → 고급 → 웹 속성을 켜고 맥 사파리 개발자용 메뉴에서 본다.
+
