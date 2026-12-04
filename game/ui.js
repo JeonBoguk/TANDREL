@@ -442,8 +442,8 @@ function renderQuests() {
   if ($("#questBody").dataset.sig === sig) return;
   $("#questBody").dataset.sig = sig;
   // 미션을 누르면 그 미션으로 길 안내를 켜고 끈다 (자세한 것은 '전체' → 미션 탭)
-  $("#questBody").replaceChildren(...(act.length ? act.slice(0, 3).map((m) => h("button", { class: "q" + (e.nav === m.id ? " nav" : ""), type: "button", title: e.nav === m.id ? "길 안내 끄기" : "이 미션으로 길 안내", "aria-pressed": String(e.nav === m.id),
-      onclick: () => { if (m.type === "story" && m.job === "hand" && W.player.job === "hand" && !S.trialWork(W)) { openWin("jobpick"); return; } e.nav = e.nav === m.id ? null : m.id; const g = e.nav && S.missionGoal(W, m); toast(e.nav ? (g ? `길 안내: ${g.label}` : "지금은 갈 곳을 알 수 없다") : "길 안내를 껐다"); renderQuests(); } },
+  $("#questBody").replaceChildren(...(act.length ? act.slice(0, 3).map((m) => h("button", { class: "q" + (e.nav === m.id ? " nav" : ""), type: "button", title: "누르면 자세히", "aria-pressed": String(e.nav === m.id),
+      onclick: () => { if (m.type === "story" && m.job === "hand" && W.player.job === "hand" && !S.trialWork(W)) { openWin("jobpick"); return; } misSel = m.id; openWin("missions"); } },   /* 누르면 그 미션 자세히 (길 안내는 그 쪽 버튼) */
       h("span", { class: "qt" }, (e.nav === m.id ? "▸ " : "") + S.missionTitle(W, m)), h("span", { class: "where" }, S.missionWhere(W, m))))
     : [h("div", { class: "muted small q" }, playing() ? "할 일 없음" : "—")]), h("button", { class: "qall", type: "button", title: "미션 전체", onclick: () => openWin("missions") }, "전체"));
 }
@@ -805,6 +805,7 @@ function placeHint() {   /* 키 표시: 앞에 할 수 있는 일(사람·건물
   b.style.left = `${Math.round(r.left - g.left + sx * view.px)}px`; b.style.top = `${Math.round(r.top - g.top + (sy - dy) * view.px)}px`; b.hidden = false;
 }
 let tellT = 0;
+function hideTell() { tellT = 0; $("#tell").hidden = true; }
 function tellLine(text) {   /* 선배·촌장이 일러 주는 다음 할 일: 화면 아래 한 줄로 9초. 지난 말은 수첩 '편지'에 남는다 */
   const b = $("#tell"); b.textContent = text; b.hidden = false; tellT = 9;
   post({ t: text, seal: "gold", read: true });
@@ -1737,6 +1738,8 @@ function setupBook() {
   $("#menubar").addEventListener("click", (e) => { if (e.target.closest("button")) set(false); });   /* 빠르기 버튼은 눌러도 열어 둔다 */
   $("#world").addEventListener("pointerdown", () => set(false));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); }, true);
+  $("#bookpop").prepend(h("button", { class: "popclose", type: "button", "aria-label": "닫기", onclick: () => set(false) }, "× 닫기"));   /* 휴대폰: 닫는 곳이 보이게 */
+  $("#tell").addEventListener("pointerdown", hideTell);   /* 선배의 한 줄: 누르면 닫힌다 */
 }
 function setupTouch() {
   // 좁은 화면에서는 내 상태 판을 시계 아래에 붙인다
@@ -1748,7 +1751,7 @@ function setupTouch() {
   const stick = h("div", { class: "stick", "aria-hidden": "true" }, knob);
   const zone = h("div", { class: "stickzone", role: "group", "aria-label": "이동" }, stick);
   const act = h("button", { class: "padbtn big", type: "button", "aria-label": "행동" }, "말 걸기");
-  const use = h("button", { class: "padbtn atk", type: "button", "aria-label": "공격", hidden: true }, "공격"); // 무기를 들었거나 맨손·싸움 중일 때
+  const use = h("button", { class: "padbtn atk", type: "button", "aria-label": "공격" }, "공격");
   const tool = h("button", { class: "padbtn tool", type: "button", "aria-label": "도구 (길게 누르면 단축칸)" });
   const spc = h("button", { class: "padbtn s270", type: "button", "aria-label": "특기", hidden: true }, "특기"), cyc = h("button", { class: "padbtn s225", type: "button", "aria-label": "속성 바꾸기", hidden: true }, "속성"); // 싸움 중에만 (도구 자리를 쓴다)
   const fan = h("div", { class: "fan", hidden: true });
@@ -1757,7 +1760,7 @@ function setupTouch() {
   spc.addEventListener("click", () => { if (playing() && G.fight) useSkill("z"); }); cyc.addEventListener("click", () => { if (playing() && G.fight) useSkill("x"); });   // 휴대폰: 마법 칸 Z·X
   setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()); if (spc.hidden === on) { spc.hidden = !on; cyc.hidden = !on || !G.fight.myEls.length; tool.hidden = on; } }, 250);
   // 버튼 글자는 지금 누르면 일어날 일 (말 걸기·갈기·줍기·들어가기…)
-  setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) { act.textContent = a.label; if (W.day - tut().t0 < 3 && !tut().off) { act.classList.remove("ping"); void act.offsetWidth; act.classList.add("ping"); } } const e = G.ext(W), wpn = !!(G.ITEMS[e.hot[e.sel]] || {}).weapon || (e.hot[e.sel] || "hand") === "hand" /* 맨손이면 주먹질 버튼 */ || !!(G.fight && !G.fight.done); if (use.hidden === wpn) use.hidden = !wpn; }, 200);
+  setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) { act.textContent = a.label; if (W.day - tut().t0 < 3 && !tut().off) { act.classList.remove("ping"); void act.offsetWidth; act.classList.add("ping"); } } }, 200);
   let toolSig = "";
   setInterval(() => { if (!playing()) return; const e = G.ext(W), id = e.hot[e.sel] || "hand"; if (toolSig === id) return; toolSig = id; tool.replaceChildren(icon(id, 28)); }, 250);   /* 도구 버튼: 지금 든 것 */
   // 막대: 왼쪽 35% 어디든 누르면 그 자리에 생기고, 떼면 사라진다
@@ -1781,8 +1784,9 @@ function setupTouch() {
   zone.addEventListener("pointermove", (ev) => { if (ev.pointerId === id) set(ev); });
   const end = (ev) => { if (ev.pointerId !== id) return; id = null; knob.style.transform = ""; zone.classList.remove("on"); for (const k of dirs) keys.delete(k); };
   zone.addEventListener("pointerup", end); zone.addEventListener("pointercancel", end);
-  act.addEventListener("click", () => { if (!playing() || busy() || win) return; interactFront(); });
-  use.addEventListener("click", () => { if (!playing() || busy() || win) return; if (G.fight && !G.fight.done) { fightKey("f"); return; } strikeFront(); });
+  const tap = (el, fn) => el.addEventListener("pointerup", (ev) => { ev.preventDefault(); if (!playing() || busy() || win) return; fn(); });   /* click은 아이폰 사파리에서 늦거나 먹힌다 */
+  tap(act, interactFront);
+  tap(use, () => { if (G.fight && !G.fight.done) fightKey("f"); else strikeFront(); });   /* 공격: 맨손이면 주먹, 무기면 휘두르기 */
   // 도구: 짧게 누르면 든 것을 쓰고, 길게(0.35초) 누르면 엄지 둘레에 단축칸 부채꼴. 미끄러뜨려 고르고 떼면 든다
   let fanT = null, fanOn = false, fanPick = -1, tid = null;
   const openFan = () => {
@@ -1802,7 +1806,7 @@ function setupTouch() {
   const toolEnd = (ev, cancel) => {
     if (ev.pointerId !== tid) return; tid = null; clearTimeout(fanT);
     if (fanOn) { fan.hidden = true; fanOn = false; if (!cancel && fanPick >= 0) { G.ext(W).sel = fanPick; renderHotbar(true); renderHud(); } return; }
-    if (!cancel && playing() && !busy() && !win) { if (G.fight && !G.fight.done) fightKey("f"); else strikeFront(); }
+    if (!cancel && playing() && !busy() && !win) { if (G.fight && !G.fight.done) { fightKey("f"); return; } didCard("tool"); const [tx, ty] = G.facingTile(W); useTool(tx, ty); }   /* 도구: 앞 칸에 든 것을 쓴다 (맨손이면 줍기) */
   };
   tool.addEventListener("pointerup", (ev) => toolEnd(ev, false)); tool.addEventListener("pointercancel", (ev) => toolEnd(ev, true));
   // 휴대폰은 가로만: 세로로 들면 덮는 화면 (게임은 멈춘다)

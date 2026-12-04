@@ -756,7 +756,7 @@
       const r = this.c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
       this.cw = Math.max(200, r.width); this.ch = Math.max(200, r.height); this.dpr = dpr;
       this.c.width = Math.round(this.cw * dpr); this.c.height = Math.round(this.ch * dpr);
-      this.px = this.zoomPx || (this.cw < 600 ? 2 : (dpr * 3) % RES === 0 ? 3 : 4); // 새 그림이 고르게 보이도록: 버퍼 한 칸이 화면 정수 픽셀이 되게
+      this.px = this.zoomPx || (this.cw < 600 || this.ch < 500 ? 2 : (dpr * 3) % RES === 0 ? 3 : 4);   /* 가로 휴대폰(높이 500 아래)은 2: 3이면 세상이 너무 크게 보인다 */ // 새 그림이 고르게 보이도록: 버퍼 한 칸이 화면 정수 픽셀이 되게
       this.bw = Math.ceil(this.cw / this.px); this.bh = Math.ceil(this.ch / this.px);
       this.buf.width = this.bw * RES; this.buf.height = this.bh * RES;
     }
