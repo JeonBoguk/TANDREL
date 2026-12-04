@@ -895,7 +895,7 @@ function renderWin() {
   const box = $("#win");
   if (!win) { box.hidden = true; return; }
   if (win === "jobmake" && window.Sims && Sims.running() && $("#win .simwrap")) return; // 시험 중에는 다시 그리지 않는다
-  const titles = { jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "안내", born: "탄드렐에 어서 와", test: "테스트 단계", jobpick: "내 일 정하기" };
+  const titles = { jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "안내", born: "", test: "테스트 단계", jobpick: "내 일 정하기" };
   const fn = { jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
   const g = GROUPS[groupOf(win)];
   box.hidden = false;
@@ -1690,7 +1690,9 @@ function winBorn() {
   const mode = pastLife ? bornMode || "new" : "here";
   if (!iv || iv.mode !== mode) iv = { mode, step: "town" };
   const races = mode === "new" ? A.CONTENT.races.filter((r) => !r.hidden && !r.mix) : A.racesInWorld(W);
-  const towns = mode === "new" ? A.CONTENT.towns.map((t) => ({ id: t.id, name: t.name, nation: A.CONTENT.nations[t.nation], races: t.races })) : Object.values(W.towns).filter((t) => !t.fallen).map((t) => ({ id: t.id, name: t.name, nation: A.nationName(W, t.nation), races: t.races }));
+  const feat = (t) => { const c = A.CONTENT.towns.find((x) => x.id === t.id) || {}; if (c.tag) return [c.tag, c.line]; const j = Object.entries(t.job_bias || c.job_bias || {}).sort((a, b) => b[1] - a[1])[0];   /* 마을 특징: 한 낱말 + 한 줄 (세계에서 세운 마을은 많은 일로) */
+    return ["새 마을", j && A.JOBS[j[0]] ? `${A.JOBS[j[0]].name}가 많은 곳` : "이 세계에서 세운 곳"]; };
+  const towns = (mode === "new" ? A.CONTENT.towns.map((t) => ({ id: t.id, name: t.name, nation: A.CONTENT.nations[t.nation], races: t.races, job_bias: t.job_bias })) : Object.values(W.towns).filter((t) => !t.fallen).map((t) => ({ id: t.id, name: t.name, nation: A.nationName(W, t.nation), races: t.races, job_bias: t.job_bias }))).map((t) => ({ ...t, feat: feat(t) }));
   const nations = new Set(Object.values(W.towns).map((t) => t.nation)).size, born = (W.founded || []).length;
   const choose = pastLife && iv.step === "town" ? h("div", { class: "tabs", style: "padding:0;background:none;border:0;margin:6px 0 10px" },
     h("button", { type: "button", class: "tab", "aria-selected": String(mode === "new"), onclick: () => { bornMode = "new"; renderWin(); } }, "새로운 세계에서 처음부터"),
@@ -1701,10 +1703,14 @@ function winBorn() {
   const head = p && !p.alive ? h("p", { style: "margin-top:0" }, `${p.name}의 삶이 끝났다. ${W.date(p.death_day)}, ${p.death_cause} 세상을 떠났다.`) : null;
   const btn = (label, hint, go, gold) => h("button", { class: "opt" + (gold ? " quest" : ""), type: "button", onclick: go }, h("b", null, label), hint ? h("span", null, hint) : null);
   const next = (patch) => { Object.assign(iv, patch); renderWin(); };
+  const peek = (id) => { if (G.TOWN_POS[id]) { const [tx, ty] = G.TOWN_POS[id]; view.cam = { x: tx + 0.5, y: ty + 0.5 }; } };   /* 마을에 손을 올리면 뒤 풍경이 그 마을로 */
+  const townBtn = (t, go) => h("button", { class: "opt town", type: "button", onclick: go, onmouseenter: () => peek(t.id), onfocus: () => peek(t.id) },
+    h("span", { class: "ttop" }, h("b", null, t.name), h("span", { class: "ttag" }, t.feat[0])), h("span", null, t.feat[1]),
+    h("span", { class: "small muted" }, `${t.nation}${t.races ? " · " + Object.keys(t.races).map((r) => (A.RACES[r] || {}).name).filter(Boolean).join("·") : ""}`));
   // 1) 마을 고르기 (새 세계면 이때 세계를 빚는다)
   if (iv.step === "town") {
     return [head, choose, explain, h("p", { style: "margin-top:0" }, "빈손으로 길을 나섰다. 가진 것은 빵 한 조각과 금화 8닢. 어느 마을로 갈까?"),
-      h("div", { class: "opts" }, towns.map((t) => btn(t.name, `${t.nation}${t.races ? " · " + Object.keys(t.races).map((r) => (A.RACES[r] || {}).name).filter(Boolean).join("·") + "이 산다" : ""}`, () => {
+      h("div", { class: "opts towns" }, towns.map((t) => townBtn(t, () => {
         if (iv.busy) return;
         if (mode !== "new") { next({ town: t.id, step: "name" }); return; }
         iv.busy = true; renderWin();
@@ -1733,7 +1739,7 @@ function winBorn() {
     if (!iv.name) iv.name = nickName();
     const input = h("input", { class: "field", id: "bName", maxlength: 10, required: true, placeholder: "예: 하늘", value: iv.name });
     const dice = diceBtn("이름 새로 뽑기", () => { input.value = iv.name = nickName(); input.focus(); });
-    const form = h("form", { class: "row", style: "gap:8px" }, input, dice, h("button", { class: "wbtn gold", type: "submit" }, "말한다"));
+    const form = h("form", { class: "reply" }, input, dice, h("button", { class: "wbtn gold", type: "submit" }, "말하기"));   /* 이름 칸은 촌장에게 하는 내 대답 */
     form.addEventListener("submit", (e) => { e.preventDefault(); const nm = input.value.trim().slice(0, 10); if (nm) next({ name: nm, step: "race" }); });
     setTimeout(() => input.focus(), 30);
     return [say(`어서 오시오. 나는 ${T.name}의 ${ch.title} ${c.name}이오. 먼 길 오느라 고생했구려. 이름이 어떻게 되시오?`), form, back];

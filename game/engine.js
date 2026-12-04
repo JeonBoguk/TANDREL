@@ -58,11 +58,11 @@
       styles: ["short", "long", "pony", "bun", "spiky", "bob"], eyes: ["#2a1e16", "#2b4a7a", "#3d6a3a", "#6a3a1a"] }, // 마을마다 주민 집 수 (game.js BUILD_DEF의 hid 1~5와 맞춘다)
     /* 마을: pos는 지도 타일 좌표(마을 중심), roads는 길로 이어진 마을. 지도는 마을 위치에 맞춰 넓어진다. */
     towns: [
-      { id: "lumen", name: "루멘", nation: "asteria", population: 14, races: { human: 0.8, elf: 0.1, beastkin: 0.1 }, pos: [76, 62], roads: ["millbrook", "granok", "greytower", "silvaren"] },
-      { id: "millbrook", name: "밀브룩", nation: "asteria", population: 11, races: { human: 0.7, beastkin: 0.3 }, job_bias: { farmer: 2 }, pos: [50, 92], roads: ["silvaren"] },
-      { id: "granok", name: "그라녹", nation: "ironhold", population: 10, races: { dwarf: 0.9, human: 0.1 }, job_bias: { blacksmith: 3 }, pos: [118, 86], roads: ["greytower"] },
-      { id: "silvaren", name: "실바렌", nation: "silvaren", population: 8, races: { elf: 1.0 }, job_bias: { alchemist: 3, priest: 2 }, pos: [30, 54], roads: ["greytower"] },
-      { id: "greytower", name: "회색탑", nation: "asteria", population: 8, border: true, races: { human: 0.5, beastkin: 0.3, dwarf: 0.2 }, job_bias: { guard: 3, adventurer: 2 }, pos: [94, 32] },
+      { id: "lumen", name: "루멘", tag: "왕도", line: "길이 사방으로 난 큰 마을", nation: "asteria", population: 14, races: { human: 0.8, elf: 0.1, beastkin: 0.1 }, pos: [76, 62], roads: ["millbrook", "granok", "greytower", "silvaren"] },
+      { id: "millbrook", name: "밀브룩", tag: "들판", line: "밀밭과 목장이 넓은 곳", nation: "asteria", population: 11, races: { human: 0.7, beastkin: 0.3 }, job_bias: { farmer: 2 }, pos: [50, 92], roads: ["silvaren"] },
+      { id: "granok", name: "그라녹", tag: "쇠", line: "드워프의 대장간 마을", nation: "ironhold", population: 10, races: { dwarf: 0.9, human: 0.1 }, job_bias: { blacksmith: 3 }, pos: [118, 86], roads: ["greytower"] },
+      { id: "silvaren", name: "실바렌", tag: "숲", line: "엘프가 약초를 기르는 곳", nation: "silvaren", population: 8, races: { elf: 1.0 }, job_bias: { alchemist: 3, priest: 2 }, pos: [30, 54], roads: ["greytower"] },
+      { id: "greytower", name: "회색탑", tag: "국경", line: "경비병과 모험가의 탑", nation: "asteria", population: 8, border: true, races: { human: 0.5, beastkin: 0.3, dwarf: 0.2 }, job_bias: { guard: 3, adventurer: 2 }, pos: [94, 32] },
     ],
     demonLords: ["마왕 그라즈무스", "마왕 벨리아스", "마왕 노크투르", "마왕 이자벨라", "마왕 모르드레크"],
     items: {},        // game.js의 아이템 표에 더해진다

@@ -358,6 +358,16 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .tbtn.gold small { color: var(--accent-ink); }
 .tpanel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r2); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; max-height: 72vh; overflow: auto; }
 .tpanel h3 { margin: 0; font-size: var(--fs-4); }
+#win[data-win="born"] .title > span { visibility: hidden; }   /* 태어나는 창은 제목 없이 촌장의 말로 */
+.reply { display: flex; align-items: center; gap: 6px; margin: 0 0 10px auto; max-width: 420px; padding: 8px 10px; background: #f6ecd6; border: 2px solid #3a2416; border-radius: 10px 10px 2px 10px; }
+.reply .field { flex: 1; min-width: 0; background: transparent; border: 0; border-bottom: 2px dashed #c9b48e; border-radius: 0; font-size: var(--fs-3); padding: 4px 2px; }
+.reply .field:focus { outline: none; border-bottom-color: #6b3f10; }
+.opts.towns .opt.town { text-align: left; }
+.opt.town .ttop { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: var(--fs-2); }
+.opt.town .ttop b { display: inline; font-weight: 700; }
+.born form.reply, form.reply { display: flex; grid-template-columns: none; }
+.reply .wbtn { flex: none; width: auto; }
+.opt.town .ttag { display: inline-block; font-size: 11px; padding: 0 6px; border: 1px solid #6b3f10; border-radius: 8px; color: #6b3f10; }
 .tload { max-height: min(560px, 86vh); }
 .wlist { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); }
 .wrow { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }

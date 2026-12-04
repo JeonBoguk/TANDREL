@@ -17,7 +17,7 @@
     ],
 
     towns: [
-      { id: "acorn", name: "도토리골", nation: "greenhill", population: 9, pos: [140, 62], roads: ["granok", "lumen"],
+      { id: "acorn", name: "도토리골", tag: "언덕", line: "하플링의 부엌과 벌통", nation: "greenhill", population: 9, pos: [140, 62], roads: ["granok", "lumen"],
         races: { halfling: 0.8, human: 0.2 }, job_bias: { cook: 3, farmer: 2, beekeeper: 3 } },
     ],
 
