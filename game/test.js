@@ -735,6 +735,19 @@
         t.check(!logs.some(([x, , k]) => k && k.startsWith("mail") && x.includes("선배")), "선배의 첫 말은 봉투에 숨지 않는다");
       } finally { G.onLog = L0; }
     } },
+    { id: "crests", name: "나라 깃발 · 마을 휘장: 같은 시드면 같고 시드마다 다르며, 나라끼리 색 · 그림이 겹치지 않고, 그림은 모두 있다", run(t) {
+      const C = A.CONTENT.crests, fs = require("fs"), path = require("path"), art = fs.readFileSync(path.join(__dirname, "art16.js"), "utf8");
+      const block = art.slice(art.indexOf("const CHARGES = {")), miss = C.charges.filter((c) => !block.includes("  " + c + ": ["));
+      t.check(!miss.length, "그림 목록의 그림이 모두 art에 있다" + (miss.length ? ": " + miss.join(", ") : ""));
+      const nids = ["asteria", "ironhold", "silvaren"], a = A.crestsOf(1234, nids), b = A.crestsOf(1234, nids);
+      t.check(JSON.stringify(a) === JSON.stringify(b), "같은 시드면 같은 깃발");
+      const sigs = new Set(); for (let s = 1; s <= 30; s++) sigs.add(JSON.stringify(A.crestsOf(s, nids)));
+      t.check(sigs.size >= 25, `시드마다 다른 조합 (30개 시드에 ${sigs.size}가지)`);
+      let clash = 0; for (let s = 1; s <= 30; s++) { const c = Object.values(A.crestsOf(s, nids)); if (new Set(c.map((x) => x.field)).size < c.length || new Set(c.map((x) => x.charge)).size < c.length) clash++; }
+      t.check(!clash, "한 세계 안에서 나라끼리 바탕색 · 그림이 겹치지 않는다");
+      const town = A.CONTENT.towns[0], g = A.sigilOf(7, town);
+      t.check(town.sigils.includes(g) && C.charges.includes(A.sigilOf(7, { id: "newtown", job_bias: { farmer: 2 } })), "마을 휘장은 마을 후보에서, 세운 마을은 일로");
+    } },
     { id: "wardrobe", name: "생김새 목록: 자리·고를 거리가 서로 맞고, 그림이 모두 있고, 주사위는 목록 안에서만 고른다", run(t) {
       const C = A.CONTENT, fs = require("fs"), path = require("path"), dir = path.join(__dirname, "");
       const art = fs.readFileSync(path.join(dir, "art16.js"), "utf8"), parts = fs.readFileSync(path.join(dir, "parts32.js"), "utf8"), eng = fs.readFileSync(path.join(dir, "engine.js"), "utf8");

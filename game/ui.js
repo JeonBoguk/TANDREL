@@ -1692,7 +1692,9 @@ function winBorn() {
   const races = mode === "new" ? A.CONTENT.races.filter((r) => !r.hidden && !r.mix) : A.racesInWorld(W);
   const feat = (t) => { const c = A.CONTENT.towns.find((x) => x.id === t.id) || {}; if (c.tag) return [c.tag, c.line]; const j = Object.entries(t.job_bias || c.job_bias || {}).sort((a, b) => b[1] - a[1])[0];   /* 마을 특징: 한 낱말 + 한 줄 (세계에서 세운 마을은 많은 일로) */
     return ["새 마을", j && A.JOBS[j[0]] ? `${A.JOBS[j[0]].name}가 많은 곳` : "이 세계에서 세운 곳"]; };
-  const towns = (mode === "new" ? A.CONTENT.towns.map((t) => ({ id: t.id, name: t.name, nation: A.CONTENT.nations[t.nation], races: t.races, job_bias: t.job_bias })) : Object.values(W.towns).filter((t) => !t.fallen).map((t) => ({ id: t.id, name: t.name, nation: A.nationName(W, t.nation), races: t.races, job_bias: t.job_bias }))).map((t) => ({ ...t, feat: feat(t) }));
+  const towns = (mode === "new" ? A.CONTENT.towns.map((t) => ({ id: t.id, name: t.name, nid: t.nation, nation: A.CONTENT.nations[t.nation], races: t.races, job_bias: t.job_bias })) : Object.values(W.towns).filter((t) => !t.fallen).map((t) => ({ id: t.id, name: t.name, nid: t.nation, nation: A.nationName(W, t.nation), races: t.races, job_bias: t.job_bias }))).map((t) => ({ ...t, feat: feat(t) }));
+  if (mode === "new" && !iv.seed) iv.seed = randSeed();   /* 새 세계는 시드를 먼저 정해, 보이는 깃발이 그 세계의 깃발이 되게 */
+  const wseed = mode === "new" ? iv.seed : W.seed, crests = A.crestsOf(wseed, [...new Set(towns.map((t) => t.nid))]);
   const nations = new Set(Object.values(W.towns).map((t) => t.nation)).size, born = (W.founded || []).length;
   const choose = pastLife && iv.step === "town" ? h("div", { class: "tabs", style: "padding:0;background:none;border:0;margin:6px 0 10px" },
     h("button", { type: "button", class: "tab", "aria-selected": String(mode === "new"), onclick: () => { bornMode = "new"; renderWin(); } }, "새로운 세계에서 처음부터"),
@@ -1704,26 +1706,28 @@ function winBorn() {
   const btn = (label, hint, go, gold) => h("button", { class: "opt" + (gold ? " quest" : ""), type: "button", onclick: go }, h("b", null, label), hint ? h("span", null, hint) : null);
   const next = (patch) => { Object.assign(iv, patch); renderWin(); };
   const peek = (id) => { if (G.TOWN_POS[id]) { const [tx, ty] = G.TOWN_POS[id]; view.cam = { x: tx + 0.5, y: ty + 0.5 }; } };   /* 마을에 손을 올리면 뒤 풍경이 그 마을로 */
-  const townBtn = (t, go) => h("button", { class: "opt town", type: "button", onclick: go, onmouseenter: () => peek(t.id), onfocus: () => peek(t.id) },
-    h("span", { class: "ttop" }, h("b", null, t.name), h("span", { class: "ttag" }, t.feat[0])), h("span", null, t.feat[1]),
-    h("span", { class: "small muted" }, `${t.nation}${t.races ? " · " + Object.keys(t.races).map((r) => (A.RACES[r] || {}).name).filter(Boolean).join("·") : ""}`));
+  const townBtn = (t, go) => h("button", { class: "tpick", type: "button", title: `${t.feat[1]}${t.races ? " · " + Object.keys(t.races).map((r) => (A.RACES[r] || {}).name).filter(Boolean).join("·") : ""}`, onclick: go, onmouseenter: () => peek(t.id), onfocus: () => peek(t.id) },
+    window.drawSigil(A.sigilOf(wseed, t), crests[t.nid], 2), h("span", { class: "tpname" }, h("b", null, t.name), h("small", null, t.feat[0])));   /* 마을 휘장 + 이름 + 특징 한 낱말 */
+  const natCols = (go) => { const by = new Map(); for (const t of towns) { if (!by.has(t.nid)) by.set(t.nid, []); by.get(t.nid).push(t); }   /* 나라마다 세로 칸: 깃발 · 이름 · 한 줄 · 마을들 */
+    return h("div", { class: "nats" }, [...by].map(([nid, ts]) => h("section", { class: "nat" }, window.drawBanner(crests[nid], 3), h("b", { class: "natn" }, ts[0].nation),
+      h("span", { class: "natl" }, A.CONTENT.nationLines[nid] || "이 세계에서 세운 나라"), h("div", { class: "ntowns" }, ts.map((t) => townBtn(t, () => go(t))))))); };
   // 1) 마을 고르기 (새 세계면 이때 세계를 빚는다)
   if (iv.step === "town") {
     return [head, choose, explain, h("p", { style: "margin-top:0" }, "빈손으로 길을 나섰다. 가진 것은 빵 한 조각과 금화 8닢. 어느 마을로 갈까?"),
-      h("div", { class: "opts towns" }, towns.map((t) => townBtn(t, () => {
+      natCols((t) => {
         if (iv.busy) return;
         if (mode !== "new") { next({ town: t.id, step: "name" }); return; }
         iv.busy = true; renderWin();
         setTimeout(() => {
           if (W.player && W.player.alive) autosave(); // 떠나는 세계는 제 칸에 남는다
-          const seed = 1 + Math.floor(Math.random() * 999998);
+          const seed = iv.seed || randSeed();
           if (slotsList().length < MAX_SLOTS || !slotId) slotId = newSlotId();
           setWorld(freshWorld(seed, "탄드렐"), `새 세계 · 시드 ${seed}`);
           bornMode = null; iv = { mode: W.player ? "new" : "here", step: "name", town: t.id };
           if (!W.player) iv.mode = "here";
           renderWin();
         }, 20);
-      }))),
+      }),
       iv.busy ? h("p", { class: "small muted" }, "새로운 세계를 빚는 중…") : null,
       h("p", { class: "small muted" }, "창을 닫으면 태어나지 않고 세계를 지켜본다.")];
   }

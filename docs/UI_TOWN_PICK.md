@@ -28,17 +28,21 @@
 
 | 그림 | 무엇 |
 |---|---|
-| ![](ui-wire/tp_01_banners.png) | **데스크톱.** 나라 넷이 세로 칸 넷. 깃발 → 나라 이름 · 한 줄 → 마을 휘장 줄. 고른 마을은 연두 바탕 |
+| ![](ui-wire/tp_01_banners.png) | **데스크톱.** 나라마다 세로 칸 하나(기본 셋). 깃발 → 나라 이름 · 한 줄 → 마을 휘장 줄. 고른 마을은 연두 바탕 |
 | ![](ui-wire/tp_02_mobile.png) | **휴대폰 가로(812×375).** 깃발을 줄이고 같은 짜임 |
 
 ## 5. 데이터
 
 ```js
-nations: { asteria: { name: "탄드렐 왕국", line: "길과 왕도의 나라", crest: { field: "#34487f", trim: "#d6b45a", charge: "crown" } }, … }
-towns:   { id: "lumen", …, tag: "왕도", line: "길이 사방으로 난 큰 마을", sigil: "gate" }
+nationLines: { asteria: "길과 왕도의 나라", … }
+towns: { id: "lumen", …, tag: "왕도", line: "길이 사방으로 난 큰 마을", sigils: ["castle", "crown", "key", "sun"] }
+A.crestsOf(seed, 나라들) → { asteria: { field, trim, shape, pattern, charge }, … }
 ```
 
-- 그림 이름(charge · sigil): crown · hammer · leaf · acorn · gate · wheat · tower · anvil · tree. `art/crests16.js`에 16×16 도트로 둔다.
+- **세계마다 다른 조합** (2026-12-04 정함): 바탕색 12 · 테두리 4 · 깃발 끝 3(제비꼬리 · 뾰족 · 술) · 무늬 4(민 · 윗띠 · 세로띠 · 빗띠) · 그림 16을 세계 시드로 뽑는다(`A.crestsOf`). 같은 시드면 같고, 한 세계 안에서 나라끼리 바탕색과 그림이 겹치지 않는다. 검은 그림은 밝은 바탕에만.
+- 그림(12×12): crown · hammer · leaf · castle · wheat · tower · anvil · tree · star · sun · moon · key · sword · fish · mountain · flower. `art/crests16.js`에 두고 `content.js` `crests.charges`에 이름을 더하면 늘어난다.
+- 마을 휘장: 마을 정의의 `sigils` 후보(루멘: 성 · 왕관 · 열쇠 · 해 …)에서 시드로 하나. 새 세계(죽은 뒤 '처음부터')는 시드를 먼저 정해 보이는 깃발이 그 세계의 깃발이 된다.
+- 도토리골(초록언덕)은 기본에서 빠졌으므로 그리지 않는다. 옛 저장에 있으면 세운 마을처럼 일로 휘장을 고른다.
 - 세계에서 새로 세운 나라: 나라 id로 시드를 삼아 바탕색 팔레트 12색과 그림 목록에서 하나씩 뽑는다. 이미 쓰는 색은 피한다.
 - 세계에서 새로 세운 마을: 가장 많은 일로 그림을 고른다(농부 → wheat, 대장장이 → anvil …).
 

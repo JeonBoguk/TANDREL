@@ -28,6 +28,35 @@
     return { kind, style, town, hid, fee: Math.round(w.rng.uniform(30, 60)), needs: kind === "roof" ? { wood: 4 } : { stone: 4 }, work: 4, desc: `${kind === "roof" ? "지붕을" : "벽을"} ${jo(S[kind][style].name, "으로/로")}` };
   };
 
+  /* 나라 깃발 · 마을 휘장 (docs/UI_TOWN_PICK.md). 세계 시드로 조합을 뽑아 세계마다 다르고, 같은 시드면 같다.
+   * 나라끼리는 바탕색과 그림이 겹치지 않는다. 그림은 art/crests16.js, 여기에는 이름만 */
+  A.CONTENT.crests = {
+    fields: ["#34487f", "#7a2c28", "#2e643e", "#5a3a78", "#8a5a1e", "#1f5a6a", "#6a2a4a", "#3a3a42", "#a8642a", "#4a6a2a", "#2a3a5a", "#8a3a2a"],
+    trims: ["#d6b45a", "#c8ccd2", "#e8dcc0", "#26180f"],
+    shapes: ["swallow", "point", "fringe"],
+    patterns: ["plain", "chief", "pale", "bend"],
+    charges: ["crown", "hammer", "leaf", "castle", "wheat", "tower", "anvil", "tree", "star", "sun", "moon", "key", "sword", "fish", "mountain", "flower"],
+    jobSigil: { farmer: "wheat", baker: "wheat", cook: "wheat", blacksmith: "anvil", builder: "hammer", guard: "sword", mercenary: "sword", adventurer: "star", alchemist: "moon", priest: "sun", doctor: "leaf", merchant: "key", jeweler: "crown", courier: "key" },
+  };
+  A.CONTENT.nationLines = { asteria: "길과 왕도의 나라", ironhold: "드워프의 쇠와 불", silvaren: "엘프의 오래된 숲" };
+  const seedRand = (seed, key) => { let x = 2166136261 ^ (seed | 0); for (const ch of String(key)) x = Math.imul(x ^ ch.charCodeAt(0), 16777619); x ^= x >>> 13; x = Math.imul(x, 0x5bd1e995); return ((x ^ (x >>> 15)) >>> 0) / 4294967296; };
+  /** 나라 문장들 { 나라id: { field, trim, shape, pattern, charge } }. nids 차례대로 겹치지 않게 뽑는다 */
+  A.crestsOf = function (seed, nids) {
+    const C = A.CONTENT.crests, out = {}, usedF = new Set(), usedC = new Set();
+    const pick = (arr, used, key) => { const free = used ? arr.filter((x) => !used.has(x)) : arr, pool = free.length ? free : arr, v = pool[Math.floor(seedRand(seed, key) * pool.length)]; if (used) used.add(v); return v; };
+    for (const id of [...nids].sort()) {
+      const field = pick(C.fields, usedF, id + ":f"), n = parseInt(field.slice(1), 16), lum = (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
+      out[id] = { field, trim: pick(lum > 0.36 ? C.trims : C.trims.slice(0, 3), null, id + ":t"),   /* 검은 그림은 밝은 바탕에만 */ shape: pick(C.shapes, null, id + ":s"), pattern: pick(C.patterns, null, id + ":p"), charge: pick(C.charges, usedC, id + ":c") };
+    }
+    return out;
+  };
+  /** 마을 휘장 그림: 마을 정의의 sigils 가운데 시드로 하나, 없으면(세계에서 세운 마을) 가장 많은 일로 */
+  A.sigilOf = function (seed, town) {
+    const C = A.CONTENT.crests, def = A.CONTENT.towns.find((x) => x.id === town.id) || {}, pool = def.sigils || town.sigils;
+    if (pool && pool.length) return pool[Math.floor(seedRand(seed, town.id + ":g") * pool.length)];
+    const j = Object.entries(town.job_bias || {}).sort((a, b) => b[1] - a[1])[0];
+    return (j && C.jobSigil[j[0]]) || C.charges[Math.floor(seedRand(seed, town.id + ":g") * C.charges.length)];
+  };
   /* 이름 주사위: 꾸밈말 + 이름말 + 두 자리 수 (예: 달빛여우27). 말을 더하면 그대로 늘어난다 */
   A.CONTENT.nick = {
     a: ["달빛", "햇살", "바람", "새벽", "노을", "이슬", "별빛", "숲속", "들꽃", "푸른", "작은", "조용한", "느린", "빠른", "졸린", "용감한", "수줍은", "반짝", "포근", "하얀", "검은", "붉은", "은빛", "금빛", "봄날", "여름", "가을", "겨울", "꿈꾸는", "떠도는"],

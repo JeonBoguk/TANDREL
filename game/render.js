@@ -1797,6 +1797,34 @@
   }
   root.itemIcon = (id, size = 24) => { const src = itemIconCanvas(id), c = document.createElement("canvas"); c.width = 16; c.height = 16; c.getContext("2d").drawImage(src, 0, 0); c.className = "icon"; c.style.width = size + "px"; c.style.height = size + "px"; c.setAttribute("aria-hidden", "true"); return c; };
   root.WorldView = View;
+  /* 나라 깃발 · 마을 휘장 (docs/UI_TOWN_PICK.md): 칸에 색을 찍고 둘레에 짙은 외곽선. 그림은 Art16.CHARGES(12×12) */
+  function pxCanvas(w, hh, paint, scale) {
+    const buf = new Array(w * hh).fill(null), set = (x, y, c) => { if (x >= 0 && y >= 0 && x < w && y < hh) buf[y * w + x] = c; }, get = (x, y) => (x >= 0 && y >= 0 && x < w && y < hh ? buf[y * w + x] : null);
+    paint(set, get);
+    const out = buf.slice(); for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) if (!get(x, y) && (get(x - 1, y) || get(x + 1, y) || get(x, y - 1) || get(x, y + 1))) out[y * w + x] = "#26180f";
+    const c = document.createElement("canvas"); c.width = w; c.height = hh; const x = c.getContext("2d");
+    out.forEach((col, i) => { if (col) { x.fillStyle = col; x.fillRect(i % w, (i / w) | 0, 1, 1); } });
+    c.style.width = w * (scale || 1) + "px"; c.style.height = hh * (scale || 1) + "px"; c.style.imageRendering = "pixelated"; return c;
+  }
+  const chargeAt = (set, get, kind, ox, oy, col, edge) => { const R = (ART && ART.CHARGES && ART.CHARGES[kind]) || []; const on = (x, y) => R[y] && R[y][x] === "#";
+    R.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "#") set(ox + x, oy + y, col); else if (edge && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) set(ox + x, oy + y, edge); })); };
+  root.drawBanner = (cr, scale) => pxCanvas(26, 60, (set) => {
+    const W0 = 3, W1 = 22, top = 4, body = cr.shape === "fringe" ? 51 : 48, f = cr.field, lt = shade(f, 0.18), dk = shade(f, -0.25), band = shade(f, 0.22);
+    for (let x = 0; x < 26; x++) { set(x, 1, "#8a6040"); set(x, 2, "#6a4630"); } set(0, 0, "#6a4630"); set(25, 0, "#6a4630");   /* 깃대 */
+    const inCloth = (x, y) => { if (x < W0 || x > W1 || y < top) return false; if (y <= body) return true; const cx = (W0 + W1) / 2, d = Math.abs(x - cx);
+      if (cr.shape === "point") return y - body <= 9 - d * 0.9; if (cr.shape === "swallow") return y - body <= 7 && d > (y - body) * 0.9; return false; };
+    for (let y = top; y < 60; y++) for (let x = W0; x <= W1; x++) if (inCloth(x, y)) {
+      let c = x === W0 ? lt : x === W1 ? dk : f;
+      if (cr.pattern === "chief" && y < top + 9) c = band; else if (cr.pattern === "pale" && x >= 10 && x <= 15) c = band; else if (cr.pattern === "bend" && Math.abs((x - W0) - (y - top) * 0.45) < 2.5) c = band;
+      if ((x === W0 + 1 || x === W1 - 1) && y > top && y < body - 1) c = cr.trim;   /* 테두리 */
+      set(x, y, c); }
+    if (cr.shape === "fringe") for (let x = W0; x <= W1; x += 2) { set(x, body + 1, cr.trim); set(x, body + 2, cr.trim); }
+    chargeAt(set, null, cr.charge, 7, cr.pattern === "chief" ? 17 : 15, cr.trim, shade(f, -0.4));
+  }, scale);
+  root.drawSigil = (kind, cr, scale) => pxCanvas(22, 22, (set) => {
+    for (let y = 0; y < 22; y++) for (let x = 0; x < 22; x++) { const d = Math.hypot(x - 10.5, y - 10.5); if (d <= 10) set(x, y, d > 8.6 ? cr.field : "#efe2c4"); }
+    chargeAt(set, null, kind, 5, 5, cr.field, null);
+  }, scale);
   /** 온몸 한 장 (거울 미리보기·옷 칸): 32×48 그림을 scale배로 */
   root.drawPerson = (n, dir, scale, isPlayer) => { const L = lookOf(n, isPlayer), big = ART && ART.personFrame32, src = big ? person32(n, L, dir || "down", 0) : person16(n, L, dir || "down", 0), c = document.createElement("canvas");
     const [sx, sy, sw, sh] = big && src.width >= 88 ? [24, 18, 40, 62] : [0, 0, src.width, src.height];   /* 32×48 그림 둘레의 빈 칸을 잘라 사람만 */
