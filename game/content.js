@@ -469,7 +469,7 @@
       },
     },
     /* 생김새: 거울의 자리와 고를 거리 (docs/UI_CHARACTER.md 6장). 새 옷은 art/에 그림을 그리고 wardrobe에 한 줄.
-     * 자리: id(look 칸), tab, name, kind(pick·toggle·color), thumb(face·eyes·body: 칸 그림), color(색을 담을 look 칸), swatch(추천 칸 묶음), none(안 고를 수 있다), need(겨레 특징)
+     * 자리: id(look 칸), tab, name, kind(pick·toggle·color), thumb(face·eyes·body·item: 칸 그림, item은 그 옷만), color(색을 담을 look 칸), swatch(추천 칸 묶음), none(안 고를 수 있다), need(겨레 특징)
      * 고를 거리: id(그림 이름), slot, name, from(start · job:일 · hero · shop …), tint(색을 고를 수 있나), art16(16px 그림), race, rare(주사위에서 빼기), base(몸에 그려져 따로 조각이 없다) */
     lookSlots: [
       { id: "style", tab: "머리", name: "머리", color: "hair", swatch: "hair" },
@@ -482,10 +482,10 @@
       { id: "beard", tab: "얼굴", name: "수염", need: "beard", none: true, noneP: 0.15 },
       { id: "horns", tab: "얼굴", name: "뿔", need: "horns", color: "hornC", swatch: "horn" },
       { id: "marks", tab: "얼굴", name: "무늬", need: "marks", none: true, color: "markC", swatch: "mark" },
-      { id: "top", tab: "옷", name: "윗옷", thumb: "body", color: "topC", swatch: "cloth" },
-      { id: "bottom", tab: "옷", name: "아래", thumb: "body", color: "bottomC", swatch: "cloth" },
-      { id: "over", tab: "옷", name: "덧옷", thumb: "body", none: true, noneP: 0.6, color: "overC", swatch: "cloth" },
-      { id: "hat", tab: "옷", name: "모자", none: true, noneP: 0.55, color: "hatC", swatch: "cloth" },
+      { id: "top", tab: "옷", name: "윗옷", thumb: "item", color: "topC", swatch: "cloth" },
+      { id: "bottom", tab: "옷", name: "아래", thumb: "item", color: "bottomC", swatch: "cloth" },
+      { id: "over", tab: "옷", name: "덧옷", thumb: "item", none: true, noneP: 0.6, color: "overC", swatch: "cloth" },
+      { id: "hat", tab: "옷", name: "모자", thumb: "item", none: true, noneP: 0.55, color: "hatC", swatch: "cloth" },
     ],
     wardrobe: [
       ...[["short", "짧은"], ["bob", "단발"], ["long", "긴"], ["spiky", "뻗친"], ["curly", "곱슬"], ["bun", "올린"], ["pony", "묶은"], ["braid", "땋은", "long"]].map(([id, name, art16]) => ({ id, slot: "style", name, from: "start", art16 })),

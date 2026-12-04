@@ -1624,6 +1624,28 @@ function mirRedraw() {   /* 다시 그려도 오른쪽 쪽 스크롤은 그대�
   const pg = $("#win .mirror .page.r"), y = pg ? pg.scrollTop : 0; renderWin(); const pg2 = $("#win .mirror .page.r"); if (pg2) pg2.scrollTop = y;
 }
 function mirSet(patch) { Object.assign(iv.look, patch); mirRedraw(); }
+/* 옷 칸 그림: 사람을 옷 색만 달리해 두 번 그려 바뀐 칸(= 그 옷)만 남기고 외곽선을 두른다. 색이 정해진 모자는 쓴 것과 안 쓴 것을 견준다.
+ * 그림을 따로 그리지 않아도 목록에 옷을 더하면 칸 그림이 저절로 생긴다 */
+function itemPic(L, slot, id) {
+  const s = A.CONTENT.lookSlots.find((x) => x.id === slot) || {}, it = A.wardrobeItem(slot, id) || {};
+  const base = { ...L, hat: null, over: null, beard: null, style: "bun", ...(slot === "bottom" ? { top: "shirt" } : {}), [slot]: id };
+  const raw = (patch) => window.drawPerson(mirPerson({ ...base, ...patch }), "down", 1, true);
+  const keyed = !!it.tint && s.color, src = raw({});
+  const A1 = keyed ? raw({ [s.color]: "#ff00ff" }) : src, B1 = keyed ? raw({ [s.color]: "#00ff00" }) : raw({ [slot]: null });
+  const w = src.width, hh = src.height, px = (c) => c.getContext("2d").getImageData(0, 0, w, hh).data, a = px(A1), b = px(B1), c = px(src);
+  const m = new Uint8Array(w * hh); let x0 = w, y0 = hh, x1 = -1, y1 = -1;
+  for (let i = 0; i < w * hh; i++) { const k = i * 4; if (a[k + 3] && (a[k] !== b[k] || a[k + 1] !== b[k + 1] || a[k + 2] !== b[k + 2] || a[k + 3] !== b[k + 3])) { m[i] = 1; const x = i % w, y = (i / w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
+  const out = document.createElement("canvas"); out.style.imageRendering = "pixelated";
+  if (x1 < 0) { out.width = out.height = 1; return out; }
+  const ow = x1 - x0 + 3, oh = y1 - y0 + 3; out.width = ow; out.height = oh;
+  const ctx = out.getContext("2d"), img = ctx.createImageData(ow, oh), d = img.data, on = (x, y) => x >= 0 && y >= 0 && x < w && y < hh && m[y * w + x];
+  for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) { const sx = x + x0 - 1, sy = y + y0 - 1, k = (y * ow + x) * 4;
+    if (on(sx, sy)) { const q = (sy * w + sx) * 4; d[k] = c[q]; d[k + 1] = c[q + 1]; d[k + 2] = c[q + 2]; d[k + 3] = 255; }
+    else if (on(sx - 1, sy) || on(sx + 1, sy) || on(sx, sy - 1) || on(sx, sy + 1)) { d[k] = 38; d[k + 1] = 24; d[k + 2] = 15; d[k + 3] = 255; } }
+  ctx.putImageData(img, 0, 0);
+  const z = Math.max(1, Math.floor(Math.min(56 / ow, 56 / oh))); out.style.width = ow * z + "px"; out.style.height = oh * z + "px";
+  return out;
+}
 function winMirror(say, back) {
   const L = iv.look, slots = A.lookSlotsFor(iv.race), tabs = [...new Set(slots.map((s) => s.tab))];
   if (!tabs.includes(mirTab)) mirTab = tabs[0];
@@ -1633,7 +1655,8 @@ function winMirror(say, back) {
   const left = [h("div", { class: "mirbox" }, h("div", { class: "mirstage" }, ...stage()), dice),   /* 주사위는 미리보기 오른쪽 위 그림 단추 */
     h("div", { class: "mirfoot" }, h("button", { class: "mirback", type: "button", title: "앞 질문으로", "aria-label": "앞 질문으로", onclick: () => { iv.step = "gender"; renderWin(); } }, "<"),
       h("button", { class: "wbtn gold", type: "button", onclick: () => { iv.step = "done"; renderWin(); } }, "확인"))];
-  const thumb = (patch, face, eyes) => { const n = mirPerson({ ...L, ...(face && !("hat" in patch) ? { hat: null } : {}), ...patch });
+  const thumb = (patch, face, eyes, slot) => { if (slot) { const id = patch[slot]; return id == null ? h("span", { class: "mirnone" }) : itemPic(L, slot, id); }   /* 옷은 그 옷만 */
+    const n = mirPerson({ ...L, ...(face && !("hat" in patch) ? { hat: null } : {}), ...patch });
     if (eyes) { const src = window.drawPortrait(n, 56, true), c = document.createElement("canvas"); c.width = 28; c.height = 14; c.getContext("2d").drawImage(src, 14, 28, 28, 14, 0, 0, 28, 14); c.style.width = "56px"; c.style.height = "28px"; c.style.imageRendering = "pixelated"; return c; }   /* 눈·눈썹은 눈가만 크게 */
     return face ? window.drawPortrait(n, 56, true) : window.drawPerson(n, "down", 2, true); };   /* 얼굴 칸은 모자를 벗겨 보인다 */
   const colorRow = (s) => {
@@ -1649,15 +1672,15 @@ function winMirror(say, back) {
   const rows = slots.filter((s) => s.tab === mirTab).map((s) => {
     if (s.kind === "toggle") return h("div", { class: "mirrow" }, h("div", { class: "mirlab" }, s.name), h("div", { class: "mirgrid" }, [false, true].map((v) =>   /* 없는 모습 · 있는 모습을 나란히 */
       h("button", { class: "mircell" + (!!L[s.id] === v ? " on" : ""), type: "button", "aria-label": `${s.name} ${v ? "있음" : "없음"}`, title: `${s.name} ${v ? "있음" : "없음"}`, onclick: () => mirSet({ [s.id]: v }) }, thumb({ [s.id]: v }, true, s.thumb === "eyes")))));
-    const face = s.thumb !== "body";
+    const face = s.thumb !== "body" && s.thumb !== "item";
     const items = s.kind === "color" ? [] : A.wardrobeFor(s.id, { race: iv.race, job: null });
     const cell = (id, name, it) => h("button", { class: "mircell" + (L[s.id] === id ? " on" : "") + (it && it.locked ? " lock" : ""), type: "button", disabled: !!(it && it.locked), title: it && it.locked ? mirHow(it) : name,
-      "aria-label": name, onclick: () => mirSet({ [s.id]: id }) }, thumb({ [s.id]: id }, face, s.thumb === "eyes"));   /* 생김새는 그림만 (이름은 손을 올리면) */
+      "aria-label": name, onclick: () => mirSet({ [s.id]: id }) }, thumb({ [s.id]: id }, face, s.thumb === "eyes", s.thumb === "item" ? s.id : null));   /* 생김새는 그림만 (이름은 손을 올리면) */
     const chosen = items.find((it) => it.id === L[s.id]), byItem = items.some((it) => "tint" in it);   /* 색을 고를 수 있는지는 고른 옷이 정한다 (금속 투구는 못 고른다) */
     const tint = s.color && (s.kind === "color" || (L[s.id] != null && (!byItem || (chosen && chosen.tint))));
     return h("div", { class: "mirrow" }, h("div", { class: "mirlab" }, s.name),
       tint ? colorRow(s) : null,   /* 색은 모양 칸 위에: 옷이 늘어 칸이 길어져도 색이 그 부위 이름 곁에 남는다 */
-      items.length ? h("div", { class: "mirgrid" + (face ? "" : " wide") }, s.none ? cell(null, "없음", null) : null, items.map((it) => cell(it.id, it.name, it))) : null);
+      items.length ? h("div", { class: "mirgrid" + (s.thumb === "body" ? " wide" : "") }, s.none ? cell(null, "없음", null) : null, items.map((it) => cell(it.id, it.name, it))) : null);
   });
   const right = [h("div", { class: "mirhead" }, h("div", { class: "tabs mirtabs" }, tabs.map((t) => h("button", { class: "tab", type: "button", "aria-selected": String(t === mirTab), onclick: () => { mirTab = t; renderWin(); const pg = $("#win .mirror .page.r"); if (pg) pg.scrollTop = 0; } }, t)))), ...rows];   /* 위 띠는 쪽 너비 가득, 내려도 칸이 비치지 않게 */
   return [spread(left, right, "mirror")];
