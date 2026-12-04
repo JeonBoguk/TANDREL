@@ -324,7 +324,7 @@
   const SAVE_VERSION = 10;
   /* 플레이어로 살며 생기는 상태가 어디에 사는가 (game.js의 ext()가 이 표대로 나눠 담는다)
    *  land: 세계에 남는 흔적 · session: 화면·조작 · 나머지: 그 인물의 것(n.ext). 인물이 바뀌어도 인물의 것은 그 인물에게 남는다 */
-  const EXT_STORE = { farm: "land", picked: "land", removed: "land", looted: "land", mw: "land", respread: "land", board: "land", chickenGone: "land", v: "land",
+  const EXT_STORE = { closet: "land", /* 옷장은 세계에 묶인다 (사람이 바뀌어도 이 세계에 남고, 다른 세계로는 가지 않는다) */ farm: "land", picked: "land", removed: "land", looted: "land", mw: "land", respread: "land", board: "land", chickenGone: "land", v: "land",
     facing: "session", trail: "session" };
   const extStore = (k) => EXT_STORE[k] || "char";
   const newWorldId = (seed) => `w${(seed >>> 0).toString(36)}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1679616).toString(36).padStart(4, "0")}`;
@@ -1732,9 +1732,10 @@
     const rl = raceLook(race);
     return CONTENT.lookSlots.filter((s) => { if (!s.need) return true; const [k, v] = s.need.split(":"); return v ? rl[k] === v : !!rl[k]; });
   }
-  /** 한 자리의 고를 거리. 얻지 못한 것은 locked (from: start면 처음부터, job:x면 그 일을 하면, 그 밖은 n.closet에 있으면) */
-  function wardrobeFor(slot, n) {
-    const has = (it) => !it.from || it.from === "start" || (n && (n.closet || []).includes(it.id)) || (n && it.from === "job:" + n.job);
+  /** 한 자리의 고를 거리. 얻지 못한 것은 locked (from: start면 처음부터, job:x면 그 일을 하면, 그 밖은 이 세계 옷장 owned에 있으면).
+   * owned는 세계에 묶인 옷장(Game.closetIds)이다. 사람이 아니라 세계가 들고 있어 다른 세계로 새지 않는다 */
+  function wardrobeFor(slot, n, owned) {
+    const has = (it) => !it.from || it.from === "start" || (owned || []).includes(it.id) || (n && it.from === "job:" + n.job);
     return CONTENT.wardrobe.filter((it) => it.slot === slot && (!it.race || it.race.includes(n && n.race))).map((it) => ({ ...it, locked: !has(it) }));
   }
   /** 저장에 든 id가 목록에 있는가 (목록에서 빠진 옷은 그 자리 기본값으로) */

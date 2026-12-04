@@ -1673,7 +1673,7 @@ function winMirror(say, back) {
     if (s.kind === "toggle") return h("div", { class: "mirrow" }, h("div", { class: "mirlab" }, s.name), h("div", { class: "mirgrid" }, [false, true].map((v) =>   /* 없는 모습 · 있는 모습을 나란히 */
       h("button", { class: "mircell" + (!!L[s.id] === v ? " on" : ""), type: "button", "aria-label": `${s.name} ${v ? "있음" : "없음"}`, title: `${s.name} ${v ? "있음" : "없음"}`, onclick: () => mirSet({ [s.id]: v }) }, thumb({ [s.id]: v }, true, s.thumb === "eyes")))));
     const face = s.thumb !== "body" && s.thumb !== "item";
-    const items = s.kind === "color" ? [] : A.wardrobeFor(s.id, { race: iv.race, job: null });
+    const items = s.kind === "color" ? [] : A.wardrobeFor(s.id, { race: iv.race, job: null }, G.closetIds(W));
     const cell = (id, name, it) => h("button", { class: "mircell" + (L[s.id] === id ? " on" : "") + (it && it.locked ? " lock" : ""), type: "button", disabled: !!(it && it.locked), title: it && it.locked ? mirHow(it) : name,
       "aria-label": name, onclick: () => mirSet({ [s.id]: id }) }, thumb({ [s.id]: id }, face, s.thumb === "eyes", s.thumb === "item" ? s.id : null));   /* 생김새는 그림만 (이름은 손을 올리면) */
     const chosen = items.find((it) => it.id === L[s.id]), byItem = items.some((it) => "tint" in it);   /* 색을 고를 수 있는지는 고른 옷이 정한다 (금속 투구는 못 고른다) */
@@ -1764,14 +1764,12 @@ const CHUNK = 45000;
 function winSave() {
   const msg = (m) => h("div", { class: "stat " + (m[1] || "") }, m[0]);
   const note = h("input", { class: "field", maxlength: 80, placeholder: "메모 (예: 고백 받기 직전)", style: "flex:1 1 200px", "aria-label": "메모" });
-  const nm = h("input", { class: "field", maxlength: 20, value: W.name, "aria-label": "세계 이름", style: "flex:1 1 120px" });
-  const sd = h("input", { class: "field num", type: "number", min: 1, max: 999999, value: W.seed, "aria-label": "시드", style: "width:7em" });
   return [h("h3", null, "공유 보관함"), h("p", { class: "small muted", style: "margin:0 0 6px" }, "여기 저장한 세계는 이 페이지를 연 친구도 불러올 수 있다. 친구가 불러가서 자기 캐릭터로 살다가 다시 저장하면 같은 세계의 다른 갈래가 생긴다."),
     h("div", { class: "row" }, note, h("button", { class: "wbtn gold", type: "button", disabled: !db || !canWrite, onclick: () => saveShared(note.value) }, "현재 세계 저장")), msg(shareMsg), h("ul", { class: "slots", style: "margin-top:6px" }, slotItems()),
     h("h3", null, "파일로 주고받기"), h("div", { class: "row" }, h("button", { class: "wbtn", type: "button", disabled: !dlCap, onclick: exportFile }, "파일로 내보내기"), h("label", { class: "wbtn", for: "importIn" }, "파일에서 가져오기")), msg(fileMsg),
     h("h3", null, "이 브라우저"), h("div", { class: "stat" }, autoNote),
-    h("div", { class: "row", style: "margin-top:6px" }, nm, sd, confirmKey === "new"
-      ? h("button", { class: "wbtn danger", type: "button", onclick: () => { confirmKey = null; const seed = Math.max(1, Math.min(999999, parseInt(sd.value, 10) || 1)); slotId = newSlotId(); setWorld(freshWorld(seed, nm.value.trim().slice(0, 20) || "탄드렐"), `새 세계 · 시드 ${seed}`); } }, "정말 새로 만들기")
+    h("div", { class: "row", style: "margin-top:6px" }, confirmKey === "new"
+      ? h("button", { class: "wbtn danger", type: "button", onclick: () => { confirmKey = null; const seed = randSeed(); slotId = newSlotId(); setWorld(freshWorld(seed, "탄드렐"), `새 세계 · 시드 ${seed}`); } }, "정말 새로 만들기")
       : h("button", { class: "wbtn", type: "button", onclick: () => { confirmKey = "new"; renderWin(); } }, "새 세계 만들기")),
     confirmKey === "new" ? h("p", { class: "small", style: "color:var(--red)" }, "지금 세계는 이 브라우저의 자동 저장에서 사라진다. 보관함이나 파일에 먼저 저장해 둬.") : null];
 }
@@ -2097,11 +2095,13 @@ function autoStep() {
 }
 
 // ------------------------------------------------------------ 메인 화면
-let titlePanel = "main";
+let titlePanel = "main", seedOpen = false;
+const randSeed = () => 1 + Math.floor(Math.random() * 999998);
+function newSeedWorld(seed, btn) { if (btn) { btn.disabled = true; btn.textContent = "세계를 빚는 중…"; } setTimeout(() => { seedOpen = false; startWorld(freshWorld(seed, "탄드렐"), `새 세계 · 시드 ${seed}`, true); }, 20); }
 function openTitle() {
   if (W && playing()) autosave();
   if (auto.on) toggleAuto();
-  titleOpen = true; titlePanel = "main"; confirmKey = null; win = null; $("#win").hidden = true; renderTitle();
+  titleOpen = true; titlePanel = "main"; seedOpen = false; confirmKey = null; win = null; $("#win").hidden = true; renderTitle();
 }
 function closeTitle() { titleOpen = false; const t = $("#title"); if (t) t.remove(); $("#game").classList.remove("titling"); renderAll(); refocus(); }
 function startWorld(w, note, newSlot) {
@@ -2119,23 +2119,22 @@ function renderTitle() {
   let body;
   if (titlePanel === "main") body = h("div", { class: "tmenu" },
     slots.length ? h("button", { class: "tbtn gold", type: "button", onclick: () => { const w = loadSlotLocal(slots[0].id); if (w) { slotId = slots[0].id; startWorld(w, `이어하기 · ${slots[0].name}`); } } }, "이어하기", h("small", null, `${slots[0].name} · ${slots[0].date}${slots[0].player ? " · " + slots[0].player : ""}`)) : null,
-    h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "new"; renderTitle(); } }, "새 게임 시작하기"),
+    h("button", { class: "tbtn", type: "button", onclick: (ev) => { if (slots.length >= MAX_SLOTS) { titlePanel = "new"; renderTitle(); } else newSeedWorld(randSeed(), ev.currentTarget); } }, "새 게임 시작하기"),   /* 이름·시드는 묻지 않는다. 시드는 설정에서 복사 */
     h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "load"; renderTitle(); } }, "불러오기", h("small", null, `저장 칸 ${slots.length}/${MAX_SLOTS}`)),
     h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "settings"; renderTitle(); } }, "설정"),
     W && playing() ? h("button", { class: "tbtn", type: "button", onclick: closeTitle }, "게임으로 돌아가기") : null,
     h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "quit"; if (W && playing()) autosave(); renderTitle(); } }, "종료"));
-  else if (titlePanel === "new") {
-    const nm = h("input", { class: "field", maxlength: 20, value: "탄드렐", "aria-label": "세계 이름" }), sd = h("input", { class: "field num", type: "number", min: 1, max: 999999, value: 1 + Math.floor(Math.random() * 999998), "aria-label": "시드" });
-    body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "새 게임"), h("label", { class: "small" }, "세계 이름", nm), h("label", { class: "small" }, "시드 (같은 시드면 같은 세계로 시작한다)", sd),
-      slots.length >= MAX_SLOTS ? h("p", { class: "small", style: "color:var(--red)" }, `저장 칸이 가득 찼다 (${MAX_SLOTS}개). 불러오기에서 하나를 지워 줘.`) : null,
-      h("div", { class: "row" }, h("button", { class: "wbtn gold", type: "button", disabled: slots.length >= MAX_SLOTS, onclick: (ev) => { ev.target.textContent = "세계를 빚는 중…"; setTimeout(() => { const seed = Math.max(1, Math.min(999999, parseInt(sd.value, 10) || 1)); startWorld(freshWorld(seed, nm.value.trim().slice(0, 20) || "탄드렐"), `새 세계 · 시드 ${seed}`, true); }, 20); } }, "이 세계로 시작")),
-      h("p", { class: "small muted" }, "새 세계는 새 저장 칸에 저장된다. 지금까지의 세계는 그대로 남는다."));
-  } else if (titlePanel === "load") body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "불러오기"),
+  else if (titlePanel === "new") body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "새 게임"),
+    h("p", { class: "small", style: "color:var(--red)" }, `저장 칸이 가득 찼다 (${MAX_SLOTS}개). 불러오기에서 하나를 지워 줘.`));
+  else if (titlePanel === "load") body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "불러오기"),
     slots.length ? h("ul", { class: "slots" }, slots.map((sl) => h("li", { class: "sslot" + (sl.id === slotId ? " cur" : "") },
       h("div", { style: "min-width:0" }, h("div", { style: "font-family:var(--ui)" }, `${sl.name} · ${sl.date} ${sl.clock || ""}`), h("div", { class: "small muted" }, `${sl.player ? sl.player + (sl.job ? " (" + sl.job + ")" : "") : "캐릭터 없음"} · 나라 ${sl.nations || "?"}개 · ${when(sl.savedAt)} · ${Math.round((sl.size || 0) / 1024)}KB`)),
       h("div", { class: "row" }, h("button", { class: "wbtn gold", type: "button", onclick: () => { const w = loadSlotLocal(sl.id); if (!w) { toast("이 저장을 읽지 못했다.", "warn"); return; } slotId = sl.id; startWorld(w, `불러옴 · ${sl.name}`); } }, "불러오기"),
         confirmKey === "del:" + sl.id ? h("button", { class: "wbtn danger", type: "button", onclick: () => { confirmKey = null; store.del(SLOT_PREFIX + sl.id); writeSlots(slotsList().filter((x) => x.id !== sl.id)); if (slotId === sl.id) slotId = null; renderTitle(); } }, "정말 지우기")
           : h("button", { class: "link small", type: "button", onclick: () => { confirmKey = "del:" + sl.id; renderTitle(); } }, "지우기"))))) : h("p", { class: "muted" }, "저장된 세계가 없다."),
+    seedOpen ? h("div", { class: "row seedin" }, h("input", { class: "field num", id: "seedIn", type: "number", min: 1, max: 999999, placeholder: "시드", "aria-label": "시드" }),
+        h("button", { class: "wbtn gold", type: "button", disabled: slots.length >= MAX_SLOTS, onclick: (ev) => { const v = parseInt($("#seedIn").value, 10); if (v >= 1 && v <= 999999) newSeedWorld(v, ev.currentTarget); } }, "시작하기"))
+      : h("button", { class: "link small", type: "button", onclick: () => { seedOpen = true; renderTitle(); setTimeout(() => { const i = $("#seedIn"); if (i) i.focus(); }, 30); } }, "시드 입력하기"),   /* 친구가 준 시드로 같은 세계 */
     h("p", { class: "small muted" }, "게임 중에는 지금 칸에 자동 저장된다. 파일 내보내기와 공유 보관함은 게임 안 메뉴 > 저장에 있다."));
   else if (titlePanel === "settings") {
     const row = (label, ctl) => h("label", { class: "srow" }, h("span", null, label), ctl);
@@ -2147,6 +2146,7 @@ function renderTitle() {
       row("화면 흔들림", sel("shake", [[1, "보통"], [0.5, "약하게"], [0, "끄기"]])),
       row("번쩍임", sel("flash", [[1, "켜기"], [0, "끄기"]])),
       row("소리", sel("sound", [[1, "켜기"], [0, "끄기"]])),
+      W ? row("이 세계 시드", h("span", { class: "row", style: "gap:6px" }, h("b", { class: "seedv" }, String(W.seed)), h("button", { class: "wbtn", type: "button", onclick: (ev) => { ev.preventDefault(); const b = ev.currentTarget, done = () => { b.textContent = "복사함"; }; if (navigator.clipboard) navigator.clipboard.writeText(String(W.seed)).then(done, done); else done(); } }, "복사하기"))) : null,   /* 친구는 불러오기 > 시드 입력하기 */
       h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."));
   } else body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "종료"), h("p", null, W && W.player ? "지금 세계를 저장했다. 이 탭을 닫으면 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫으면 된다."));
   el.replaceChildren(h("div", { class: "ttbox" + (titlePanel === "main" ? "" : " sub") }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));

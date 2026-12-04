@@ -768,6 +768,15 @@
    * 그래서 다시 태어나거나 다른 사람으로 살면, 이전 인물의 것은 그 인물에게 남는다. */
   const charDefaults = () => ({ inv: {}, hot: [], sel: 0, missions: [], msSeq: 0, wanted: { town: null, level: 0, lastSeen: 0 }, trackUntil: 0, dates: [], log: [] });
   function extOf(n) { if (!n.ext) n.ext = charDefaults(); return n.ext; }
+  /* 옷장: 재단사가 지어 준 옷처럼 이 세계에서 얻은 옷 (docs/UI_CHARACTER.md 6-3). 세계 저장(ext)에 들어 있어 다른 세계의 생김새 화면에는 나오지 않는다.
+   * bound: "world"가 지금의 규칙이다. 나중에 세계 밖으로 가져가는 옷(계정 옷장)을 만들면 bound만 바꿔 같은 자리에 둔다 */
+  function closetOf(w) { const e = ext(w); if (!e.closet) e.closet = []; return e.closet; }
+  function grantOutfit(w, slot, id, how) {
+    if (!A.wardrobeHas(slot, id)) return false;
+    const c = closetOf(w); if (c.some((x) => x.slot === slot && x.id === id)) return false;
+    c.push({ slot, id, how: how || "", day: w.day, bound: "world" }); return true;
+  }
+  const closetIds = (w) => closetOf(w).map((x) => x.id);
   function ext(w) {
     if (w.ext && w.ext.__view) return w.ext;
     w.land = { v: 1, farm: {}, picked: {}, removed: {}, ...(w.land || {}) };
@@ -3547,7 +3556,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    get fight() { return fight; }, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    get fight() { return fight; }, closetOf, grantOutfit, closetIds, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

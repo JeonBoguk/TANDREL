@@ -761,6 +761,16 @@
       t.check(!A.wardrobeHas("hat", "없어진모자"), "목록에 없는 id는 쓰지 않는다 (저장이 깨지지 않게)");
       const chef = A.wardrobeFor("hat", { race: "human", job: "farmer" }).find((x) => x.id === "chef");
       t.check(chef && chef.locked && !A.wardrobeFor("hat", { race: "human", job: "baker" }).find((x) => x.id === "chef").locked, "일 모자는 그 일을 해야 열린다");
+      /* 이 세계에서 얻은 옷은 이 세계에만: 저장·불러오기 뒤에도 남고, 새 세계에서는 잠겨 있다 */
+      const W = t.w, before = G.closetIds(W).slice();
+      t.check(G.grantOutfit(W, "hat", "chef", "재단사") && !G.grantOutfit(W, "hat", "chef") && !G.grantOutfit(W, "hat", "없는모자"), "옷장에 옷을 한 번만, 목록에 있는 것만 넣는다");
+      const open = (w) => !A.wardrobeFor("hat", { race: "human", job: null }, G.closetIds(w)).find((x) => x.id === "chef").locked;
+      t.check(open(W), "얻은 옷은 이 세계의 생김새 화면에서 열린다");
+      const w2 = A.World.deserialize(W.serialize()); G.setup(w2);
+      t.check(open(w2) && G.closetOf(w2)[0].bound === "world", "저장했다 불러와도 옷장이 남는다 (세계에 묶임)");
+      const w3 = A.World.deserialize(A.freshWorld(W.seed + 1, "다른 세계", 1).serialize()); G.setup(w3);
+      t.check(!open(w3) && !G.closetIds(w3).length, "다른 세계에는 그 옷이 없다");
+      G.closetOf(W).length = before.length;
     } },
     { id: "rests", name: "잠든 곳(U7): 장례가 끝나면 겨레 풍습대로 잠든 곳이 생기고, 큰 일이 있던 마을 광장에는 기념비가 선다", run(t) {
       const W = t.w, p = t.p();
