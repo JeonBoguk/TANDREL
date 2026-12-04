@@ -358,6 +358,10 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .tbtn.gold small { color: var(--accent-ink); }
 .tpanel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r2); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; max-height: 72vh; overflow: auto; }
 .tpanel h3 { margin: 0; font-size: var(--fs-4); }
+.sslot.pick { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.sslot .sinfo { all: unset; display: block; cursor: pointer; min-width: 0; }
+.sslot.pick.on { border-color: #4f7a2e; background: #e2ecc8; }
+.sslot .sacts { gap: 6px; flex-wrap: wrap; align-items: center; }
 .tpanel h3.thead { display: flex; align-items: center; gap: 4px; margin-left: -8px; }   /* 뒤로 < 는 제목 앞에 */
 .tpanel h3.thead .mirback { width: 32px; height: 32px; font-size: 28px; }
 .tpanel label { display: flex; flex-direction: column; gap: 4px; }
