@@ -1496,8 +1496,10 @@ function winChron() {   /* 왼쪽 쪽: 마을 탭 + 해 목록 + 원한의 사�
     right = [pghead("처음 생긴 일"), born.length ? h("div", { class: "lines" }, born.map((e) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text)))) : h("p", { class: "faint" }, "아직 없다. 사람들의 삶에 필요가 쌓이면 누군가 새 일을 시작한다."),
       h("p", { class: "faint" }, `아직 이 세계에 없는 일: ${A.CONTENT.jobs.filter((j) => !W.jobOpen(j.id)).map((j) => j.name).join(", ") || "없음"}`)];
   } else { const g = years.find((x) => x.y === chronSel), src = srcMap(), list = g.list.slice().reverse();   /* 한 해 = 책 한 장: 일어난 차례대로, 첫 글자는 머리글자 */
-    right = [pghead(`${chronSel}년의 일`), h("div", { class: "chapter" }, list.map((e, i) => { const m = srcOf(e, src), t = m === "rumor" ? rumorText(e.text) : e.text;
-      return h("p", { class: "cline " + m }, hiText(t, e), " ", h("span", { class: "cwhen" }, W.date(e.day).replace(/^\d+년 /, "")), h("span", { class: "cmark " + m }, SRC_WORD[m])); }))];
+    let season = null;   /* 계절마다 작은 머리말, 줄에는 날만 */
+    right = [pghead(`${chronSel}년의 일`), h("div", { class: "chapter" }, list.map((e) => { const m = srcOf(e, src), t = m === "rumor" ? rumorText(e.text) : e.text;
+      const d = W.date(e.day).replace(/^\d+년 /, ""), se = d.split(" ")[0], head = se !== season ? h("h4", { class: "cseason" }, se) : null; season = se;
+      return [head, h("p", { class: "cline " + m }, hiText(t, e), " ", h("span", { class: "cwhen" }, d.replace(/^\S+ /, "")), h("span", { class: "cmark " + m }, SRC_WORD[m]))]; }))];
   }
   return [spread(left, right)];
 }
