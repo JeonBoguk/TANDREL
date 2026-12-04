@@ -34,7 +34,7 @@ const AUTO_KEY = "asteria.autosave.v3";
 
 const playing = () => !!(W && W.player && W.player.controller === "player" && W.player.alive);
 const blockingEp = () => W.episodes.find((e) => e.block);
-const busy = () => !!(session || bmenu || win || epView || blockingEp() || lifeOn || letterOn || tipOn);
+const busy = () => !!(session || bmenu || win || epView || blockingEp() || lifeOn || letterOn);
 let titleOpen = false;
 const portraitPhone = () => touchMode && matchMedia("(orientation: portrait)").matches;   /* 휴대폰은 가로만 (U6) */
 const paused = () => !playing() || speed === 0 || busy() || document.hidden || titleOpen || portraitPhone();
@@ -170,9 +170,9 @@ function refocus() {
 /* Esc는 바깥(아티팩트 화면 등)이 먼저 가져가지 않도록 가장 먼저 받아서 처리한다 */
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !W || (e.target.closest && e.target.closest("input,select,textarea"))) return;
-  if (!(win || bmenu || session || epView || letterOn || tipOn)) return;
+  if (!(win || bmenu || session || epView || letterOn)) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  if (tipOn) { const b = $("#tip .wbtn"); if (b) b.click(); } else if (letterOn) closeLetter(); else if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (epView) { epView = null; renderTalk(); refocus(); }
+  if (letterOn) closeLetter(); else if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (epView) { epView = null; renderTalk(); refocus(); }
 }, true);
 /* 키보드 포커스가 게임 밖으로 나가면(다른 탭·바깥 페이지) 알려 준다. 누르면 돌아온다 */
 window.addEventListener("blur", () => { if (W && !titleOpen) $("#game").classList.add("nofocus"); keys.clear(); });
@@ -181,7 +181,7 @@ document.addEventListener("pointerdown", () => $("#game").classList.remove("nofo
 const KEYMAP = { arrowleft: "left", a: "left", arrowright: "right", d: "right", arrowup: "up", w: "up", arrowdown: "down", s: "down", shift: "run" };
 document.addEventListener("keydown", (e) => {
   if (!W || (e.target.closest && e.target.closest("input,select,textarea"))) return;
-  if (lifeOn || letterOn || tipOn) return;   /* 편지·삶의 일 판·쪽지가 열린 동안 놀이 키는 쉰다 */
+  if (lifeOn || letterOn) return;   /* 편지·삶의 일 판이 열린 동안 놀이 키는 쉰다 */
   const k = e.key.toLowerCase();
   if (k === "tab" && playing() && !titleOpen && (!win || !$("#win").contains(document.activeElement))) { e.preventDefault(); if (win) closeWin(); else openWin(lastWin || "info"); return; }   /* Tab: 수첩 (마지막에 본 쪽) */
   if (k === "escape") { if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (epView) { epView = null; renderTalk(); } return; }
@@ -506,10 +506,11 @@ function renderMenubar() {
   if ($("#menubar").dataset.sig === sig) return;
   $("#menubar").dataset.sig = sig;
   const g = groupOf(win);
-  const btn = (id, label, key, extra = {}) => h("button", { class: "mbtn" + (extra.primary ? " primary" : ""), type: "button", "aria-pressed": String(g === (GROUP_OF[id] || id)), onclick: () => (g === (GROUP_OF[id] || id) ? closeWin() : openWin(id)) }, label, key ? h("kbd", null, key) : null, extra.badge ? h("span", { class: "badge" }, extra.badge) : null);
+  const btn = (id, label, key, extra = {}) => h("button", { class: "mbtn" + (extra.primary ? " primary" : "") + (["info", "news", "paperToday", "people", "map", "codex"].includes(id) ? " nb" : ""), type: "button", "aria-pressed": String(g === (GROUP_OF[id] || id)), onclick: () => (g === (GROUP_OF[id] || id) ? closeWin() : openWin(id)) }, label, key ? h("kbd", null, key) : null, extra.badge ? h("span", { class: "badge" }, extra.badge) : null);
   $("#menubar").replaceChildren(
+    h("button", { class: "mbtn openbook", type: "button", onclick: () => openWin(lastWin || "info") }, "수첩 펴기"),
     btn("info", "나", "C"),
-    playing() ? h("button", { class: "mbtn", type: "button", "aria-pressed": String(win === "bag"), onclick: () => (win === "bag" ? closeWin() : openWin("bag")) }, "가방", h("kbd", null, "I")) : "", // null은 글자 "null"로 찍힌다
+    playing() ? h("button", { class: "mbtn nb", type: "button", "aria-pressed": String(win === "bag"), onclick: () => (win === "bag" ? closeWin() : openWin("bag")) }, "가방", h("kbd", null, "I")) : "", // null은 글자 "null"로 찍힌다
     btn(eps ? "news" : "paperToday", "소식", "N", { badge: eps ? String(eps) : unread ? "새" : null }),
     btn("people", "세계", "P"),
     btn("map", "지도", "M"),
@@ -549,17 +550,18 @@ function renderTalk() {
     ? [h("button", { class: "opt", type: "button", onclick: endSession }, h("b", null, h("span", { class: "k" }, "1"), "대화를 마친다"))]
     : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
       h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, o.label)));
-  talkBox(x.name, `${A.RACES[x.race].name} ${W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts);
+  talkBox(x.name, `${A.RACES[x.race].name} ${W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts, null, endSession);
 }
 /** 지금 보여 줄 말들: 마지막으로 고른 뒤에 나온 말(내 말 되풀이는 뺀다). 한 쪽에 한 마디 */
 function talkPages() { const L = session.lines.slice(session.mark || 0).filter((l) => l.who !== "me"); return L.length ? L : session.lines.filter((l) => l.who !== "me").slice(-1); }
 function talkNext() { if (session && (session.pg || 0) < talkPages().length - 1) { session.pg = (session.pg || 0) + 1; renderTalk(); return true; } return false; }
 /** 대화 상자 (U5, docs/UI_U5_TALK.md): 이름표 · 큰 얼굴 · 지금 하는 말 · ▼, 오른쪽에 고르기 줄. 대화·답을 기다리는 일·건물이 같이 쓴다 */
-function talkBox(name, sub, face, text, more, opts, head) {
+function talkBox(name, sub, face, text, more, opts, head, onClose) {
   const box = $("#talk"); box.className = "talk";
+  const x = onClose ? h("button", { class: "tclose", type: "button", "aria-label": "닫기", onclick: (ev) => { ev.stopPropagation(); onClose(); } }, "×") : null;
   box.replaceChildren(
     h("div", { class: "tbox" + (more ? " more" : ""), onclick: more ? () => talkNext() : null },
-      h("div", { class: "tname" }, h("b", null, name, sub ? h("small", null, sub) : null)),
+      h("div", { class: "tname" }, h("b", null, name, sub ? h("small", null, sub) : null)), x,
       h("div", { class: "tbody" }, ...(face ? [h("div", { class: "tface" }, face)] : []), h("div", { class: "tsay" }, text), ...(more ? [h("span", { class: "tnext", "aria-label": "다음" }, "▼")] : []))),
     ...(opts.length || head ? [h("div", { class: "topts" }, ...(head ? [head] : []), h("div", { class: "opts" }, opts))] : []));
 }
@@ -574,7 +576,7 @@ function renderEp(ep) {
   talkBox(ep.title, `${W.date(ep.day)} ${ep.t}`, x ? portraitCanvas(x, 96) : icon("scroll_rune", 48), ep.text, false,
     [...ep.choices.map((c, i) => h("button", { class: "opt", type: "button", title: c.hint || "", onclick: () => { const r = S.resolve(W, ep.id, c.id); epView = null; if (r) toast(r); renderTalk(); renderAll(); } },
       h("b", null, h("span", { class: "k" }, String(i + 1)), c.label))),
-    ...(!ep.block ? [h("button", { class: "opt", type: "button", onclick: () => { epView = null; renderTalk(); } }, h("b", null, "나중에 정하기"))] : [])]);
+    ...(!ep.block ? [h("button", { class: "opt", type: "button", onclick: () => { epView = null; renderTalk(); } }, h("b", null, "나중에 정하기"))] : [])], null, ep.block ? null : () => { epView = null; renderTalk(); });
 }
 
 // ------------------------------------------------------------ 건물
@@ -631,8 +633,8 @@ function renderMenu() {
       opts.push(h("button", { class: "opt", type: "button", onclick: () => { closeMenu(); openTalk(n.id); } }, h("b", null, `${n.name}에게 말 걸기`), h("span", null, G.activity(W, n))));
     opts.push(h("button", { class: "opt", type: "button", onclick: closeMenu }, h("b", null, "나가기")));
   }
-  const sign = h("div", { class: "sign" }, placeIcon, h("b", null, name), h("small", null, pl.kind === "station" ? "재료를 모아 오면 만들 수 있다" : pl.town ? W.towns[pl.town].name : ""));
-  if (bmenu.result) talkBox(name, null, null, bmenu.result, false, opts, sign);
+  const sign = h("div", { class: "sign" }, placeIcon, h("b", null, name), h("small", null, pl.kind === "station" ? "재료를 모아 오면 만들 수 있다" : pl.town ? W.towns[pl.town].name : ""), h("button", { class: "tclose", type: "button", "aria-label": "나가기", onclick: closeMenu }, "×"));
+  if (bmenu.result) talkBox(name, null, null, bmenu.result, false, opts, sign, closeMenu);
   else { const box = $("#talk"); box.className = "talk menuonly"; box.replaceChildren(h("div", { class: "topts" }, sign, h("div", { class: "opts" }, opts))); }
 }
 
@@ -642,7 +644,7 @@ const toastQ = [];
 /** 휴대폰: 알림을 왼쪽 위 칸(시계·상태·미션) 바로 아래에 띄워 미션 칸을 가리지 않게 */
 function placeToasts() {
   const box = $("#toasts"), tl = $(".tl"), game = $("#game");
-  if (!box || !tl || !game || !matchMedia("(max-width: 760px)").matches) { if (game) game.style.removeProperty("--toast-top"); return; }
+  if (!box || !tl || !game || !matchMedia("(max-width: 760px) and (min-height: 501px)").matches) { if (game) game.style.removeProperty("--toast-top"); return; }
   const z = parseFloat(getComputedStyle(box).zoom) || 1, y = tl.getBoundingClientRect().bottom - game.getBoundingClientRect().top + 6;
   game.style.setProperty("--toast-top", `${Math.round(y / z)}px`);
 }
@@ -653,7 +655,7 @@ addEventListener("resize", () => { if (window.scrollY) window.scrollTo(0, 0); })
 function line(text, tone) {
   if (!text) return;
   placeToasts();
-  const box = $("#toasts"), narrow = matchMedia("(max-width: 760px)").matches;
+  const box = $("#toasts"), narrow = matchMedia("(max-width: 760px) and (min-height: 501px)").matches;
   if ((box.lastChild && box.lastChild.textContent === text) || toastQ.some((q) => q[0] === text)) return;
   if (narrow && box.children.length) { toastQ.push([text, tone]); if (toastQ.length > 4) toastQ.shift(); return; }
   const t = h("div", { class: "toast" + (tone ? " " + tone : "") }, text);
@@ -827,10 +829,9 @@ function tipCard(id, again) {   /* 쪽지 한 장. again: 수첩 '안내'에서 
 }
 function showTip(id) {
   tipOn = id; const t = tut(); t.tips[id] = W.day + 1; t.last = G.absMin(W);
-  const close = () => { tipOn = null; $("#tip").hidden = true; refocus(); };
-  $("#tip").replaceChildren(h("div", { class: "tipwrap" }, tipCard(id),
-    h("div", { class: "lfoot" }, h("button", { class: "linkbtn", type: "button", onclick: () => { tut().off = true; tipQ.length = 0; close(); renderCards(); } }, "안내 끄기"),
-      h("button", { class: "wbtn gold", type: "button", onclick: close }, "닫기"))));
+  const close = () => { if (tipOn !== id) return; tipOn = null; $("#tip").hidden = true; };
+  setTimeout(close, 5500);   /* 쪽지는 세상을 멈추지 않고 잠시 뒤 스스로 접힌다 */
+  $("#tip").replaceChildren(h("div", { class: "tipwrap", onclick: close }, tipCard(id), h("button", { class: "wbtn tipx", type: "button", "aria-label": "닫기" }, "×")));   /* 작은 쪽지: 아무 데나 누르면 닫힌다. 안내 끄기는 수첩 '안내' 장에 */
   $("#tip").hidden = false; const b = $("#tip .wbtn"); if (b) b.focus();
 }
 let tutN = 0;
@@ -1978,7 +1979,7 @@ function renderTitle() {
       row("번쩍임", sel("flash", [[1, "켜기"], [0, "끄기"]])),
       h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."), back);
   } else body = h("div", { class: "tpanel" }, h("h3", null, "종료"), h("p", null, W && W.player ? "지금 세계를 저장했다. 이 탭을 닫으면 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫으면 된다."), back);
-  el.replaceChildren(h("div", { class: "ttbox" + (titlePanel === "main" ? "" : " sub") }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "탄드렐"), h("div", { class: "tl0" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));
+  el.replaceChildren(h("div", { class: "ttbox" + (titlePanel === "main" ? "" : " sub") }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));
   $("#game").classList.add("titling");
 }
 function boot(data) {
