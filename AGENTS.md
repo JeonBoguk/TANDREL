@@ -46,7 +46,7 @@ Tandrel(탄드렐): 브라우저에서 도는 판타지 생활 시뮬레이션. 
 - 시작 전에 원격의 최신 내용을 받아온다. 여러 환경(다른 계정, 다른 AI)에서 같이 작업한다.
 - `game/art16.js`는 직접 고치지 않는다. `art/`의 원본을 고친 뒤 `python3 art/bundle_art.py game/art16.js`로 다시 묶는다.
 - 바꾼 뒤에는 `node tools/runtests.js`가 모두 통과해야 한다. 새 기능에는 `game/test.js`에 시나리오를 하나 더한다.
-- 화면을 바꿨으면 데스크톱(1280×800)과 휴대폰(375 폭) 둘 다 확인한다: `node tools/shots.js desk`, `node tools/shots.js mobile`
+- 화면을 바꿨으면 데스크톱(1280×800)과 휴대폰 가로(812×375) 둘 다 확인한다. 휴대폰은 가로만 낸다(세로는 '눕혀 주세요' 화면): `node tools/shots.js desk`, `node tools/shots.js mobile`
   (먼저 `cd game && python3 -m http.server 8766`).
 - UI에 장식용 이모티콘, 그라데이션, 긴 설명 문장을 넣지 않는다. 세부 정보는 도감·창 안으로.
 - 그림은 B 톤 색 램프, 재질당 세 톤, 굵은 외곽선, 빛은 왼쪽 위. 특정 게임의 그림을 베끼지 않는다.
