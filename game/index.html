@@ -903,6 +903,30 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
   .rotic { width: 44px; height: 72px; border: 4px solid #f4e6c4; border-radius: 8px; animation: rot 1.6s ease-in-out infinite; }
 }
 @keyframes rot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+
+/* 첫 화면: 천천히 흐르는 세계 위에 로고와 나무 단추. HUD·조작은 접는다. 가로 휴대폰은 로고 왼쪽, 단추 오른쪽 */
+.game.titling .tl, .game.titling .tr, .game.titling .pad, .game.titling .book, .game.titling .bookpop, .game.titling .hotbar, .game.titling .handname, .game.titling .mail, .game.titling .cards, .game.titling .tell, .game.titling .keyhint, .game.titling .think { display: none !important; }
+.titlescreen { display: flex; background: radial-gradient(ellipse at center, rgba(20, 12, 6, 0.15), rgba(20, 12, 6, 0.65)); padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.ttbox { margin: auto; width: min(420px, 100%); display: flex; flex-direction: column; align-items: stretch; gap: 22px; }
+.tlogo { text-align: center; }
+.tl1 { font-family: var(--pix); font-size: 56px; font-weight: 700; letter-spacing: 0.06em; line-height: 1.1; color: #f4e6c4; text-shadow: 0 4px 0 #3a2416, 3px 0 0 #3a2416, -3px 0 0 #3a2416, 0 -3px 0 #3a2416, 3px 3px 0 #3a2416, -3px 3px 0 #3a2416; }
+.tl0 { font-family: var(--pix); font-size: 13px; letter-spacing: 0.5em; color: #e0c98f; margin-top: 6px; text-shadow: 0 2px 0 #3a2416; }
+.tl2 { font-family: var(--pix); font-size: 13px; color: #fff4dc; margin-top: 8px; text-shadow: 0 1px 0 #3a2416, 1px 0 0 #3a2416, -1px 0 0 #3a2416; }
+.tmenu { gap: 8px; width: min(280px, 100%); margin: 0 auto; }
+.titlescreen .tbtn { min-height: 46px; padding: 6px 16px; border: 8px solid transparent; border-image: url(ui/btn.png) 6 fill / 8px stretch; border-radius: 0; background: none; image-rendering: pixelated; font-family: var(--pix); font-size: 15px; font-weight: 700; color: #3a2416; align-items: center; text-align: center; }
+.titlescreen .tbtn:hover, .titlescreen .tbtn:focus-visible { border-image-source: url(ui/btn_on.png); }
+.titlescreen .tbtn.gold { border-image-source: url(ui/btn_on.png); color: #3a2416; }
+.titlescreen .tbtn small, .titlescreen .tbtn.gold small { font-size: 11px; font-weight: 400; color: #6b4528; }
+.titlescreen .tpanel { border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; border-radius: 0; background: none; image-rendering: pixelated; color: #3a2416; max-height: none; overflow: visible; padding: 14px 18px; }
+.titlescreen .tpanel h3 { font-family: var(--pix); font-size: 16px; }
+@media (max-height: 500px) {
+  .ttbox { width: min(720px, 100%); flex-direction: row; align-items: center; gap: 36px; }
+  .tlogo { flex: 1; }
+  .tl1 { font-size: 44px; }
+  .ttbox > :last-child { flex: 0 0 280px; }
+  .ttbox.sub > :last-child { flex: 0 0 360px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+  .titlescreen .tbtn { min-height: 40px; }
+}
 </style>
 
 <div class="game" id="game">

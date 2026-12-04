@@ -647,6 +647,8 @@ function placeToasts() {
   game.style.setProperty("--toast-top", `${Math.round(y / z)}px`);
 }
 addEventListener("resize", placeToasts);
+addEventListener("orientationchange", () => setTimeout(() => { window.scrollTo(0, 0); placeToasts(); }, 250));   /* 휴대폰을 돌린 뒤 화면이 아래로 밀려 있지 않게 */
+addEventListener("resize", () => { if (window.scrollY) window.scrollTo(0, 0); });
 /** 한 줄 알림 띠: 제목 화면·수첩을 편 동안처럼 내 머리 위에 거품을 띄울 수 없을 때만 */
 function line(text, tone) {
   if (!text) return;
@@ -1927,7 +1929,7 @@ function openTitle() {
   if (auto.on) toggleAuto();
   titleOpen = true; titlePanel = "main"; confirmKey = null; win = null; $("#win").hidden = true; renderTitle();
 }
-function closeTitle() { titleOpen = false; const t = $("#title"); if (t) t.remove(); renderAll(); refocus(); }
+function closeTitle() { titleOpen = false; const t = $("#title"); if (t) t.remove(); $("#game").classList.remove("titling"); renderAll(); refocus(); }
 function startWorld(w, note, newSlot) {
   if (newSlot) slotId = newSlotId();
   setWorld(w, note); closeTitle(); speed = settings.speed; renderSpeed();
@@ -1935,7 +1937,9 @@ function startWorld(w, note, newSlot) {
 }
 function renderTitle() {
   let el = $("#title");
-  if (!el) { el = h("div", { id: "title", class: "titlescreen" }); $("#game").append(el); }
+  if (!el) { el = h("div", { id: "title", class: "titlescreen" }); $("#game").append(el);
+    if (W && view && !playing()) { const t = Object.values(W.towns).filter((x) => !x.fallen && G.TOWN_POS[x.id]).sort((a, b) => W.residents(b.id, true).length - W.residents(a.id, true).length)[0];   /* 첫 화면 뒤로는 가장 붐비는 마을이 흐른다 */
+      if (t) { const [x, y] = G.TOWN_POS[t.id]; view.cam = { x: x - 6, y }; } } }
   const slots = slotsList(), when = (t) => new Date(t).toLocaleString("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   const back = h("button", { class: "link", type: "button", onclick: () => { titlePanel = "main"; renderTitle(); } }, "← 처음으로");
   let body;
@@ -1970,7 +1974,8 @@ function renderTitle() {
       row("번쩍임", sel("flash", [[1, "켜기"], [0, "끄기"]])),
       h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."), back);
   } else body = h("div", { class: "tpanel" }, h("h3", null, "종료"), h("p", null, W && W.player ? "지금 세계를 저장했다. 이 탭을 닫으면 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫으면 된다."), back);
-  el.replaceChildren(h("div", { class: "tbox" }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));
+  el.replaceChildren(h("div", { class: "ttbox" + (titlePanel === "main" ? "" : " sub") }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "탄드렐"), h("div", { class: "tl0" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));
+  $("#game").classList.add("titling");
 }
 function boot(data) {
   let w = null;
