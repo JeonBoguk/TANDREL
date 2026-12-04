@@ -952,7 +952,7 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
         p.job === "hand" ? h("button", { class: "linkbtn", type: "button", onclick: () => openWin("jobpick") }, "내 일 정하기") : null),
       e.wanted.level ? h("div", { class: "stamp" }, `수배 ${"★".repeat(e.wanted.level)}`, h("small", null, W.towns[e.wanted.town].name)) : null),
     h("h3", null, "가족"),
-    fam.length ? h("div", { class: "faces" }, fam.map((f) => faceBtn(f.x, f.rel + (f.x.alive ? "" : " (고인)")))) : h("p", { class: "faint" }, "아직 가족이 없다."),
+    fam.length ? h("div", { class: "faces" }, fam.map((f) => faceBtn(f.x, f.rel + (f.x.alive ? "" : " (잠듦)")))) : h("p", { class: "faint" }, "아직 가족이 없다."),
     p.goal ? [h("h3", null, "품은 마음"), h("p", { class: "bioline", style: "color:var(--red)" }, `${W.npcs[p.goal.target].name}에게 복수를 다짐했다.`)] : null];
   const seg = (v, col) => { const n = Math.round(Math.max(0, Math.min(1, (v + 1) / 2)) * 10); return h("span", { class: "segs" }, [...Array(10)].map((_, i) => h("i", { style: i < n ? `background:${col}` : "" }))); };
   const mm = G.myMagic(W), EL = window.MAGIC_EL || {};
@@ -1085,7 +1085,7 @@ function winRel() {   /* 왼쪽 쪽: 관계도(가족 포함), 오른쪽 쪽: �
   const left = [pghead("관계도"), h("div", { class: "graph" }, s("svg", { viewBox: `0 0 ${Wd} ${Hd}`, role: "img", "aria-label": "나를 가운데 둔 관계도" }, ...g)),
     h("p", { class: "faint" }, "가까이 있을수록 가까운 사이. 초록 선은 좋은 사이, 빨강 선은 나쁜 사이.")];
   const right = [pghead(x.name),
-    h("div", { class: "who" }, h("span", { class: "pframe sm" }, portraitCanvas(x, 64)), h("div", null, h("div", { class: "bioline gold" }, relWord(p, x)), h("div", { class: "bioline" }, `${A.RACES[x.race].name} ${W.jobName(x)} · ${x.alive ? (x.at_war ? "전선" : W.towns[x.town].name) : "고인"}`))),
+    h("div", { class: "who" }, h("span", { class: "pframe sm" }, portraitCanvas(x, 64)), h("div", null, h("div", { class: "bioline gold" }, relWord(p, x)), h("div", { class: "bioline" }, `${A.RACES[x.race].name} ${W.jobName(x)} · ${x.alive ? (x.at_war ? "전선" : W.towns[x.town].name) : "잠듦"}`))),
     h("h3", null, "이 사이를 만든 일들"),
     rs.length ? h("div", { class: "lines" }, rs.map(({ e }) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text)))) : h("p", { class: "faint" }, "큰 일은 없다. 이야기를 나누며 쌓인 사이다."),
     h("div", { class: "pagefoot" }, h("button", { class: "wbtn", type: "button", onclick: () => { bioId = x.id; openWin("people"); } }, "인물 쪽에서 보기"))];
@@ -1273,13 +1273,13 @@ function winPeople() {   /* 왼쪽 쪽: 보기 탭 + 찾기 + 얼굴·이름·�
   if ((bioId === null || !W.npcs[bioId]) && list.length) bioId = list[0].id;
   const sel = (label, val, opts, set) => h("select", { "aria-label": label, onchange: (e) => { set(e.target.value); renderWin(); } }, opts.map(([v, l]) => h("option", { value: v, selected: val === v }, l)));
   const left = [pghead("인물", h("span", null, `${list.length}명`)),
-    ptabs([["alive", "사는 사람"], ["follow", "관심 ★"], ["dead", "고인"]], pMode, (v) => { pMode = v; renderWin(); }),
+    ptabs([["alive", "사는 사람"], ["follow", "관심 ★"], ["dead", "잠든 이"]], pMode, (v) => { pMode = v; renderWin(); }),
     h("div", { class: "filters" }, h("input", { type: "search", placeholder: "이름 (엔터)", "aria-label": "이름 검색", value: pSearch, onchange: (e) => { pSearch = e.target.value; renderWin(); } }),
       sel("마을", pTown, [["", "모든 마을"], ...Object.values(W.towns).map((t) => [t.id, t.name])], (v) => { pTown = v; }),
       sel("직업", pJob, [["", "모든 직업"], ...A.CONTENT.jobs.map((j) => [j.id, j.name])], (v) => { pJob = v; })),
     h("div", { class: "plist" }, list.map((n) => pickRow(bioId === n.id, () => { bioId = n.id; renderWin(); }, [
       h("span", { class: "pface" }, portraitCanvas(n, 32)),
-      h("span", { class: "pnm" }, h("b", null, n.name, n.controller === "player" ? " · 나" : ""), h("span", { class: "faint" }, `${W.jobName(n)} · ${n.alive ? (n.at_war ? "전선" : W.towns[n.town].name) : "고인"}`)),
+      h("span", { class: "pnm" }, h("b", null, n.name, n.controller === "player" ? " · 나" : ""), h("span", { class: "faint" }, `${W.jobName(n)} · ${n.alive ? (n.at_war ? "전선" : W.towns[n.town].name) : "잠듦"}`)),
       p && n.id !== p.id ? h("span", { class: "rel" }, relWord(p, n)) : h("span"),
       h("button", { class: "starbtn", type: "button", "aria-pressed": String(following(n.id)), "aria-label": `${n.name} 관심 인물`, onclick: (e) => { e.stopPropagation(); toggleFollow(n.id); renderWin(); } }, following(n.id) ? "★" : "☆")], n.alive ? "" : "dead")))];
   const right = bioId !== null && W.npcs[bioId] ? [bioCard(W.npcs[bioId])] : [pghead("　"), h("p", { class: "faint" }, "왼쪽에서 사람을 고르면 여기에 그 사람에 대해 아는 것이 적힌다.")];
@@ -1328,7 +1328,7 @@ function bioCard(n) {
     ),
     dreamBox, relBox,   /* 순서: 머리 → 꿈 → 나와의 사이 → 가족 → 내가 아는 일 → 버튼 (docs/ui-wire/08_people.png) */
     (fam.length || mixed) ? h("div", { class: "card soft" }, h("div", { class: "ttl" }, "가족"),
-      fam.length ? h("div", { class: "faces" }, fam.map((f) => h("button", { class: "facebtn", type: "button", title: f.x.name, onclick: () => { bioId = f.x.id; renderWin(); } }, h("span", { class: "pface" }, portraitCanvas(f.x, 36)), h("span", { class: "fl" }, f.rel + (f.x.alive ? "" : " (고인)"))))) : null,
+      fam.length ? h("div", { class: "faces" }, fam.map((f) => h("button", { class: "facebtn", type: "button", title: f.x.name, onclick: () => { bioId = f.x.id; renderWin(); } }, h("span", { class: "pface" }, portraitCanvas(f.x, 36)), h("span", { class: "fl" }, f.rel + (f.x.alive ? "" : " (잠듦)"))))) : null,
       mixed ? h("div", { class: "faint" }, `혈통 ${mixed}`) : null) : null,
     h("div", { class: "card soft" }, h("div", { class: "ttl" }, pov ? `내가 아는 ${n.name}의 일` : "일대기"),
       life.length ? h("div", { class: "lines" }, life.slice(-30).reverse().map((e) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text))))
