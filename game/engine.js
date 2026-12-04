@@ -51,6 +51,9 @@
     /* 외형 기본값 (종족 look에 없을 때). 외형은 태어날 때 정해 n.look에 저장하고, 아이는 부모를 닮는다 */
     subjects: [],     // 경험의 대상 (content.js)
     innovations: [],  // 농법 (content.js)
+    wardrobe: [],     // 생김새 고를 거리 (content.js, docs/UI_CHARACTER.md 6장)
+    lookSlots: [],    // 거울의 자리 (content.js)
+    lookSwatches: [], // 겨레마다 추천 색 칸 (content.js)
     lookDefaults: { skin: ["#f1c9a5"], hair: ["#3b2a1e", "#7a4a26", "#d9b25a", "#a33a2a", "#2a2a2a", "#cfcfcf", "#5a3d7a"],
       styles: ["short", "long", "pony", "bun", "spiky", "bob"], eyes: ["#2a1e16", "#2b4a7a", "#3d6a3a", "#6a3a1a"] }, // 마을마다 주민 집 수 (game.js BUILD_DEF의 hid 1~5와 맞춘다)
     /* 마을: pos는 지도 타일 좌표(마을 중심), roads는 길로 이어진 마을. 지도는 마을 위치에 맞춰 넓어진다. */
@@ -97,7 +100,7 @@
    *  pack: { races, jobs, dreams, worldEvents, items, eventKinds, demonLords } */
   function extend(pack) {
     for (const t of pack.towns || []) spreadPos(t);
-    for (const key of ["races", "jobs", "dreams", "worldEvents", "towns", "recipes", "works", "npcs", "knowledge", "loot", "renovations", "subjects", "innovations"]) {
+    for (const key of ["races", "jobs", "dreams", "worldEvents", "towns", "recipes", "works", "npcs", "knowledge", "loot", "renovations", "subjects", "innovations", "wardrobe", "lookSlots", "lookSwatches"]) {
       for (const x of pack[key] || []) {
         const i = CONTENT[key].findIndex((y) => y.id === x.id);
         if (i >= 0) CONTENT[key][i] = { ...CONTENT[key][i], ...x }; else CONTENT[key].push(x);
@@ -1721,6 +1724,37 @@
   function makeLook(n) {
     const rl = (RACES[n.race] && RACES[n.race].look) || {}, D = CONTENT.lookDefaults, h = (k) => lhash(n.id + 7, k, 3);
     return { skin: pickBy(rl.skin || D.skin, h(1)), hair: pickBy(rl.hair || D.hair, h(2)), style: rl.curly ? "curly" : pickBy(D.styles, h(3)), eye: pickBy(rl.eyes || D.eyes, h(4)) };
+  }
+  /* 옷장 목록 (docs/UI_CHARACTER.md 6장): 자리(lookSlots)와 고를 거리(wardrobe). 새 옷은 content.js에 한 줄 */
+  const raceLook = (race) => (RACES[race] && RACES[race].look) || {};
+  /** 이 겨레가 쓸 수 있는 자리. need: 겨레 look에 그 특징이 있어야 ("ears:animal"처럼 값까지) */
+  function lookSlotsFor(race) {
+    const rl = raceLook(race);
+    return CONTENT.lookSlots.filter((s) => { if (!s.need) return true; const [k, v] = s.need.split(":"); return v ? rl[k] === v : !!rl[k]; });
+  }
+  /** 한 자리의 고를 거리. 얻지 못한 것은 locked (from: start면 처음부터, job:x면 그 일을 하면, 그 밖은 n.closet에 있으면) */
+  function wardrobeFor(slot, n) {
+    const has = (it) => !it.from || it.from === "start" || (n && (n.closet || []).includes(it.id)) || (n && it.from === "job:" + n.job);
+    return CONTENT.wardrobe.filter((it) => it.slot === slot && (!it.race || it.race.includes(n && n.race))).map((it) => ({ ...it, locked: !has(it) }));
+  }
+  /** 저장에 든 id가 목록에 있는가 (목록에서 빠진 옷은 그 자리 기본값으로) */
+  const wardrobeHas = (slot, id) => CONTENT.wardrobe.some((it) => it.slot === slot && it.id === id);
+  const wardrobeItem = (slot, id) => CONTENT.wardrobe.find((it) => it.slot === slot && it.id === id) || null;
+  /** 추천 색 칸: 겨레 칸(lookSwatches) + 겨레 look 색, 없으면 모두 함께 쓰는 칸(id: "all") */
+  function swatchesFor(race, key) {
+    const own = (CONTENT.lookSwatches.find((x) => x.id === race) || {})[key] || [], all = (CONTENT.lookSwatches.find((x) => x.id === "all") || {})[key] || [];
+    const base = key === "hair" || key === "skin" ? raceLook(race)[key] || [] : [];
+    return [...new Set([...base, ...own, ...(own.length || base.length ? [] : all)])];
+  }
+  /** 거울의 주사위: 자리마다 얻은 것 가운데 하나, 색은 추천 칸에서 */
+  function randomLook(n, r) {
+    const R = r || Math.random, one = (a) => a[Math.floor(R() * a.length) % a.length], L = { v: 1 };
+    for (const s of lookSlotsFor(n.race)) {
+      if (s.kind === "toggle") { L[s.id] = R() < (s.p ?? 0.5); continue; }
+      if (s.kind !== "color") { const its = wardrobeFor(s.id, n).filter((it) => !it.locked && !it.rare); const pool = s.none ? [null, ...its.map((it) => it.id)] : its.map((it) => it.id); if (pool.length) L[s.id] = s.none && R() < (s.noneP ?? 0.5) ? null : one(pool.filter(Boolean)) || null; }
+      if (s.color) { const sw = swatchesFor(n.race, s.swatch || s.color); if (sw.length) L[s.color] = one(sw); }
+    }
+    return L;
   }
   /** 아이의 외형: 피부·눈은 부모 중 한 쪽, 머리색은 대개 부모 중 한 쪽(가끔 그 종족의 다른 빛깔), 머리 모양은 제각각 */
   function inheritLook(c, a, b) {
@@ -3598,6 +3632,6 @@
   }
 
   const _ = { RNG, maxBy, clamp, adjust, power, related, rWork, rJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent };
-  root.Asteria = { neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  root.Asteria = { neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

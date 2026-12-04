@@ -735,6 +735,33 @@
         t.check(!logs.some(([x, , k]) => k && k.startsWith("mail") && x.includes("선배")), "선배의 첫 말은 봉투에 숨지 않는다");
       } finally { G.onLog = L0; }
     } },
+    { id: "wardrobe", name: "생김새 목록: 자리·고를 거리가 서로 맞고, 그림이 모두 있고, 주사위는 목록 안에서만 고른다", run(t) {
+      const C = A.CONTENT, fs = require("fs"), path = require("path"), dir = path.join(__dirname, "");
+      const art = fs.readFileSync(path.join(dir, "art16.js"), "utf8"), parts = fs.readFileSync(path.join(dir, "parts32.js"), "utf8"), eng = fs.readFileSync(path.join(dir, "engine.js"), "utf8");
+      const block = (name) => { const i = art.lastIndexOf("const " + name + " = {");   /* 32px 표는 파일 뒤쪽 */ return i < 0 ? "" : art.slice(i, art.indexOf("\n};", i)); };
+      const mk = art.slice(art.lastIndexOf("const MK = view"), art.lastIndexOf("const MK = view") + 600).replace(/(\w+): \[/g, "\n  $1:");   /* 무늬 표는 한 줄짜리라 줄을 나눠 맞춘다 */
+      const TABLE = { eyeShape: block("EYES32"), brow: block("BROWS32"), beast: block("BEAST"), horns: block("HORN"), marks: mk };
+      const slotIds = C.lookSlots.map((s) => s.id);
+      t.check(new Set(slotIds).size === slotIds.length, "자리 id가 겹치지 않는다");
+      const miss = [], dup = new Set(), seen = new Set();
+      for (const it of C.wardrobe) {
+        const k = it.slot + ":" + it.id; if (seen.has(k)) dup.add(k); seen.add(k);
+        if (!slotIds.includes(it.slot)) miss.push(k + " (자리 없음)");
+        const has = it.base || (TABLE[it.slot] !== undefined ? new RegExp("\n  " + it.id + ":").test(TABLE[it.slot]) : parts.includes('"' + it.id + '":{"kind"'));
+        if (!has) miss.push(k + " (그림 없음)");
+        if (it.from && it.from.startsWith("job:") && !A.JOBS[it.from.slice(4)] && !eng.includes('id: "' + it.from.slice(4) + '"')) miss.push(k + " (없는 일)");   /* 세계를 빚을 때 더해지는 일(양봉가)도 있다 */
+      }
+      t.check(!miss.length, "고를 거리마다 자리·그림·얻는 곳이 있다" + (miss.length ? ": " + miss.join(", ") : ""));
+      t.check(!dup.size, "같은 자리에 같은 id가 두 번 없다");
+      for (const r of C.races.filter((x) => !x.hidden)) {
+        const L = A.randomLook({ race: r.id }, () => 0.37), bad = Object.entries(L).filter(([k, v]) => C.lookSlots.some((s) => s.id === k && !s.kind) && typeof v === "string" && !A.wardrobeHas(k, v));
+        t.check(!bad.length && /^#[0-9a-f]{6}$/i.test(L.skin) && /^#[0-9a-f]{6}$/i.test(L.hair), `${r.name} 주사위: 목록 안의 모양과 색`);
+      }
+      t.check(A.lookSlotsFor("beastkin").some((s) => s.id === "beast") && !A.lookSlotsFor("human").some((s) => s.id === "beast"), "귀·꼬리 자리는 수인에게만");
+      t.check(!A.wardrobeHas("hat", "없어진모자"), "목록에 없는 id는 쓰지 않는다 (저장이 깨지지 않게)");
+      const chef = A.wardrobeFor("hat", { race: "human", job: "farmer" }).find((x) => x.id === "chef");
+      t.check(chef && chef.locked && !A.wardrobeFor("hat", { race: "human", job: "baker" }).find((x) => x.id === "chef").locked, "일 모자는 그 일을 해야 열린다");
+    } },
     { id: "rests", name: "잠든 곳(U7): 장례가 끝나면 겨레 풍습대로 잠든 곳이 생기고, 큰 일이 있던 마을 광장에는 기념비가 선다", run(t) {
       const W = t.w, p = t.p();
       const pick = (race) => W.alive().find((n) => n !== p && n.race === race && !n.at_war && W.towns[n.town] && !W.towns[n.town].fallen);

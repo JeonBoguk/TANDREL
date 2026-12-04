@@ -50,18 +50,23 @@
     const old = !kid && A.age(n) > (race.lifespan ? race.lifespan[0] * 0.75 : 60);
     // 옷 색: 직업 색을 바탕으로 사람마다 다른 색을 섞고 밝기도 조금씩 (같은 직업이 다 같은 옷을 입어 똑같아 보이던 것)
     const base = job.color || "#8a8f9a", pool = CLOTH_POOL[Math.floor(hsh(8) * CLOTH_POOL.length)];
-    const cloth = n.role === "hero" ? "#e3c14b" : shade(mixc(base, pool, 0.4 + hsh(9) * 0.4), hsh(10) * 0.28 - 0.14);
+    const own = (slot) => (lk && lk[slot] !== undefined && (lk[slot] === null || A.wardrobeHas(slot, lk[slot])) ? lk[slot] : undefined);   /* 거울에서 고른 것 (목록에서 빠진 id는 무시) */
+    const cloth = lk && lk.topC ? lk.topC : n.role === "hero" ? "#e3c14b" : shade(mixc(base, pool, 0.4 + hsh(9) * 0.4), hsh(10) * 0.28 - 0.14);
     // 모자: 직업 모자는 고정이 아니라 후보 가운데 사람마다 (안 쓰는 사람도)
-    const hats = HAT_CHOICES[jl.hat || ""], hat = kid ? null : n.role === "hero" ? "circlet" : hats ? hats[Math.floor(hsh(11) * hats.length)] : jl.hat || null;
+    const hats = HAT_CHOICES[jl.hat || ""], hat = kid ? null : own("hat") !== undefined ? own("hat") : n.role === "hero" ? "circlet" : hats ? hats[Math.floor(hsh(11) * hats.length)] : jl.hat || null;
+    const beardOwn = own("beard"), hornOwn = own("horns"), marksOwn = own("marks");
     return {
-      key: `${n.race}|${n.job}|${n.id}|${kid ? 1 : 0}|${old ? 1 : 0}|${n.role || ""}|${isPlayer ? 1 : 0}`,
+      key: `${n.race}|${n.job}|${n.id}|${kid ? 1 : 0}|${old ? 1 : 0}|${n.role || ""}|${isPlayer ? 1 : 0}|${(lk && lk.sig) || ""}`,
       skin: lk ? lk.skin : skins[Math.floor(hsh(1) * skins.length)], hair: old ? "#d8d8d2" : lk ? lk.hair : hairs[Math.floor(hsh(2) * hairs.length)],
       style: lk ? lk.style : rl.curly ? "curly" : HAIR_STYLES[Math.floor(hsh(3) * HAIR_STYLES.length)], eye: lk ? lk.eye : ["#2a1e16", "#2b4a7a", "#3d6a3a", "#6a3a1a"][Math.floor(hsh(4) * 4)],
-      ears: rl.ears || null, horns: rl.horns || null, hornShape: rl.hornShape || null, hornColor: rl.hornColor || null, beard: rl.beard && !kid, tail: rl.tail, short: rl.short || kid, kid,
-      marks: rl.marks || null, markColor: rl.markColor || null,
-      cloth, cloth2: shade(cloth, -0.28), pants: shade(PANTS_POOL[Math.floor(hsh(12) * PANTS_POOL.length)], hsh(5) * 0.3 - 0.15),
+      ears: rl.ears || null, horns: rl.horns ? (lk && lk.hornC) || rl.horns : null, hornShape: hornOwn || rl.hornShape || null, hornColor: (lk && lk.hornC) || rl.hornColor || null,
+      beard: beardOwn !== undefined ? !!beardOwn && !kid : rl.beard && !kid, beardPick: beardOwn || null, tail: rl.tail, short: rl.short || kid, kid,
+      marks: marksOwn !== undefined ? marksOwn : rl.marks || null, markColor: (lk && lk.markC) || rl.markColor || null,
+      cloth, cloth2: shade(cloth, -0.28), pants: lk && lk.bottomC ? lk.bottomC : shade(PANTS_POOL[Math.floor(hsh(12) * PANTS_POOL.length)], hsh(5) * 0.3 - 0.15),
       hat, apron: kid ? null : jl.apron || null, trim: jl.trim || shade(cloth, 0.35),
-      blush: hsh(6) < 0.5, player: isPlayer,
+      blush: lk && lk.blush !== undefined ? !!lk.blush : hsh(6) < 0.5, player: isPlayer,
+      eyeShape: own("eyeShape"), brow: own("brow"), lash: lk && lk.lash !== undefined ? !!lk.lash : undefined, beastPick: own("beast"),
+      top: own("top"), bottom: own("bottom"), over: own("over"), overC: (lk && lk.overC) || null, hatC: (lk && lk.hatC) || null,
     };
   }
   /** 작은 캔버스에 픽셀을 찍고, 마지막에 어두운 외곽선을 두른다 */
@@ -590,14 +595,14 @@
   const HELD16 = (id) => { const it = (G.ITEMS || {})[id] || {}; if (!id || id === "hand" || id === "skill") return "none"; if (ART && ART.personFrame32 && /hoe/.test(id)) return "hoe"; if (ART && ART.personFrame32 && /axe/.test(id)) return "axe"; if (ART && ART.personFrame32 && /rod|fishing/.test(id)) return "rod"; if (/sword|dagger|spear|blade/.test(id) || it.weapon) return "sword"; if (/axe|hoe|hammer|pick/.test(id)) return "hammer"; if (/staff|wand/.test(id)) return "staff"; if (/book|scroll/.test(id)) return "book"; if (/basket/.test(id)) return "basket"; return "none"; };
   const STYLE16 = { short: "short", long: "long", pony: "long", bun: "bun", spiky: "short", bob: "short", curly: "short" };
   function look16(n, L) {
-    const job = A.JOBS[n.job] || {}, jl = job.look || {}, hat = L.hat ? HAT16[L.hat] : null;
+    const job = A.JOBS[n.job] || {}, jl = job.look || {}, hat = L.hat ? HAT16[L.hat] || (A.wardrobeItem("hat", L.hat) || {}).art16 || null : null;
     const robe = ["witch", "hood", "veil"].includes(jl.hat);   // 로브는 직업으로 (모자는 사람마다 달라서)
     return {
-      skin: ramp3(L.skin), hair: [shade(L.hair, -0.38), L.hair, shade(L.hair, 0.22)], hairStyle: STYLE16[L.style] || "short", eye: L.eye,
-      shirt: ramp3(L.cloth), pants: ramp3(L.pants), top: robe ? "robe" : (hash(n.id, 5, 9) < 0.5 ? "shirt" : "tunic"),
-      over: L.apron ? "apron" : null, apron: L.apron ? ramp3(L.apron) : null,
-      bottom: !robe && !L.kid && hash(n.id, 6, 9) < 0.3 ? "skirt" : "pants",
-      hat, hatPal: hat && ["cap", "bandana", "wizard", "hood", "beanie"].includes(hat) ? ramp3(L.cloth) : null,
+      skin: ramp3(L.skin), hair: [shade(L.hair, -0.38), L.hair, shade(L.hair, 0.22)], hairStyle: STYLE16[L.style] || (A.wardrobeItem("style", L.style) || {}).art16 || "short", eye: L.eye,
+      shirt: ramp3(L.cloth), pants: ramp3(L.pants), top: L.top || (robe ? "robe" : (hash(n.id, 5, 9) < 0.5 ? "shirt" : "tunic")),
+      over: L.over !== undefined ? L.over : L.apron ? "apron" : null, apron: L.over === "apron" && L.overC ? ramp3(L.overC) : L.apron ? ramp3(L.apron) : null,
+      bottom: L.bottom || (!robe && !L.kid && hash(n.id, 6, 9) < 0.3 ? "skirt" : "pants"),
+      hat, hatPal: hat && ["cap", "bandana", "wizard", "hood", "beanie"].includes(hat) ? ramp3(L.hatC || L.cloth) : null,
       prop: L.kid ? null : L.held !== undefined ? (L.held === "none" ? null : L.held) : jl.prop || PROP16[n.job] || (job.fighter ? "sword" : null),
       ears: L.ears, horns: L.horns ? (typeof L.horns === "string" && !L.horns.startsWith("#") ? L.horns : L.hornShape || "long") : null, hornColor: L.hornColor || (typeof L.horns === "string" && L.horns.startsWith("#") ? L.horns : null),
       tail: L.tail ? (typeof L.tail === "string" ? L.tail : "thin") : null, beard: !!L.beard, marks: L.marks || null, markColor: L.markColor || null,
@@ -628,13 +633,13 @@
     const fr = A.lifeFrac ? A.lifeFrac(n) : 0.3, band = L.kid || fr < 0.4 ? "y" : fr < 0.7 ? "m" : "o";
     const pick = (arr, k) => arr[Math.floor(hash(n.id + k, 13, 7) * arr.length) % arr.length];
     // 수인: 사람마다 동물 종류(귀·꼬리 모양)가 다르다. 고양이는 세로 동공
-    const beast = L.ears === "animal" ? pick(["cat", "cat", "fox", "dog", "wolf", "rabbit", "bear"], 21) : null;
+    const beast = L.ears === "animal" ? L.beastPick || pick(["cat", "cat", "fox", "dog", "wolf", "rabbit", "bear"], 21) : null;
     const eyeShape = L.eyeShape || (L.marks === "scales" || beast === "cat" ? "slit" : pick(["round", "round", "doll", "calm", "sharp", "gentle", "dot", "wide"], 1));
     const brow = L.brow || pick(["flat", "flat", "thin", "stern", "worry", "thick"], 2);
     const props = PROP_CHOICES[n.job], prop = L.held !== undefined ? l.prop : L.kid ? null : props ? pick(props, 4) : l.prop;
-    const vestC = pick(HAT_COLORS, 6), over = l.over || (L.kid ? null : hash(n.id + 5, 17, 3) < 0.18 ? "vest" : ["farmer", "builder"].includes(n.job) && hash(n.id + 6, 17, 3) < 0.35 ? "overalls" : null);
-    return { ...l, hairStyle32: L.style || "short", hat32: L.hat ? HAT32[L.hat] || L.hat : null, hatPal: ramp3(pick(HAT_COLORS, 5)), blush: L.blush, age: band, eyeShape, brow, lash: L.lash !== undefined ? L.lash : hash(n.id + 3, 11, 5) < 0.45,
-      beardPart: band === "y" ? "beard_short" : "beard", over, vest: over === "vest" ? ramp3(vestC) : null,
+    const vestC = L.overC || pick(HAT_COLORS, 6), over = L.over !== undefined ? L.over : l.over || (L.kid ? null : hash(n.id + 5, 17, 3) < 0.18 ? "vest" : ["farmer", "builder"].includes(n.job) && hash(n.id + 6, 17, 3) < 0.35 ? "overalls" : null);
+    return { ...l, hairStyle32: L.style || "short", hat32: L.hat ? HAT32[L.hat] || L.hat : null, hatPal: ramp3(L.hatC || pick(HAT_COLORS, 5)), blush: L.blush, age: band, eyeShape, brow, lash: L.lash !== undefined ? L.lash : hash(n.id + 3, 11, 5) < 0.45,
+      beardPart: L.beardPick || (band === "y" ? "beard_short" : "beard"), over, vest: over === "vest" ? ramp3(vestC) : null, overPal: over === "overalls" && L.overC ? ramp3(L.overC) : null,
       prop: L.workProp !== undefined ? L.workProp : held === "hoe" ? "hoe" : prop, pot: !!L.pot, castCol: L.castCol || null, slashCol: L.slashCol || null, beast };
   }
   const PCACHE32 = new Map(), LAMPC = new Map();
@@ -1792,6 +1797,10 @@
   }
   root.itemIcon = (id, size = 24) => { const src = itemIconCanvas(id), c = document.createElement("canvas"); c.width = 16; c.height = 16; c.getContext("2d").drawImage(src, 0, 0); c.className = "icon"; c.style.width = size + "px"; c.style.height = size + "px"; c.setAttribute("aria-hidden", "true"); return c; };
   root.WorldView = View;
+  /** 온몸 한 장 (거울 미리보기·옷 칸): 32×48 그림을 scale배로 */
+  root.drawPerson = (n, dir, scale, isPlayer) => { const L = lookOf(n, isPlayer), big = ART && ART.personFrame32, src = big ? person32(n, L, dir || "down", 0) : person16(n, L, dir || "down", 0), c = document.createElement("canvas");
+    const [sx, sy, sw, sh] = big && src.width >= 88 ? [24, 18, 40, 62] : [0, 0, src.width, src.height];   /* 32×48 그림 둘레의 빈 칸을 잘라 사람만 */
+    c.width = sw; c.height = sh; c.getContext("2d").drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh); c.style.width = sw * (scale || 1) + "px"; c.style.height = sh * (scale || 1) + "px"; c.style.imageRendering = "pixelated"; return c; };
   root.drawPortrait = (n, size, isPlayer) => { const src = portrait(n, isPlayer), c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); c.style.width = size + "px"; c.style.height = size + "px"; c.style.imageRendering = "pixelated"; return c; };
   root.drawMap = drawMap;
 })(typeof window !== "undefined" ? window : globalThis);

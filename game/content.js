@@ -28,6 +28,11 @@
     return { kind, style, town, hid, fee: Math.round(w.rng.uniform(30, 60)), needs: kind === "roof" ? { wood: 4 } : { stone: 4 }, work: 4, desc: `${kind === "roof" ? "지붕을" : "벽을"} ${jo(S[kind][style].name, "으로/로")}` };
   };
 
+  /* 이름 주사위: 꾸밈말 + 이름말 + 두 자리 수 (예: 달빛여우27). 말을 더하면 그대로 늘어난다 */
+  A.CONTENT.nick = {
+    a: ["달빛", "햇살", "바람", "새벽", "노을", "이슬", "별빛", "숲속", "들꽃", "푸른", "작은", "조용한", "느린", "빠른", "졸린", "용감한", "수줍은", "반짝", "포근", "하얀", "검은", "붉은", "은빛", "금빛", "봄날", "여름", "가을", "겨울", "꿈꾸는", "떠도는"],
+    b: ["여우", "토끼", "고양이", "늑대", "참새", "부엉이", "다람쥐", "곰", "사슴", "고래", "나비", "개구리", "두더지", "수달", "까치", "제비", "나무", "버섯", "도토리", "조약돌", "구름", "빗방울", "등불", "연필", "빵", "사과", "호박", "모자", "방울", "열쇠"],
+  };
   A.extend({
     // ------------------------------------------------------------ 새 직업: 요리사
     jobs: [
@@ -463,6 +468,57 @@
         craft: { wedding: { place: "forge", text: "서로를 위해 손수 만든 물건을 주고받았다" }, funeral: { place: "square", text: "그 사람이 만든 물건들을 광장에 늘어놓고 하나씩 기렸다" } },
       },
     },
+    /* 생김새: 거울의 자리와 고를 거리 (docs/UI_CHARACTER.md 6장). 새 옷은 art/에 그림을 그리고 wardrobe에 한 줄.
+     * 자리: id(look 칸), tab, name, kind(pick·toggle·color), thumb(face·eyes·body: 칸 그림), color(색을 담을 look 칸), swatch(추천 칸 묶음), none(안 고를 수 있다), need(겨레 특징)
+     * 고를 거리: id(그림 이름), slot, name, from(start · job:일 · hero · shop …), tint(색을 고를 수 있나), art16(16px 그림), race, rare(주사위에서 빼기), base(몸에 그려져 따로 조각이 없다) */
+    lookSlots: [
+      { id: "style", tab: "머리", name: "머리", color: "hair", swatch: "hair" },
+      { id: "skin", tab: "얼굴", name: "피부", kind: "color", color: "skin", swatch: "skin" },
+      { id: "eyeShape", tab: "얼굴", name: "눈", thumb: "eyes", color: "eye", swatch: "eye" },
+      { id: "brow", tab: "얼굴", name: "눈썹", thumb: "eyes" },
+      { id: "lash", tab: "얼굴", name: "속눈썹", kind: "toggle", p: 0.45, thumb: "eyes" },
+      { id: "blush", tab: "얼굴", name: "볼 홍조", kind: "toggle", p: 0.5 },
+      { id: "beast", tab: "얼굴", name: "귀·꼬리", need: "ears:animal" },
+      { id: "beard", tab: "얼굴", name: "수염", need: "beard", none: true, noneP: 0.15 },
+      { id: "horns", tab: "얼굴", name: "뿔", need: "horns", color: "hornC", swatch: "horn" },
+      { id: "marks", tab: "얼굴", name: "무늬", need: "marks", none: true, color: "markC", swatch: "mark" },
+      { id: "top", tab: "옷", name: "윗옷", thumb: "body", color: "topC", swatch: "cloth" },
+      { id: "bottom", tab: "옷", name: "아래", thumb: "body", color: "bottomC", swatch: "cloth" },
+      { id: "over", tab: "옷", name: "덧옷", thumb: "body", none: true, noneP: 0.6, color: "overC", swatch: "cloth" },
+      { id: "hat", tab: "옷", name: "모자", none: true, noneP: 0.55, color: "hatC", swatch: "cloth" },
+    ],
+    wardrobe: [
+      ...[["short", "짧은"], ["bob", "단발"], ["long", "긴"], ["spiky", "뻗친"], ["curly", "곱슬"], ["bun", "올린"], ["pony", "묶은"], ["braid", "땋은", "long"]].map(([id, name, art16]) => ({ id, slot: "style", name, from: "start", art16 })),
+      ...[["round", "둥근"], ["doll", "인형"], ["calm", "차분"], ["sharp", "날카"], ["gentle", "순한"], ["dot", "점"], ["wide", "큰"], ["smile", "웃는"], ["squint", "가는"], ["slit", "세로"]].map(([id, name]) => ({ id, slot: "eyeShape", name, from: "start" })),
+      ...[["none", "없음"], ["flat", "곧은"], ["thin", "가는"], ["stern", "엄한"], ["worry", "근심"], ["thick", "굵은"]].map(([id, name]) => ({ id, slot: "brow", name, from: "start" })),
+      ...[["cat", "고양이"], ["fox", "여우"], ["wolf", "늑대"], ["dog", "개"], ["rabbit", "토끼"], ["bear", "곰"]].map(([id, name]) => ({ id, slot: "beast", name, from: "start" })),
+      { id: "beard", slot: "beard", name: "긴", from: "start" }, { id: "beard_short", slot: "beard", name: "짧은", from: "start" },
+      ...[["long", "긴"], ["short", "작은"], ["curl", "말린"], ["crown", "왕관"]].map(([id, name]) => ({ id, slot: "horns", name, from: "start" })),
+      ...[["spots", "점"], ["stripes", "줄"], ["scales", "비늘"]].map(([id, name]) => ({ id, slot: "marks", name, from: "start" })),
+      { id: "shirt", slot: "top", name: "셔츠", from: "start", tint: true }, { id: "tunic", slot: "top", name: "튜닉", from: "start", tint: true }, { id: "robe", slot: "top", name: "로브", from: "start", tint: true, rare: true },
+      { id: "pants", slot: "bottom", name: "바지", from: "start", tint: true, base: true }, { id: "skirt", slot: "bottom", name: "치마", from: "start", tint: true },
+      { id: "apron", slot: "over", name: "앞치마", from: "start", tint: true }, { id: "vest", slot: "over", name: "조끼", from: "start", tint: true }, { id: "overalls", slot: "over", name: "멜빵", from: "start", tint: true },
+      ...[["straw", "밀짚", 0, "straw"], ["cap", "모자", 1, "cap"], ["beanie", "털모자", 1, "cap"], ["bandana", "두건", 1, "bandana"], ["felt", "펠트", 1, "cap"], ["kerchief", "머릿수건", 1, "bandana"],
+        ["feather", "깃털", 1, "cap"], ["flower", "꽃", 0, null], ["ribbon", "리본", 0, null], ["hood", "후드", 1, "hood"]].map(([id, name, tint, art16]) => ({ id, slot: "hat", name, from: "start", tint: !!tint, art16 })),
+      { id: "wizard", slot: "hat", name: "마법사", from: "job:alchemist", tint: true, art16: "wizard" },
+      { id: "chef", slot: "hat", name: "요리사", from: "job:baker", art16: "chef" },
+      { id: "helmet", slot: "hat", name: "투구", from: "job:guard", art16: "helmet" },
+      { id: "veil", slot: "hat", name: "베일", from: "job:beekeeper", art16: "crown" },
+      { id: "circlet", slot: "hat", name: "작은 관", from: "hero", art16: "crown" },
+    ],
+    lookSwatches: [
+      { id: "all", hair: ["#2a2a2a", "#3b2a1e", "#5a3a22", "#7a4a26", "#a86a3a", "#c8823a", "#d9b25a", "#f0e2a8", "#e8e8e0", "#a33a2a", "#c85a6a", "#5a3d7a", "#3a5a8a", "#4a7a5a"],
+        skin: ["#f8e2cf", "#f6d3b3", "#eec09a", "#e9c49a", "#d9a47c", "#c98e64", "#b97f57", "#8e5a3a", "#6a4028"],
+        eye: ["#2a1e16", "#5a3a22", "#6a3a1a", "#2b4a7a", "#4a7ac0", "#3d6a3a", "#6aa05a", "#7a6a3a", "#5a5a6a", "#8a3a6a", "#c08a2a", "#c04030"],
+        cloth: ["#f0ead8", "#c8c0a8", "#8a8f9a", "#3a3a42", "#7a3a3a", "#c04a4a", "#d0803a", "#e0c060", "#6f8f33", "#3a7a5a", "#3a6a8a", "#3d4a8a", "#6a4a8a", "#a05a8a", "#7a5230", "#5a3d28"],
+        horn: ["#efe4c8", "#c8b89a", "#8a7a6a", "#3a3a42", "#a0c0d0", "#c08a6a"], mark: ["#5a3a22", "#3a3a42", "#8a5a3a", "#c8a070", "#6a8a6a", "#7a6aa0"] },
+      { id: "human", skin: ["#f8e2cf", "#e9c49a", "#c98e64", "#8e5a3a", "#6a4028"] },
+      { id: "elf", hair: ["#bfe0a0", "#a8d8e8", "#f4c8d8", "#e0d0a0", "#c8d8f0", "#8aa8c8", "#6a8a5a", "#3b2a1e", "#7a4a26", "#2a2a3a"], skin: ["#e8d0c0", "#f0e8e0", "#e0c8b0", "#d8e4d0"] },
+      { id: "dwarf", hair: ["#c8603a", "#5a2a1a", "#2a2020", "#8a8a80", "#e8e0d0", "#b87a4a", "#7a4a26"], skin: ["#f0c8a0", "#c98e64", "#a86a48"] },
+      { id: "beastkin", hair: ["#e0a050", "#f0f0e8", "#8a8a8a", "#d0b090", "#5a3a2a", "#2a2020", "#b05a2a", "#c8a070"], skin: ["#f0d0a8", "#c8946a", "#a87850"] },
+      { id: "halfling", hair: ["#d9b25a", "#a33a2a", "#3b2a1e", "#e0a050", "#5a3a22"], skin: ["#f8dcc0", "#d9a47c", "#b97f57"] },
+      { id: "dragonkin", hair: ["#1a1a2a", "#8a2a3a", "#2a5a7a", "#6a5a9a", "#c8c0b0", "#3a6a4a"], skin: ["#a0c8c0", "#c08ab0", "#8a9a7a", "#e0a080", "#6a7ab0", "#b0a080"] },
+    ],
     // 새 사건 종류가 신문의 어느 지면에 실리는지
     eventKinds: {
       festival: "마을 소식", caravan: "살림·장사", plague: "사건·사고", plague_heal: "사람들", bandits: "사건·사고", bandits_beaten: "사건·사고", bandits_won: "사건·사고",

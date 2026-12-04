@@ -1590,7 +1590,8 @@ function winJobMake() {
 }
 function birth(opts) {
     G.newLife(W, opts);
-    if (opts.gender) { W.player.gender = opts.gender; const L = W.player.look || {}; const pool = opts.gender === "여자" ? ["long", "pony", "bun", "bob"] : opts.gender === "남자" ? ["short", "spiky", "curly"] : null; if (pool && !pool.includes(L.style)) W.player.look = { ...L, style: pool[Math.floor(Math.random() * pool.length)] }; } // 부를 말에 따라 머리 모양
+    if (opts.look) { W.player.gender = opts.gender; W.player.look = { ...(W.player.look || {}), ...opts.look }; W.player.look.sig = lookSig(W.player.look); }   /* 거울에서 고른 생김새 */
+    else if (opts.gender) { W.player.gender = opts.gender; const L = W.player.look || {}; const pool = opts.gender === "여자" ? ["long", "pony", "bun", "bob"] : opts.gender === "남자" ? ["short", "spiky", "curly"] : null; if (pool && !pool.includes(L.style)) W.player.look = { ...L, style: pool[Math.floor(Math.random() * pool.length)] }; } // 부를 말에 따라 머리 모양
     view.cam = { x: W.ppos.x, y: W.ppos.y }; speed = settings.speed; obsRun = false; hotSig = ""; $("#bl").dataset.pid = ""; bornMode = null;
     S.welcomePaper(W); S.beginStory(W); // 직업마다 첫 걸음 이야기 (길 안내가 켜진다)
     autosave(); closeWin(); renderCards();   /* 조작은 왼쪽 위 조작 카드가 알려 준다 (docs/UI_TUTORIAL.md) */
@@ -1600,6 +1601,65 @@ function birth(opts) {
 let iv = null; // 면담 { mode, step: town|name|race|gender|job|done, town, name, race, gender, job, busy }
 const JOB_ASK_WORD = { farmer: "밭을 갈고 곡식을 기르는 일", baker: "반죽하고 빵 굽는 일", blacksmith: "쇠를 두드려 연장을 만드는 일", merchant: "물건을 사고파는 일", guard: "마을을 지키는 일", adventurer: "먼 데를 다니며 모험하는 일", alchemist: "약초로 약을 달이는 일", priest: "기도하고 아픈 이를 돌보는 일", cook: "음식을 만드는 일", jeweler: "보석을 다듬는 일", doctor: "사람을 고치는 일", builder: "집을 짓는 일", courier: "편지와 소식을 나르는 일", mercenary: "칼로 먹고사는 일" };
 const RACE_WORD = (r) => [r.lifespan ? `${r.lifespan[0]}~${r.lifespan[1]}년을 산다` : "", r.adultAge ? `${r.adultAge}살에 어른이 된다` : "", r.traits && r.traits.bravery > 0.1 ? "용감하다" : r.traits && r.traits.kindness > 0.05 ? "너그럽다" : r.traits && r.traits.greed > 0.05 ? "셈이 밝다" : ""].filter(Boolean).join(" · ");
+/* 거울 (docs/UI_CHARACTER.md): 겨레를 고른 뒤 생김새를 고른다. 자리·고를 거리는 A.CONTENT.lookSlots·wardrobe에서 그리므로
+ * 목록에 한 줄을 더하면 여기에도 저절로 생긴다. 고른 값은 iv.look에 두었다가 태어날 때 W.player.look에 얹는다 */
+let mirTab = "머리";
+const nickName = () => {   /* 꾸밈말 + 이름말 + 두 자리 수, 이 세계에 없는 이름 */
+  const N = A.CONTENT.nick, used = new Set((W ? W.npcs : []).map((n) => n.name));
+  for (let i = 0; i < 30; i++) { const nm = pick1(N.a) + pick1(N.b) + String(Math.floor(Math.random() * 100)).padStart(2, "0"); if (nm.length <= 10 && !used.has(nm)) return nm; }
+  return pick1(N.b) + String(Math.floor(Math.random() * 100));
+};
+const lookSig = (L) => { const t = JSON.stringify(L, (k, v) => (k === "sig" ? undefined : v)); let x = 7; for (let i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return "m" + (x >>> 0).toString(36); };
+const hexHsl = (hx) => { const r = parseInt(hx.slice(1, 3), 16) / 255, g = parseInt(hx.slice(3, 5), 16) / 255, b = parseInt(hx.slice(5, 7), 16) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l]; const s2 = d / (1 - Math.abs(2 * l - 1)); let hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh *= 60; return [(hh + 360) % 360, s2, l]; };
+const hslHex = (hh, s2, l) => { const c = (1 - Math.abs(2 * l - 1)) * s2, x = c * (1 - Math.abs(((hh / 60) % 2) - 1)), m = l - c / 2, [r, g, b] = hh < 60 ? [c, x, 0] : hh < 120 ? [x, c, 0] : hh < 180 ? [0, c, x] : hh < 240 ? [0, x, c] : hh < 300 ? [x, 0, c] : [c, 0, x];
+  return "#" + [r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join(""); };
+function mirPerson(L) {   /* 미리보기용 사람 (세계에는 넣지 않는다) */
+  const r = A.RACES[iv.race] || {}, look = { ...L }; look.sig = lookSig(look);
+  return { id: 900001, race: iv.race, job: null, grown: true, age_days: ((r.adultAge || 16) + 3) * 120, lifespan: (r.lifespan || [70])[1] || 70, look, controller: "player" };
+}
+const mirHow = (it) => { const f = it.from || ""; if (f.startsWith("job:")) { const j = A.JOBS[f.slice(4)]; return j ? `${j.name}${jo(j.name, "이/가").slice(j.name.length)} 되면` : "일을 하면"; } return f === "hero" ? "영웅이 되면" : f === "shop" ? "가게에서" : "나중에"; };
+function mirRedraw() {   /* 다시 그려도 오른쪽 쪽 스크롤은 그대로 */
+  const pg = $("#win .mirror .page.r"), y = pg ? pg.scrollTop : 0; renderWin(); const pg2 = $("#win .mirror .page.r"); if (pg2) pg2.scrollTop = y;
+}
+function mirSet(patch) { Object.assign(iv.look, patch); mirRedraw(); }
+function winMirror(say, back) {
+  const L = iv.look, slots = A.lookSlotsFor(iv.race), tabs = [...new Set(slots.map((s) => s.tab))];
+  if (!tabs.includes(mirTab)) mirTab = tabs[0];
+  const stage = () => { const n = mirPerson(L), a = window.drawPerson(n, "down", 5, true), b = window.drawPerson(n, "up", 5, true);
+    a.classList.add("mirbig"); b.classList.add("mirbig"); return [a, b]; };   /* 앞 · 뒤를 한눈에 (도트라 얼굴은 따로 키우지 않는다) */
+  const dice = h("button", { class: "wbtn", type: "button", onclick: () => { iv.look = A.randomLook({ race: iv.race }); mirRedraw(); } }, "주사위");
+  const left = [h("div", { class: "mirstage" }, ...stage()), h("div", { class: "row mirbtns" }, dice),
+    h("button", { class: "wbtn gold full", type: "button", onclick: () => { iv.step = "done"; renderWin(); } }, "이대로"), back];
+  const thumb = (patch, face, eyes) => { const n = mirPerson({ ...L, ...(face && !("hat" in patch) ? { hat: null } : {}), ...patch });
+    if (eyes) { const src = window.drawPortrait(n, 56, true), c = document.createElement("canvas"); c.width = 28; c.height = 14; c.getContext("2d").drawImage(src, 14, 28, 28, 14, 0, 0, 28, 14); c.style.width = "56px"; c.style.height = "28px"; c.style.imageRendering = "pixelated"; return c; }   /* 눈·눈썹은 눈가만 크게 */
+    return face ? window.drawPortrait(n, 56, true) : window.drawPerson(n, "down", 2, true); };   /* 얼굴 칸은 모자를 벗겨 보인다 */
+  const colorRow = (s) => {
+    const cur = L[s.color] || "#888888", [hh, ss, ll] = hexHsl(cur), sw = A.swatchesFor(iv.race, s.swatch || s.color);
+    const setC = (hx, redraw) => { L[s.color] = hx; if (redraw) mirRedraw(); else { const st = $("#win .mirstage"); if (st) st.replaceChildren(...stage()); const sw2 = $(`#win .mirsw[data-k="${s.color}"]`); if (sw2) sw2.style.background = hx; } };
+    const hue = h("input", { type: "range", class: "mirhue", min: 0, max: 359, value: Math.round(hh), "aria-label": "색조" }), lit = h("input", { type: "range", class: "mirlit", min: 8, max: 92, value: Math.round(ll * 100), "aria-label": "밝기", style: `--c:${hslHex(hh, Math.max(ss, 0.18), 0.5)}` });
+    const live = () => setC(hslHex(+hue.value, Math.max(ss, 0.18), +lit.value / 100), false);
+    for (const r of [hue, lit]) { r.addEventListener("input", live); r.addEventListener("change", () => mirRedraw()); }
+    return h("div", { class: "mircol" }, h("div", { class: "mirsws" }, h("span", { class: "mirsw now", "data-k": s.color, style: `background:${cur}`, title: "지금 색" }),
+      sw.map((c) => h("button", { class: "mirsw" + (c === cur ? " on" : ""), type: "button", style: `background:${c}`, "aria-label": c, onclick: () => setC(c, true) }))),
+      hue, lit);   /* 막대 바탕이 색조·밝기를 보여 주므로 글자는 달지 않는다 */
+  };
+  const rows = slots.filter((s) => s.tab === mirTab).map((s) => {
+    if (s.kind === "toggle") return h("div", { class: "mirrow" }, h("div", { class: "mirlab" }, s.name), h("div", { class: "mirgrid" }, [false, true].map((v) =>   /* 없는 모습 · 있는 모습을 나란히 */
+      h("button", { class: "mircell" + (!!L[s.id] === v ? " on" : ""), type: "button", "aria-label": `${s.name} ${v ? "있음" : "없음"}`, title: `${s.name} ${v ? "있음" : "없음"}`, onclick: () => mirSet({ [s.id]: v }) }, thumb({ [s.id]: v }, true, s.thumb === "eyes")))));
+    const face = s.thumb !== "body";
+    const items = s.kind === "color" ? [] : A.wardrobeFor(s.id, { race: iv.race, job: null });
+    const cell = (id, name, it) => h("button", { class: "mircell" + (L[s.id] === id ? " on" : "") + (it && it.locked ? " lock" : ""), type: "button", disabled: !!(it && it.locked), title: it && it.locked ? mirHow(it) : name,
+      "aria-label": name, onclick: () => mirSet({ [s.id]: id }) }, thumb({ [s.id]: id }, face, s.thumb === "eyes"));   /* 생김새는 그림만 (이름은 손을 올리면) */
+    const chosen = items.find((it) => it.id === L[s.id]), byItem = items.some((it) => "tint" in it);   /* 색을 고를 수 있는지는 고른 옷이 정한다 (금속 투구는 못 고른다) */
+    const tint = s.color && (s.kind === "color" || (L[s.id] != null && (!byItem || (chosen && chosen.tint))));
+    return h("div", { class: "mirrow" }, h("div", { class: "mirlab" }, s.name),
+      items.length ? h("div", { class: "mirgrid" + (face ? "" : " wide") }, s.none ? cell(null, "없음", null) : null, items.map((it) => cell(it.id, it.name, it))) : null,
+      tint ? colorRow(s) : null);
+  });
+  const right = [h("div", { class: "tabs mirtabs" }, tabs.map((t) => h("button", { class: "tab", type: "button", "aria-selected": String(t === mirTab), onclick: () => { mirTab = t; renderWin(); const pg = $("#win .mirror .page.r"); if (pg) pg.scrollTop = 0; } }, t))), ...rows];
+  return [spread(left, right, "mirror")];
+}
 function winBorn() {
   const p = W.player, pastLife = !!p;
   const mode = pastLife ? bornMode || "new" : "here";
@@ -1643,10 +1703,12 @@ function winBorn() {
   const c = ch.n, cr = A.RACES[c.race] || {};
   const say = (text) => h("div", { class: "row", style: "gap:12px;align-items:flex-start;margin:0 0 12px" }, portraitCanvas(c, 64),
     h("div", { style: "min-width:0" }, h("div", { class: "small muted" }, `${T.name}의 ${ch.title} ${c.name} · ${cr.name || ""}`), h("p", { style: "margin:4px 0 0" }, text)));
-  const back = h("button", { class: "link small", type: "button", onclick: () => next({ step: { name: "town", race: "name", gender: "race", done: "gender" }[iv.step] }) }, "← 앞 질문으로");
+  const back = h("button", { class: "link small", type: "button", onclick: () => next({ step: { name: "town", race: "name", gender: "race", look: "gender", done: "look" }[iv.step] }) }, "← 앞 질문으로");
   if (iv.step === "name") {
-    const input = h("input", { class: "field", id: "bName", maxlength: 10, required: true, placeholder: "예: 하늘", value: iv.name || "" });
-    const form = h("form", { class: "row", style: "gap:8px" }, input, h("button", { class: "wbtn gold", type: "submit" }, "말한다"));
+    if (!iv.name) iv.name = nickName();
+    const input = h("input", { class: "field", id: "bName", maxlength: 10, required: true, placeholder: "예: 하늘", value: iv.name });
+    const dice = h("button", { class: "wbtn", type: "button", "aria-label": "이름 새로 뽑기", onclick: () => { input.value = iv.name = nickName(); input.focus(); } }, "주사위");
+    const form = h("form", { class: "row", style: "gap:8px" }, input, dice, h("button", { class: "wbtn gold", type: "submit" }, "말한다"));
     form.addEventListener("submit", (e) => { e.preventDefault(); const nm = input.value.trim().slice(0, 10); if (nm) next({ name: nm, step: "race" }); });
     setTimeout(() => input.focus(), 30);
     return [say(`어서 오시오. 나는 ${T.name}의 ${ch.title} ${c.name}이오. 먼 길 오느라 고생했구려. 이름이 어떻게 되시오?`), form, back];
@@ -1655,11 +1717,12 @@ function winBorn() {
   if (iv.step === "gender") {
     const same = iv.race === c.race, rn = (A.RACES[iv.race] || {}).name || "";
     const react = same ? `같은 ${cr.name}${jo(cr.name || "", "이로군/로군").slice((cr.name || "").length)}. 반갑소.` : Object.keys(T.races || {}).includes(iv.race) ? `우리 마을에도 ${jo(rn, "이/가")} 여럿 사오. 금방 익숙해질 거요.` : `우리 마을엔 ${jo(rn, "이/가")} 드무니 다들 신기해할 거요. 너무 마음 쓰지 마시오.`;
-    return [say(`${react} 그리고 실례지만, 어떻게 불러 드리면 되겠소?`), h("div", { class: "opts" }, [["남자", "형씨라고 불러도 좋소"], ["여자", "아가씨라고 불러도 좋소"], ["말하지 않겠다", "이름으로 불러 주시오"]].map(([g, hint]) => btn(g, hint, () => next({ gender: g, step: "done" })))), back];
+    return [say(`${react} 그리고 실례지만, 어떻게 불러 드리면 되겠소?`), h("div", { class: "opts" }, [["남자", "형씨라고 불러도 좋소"], ["여자", "아가씨라고 불러도 좋소"], ["말하지 않겠다", "이름으로 불러 주시오"]].map(([g, hint]) => btn(g, hint, () => { mirTab = "머리"; next({ gender: g, step: "look", look: iv.look && iv.lookRace === iv.race ? iv.look : (iv.lookRace = iv.race, A.randomLook({ race: iv.race })) }); }))), back];
   }
+  if (iv.step === "look") return winMirror(say, back);
   // 5) 마무리: 당장 일을 정하지 않는다. 며칠 이것저것 거들어 보고 고른다 (마법사는 여기서 고르는 일이 아니다: 마탑에서)
   return [say(`먹고살 일은 차차 정합시다. 처음 온 사람이 무엇이 맞는지 어찌 알겠소. 며칠 마을 일을 이것저것 거들어 보시오. 내가 이어 주리다. 여관에 방 하나를 내주겠소. 오늘부터 ${iv.name}${jo(iv.name, "은/는").slice(iv.name.length)} ${T.name} 사람이오.`),
-    h("button", { class: "wbtn gold full", type: "button", onclick: () => { const o = { name: iv.name, race: iv.race, job: "hand", town: iv.town, gender: iv.gender }; iv = null; birth(o); } }, `${T.name}에서 살기 시작하기`), back];
+    h("button", { class: "wbtn gold full", type: "button", onclick: () => { const o = { name: iv.name, race: iv.race, job: "hand", town: iv.town, gender: iv.gender, look: iv.look }; iv = null; birth(o); } }, `${T.name}에서 살기 시작하기`), back];
 }
 /* 일손이 제 일을 정하는 창: 거들어 본 일이 먼저 나온다. 마법사는 없다(마탑에서 된다) */
 function winJobPick() {

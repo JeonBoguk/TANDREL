@@ -1,4 +1,33 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="탄드렐"><meta name="theme-color" content="#1e1510"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="탄드렐"><meta name="theme-color" content="#1e1510"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}/* 생김새 고르기 (docs/UI_CHARACTER.md) */
+.mirror .page.l { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.mirstage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 24px; width: 100%; background: #efe2c4; border: 2px solid #3a2416; border-radius: 4px; padding: 8px; }
+.mirbtns { gap: 8px; justify-content: center; }
+.mirtabs { padding: 0 !important; background: none !important; border: 0 !important; margin: 4px 0 8px; position: sticky; top: 0; z-index: 1; }
+.mirrow { margin: 0 0 12px; }
+.mirlab { font-weight: 700; color: #6b3f10; margin: 0 0 4px; }
+.mirgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; }
+.mirgrid.wide { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+.mircell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 2px; background: #f6ecd6; border: 2px solid #c9b48e; border-radius: 4px; font: inherit; font-size: 11px; color: #3a2416; cursor: pointer; }
+.mircell.on { border-color: #4f7a2e; background: #e2ecc8; box-shadow: inset 0 0 0 1px #4f7a2e; }
+.mircell.lock { opacity: 0.45; cursor: default; }
+.mircell small { font-size: 9px; line-height: 1.1; text-align: center; }
+.mircell canvas { display: block; }
+.mirsws { display: flex; flex-wrap: wrap; gap: 3px; margin: 6px 0 4px; }
+.mirsw { width: 20px; height: 20px; padding: 0; border: 2px solid #3a2416; border-radius: 3px; cursor: pointer; }
+.mirsw.on { outline: 2px solid #4f7a2e; outline-offset: 1px; }
+.mirsw.now { width: 28px; cursor: default; margin-right: 4px; }
+.mirror input[type=range] { display: block; width: 100%; height: 14px; margin: 6px 0; -webkit-appearance: none; appearance: none; border: 2px solid #3a2416; border-radius: 3px; }
+.mirror .mirhue { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.mirror .mirlit { background: linear-gradient(90deg, #000, var(--c), #fff); }
+.mirror input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 20px; background: #f6ecd6; border: 2px solid #3a2416; border-radius: 2px; }
+.mirror input[type=range]::-moz-range-thumb { width: 8px; height: 18px; background: #f6ecd6; border: 2px solid #3a2416; border-radius: 2px; }
+@media (max-height: 500px) {
+  .mirbig { width: auto !important; height: 160px !important; }
+  .mirstage { padding: 2px; }
+  .mirrow { margin-bottom: 8px; }
+  .mirsw { width: 24px; height: 24px; }
+}
+</style></head><body>
 <title>탄드렐</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">

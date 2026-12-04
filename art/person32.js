@@ -370,7 +370,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   if (!isCustomAct) {
     lay(pk(top), r4(L.shirt));
     if (bottom === "skirt") lay(pk("skirt"), r4(L.pants));
-    if (over) lay(pk(over), r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.pants));
+    if (over) lay(pk(over), r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.overPal || L.pants));
   }
   HOX = HD[0]; HOY = HD[1];
   if (view === "right") { lay(pHair, r4(L.hair), hairFrom); lay(pBeard, r4(L.hair)); }
@@ -706,7 +706,7 @@ export function personFrame32(L, dir, frame) {
     }
     if (pTop) lay(pTop, r4(L.shirt), up, top === "robe" ? sway : 0);
     if (pSkirt) lay(pSkirt, r4(L.pants), up);
-    if (pOver) lay(pOver, r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.pants), up);
+    if (pOver) lay(pOver, r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.overPal || L.pants), up);
     if (view === "side") {
       // 옆모습은 겹치는 순서를 정한다: 머리카락(어깨 아래 앞쪽 가닥은 잘라 몸 뒤로) → 가까운 팔(윗옷 색 긴소매로 다시) → 수염(턱 아래 가슴 위까지)
       //  조각마다 마네킹 위에서 따로 생성해서, 팔·앞치마·수염·앞머리가 같은 칸을 두고 뒤섞이던 것
