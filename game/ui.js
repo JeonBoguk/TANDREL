@@ -118,7 +118,7 @@ function frame(now) {
     placeThink(dt); placeHint();
     if (tellT > 0) { tellT -= dt; if (tellT <= 0 || win) { tellT = 0; $("#tell").hidden = true; } }
     if (miniT <= 0) { miniT = 0.5; renderMini(); }
-    if (hereT <= 0) { hereT = 1; renderHere(); tutTick(); }
+    if (hereT <= 0) { hereT = 1; renderHere(); tutTick(); greetTick(); }
     sinceSave += dt; if (sinceSave > settings.autosave && !titleOpen) { sinceSave = 0; autosave(); }
     if (auto.on && playing() && !titleOpen && !document.hidden) { auto.wait -= dt; if (auto.wait <= 0 && !path.length) { auto.wait = 0.35; try { autoStep(); } catch (e) { autoError(e); } } }
     if (titleOpen && !playing()) { view.cam.x += dt * 0.6; }
@@ -189,6 +189,7 @@ document.addEventListener("keydown", (e) => {
     // 방향키로 선택지를 옮기고, Space·Enter로 고른다 (나가기는 Esc 또는 '나가기')
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k) && !win) { e.preventDefault(); moveOptFocus(k); return; }
     if ((k === " " || k === "enter") && optFocus >= 0) { const opt = $$(".talk .opt")[optFocus]; if (opt && !opt.disabled) { e.preventDefault(); opt.click(); return; } }
+    if (session && (k === " " || k === "e" || k === "enter") && talkNext()) { e.preventDefault(); return; }   /* ▼: 다음 말 */
     if (session && session.over && (k === " " || k === "e" || k === "enter")) { e.preventDefault(); endSession(); return; }
     return;
   }
@@ -536,20 +537,30 @@ function renderTalk() {
   const box = $("#talk");
   optFocus = -1;
   const ep = blockingEp();
+  $("#game").classList.toggle("talking", !!(session || epView || ep || bmenu));   /* 대화 중엔 HUD를 접는다 */
   if (!session && !epView && !ep && !bmenu) { box.hidden = true; return; }
   box.hidden = false;
   if (ep || epView) return renderEp(ep || epView);
   if (bmenu) return renderMenu();
   const x = W.npcs[session.nid], tag = S.relTag(W.player, x);
+  const pages = talkPages(), pg = Math.min(session.pg || 0, pages.length - 1), more = pg < pages.length - 1, l = pages[pg] || { text: "" };
+  const opts = more ? [] : session.over
+    ? [h("button", { class: "opt", type: "button", onclick: endSession }, h("b", null, h("span", { class: "k" }, "1"), "대화를 마친다"))]
+    : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
+      h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, o.label)));
+  talkBox(x.name, `${A.RACES[x.race].name} ${W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts);
+}
+/** 지금 보여 줄 말들: 마지막으로 고른 뒤에 나온 말(내 말 되풀이는 뺀다). 한 쪽에 한 마디 */
+function talkPages() { const L = session.lines.slice(session.mark || 0).filter((l) => l.who !== "me"); return L.length ? L : session.lines.filter((l) => l.who !== "me").slice(-1); }
+function talkNext() { if (session && (session.pg || 0) < talkPages().length - 1) { session.pg = (session.pg || 0) + 1; renderTalk(); return true; } return false; }
+/** 대화 상자 (U5, docs/UI_U5_TALK.md): 이름표 · 큰 얼굴 · 지금 하는 말 · ▼, 오른쪽에 고르기 줄. 대화·답을 기다리는 일·건물이 같이 쓴다 */
+function talkBox(name, sub, face, text, more, opts, head) {
+  const box = $("#talk"); box.className = "talk";
   box.replaceChildren(
-    h("div", { class: "face" }, portraitCanvas(x, 72), h("div", null, h("div", { class: "nm" }, x.name), h("div", { class: "sub" }, `${A.RACES[x.race].name} ${W.jobName(x)} · ${A.age(x)}세${tag ? " · " + tag : ""}`))),
-    h("div", { class: "main" },
-      h("div", { class: "lines", id: "lines" }, session.lines.slice(-14).map((l) => h("div", { class: "line " + l.who }, l.who === "npc" ? h("b", null, x.name) : null, l.text))),
-      h("div", { class: "opts" }, session.over
-        ? [h("button", { class: "opt", type: "button", onclick: endSession }, h("b", null, h("span", { class: "k" }, "1"), "대화를 마친다"))]
-        : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", onclick: () => { o.go(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); } },
-          h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, o.label), o.hint ? h("span", null, o.hint) : null)))));
-  const ln = $("#lines"); if (ln) ln.scrollTop = ln.scrollHeight;
+    h("div", { class: "tbox" + (more ? " more" : ""), onclick: more ? () => talkNext() : null },
+      h("div", { class: "tname" }, h("b", null, name, sub ? h("small", null, sub) : null)),
+      h("div", { class: "tbody" }, ...(face ? [h("div", { class: "tface" }, face)] : []), h("div", { class: "tsay" }, text), ...(more ? [h("span", { class: "tnext", "aria-label": "다음" }, "▼")] : []))),
+    ...(opts.length || head ? [h("div", { class: "topts" }, ...(head ? [head] : []), h("div", { class: "opts" }, opts))] : []));
 }
 function endSession() { if (session) { S.endTalk(W, session); session = null; } renderTalk(); renderAll(); refocus(); }
 // 대화 선택지·단축바·메뉴 버튼을 누른 뒤에도 키보드가 바로 게임에 먹도록 초점을 돌려 둔다
@@ -559,12 +570,10 @@ document.addEventListener("click", (e) => {
 });
 function renderEp(ep) {
   const x = ep.who !== null && ep.who !== undefined ? W.npcs[ep.who] : null;
-  $("#talk").replaceChildren(
-    h("div", { class: "face" }, x ? portraitCanvas(x, 72) : icon("scroll_rune", 44), h("div", null, h("div", { class: "nm" }, ep.title), h("div", { class: "sub" }, `${W.date(ep.day)} ${ep.t}`))),
-    h("div", { class: "main" }, h("div", { class: "lines" }, h("div", { class: "line" }, ep.text)),
-      h("div", { class: "opts" }, ep.choices.map((c, i) => h("button", { class: "opt", type: "button", onclick: () => { const r = S.resolve(W, ep.id, c.id); epView = null; if (r) toast(r); renderTalk(); renderAll(); } },
-        h("b", null, h("span", { class: "k" }, String(i + 1)), c.label), c.hint ? h("span", null, c.hint) : null)),
-        !ep.block ? h("button", { class: "opt", type: "button", onclick: () => { epView = null; renderTalk(); } }, h("b", null, "나중에 정하기")) : null)));
+  talkBox(ep.title, `${W.date(ep.day)} ${ep.t}`, x ? portraitCanvas(x, 96) : icon("scroll_rune", 48), ep.text, false,
+    [...ep.choices.map((c, i) => h("button", { class: "opt", type: "button", title: c.hint || "", onclick: () => { const r = S.resolve(W, ep.id, c.id); epView = null; if (r) toast(r); renderTalk(); renderAll(); } },
+      h("b", null, h("span", { class: "k" }, String(i + 1)), c.label))),
+    ...(!ep.block ? [h("button", { class: "opt", type: "button", onclick: () => { epView = null; renderTalk(); } }, h("b", null, "나중에 정하기"))] : [])]);
 }
 
 // ------------------------------------------------------------ 건물
@@ -576,7 +585,7 @@ function renderMenu() {
   if (bmenu.pick === "sim") { // 업무 조작 화면: 진행 중에는 다시 그리지 않는다
     if (window.Sims && Sims.running() && $("#talk .simwrap")) return;
     const wk = bmenu.sim, host = h("div", { class: "simwrap" });
-    $("#talk").hidden = false;
+    $("#talk").hidden = false; $("#talk").className = "frame talk sim";
     $("#talk").replaceChildren(h("div", { class: "main full" }, host));
     Sims.run(host, wk, A.workLv(p, wk), (res) => {
       if (!bmenu) return;
@@ -603,7 +612,7 @@ function renderMenu() {
     if (!crimes.length) opts.unshift(h("div", { class: "muted small" }, "신고할 만한 범죄를 알지 못한다."));
   } else {
     const verbs = G.buildingMenu(W, pl);
-    opts = verbs.map((v, i) => h("button", { class: "opt", type: "button", disabled: !v.ok, onclick: () => {
+    opts = verbs.map((v, i) => h("button", { class: "opt", type: "button", title: v.hint || "", disabled: !v.ok, onclick: () => {
       const r = G.doBuilding(W, pl, v.id);
       if (r.slept) { bmenu = null; renderTalk(); onNewDay(); renderAll(); return; }
       if (r.board) { bmenu.pick = "board"; renderMenu(); return; }
@@ -614,16 +623,16 @@ function renderMenu() {
       if (r.talk !== undefined) { const id = r.talk; closeMenu(); toast(r.text); openTalk(id); return; } // 노크: 문을 열고 나온 사람과 이야기
       if (r.fight) { closeMenu(); toast(r.text, "warn"); renderAll(); return; } // 지도 위 싸움이 시작됐다
       bmenu.result = r.text; renderMenu(); renderHotbar(true); renderHud();
-    } }, h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, v.label), h("span", null, v.ok ? `${v.hint || ""}${v.min ? ` · ${v.min >= 60 ? Math.floor(v.min / 60) + "시간" + (v.min % 60 ? ` ${v.min % 60}분` : "") : v.min + "분"}` : ""}` : v.why || "지금은 할 수 없다")));
+    } }, h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, v.label), h("span", { class: "oc" }, v.ok ? `${v.min ? `${v.min >= 60 ? Math.floor(v.min / 60) + "시간" + (v.min % 60 ? ` ${v.min % 60}분` : "") : v.min + "분"}` : ""}` : v.why || "지금은 할 수 없다")));
     // 이 건물 안(같은 층)에서 일하는 사람에게 말 걸기: 좁은 실내라 바로 앞 칸에 설 수 없어도 말을 걸 수 있게
     const inB = G.insideBuilding(W);
     if (inB && inB.id === pl.b) for (const { n, k } of G.visibleNPCs(W).filter((v) => v.k.inside && v.k.bd === inB.id))
       opts.push(h("button", { class: "opt", type: "button", onclick: () => { closeMenu(); openTalk(n.id); } }, h("b", null, `${n.name}에게 말 걸기`), h("span", null, G.activity(W, n))));
     opts.push(h("button", { class: "opt", type: "button", onclick: closeMenu }, h("b", null, "나가기")));
   }
-  $("#talk").replaceChildren(
-    h("div", { class: "face" }, placeIcon, h("div", null, h("div", { class: "nm" }, name), h("div", { class: "sub" }, pl.kind === "station" ? "재료를 모아 오면 만들 수 있다" : pl.town ? W.towns[pl.town].name : ""))),
-    h("div", { class: "main" }, bmenu.result ? h("div", { class: "lines" }, h("div", { class: "line" }, bmenu.result)) : null, h("div", { class: "opts" }, opts)));
+  const sign = h("div", { class: "sign" }, placeIcon, h("b", null, name), h("small", null, pl.kind === "station" ? "재료를 모아 오면 만들 수 있다" : pl.town ? W.towns[pl.town].name : ""));
+  if (bmenu.result) talkBox(name, null, null, bmenu.result, false, opts, sign);
+  else { const box = $("#talk"); box.className = "talk menuonly"; box.replaceChildren(h("div", { class: "topts" }, sign, h("div", { class: "opts" }, opts))); }
 }
 
 // ------------------------------------------------------------ 알림
@@ -747,6 +756,25 @@ function lifeFromLog(text, tone) {   /* 엔진 기록 한 줄을 판으로: 첫 
   lifeCard({ title: m ? m[1] : text, sub: m ? m[2] : "", good: tone === "good" });
 }
 
+/* 머리 위 말풍선 (U5, docs/UI_U5_TALK.md): 짧은 말은 그 사람 머리 위에. 그림은 render.js가 k.say·k.sayT로 그린다 */
+function sayNear(text) {   /* "이름: “말”" 꼴이고 말이 짧고 그 사람이 가까이 보이면 머리 위로 띄운다 */
+  const m = /^([^:“”]{1,30}): “([^”]{1,36})”$/.exec(text || ""); if (!m || !playing() || !W.ppos) return false;
+  const nm = m[1].trim().split(" ").pop(), n = Object.values(W.npcs).find((x) => x.name === nm && x.alive), k = n && G.walkers.get(n.id);
+  if (!k || k.inside || Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y) > 8) return false;
+  k.say = m[2]; k.sayT = Math.min(5, 2 + m[2].length * 0.08); return true;
+}
+const greeted = new Map(); let greetCd = 0;
+function greetTick() {   /* 곁을 지나는 주민이 하루 한 번 인사한다. 사이가 나쁘면 하지 않는다 (규칙으로 고른다) */
+  if (!playing() || busy() || !W.ppos || G.isNight(W) || (G.fight && !G.fight.done) || --greetCd > 0) return;
+  const p = W.player, hr = 6 + W.clock / 60, wet = /비|눈|폭풍/.test((W.weather || {}).kind || "");
+  for (const [id, k] of G.walkers) {
+    const n = W.npcs[id]; if (!n || !n.alive || n === p || k.inside || k.chase || k.fight || k.sayT > 0 || greeted.get(id) === W.day) continue;
+    if (Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y) > 2.2 || Math.random() > 0.35) continue;
+    const t = A.opinion(n, p.id); greeted.set(id, W.day); if (t <= -20) continue;
+    const pool = t >= 20 ? ["또 만났네요!", `${p.name} 씨, 안녕하세요!`] : [hr < 11 ? "좋은 아침이에요" : hr < 17 ? "안녕하세요" : "좋은 저녁이에요", wet ? "날이 궂네요" : "날이 좋네요"];
+    k.say = pool[Math.floor(Math.random() * pool.length)]; k.sayT = 2.5; greetCd = 4; return;
+  }
+}
 // ------------------------------------------------------------ 초반 안내 (docs/UI_TUTORIAL.md): 해 보면서 익힌다
 /* G.ext(W).tut = { cards: {walk: 날}, tips: {id: 날}, t0: 시작한 날, off: 안내 끄기, last: 마지막 쪽지(게임 분), season } */
 function tut() { const e = G.ext(W); return e.tut || (e.tut = { cards: {}, tips: {}, t0: W.day }); }
@@ -1675,6 +1703,7 @@ $("#hereToggle").addEventListener("click", (e) => { hereOpen = !hereOpen; $("#he
 document.addEventListener("visibilitychange", () => { if (document.hidden && W) autosave(); });
 G.onLog = (text, tone, kind) => {   /* 엔진이 붙인 kind로 모양을 고른다 (game.js log) */
   if (tone === "quiet" || !text) return;
+  if (!kind && sayNear(text)) return;   /* 가까이 있는 사람의 짧은 말은 머리 위 말풍선 */
   if (kind === "life") lifeFromLog(text, tone); else if (kind === "tell") tellLine(text); else if (kind && kind.startsWith("mail")) post({ t: text, seal: kind.split(":")[1] || "blue" }); else toast(text, tone);
 };
 G.onPlace = (name) => placeBand(name);

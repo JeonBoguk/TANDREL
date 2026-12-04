@@ -825,6 +825,48 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
   .tell { left: 8px; right: 8px; transform: none; max-width: none; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-height: 500px) and (min-width: 761px) { .cards { display: none; }   /* 가로 휴대폰: 막대 자리라 카드는 접고, 큰 버튼 글자와 반짝임이 대신한다 */ .tipbox { top: auto; bottom: 12px; transform: none; right: 120px; } .tell { bottom: 70px; } }
+
+/* U5 대화 (docs/UI_U5_TALK.md): 종이 상자(이름표 · 큰 얼굴 · 지금 하는 말 · ▼) + 오른쪽 고르기 줄. 대화 중엔 HUD를 접는다 */
+.talk:not(.sim) { left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); width: min(980px, calc(100% - 24px)); max-height: none; display: flex; align-items: flex-end; gap: 14px; overflow: visible; box-shadow: none; background: none; border: 0; border-image: none; }
+.talk.menuonly { justify-content: center; }
+.tbox { position: relative; flex: 1 1 auto; min-width: 0; margin-top: 22px; padding: 14px 18px 12px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; color: #3a2416; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.35); }
+.tbox.more { cursor: pointer; }
+.tname { position: absolute; left: 6px; top: -30px; display: flex; align-items: baseline; gap: 8px; }
+.tname b { padding: 2px 14px; border: 6px solid transparent; border-image: url(ui/plaque.png) 6 fill / 6px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 15px; color: #3a2416; }
+.tname small { margin-left: 10px; font-size: 11px; font-weight: 400; color: #6b4528; }
+.tbody { display: flex; gap: 16px; align-items: flex-start; min-height: 96px; }
+.tface { flex: none; line-height: 0; border: 3px solid #a88458; background: #e8d7b0; }
+.tface canvas { width: 96px !important; height: 96px !important; image-rendering: pixelated; }
+.tsay { flex: 1; min-width: 0; font-family: "Galmuri14", var(--pix); font-size: 16px; line-height: 1.7; padding-top: 4px; white-space: pre-line; }
+.tnext { position: absolute; right: 14px; bottom: 6px; font-size: 12px; color: #3a2416; animation: bob 0.9s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(3px); } }
+.topts { flex: 0 0 280px; display: flex; flex-direction: column; gap: 6px; max-height: 60dvh; }
+.talk .topts .opts { display: flex; flex-direction: column; gap: 6px; padding: 0; overflow-y: auto; }
+.talk .topts .opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 4px 12px; border: 6px solid transparent; border-image: url(ui/btn.png) 6 fill / 6px stretch; border-radius: 0; background: none; image-rendering: pixelated; font-family: var(--pix); font-size: 13px; color: #3a2416; }
+.talk .topts .opt:hover:not([disabled]), .talk .topts .opt.kf { border-image-source: url(ui/btn_on.png); box-shadow: none; }
+.talk .topts .opt b { font-weight: 700; display: inline; }
+.talk .topts .opt .oc { display: inline; flex: none; font-size: 11px; color: #6b4528; }
+.talk .topts .opt[disabled] { opacity: 1; color: #9a8670; }
+.talk .topts .opt .oc { max-width: 50%; text-align: right; line-height: 1.3; }
+.sign { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border: 8px solid transparent; border-image: url(ui/plaque.png) 6 fill / 8px stretch; image-rendering: pixelated; font-family: var(--pix); color: #3a2416; }
+.sign b { font-size: 15px; } .sign small { margin-left: auto; font-size: 11px; color: #6b4528; }
+.sign canvas { width: 28px !important; height: 28px !important; }
+.game.talking .tl, .game.talking .tr, .game.talking .hotbar, .game.talking .handname, .game.talking .mail, .game.talking .tell, .game.talking .keyhint, .game.talking .book, .game.talking .pad { display: none; }
+@media (max-width: 760px) {
+  .talk:not(.sim) { left: 8px; right: 8px; width: auto; transform: none; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); flex-direction: column-reverse; align-items: stretch; gap: 8px; }
+  .topts { flex: none; max-height: 40dvh; align-self: flex-end; width: min(300px, 100%); }
+  .talk .topts .opt { min-height: 48px; font-size: 14px; }
+  .tbody { min-height: 0; gap: 10px; }
+  .tface canvas { width: 56px !important; height: 56px !important; }
+  .tsay { font-size: 15px; }
+}
+@media (max-height: 500px) and (min-width: 761px) {
+  .talk:not(.sim) { bottom: 8px; }
+  .tface canvas { width: 64px !important; height: 64px !important; }
+  .tbody { min-height: 64px; }
+  .topts { max-height: calc(100dvh - 24px); }
+  .talk .topts .opt { min-height: 36px; }
+}
 </style>
 
 <div class="game" id="game">
