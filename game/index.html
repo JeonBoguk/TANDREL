@@ -969,6 +969,36 @@ html, body, .game { touch-action: manipulation; }
 .mbtn.openbook { display: none; }
 .touch .mbtn.openbook { display: flex; }
 .touch .bookpop .mbtn.nb { display: none; }   /* 휴대폰: 장은 수첩 리본에서 고른다 */
+
+/* U7 이야기 (docs/UI_U7_STORY.md): 연대기 책 · 나와의 기억 · 잠든 이 · 비석 글 */
+.chapter { padding: 2px 4px 8px; }
+.cline { margin: 0 0 10px; font-family: "Galmuri14", var(--pix); font-size: 15px; line-height: 1.7; color: #3a2416; }
+.cline.rumor { color: #8a7458; }
+.cline.me { color: #2f5a2a; }
+.dropcap { float: left; margin: 4px 8px 0 0; width: 40px; height: 40px; display: grid; place-items: center; background: #a8322a; color: #fff4dc; font-family: var(--pix); font-size: 26px; font-weight: 700; line-height: 1; border: 3px solid #3a2416; }
+.cwhen { font-family: var(--pix); font-size: 11px; color: #8a7458; margin-left: 4px; }
+.cmark { float: right; font-family: var(--pix); font-size: 11px; color: #8a7458; margin-left: 8px; }
+.cmark.rumor { color: #a8322a; } .cmark.me { color: #4f7a3a; }
+.line.rumor .t { color: #8a7458; }
+.restcard { display: flex; gap: 14px; align-items: center; margin: 4px 0 10px; padding: 10px 12px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; color: #3a2416; }
+.restcard b { display: block; font-family: var(--pix); font-size: 18px; }
+.restcard small { display: block; font-family: var(--pix); font-size: 12px; color: #6b4528; }
+.restcard p { margin: 6px 0 4px; font-family: "Galmuri14", var(--pix); font-size: 14px; }
+.restwhere { font-family: var(--pix); font-size: 12px; color: #4f7a3a; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.restpic { flex: none; width: 56px; height: 64px; position: relative; }
+.restpic.stone::before, .restpic.book::before { content: ""; position: absolute; left: 10px; right: 10px; top: 6px; bottom: 4px; background: #9c968a; border: 3px solid #2a2226; border-radius: 14px 14px 2px 2px; box-shadow: inset 6px 0 0 #c2bcae; }
+.restpic.book::before { border-radius: 2px; background: #8a5a3a; box-shadow: inset 6px 0 0 #b07a4a; }
+.restpic.cairn::before { content: ""; position: absolute; left: 6px; right: 6px; bottom: 4px; height: 44px; background: #8c8478; border: 3px solid #2a2226; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.restpic.tree::before { content: ""; position: absolute; left: 8px; right: 8px; top: 2px; height: 38px; background: #4f8a3a; border: 3px solid #2a2226; border-radius: 50%; box-shadow: inset 6px 4px 0 #7cb85a; }
+.restpic.tree::after, .restpic.pole::before { content: ""; position: absolute; left: 25px; width: 6px; bottom: 4px; height: 26px; background: #7a5a3a; border: 2px solid #2a2226; }
+.restpic.pole::before { height: 58px; }
+.restpic.pole::after { content: ""; position: absolute; left: 31px; top: 8px; width: 20px; height: 18px; background: repeating-linear-gradient(#c8503c 0 5px, #e0b84a 5px 10px, #4f7ab8 10px 15px); }
+.restpic.mound::before { content: ""; position: absolute; left: 4px; right: 4px; bottom: 4px; height: 26px; background: #6f9a4a; border: 3px solid #2a2226; border-radius: 40px 40px 2px 2px; box-shadow: inset 8px 4px 0 #9cc46a; }
+.stone { position: absolute; left: 50%; top: calc(86px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 6; max-width: min(520px, calc(100% - 24px)); padding: 12px 22px; background: rgba(24, 18, 14, 0.88); color: #f4e6c4; text-align: center; font-family: var(--pix); pointer-events: auto; cursor: pointer; animation: thinkin 0.4s ease-out; }
+.stone b { display: block; font-size: 16px; letter-spacing: 0.08em; margin-bottom: 6px; }
+.stone p { margin: 2px 0; font-size: 12px; color: #dcc59a; }
+.game.winopen .stone, .game.talking .stone { display: none; }
+@media (max-height: 500px) { .stone { top: calc(56px + env(safe-area-inset-top, 0px)); } }
 </style>
 
 <div class="game" id="game">
@@ -992,6 +1022,7 @@ html, body, .game { touch-action: manipulation; }
   <div class="think" id="think" hidden aria-live="polite"></div>
   <div class="keyhint" id="keyhint" hidden aria-hidden="true"></div>
   <div class="tell" id="tell" hidden aria-live="polite"></div>
+  <div class="stone" id="stone" hidden aria-live="polite"></div>
   <div class="tipbox" id="tip" hidden role="dialog" aria-label="안내"></div>
   <div class="placeband" id="placeband" aria-hidden="true"></div>
   <div class="mail" id="mail" aria-label="편지"></div>

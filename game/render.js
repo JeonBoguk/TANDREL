@@ -1103,6 +1103,7 @@
         if (o === O.MOUND && Math.floor(this.t * 2 + y) % 3 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 2, by - 7, 1, 1); }
         return;
       }
+      if (o === O.REST || o === O.MONUMENT) { this.restProp(b, w, x, y, o, cx, by, v); return; }
       if (ART && o === O.FENCE) {
         const Wd = ART.RAMP.wood, R = (ox, oy, w2, h2, c) => { b.fillStyle = c; b.fillRect(sx + ox, by + oy, w2, h2); };
         R(0, -10, TS, 3, "#2a2226"); R(0, -5, TS, 3, "#2a2226"); R(0, -9, TS, 1, Wd[5]); R(0, -4, TS, 1, Wd[5]);
@@ -1465,6 +1466,31 @@
           root.PFX.heal(b, sx * RES, sy * RES, p, pop.seed || 1);
           b.restore();
         }
+      }
+    }
+    /** 잠든 곳·기념비 (U7): 겨레 풍습마다 모양이 다르다. 도트로 그 자리에서 그린다 (세 톤 + 굵은 테, 빛은 왼쪽 위) */
+    restProp(b, w, x, y, o, cx, by, v) {
+      const R = (ox, oy, ww, hh, c) => { b.fillStyle = c; b.fillRect(cx + ox, by + oy, ww, hh); }, OL = "#2a2226";
+      const shadow = (rx) => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx + 1, by + 1, rx, 2, 0, 0, Math.PI * 2); b.fill(); };
+      if (o === O.MONUMENT) {   /* 기념비: 받침 위 높은 돌, 앞에 새긴 판 */
+        shadow(9); R(-8, -4, 17, 5, OL); R(-7, -3, 15, 3, "#8c8478"); R(-7, -3, 15, 1, "#b4ac9c");
+        R(-5, -26, 11, 23, OL); R(-4, -25, 9, 21, "#9c968a"); R(-4, -25, 3, 21, "#c2bcae"); R(3, -25, 2, 21, "#77716a"); R(-2, -29, 5, 4, OL); R(-1, -28, 3, 3, "#c2bcae");
+        R(-3, -17, 7, 6, "#5a4a2a"); R(-2, -16, 5, 4, "#c8a04a"); return;
+      }
+      const list = G.restAt(w, x, y), k = list[0] ? list[0].kind : "stone";
+      if (k === "stone") { shadow(5); R(-4, -12, 9, 13, OL); R(-3, -11, 7, 11, "#9c968a"); R(-3, -11, 2, 11, "#c2bcae"); R(3, -11, 1, 11, "#77716a"); R(-3, -13, 7, 2, OL); R(-2, -12, 5, 1, "#c2bcae"); R(-1, -8, 3, 1, "#5f5a52"); R(-1, -6, 3, 1, "#5f5a52"); }
+      else if (k === "cairn") { shadow(7); for (const [ox, oy, ww] of [[-6, -4, 6], [0, -4, 6], [-3, -8, 6], [-5, -12, 4], [1, -11, 4], [-2, -15, 4]]) { R(ox - 1, oy - 1, ww + 2, 5, OL); R(ox, oy, ww, 3, "#8c8478"); R(ox, oy, ww, 1, "#b4ac9c"); } }
+      else if (k === "mound") { shadow(8); b.fillStyle = OL; b.beginPath(); b.ellipse(cx, by - 2, 8, 4, 0, Math.PI, 0); b.fill(); b.fillStyle = "#6f9a4a"; b.beginPath(); b.ellipse(cx, by - 2, 7, 3, 0, Math.PI, 0); b.fill(); R(-4, -5, 4, 1, "#9cc46a");
+        if (w.season !== "겨울") for (const [ox, oy, c] of [[-4, -4, "#f0e07a"], [1, -6, "#e8a0c0"], [4, -3, "#fff4f0"]]) R(ox, oy, 2, 2, c); }
+      else if (k === "tree") {   /* 엘프: 심은 나무. 잠든 지 오래될수록 커진다 */
+        const age = Math.min(1, (w.day - (list[0].day || w.day)) / 120), hh = 8 + Math.round(age * 8), rr = 4 + Math.round(age * 4);
+        shadow(rr); R(-1, -hh, 3, hh, OL); R(0, -hh, 1, hh, "#7a5a3a");
+        b.fillStyle = OL; b.beginPath(); b.arc(cx, by - hh - rr + 2, rr + 1, 0, Math.PI * 2); b.fill(); b.fillStyle = "#4f8a3a"; b.beginPath(); b.arc(cx, by - hh - rr + 2, rr, 0, Math.PI * 2); b.fill();
+        b.fillStyle = "#7cb85a"; b.beginPath(); b.arc(cx - 1, by - hh - rr + 1, Math.max(1, rr - 2), 0, Math.PI * 2); b.fill(); R(2, -3, 4, 3, OL); R(3, -2, 2, 1, "#c8a04a"); }
+      else if (k === "pole") {   /* 수인: 바람 장대에 잠든 이마다 천 한 조각, 바람에 살랑 */
+        shadow(3); R(-1, -26, 3, 27, OL); R(0, -25, 1, 25, "#9a6a3a");
+        const cols = ["#c8503c", "#e0b84a", "#4f7ab8", "#6aa84a", "#a86ab8", "#e8e0d0"], t = this.t || 0;
+        list.slice(0, 6).forEach((r, i) => { const yy = -23 + i * 4, sw = Math.round(Math.sin(t * 3 + i) * 1.5); R(1, yy, 6 + sw, 2, cols[(r.nid || i) % cols.length]); });
       }
     }
     /** 굴뚝 연기: fx.js PFX.smoke (4×4 바이어 디더 + 3톤 명암) */

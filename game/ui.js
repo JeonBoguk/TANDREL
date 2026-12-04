@@ -240,6 +240,9 @@ function actionAt() {
   const fm = item === "hand" && (e.farm || {})[tx + "," + ty];
   if (fm && fm.crop && (fm.crop.dead || (G.CROPS[fm.crop.type] && fm.crop.g >= G.CROPS[fm.crop.type].days)))
     return { label: fm.crop.dead ? "뽑기" : "거두기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 16] };
+  const mon = G.monumentAt(W, tx, ty), rest = G.restAt(W, tx, ty);   /* 기념비·잠든 곳: E로 읽기 (U7) */
+  if (mon) return { label: "읽기", run: () => showStone(mon.title, [mon.line, `${mon.when}${mon.names.length ? " · " + mon.names.join(" · ") : ""}`]), at: [tx + 0.5, ty + 0.5, 34] };
+  if (rest.length) return { label: "읽기", run: () => readRest(rest), at: [tx + 0.5, ty + 0.5, rest[0].kind === "pole" ? 34 : 20] };
   const pl = myFurn ? null : nearPlace();
   if (pl) return { label: inB ? "할 일 보기" : pl.kind === "fields" ? "밭 보기" : `${pl.name || "들어가기"}`, run: () => openMenu(pl), at: [tx + 0.5, ty + 0.5, 14] };
   return { label: TOOL_WORD[item] || (it.weapon ? "휘두르기" : it.seed ? "심기" : it.food || it.energy ? "먹기" : "쓰기"), run: () => useTool(tx, ty) };
@@ -1273,7 +1276,7 @@ function winPeople() {   /* 왼쪽 쪽: 보기 탭 + 찾기 + 얼굴·이름·�
   if ((bioId === null || !W.npcs[bioId]) && list.length) bioId = list[0].id;
   const sel = (label, val, opts, set) => h("select", { "aria-label": label, onchange: (e) => { set(e.target.value); renderWin(); } }, opts.map(([v, l]) => h("option", { value: v, selected: val === v }, l)));
   const left = [pghead("인물", h("span", null, `${list.length}명`)),
-    ptabs([["alive", "사는 사람"], ["follow", "관심 ★"], ["dead", "잠든 이"]], pMode, (v) => { pMode = v; renderWin(); }),
+    ptabs([["alive", "사는 사람"], ["follow", "관심 ★"], ["dead", "잠든 이"]], pMode, (v) => { pMode = v; bioId = null; renderWin(); })   /* 탭을 바꾸면 그 탭의 첫 사람 */,
     h("div", { class: "filters" }, h("input", { type: "search", placeholder: "이름 (엔터)", "aria-label": "이름 검색", value: pSearch, onchange: (e) => { pSearch = e.target.value; renderWin(); } }),
       sel("마을", pTown, [["", "모든 마을"], ...Object.values(W.towns).map((t) => [t.id, t.name])], (v) => { pTown = v; }),
       sel("직업", pJob, [["", "모든 직업"], ...A.CONTENT.jobs.map((j) => [j.id, j.name])], (v) => { pJob = v; })),
@@ -1292,6 +1295,40 @@ const TRAIT_WORDS = [["kindness", 0.68, "다정함"], ["kindness", -0.25, "냉�
 function traitWords(n) { return TRAIT_WORDS.filter(([k, v]) => (v > 0 ? n.traits[k] >= v : n.traits[k] <= -v)).map(([, , l]) => l); }
 function meter(v, col) { return h("span", { class: "meter" }, h("span", { style: `width:${Math.round(v * 100)}%;background:${col || "var(--gold)"}` })); }
 /** 인물 수첩: 이 사람에 대해 '내가 아는 것'만 보여 준다. 캐릭터가 없으면 신의 시점으로 전부 보인다. */
+/* 이야기 (U7, docs/UI_U7_STORY.md): 어떻게 알게 된 일인가. 본 것·신문은 그대로, 들은 것·모르는 것은 '~라고 한다', 내가 한 일은 '나' */
+const SRC_WORD = { seen: "본 것", rumor: "소문", me: "나" };
+function srcMap() { return playing() ? new Map(W.journal.map((j) => [j.e, j.s])) : null; }
+function srcOf(e, src) {
+  if (!playing() || godView) return "seen";
+  const p = W.player; if (e.actor === p.id || e.target === p.id) return "me";
+  const s = src && src.get(e.id); if (s === "told") return "rumor"; if (s || p.known.has(e.id)) return "seen"; return "rumor";
+}
+const rumorText = (t) => t.replace(/다\.?$/, "다고 한다");
+function memCard(n) {   /* 나와의 기억: 이 사람과 내가 함께 겪은 일 (새것부터) */
+  if (!playing() || n.id === W.player.id) return null;
+  const p = W.player, src = srcMap(), mem = W.lifeOf(n.id, 0).filter((e) => e.actor === p.id || e.target === p.id).slice(-8).reverse();
+  if (!mem.length) return null;
+  return h("div", { class: "card soft" }, h("div", { class: "ttl" }, "나와의 기억"), h("div", { class: "lines" }, mem.map((e) => { const m = srcOf(e, src);
+    return h("div", { class: "line" + (m === "rumor" ? " rumor" : "") }, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, m === "rumor" ? rumorText(e.text) : e.text)); })));
+}
+function restCard(n) {   /* 잠든 이의 쪽 맨 위: 겨레 풍습대로 남은 자리 (묘비·나무·돌무덤·바람 장대·들꽃 봉분·마을 책) */
+  const r = G.restOf(W, n.id); if (!r) return h("div", { class: "restcard stone" }, h("b", null, n.name), h("small", null, `${W.date(n.death_day)}에 잠들었다`));
+  const here = playing() && r.x !== undefined && G.townAt(W.ppos.x, W.ppos.y) === r.town;
+  return h("div", { class: "restcard " + r.kind }, h("i", { class: "restpic " + r.kind, "aria-hidden": "true" }),
+    h("div", null, h("b", null, r.name), h("small", null, r.age !== undefined ? `${r.died} · ${r.age}세에 잠들었다` : `${r.born} – ${r.died}`), h("small", null, r.job), h("p", null, `“${r.line}”`),
+      h("div", { class: "restwhere" }, `${W.towns[r.town] ? W.towns[r.town].name + " · " : ""}${r.where}`,
+        here ? h("button", { class: "linkbtn", type: "button", onclick: () => { closeWin(); walkTo(r.x, r.y + 1, null, true); } }, "찾아가기") : null)));
+}
+/* 비석을 읽으면 화면 위에 새긴 글 (셀레스테 추모비처럼). 잠시 뒤 사라지고, 누르면 바로 닫힌다 */
+let stoneT = null;
+function showStone(title, lines) {
+  const b = $("#stone"); b.replaceChildren(h("b", null, `— ${title} —`), ...lines.filter(Boolean).map((l) => h("p", null, l))); b.hidden = false;
+  clearTimeout(stoneT); stoneT = setTimeout(() => { b.hidden = true; }, 7000);
+}
+function readRest(list) {
+  if (list[0].kind === "pole") { showStone("바람 장대", [list.slice(-6).map((r) => r.name).join(" · "), "바람이 되었다"]); return; }
+  const r = list[0]; showStone(r.name, [`${r.died} · ${r.age !== undefined ? r.age + "세 · " : ""}${r.job}`, `“${r.line}”`]);
+}
 function bioCard(n) {
   const hs = Object.entries(n.heritage || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]); // 혈통: 섞인 경우에만, 가족 칸 안에
   const mixed = hs.length > 1 ? hs.map(([k, v]) => `${A.RACES[k] ? A.RACES[k].name : k} ${Math.round(v * 100)}%`).join(" · ") : "";
@@ -1326,7 +1363,8 @@ function bioCard(n) {
         n.bio ? h("div", { class: "bioline quote" }, `“${n.bio}”`) : null,
         h("div", { class: "chips" }, tw.length ? tw.map((t) => h("span", { class: "chip" }, t)) : h("span", { class: "bioline faint" }, pov ? "아직 잘 모르는 사람이다." : ""), n.dream && dreamKnown ? h("span", { class: "chip green" }, "꿈: " + A.dreamName(n)) : null)),
     ),
-    dreamBox, relBox,   /* 순서: 머리 → 꿈 → 나와의 사이 → 가족 → 내가 아는 일 → 버튼 (docs/ui-wire/08_people.png) */
+    !n.alive ? restCard(n) : null,   /* 잠든 이: 풍습대로 남은 자리 (U7) */
+    dreamBox, relBox, memCard(n),   /* 순서: 머리 → (잠든 곳) → 꿈 → 나와의 사이 → 나와의 기억 → 가족 → 내가 아는 일 → 버튼 */
     (fam.length || mixed) ? h("div", { class: "card soft" }, h("div", { class: "ttl" }, "가족"),
       fam.length ? h("div", { class: "faces" }, fam.map((f) => h("button", { class: "facebtn", type: "button", title: f.x.name, onclick: () => { bioId = f.x.id; renderWin(); } }, h("span", { class: "pface" }, portraitCanvas(f.x, 36)), h("span", { class: "fl" }, f.rel + (f.x.alive ? "" : " (잠듦)"))))) : null,
       mixed ? h("div", { class: "faint" }, `혈통 ${mixed}`) : null) : null,
@@ -1441,8 +1479,9 @@ function winChron() {   /* 왼쪽 쪽: 마을 탭 + 해 목록 + 원한의 사�
   } else if (chronSel === "first") { const born = W.events.filter((e) => e && e.kind === "job_born");
     right = [pghead("처음 생긴 일"), born.length ? h("div", { class: "lines" }, born.map((e) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text)))) : h("p", { class: "faint" }, "아직 없다. 사람들의 삶에 필요가 쌓이면 누군가 새 일을 시작한다."),
       h("p", { class: "faint" }, `아직 이 세계에 없는 일: ${A.CONTENT.jobs.filter((j) => !W.jobOpen(j.id)).map((j) => j.name).join(", ") || "없음"}`)];
-  } else { const g = years.find((x) => x.y === chronSel);
-    right = [pghead(`${chronSel}년`), h("div", { class: "lines" }, g.list.map((e) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(e.day).replace(/^\d+년 /, "")), h("span", { class: "t" }, e.text, " ", whoL(e.actor), e.target !== e.actor ? whoL(e.target) : null))))];
+  } else { const g = years.find((x) => x.y === chronSel), src = srcMap(), list = g.list.slice().reverse();   /* 한 해 = 책 한 장: 일어난 차례대로, 첫 글자는 머리글자 */
+    right = [pghead(`${chronSel}년의 일`), h("div", { class: "chapter" }, list.map((e, i) => { const m = srcOf(e, src), t = m === "rumor" ? rumorText(e.text) : e.text;
+      return h("p", { class: "cline " + m }, i === 0 ? [h("span", { class: "dropcap" }, t.slice(0, 1)), t.slice(1)] : t, " ", h("span", { class: "cwhen" }, W.date(e.day).replace(/^\d+년 /, "")), h("span", { class: "cmark " + m }, SRC_WORD[m])); }))];
   }
   return [spread(left, right)];
 }
@@ -1763,7 +1802,8 @@ function setupBook() {
   $("#world").addEventListener("pointerdown", () => set(false));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); }, true);
   $("#bookpop").prepend(h("button", { class: "popclose", type: "button", "aria-label": "닫기", onclick: () => set(false) }, "× 닫기"));   /* 휴대폰: 닫는 곳이 보이게 */
-  $("#tell").addEventListener("pointerdown", hideTell);   /* 선배의 한 줄: 누르면 닫힌다 */
+  $("#tell").addEventListener("pointerdown", hideTell);
+  $("#stone").addEventListener("pointerdown", () => { $("#stone").hidden = true; });   /* 선배의 한 줄: 누르면 닫힌다 */
 }
 function setupTouch() {
   // 좁은 화면에서는 내 상태 판을 시계 아래에 붙인다

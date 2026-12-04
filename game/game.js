@@ -15,7 +15,7 @@
   const FRONT = (A.CONTENT.towns.find((t) => t.border) || A.CONTENT.towns[0]).id; // 마왕군과 맞닿은 국경 마을
   const MW = Math.max(300, ...A.CONTENT.towns.map((t) => t.pos[0] + 22)), MH = Math.max(200, ...A.CONTENT.towns.map((t) => t.pos[1] + 22));
   const T = { GRASS: 0, DIRT: 1, SAND: 2, WATER: 3, DEEP: 4, CLIFF: 5, FLOOR: 6, PAVE: 7, FIELD: 8, WASTE: 9, BRIDGE: 10, GRAVEL: 11 };
-  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14, DECOR: 15 };
+  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14, DECOR: 15, REST: 16, MONUMENT: 17 };   /* REST·MONUMENT: 잠든 곳·기념비 (U7) */
   const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN, O.DECOR]);
   const TOWN_BOX = { x0: -17, x1: 16, y0: -11, y1: 16 };
   const BUILD_DEF = [
@@ -468,7 +468,7 @@
     Object.assign(MAP, buildMap(defs, mods));
     MAP.sig = sig;
     MAP.ver = (MAP.ver || 0) + 1;
-    walkers.clear();
+    walkers.clear(); if (w.land) stampRests(w);
     return true;
   }
   function objAt(w, x, y) {
@@ -1294,6 +1294,7 @@
     A.syncContent(w); // 저장된 세계에 새로 더해진 마을·인물을 들인다
     rebuildMap(w);
     w.onMapChange = (quiet) => { rebuildMap(w); if (G.onMapChange) G.onMapChange(quiet); };
+    syncRests(w);   /* 잠든 곳·기념비 (U7) */
     const e0 = ext(w);
     if (e0.respread) { // 마을 사이가 넓어진 저장: 땅의 기록을 가장 가까운 마을과의 거리를 지켜 새 마을 자리로 옮긴다
       const k = e0.respread, oldW = e0.mw || MW, towns = A.allTownDefs(w).map((t) => ({ nx: t.pos[0], ny: t.pos[1], ox: Math.round(t.pos[0] / k), oy: Math.round(t.pos[1] / k) }));
@@ -1365,10 +1366,71 @@
     if (p.trip) return "마차를 타고 가는 중";
     return null;
   }
+  // ================================================================ 잠든 곳과 기념비 (U7, docs/UI_U7_STORY.md)
+  /* 장례가 끝나면 그 겨레의 풍습대로 잠든 곳이 생긴다(인간 묘비 · 엘프 나무 · 드워프 돌무덤 · 수인 바람 장대 · 하플링 들꽃 봉분).
+     큰 일(승리·해방·나라 세움·용사·산적 물리침)이 있던 마을 광장에는 기념비가 선다 (마을마다 셋까지).
+     w.land.rests / w.land.monuments에 새긴 글까지 함께 적어 둔다 (사건 기록은 저장할 때 솎아지므로) */
+  const REST_RACE = { human: "stone", elf: "tree", dwarf: "cairn", beastkin: "pole", halfling: "mound" };
+  const REST_VALUE = { honor: "stone", wealth: "stone", harmony: "mound", lore: "book", wild: "tree", craft: "cairn" };
+  const REST_WHERE = { stone: "신전 뒤뜰에 잠들어 있다", tree: "숲가의 나무가 되었다", cairn: "돌무덤에 이름과 솜씨를 새겼다", pole: "바람이 되었다", mound: "들꽃 언덕에 잠들어 있다", book: "마을 책에 이름이 적혀 있다" };
+  const REST_ANCHOR = { stone: ["temple", 0, -1], tree: ["square", -13, 11], cairn: ["square", 9, -7], pole: ["square", 14, 11], mound: ["square", -13, -9] };
+  const MONUMENT_KINDS = { victory: "승리", liberation: "해방", nation_founded: "나라를 세움", hero: "용사", bandits_beaten: "산적을 물리침", independence: "홀로 섬" };
+  function restKindOf(n) { const r = A.RACES[n.race] || {}; return REST_RACE[n.race] || REST_RACE[r.base] || (r.culture && REST_VALUE[r.culture.value]) || "stone"; }
+  const RESTS = (w) => (w.land.rests = w.land.rests || []), MONS = (w) => (w.land.monuments = w.land.monuments || []);
+  function freeSpot(w, town, ax, ay, taken) {   /* 앞 칸 둘레에서 풀밭 빈 칸 (길·건물·나무 위가 아닌 곳) */
+    for (let r = 0; r <= 9; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const x = ax + dx, y = ay + dy; if (!MAP.inb(x, y)) continue;
+      const i = MAP.I(x, y), t = MAP.tile[i];
+      if ((t !== T.GRASS && t !== T.DIRT) || MAP.solid[i] >= 0 || MAP.obj[i] !== O.NONE || taken.has(i) || townAt(x, y) !== town) continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([u, v]) => MAP.inb(x + u, y + v) && MAP.tile[MAP.I(x + u, y + v)] === T.PAVE)) continue;   // 길가는 비운다
+      return [x, y];
+    }
+    return null;
+  }
+  function stampRests(w) {   /* 지도를 다시 지을 때마다 잠든 곳·기념비를 지도 칸에 다시 놓는다 (걸을 수는 있다) */
+    for (const r of RESTS(w)) if (r.x !== undefined && MAP.inb(r.x, r.y) && MAP.obj[MAP.I(r.x, r.y)] === O.NONE) MAP.obj[MAP.I(r.x, r.y)] = O.REST;
+    for (const m of MONS(w)) if (MAP.inb(m.x, m.y) && MAP.obj[MAP.I(m.x, m.y)] === O.NONE) MAP.obj[MAP.I(m.x, m.y)] = O.MONUMENT;
+  }
+  function epitaphOf(w, n) {   /* 한 줄: 그 사람 삶에서 가장 큰 일 (죽음·장례 말고) */
+    const SKIP = new Set(["death", "murder", "fallen", "burial", "funeral", "ill", "injury", "enlist", "travel", "return", "arrival", "journey", "caught", "arrest", "theft", "quarrel", "insult", "gossip"]);   /* 떠남·다툼·병 같은 일은 묘비에 새기지 않는다 */
+    const life = w.lifeOf(n.id, 2).filter((e) => !SKIP.has(e.kind) && (e.sent || 0) >= 0).sort((a, b) => b.imp - a.imp || b.day - a.day);
+    if (n.dream && n.dreamDone) return `꿈을 이뤘다: ${A.dreamName ? A.dreamName(n) : ""}`;
+    return life[0] ? life[0].text.replace(/\.$/, "") : `${w.towns[n.home] ? w.towns[n.home].name : "이 땅"}에서 살았다`;
+  }
+  function syncRests(w) {   /* 장례가 치러진 사람마다 잠든 곳을 하나 (옛 저장은 불러올 때 남아 있는 장례 기록으로) */
+    const have = new Set(RESTS(w).map((r) => r.nid)), taken = new Set(RESTS(w).filter((r) => r.x !== undefined).map((r) => MAP.I(r.x, r.y)));
+    for (const e of w.events) {
+      if (!e || e.kind !== "burial" || e.target === null || e.target === undefined || have.has(e.target) || !w.towns[e.town]) continue;
+      const n = w.npcs[e.target]; if (!n) continue;
+      const kind = restKindOf(n), death = w.events.find((x) => x && x.target === n.id && ["death", "murder", "fallen"].includes(x.kind)), dday = n.death_day ?? (death ? death.day : e.day - 2);
+      const rec = { nid: n.id, name: n.name, town: e.town, kind, day: e.day, born: w.date(Math.max(0, dday - (n.age_days || 0))).replace(/ \d+일$/, ""), age: A.age(n), died: w.date(dday).replace(/ \d+일$/, ""), job: w.jobName(n), line: epitaphOf(w, n), where: REST_WHERE[kind] };
+      const a = REST_ANCHOR[kind];
+      if (a) {
+        const pole = kind === "pole" && RESTS(w).find((r) => r.town === e.town && r.kind === "pole" && r.x !== undefined);   /* 바람 장대는 마을에 하나, 천 조각만 늘어난다 */
+        const pl = placeOf(e.town, a[0]) || placeOf(e.town, "square");
+        const spot = pole ? [pole.x, pole.y] : pl ? freeSpot(w, e.town, pl.x + a[1], pl.y + a[2], taken) : null;
+        if (spot) { rec.x = spot[0]; rec.y = spot[1]; taken.add(MAP.I(spot[0], spot[1])); }
+      }
+      RESTS(w).push(rec); have.add(n.id);
+    }
+    for (const e of w.events) {   /* 기념비 */
+      if (!e || !MONUMENT_KINDS[e.kind] || !w.towns[e.town] || MONS(w).some((m) => m.e === e.id) || MONS(w).filter((m) => m.town === e.town).length >= 3) continue;
+      const sq = placeOf(e.town, "square"); if (!sq) continue;
+      const spot = freeSpot(w, e.town, sq.x + 2, sq.y - 3, taken); if (!spot) continue;
+      const names = [e.actor, e.target].filter((id) => id !== null && id !== undefined && w.npcs[id]).map((id) => w.npcs[id].name);
+      MONS(w).push({ e: e.id, town: e.town, x: spot[0], y: spot[1], title: `${w.towns[e.town].name}의 ${MONUMENT_KINDS[e.kind]}`, line: e.text.replace(/\.$/, ""), when: w.date(e.day).replace(/ \d+일$/, ""), names });
+      taken.add(MAP.I(spot[0], spot[1]));
+    }
+    stampRests(w);
+  }
+  const restAt = (w, x, y) => RESTS(w).filter((r) => r.x === x && r.y === y);
+  const monumentAt = (w, x, y) => MONS(w).find((m) => m.x === x && m.y === y) || null;
+  const restOf = (w, nid) => RESTS(w).find((r) => r.nid === nid) || null;
   function tick(w, mins) {
     if (w.player && w.player.alive && (!w.__spellChk || w.__spellChk !== w.day * 100 + Math.floor(w.clock / 60))) { w.__spellChk = w.day * 100 + Math.floor(w.clock / 60); ensureSpell(w); }
     const p = w.player;
-    A.advance(w, mins);
+    const d0 = w.day; A.advance(w, mins); if (w.day !== d0) syncRests(w);   /* 장례·큰 일은 하루 끝에 기록된다 */
     // 배고픔: 깨어 있는 동안 조금씩 찬다 (반나절에 1). 먹으면 준다. 하루가 끝날 때 마을 밥(밥값)으로도 준다. 4가 넘으면 몸이 상한다
     if (p && p.alive && !p.at_war && !p.asleep) { p.hunger = Math.min(6, (p.hunger || 0) + mins / 720); if (p.hunger >= 3) p.energy = Math.max(0, p.energy - mins * 0.03); }
     if (p && p.alive && !p.at_war && p.jail === 0 && afterMidnight(w)) {
@@ -3485,7 +3547,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    get fight() { return fight; }, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    get fight() { return fight; }, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

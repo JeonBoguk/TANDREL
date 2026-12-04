@@ -735,6 +735,26 @@
         t.check(!logs.some(([x, , k]) => k && k.startsWith("mail") && x.includes("선배")), "선배의 첫 말은 봉투에 숨지 않는다");
       } finally { G.onLog = L0; }
     } },
+    { id: "rests", name: "잠든 곳(U7): 장례가 끝나면 겨레 풍습대로 잠든 곳이 생기고, 큰 일이 있던 마을 광장에는 기념비가 선다", run(t) {
+      const W = t.w, p = t.p();
+      const pick = (race) => W.alive().find((n) => n !== p && n.race === race && !n.at_war && W.towns[n.town] && !W.towns[n.town].fallen);
+      const dead = ["human", "elf", "dwarf"].map(pick).filter(Boolean);
+      if (!dead.length) { t.note("고를 주민이 없다"); return; }
+      for (const n of dead) W.die(n, "병으로");
+      G.tick(W, 1440 * 3 + 60);
+      for (const n of dead) {
+        const r = G.restOf(W, n.id);
+        t.check(!!r, `${n.name}(${n.race})의 잠든 곳이 생긴다`);
+        if (!r) continue;
+        t.check(r.kind === G.restKindOf(n), `${n.race}는 풍습대로 '${r.kind}'`);
+        t.check(r.x === undefined || G.restAt(W, r.x, r.y).some((x) => x.nid === n.id), "지도 칸에서 그 사람의 잠든 곳을 찾는다");
+        t.check(!!r.line && !!r.born && !!r.died, "묘비 글(한 줄·해)이 적힌다");
+      }
+      const town = p.town, ev = W.record("victory", `${W.towns[town].name} 사람들이 마을을 지켜냈다`, { town, imp: 6 });
+      G.syncRests(W);
+      const sq = Object.values(W.land.monuments || {}).find((m) => m.e === ev.id);
+      t.check(!!sq && G.monumentAt(W, sq.x, sq.y) === sq, "큰 일이 있던 마을 광장에 기념비가 서고 지도 칸에서 읽힌다");
+    } },
     { id: "notice", name: "알림 모양(U4): 엔진 기록이 봉투·삶의 일·생각 거품으로 나뉘고, 얻은 물건과 마을 들어섬은 따로 알린다", run(t) {
       const W = t.w, p = t.p(); const logs = [], got = []; const L0 = G.onLog, P0 = G.onPlace, N0 = G.onGain;
       G.onLog = (x, tone, kind) => logs.push([x, tone, kind]); G.onGain = (id, n) => got.push([id, n]);
