@@ -1748,11 +1748,12 @@ function setupTouch() {
   const act = h("button", { class: "padbtn big", type: "button", "aria-label": "행동" }, "말 걸기");
   const use = h("button", { class: "padbtn atk", type: "button", "aria-label": "공격", hidden: true }, "공격"); // 무기를 들었거나 맨손·싸움 중일 때
   const tool = h("button", { class: "padbtn tool", type: "button", "aria-label": "도구 (길게 누르면 단축칸)" });
-  const spc = h("button", { class: "padbtn", type: "button", "aria-label": "특기", hidden: true }, "특기"), cyc = h("button", { class: "padbtn", type: "button", "aria-label": "속성 바꾸기", hidden: true }, "속성"); // 싸움 중에만
+  const spc = h("button", { class: "padbtn s270", type: "button", "aria-label": "특기", hidden: true }, "특기"), cyc = h("button", { class: "padbtn s225", type: "button", "aria-label": "속성 바꾸기", hidden: true }, "속성"); // 싸움 중에만 (도구 자리를 쓴다)
   const fan = h("div", { class: "fan", hidden: true });
-  $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, h("div", { class: "fightbtns" }, spc, cyc), use, tool, act, fan)));
+  /* 엄지 호: 큰 버튼 둘레 반지름 96px에 작은 버튼을 180°·225°·270°로 고르게. 부채꼴은 바깥 반지름 168px에 180°~270° */
+  $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, act, use, tool, spc, cyc, fan)));
   spc.addEventListener("click", () => { if (playing() && G.fight) useSkill("z"); }); cyc.addEventListener("click", () => { if (playing() && G.fight) useSkill("x"); });   // 휴대폰: 마법 칸 Z·X
-  setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()); if (spc.hidden === on) { spc.hidden = !on; cyc.hidden = !on || !G.fight.myEls.length; } }, 250);
+  setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()); if (spc.hidden === on) { spc.hidden = !on; cyc.hidden = !on || !G.fight.myEls.length; tool.hidden = on; } }, 250);
   // 버튼 글자는 지금 누르면 일어날 일 (말 걸기·갈기·줍기·들어가기…)
   setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) { act.textContent = a.label; if (W.day - tut().t0 < 3 && !tut().off) { act.classList.remove("ping"); void act.offsetWidth; act.classList.add("ping"); } } const e = G.ext(W), wpn = !!(G.ITEMS[e.hot[e.sel]] || {}).weapon || (e.hot[e.sel] || "hand") === "hand" /* 맨손이면 주먹질 버튼 */ || !!(G.fight && !G.fight.done); if (use.hidden === wpn) use.hidden = !wpn; }, 200);
   let toolSig = "";
@@ -1785,7 +1786,7 @@ function setupTouch() {
   const openFan = () => {
     const e = G.ext(W), items = e.hot.slice(0, 6); if (!items.length) return;
     fanOn = true; fanPick = e.sel;
-    const n = items.length, a0 = 190, a1 = n > 1 ? 300 : 245, rr = 96;
+    const n = items.length, a0 = 180, a1 = n > 1 ? 270 : 225, rr = 168;
     fan.replaceChildren(...items.map((it, i) => { const a = (a0 + (n > 1 ? (a1 - a0) * i / (n - 1) : 0)) * Math.PI / 180;
       return h("span", { class: "fslot" + (i === e.sel ? " on" : ""), style: `transform: translate(${Math.round(Math.cos(a) * rr)}px, ${Math.round(Math.sin(a) * rr)}px)` }, icon(it, 24)); }));
     fan.hidden = false;

@@ -880,17 +880,19 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .touch .stick { position: absolute; display: none; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 3px solid rgba(58, 36, 22, 0.8); background: rgba(255, 250, 235, 0.35); place-items: center; }
 .stickzone.on .stick { display: grid; }
 .touch .stick .knob { width: 44px; height: 44px; border-radius: 50%; background: #f6ecd2; border: 3px solid #3a2416; transition: none; }
-.touch .padacts { position: absolute; right: max(14px, env(safe-area-inset-right, 0px)); bottom: max(14px, env(safe-area-inset-bottom, 0px)); width: 190px; height: 190px; display: block; }
-.touch .padacts .padbtn { position: absolute; pointer-events: auto; border-radius: 50%; border: 3px solid #3a2416; background: #f6ecd2; color: #3a2416; font-family: var(--pix); font-size: 12px; font-weight: 700; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.45); padding: 0; display: grid; place-items: center; touch-action: none; }
+.touch .padacts { position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px)); width: 240px; height: 240px; display: block; }
+/* 엄지 호: 큰 버튼 중심 (190, 190). 작은 버튼 58px은 반지름 96px 위에. 평소 공격 190°·도구 250°, 싸움 중 공격 190°·특기 235°·속성 280° (같은 간격) */
+.touch .padacts .padbtn { position: absolute; width: 58px; height: 58px; pointer-events: auto; border-radius: 50%; border: 3px solid #3a2416; background: #f6ecd2; color: #3a2416; font-family: var(--pix); font-size: 12px; font-weight: 700; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.45); padding: 0; display: grid; place-items: center; touch-action: none; }
 .touch .padacts .padbtn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(58, 36, 22, 0.45); }
-.touch .padbtn.big { right: 0; bottom: 0; width: 80px; height: 80px; background: #a8322a; color: #fff4dc; font-size: 13px; line-height: 1.2; text-align: center; }
-.touch .padbtn.atk { right: 92px; bottom: 4px; width: 56px; height: 56px; }
-.touch .padbtn.tool { right: 64px; bottom: 86px; width: 52px; height: 52px; }
-.touch .padbtn.tool canvas { width: 28px !important; height: 28px !important; image-rendering: pixelated; }
-.touch .fightbtns { position: absolute; right: 0; bottom: 96px; display: flex; flex-direction: column; gap: 8px; }
-.touch .fightbtns .padbtn { position: static; width: 48px; height: 48px; }
-.touch .fan { position: absolute; right: 90px; bottom: 112px; width: 0; height: 0; }
-.touch .fslot { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; border: 3px solid #3a2416; background: #f6ecd2; display: grid; place-items: center; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.45); }
+.touch .padacts .padbtn.big { left: 148px; top: 148px; width: 84px; height: 84px; background: #a8322a; color: #fff4dc; font-size: 13px; line-height: 1.2; text-align: center; padding: 6px; }
+.touch .padacts .padbtn.atk { left: 66px; top: 144px; }
+.touch .padacts .padbtn.tool { left: 128px; top: 71px; }
+.touch .padacts .padbtn.s225 { left: 106px; top: 82px; }
+.touch .padacts .padbtn.s270 { left: 178px; top: 66px; }
+.touch .pad:has(.fan:not([hidden])) { z-index: 7; }   /* 부채꼴은 수첩 버튼 위로 */
+.touch .padbtn.tool canvas { width: 30px !important; height: 30px !important; image-rendering: pixelated; }
+.touch .fan { position: absolute; left: 190px; top: 190px; width: 0; height: 0; }
+.touch .fslot { position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; border-radius: 50%; border: 3px solid #3a2416; background: #f6ecd2; display: grid; place-items: center; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.45); }
 .touch .fslot.on { background: #dfeac0; border-color: #4f7a3a; }
 .touch .fslot canvas { width: 24px !important; height: 24px !important; image-rendering: pixelated; }
 .touch .hotbar, .touch .handname { display: none; }
