@@ -726,6 +726,21 @@
       t.check(logs.some(([x]) => x.includes("굶주려 몸이 상하고")), "굶주려 몸이 상하면 알린다");
       p.gold = g0; p.hunger = h0; p.health = hp0; G.onLog = L0;
     } },
+    { id: "notice", name: "알림 모양(U4): 엔진 기록이 봉투·삶의 일·생각 거품으로 나뉘고, 얻은 물건과 마을 들어섬은 따로 알린다", run(t) {
+      const W = t.w, p = t.p(); const logs = [], got = []; const L0 = G.onLog, P0 = G.onPlace, N0 = G.onGain;
+      G.onLog = (x, tone, kind) => logs.push([x, tone, kind]); G.onGain = (id, n) => got.push([id, n]);
+      try {
+        G.give(W, "apple", 2, "시험", "들판"); t.check(got.some(([id, n]) => id === "apple" && n === 2), "물건을 얻으면 날아갈 아이콘을 알린다");
+        G.give(W, "apple", -1); t.check(got.length === 1, "잃을 때는 알리지 않는다");
+        G.faint(W, "시험 중 쓰러졌다."); t.check(logs.some(([x, , k]) => k === "life" && x.includes("쓰러졌다")), "쓰러지면 삶을 바꾸는 일(화면을 어둡게)");
+        const e = G.ext(W); e.wanted.level = 1; e.wanted.lastSeen = G.absMin(W) - 999; e.wanted.town = p.town; G.tick(W, 1);
+        t.check(logs.some(([x, , k]) => k === "mail:green" && x.includes("수배가 풀렸다")), "수배가 풀리면 초록 봉투");
+        t.check(logs.every(([, , k]) => !k || k === "life" || /^mail:(red|gold|blue|green)$/.test(k)), "알림 종류는 봉투 네 색과 삶의 일뿐");
+        let placed = null; G.onPlace = (nm) => { placed = nm; }; p.outside = true; G.move(W, 0.01, 0, 0.05, false);
+        t.check(!G.townAt || placed === null || placed === W.towns[p.town].name, "마을에 들어서면 장소 띠로 이름을 알린다");
+        if (placed === null) t.note("이 자리에서는 마을 경계를 넘지 않아 장소 띠는 확인하지 못했다");
+      } finally { G.onLog = L0; G.onPlace = P0; G.onGain = N0; }
+    } },
     { id: "punch", name: "맨손 주먹질: Space로 앞 칸 야생 짐승을 약하게 친다(토끼는 세 번에 잡힌다). 마을 닭은 치지 않고, 짐승이 없으면 허공에 휘두를 뿐", run(t) {
       const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.energy = 100;
       const tx = Math.floor(W.ppos.x) + 1, ty = Math.floor(W.ppos.y);

@@ -392,8 +392,8 @@
     const cur = startsOf(p.job, m)[m.step] || {};
     const kit = cur.kit; if (kit) for (const [id, k] of Object.entries(kit)) G.give(w, id, k, "선배에게 받기", mentor ? mentor.name : "촌장"); // 지금 단계 일의 재료
     // 첫날 저녁: 선배가 주점에서 밥을 사며 마을 사람들 얘기를 해 준다 (약속 → 미션)
-    G.log(w, `${senior ? `${A.JOBS[p.job].name} 선배 ${senior.name}: ` : mentor ? `${chief.title} ${mentor.name}: ` : "길드 사람: "}“${skip ? "거들 때 한 번 해 봤다며? 그럼 그건 넘어가자. " + String(cur.say).replace(/^잘했어\. /, "") : cur.say}”`, "good");
-    if (mentor && !again && G.hour(w) < 16) { const ap = A.makeAppt(w, mentor, p, { act: "meal", day: w.day, hour: 18 }); if (ap) { const am = apptMission(w, mentor, ap); if (am) am.welcome = true; G.log(w, `${mentor.name}: “그리고 오늘 저녁 6시에 주점에서 밥 먹자. 내가 살게. 마을 사람들 얘기도 해 줄게.”`, "good"); } } // 할 일 다음에 저녁 약속
+    G.log(w, `${senior ? `${A.JOBS[p.job].name} 선배 ${senior.name}: ` : mentor ? `${chief.title} ${mentor.name}: ` : "길드 사람: "}“${skip ? "거들 때 한 번 해 봤다며? 그럼 그건 넘어가자. " + String(cur.say).replace(/^잘했어\. /, "") : cur.say}”`, "good", "mail:gold");
+    if (mentor && !again && G.hour(w) < 16) { const ap = A.makeAppt(w, mentor, p, { act: "meal", day: w.day, hour: 18 }); if (ap) { const am = apptMission(w, mentor, ap); if (am) am.welcome = true; G.log(w, `${mentor.name}: “그리고 오늘 저녁 6시에 주점에서 밥 먹자. 내가 살게. 마을 사람들 얘기도 해 줄게.”`, "good", "mail:green"); } } // 할 일 다음에 저녁 약속
     return m;
   }
   function storyTick(w) {
@@ -401,7 +401,7 @@
     const m = EX(w).missions.find((x) => x.type === "story" && !x.done); if (!m) return;
     if (m.job === "hand" && p.job !== "hand") { // 일을 정했다: 거들기를 마치고 그 일의 첫 걸음으로
       m.done = true; const who = m.mentor !== null && w.npcs[m.mentor] ? w.npcs[m.mentor].name : "촌장";
-      G.log(w, `${who}: “${jo(A.JOBS[p.job].name, "이라/라")}, 잘 골랐소. 이제 그 일을 제대로 배워 보시오.”`, "good");
+      G.log(w, `${who}: “${jo(A.JOBS[p.job].name, "이라/라")}, 잘 골랐소. 이제 그 일을 제대로 배워 보시오.”`, "good", "mail:gold");
       const tw = (m.trial || []).find((t) => t.job === p.job); beginStory(w, true, tw ? tw.wid : null); return;
     }
     const steps = startsOf(m.job, m), st = steps[m.step]; if (!st) { m.done = true; return; }
@@ -412,12 +412,12 @@
     const next = steps[m.step], who = m.mentor !== null && w.npcs[m.mentor] ? w.npcs[m.mentor].name : "길드 사람";
     if (next && next.kit) for (const [id, k] of Object.entries(next.kit)) G.give(w, id, k, "받기", who);
     if (next && next.pick) EX(w).jobPick = true; // 직업 고르는 창을 띄운다 (ui)
-    if (next) G.log(w, `${m.job === "hand" ? "마을 일 거들기" : "첫 걸음"}: ‘${stText(w, st, m)}’ 마침 (금화 ${st.reward}). ${who}: “${next.say}”`, "good");
+    if (next) G.log(w, `${m.job === "hand" ? "마을 일 거들기" : "첫 걸음"}: ‘${stText(w, st, m)}’ 마침 (금화 ${st.reward}). ${who}: “${next.say}”`, "good", "mail:gold");
     else {
       m.done = true; p.fame += 2;
       w.record("quest", `${jo(p.name, "이/가")} ${w.towns[p.town].name}에서 ${(A.JOBS[m.job] || {}).name || ""}로서 첫 걸음을 뗐다`, { actor: p.id, target: m.mentor, town: p.town, imp: 3, sent: 3, wr: 0.2 });
       if (m.mentor !== null && w.npcs[m.mentor]) adjust(w.npcs[m.mentor], p.id, 10);
-      G.log(w, `첫 걸음을 다 마쳤다! (금화 ${st.reward}, 명성 +2) ${who}: “이제 제 몫을 하는구먼. 앞으로가 기대돼.”`, "good");
+      G.log(w, `첫 걸음을 다 마쳤다! (금화 ${st.reward}, 명성 +2) ${who}: “이제 제 몫을 하는구먼. 앞으로가 기대돼.”`, "good", "mail:gold");
       beginArc(w, m.mentor);
     }
   }
@@ -467,7 +467,7 @@
     const from = k === 0 ? st.mentor : who ? who.id : st.mentor, nm = from !== null && from !== undefined && w.npcs[from] ? w.npcs[from].name : "이웃";
     if (c.kind === "fetch") { if (!obtainable(w, p.town, "berry")) return; addMission(w, { type: "fetch", item: "berry", n: 4, from, reward: 10 }); }
     else addMission(w, { type: "chore", kind: c.kind, from, base: c.now(w), reward: c.reward });
-    G.log(w, `${nm}: “${c.say()}”`, "good");
+    G.log(w, `${nm}: “${c.say()}”`, "good", "mail:gold");
   }
   function choreTick(w) {
     const e = EX(w);
@@ -532,11 +532,11 @@
       if (g.now(w, p, m.d) < g.need(w, p, m.d)) return;
       m.doneS.push(DREAM_PATHS[m.path].stages.indexOf(g)); p.fame += 1;
       const next = dreamNext(w, m);
-      if (next) { G.log(w, `꿈에 한 걸음: ‘${g.text(w, p, m.d)}’ (명성 +1). “${next.say}”`, "good"); continue; }
+      if (next) { G.log(w, `꿈에 한 걸음: ‘${g.text(w, p, m.d)}’ (명성 +1). “${next.say}”`, "good", "mail:gold"); continue; }
       m.done = true; p.fame += 3;
       const D = A.DREAMS[m.path], dd = p.dream || m.d;
       w.record("dream_done", D.done ? D.done(p, w, dd) : `${jo(p.name, "이/가")} 오랜 꿈을 이뤘다`, { actor: p.id, town: p.town, imp: 5, sent: 2, wr: 0.5 });
-      G.log(w, `꿈을 이뤘다: ‘${A.dreamName(p)}’ (명성 +3). 이제 새로운 꿈을 품어도 좋다.`, "good");
+      G.log(w, `꿈을 이뤘다: ‘${A.dreamName(p)}’ (명성 +3). 이제 새로운 꿈을 품어도 좋다.`, "good", "life");
       p.dream = null; askDreamLater(w, null); return;
     }
   }
@@ -547,11 +547,11 @@
     const N = w.natWar, side = G.natSide(w), h = G.hour(w);
     for (const m of e.missions) if (!m.done && m.type === "levy") {
       const T = w.towns[m.town];
-      if (!N || N.since !== m.war) { m.done = true; if (m.got > 0) { p.gold += 10 * m.got; p.fame += m.got; G.log(w, `전쟁이 끝났다. 싸운 몫으로 금화 ${10 * m.got}닢을 받았다.`, "good"); } else G.log(w, "전쟁이 끝나 징집이 풀렸다.", "quiet"); continue; }
+      if (!N || N.since !== m.war) { m.done = true; if (m.got > 0) { p.gold += 10 * m.got; p.fame += m.got; G.log(w, `전쟁이 끝났다. 싸운 몫으로 금화 ${10 * m.got}닢을 받았다.`, "good", "mail:gold"); } else G.log(w, "전쟁이 끝나 징집이 풀렸다.", "quiet"); continue; }
       const due = w.day > m.due || (w.day === m.due && h >= 8);
       if (due && !m.taken && p.town !== m.town && !p.trip && p.jail === 0 && !p.at_war && !p.asleep) { // 징집관이 데려간다
         m.taken = true; p.outside = false; w.move(p, m.town); if (G.placeIn) G.placeIn(w, m.town, "guild");
-        G.log(w, `징집관이 찾아와 ${jo(T.name, "으로/로")} 데려갔다. 길드에서 출전하라.`, "warn");
+        G.log(w, `징집관이 찾아와 ${jo(T.name, "으로/로")} 데려갔다. 길드에서 출전하라.`, "warn", "life");
         if (Story.onForced) Story.onForced(m);
       } else if (due && p.town === m.town) { m.taken = true; m.away = null; }
       if (due && m.taken && p.town !== m.town && m.got < m.n) {
@@ -561,7 +561,7 @@
           const ex = G.ext(w), home = p.home; ex.wanted = { town: home, level: Math.min(3, (ex.wanted.town === home ? ex.wanted.level : 0) + 2), lastSeen: G.absMin ? G.absMin(w) : 0 };
           for (const n of w.residents(home, true)) if (n.controller !== "player" && A.isAdult(n)) adjust(n, p.id, -5);
           w.record("desert", `${jo(p.name, "이/가")} ${A.nationName(w, m.side)}의 국경 싸움에서 달아나 탈영병이 되었다`, { actor: p.id, town: home, imp: 4, wr: 0.8, sent: -4 });
-          G.log(w, "복무를 버리고 떠났다. 탈영병으로 수배되었다.", "warn");
+          G.log(w, "복무를 버리고 떠났다. 탈영병으로 수배되었다.", "warn", "life");
         }
       } else if (p.town === m.town) m.away = null;
     }
@@ -572,12 +572,12 @@
     if (pupil && days < 60) return;
     if (!mage && !pupil && days < 60) {
       const bm = G.battleMages(w, side).length;
-      if (bm >= MAGE_QUOTA) { if (!(e.levyNote || {})[N.since]) { (e.levyNote = e.levyNote || {})[N.since] = true; G.log(w, `${jo(A.nationName(w, side), "이/가")} 싸움에 나섰다. 이번엔 마법사 ${bm}명이 전투 마법사로 불려 가 징집령이 내리지 않았다.`); } return; }
+      if (bm >= MAGE_QUOTA) { if (!(e.levyNote || {})[N.since]) { (e.levyNote = e.levyNote || {})[N.since] = true; G.log(w, `${jo(A.nationName(w, side), "이/가")} 싸움에 나섰다. 이번엔 마법사 ${bm}명이 전투 마법사로 불려 가 징집령이 내리지 않았다.`, "", "mail:blue"); } return; }
     }
     (e.levied = e.levied || {})[N.since] = true;
     const T = w.towns[N.town], k = (w.nations[side] && w.nations[side].ruler !== null && w.npcs[w.nations[side].ruler]) || null, bmage = mage || pupil;
     const m = addMission(w, { type: "levy", war: N.since, side, town: N.town, n: 3, reward: bmage ? 40 : 30, fame: bmage ? 4 : 3, due: w.day + 2, mage: bmage }); if (!m) return;
-    G.log(w, bmage ? `${k ? `${k.title || k.name}의 ` : ""}소집령: 전투 마법사로 모레 아침까지 ${T.name} 길드로 모여라. 오지 않으면 징집관이 데리러 온다.` : `${k ? `${k.title || k.name}의 ` : ""}징집령: 모레 아침까지 ${T.name} 길드로 모여라. 오지 않으면 징집관이 데리러 온다.`, "warn");
+    G.log(w, bmage ? `${k ? `${k.title || k.name}의 ` : ""}소집령: 전투 마법사로 모레 아침까지 ${T.name} 길드로 모여라. 오지 않으면 징집관이 데리러 온다.` : `${k ? `${k.title || k.name}의 ` : ""}징집령: 모레 아침까지 ${T.name} 길드로 모여라. 오지 않으면 징집관이 데리러 온다.`, "warn", "mail:red");
   }
   const isRulerP = (w, p) => A.isRuler(w, p);
   const MAGE_QUOTA = 3; // 나라에 전투 마법사가 이만큼 있으면 일반 주민은 처음엔 부르지 않는다
@@ -598,7 +598,7 @@
     const m = { type: "arc", goals, doneG: [], mentor: mentor ?? null, base: { ...tallyOf(w), big: (e.tally || {}).big || 0 }, reward: 0, id: ++e.msSeq, got: 0, day: w.day, done: false };
     e.missions.unshift(m); e.nav = m.id;
     const who = mentor !== null && mentor !== undefined && w.npcs[mentor] ? w.npcs[mentor].name : "촌장";
-    G.log(w, `${who}: “이제부턴 네 살림이야. 한 주쯤 지나면 마을 사람들이 너를 어떻게 볼지 정해져. 사람 하나 사귀고, 솜씨 한 번 제대로 내고, 부탁 몇 개 들어주고, 네 자리도 가꿔 봐.”`, "good");
+    G.log(w, `${who}: “이제부턴 네 살림이야. 한 주쯤 지나면 마을 사람들이 너를 어떻게 볼지 정해져. 사람 하나 사귀고, 솜씨 한 번 제대로 내고, 부탁 몇 개 들어주고, 네 자리도 가꿔 봐.”`, "good", "mail:green");
     return m;
   }
   function arcNext(w, m) { return arcGoals(w, m).find((g) => !m.doneG.includes(g.id)) || null; }
@@ -608,13 +608,13 @@
     for (const g of arcGoals(w, m)) if (!m.doneG.includes(g.id) && g.done(w, m)) {
       m.doneG.push(g.id); p.gold += 8; p.fame += 1;
       const next = arcNext(w, m), who = m.mentor !== null && w.npcs[m.mentor] ? w.npcs[m.mentor].name : "촌장";
-      if (next) G.log(w, `자리 잡기: ‘${g.text(w, m).replace(/ \(.*\)$/, "")}’ 해냈다 (금화 8, 명성 +1). ${who}: “${next.say}”`, "good");
+      if (next) G.log(w, `자리 잡기: ‘${g.text(w, m).replace(/ \(.*\)$/, "")}’ 해냈다 (금화 8, 명성 +1). ${who}: “${next.say}”`, "good", "mail:gold");
       else {
         m.done = true; p.fame += 3;
         if (m.mentor !== null && w.npcs[m.mentor]) adjust(w.npcs[m.mentor], p.id, 10);
         for (const n of w.residents(p.town, true)) if (n.controller !== "player" && A.isAdult(n)) adjust(n, p.id, 3);
         w.record("quest", `${jo(p.name, "이/가")} ${w.towns[p.town].name}에 자리를 잡았다`, { actor: p.id, town: p.town, imp: 4, sent: 4, wr: 0.3 });
-        G.log(w, `마을에 자리를 잡았다! (명성 +3) ${who}: “이제 누가 물어도 ${w.towns[p.town].name} 사람이라고 하겠어. 다음은 네가 정해. 앞으로 어떻게 살고 싶은지, 언제 한번 얘기해 줘.”`, "good");
+        G.log(w, `마을에 자리를 잡았다! (명성 +3) ${who}: “이제 누가 물어도 ${w.towns[p.town].name} 사람이라고 하겠어. 다음은 네가 정해. 앞으로 어떻게 살고 싶은지, 언제 한번 얘기해 줘.”`, "good", "life");
         askDreamLater(w, m.mentor);
       }
     }
@@ -684,7 +684,7 @@
     const needy = town.filter((x) => !who.includes(x) && (x.gold < 8 || x.ill || x.grief)).sort((a, b) => a.gold - b.gold)[0];
     if (needy) { lines.push(`${jo(needy.name, "이/가")} 요즘 ${needy.ill ? "앓아누웠어" : needy.grief ? "식구를 잃고 힘들어해" : "형편이 어려워"}. 들여다봐 주면 고마워할 거야.`); who.push(needy); }
     for (const x of who) { adjust(x, p.id, 5); adjust(p, x.id, 3); }
-    if (lines.length) G.log(w, `${mentor.name}: “이 마을에서 알아 두면 좋은 사람들이 있어. ${lines.slice(0, 3).join(" ")}”`, "good");
+    if (lines.length) G.log(w, `${mentor.name}: “이 마을에서 알아 두면 좋은 사람들이 있어. ${lines.slice(0, 3).join(" ")}”`, "good", "mail:green");
   }
   function checkAppts(w) {
     const p = w.player; if (!p || !p.alive || !w.ppos) return;
@@ -696,14 +696,14 @@
       if (near) {
         ap.state = "kept"; adjust(n, p.id, 8); p.fame += 0;
         w.record("chat", `${jo(p.name, "과/와")} ${jo(n.name, "이/가")} 약속대로 ${A.apptText(ap)}${jo(A.apptText(ap), "을/를").slice(A.apptText(ap).length)} 했다`, { actor: p.id, target: n.id, town: p.town, imp: 2, sent: 3, wr: 0 });
-        if (m) { m.done = true; G.log(w, `${jo(n.name, "과/와")}의 약속을 지켰다. 즐거운 시간이었다.`, "good"); }
+        if (m) { m.done = true; G.log(w, `${jo(n.name, "과/와")}의 약속을 지켰다. 즐거운 시간이었다.`, "good", "mail:green"); }
         if (ap.act === "meal") { p.hunger = Math.max(0, (p.hunger || 0) - 2); p.energy = Math.min(100, p.energy + 15); } // 함께 저녁을 먹었다
         if (m && m.welcome) welcomeDinner(w, n);
         G.say(n.id, pick(w, ["왔네요! 기다렸어요.", "딱 맞춰 왔네요!"]), 3);
       } else if (late || !n.alive) {
         ap.state = "broken";
         if (n.alive) { adjust(n, p.id, -10); w.record("stood_up", `${jo(n.name, "이/가")} ${jo(p.name, "과/와")}의 약속(${A.apptText(ap)})에 나갔지만 ${jo(p.name, "은/는")} 끝내 오지 않았다`, { actor: p.id, target: n.id, town: n.town, imp: 2, sent: -3, wr: 0.1 }); }
-        if (m) { m.done = true; m.failed = true; G.log(w, `${jo(n.name, "과/와")}의 약속을 지키지 못했다…`, "bad"); }
+        if (m) { m.done = true; m.failed = true; G.log(w, `${jo(n.name, "과/와")}의 약속을 지키지 못했다…`, "bad", "mail:red"); }
       }
     }
   }
@@ -1058,7 +1058,7 @@
     p.fame += m.fame || 1;
     if (m.from !== null && m.from !== undefined && w.npcs[m.from]) adjust(w.npcs[m.from], p.id, 15);
     w.record("quest", `${jo(p.name, "이/가")} 의뢰를 해냈다: ${missionTitle(w, m).replace(/ \(.*\)$/, "")}`, { actor: p.id, target: m.from ?? null, town: p.town, imp: 3, sent: 4, wr: 0.3 });
-    G.log(w, `${text || "미션 완료!"} 보상으로 금화 ${m.reward}닢을 받았다.`, "good");
+    G.log(w, `${text || "미션 완료!"} 보상으로 금화 ${m.reward}닢을 받았다.`, "good", "mail:gold");
     if (Story.onMission) Story.onMission(m);
   }
   function onKill(w, type) {

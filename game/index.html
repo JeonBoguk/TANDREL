@@ -724,7 +724,68 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .focushint { display: none; position: absolute; left: 50%; bottom: calc(110px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 7; pointer-events: none; background: var(--hud); border: 1px solid var(--line); border-radius: var(--r1); padding: 4px 12px; font-size: var(--fs-2); color: var(--text-2); }
 .game.nofocus .focushint { display: block; }
 .touch .focushint { display: none !important; }
+
+/* U4 알림 (docs/UI_U4_NOTICE.md): 생각 거품 · 날아가는 아이콘 · 장소 띠 · 봉투 · 편지 · 삶을 바꾸는 일 */
+.think { position: absolute; transform: translate(-50%, -100%); z-index: 4; max-width: min(260px, 70vw); width: max-content; padding: 3px 10px 4px; background: #fffaf0; color: #3a2416; border: 2px solid #3a2416; border-radius: 10px; font-family: var(--pix); font-size: 12px; line-height: 1.5; text-align: center; pointer-events: none; box-shadow: 0 2px 0 rgba(58, 36, 22, 0.35); animation: thinkin 0.18s ease-out; }
+.think::after, .think::before { content: ""; position: absolute; left: 50%; background: #fffaf0; border: 2px solid #3a2416; border-radius: 50%; }
+.think::after { width: 7px; height: 7px; bottom: -11px; transform: translateX(-60%); }
+.think::before { width: 4px; height: 4px; bottom: -18px; transform: translateX(-20%); }
+.think.warn, .think.warn::after, .think.warn::before { border-color: #a8322a; }
+.think.warn { color: #8a2a20; }
+@keyframes thinkin { from { opacity: 0; margin-top: 4px; } to { opacity: 1; margin-top: 0; } }
+.game.winopen .think { display: none; }
+.flyicon { position: absolute; z-index: 6; pointer-events: none; line-height: 0; filter: drop-shadow(0 1px 0 #3a2416); }
+.flyicon canvas { width: 24px; height: 24px; image-rendering: pixelated; }
+.ping { animation: ping 0.45s ease-out; }
+@keyframes ping { 0% { filter: brightness(1.8); transform: scale(1.12); } 100% { filter: none; transform: none; } }
+.placeband { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); z-index: 4; padding: 4px 26px; border: 9px solid transparent; border-image: url(ui/plaque.png) 6 fill / 9px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 24px; line-height: 1.2; color: #3a2416; white-space: nowrap; pointer-events: none; opacity: 0; }
+.placeband.on { animation: band 2.8s ease-in-out forwards; }
+@keyframes band { 0% { opacity: 0; } 15%, 75% { opacity: 1; } 100% { opacity: 0; } }
+.game.winopen .placeband { display: none; }
+.mail { position: absolute; right: 12px; flex-wrap: nowrap; bottom: calc(22px + 34px * var(--dot) + env(safe-area-inset-bottom, 0px)); z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.env { width: calc(24px * var(--dot)); height: calc(17px * var(--dot)); padding: 0; border: 0; background: url(ui/env_red.png) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; cursor: pointer; animation: envin 0.4s ease-out; filter: drop-shadow(0 2px 0 rgba(58, 36, 22, 0.45)); }
+.env:hover, .env:focus-visible { transform: translateY(-2px); }
+@keyframes envin { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+.mail .more { order: -1; font-family: var(--pix); font-size: 12px; color: #fffaf0; text-shadow: 0 1px 0 #3a2416, 1px 0 0 #3a2416, -1px 0 0 #3a2416, 0 -1px 0 #3a2416; }
+.game.winopen .mail { display: none; }
+.envmini { display: inline-block; flex: none; width: 24px; height: 17px; background: url(ui/env_red.png) 0 0 / 100% 100%; image-rendering: pixelated; }
+.letterwrap, .lifewrap { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; padding: 12px; }
+.letterwrap { background: rgba(20, 12, 6, 0.32); }
+.lifewrap { background: rgba(10, 7, 4, 0.86); animation: lifein 0.6s ease-out; }
+@keyframes lifein { from { background: rgba(10, 7, 4, 0); } }
+.letter { position: relative; width: min(460px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box; padding: 18px 20px 12px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; color: #3a2416; font-family: "Galmuri14", var(--pix); font-size: 15px; line-height: 1.6; }
+.letter .seal { position: absolute; top: -2px; left: 50%; transform: translateX(-50%); width: 48px; height: 34px; background: url(ui/env_red.png) 0 0 / 100% 100%; image-rendering: pixelated; }
+.letter .lhead { display: flex; gap: 10px; align-items: center; margin: 18px 0 6px; }
+.letter .lhead b { font-family: var(--pix); font-size: 15px; }
+.letter .pface canvas { width: 40px !important; height: 40px !important; image-rendering: pixelated; }
+.letter .ltext { margin: 8px 0 12px; white-space: pre-line; }
+.letter .lfoot { display: flex; gap: 14px; align-items: center; justify-content: flex-end; margin-top: 10px; }
+.letter .lfoot .wbtn { margin-left: auto; }
+.letter .linkbtn { background: none; border: 0; padding: 2px 4px; font-family: var(--pix); font-size: 12px; color: #6b4528; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.letter .choices { margin: 10px 0; }
+#game .gold:is(.env, .envmini, .seal) { background-image: url(ui/env_gold.png); }   /* 밀랍 색 (봉투·목록·편지 머리 공통) */
+#game .blue:is(.env, .envmini, .seal) { background-image: url(ui/env_blue.png); }
+#game .green:is(.env, .envmini, .seal) { background-image: url(ui/env_green.png); }
+.letter.inbook { width: auto; max-height: none; margin: 10px 6px; }
+.lifecard { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 560px; text-align: center; color: #f4e6c4; font-family: var(--pix); animation: thinkin 0.8s ease-out; }
+.lifecard .pframe.big canvas { width: 112px !important; height: 112px !important; }
+.lifecard h2 { margin: 8px 0 0; font-size: 24px; line-height: 1.3; font-weight: 700; }
+.lifecard p { margin: 0; font-family: "Galmuri14", var(--pix); font-size: 15px; color: #dcc59a; }
+.lifecard > .wbtn { min-width: 120px; margin-top: 10px; justify-content: center; font-family: var(--pix); font-size: 18px; }
+.lifecard .choices { margin: 8px 0 0; width: min(420px, 90vw); }
+@media (max-width: 760px) {
+  .mail { right: 8px; bottom: auto; top: var(--toast-top, 180px); flex-direction: row-reverse; }
+  .env { width: 40px; height: 28px; }
+  .placeband { top: calc(var(--toast-top, 180px) + 40px); font-size: 18px; }
 }
+@media (max-height: 500px) and (min-width: 761px) {
+  .mail { bottom: auto; top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(150px + env(safe-area-inset-right, 0px)); flex-direction: row-reverse; }   /* 날짜판 왼쪽에 가로로 (오른쪽 아래 엄지 자리는 비운다) */
+  .env { width: 40px; height: 28px; }
+  .placeband { top: 10px; font-size: 18px; }
+  .lifecard .pframe.big canvas { width: 72px !important; height: 72px !important; }
+  .lifecard h2 { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .think, .env, .lifewrap, .lifecard { animation: none; } }
 </style>
 
 <div class="game" id="game">
@@ -744,6 +805,11 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
   <div class="focushint" aria-hidden="true">화면을 누르면 다시 조작할 수 있다</div>
   <div class="fighthud" id="fightHud" hidden role="status"></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="think" id="think" hidden aria-live="polite"></div>
+  <div class="placeband" id="placeband" aria-hidden="true"></div>
+  <div class="mail" id="mail" aria-label="편지"></div>
+  <div class="letterwrap" id="letter" hidden role="dialog" aria-label="편지"></div>
+  <div class="lifewrap" id="life" hidden role="alertdialog"></div>
   <div class="frame win" id="win" hidden role="dialog"></div>
   <button class="book" id="bookBtn" type="button" aria-label="수첩 (메뉴)" aria-expanded="false" aria-controls="menubar"></button>
   <div class="frame bookpop" id="bookpop"><div class="speed" id="speed"></div><nav class="menubar" id="menubar" aria-label="메뉴"></nav></div>

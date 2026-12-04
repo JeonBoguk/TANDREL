@@ -23,7 +23,7 @@ const jobColor = (id) => (A.JOBS[id] && A.JOBS[id].color) || "#8a8f9a";
 const following = (id) => (G.ext(W).follow || []).includes(id);
 function toggleFollow(id) { const e = G.ext(W); e.follow = e.follow || []; const i = e.follow.indexOf(id); if (i >= 0) e.follow.splice(i, 1); else e.follow.push(id); }
 
-let W = null, view = null;
+let W = null, view = null, letterOn = null, lifeOn = null; /* 열린 편지 · 삶을 바꾸는 일 판 (U4) */
 let speed = 1, obsRun = false, obsSpeed = 2;
 let session = null, bmenu = null, win = null, winArg = null, epView = null;
 let keys = new Set(), path = [], pathThen = null, carry = 0, lastT = performance.now(), sinceSave = 0, hudT = 0, miniT = 0, hereT = 0, hereOpen = true;
@@ -33,7 +33,7 @@ const AUTO_KEY = "asteria.autosave.v3";
 
 const playing = () => !!(W && W.player && W.player.controller === "player" && W.player.alive);
 const blockingEp = () => W.episodes.find((e) => e.block);
-const busy = () => !!(session || bmenu || win || epView || blockingEp());
+const busy = () => !!(session || bmenu || win || epView || blockingEp() || lifeOn || letterOn);
 let titleOpen = false;
 const paused = () => !playing() || speed === 0 || busy() || document.hidden || titleOpen;
 
@@ -113,7 +113,8 @@ function frame(now) {
     if (e.nav && !navM) e.nav = null; // 끝난 미션의 길 안내는 멈춘다
     view.draw(W, { dt, follow: playing(), showPlayer: playing(), walking, running: walking && keys.has("run"), item: e.hot[e.sel], marks, wanted: e.wanted.level, target: aimTile(), nav: navM ? S.missionGoal(W, navM) : null });
     hudT -= dt; miniT -= dt; hereT -= dt;
-    if (hudT <= 0) { hudT = 0.25; renderHud(); renderHotbar(); }
+    if (hudT <= 0) { hudT = 0.25; renderHud(); renderHotbar(); renderMail(); }
+    placeThink(dt);
     if (miniT <= 0) { miniT = 0.5; renderMini(); }
     if (hereT <= 0) { hereT = 1; renderHere(); }
     sinceSave += dt; if (sinceSave > settings.autosave && !titleOpen) { sinceSave = 0; autosave(); }
@@ -166,9 +167,9 @@ function refocus() {
 /* Esc는 바깥(아티팩트 화면 등)이 먼저 가져가지 않도록 가장 먼저 받아서 처리한다 */
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !W || (e.target.closest && e.target.closest("input,select,textarea"))) return;
-  if (!(win || bmenu || session || epView)) return;
+  if (!(win || bmenu || session || epView || letterOn)) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (epView) { epView = null; renderTalk(); refocus(); }
+  if (letterOn) closeLetter(); else if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (epView) { epView = null; renderTalk(); refocus(); }
 }, true);
 /* 키보드 포커스가 게임 밖으로 나가면(다른 탭·바깥 페이지) 알려 준다. 누르면 돌아온다 */
 window.addEventListener("blur", () => { if (W && !titleOpen) $("#game").classList.add("nofocus"); keys.clear(); });
@@ -177,6 +178,7 @@ document.addEventListener("pointerdown", () => $("#game").classList.remove("nofo
 const KEYMAP = { arrowleft: "left", a: "left", arrowright: "right", d: "right", arrowup: "up", w: "up", arrowdown: "down", s: "down", shift: "run" };
 document.addEventListener("keydown", (e) => {
   if (!W || (e.target.closest && e.target.closest("input,select,textarea"))) return;
+  if (lifeOn || letterOn) return;   /* 편지·삶의 일 판이 열린 동안 놀이 키는 쉰다 */
   const k = e.key.toLowerCase();
   if (k === "escape") { if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (epView) { epView = null; renderTalk(); } return; }
   if (session || epView || blockingEp() || bmenu) {
@@ -631,7 +633,8 @@ function placeToasts() {
   game.style.setProperty("--toast-top", `${Math.round(y / z)}px`);
 }
 addEventListener("resize", placeToasts);
-function toast(text, tone) {
+/** 한 줄 알림 띠: 제목 화면·수첩을 편 동안처럼 내 머리 위에 거품을 띄울 수 없을 때만 */
+function line(text, tone) {
   if (!text) return;
   placeToasts();
   const box = $("#toasts"), narrow = matchMedia("(max-width: 760px)").matches;
@@ -639,8 +642,105 @@ function toast(text, tone) {
   if (narrow && box.children.length) { toastQ.push([text, tone]); if (toastQ.length > 4) toastQ.shift(); return; }
   const t = h("div", { class: "toast" + (tone ? " " + tone : "") }, text);
   box.append(t);
-  setTimeout(() => { t.remove(); const nx = toastQ.shift(); if (nx) toast(nx[0], nx[1]); }, narrow ? 3400 : 4600);
+  setTimeout(() => { t.remove(); const nx = toastQ.shift(); if (nx) line(nx[0], nx[1]); }, narrow ? 3400 : 4600);
   while (box.children.length > 4) box.firstChild.remove();
+}
+
+// ------------------------------------------------------------ 알림 (U4): 소식의 무게가 모양을 정한다 (docs/UI_U4_NOTICE.md)
+/* 놀이 화면 가운데는 비워 둔다. 내 손끝의 결과는 머리 위 생각 거품, 얻은 물건은 칸으로 날아가는 아이콘,
+   나에게 온 것은 봉투(열 때까지 남고 사흘 뒤 수첩 '소식 › 편지'로), 삶을 바꾸는 일만 화면을 어둡게 한다 */
+function toast(text, tone) {
+  if (!text) return;
+  if (playing() && W.ppos && !win && !titleOpen && !lifeOn && !letterOn) think(text, tone); else line(text, tone);
+}
+let thinkT = 0;
+function think(text, tone) {   /* 생각 거품: 내 머리 위 짧은 글. 길이만큼 조금 더 머문다 */
+  const b = $("#think"); b.className = "think" + (tone === "warn" || tone === "bad" ? " warn" : ""); b.textContent = text; b.hidden = false;
+  thinkT = Math.min(6, 1.8 + text.length * 0.07); placeThink(0);
+}
+function headAt(dy) {   /* 내 머리 위 dy(버퍼 픽셀) 자리의 화면 좌표 (#game 기준) */
+  const [sx, sy] = view.toBuf(W.ppos.x, W.ppos.y), r = $("#world").getBoundingClientRect(), g = $("#game").getBoundingClientRect();
+  return [r.left - g.left + sx * view.px, r.top - g.top + (sy - dy) * view.px];
+}
+function placeThink(dt) {
+  const b = $("#think"); if (b.hidden) return;
+  thinkT -= dt; if (thinkT <= 0 || !playing() || !W.ppos) { b.hidden = true; return; }
+  const [x, y] = headAt(34); b.style.left = `${Math.round(x)}px`; b.style.top = `${Math.round(y)}px`;
+}
+let flyLast = {};
+function flyIcon(id) {   /* 얻은 물건: 아이콘이 내 머리 위에서 단축바 칸(없으면 수첩)으로 날아가 들어가고, 그 칸이 한 번 반짝인다 */
+  if (!playing() || !W.ppos || win || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const now = performance.now(); if (now - (flyLast[id] || 0) < 250) return; flyLast[id] = now;
+  const i = G.ext(W).hot.indexOf(id), slot = i >= 0 ? $("#hotbar").children[i] : null, to = slot && slot.getClientRects().length ? slot : $("#bookBtn");
+  if (!to || !to.getClientRects().length) return;
+  const [x0, y0] = headAt(30), g = $("#game").getBoundingClientRect(), t = to.getBoundingClientRect(), dx = t.left - g.left + t.width / 2 - x0, dy = t.top - g.top + t.height / 2 - y0;
+  const el = h("div", { class: "flyicon", style: `left:${x0}px;top:${y0}px` }, icon(id, 24)); $("#game").append(el);
+  el.animate([{ transform: "translate(-50%,-50%)" }, { transform: `translate(calc(-50% + ${dx * 0.35}px), calc(-50% + ${dy * 0.35 - 50}px))`, offset: 0.4 }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.8)` }], { duration: 620, easing: "ease-in" })
+    .onfinish = () => { el.remove(); to.classList.remove("ping"); void to.offsetWidth; to.classList.add("ping"); };
+}
+function placeBand(name) {   /* 마을에 들어서면 위쪽에 이름이 잠깐 (글자가 떠오르지 않고 제자리에서 나타났다 사라진다) */
+  const b = $("#placeband"); b.textContent = name; b.classList.remove("on"); void b.offsetWidth; b.classList.add("on");
+}
+/* 봉투: G.ext(W).mail에 남는다(저장된다). seal = red 답할 일·위험 / gold 미션·보상 / blue 도감·배움·공사 / green 반가운 일 */
+function mailbox() { const e = G.ext(W); return e.mail || (e.mail = []); }
+function post(m) {
+  const box = mailbox(); m.id = (box.length ? box[box.length - 1].id : 0) + 1; m.d = W.day; m.read = false;
+  const sp = !m.ep && !m.codex && /(?:^|[.!)…] )([^:.!()“”‘’]{1,24}): “([^”]*)”/.exec(m.t || "");   /* "이름: “말”"이 있으면 그 사람이 보낸 편지 */
+  if (sp) { m.from = sp[1].trim(); const nm = m.from.split(" ").pop(), n = Object.values(W.npcs).find((x) => x.name === nm && x.alive); if (n) m.who = n.id; }
+  box.push(m); while (box.length > 80) box.shift(); renderMail();
+}
+function liveMail() { return playing() ? mailbox().filter((m) => !m.read && W.day - m.d < 3 && (!m.ep || W.episodes.some((x) => x.id === m.ep))) : []; }
+const SEAL_NAME = { red: "급한 소식", gold: "좋은 소식", blue: "알림", green: "반가운 소식" };
+function letterTitle(m) { return m.codex ? "도감에 새로 적었다" : m.title || (m.from ? `${m.from}에게서` : SEAL_NAME[m.seal] || "편지"); }
+function renderMail() {
+  const box = $("#mail"), list = playing() && !titleOpen ? liveMail() : [], sig = list.map((m) => m.id + (m.codex ? m.codex.length : "")).join();
+  if (box.dataset.sig === sig) return; box.dataset.sig = sig;
+  box.replaceChildren(...list.slice(-3).map((m) => h("button", { class: "env " + m.seal, type: "button", title: letterTitle(m), "aria-label": `편지: ${letterTitle(m)}`, onclick: () => openLetter(m) })),
+    list.length > 3 ? h("span", { class: "more", "aria-hidden": "true" }, `+${list.length - 3}`) : null);
+}
+function letterBody(m) {   /* 편지 한 장의 속 (봉투를 열었을 때와 수첩 '편지' 쪽이 같이 쓴다) */
+  const ep = m.ep ? W.episodes.find((x) => x.id === m.ep) : null, who = m.who !== undefined && m.who !== null ? W.npcs[m.who] : null;
+  const text = m.codex ? null : ep ? ep.text : m.t;
+  return [h("div", { class: "lhead" }, who ? h("span", { class: "pface" }, portraitCanvas(who, 40)) : null,
+      h("div", null, h("b", null, letterTitle(m)), h("div", { class: "faint" }, W.date(m.d)))),
+    text ? h("p", { class: "ltext" }, text) : null,
+    m.codex ? h("div", { class: "bgrid small" }, m.codex.map((id) => h("button", { class: "bslot", type: "button", title: G.ITEMS[id].name, onclick: () => { m.read = true; closeLetter(); openWin("codex", id); } }, icon(id, 24)))) : null];
+}
+function openLetter(m) {
+  letterOn = m; path = []; keys.clear();
+  const ep = m.ep ? W.episodes.find((x) => x.id === m.ep) : null;
+  const done = (fn) => () => { m.read = true; closeLetter(); if (fn) fn(); };
+  const goto = ep ? () => { epSel = ep.id; openWin("news"); } : m.go ? () => openWin(...m.go) : null;
+  $("#letter").replaceChildren(h("div", { class: "letter" }, h("i", { class: "seal " + m.seal, "aria-hidden": "true" }), ...letterBody(m),
+    ep ? h("div", { class: "choices" }, ep.choices.map((c) => h("button", { class: "wbtn", type: "button", title: c.hint || "", onclick: done(() => { const r = S.resolve(W, ep.id, c.id); if (r) toast(r); renderAll(); }) }, c.label))) : null,
+    h("div", { class: "lfoot" }, goto ? h("button", { class: "linkbtn", type: "button", onclick: done(goto) }, "수첩에서 보기") : null,
+      h("button", { class: "linkbtn", type: "button", onclick: () => closeLetter() }, "접어 두기"),
+      ep ? null : h("button", { class: "wbtn gold", type: "button", onclick: done() }, "알겠다"))));
+  $("#letter").hidden = false; const b = $("#letter .wbtn"); if (b) b.focus();
+}
+function closeLetter() { letterOn = null; $("#letter").hidden = true; renderMail(); refocus(); }
+/* 삶을 바꾸는 일: 세상이 멈추고 화면이 어두워진다. 그 사람 얼굴 + 한 줄 + 날짜·곳 + 버튼 하나. 하루 둘까지(넘치면 빨간 봉투) */
+const lifeQ = []; let lifeDay = -1, lifeN = 0;
+function lifeCard(c) {
+  if (W.day !== lifeDay) { lifeDay = W.day; lifeN = 0; }
+  if (++lifeN > 2 && !c.ep) { post({ t: [c.title, c.sub].filter(Boolean).join(" "), seal: "red" }); return; }
+  lifeQ.push(c); if (!lifeOn) nextLife();
+}
+function nextLife() {
+  lifeOn = lifeQ.shift() || null; const box = $("#life");
+  if (!lifeOn) { box.hidden = true; refocus(); return; }
+  const c = lifeOn, n = c.who !== undefined && c.who !== null ? W.npcs[c.who] : W.player, ep = c.ep ? W.episodes.find((x) => x.id === c.ep) : null;
+  const town = W.towns[W.player.town];
+  const next = (fn) => () => { if (fn) fn(); nextLife(); renderAll(); };
+  box.replaceChildren(h("div", { class: "lifecard" }, n ? h("div", { class: "pframe big" }, portraitCanvas(n, 112)) : null,
+    h("h2", null, c.title), h("p", null, [c.sub, `${W.date(W.day)}${town ? ` · ${town.name}` : ""}`].filter(Boolean).join(" · ")),
+    ep ? h("div", { class: "choices" }, ep.choices.map((x) => h("button", { class: "wbtn", type: "button", title: x.hint || "", onclick: next(() => { const r = S.resolve(W, ep.id, x.id); if (r) line(r); }) }, x.label)))
+      : h("button", { class: "wbtn", type: "button", onclick: next() }, c.good ? "그래" : "…")));
+  box.hidden = false; const b = box.querySelector(".wbtn"); if (b) b.focus();
+}
+function lifeFromLog(text, tone) {   /* 엔진 기록 한 줄을 판으로: 첫 문장이 제목, 나머지가 아래 줄 */
+  const m = /^(.+?[.!…])\s+(.+)$/.exec(text);
+  lifeCard({ title: m ? m[1] : text, sub: m ? m[2] : "", good: tone === "good" });
 }
 
 // ------------------------------------------------------------ 창
@@ -649,7 +749,7 @@ function toast(text, tone) {
 const GROUPS = {
   me: { title: "나", tabs: [["info", "정보", "C"], ["rel", "관계", "R"], ["missions", "미션", "Q"], ["inf", "영향력", "U"]] },
   bag: { title: "가방", tabs: [["bag", "가방", "I"], ["craft", "만들기", "K"]] },
-  news: { title: "소식", tabs: [["paperToday", "신문", "N"], ["story", "이야기", "J"], ["news", "답을 기다리는 일"]] },
+  news: { title: "소식", tabs: [["paperToday", "신문", "N"], ["story", "이야기", "J"], ["news", "답을 기다리는 일"], ["mail", "편지"]] },
   world: { title: "세계", tabs: [["people", "인물", "P"], ["towns", "마을", "T"], ["nations", "나라"], ["chron", "연대기"]] },
   map: { title: "지도", tabs: [["map", "탄드렐 전도", "M"]] },
   codex: { title: "도감", tabs: [["codex", "도감", "B"]] },
@@ -684,7 +784,7 @@ function renderWin() {
   if (!win) { box.hidden = true; return; }
   if (win === "jobmake" && window.Sims && Sims.running() && $("#win .simwrap")) return; // 시험 중에는 다시 그리지 않는다
   const titles = { jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "도움말", born: "탄드렐에 어서 와", test: "테스트 단계", jobpick: "내 일 정하기" };
-  const fn = { jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
+  const fn = { jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
   const g = GROUPS[groupOf(win)];
   box.hidden = false;
   const scroll = box.querySelector(".body") && box.dataset.win === win ? box.querySelector(".body").scrollTop : 0;
@@ -881,6 +981,17 @@ function winRel() {   /* 왼쪽 쪽: 관계도(가족 포함), 오른쪽 쪽: �
     rs.length ? h("div", { class: "lines" }, rs.map(({ e }) => h("div", { class: "line" }, h("span", { class: "d" }, W.date(e.day)), h("span", { class: "t" }, e.text)))) : h("p", { class: "faint" }, "큰 일은 없다. 이야기를 나누며 쌓인 사이다."),
     h("div", { class: "pagefoot" }, h("button", { class: "wbtn", type: "button", onclick: () => { bioId = x.id; openWin("people"); } }, "인물 쪽에서 보기"))];
   return [spread(left, right)];
+}
+let mailSel = null;
+function winMail() {   /* 편지: 받은 봉투가 모두 여기 남는다. 왼쪽 쪽 목록(안 읽은 것 점), 오른쪽 쪽 편지 한 장 */
+  const list = mailbox().slice().reverse();
+  if (!list.some((m) => m.id === mailSel)) mailSel = list[0] ? list[0].id : null;
+  const left = [pghead("편지"), list.length ? h("div", { class: "plist" }, list.map((m) => pickRow(m.id === mailSel, () => { mailSel = m.id; m.read = true; renderWin(); renderMail(); }, [
+    h("i", { class: "envmini " + m.seal, "aria-hidden": "true" }), h("span", { class: "pnm" }, h("b", null, letterTitle(m)), h("span", { class: "faint clip" }, `${W.date(m.d)}${m.read ? "" : " · 새 편지"}`))])))
+    : h("p", { class: "faint" }, "아직 받은 편지가 없다.")];
+  const m = list.find((x) => x.id === mailSel); if (m) m.read = true;
+  return [spread(left, m ? [pghead(" "), h("div", { class: "letter inbook" }, h("i", { class: "seal " + m.seal, "aria-hidden": "true" }), ...letterBody(m),
+    m.ep && W.episodes.some((x) => x.id === m.ep) ? h("div", { class: "pagefoot" }, h("button", { class: "wbtn gold", type: "button", onclick: () => { epSel = m.ep; openWin("news"); } }, "답하러 가기")) : null)] : [pghead(" ")])];
 }
 function winNews() {   /* 답을 기다리는 일: 왼쪽 쪽 목록, 오른쪽 쪽 글 + 고르기 */
   const eps = W.episodes.filter((e) => !e.block);
@@ -1482,15 +1593,24 @@ $$("[data-open]").forEach((b) => b.addEventListener("click", () => openWin(b.dat
 $("#minimap").addEventListener("click", () => openWin("map"));
 $("#hereToggle").addEventListener("click", (e) => { hereOpen = !hereOpen; $("#hereBody").hidden = !hereOpen; e.target.textContent = hereOpen ? "접기" : "펼치기"; e.target.setAttribute("aria-expanded", String(hereOpen)); if (hereOpen) renderHere(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && W) autosave(); });
-G.onLog = (text, tone) => { if (tone !== "quiet") toast(text, tone); };
+G.onLog = (text, tone, kind) => {   /* 엔진이 붙인 kind로 모양을 고른다 (game.js log) */
+  if (tone === "quiet" || !text) return;
+  if (kind === "life") lifeFromLog(text, tone); else if (kind && kind.startsWith("mail")) post({ t: text, seal: kind.split(":")[1] || "blue" }); else toast(text, tone);
+};
+G.onPlace = (name) => placeBand(name);
+G.onGain = (id) => flyIcon(id);
 G.onFaint = () => { if (session) { S.endTalk(W, session); session = null; } if (bmenu) closeMenu(); };
 G.onFightEnd = (how, text) => { toast(`${{ won: "적을 모두 물리쳤다!", time: "싸움이 끝났다.", fled: "싸움터에서 물러났다.", down: "쓰러졌다…" }[how]} ${text || ""}`, how === "won" ? "good" : "warn"); renderAll(); };
-G.onCodex = (id) => toast(`도감에 추가: ${G.ITEMS[id].name}`);
+G.onCodex = (id) => { const m = mailbox().find((x) => x.codex && !x.read && x.d === W.day); if (m) { if (!m.codex.includes(id)) m.codex.push(id); renderMail(); } else post({ codex: [id], seal: "blue", go: ["codex", id] }); };   /* 하루치 도감은 봉투 하나에 모은다 */
 G.onHurt = () => { if (settings.flash !== 0) view.hurt = 0.35; };
 G.onTalk = (id) => openTalk(id);
-G.onMapChange = (home) => { if (!home) toast("지도에 새 나라가 생겼다", "good"); renderMini(); };
+G.onMapChange = (home) => { if (!home) post({ t: "지도에 새 나라가 생겼다.", seal: "blue", go: ["map"] }); renderMini(); };
 S.onOpenTalk = (id, opener) => openTalk(id, opener);
-S.onEpisode = () => { const ep = W.episodes[W.episodes.length - 1]; if (ep && !ep.block) toast(`${ep.title} — 소식에서 답할 수 있다`); else renderTalk(); };
+S.onEpisode = () => {   /* 답을 기다리는 일: 빨간 봉투. 가족의 부고만 화면을 어둡게 */
+  const ep = W.episodes[W.episodes.length - 1]; if (!ep || ep.block) { renderTalk(); return; }
+  if (ep.kind === "mourning" && S.familyList(W, W.player).some((f) => f.x.id === ep.who)) lifeCard({ who: ep.who, title: ep.text, sub: ep.title, ep: ep.id });
+  else post({ seal: "red", ep: ep.id, who: ep.who, title: ep.title });
+};
 S.onMission = () => renderQuests();
 
 window.asteriaWorld = () => W; // 디버그·모드용: 지금 세계
@@ -1549,11 +1669,11 @@ let testResults = null, testRunning = false;
 function runTests() {
   testRunning = true; renderWin();
   setTimeout(() => {
-    const hooks = [S.onEpisode, S.onMission, G.onLog, G.onMapChange, S.onOpenTalk, G.onTalk, G.onFaint];
-    S.onEpisode = S.onMission = G.onCodex = G.onLog = G.onMapChange = S.onOpenTalk = G.onTalk = G.onFaint = null; // 복사본에서 돌 때는 화면을 건드리지 않는다
+    const hooks = [S.onEpisode, S.onMission, G.onLog, G.onMapChange, S.onOpenTalk, G.onTalk, G.onFaint, G.onCodex, G.onPlace, G.onGain];
+    S.onEpisode = S.onMission = G.onCodex = G.onLog = G.onMapChange = S.onOpenTalk = G.onTalk = G.onFaint = G.onPlace = G.onGain = null; // 복사본에서 돌 때는 화면을 건드리지 않는다
     const base = W.serialize();
     try { testResults = window.AsteriaTest.runAll(base); } catch (e) { testResults = [{ name: "테스트 실행", ok: false, checks: [], notes: [], error: String(e && e.stack || e) }]; }
-    [S.onEpisode, S.onMission, G.onLog, G.onMapChange, S.onOpenTalk, G.onTalk, G.onFaint] = hooks;
+    [S.onEpisode, S.onMission, G.onLog, G.onMapChange, S.onOpenTalk, G.onTalk, G.onFaint, G.onCodex, G.onPlace, G.onGain] = hooks;
     W = A.World.deserialize(base); G.setup(W); view.cam = W.ppos ? { x: W.ppos.x, y: W.ppos.y } : view.cam; // 실제 세계로 돌아온다
     testRunning = false; renderAll(); renderWin();
   }, 30);

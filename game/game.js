@@ -362,7 +362,7 @@
       if (!K.practice || K.practice.stat !== stat) continue;
       if (!A.addXp(p, K.id, k, K.practice.n)) continue; // 익히는 중이거나 이미 안다(아는 기술은 솜씨가 는다)
       w.record("discovery", `${jo(p.name, "이/가")} 누구에게도 배우지 않고 스스로 ‘${K.name}’${jo(K.name, "을/를").slice(K.name.length)} 깨우쳤다`, { actor: p.id, town: p.town, imp: 4, wr: 0.3, data: { skill: K.id, how: "practice" } });
-      log(w, `${K.practice.text || "거듭하다 보니 요령이 생겼다"} ‘${K.name}’${jo(K.name, "을/를").slice(K.name.length)} 익혔다!`, "good");
+      log(w, `${K.practice.text || "거듭하다 보니 요령이 생겼다"} ‘${K.name}’${jo(K.name, "을/를").slice(K.name.length)} 익혔다!`, "good", "mail:blue");
     }
   }
   /** 건물의 겉모습: 내 집이면 내가 고른 것, 주민 집이면 그 주민이 고친 것 */
@@ -412,7 +412,7 @@
     const e = ext(w), r = e.reno, p = w.player;
     if (!r || !p) return;
     const b = w.npcs[r.builder];
-    if (!b || !b.alive || b.at_war) { p.gold += Math.round(r.paid / 2); e.reno = null; log(w, `목수가 공사를 마치지 못하게 되어 금화 ${Math.round(r.paid / 2)}닢을 돌려받았다.`, "warn"); return; }
+    if (!b || !b.alive || b.at_war) { p.gold += Math.round(r.paid / 2); e.reno = null; log(w, `목수가 공사를 마치지 못하게 되어 금화 ${Math.round(r.paid / 2)}닢을 돌려받았다.`, "warn", "mail:red"); return; }
     if (w.day < r.until) return;
     const def0 = A.CONTENT.renovations.find((x) => x.id === r.id) || { kind: "expand" };
     const def = { ...def0, ...(r.mod || {}) }; // 넓히기는 맡길 때 고른 방향(dx·dw·dh)을 쓴다
@@ -427,7 +427,7 @@
     b.fame += 1; adjust(b, p.id, 6); adjust(p, b.id, 6);
     w.record("renovate_done", `목수 ${jo(b.name, "이/가")} ${p.name}의 집 공사를 마쳤다 (${r.name || renoName(def)})`, { actor: b.id, target: p.id, town: r.town, imp: 3, sent: 2, wr: 0.5 });
     if (def.kind === "expand") w.onMapChange(true);
-    log(w, `집 공사가 끝났다: ${r.name || renoName(def)}`, "good");
+    log(w, `집 공사가 끝났다: ${r.name || renoName(def)}`, "good", "mail:blue");
   }
   /** 이 마을에 아직 짓지 않은 새 집 자리 가운데 지을 수 있는 것 (마을 안 빈터 먼저, 그다음 울타리 밖) */
   function houseSlots(town) {
@@ -843,7 +843,7 @@
     if (n > 0) note(w, id, how, at);
     e.inv[id] = (e.inv[id] || 0) + n;
     if (e.inv[id] <= 0) delete e.inv[id];
-    if (n > 0 && w.player && w.ppos && ITEMS[id]) pushFx(G.popups, { kind: "item", id, n, x: w.ppos.x, y: w.ppos.y, t: 0.6, max: 0.6 });
+    if (n > 0 && w.player && w.ppos && ITEMS[id]) { pushFx(G.popups, { kind: "item", id, n, x: w.ppos.x, y: w.ppos.y, t: 0.6, max: 0.6 }); G.onGain && G.onGain(id, n); }
     if (n > 0 && !e.hot.includes(id) && e.hot.length < 10 && (ITEMS[id].tool || ITEMS[id].act || ITEMS[id].seed || ITEMS[id].food || ITEMS[id].heal)) e.hot.push(id);
     if (typeof root.Story !== "undefined") root.Story.onItem(w, id, n);
   }
@@ -1286,7 +1286,8 @@
   const hour = (w) => 6 + w.clock / 60;
   const isNight = (w) => w.clock >= 1020;
   const afterMidnight = (w) => w.clock >= 1080;
-  function log(w, text, tone) { w.todayLog.push({ t: clockText(w), d: w.day, text, tone }); if (w.todayLog.length > 80) w.todayLog.shift(); G.onLog && G.onLog(text, tone); }
+  /** kind: 알림 모양(U4, docs/UI_U4_NOTICE.md). "mail:색" 봉투 · "life" 삶을 바꾸는 일 · 없으면 머리 위 생각 거품 */
+  function log(w, text, tone, kind) { w.todayLog.push({ t: clockText(w), d: w.day, text, tone }); if (w.todayLog.length > 80) w.todayLog.shift(); G.onLog && G.onLog(text, tone, kind); }
 
   function setup(w) {
     ext(w); fight = null; // 싸움은 저장하지 않는다
@@ -1424,7 +1425,7 @@
     const town = townAt(w.ppos.x, w.ppos.y) || p.town;
     if (!p.at_war && p.jail === 0 && p.alive) { placeIn(w, town, "temple"); w.ppos.y += 0.6; text += ` ${w.towns[town].name} 신전에서 눈을 떴다.`; }
     if (w.rng.next() < 0.3) { const lost = Math.round(p.gold * 0.15); p.gold -= lost; if (lost) text += ` 금화 ${lost}닢이 없어졌다.`; }
-    log(w, text, "warn");
+    log(w, text, "warn", "life");
     if (G.onFaint) G.onFaint(); // 화면: 열려 있던 업무 창·대화를 닫는다
   }
   /** 마차: 타고 가는 동안은 수레를 따라가고, 닿으면 그 마을 광장에 내린다 */
@@ -1530,7 +1531,7 @@
     if (running) p.energy = Math.max(0, p.energy - dt * 1.2);
     const t = townAt(w.ppos.x, w.ppos.y);
     if (t) {
-      if (p.outside || p.town !== t) { p.outside = false; p.town = t; log(w, `${w.towns[t].name}에 들어섰다.`); if (root.Story) root.Story.onEnterTown(w, t); }
+      if (p.outside || p.town !== t) { p.outside = false; p.town = t; log(w, `${w.towns[t].name}에 들어섰다.`, "quiet"); G.onPlace && G.onPlace(w.towns[t].name); if (root.Story) root.Story.onEnterTown(w, t); }
     } else {
       p.outside = true;
       banditCheck(w, sp);
@@ -1991,7 +1992,7 @@
             if (!forfeit) { C.pend = { a, b, key }; return; }
             C.won[key] = C.ents[a].player ? b : a; cupNote(w, C, a, b, C.won[key], "forfeit");
             const m = cupMission(w); if (m) m.done = true;
-            log(w, "학회 대련에 나가지 않아 기권한 것이 되었다.", "warn");
+            log(w, "학회 대련에 나가지 않아 기권한 것이 되었다.", "warn", "mail:red");
           } else {
             const na = cupWho(w, C, a), nb = cupWho(w, C, b);
             const pa = cupPower(w, na, C.ents[a].el) + h2(na.id, d * 4 + C.r, 71) * 3, pb = cupPower(w, nb, C.ents[b].el) + h2(nb.id, d * 4 + C.r, 71) * 3;
@@ -2015,8 +2016,8 @@
     M.cups.push({ year: C.year, host: C.host, champ: { el: C.ents[champ].el, id: cn.id, name: cn.name }, runner: rn ? { el: C.ents[runner].el, id: rn.id, name: rn.name } : null });
     if (M.cups.length > 20) M.cups.shift();
     const m = cupMission(w); if (m) m.done = true;
-    if (cn === p) log(w, `학회 대련에서 우승했다! 상금 금화 ${CUP.prize[0]}닢, 명성 +${CUP.fame[0]}.`, "good");
-    else if (rn === p) log(w, `학회 대련 준우승. 상금 금화 ${CUP.prize[1]}닢, 명성 +${CUP.fame[1]}.`, "good");
+    if (cn === p) log(w, `학회 대련에서 우승했다! 상금 금화 ${CUP.prize[0]}닢, 명성 +${CUP.fame[0]}.`, "good", "mail:gold");
+    else if (rn === p) log(w, `학회 대련 준우승. 상금 금화 ${CUP.prize[1]}닢, 명성 +${CUP.fame[1]}.`, "good", "mail:gold");
   }
   /** 하루마다(밀린 날까지): 탑 사이, 학회 알림·진행, 전쟁 때 전투 마법사 소집 소식 */
   function towerWorldDay(w) {
@@ -2378,7 +2379,7 @@
       const e = ext(w);
       e.wanted = { town, level: Math.min(3, (e.wanted.town === town ? e.wanted.level : 0) + sev), lastSeen: absMin(w) };
       for (const g of w.residents(town, true)) if (JOBS[g.job].guard && g.controller !== "player" && g.jail === 0) { const k = walkers.get(g.id); if (k) { k.chase = true; k.say = "거기 서라!"; k.sayT = 3; } }
-      log(w, `수배되었다 (${"★".repeat(e.wanted.level)}). 경비병이 쫓아온다!`, "warn");
+      log(w, `수배되었다 (${"★".repeat(e.wanted.level)}). 경비병이 쫓아온다!`, "warn", "life");
     }
     return ev;
   }
@@ -2389,7 +2390,7 @@
     const inTown = p && !p.outside && p.town === e.wanted.town;
     const chasers = [...walkers.values()].some((k) => k.chase && w.ppos && dist(k.x, k.y, w.ppos.x, w.ppos.y) < 12);
     if (inTown && chasers) e.wanted.lastSeen = absMin(w);
-    if (absMin(w) - e.wanted.lastSeen > 120) { e.wanted.level -= 1; e.wanted.lastSeen = absMin(w); if (e.wanted.level <= 0) { e.wanted.level = 0; log(w, "수배가 풀렸다."); for (const k of walkers.values()) k.chase = false; } }
+    if (absMin(w) - e.wanted.lastSeen > 120) { e.wanted.level -= 1; e.wanted.lastSeen = absMin(w); if (e.wanted.level <= 0) { e.wanted.level = 0; log(w, "수배가 풀렸다.", "good", "mail:green"); for (const k of walkers.values()) k.chase = false; } }
   }
   /** 감옥에서: 하루를 보낸다 (아침까지) */
   function jailDay(w) {
@@ -2420,7 +2421,7 @@
     for (const k of walkers.values()) { k.chase = false; k.fight = false; }
     w.record("arrest", `${jo(guard.name, "이/가")} 수배 중이던 ${jo(p.name, "을/를")} 붙잡았다`, { actor: guard.id, target: p.id, town: p.town, imp: 4, sent: -4, wr: 0.5 });
     syncPos(w);
-    log(w, `${guard.name}에게 붙잡혔다. 벌금 ${fine}닢을 내고 ${p.jail}일 동안 갇힌다.`, "warn");
+    log(w, `${guard.name}에게 붙잡혔다. 벌금 ${fine}닢을 내고 ${p.jail}일 동안 갇힌다.`, "warn", "life");
   }
 
   // ================================================================ 도구 쓰기
@@ -3491,7 +3492,7 @@
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
     fHitMe, fDamage, feel, FEEL, punch, PUNCH, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
-    pendingMins: 0, onLog: null, onHurt: null, onSwing: null, onTalk: null,
+    pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;
   G.findSite = findSite;
