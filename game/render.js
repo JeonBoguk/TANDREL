@@ -1535,6 +1535,25 @@
             const a = (1 - this.swing / 0.25) * Math.PI * 0.9 - 0.45 * Math.PI;
             const base = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 }[dir];
             b.strokeStyle = "rgba(255,255,255,0.85)"; b.lineWidth = 2; b.beginPath(); b.arc(sx, sy - 9, 12, base + a - 0.6, base + a); b.stroke();
+          } else {   /* 휘두른 자국: 베는 순간(p 0.3~0.9) 앞쪽에 도트 초승달이 그어졌다 사라진다. 허공을 쳐도 눌렀다는 게 보이게 */
+            const p = Math.max(0, Math.min(1, 1 - this.swing / (this.swingMax || 0.28)));
+            if (p > 0.28 && p < 0.95) {
+              const f = (dir === "left" || dir === "right" ? dir : this.lastHDir || "right") === "left" ? -1 : 1, k = (p - 0.28) / 0.67, cx = sx + f * 6, cy = sy - 16;
+              const col = this.slashCol || "#ffffff", n = 10, shown = Math.min(1, k * 1.8);
+              for (let i = 0; i < n; i++) {   /* 굵은 초승달: 어두운 테 위에 밝은 속, 끝으로 갈수록 진하다 */
+                const t = i / (n - 1); if (t > shown) break;
+                const ang = -1.25 + 2.3 * t, r = 15 - Math.abs(t - 0.5) * 4;
+                const px = Math.round(cx + f * Math.cos(ang) * r), py = Math.round(cy + Math.sin(ang) * r);
+                b.globalAlpha = Math.max(0, Math.sqrt(1 - k) * (0.6 + 0.4 * t));
+                b.fillStyle = "#3a2416"; b.fillRect(px - 1, py - 1, 4, 4);
+                b.fillStyle = i > n * 0.6 ? col : "#dfe6ee"; b.fillRect(px, py, 2, 2);
+              }
+              if (k > 0.25 && k < 0.6) {   /* 주먹·날이 닿는 끝에 작은 별 */
+                const ex = Math.round(cx + f * 15), ey = Math.round(cy + 2); b.globalAlpha = 1 - (k - 0.25) / 0.35; b.fillStyle = "#fff4c0";
+                b.fillRect(ex - 3, ey, 7, 1); b.fillRect(ex, ey - 3, 1, 7); b.fillRect(ex - 1, ey - 1, 3, 3);
+              }
+              b.globalAlpha = 1;
+            }
           }
         } else if (it && item !== "hand" && item !== "skill") {
           const col = it.weapon ? "#d6dbe2" : it.act === "water" ? "#6fa8d8" : it.act === "chop" || it.act === "till" ? "#8a6a3a" : it.act === "throw" ? "#9a9ea6" : "#e0c070";

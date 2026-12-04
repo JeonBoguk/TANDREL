@@ -68,7 +68,7 @@ function loadAuto() { // 옛 자동 저장을 저장 칸 하나로 옮긴다
 }
 // ---- 설정 (이 브라우저에만 저장)
 const SETTINGS_KEY = "asteria.settings.v1";
-let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1 };
+let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1 };
 try { Object.assign(settings, JSON.parse(store.get(SETTINGS_KEY)) || {}); } catch (e) {}
 function saveSettings() { try { store.set(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} applySettings(); }
 function applySettings() { document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; }
@@ -1717,6 +1717,29 @@ G.onFaint = () => { if (session) { S.endTalk(W, session); session = null; } if (
 G.onFightEnd = (how, text) => { toast(`${{ won: "적을 모두 물리쳤다!", time: "싸움이 끝났다.", fled: "싸움터에서 물러났다.", down: "쓰러졌다…" }[how]} ${text || ""}`, how === "won" ? "good" : "warn"); renderAll(); };
 G.onCodex = (id) => { const m = mailbox().find((x) => x.codex && !x.read && x.d === W.day); if (m) { if (!m.codex.includes(id)) m.codex.push(id); renderMail(); } else post({ codex: [id], seal: "blue", go: ["codex", id] }); };   /* 하루치 도감은 봉투 하나에 모은다 */
 G.onHurt = () => { if (settings.flash !== 0) view.hurt = 0.35; };
+/* 공격 느낌: 휘두르면 바람 소리, 맞히면 둔탁한 소리 (WebAudio로 그 자리에서 만든다, 파일 없음). 휴대폰은 짧은 떨림 */
+let AC = null;
+function sfx(kind) {
+  if (settings.sound === 0) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume();
+    const t = AC.currentTime, out = AC.createGain(); out.connect(AC.destination);
+    const noise = (dur) => { const n = AC.createBuffer(1, Math.floor(AC.sampleRate * dur), AC.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = AC.createBufferSource(); s.buffer = n; return s; };
+    if (kind === "whoosh") {   /* 바람: 걸러 낸 잡음이 높은 데서 낮은 데로 */
+      const s = noise(0.16), f = AC.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.2; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.15);
+      out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.16, t + 0.03); out.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      s.connect(f); f.connect(out); s.start(t); s.stop(t + 0.17);
+    } else {   /* 맞음: 낮게 떨어지는 짧은 북소리 + 잡음 조금 */
+      const big = kind === "medium" || kind === "large", o = AC.createOscillator(); o.type = "triangle"; o.frequency.setValueAtTime(big ? 150 : 210, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.12);
+      out.gain.setValueAtTime(big ? 0.32 : 0.22, t); out.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+      o.connect(out); o.start(t); o.stop(t + 0.15);
+      const s = noise(0.05), g2 = AC.createGain(); g2.gain.setValueAtTime(0.12, t); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); s.connect(g2); g2.connect(AC.destination); s.start(t); s.stop(t + 0.06);
+    }
+  } catch (e) {}
+  if (touchMode && navigator.vibrate) try { navigator.vibrate(kind === "whoosh" ? 8 : 18); } catch (e) {}
+}
+G.onSwing = () => sfx("whoosh");
+G.onFeel = (tier) => sfx(tier);
 G.onTalk = (id) => openTalk(id);
 G.onMapChange = (home) => { if (!home) post({ t: "지도에 새 나라가 생겼다.", seal: "blue", go: ["map"] }); renderMini(); };
 S.onOpenTalk = (id, opener) => openTalk(id, opener);
@@ -1787,7 +1810,7 @@ function setupTouch() {
   zone.addEventListener("pointerup", end); zone.addEventListener("pointercancel", end);
   const tap = (el, fn) => el.addEventListener("pointerup", (ev) => { ev.preventDefault(); if (!playing() || busy() || win) return; fn(); });   /* click은 아이폰 사파리에서 늦거나 먹힌다 */
   tap(act, interactFront);
-  tap(use, () => { if (G.fight && !G.fight.done) fightKey("f"); else strikeFront(); });   /* 공격: 맨손이면 주먹, 무기면 휘두르기 */
+  tap(use, () => { use.classList.remove("ping"); void use.offsetWidth; use.classList.add("ping"); if (G.fight && !G.fight.done) fightKey("f"); else strikeFront(); });   /* 공격: 맨손이면 주먹, 무기면 휘두르기 */
   // 도구: 짧게 누르면 든 것을 쓰고, 길게(0.35초) 누르면 엄지 둘레에 단축칸 부채꼴. 미끄러뜨려 고르고 떼면 든다
   let fanT = null, fanOn = false, fanPick = -1, tid = null;
   const openFan = () => {
@@ -1820,11 +1843,11 @@ let testResults = null, testRunning = false;
 function runTests() {
   testRunning = true; renderWin();
   setTimeout(() => {
-    const hooks = [S.onEpisode, S.onMission, G.onLog, G.onMapChange, S.onOpenTalk, G.onTalk, G.onFaint, G.onCodex, G.onPlace, G.onGain];
-    S.onEpisode = S.onMission = G.onCodex = G.onLog = G.onMapChange = S.onOpenTalk = G.onTalk = G.onFaint = G.onPlace = G.onGain = null; // 복사본에서 돌 때는 화면을 건드리지 않는다
+    const hooks = [S.onEpisode, S.onMission, G.onLog, G.onMapChange, S.onOpenTalk, G.onTalk, G.onFaint, G.onCodex, G.onPlace, G.onGain, G.onSwing, G.onFeel];
+    S.onEpisode = S.onMission = G.onCodex = G.onLog = G.onMapChange = S.onOpenTalk = G.onTalk = G.onFaint = G.onPlace = G.onGain = G.onSwing = G.onFeel = null; // 복사본에서 돌 때는 화면을 건드리지 않는다
     const base = W.serialize();
     try { testResults = window.AsteriaTest.runAll(base); } catch (e) { testResults = [{ name: "테스트 실행", ok: false, checks: [], notes: [], error: String(e && e.stack || e) }]; }
-    [S.onEpisode, S.onMission, G.onLog, G.onMapChange, S.onOpenTalk, G.onTalk, G.onFaint, G.onCodex, G.onPlace, G.onGain] = hooks;
+    [S.onEpisode, S.onMission, G.onLog, G.onMapChange, S.onOpenTalk, G.onTalk, G.onFaint, G.onCodex, G.onPlace, G.onGain, G.onSwing, G.onFeel] = hooks;
     W = A.World.deserialize(base); G.setup(W); view.cam = W.ppos ? { x: W.ppos.x, y: W.ppos.y } : view.cam; // 실제 세계로 돌아온다
     testRunning = false; renderAll(); renderWin();
   }, 30);
@@ -1977,6 +2000,7 @@ function renderTitle() {
       row("화면 글자·창 크기", sel("uiScale", [[0.85, "작게"], [1, "보통"], [1.15, "크게"], [1.3, "아주 크게"]])),
       row("화면 흔들림", sel("shake", [[1, "보통"], [0.5, "약하게"], [0, "끄기"]])),
       row("번쩍임", sel("flash", [[1, "켜기"], [0, "끄기"]])),
+      row("소리", sel("sound", [[1, "켜기"], [0, "끄기"]])),
       h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."), back);
   } else body = h("div", { class: "tpanel" }, h("h3", null, "종료"), h("p", null, W && W.player ? "지금 세계를 저장했다. 이 탭을 닫으면 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫으면 된다."), back);
   el.replaceChildren(h("div", { class: "ttbox" + (titlePanel === "main" ? "" : " sub") }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));

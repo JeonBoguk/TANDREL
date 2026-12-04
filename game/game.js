@@ -831,7 +831,7 @@
   /* 타격감 단계 (.claude/skills/game-feel): 사건마다 흔들림(trauma)과 멈춤(hit-stop)을 정해진 크기로 준다.
    *  흔들림 세기 = trauma의 제곱, trauma는 초당 1.6씩 준다(작은 일은 금방, 큰 일은 길게). 멈춤 동안 세계는 서고 화면·입력은 돈다 */
   const FEEL = { small: { trauma: 0.15, stop: 0 }, medium: { trauma: 0.4, stop: 0.05 }, large: { trauma: 0.8, stop: 0.12 } };
-  function feel(tier) { const f = FEEL[tier]; if (!f) return; G.trauma = Math.min(1, (G.trauma || 0) + f.trauma); G.hitStop = Math.max(G.hitStop || 0, f.stop); }
+  function feel(tier) { const f = FEEL[tier]; if (!f) return; G.trauma = Math.min(1, (G.trauma || 0) + f.trauma); G.hitStop = Math.max(G.hitStop || 0, f.stop); G.onFeel && G.onFeel(tier); }   /* onFeel: 화면이 맞는 소리를 낸다 */
   function tickFx(dt, inFight) {
     G.trauma = Math.max(0, (G.trauma || 0) - dt * 1.6); G.hitStop = Math.max(0, (G.hitStop || 0) - dt); G.shake = G.trauma * G.trauma; // 실제 시간으로 줄인다 (render.js가 매 장면 부른다)
     if (!inFight) G.meFlash = Math.max(0, G.meFlash - dt);
