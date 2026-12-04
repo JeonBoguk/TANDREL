@@ -1619,6 +1619,7 @@ function mirPerson(L) {   /* 미리보기용 사람 (세계에는 넣지 않는�
   return { id: 900001, race: iv.race, job: null, grown: true, age_days: ((r.adultAge || 16) + 3) * 120, lifespan: (r.lifespan || [70])[1] || 70, look, controller: "player" };
 }
 const mirHow = (it) => { const f = it.from || ""; if (f.startsWith("job:")) { const j = A.JOBS[f.slice(4)]; return j ? `${j.name}${jo(j.name, "이/가").slice(j.name.length)} 되면` : "일을 하면"; } return f === "hero" ? "영웅이 되면" : f === "shop" ? "가게에서" : "나중에"; };
+const diceBtn = (label, go) => h("button", { class: "dicebtn", type: "button", title: label, "aria-label": label, onclick: go }, h("img", { src: "ui/ic_dice.png", alt: "" }));
 function mirRedraw() {   /* 다시 그려도 오른쪽 쪽 스크롤은 그대로 */
   const pg = $("#win .mirror .page.r"), y = pg ? pg.scrollTop : 0; renderWin(); const pg2 = $("#win .mirror .page.r"); if (pg2) pg2.scrollTop = y;
 }
@@ -1628,9 +1629,10 @@ function winMirror(say, back) {
   if (!tabs.includes(mirTab)) mirTab = tabs[0];
   const stage = () => { const n = mirPerson(L), a = window.drawPerson(n, "down", 5, true), b = window.drawPerson(n, "up", 5, true);
     a.classList.add("mirbig"); b.classList.add("mirbig"); return [a, b]; };   /* 앞 · 뒤를 한눈에 (도트라 얼굴은 따로 키우지 않는다) */
-  const dice = h("button", { class: "wbtn", type: "button", onclick: () => { iv.look = A.randomLook({ race: iv.race }); mirRedraw(); } }, "주사위");
-  const left = [h("div", { class: "mirstage" }, ...stage()), h("div", { class: "row mirbtns" }, dice),
-    h("button", { class: "wbtn gold full", type: "button", onclick: () => { iv.step = "done"; renderWin(); } }, "이대로"), back];
+  const dice = diceBtn("생김새 새로 뽑기", () => { iv.look = A.randomLook({ race: iv.race }); mirRedraw(); });
+  const left = [h("div", { class: "mirbox" }, h("div", { class: "mirstage" }, ...stage()), dice),   /* 주사위는 미리보기 오른쪽 위 그림 단추 */
+    h("div", { class: "mirfoot" }, h("button", { class: "mirback", type: "button", title: "앞 질문으로", "aria-label": "앞 질문으로", onclick: () => { iv.step = "gender"; renderWin(); } }, "<"),
+      h("button", { class: "wbtn gold", type: "button", onclick: () => { iv.step = "done"; renderWin(); } }, "확인"))];
   const thumb = (patch, face, eyes) => { const n = mirPerson({ ...L, ...(face && !("hat" in patch) ? { hat: null } : {}), ...patch });
     if (eyes) { const src = window.drawPortrait(n, 56, true), c = document.createElement("canvas"); c.width = 28; c.height = 14; c.getContext("2d").drawImage(src, 14, 28, 28, 14, 0, 0, 28, 14); c.style.width = "56px"; c.style.height = "28px"; c.style.imageRendering = "pixelated"; return c; }   /* 눈·눈썹은 눈가만 크게 */
     return face ? window.drawPortrait(n, 56, true) : window.drawPerson(n, "down", 2, true); };   /* 얼굴 칸은 모자를 벗겨 보인다 */
@@ -1654,10 +1656,10 @@ function winMirror(say, back) {
     const chosen = items.find((it) => it.id === L[s.id]), byItem = items.some((it) => "tint" in it);   /* 색을 고를 수 있는지는 고른 옷이 정한다 (금속 투구는 못 고른다) */
     const tint = s.color && (s.kind === "color" || (L[s.id] != null && (!byItem || (chosen && chosen.tint))));
     return h("div", { class: "mirrow" }, h("div", { class: "mirlab" }, s.name),
-      items.length ? h("div", { class: "mirgrid" + (face ? "" : " wide") }, s.none ? cell(null, "없음", null) : null, items.map((it) => cell(it.id, it.name, it))) : null,
-      tint ? colorRow(s) : null);
+      tint ? colorRow(s) : null,   /* 색은 모양 칸 위에: 옷이 늘어 칸이 길어져도 색이 그 부위 이름 곁에 남는다 */
+      items.length ? h("div", { class: "mirgrid" + (face ? "" : " wide") }, s.none ? cell(null, "없음", null) : null, items.map((it) => cell(it.id, it.name, it))) : null);
   });
-  const right = [h("div", { class: "tabs mirtabs" }, tabs.map((t) => h("button", { class: "tab", type: "button", "aria-selected": String(t === mirTab), onclick: () => { mirTab = t; renderWin(); const pg = $("#win .mirror .page.r"); if (pg) pg.scrollTop = 0; } }, t))), ...rows];
+  const right = [h("div", { class: "mirhead" }, h("div", { class: "tabs mirtabs" }, tabs.map((t) => h("button", { class: "tab", type: "button", "aria-selected": String(t === mirTab), onclick: () => { mirTab = t; renderWin(); const pg = $("#win .mirror .page.r"); if (pg) pg.scrollTop = 0; } }, t)))), ...rows];   /* 위 띠는 쪽 너비 가득, 내려도 칸이 비치지 않게 */
   return [spread(left, right, "mirror")];
 }
 function winBorn() {
@@ -1707,7 +1709,7 @@ function winBorn() {
   if (iv.step === "name") {
     if (!iv.name) iv.name = nickName();
     const input = h("input", { class: "field", id: "bName", maxlength: 10, required: true, placeholder: "예: 하늘", value: iv.name });
-    const dice = h("button", { class: "wbtn", type: "button", "aria-label": "이름 새로 뽑기", onclick: () => { input.value = iv.name = nickName(); input.focus(); } }, "주사위");
+    const dice = diceBtn("이름 새로 뽑기", () => { input.value = iv.name = nickName(); input.focus(); });
     const form = h("form", { class: "row", style: "gap:8px" }, input, dice, h("button", { class: "wbtn gold", type: "submit" }, "말한다"));
     form.addEventListener("submit", (e) => { e.preventDefault(); const nm = input.value.trim().slice(0, 10); if (nm) next({ name: nm, step: "race" }); });
     setTimeout(() => input.focus(), 30);

@@ -1,10 +1,19 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="탄드렐"><meta name="theme-color" content="#1e1510"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}/* 생김새 고르기 (docs/UI_CHARACTER.md) */
-.mirror .page.l { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.mirror .page.l { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.mirbox { position: relative; flex: 1; min-height: 0; display: flex; }
+.mirfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mirfoot .wbtn.gold { min-width: 120px; }
+.mirback { width: 40px; height: 36px; padding: 0; background: none; border: 0; font-family: var(--pix); font-size: 32px; font-weight: 700; line-height: 1; color: #3a2416; cursor: pointer; }
+.mirback:hover { color: #6b3f10; }
+.dicebtn { flex: none; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; background: #f6ecd6; border: 2px solid #3a2416; border-radius: 4px; cursor: pointer; box-shadow: 0 2px 0 #3a2416; }
+.dicebtn:active { transform: translateY(2px); box-shadow: none; }
+.dicebtn img { width: 24px; height: 24px; image-rendering: pixelated; }
+.mirbox .dicebtn { position: absolute; top: 8px; right: 8px; }
 .mirstage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 24px; width: 100%; background: #efe2c4; border: 2px solid #3a2416; border-radius: 4px; padding: 8px; }
-.mirbtns { gap: 8px; justify-content: center; }
-.mirtabs { padding: 0 !important; background: none !important; border: 0 !important; margin: 4px 0 8px; position: sticky; top: 0; z-index: 1; }
+.mirhead { position: sticky; top: 0; z-index: 2; padding-right: 64px; background: #efe2c4; border-bottom: 2px solid #c9b48e; margin: 0 0 8px; }
+.mirtabs { padding: 4px 0 0 !important; background: none !important; border: 0 !important; margin: 0; flex-wrap: wrap; }
 .mirrow { margin: 0 0 12px; }
-.mirlab { font-weight: 700; color: #6b3f10; margin: 0 0 4px; }
+.mirlab { font-weight: 700; color: #6b3f10; margin: 0 0 4px; position: sticky; top: 40px; z-index: 1; background: #efe2c4; padding: 2px 0; }   /* 내려도 어느 부위인지 보이게 */
 .mirgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; }
 .mirgrid.wide { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
 .mircell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 2px; background: #f6ecd6; border: 2px solid #c9b48e; border-radius: 4px; font: inherit; font-size: 11px; color: #3a2416; cursor: pointer; }
@@ -12,7 +21,7 @@
 .mircell.lock { opacity: 0.45; cursor: default; }
 .mircell small { font-size: 9px; line-height: 1.1; text-align: center; }
 .mircell canvas { display: block; }
-.mirsws { display: flex; flex-wrap: wrap; gap: 3px; margin: 6px 0 4px; }
+.mirsws { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 4px; }
 .mirsw { width: 20px; height: 20px; padding: 0; border: 2px solid #3a2416; border-radius: 3px; cursor: pointer; }
 .mirsw.on { outline: 2px solid #4f7a2e; outline-offset: 1px; }
 .mirsw.now { width: 28px; cursor: default; margin-right: 4px; }
@@ -26,6 +35,8 @@
   .mirstage { padding: 2px; }
   .mirrow { margin-bottom: 8px; }
   .mirsw { width: 24px; height: 24px; }
+  .mirgrid.wide { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
+  .mirgrid.wide canvas { width: auto !important; height: 72px !important; }
 }
 </style></head><body>
 <title>탄드렐</title>
@@ -410,7 +421,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
    두 쪽 창(.spreadwin, docs/UI_U3_PAGES.md)은 가운데에 고리 줄(spine.png)이 지나가고 왼쪽 쪽·오른쪽 쪽으로 나뉜다 */
 .win.frame { border-style: solid; border-color: transparent; border-width: 7px 12px 8px 12px; border-image: url(ui/spread.png) 7 12 8 12 / 7px 12px 8px 12px round; background: #e8d7b0; background-clip: padding-box; image-rendering: pixelated; }
 .win.spreadwin { width: min(940px, calc(100% - 150px)); height: min(600px, calc(100% - 130px)); background: url(ui/spine.png) center top / 18px 9px repeat-y, #e8d7b0; background-clip: padding-box; }
-.win.spreadwin .title { position: absolute; right: 2px; top: 0; padding: 0; border: 0; z-index: 1; }
+.win.spreadwin .title { position: absolute; right: 2px; top: 0; padding: 0; border: 0; z-index: 3; }   /* 쪽 안의 붙박이 띠보다 위 */
 .win.spreadwin .title > span { display: none; }
 .win.spreadwin .tabs { margin-right: calc(50% + 12px); }
 .win.spreadwin .body { overflow: hidden; padding: 4px 0 6px; display: flex; }
