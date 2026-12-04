@@ -786,6 +786,45 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
   .lifecard h2 { font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { .think, .env, .lifewrap, .lifecard { animation: none; } }
+
+/* 초반 안내 (docs/UI_TUTORIAL.md): 조작 카드 · 키 표시 · 선배의 한 줄 · 처음 보는 일 쪽지 · 안내 장 */
+.cards { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; pointer-events: none; }
+.tcard { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 176px; box-sizing: border-box; white-space: nowrap; padding: 4px 8px; border: 6px solid transparent; border-image: url(ui/letter.png) 8 fill / 6px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 12px; color: #3a2416; animation: envin 0.3s ease-out; }
+.tcard b { font-weight: 700; }
+.tcard .keys { display: flex; flex-wrap: nowrap; }
+.tcard.done { opacity: 0.55; text-decoration: line-through; text-decoration-color: #4f7a3a; text-decoration-thickness: 2px; transition: opacity 1s; }
+.cards kbd, .keyhint kbd, .kbd kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin-right: 2px; border: 2px solid #3a2416; border-bottom-width: 3px; border-radius: 3px; background: #faf4e2; font-family: var(--pix); font-size: 11px; line-height: 16px; text-align: center; color: #3a2416; }
+.keyhint { position: absolute; transform: translate(-50%, -100%); z-index: 4; display: flex; align-items: center; gap: 4px; padding: 2px 8px 2px 3px; border: 6px solid transparent; border-image: url(ui/letter.png) 8 fill / 6px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 12px; color: #3a2416; white-space: nowrap; pointer-events: none; }
+.game.winopen .keyhint, .game.winopen .tell { display: none; }
+.tell { position: absolute; left: 50%; bottom: calc(26px + 48px * var(--dot) + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 4; max-width: min(560px, calc(100% - 24px)); padding: 4px 14px; border: 9px solid transparent; border-image: url(ui/plaque.png) 6 fill / 9px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 12px; line-height: 1.5; color: #3a2416; text-align: center; pointer-events: none; animation: thinkin 0.3s ease-out; }
+.tipbox { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 10; }
+.tipwrap { width: 300px; padding: 22px 14px 10px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; color: #3a2416; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.35); animation: envin 0.3s ease-out; position: relative; }
+.tipcard { position: relative; display: flex; gap: 12px; align-items: center; }
+.tipcard .seal { position: absolute; top: -40px; left: 50%; transform: translateX(-50%); width: 40px; height: 28px; background: url(ui/env_gold.png) 0 0 / 100% 100%; image-rendering: pixelated; }
+.tipcard.again { margin: 22px 6px 6px; padding: 18px 12px 12px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; }
+.tipcard.again .seal { top: -30px; }
+.tpic { flex: none; width: 56px; height: 56px; background: #e8d7b0 center / 40px 40px no-repeat; border: 2px solid #a88458; image-rendering: pixelated; }
+.tpic.sm { width: 28px; height: 28px; background-size: 20px 20px; }
+.tipcard b { font-family: var(--pix); font-size: 18px; }
+.tipcard p { margin: 4px 0 0; font-family: "Galmuri14", var(--pix); font-size: 15px; line-height: 1.5; }
+.tipwrap .lfoot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.tipwrap .linkbtn { background: none; border: 0; padding: 2px 4px; font-family: var(--pix); font-size: 12px; color: #6b4528; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.kbd { margin: 10px 0 8px; display: flex; flex-direction: column; gap: 8px; }
+.kbrow { display: flex; gap: 4px; }
+.kb { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 34px; opacity: 0.45; }
+.kb.on { opacity: 1; }
+.kb kbd { min-width: 26px; font-size: 13px; line-height: 22px; }
+.kb.wide kbd { min-width: 44px; }
+.kb.space { margin-left: 70px; } .kb.space kbd { min-width: 180px; }
+.kb small { font-family: var(--pix); font-size: 11px; color: #6b3f10; }
+.morekeys { margin-top: 10px; } .morekeys summary { font-family: var(--pix); font-size: 12px; color: #6b4528; cursor: pointer; }
+@media (max-width: 760px) {
+  .tcard { width: 150px; padding: 2px 6px; }
+  .tipbox { left: 8px; right: 8px; top: auto; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); transform: none; }
+  .tipwrap { width: auto; }
+  .tell { left: 8px; right: 8px; transform: none; max-width: none; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-height: 500px) and (min-width: 761px) { .cards { display: none; }   /* 가로 휴대폰: 막대 자리라 카드는 접고, 큰 버튼 글자와 반짝임이 대신한다 */ .tipbox { top: auto; bottom: 12px; transform: none; right: 120px; } .tell { bottom: 70px; } }
 </style>
 
 <div class="game" id="game">
@@ -793,6 +832,7 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
   <div class="tl">
     <div class="bl" id="bl"></div>
     <div class="frame quests"><div class="title"><span>미션</span><button class="toggle" type="button" data-open="missions">전체</button></div><div class="body" id="questBody"></div></div>
+    <div class="cards" id="cards" aria-label="조작"></div>
   </div>
   <div class="tr">
     <div class="almanac"><div class="date" id="date"></div><div class="wx" id="wx" aria-hidden="true"></div><span class="time num" id="clock">06:00</span><canvas id="clockc" width="52" height="52" aria-hidden="true"></canvas><span class="coin num" id="coin"></span></div>
@@ -806,6 +846,9 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
   <div class="fighthud" id="fightHud" hidden role="status"></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <div class="think" id="think" hidden aria-live="polite"></div>
+  <div class="keyhint" id="keyhint" hidden aria-hidden="true"></div>
+  <div class="tell" id="tell" hidden aria-live="polite"></div>
+  <div class="tipbox" id="tip" hidden role="dialog" aria-label="안내"></div>
   <div class="placeband" id="placeband" aria-hidden="true"></div>
   <div class="mail" id="mail" aria-label="편지"></div>
   <div class="letterwrap" id="letter" hidden role="dialog" aria-label="편지"></div>

@@ -1286,7 +1286,7 @@
   const hour = (w) => 6 + w.clock / 60;
   const isNight = (w) => w.clock >= 1020;
   const afterMidnight = (w) => w.clock >= 1080;
-  /** kind: 알림 모양(U4, docs/UI_U4_NOTICE.md). "mail:색" 봉투 · "life" 삶을 바꾸는 일 · 없으면 머리 위 생각 거품 */
+  /** kind: 알림 모양(U4, docs/UI_U4_NOTICE.md). "mail:색" 봉투 · "life" 삶을 바꾸는 일 · "tell" 선배가 일러 주는 다음 할 일(화면 아래 한 줄) · 없으면 머리 위 생각 거품 */
   function log(w, text, tone, kind) { w.todayLog.push({ t: clockText(w), d: w.day, text, tone }); if (w.todayLog.length > 80) w.todayLog.shift(); G.onLog && G.onLog(text, tone, kind); }
 
   function setup(w) {

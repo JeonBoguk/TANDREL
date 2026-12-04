@@ -75,3 +75,11 @@
 
 - 쪽지가 나올 때 세상을 멈출지(지금 안: 멈춘다).
 - 조작 카드 '하기 E'를 해 본 것으로 치는 기준: E를 눌러 무엇이든 한 번 하면.
+
+## 8. 만든 것 (2026-12-04)
+
+- `game/ui.js` '초반 안내' 묶음: renderCards · didCard, refreshHint · placeHint(actionAt의 `at`), tellLine(엔진 kind "tell"), TIPS · tipWant · tutTick, winHelp('안내' 장). 상태는 `G.ext(W).tut`.
+- 쪽지는 걸어 본 뒤부터, 게임 한 시간에 하나. 수첩·싸움 쪽지는 바로.
+- 키 표시는 E로 하는 일만. 도구(Space) 자리 표시는 다음에.
+- 가로 휴대폰은 막대 자리라 조작 카드를 접는다.
+

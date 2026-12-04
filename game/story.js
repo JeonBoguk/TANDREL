@@ -392,7 +392,7 @@
     const cur = startsOf(p.job, m)[m.step] || {};
     const kit = cur.kit; if (kit) for (const [id, k] of Object.entries(kit)) G.give(w, id, k, "선배에게 받기", mentor ? mentor.name : "촌장"); // 지금 단계 일의 재료
     // 첫날 저녁: 선배가 주점에서 밥을 사며 마을 사람들 얘기를 해 준다 (약속 → 미션)
-    G.log(w, `${senior ? `${A.JOBS[p.job].name} 선배 ${senior.name}: ` : mentor ? `${chief.title} ${mentor.name}: ` : "길드 사람: "}“${skip ? "거들 때 한 번 해 봤다며? 그럼 그건 넘어가자. " + String(cur.say).replace(/^잘했어\. /, "") : cur.say}”`, "good", "mail:gold");
+    G.log(w, `${senior ? `${A.JOBS[p.job].name} 선배 ${senior.name}: ` : mentor ? `${chief.title} ${mentor.name}: ` : "길드 사람: "}“${skip ? "거들 때 한 번 해 봤다며? 그럼 그건 넘어가자. " + String(cur.say).replace(/^잘했어\. /, "") : cur.say}”`, "good", "tell");
     if (mentor && !again && G.hour(w) < 16) { const ap = A.makeAppt(w, mentor, p, { act: "meal", day: w.day, hour: 18 }); if (ap) { const am = apptMission(w, mentor, ap); if (am) am.welcome = true; G.log(w, `${mentor.name}: “그리고 오늘 저녁 6시에 주점에서 밥 먹자. 내가 살게. 마을 사람들 얘기도 해 줄게.”`, "good", "mail:green"); } } // 할 일 다음에 저녁 약속
     return m;
   }
@@ -401,7 +401,7 @@
     const m = EX(w).missions.find((x) => x.type === "story" && !x.done); if (!m) return;
     if (m.job === "hand" && p.job !== "hand") { // 일을 정했다: 거들기를 마치고 그 일의 첫 걸음으로
       m.done = true; const who = m.mentor !== null && w.npcs[m.mentor] ? w.npcs[m.mentor].name : "촌장";
-      G.log(w, `${who}: “${jo(A.JOBS[p.job].name, "이라/라")}, 잘 골랐소. 이제 그 일을 제대로 배워 보시오.”`, "good", "mail:gold");
+      G.log(w, `${who}: “${jo(A.JOBS[p.job].name, "이라/라")}, 잘 골랐소. 이제 그 일을 제대로 배워 보시오.”`, "good", "tell");
       const tw = (m.trial || []).find((t) => t.job === p.job); beginStory(w, true, tw ? tw.wid : null); return;
     }
     const steps = startsOf(m.job, m), st = steps[m.step]; if (!st) { m.done = true; return; }
@@ -412,7 +412,7 @@
     const next = steps[m.step], who = m.mentor !== null && w.npcs[m.mentor] ? w.npcs[m.mentor].name : "길드 사람";
     if (next && next.kit) for (const [id, k] of Object.entries(next.kit)) G.give(w, id, k, "받기", who);
     if (next && next.pick) EX(w).jobPick = true; // 직업 고르는 창을 띄운다 (ui)
-    if (next) G.log(w, `${m.job === "hand" ? "마을 일 거들기" : "첫 걸음"}: ‘${stText(w, st, m)}’ 마침 (금화 ${st.reward}). ${who}: “${next.say}”`, "good", "mail:gold");
+    if (next) G.log(w, `${m.job === "hand" ? "마을 일 거들기" : "첫 걸음"}: ‘${stText(w, st, m)}’ 마침 (금화 ${st.reward}). ${who}: “${next.say}”`, "good", "tell");
     else {
       m.done = true; p.fame += 2;
       w.record("quest", `${jo(p.name, "이/가")} ${w.towns[p.town].name}에서 ${(A.JOBS[m.job] || {}).name || ""}로서 첫 걸음을 뗐다`, { actor: p.id, target: m.mentor, town: p.town, imp: 3, sent: 3, wr: 0.2 });
@@ -467,7 +467,7 @@
     const from = k === 0 ? st.mentor : who ? who.id : st.mentor, nm = from !== null && from !== undefined && w.npcs[from] ? w.npcs[from].name : "이웃";
     if (c.kind === "fetch") { if (!obtainable(w, p.town, "berry")) return; addMission(w, { type: "fetch", item: "berry", n: 4, from, reward: 10 }); }
     else addMission(w, { type: "chore", kind: c.kind, from, base: c.now(w), reward: c.reward });
-    G.log(w, `${nm}: “${c.say()}”`, "good", "mail:gold");
+    G.log(w, `${nm}: “${c.say()}”`, "good", "tell");
   }
   function choreTick(w) {
     const e = EX(w);
@@ -598,7 +598,7 @@
     const m = { type: "arc", goals, doneG: [], mentor: mentor ?? null, base: { ...tallyOf(w), big: (e.tally || {}).big || 0 }, reward: 0, id: ++e.msSeq, got: 0, day: w.day, done: false };
     e.missions.unshift(m); e.nav = m.id;
     const who = mentor !== null && mentor !== undefined && w.npcs[mentor] ? w.npcs[mentor].name : "촌장";
-    G.log(w, `${who}: “이제부턴 네 살림이야. 한 주쯤 지나면 마을 사람들이 너를 어떻게 볼지 정해져. 사람 하나 사귀고, 솜씨 한 번 제대로 내고, 부탁 몇 개 들어주고, 네 자리도 가꿔 봐.”`, "good", "mail:green");
+    G.log(w, `${who}: “이제부턴 네 살림이야. 한 주쯤 지나면 마을 사람들이 너를 어떻게 볼지 정해져. 사람 하나 사귀고, 솜씨 한 번 제대로 내고, 부탁 몇 개 들어주고, 네 자리도 가꿔 봐.”`, "good", "tell");
     return m;
   }
   function arcNext(w, m) { return arcGoals(w, m).find((g) => !m.doneG.includes(g.id)) || null; }
@@ -608,7 +608,7 @@
     for (const g of arcGoals(w, m)) if (!m.doneG.includes(g.id) && g.done(w, m)) {
       m.doneG.push(g.id); p.gold += 8; p.fame += 1;
       const next = arcNext(w, m), who = m.mentor !== null && w.npcs[m.mentor] ? w.npcs[m.mentor].name : "촌장";
-      if (next) G.log(w, `자리 잡기: ‘${g.text(w, m).replace(/ \(.*\)$/, "")}’ 해냈다 (금화 8, 명성 +1). ${who}: “${next.say}”`, "good", "mail:gold");
+      if (next) G.log(w, `자리 잡기: ‘${g.text(w, m).replace(/ \(.*\)$/, "")}’ 해냈다 (금화 8, 명성 +1). ${who}: “${next.say}”`, "good", "tell");
       else {
         m.done = true; p.fame += 3;
         if (m.mentor !== null && w.npcs[m.mentor]) adjust(w.npcs[m.mentor], p.id, 10);

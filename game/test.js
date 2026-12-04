@@ -726,6 +726,15 @@
       t.check(logs.some(([x]) => x.includes("굶주려 몸이 상하고")), "굶주려 몸이 상하면 알린다");
       p.gold = g0; p.hunger = h0; p.health = hp0; G.onLog = L0;
     } },
+    { id: "tutorial", name: "초반 안내: 첫 걸음을 시작하면 선배가 다음 할 일을 봉투가 아니라 화면 아래 한 줄(tell)로 일러 준다", run(t) {
+      const W = t.w; const logs = []; const L0 = G.onLog; G.onLog = (x, tone, kind) => logs.push([x, tone, kind]);
+      try {
+        const e = G.ext(W); e.missions = e.missions.filter((m) => m.type !== "story"); W.clock = 480;
+        S.beginStory(W);
+        t.check(logs.some(([, , k]) => k === "tell"), "첫 걸음을 시작하면 선배의 말이 한 줄로 나온다");
+        t.check(!logs.some(([x, , k]) => k && k.startsWith("mail") && x.includes("선배")), "선배의 첫 말은 봉투에 숨지 않는다");
+      } finally { G.onLog = L0; }
+    } },
     { id: "notice", name: "알림 모양(U4): 엔진 기록이 봉투·삶의 일·생각 거품으로 나뉘고, 얻은 물건과 마을 들어섬은 따로 알린다", run(t) {
       const W = t.w, p = t.p(); const logs = [], got = []; const L0 = G.onLog, P0 = G.onPlace, N0 = G.onGain;
       G.onLog = (x, tone, kind) => logs.push([x, tone, kind]); G.onGain = (id, n) => got.push([id, n]);
@@ -735,7 +744,7 @@
         G.faint(W, "시험 중 쓰러졌다."); t.check(logs.some(([x, , k]) => k === "life" && x.includes("쓰러졌다")), "쓰러지면 삶을 바꾸는 일(화면을 어둡게)");
         const e = G.ext(W); e.wanted.level = 1; e.wanted.lastSeen = G.absMin(W) - 999; e.wanted.town = p.town; G.tick(W, 1);
         t.check(logs.some(([x, , k]) => k === "mail:green" && x.includes("수배가 풀렸다")), "수배가 풀리면 초록 봉투");
-        t.check(logs.every(([, , k]) => !k || k === "life" || /^mail:(red|gold|blue|green)$/.test(k)), "알림 종류는 봉투 네 색과 삶의 일뿐");
+        t.check(logs.every(([, , k]) => !k || k === "life" || k === "tell" || /^mail:(red|gold|blue|green)$/.test(k)), "알림 종류는 봉투 네 색·삶의 일·선배의 한 줄뿐");
         let placed = null; G.onPlace = (nm) => { placed = nm; }; p.outside = true; G.move(W, 0.01, 0, 0.05, false);
         t.check(!G.townAt || placed === null || placed === W.towns[p.town].name, "마을에 들어서면 장소 띠로 이름을 알린다");
         if (placed === null) t.note("이 자리에서는 마을 경계를 넘지 않아 장소 띠는 확인하지 못했다");
