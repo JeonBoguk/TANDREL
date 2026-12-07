@@ -214,7 +214,8 @@ document.addEventListener("keydown", (e) => {
   }
   if (k === "shift" && G.fight && !G.fight.done && playing() && !win) { e.preventDefault(); if (!e.repeat) rollNow(); return; }   /* 싸움 중 Shift: 구르기 (docs/FIGHT_LAYOUT.md 7) */
   if (keymap()[k] && playing() && !win) { e.preventDefault(); keys.add(keymap()[k]); return; }
-  if (G.fight && !G.fight.done && playing() && !win && (k === " " || k === "f")) { e.preventDefault(); fightKey("f"); return; } // 싸움 중: Space 공격 (평소처럼)
+  if (G.fight && !G.fight.done && playing() && !win && (k === " " || k === "f")) { e.preventDefault(); fightKey("f"); return; }
+  if (G.fight && !G.fight.done && playing() && !win && (k === "e" || k === "enter")) { e.preventDefault(); G.fightRepair(W); return; }   /* 싸움 중 E: 곁의 목책 고치기 */ // 싸움 중: Space 공격 (평소처럼)
   if (magicKeyList().includes(k) && playing() && !win && G.myMagic(W).length) { e.preventDefault(); if (e.repeat || (aiming && aiming.key === k)) return; if (!aimStart(magicKeyList().indexOf(k), "key", e)) useSlot(magicKeyList().indexOf(k)); return; }   /* 싸움 중엔 누르고 있는 동안 겨누고 떼면 나간다 */ // 장착한 마법 셋 (수첩 '마법' 장)
   const wk = { b: "codex", c: "info", i: "bag", k: "craft", m: "map", r: "rel", j: "story", n: "paperToday", q: "missions", u: "inf", p: "people", t: "towns", h: "help" }[k];
   if (wk) { e.preventDefault(); win === wk ? closeWin() : openWin(wk); return; }
@@ -273,7 +274,7 @@ function actionAt() {
 function interactFront() { didCard("act"); actionAt().run(); }
 /** 휴대폰 큰 단추가 할 일 (docs/UI_HUD_V2.md 3): 싸움 중 → 공격 · 앞의 사람·문·일터·작물 → 그 일 · 곁에 덤비는 것 → 공격 · 그 밖 → 든 도구 쓰기 */
 function padAction() {
-  if (G.fight && !G.fight.done) return { label: "공격", run: () => fightKey("f") };
+  if (G.fight && !G.fight.done) return G.fightRepair(W, true) ? { label: "고치기", run: () => G.fightRepair(W) } : { label: "공격", run: () => fightKey("f") };
   const a = actionAt(); if (a.at) return a;
   const P = W.ppos, near = (x, y) => Math.hypot(x - P.x, y - P.y) < 1.6;
   if (G.animals.some((x) => x.type !== "chicken" && near(x.x, x.y)) || G.visibleNPCs(W).some(({ k }) => (k.fight || k.chase) && near(k.x, k.y))) return { label: "공격", run: strikeFront };
@@ -344,11 +345,12 @@ function renderFight() {
   const F = G.fight, box = $("#fightHud");
   $("#game").classList.toggle("fighting", !!(F && !F.done && playing()));   /* 싸움 중엔 이야기 띠를 접는다 */
   if (!F || !playing()) { if (!box.hidden) box.hidden = true; return; }
-  const live = F.foes.filter((f) => f.hp > 0).length, left = Math.max(0, Math.ceil(F.dur - F.t)), hp = Math.max(0, F.maxHit - F.hits);
-  const sig = F.done ? "d" + F.done : `${live}|${hp}|${left}`;
+  const live = F.foes.filter((f) => f.hp > 0 && f.role !== "flag").length, left = Math.max(0, Math.ceil(F.dur - F.t)), hp = Math.max(0, F.maxHit - F.hits);
+  const sig = F.done ? "d" + F.done : `${live}|${hp}|${left}|${F.wave || 0}|${F.breach || 0}`;
   if (box.dataset.sig === sig) return; box.dataset.sig = sig; box.hidden = false;
-  if (F.done) { box.replaceChildren(h("b", null, { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐" }[F.done])); return; }
-  box.replaceChildren(h("span", { class: "fh foe", title: F.foeName }, h("i"), h("b", null, `${live}`), h("small", null, `/${F.foes.length}`)),
+  if (F.done) { box.replaceChildren(h("b", null, { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐", breached: "뚫림" }[F.done])); return; }
+  const waves = F.waveN ? [h("span", { class: "fh pips", title: "물결" }, ...Array.from({ length: F.waveN }, (_, i) => h("i", { class: i < F.wave ? "on" : "" })))] : [];   /* 지키기: 물결 칸 */
+  box.replaceChildren(...waves, h("span", { class: "fh foe", title: F.foeName }, h("i"), h("b", null, `${live}`), h("small", null, `/${F.foes.filter((f) => f.role !== "flag").length}`)),
     h("span", { class: "fh pips", title: "버틸 수 있는 횟수" }, ...Array.from({ length: F.maxHit }, (_, i) => h("i", { class: i < hp ? "on" : "" }))),
     h("span", { class: "fh time" }, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`));
 }

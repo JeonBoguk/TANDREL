@@ -896,7 +896,15 @@
         if (f.x < x0 - 1 || f.x > x1 + 1 || f.y < y0 - 1 || f.y > y1 + 2) continue;
         const [sx, sy] = this.toBuf(f.x, f.y);
         items.push({ d: f.y, f: () => {
+          if (f.role === "flag") { this.flagPost(b, f, sx, sy); return; }
           if (f.hp <= 0) { b.fillStyle = "rgba(20,12,10,0.5)"; b.fillRect(sx - 6, sy - 2, 12, 3); return; }
+          if (f.role === "captain") {   /* 관문의 대장: 두 배 크기, 머리 위 긴 체력 막대 */
+            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 11, 3, 0, 0, Math.PI * 2); b.fill();
+            this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0), false, { scale: 2, flash: f.hurt > 0 });
+            b.fillStyle = "#1a1410"; b.fillRect(sx - 15, sy - 84, 30, 4); b.fillStyle = "#e0604a"; b.fillRect(sx - 14, sy - 83, Math.round(28 * Math.max(0, f.hp / f.max)), 2);
+            if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, sy - 98, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, sy - 97, 4, 6); b.fillRect(sx - 2, sy - 89, 4, 2); }
+            return;
+          }
           if (f.role === "shield" && f.face && f.face[1] < -0.3) this.shieldPlate(b, f, sx, sy);   /* 등을 보이면 방패가 몸 뒤로 */
           this.person(b, f.n, sx, sy, foe ? "down" : "up", !f.frozen && !f.rooted && !(f.wind > 0) && !(f.rec > 0) && !(f.stag > 0), false, f.hurt > 0 || f.stag > 0.25 ? { flash: true } : undefined);   // 예고·빈틈·비틀거림엔 선다
           if (f.role === "shield" && f.face && f.face[1] >= -0.3) this.shieldPlate(b, f, sx, sy);
@@ -1432,6 +1440,14 @@
     /** 싸움의 탄·경고·효과 (단색, 그라데이션 없이) */
     /** 가림막 그림: 바위 · 풀숲은 들판 그림 그대로, 상자 · 통은 살림살이 그림. 발치에 그림자 */
     coverProp(b, w, c, sx, sy) {
+      if (c.kind === "stake") {   /* 목책 말뚝: 나무 세 톤 + 짙은 테, 뾰족한 머리. 무너지면 그루터기 */
+        const h2 = c.hp === 0 ? 4 : 13;
+        b.fillStyle = C.shadow; b.fillRect(sx - 2, sy + 1, 7, 2);
+        b.fillStyle = "#2a2226"; b.fillRect(sx - 3, sy + 1 - h2, 6, h2 + 1); if (c.hp !== 0) b.fillRect(sx - 2, sy - h2 - 1, 4, 2);
+        b.fillStyle = "#7f5c45"; b.fillRect(sx - 2, sy + 1 - h2, 4, h2); b.fillStyle = "#ad8a68"; b.fillRect(sx - 2, sy + 1 - h2, 1, h2); b.fillStyle = "#4d362b"; b.fillRect(sx + 1, sy + 1 - h2, 1, h2);
+        if (c.hp > 0 && c.hp < c.max / 2) { b.fillStyle = "#2a2226"; b.fillRect(sx - 1, sy - 9, 1, 4); b.fillRect(sx, sy - 6, 1, 2); }
+        return;
+      }
       const seed = 1 + (Math.floor(c.x * 7 + c.y * 13) % 5);
       if (c.kind === "rock" || c.kind === "bush") {
         const s = ART && propSprite(c.kind === "rock" ? O.ROCK : O.BUSH, seed, w.season, false);
@@ -1443,6 +1459,16 @@
       else { b.fillStyle = "#2a2226"; b.fillRect(sx - 6, sy - 9, 12, 11); b.fillStyle = "#7f5c45"; b.fillRect(sx - 5, sy - 8, 10, 9); }
       if (c.hp > 0 && c.hp < 3) { b.fillStyle = "#2a2226"; b.fillRect(sx - 3, sy - 6, 1, 4); b.fillRect(sx - 2, sy - 3, 3, 1); if (c.hp < 2) b.fillRect(sx + 2, sy - 8, 1, 5); }   /* 금이 간다 */
     }
+    /** 관문의 깃발: 장대와 보랏빛 천. 맞을수록 천이 찢겨 짧아지고, 꺾이면 쓰러진 장대 */
+    flagPost(b, f, sx, sy) {
+      b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 1, 6, 2, 0, 0, Math.PI * 2); b.fill();
+      if (f.hp <= 0) { b.fillStyle = "#2a2226"; b.fillRect(sx - 10, sy - 2, 20, 3); b.fillStyle = "#7f5c45"; b.fillRect(sx - 9, sy - 1, 18, 1); return; }
+      b.fillStyle = "#2a2226"; b.fillRect(sx - 2, sy - 34, 4, 35); b.fillStyle = "#7f5c45"; b.fillRect(sx - 1, sy - 33, 2, 33); b.fillStyle = "#ad8a68"; b.fillRect(sx - 1, sy - 33, 1, 33);
+      const L = Math.max(4, Math.round(16 * f.hp / f.max)), wv = Math.floor(this.t * 4) % 2;
+      b.fillStyle = "#2a2226"; b.fillRect(sx + 1, sy - 33, L + 2, 12); b.fillStyle = "#8a6a94"; b.fillRect(sx + 2, sy - 32, L, 10); b.fillStyle = "#b494b8"; b.fillRect(sx + 2, sy - 32, L, 2); b.fillStyle = "#5a4466"; b.fillRect(sx + 2, sy - 25 + wv, L, 2);
+      if (f.hurt > 0) { b.fillStyle = "#fff4d6"; b.fillRect(sx + 2, sy - 32, L, 10); }
+      b.fillStyle = "#1a1410"; b.fillRect(sx - 9, sy - 42, 18, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - 8, sy - 41, Math.round(16 * f.hp / f.max), 1);
+    }
     /** 방패병의 방패: 바라보는 쪽에 돌빛 판 (짙은 테, 위 밝게) */
     shieldPlate(b, f, sx, sy) {
       const x = Math.round(sx + f.face[0] * 6) - 4, y = Math.round(sy - 16 + f.face[1] * 3);
@@ -1451,6 +1477,14 @@
     fightLayer(b, F, EL) {
       const col = (k) => (EL[k] ? EL[k].color : k === "gun" ? "#e8b040" : "#e8e4dc"), T = (x, y) => this.toBuf(x, y);
       for (const A2 of F.warns) {
+        if (A2.type === "slam") {   /* 대장의 내려찍기: 발밑 둘레가 안쪽부터 차오른다 */
+          if (A2.f.hp <= 0) continue;
+          const [x, y] = T(A2.f.x, A2.f.y), k = 1 - Math.max(0, A2.t) / (A2.t0 || 1), r = A2.r * TS;
+          b.fillStyle = "rgba(224,96,74,0.10)"; b.beginPath(); b.ellipse(x, y, r, r * 0.55, 0, 0, Math.PI * 2); b.fill();
+          b.fillStyle = "rgba(224,96,74,0.22)"; b.beginPath(); b.ellipse(x, y, r * k, r * k * 0.55, 0, 0, Math.PI * 2); b.fill();
+          b.strokeStyle = "rgba(224,96,74,0.5)"; b.lineWidth = 1; b.beginPath(); b.ellipse(x, y, r, r * 0.55, 0, 0, Math.PI * 2); b.stroke();
+          continue;
+        }
         if (A2.type === "lane") {   /* 돌진 예고: 달려올 띠. 안쪽이 적 쪽부터 차오르고, 다 차면 달린다 */
           if (A2.f.hp <= 0) continue;
           const [x0, y0] = T(A2.f.x, A2.f.y), L = A2.len * TS, hw = 3, k = 1 - Math.max(0, A2.t) / (A2.t0 || 0.75);   /* 가늘고 옅게: 몸 너비 남짓 */
@@ -1648,7 +1682,7 @@
           if (wm) { frame = workFrame(wm[0], this.t + (n.id % 17) * 0.37); if (frame) L = { ...L, workProp: wm[1], pot: !!wm[2], key: L.key + "|w" + wm[1] + (wm[2] ? "p" : "") }; }
         }
         const spr = person32(n, L, dir || "down", frame);
-        const sc = L.kid ? 0.75 : 1; ht = Math.round(24 * sc);
+        const sc = (L.kid ? 0.75 : 1) * ((state && state.scale) || 1); ht = Math.round(24 * sc);   /* scale: 관문 대장처럼 큰 몸 */
         b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
         const fax = spr.width / 2, fay = spr.height - 1;   // 발끝 (판 40×56이면 (20, 55), 여백 둔 88×80이면 (44, 79))
         const srcImg = state && state.flash ? this.whiteFlash(spr) : spr;

@@ -860,6 +860,42 @@
         t.check(!!cam && Math.min(W.ppos.y, cy) - 0.5 <= cam.y && cam.y <= Math.max(W.ppos.y, cy) + 0.5, "카메라는 나와 적 사이");
       } finally { Math.random = R0; if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); } }
     } },
+    { id: "fightsiege", name: "싸움 2단계 (docs/FIGHT_LAYOUT.md 4-4): 전선이 낮으면 목책 지키기(물결 · 무너진 말뚝 고치기 · 셋이 넘으면 뚫림), 높으면 관문 치기(깃발을 꺾으면 이긴다, 대장은 반쯤 다치면 졸개를 부른다). 진지 메뉴가 전선 값으로 판을 고른다", run(t) {
+      const W = t.w, p = t.p(); p.health = 10; const war0 = { ...W.war }, at0 = p.at_war;
+      const R0 = Math.random; Math.random = () => 0.3;
+      try {
+        if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); }
+        W.war.active = true; p.at_war = true;
+        const camp = G.MAP.places.find((q) => q.kind === "camp");
+        if (camp) {
+          W.war.front = 20; t.check(G.buildingMenu(W, camp).some((a) => a.id === "defend"), "전선이 낮으면 진지에 '목책 지키기'");
+          W.war.front = 80; t.check(G.buildingMenu(W, camp).some((a) => a.id === "assault"), "전선이 높으면 진지에 '관문 치기'");
+          W.war.front = 50; t.check(!G.buildingMenu(W, camp).some((a) => a.id === "defend" || a.id === "assault"), "맞서는 때엔 들판만");
+        } else t.note("진지가 없어 메뉴 시험은 건너뜀");
+        // 지키기
+        W.war.front = 30; G.startFight(W, "defend"); let F = G.fight; F.inv = 99; F.maxHit = 99;
+        const st = F.cover.filter((c) => c.kind === "stake");
+        t.check(st.length > 6 && st.some((c) => c.hp === 0), `목책 ${st.length}개, 무너진 곳이 있다`);
+        t.check(F.waveN === 3 && F.wave === 1 && F.foes.some((f) => f.role === "raider"), "물결 셋, 첫 물결엔 약탈꾼");
+        const br = st.find((c) => c.hp === 0); W.ppos = { x: br.x, y: br.y + 1 };
+        t.check(G.fightRepair(W, true) && G.fightRepair(W) && br.hp === br.max, "곁의 무너진 말뚝을 E로 고친다");
+        for (const f of F.foes) f.hp = 0; G.updateFight(W, 0.1); for (let i = 0; i < 40 && F.wave < 2; i++) G.updateFight(W, 0.1);
+        t.check(F.wave === 2 && F.foes.some((f) => f.hp > 0), "물결을 다 쓰러뜨리면 다음 물결이 온다");
+        for (const f of F.foes) if (f.hp > 0) { f.y = F.line + 3; } G.updateFight(W, 0.05);
+        t.check(F.done === "breached", `셋이 목책을 넘으면 뚫린다 (${F.done})`);
+        const f0 = W.war.front; G.updateFight(W, 3);
+        t.check(W.war.front < 30, `뚫리면 전선이 내려간다 (${f0.toFixed(1)})`);
+        // 관문 치기
+        W.war.front = 70; G.startFight(W, "assault"); F = G.fight; F.inv = 99; F.maxHit = 99;
+        const flag = F.foes.find((f) => f.role === "flag"), cap = F.foes.find((f) => f.role === "captain");
+        t.check(!!flag && !!cap && F.cover.some((c) => c.kind === "stake"), "관문: 깃발 · 대장 · 적 목책");
+        const n0 = F.foes.length; cap.hp = cap.max / 2; cap.rec = 0; cap.wind = 0; cap.stag = 0; G.updateFight(W, 0.05);
+        t.check(F.foes.length === n0 + 2, "대장이 반쯤 다치면 졸개 둘을 부른다");
+        const fr = W.war.front; G.fDamage(flag, 99, null); G.updateFight(W, 0.05);
+        t.check(F.done === "won", "깃발을 꺾으면 이긴다");
+        G.updateFight(W, 3); t.check(W.war.front > fr, `관문을 깨면 전선이 오른다 (${fr} → ${W.war.front.toFixed(1)})`);
+      } finally { Math.random = R0; if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); } Object.assign(W.war, war0); p.at_war = at0; }
+    } },
     { id: "hungerwarn", name: "굶주림 경고: 밥값이 없어 배가 고프거나 굶주려 몸이 상하면 하루 한 번 알린다 (조용히 굶어 죽지 않게)", run(t) {
       const W = t.w, p = t.p(), e = t.e(); const logs = []; const L0 = G.onLog; G.onLog = (x, tone) => logs.push([x, tone]);
       const g0 = p.gold, h0 = p.hunger, hp0 = p.health; delete e.hungerDay;
