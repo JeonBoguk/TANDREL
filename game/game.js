@@ -886,10 +886,17 @@
     const p = w.player; if (!p || !el || !A.knows(p, "magic_" + el)) return 0;
     return Math.max(1, Math.min(5, staffTierOf(w)));
   }
+  /** 속성의 마법 전부: 계층 마법 다섯 + 속성다운 마법(MORE), 계층 순 */
+  function spellsOf(el) { const D = EL()[el]; return D ? [...(D.tiers || []), ...(D.more || [])].sort((a, b) => a.tier - b.tier) : []; }
+  /** 싸움 특기로 쓸 마법: 고른 것(ext.spellPick)이 촉매 계층 안이면 그것, 아니면 계층 마법 */
   function spellOf(w, el) {
     const D = EL()[el]; if (!D || !D.tiers) return null;
-    const t = Math.max(1, magicTier(w, el));
-    return D.tiers[t - 1] || D.tiers[0];
+    const t = Math.max(1, magicTier(w, el)), pick = (ext(w).spellPick || {})[el], sp = pick && spellsOf(el).find((s) => s.name === pick && s.tier <= t);
+    return sp || D.tiers[t - 1] || D.tiers[0];
+  }
+  function pickSpell(w, el, name) {
+    const sp = spellsOf(el).find((s) => s.name === name); if (!sp || sp.tier > magicTier(w, el)) return false;
+    const e = ext(w); (e.spellPick = e.spellPick || {})[el] = name; return true;
   }
   /** 싸움 밖에서 주문을 부린다: 고른 속성마다 쓰임이 다르다 */
   function castSpell(w, tx, ty, npc, f, o) {
@@ -1005,7 +1012,7 @@
    * (.claude/skills/design-action-combat · tune-enemy-ai: 읽을 수 있는 예고, 반격할 빈틈, 끊기) */
   const FOE = { wind: 0.5, rec: 0.6, stag: 0.35, push: 3.2, interruptCd: 1.1, closeRetreat: 1.0 };
   let fW = null;   // 싸움 중인 세계 (맞은 적이 내 반대쪽으로 밀려나게: 내 자리는 그때그때 w.ppos)
-  function fDamage(f, d, k) { const E = EL(), opp = k && E[k] && E[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); f.hurt = 0.1;
+  function fDamage(f, d, k) { const E = EL(), opp = k && E[k] && E[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); f.hurt = 0.1; f.sleep = 0;
     f.stag = FOE.stag; if (f.wind > 0) { f.wind = 0; f.cd = FOE.interruptCd; pushFx(fight.fx, { x: f.x, y: f.y - 0.9, t: 0.3, ring: 0.7, color: "#efe3c4" });   /* 끊김: 글자 대신 옅은 고리 하나 */ }
     const fMe = fW && fW.ppos; if (fMe) { const dx = f.x - fMe.x, dy = f.y - fMe.y, L = Math.hypot(dx, dy) || 1; f.kx = dx / L * FOE.push; f.ky = dy / L * FOE.push; } feel(f.hp <= 0 ? "large" : "small"); pushFx(fight.fx, { kind: "hit", x: f.x, y: f.y - 0.5, t: k ? 0.34 : 0.26, max: k ? 0.34 : 0.26, el: k || null, seed: Math.floor(Math.random() * 9999) }); }
   function fShoot(x, y, a, kind, from, extra = {}) { const v = FS[kind] || 5; fight.shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, kind, from, life: 5, t: 0, ...extra }); }
@@ -1067,7 +1074,8 @@
     const n0 = fight.fx.length, me0 = { x: me.x, y: me.y };
     const d = Math.max(1, Math.round((1.5 + lv * 0.6) * sp.mul * 10) / 10);
     fight.spec = Math.max(2.2, sp.cd - (lv - 1) * 0.35);
-    if (k === "fire") {
+    if (sp.kind) moreSpell(w, sp, k, tier, d);
+    else if (k === "fire") {
       const f = fNearest(me.x, me.y, fLive());
       if (f) {
         fight.fx.push({ x: f.x, y: f.y, t: 0.55, ring: sp.r, color: E.fire.color });
@@ -1128,15 +1136,58 @@
     }
     if (root.SFX && root.SFX.SPELLS[sp.name]) {   /* 마법 그림(spellfx.js)이 있으면 옛 고리·기둥 대신 그 마법 그림 한 벌을 띄운다 */
       for (let i = Math.min(n0, fight.fx.length); i < fight.fx.length; i++) if (!fight.fx[i].kind) fight.fx[i].alt = true;
-      const f = fNearest(me0.x, me0.y, fLive()), to = k === "shadow" ? w.ppos : f || { x: me0.x + 2, y: me0.y };
+      const f = fNearest(me0.x, me0.y, fLive()), moved = k === "shadow" || MOVES[sp.kind], to = moved ? w.ppos : f || { x: me0.x + 2, y: me0.y };
       pushFx(fight.fx, { spell: sp.name, x: me0.x, y: me0.y, tx: to.x, ty: to.y, t: 4, seed: Math.floor(Math.random() * 9999) });
     }
     return `[${tier}계층] ${sp.name}!`;
+  }
+  const MOVES = { dash: 1, leap: 1, behind: 1 };
+  function healMe(w, n) { const p = w.player, h0 = p.health; p.health = Math.min(10, p.health + n); if (p.health > h0) popHeal(w); }
+  /** 바라보는 쪽으로 dist칸 내달린다(막히면 거기서 멈춤). 지나간 길 [처음,끝] */
+  function fDash(w, dist) {
+    const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[ext(w).facing] || [0, -1], a = { x: w.ppos.x, y: w.ppos.y };
+    let x = a.x, y = a.y;
+    for (let s = 0.25; s <= dist; s += 0.25) { const nx = a.x + dir[0] * s, ny = a.y + dir[1] * s; if (!walkable(w, Math.floor(nx), Math.floor(ny))) break; x = nx; y = ny; }
+    w.ppos = { x, y }; return [a, { x, y }];
+  }
+  const segDist = (g, [a, b]) => { const vx = b.x - a.x, vy = b.y - a.y, L2 = vx * vx + vy * vy || 1, t = clamp(((g.x - a.x) * vx + (g.y - a.y) * vy) / L2, 0, 1); return Math.hypot(g.x - a.x - vx * t, g.y - a.y - vy * t); };
+  /** 속성다운 마법 25개의 쓰임 (pack-magic.js MORE). kind 하나가 한 갈래 */
+  function moreSpell(w, sp, k, tier, d) {
+    const F = fight, me = w.ppos, live = fLive(), near = fNearest(me.x, me.y, live);
+    const around = (x, y, r) => live.filter((g) => Math.hypot(g.x - x, g.y - y) < r);
+    switch (sp.kind) {
+      case "ignite": if (near) { fDamage(near, d, k); near.burn = 4 + tier; near.fear = 2 + tier * 0.3; near.wind = 0; } break;
+      case "ward": F.ward = { t: 4 + tier * 0.5, r: sp.r }; for (const g of around(me.x, me.y, sp.r)) { fDamage(g, d, k); g.burn = 2; } break;
+      case "dash": { const path = fDash(w, sp.r); F.inv = Math.max(F.inv, 0.4);
+        for (const g of live) if (segDist(g, path) < 1.2) { if (d > 0 && sp.mul > 0) fDamage(g, d, k); if (k === "fire") g.burn = 2 + tier; if (k === "storm") g.stag = 1.2 + tier * 0.2; }
+        break; }
+      case "mire": if (near) for (const g of around(near.x, near.y, sp.r)) { g.slowF = 3 + tier * 0.6; fDamage(g, d, k); } break;
+      case "armor": F.armor = sp.n || 2; F.armorT = 10; F.armorEl = k; break;
+      case "jail": if (near) { fDamage(near, d, k); near.frozen = 3.5 + tier * 0.5; } break;
+      case "chain": if (near) [near, ...live.filter((g) => g !== near).sort((a, b) => Math.hypot(a.x - near.x, a.y - near.y) - Math.hypot(b.x - near.x, b.y - near.y)).slice(0, 2)].forEach((g) => { fDamage(g, d, k); g.stag = 1.6 + tier * 0.3; }); break;
+      case "pit": if (near) { fDamage(near, d, k); near.rooted = 2.5 + tier * 0.4; } break;
+      case "cage": if (near) for (const g of around(near.x, near.y, sp.r)) { fDamage(g, d, k); g.rooted = 2.5 + tier * 0.4; } break;
+      case "haste": F.haste = 6 + tier; break;
+      case "leap": for (const g of around(me.x, me.y, sp.r)) { fDamage(g, d, k); const dx = g.x - me.x, dy = g.y - me.y, L = Math.hypot(dx, dy) || 1; g.kx = dx / L * 9; g.ky = dy / L * 9; }
+        fDash(w, 3); F.inv = Math.max(F.inv, 0.5); break;
+      case "regen": F.regen = sp.n || 6; F.regenAcc = 0; break;
+      case "sleep": if (near) for (const g of around(near.x, near.y, sp.r)) { g.sleep = 4 + tier * 0.5; g.wind = 0; } break;
+      case "cleanse": F.slow = 0; F.root = 0; healMe(w, 1); break;
+      case "fade": F.inv = Math.max(F.inv, 1.6 + tier * 0.25); break;
+      case "fear": for (const g of around(me.x, me.y, sp.r)) { g.fear = 2.5 + tier * 0.4; g.wind = 0; } break;
+      case "behind": if (near) { const dx = near.x - me.x, dy = near.y - me.y, L = Math.hypot(dx, dy) || 1, nx = near.x + dx / L * 1.2, ny = near.y + dy / L * 1.2;
+        if (walkable(w, Math.floor(nx), Math.floor(ny))) w.ppos = { x: nx, y: ny }; fDamage(near, d, k); near.stag = 1; F.inv = Math.max(F.inv, 0.8); } break;
+    }
   }
   /** X: 익힌 속성을 돌아가며 고른다 */
   function fightCycle(w) { const e = ext(w), mm = fight ? fight.myEls : myMagic(w); if (!mm.length) return null; const i = mm.findIndex((m) => m.id === e.spell); e.spell = mm[(i + 1) % mm.length].id; return `${EL()[e.spell].name} 마법으로`; }
   function fHitMe(w, why) {
     if (!fight || fight.inv > 0 || fight.done) return false;
+    if (fight.armor > 0) {   /* 갑옷(얼음·돌·나무껍질·빛): 한 번 막고 하나 줄어든다. 나무껍질은 가까운 적을 가시로 찌른다 */
+      fight.armor--; fight.inv = 0.5; feel("small"); pushFx(fight.fx, { x: w.ppos.x, y: w.ppos.y - 0.6, t: 0.3, ring: 0.8, color: (EL()[fight.armorEl] || {}).color || "#e8e4dc" });
+      if (fight.armorEl === "verdant") { const f = fNearest(w.ppos.x, w.ppos.y, fLive()); if (f && Math.hypot(f.x - w.ppos.x, f.y - w.ppos.y) < 2.5) fDamage(f, 1, "verdant"); }
+      return false;
+    }
     const p = w.player; fight.hits++; fight.inv = 0.9; p.health = Math.max(0, p.health - 1); feel("medium"); G.meFlash = 0.1; G.onHurt && G.onHurt(why || "공격");
     if (fight.hits >= fight.maxHit || p.health <= 0) endFight(w, "down");
     return true;
@@ -1162,6 +1213,8 @@
     if (!p || !p.alive || !me) { fight = null; return; }
     F.t += dt; F.inv = Math.max(0, F.inv - dt); F.spec = Math.max(0, F.spec - dt); F.fire = Math.max(0, F.fire - dt); F.wall = Math.max(0, F.wall - dt);
     G.meFlash = Math.max(0, G.meFlash - dt);   // 흔들림은 tickFx가 trauma로 줄인다
+    if (F.haste > 0) F.haste -= dt; if (F.armorT > 0 && (F.armorT -= dt) <= 0) F.armor = 0; if (F.ward && (F.ward.t -= dt) <= 0) F.ward = null;
+    if (F.regen > 0) { F.regen -= dt; F.regenAcc = (F.regenAcc || 0) + dt; if (F.regenAcc >= 2) { F.regenAcc -= 2; healMe(w, 1); } }
     for (const f of F.foes) if (f.hurt > 0) f.hurt = Math.max(0, f.hurt - dt);
     if (Math.hypot(me.x - F.arena[0], me.y - F.arena[1]) > 18) { endFight(w, "fled"); return; }
     // 적: 거리를 두고 좌우로 움직이며 나(또는 가까운 아군)를 노린다
@@ -1176,6 +1229,12 @@
       if (f.frozen > 0) { f.frozen -= dt; continue; }
       if (f.rooted > 0) { f.rooted -= dt; continue; }
       if (f.stag > 0) { f.stag -= dt; continue; }   // 비틀거림: 움직이지도 쏘지도 못한다
+      if (f.sleep > 0) { f.sleep -= dt; continue; }   // 졸음(꽃가루): 맞으면 깬다
+      if (f.fear > 0) {   // 겁먹음(공포·점화): 쏘지 않고 나에게서 달아난다
+        f.fear -= dt; const dd = Math.hypot(f.x - me.x, f.y - me.y) || 1, nx = f.x + (f.x - me.x) / dd * 2.2 * dt, ny = f.y + (f.y - me.y) / dd * 2.2 * dt;
+        if (walkable(w, Math.floor(nx), Math.floor(f.y)) && Math.abs(nx - F.arena[0]) < 10) f.x = nx; if (walkable(w, Math.floor(f.x), Math.floor(ny))) f.y = ny; continue;
+      }
+      if (f.slowF > 0) { f.slowF -= dt; f.slowAcc = (f.slowAcc || 0) + 0.4; if (f.slowAcc < 1) continue; f.slowAcc -= 1; }   // 늪·빙판: 열 번에 네 번만 움직이고 노린다
       if (f.wind > 0) { f.wind -= dt; if (f.wind <= 0) { fightFoeAttack(f, f.aim.x, f.aim.y); f.rec = FOE.rec; } continue; }   // 예고: 선 채로 노린다
       if (f.rec > 0) { f.rec -= dt; continue; }   // 빈틈: 쏜 뒤 잠깐 멈춰 선다 (다가가 칠 때)
       const d = Math.hypot(me.x - f.x, me.y - f.y), want = f.kind === "gun" || f.kind === "arrow" ? 7 : 5.5;
@@ -1212,6 +1271,7 @@
       if (b.life <= 0 || !walkable(w, Math.floor(b.x), Math.floor(b.y)) && b.kind !== "mine") { F.shots.splice(i, 1); continue; }
       if (b.from === "foe") {
         if (F.wall > 0 && b.y < me.y && b.y > me.y - 2 && Math.abs(b.x - me.x) < 2.2) { F.shots.splice(i, 1); continue; } // 바위 방벽
+        if (F.ward && Math.hypot(b.x - me.x, b.y - me.y) < F.ward.r) { F.shots.splice(i, 1); continue; }   // 불의 장막
         const rr = { fireball: 0.45, ember: 0.25, shard: 0.25, blade: 0.3, shade: 0.25, seek: 0.3 }[b.kind] || 0.2;
         if (Math.hypot(b.x - me.x, b.y - me.y) < 0.35 + rr) { if (fHitMe(w, b.kind) && b.kind === "shard") F.slow = 1.5; F.shots.splice(i, 1); continue; }
         const al = F.allies.find((x) => x.hp > 0 && Math.hypot(b.x - x.x, b.y - x.y) < 0.5); if (al) { al.hp -= 1; F.shots.splice(i, 1); }
@@ -1224,7 +1284,7 @@
     if (!fLive().length) endFight(w, "won"); else if (F.t >= F.dur) endFight(w, "time");
   }
   /** 걷는 속도: 얼음 파편에 맞으면 느려지고, 뿌리에 걸리면 묶인다 */
-  const fightSpeedMul = () => (!fight || fight.done ? 1 : fight.root > 0 ? 0 : fight.slow > 0 ? 0.5 : 1);
+  const fightSpeedMul = () => (!fight || fight.done ? 1 : fight.root > 0 ? 0 : (fight.slow > 0 ? 0.5 : 1) * (fight.haste > 0 ? 1.5 : 1));   /* 순풍: 1.5배 */
   function endFight(w, how) {
     const F = fight; if (!F || F.done) return;
     const killed = F.foes.filter((f) => f.hp <= 0).length / F.foes.length;
@@ -3886,7 +3946,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, closetOf, grantOutfit, closetIds, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, closetOf, grantOutfit, closetIds, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

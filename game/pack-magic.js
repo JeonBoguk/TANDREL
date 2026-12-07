@@ -68,6 +68,52 @@
     ],
   };
 
+  /* 속성다운 마법 25개 (docs/MAGIC_COMBOS.md 2-1). tier: 촉매가 이 계층이면 고를 수 있다. kind: game.js moreSpell이 하는 일.
+   * n: 갑옷은 버티는 횟수, 회복은 이어지는 초. 새 마법은 한 줄 더하고, 새 kind면 moreSpell에 한 갈래 더한다 */
+  const MORE = {
+    fire: [
+      { tier: 1, name: "점화",      kind: "ignite", cd: 5.0, mul: 0.6, r: 0,   desc: "가까운 적을 오래 태우고 겁먹게 한다" },
+      { tier: 2, name: "불의 장막", kind: "ward",   cd: 7.0, mul: 0.8, r: 1.8, desc: "불 고리가 날아오는 것을 태운다" },
+      { tier: 3, name: "불꽃 질주", kind: "dash",   cd: 5.0, mul: 1.2, r: 3,   desc: "내달리며 지나간 적을 태운다" },
+    ],
+    frost: [
+      { tier: 2, name: "빙판",        kind: "mire",  cd: 6.0, mul: 0.4, r: 2.4, desc: "적 발밑을 얼려 늦춘다" },
+      { tier: 3, name: "얼음 갑옷",   kind: "armor", cd: 9.0, mul: 0,   r: 0, n: 2, desc: "두 번 맞아도 버틴다" },
+      { tier: 4, name: "고드름 감옥", kind: "jail",  cd: 6.0, mul: 1.6, r: 0,   desc: "가까운 적 하나를 오래 가둔다" },
+    ],
+    storm: [
+      { tier: 2, name: "번개 걸음", kind: "dash",  cd: 4.5, mul: 1.0, r: 3.5, desc: "내달리며 지나간 적을 저리게 한다" },
+      { tier: 3, name: "마비 사슬", kind: "chain", cd: 6.0, mul: 0.8, r: 3,   desc: "적 셋을 엮어 잠시 굳힌다" },
+    ],
+    earth: [
+      { tier: 1, name: "늪",          kind: "mire",  cd: 6.0,  mul: 0.3, r: 2.2, desc: "땅이 질척여 적이 느려진다" },
+      { tier: 2, name: "돌 피부",     kind: "armor", cd: 10.0, mul: 0,   r: 0, n: 3, desc: "세 번 맞아도 버틴다" },
+      { tier: 3, name: "땅 꺼짐",     kind: "pit",   cd: 5.5,  mul: 1.4, r: 0,   desc: "적 발밑이 꺼져 묶인다" },
+      { tier: 4, name: "돌기둥 감옥", kind: "cage",  cd: 7.0,  mul: 0.6, r: 2.4, desc: "돌기둥이 둘레 적을 가둔다" },
+    ],
+    wind: [
+      { tier: 1, name: "질풍 걸음",   kind: "dash",  cd: 3.5, mul: 0,   r: 4,   desc: "바람을 타고 멀리 빠진다" },
+      { tier: 2, name: "순풍",        kind: "haste", cd: 9.0, mul: 0,   r: 0,   desc: "한동안 발이 빨라진다" },
+      { tier: 3, name: "회오리 도약", kind: "leap",  cd: 5.0, mul: 0.8, r: 2.4, desc: "둘레 적을 밀치고 뛰어 빠진다" },
+    ],
+    verdant: [
+      { tier: 1, name: "약초 숨결", kind: "regen", cd: 10.0, mul: 0, r: 0, n: 6, desc: "한동안 조금씩 낫는다" },
+      { tier: 2, name: "나무껍질",  kind: "armor", cd: 9.0,  mul: 0, r: 0, n: 2, desc: "두 번 버티고 가시로 갚는다" },
+      { tier: 3, name: "꽃가루",    kind: "sleep", cd: 7.0,  mul: 0, r: 2.6,   desc: "둘레 적을 재운다. 때리면 깬다" },
+    ],
+    light: [
+      { tier: 1, name: "정화",      kind: "cleanse", cd: 6.0,  mul: 0,   r: 0,  desc: "묶임·느려짐을 풀고 조금 낫는다" },
+      { tier: 2, name: "빛의 방패", kind: "armor",   cd: 9.0,  mul: 0,   r: 0, n: 2, desc: "두 번을 막는다" },
+      { tier: 3, name: "빛살",      kind: "dash",    cd: 4.5,  mul: 1.1, r: 4,  desc: "내달리며 지나간 적을 벤다" },
+      { tier: 4, name: "새벽 기도", kind: "regen",   cd: 12.0, mul: 0,   r: 0, n: 10, desc: "오래도록 천천히 낫는다" },
+    ],
+    shadow: [
+      { tier: 1, name: "흐린 몸",     kind: "fade",   cd: 7.0, mul: 0,   r: 0, desc: "한동안 맞지 않는다" },
+      { tier: 2, name: "공포",        kind: "fear",   cd: 7.0, mul: 0,   r: 3, desc: "둘레 적이 겁먹고 달아난다" },
+      { tier: 4, name: "그늘 건너기", kind: "behind", cd: 5.0, mul: 1.8, r: 0, desc: "가까운 적 등 뒤로 건너가 찌른다" },
+    ],
+  };
+
   const EL = {
     /* tower: 마탑 이름과 그 탑이 서는 땅 (game.js가 지도를 빚을 때 그 땅이 가장 짙은 곳에 세운다) */
     fire:    { tower: "진홍 마탑", land: "waste", name: "불꽃", color: "#e07040", opp: "frost",   book: "불꽃의 서",     foe: "날아와 터지며 불씨가 흩어지는 불덩이", special: "불기둥",     specialHint: "큰 불덩이가 터져 둘레를 태운다",       use: "날고기를 구워 끼니로 (고기 1 → 고기 스튜 1)", tiers: TIERS.fire },
@@ -79,6 +125,7 @@
     light:   { tower: "새벽 마탑", land: "plain", name: "빛",   color: "#fff0b0", opp: "shadow",  book: "새벽빛의 서",   foe: "경고 뒤 내리꽂히는 넓은 빛줄기",         special: "치유의 빛",  specialHint: "다친 몸을 한 번 되돌린다",             use: "나나 이웃을 치유 (체력 +3)", tiers: TIERS.light },
     shadow:  { name: "그림자", color: "#7a5a9a", opp: "light", book: "그믐의 서",     foe: "가까이 와야 보이는 검은 화살",           special: "그림자 걸음", specialHint: "움직이는 쪽으로 순간 이동, 잠시 무적", use: "한 시간 동안 눈에 덜 띈다", lost: true, tiers: TIERS.shadow },
   };
+  for (const k in MORE) if (EL[k]) EL[k].more = MORE[k];
   root.MAGIC_EL = EL;
   root.STAFF_TIERS = [
     { id: "staff_wood",    tier: 2, name: "나무 지팡이", price: 45,  needGem: 0, hint: "2계층 마법 해금 · 견습 마법사의 기본 촉매" },

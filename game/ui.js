@@ -1006,9 +1006,9 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
       h("div", { class: "badges" }, mm.map((m) => h("button", { type: "button", class: "badge2 mbadge", "aria-pressed": String(e.spell === m.id), style: `color:${EL[m.id].color}`, title: `${EL[m.id].name} Lv${m.lv} · ${G.magicTier ? G.magicTier(W, m.id) : 1}계층 · 싸움: ${EL[m.id].special} · 싸움 밖: ${EL[m.id].use}`, onclick: () => { e.spell = m.id; renderWin(); } }, EL[m.id].name.slice(0, 1)))),
       h("div", { class: "keyslots" }, SKILL_KEYS.map((k) => { const sk = skillSlots(), v = sk[k] || "";   /* 칸을 누를 때마다 넣을 것이 바뀐다 */
         return h("button", { type: "button", class: "keyslot", title: `${k.toUpperCase()}: ${skillLabel(v)} (누르면 바뀐다)`, onclick: () => { sk[k] = slotOpts[(slotOpts.indexOf(v) + 1) % slotOpts.length] || null; renderHotbar(true); renderWin(); } }, h("kbd", null, k.toUpperCase()), h("span", null, v ? skillLabel(v).slice(0, 4) : "—")); }))),
-      (() => { const D = EL[e.spell]; if (!D) return null; const ut = G.magicTier ? G.magicTier(W, e.spell) : 1;   /* 계층: 지팡이(촉매)가 정한다 */
-        const tl = D.tiers ? D.tiers.map((t) => `${t.tier <= ut ? "★" : "☆"}${t.tier} ${t.name}`).join(" · ") : `싸움 특기: ${D.special}`;
-        return h("p", { class: "faint" }, `‘주문’으로: ${D.use} · ${tl}${bm ? " · 검을 들면 속성 검기" : ""}`); })()] : null,
+      (() => { const D = EL[e.spell]; if (!D) return null; const ut = G.magicTier ? G.magicTier(W, e.spell) : 1, cur = G.spellOf(W, e.spell);   /* 계층: 지팡이(촉매)가 정한다. 그 안에서 싸움 특기를 하나 고른다 */
+        return [h("div", { class: "spellpick" }, G.spellsOf(e.spell).map((s) => h("button", { type: "button", class: "spellbtn", disabled: s.tier > ut, "aria-pressed": String(!!cur && cur.name === s.name), title: `${s.tier}계층 · ${s.desc}`, onclick: () => { G.pickSpell(W, e.spell, s.name); renderWin(); } }, s.name))),
+          h("p", { class: "faint" }, `${cur ? cur.desc : ""} · 주문으로: ${D.use}${bm ? " · 검을 들면 속성 검기" : ""}`)]; })()] : null,
     h("h3", null, "아는 것"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id));   /* 아는 것만 (모르는 것의 수는 알려 주지 않는다) */
       return ks.length ? h("div", { class: "badges" }, ks.map((k) => h("button", { type: "button", class: "badge2 kbadge" + (k.lost ? " lost" : ""), title: `${k.name}${A.skillLv(p, k.id) >= 2 ? ` · ${A.SKILL_LV_NAME[A.skillLv(p, k.id)]}` : ""}`, onclick: () => openWin("codex", "k:" + k.id) }, k.name.slice(0, 2)))) : h("p", { class: "faint" }, "아직 없다."); })()];
   return [spread(left, right)];

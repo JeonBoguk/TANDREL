@@ -555,6 +555,35 @@
       G.tickFx(1 / 1.6 + 0.01, true); t.check(G.trauma === 0 && G.hitStop === 0 && G.shake === 0, "시간이 지나면 0으로 돌아온다");
       G.endFight(W, "fled"); G.updateFight(W, 3); p.at_war = false; W.war.active = false; zero();
     } },
+    { id: "morespells", name: "속성다운 마법 25개: 촉매 계층이 되면 고르고, 싸움 특기로 쓰면 저마다 쓰임이 난다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), EL = root.MAGIC_EL;
+      W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
+      for (const k of Object.keys(EL)) A.learn(p, "magic_" + k); G.ensureSpell(W);
+      t.check(!G.pickSpell(W, "frost", "고드름 감옥"), "맨손(1계층)으로는 4계층 마법을 못 고른다");
+      e.inv.staff_ancient = 1;
+      const c = G.MAP.places.find((q) => q.kind === "camp"); G.doBuilding(W, c, "frontline"); const F = G.fight;
+      const all = Object.keys(EL).flatMap((k) => (EL[k].more || []).map((s) => [k, s]));
+      t.check(!!F && all.length === 25, `싸움터 · 새 마법 ${all.length}개`);
+      if (!F) return;
+      const C = { x: W.ppos.x, y: W.ppos.y }, bad = [];
+      for (const [k, s] of all) {
+        W.ppos = { x: C.x, y: C.y }; G.ext(W).facing = "right"; e.spell = k; p.health = 5;
+        Object.assign(F, { hits: 0, inv: 0, armor: 0, armorT: 0, ward: null, haste: 0, regen: 0, slow: 1, root: 1, spec: 0 });
+        F.foes.forEach((f, i) => Object.assign(f, { hp: 99, x: C.x + [1.5, 2.2, 1.8, -1.6, 2.6][i % 5], y: C.y + [0, 0.6, -0.6, 0, 1][i % 5], burn: 0, fear: 0, slowF: 0, frozen: 0, rooted: 0, stag: 0, sleep: 0, kx: 0, ky: 0 }));
+        if (!G.pickSpell(W, k, s.name) || G.spellOf(W, k).name !== s.name) { bad.push(s.name + "(못 고름)"); continue; }
+        const said = G.fightSpecial(W) || "", fs = F.foes, moved = Math.hypot(W.ppos.x - C.x, W.ppos.y - C.y) > 0.9, n = (key) => fs.filter((f) => f[key] > 0).length;
+        const ok = { ignite: n("burn") && n("fear"), ward: !!F.ward, dash: moved, leap: moved && fs.some((f) => f.kx || f.ky), behind: moved && fs.some((f) => f.hp < 99), mire: n("slowF"), armor: F.armor > 0,
+          jail: n("frozen"), chain: n("stag") >= 2, pit: n("rooted"), cage: n("rooted"), haste: F.haste > 0, regen: F.regen > 0, sleep: n("sleep"), cleanse: !F.slow && !F.root && p.health === 6,
+          fade: F.inv > 1, fear: n("fear") }[s.kind];
+        if (!ok || !said.includes(s.name)) bad.push(`${s.name}(${s.kind})`);
+      }
+      t.check(!bad.length, `25개 모두 제 쓰임: ${bad.join(", ") || "모두 됨"}`);
+      /* 갑옷은 맞을 것을 하나 막고 줄어든다 */
+      W.ppos = { x: C.x, y: C.y }; F.armor = 0; F.inv = 0; F.spec = 0; G.pickSpell(W, "earth", "돌 피부"); e.spell = "earth"; G.fightSpecial(W); const a0 = F.armor, h0 = F.hits;
+      F.shots.push({ from: "foe", kind: "shard", x: W.ppos.x, y: W.ppos.y, vx: 0, vy: 0, life: 1, t: 0 }); G.updateFight(W, 0.01);
+      t.check(a0 === 3 && F.armor === 2 && F.hits === h0, `돌 피부: 세 번 중 한 번 막음 (${a0} → ${F.armor}, 맞은 횟수 ${F.hits})`);
+      G.endFight(W, "fled"); G.updateFight(W, 3); p.at_war = false; W.war.active = false;
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;

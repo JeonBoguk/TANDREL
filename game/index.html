@@ -599,6 +599,10 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .badge2.kbadge.lost { color: #5a3a8a; }
 .badge2.mbadge[aria-pressed="true"] { filter: drop-shadow(0 0 0 #000); outline: 3px solid var(--accent); outline-offset: -4px; }
 .keyslots { display: flex; gap: 4px; }
+.spellpick { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
+.spellbtn { font: 12px var(--pix); color: #3a2416; background: #efe2c4; border: 2px solid #5a3a24; padding: 3px 7px; cursor: pointer; }
+.spellbtn[aria-pressed="true"] { background: #5a3a24; color: #fff4d6; }
+.spellbtn:disabled { opacity: 0.4; cursor: default; }
 .keyslot { width: 52px; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 10px solid transparent; border-image: url(ui/slot.png) 8 fill / 10px stretch; background: none; font: 12px var(--pix); color: #3a2416; image-rendering: pixelated; padding: 0; }
 .keyslot kbd { font: 700 12px var(--pix); color: #6b4528; }
 .keyslot span { font-size: 10px; line-height: 1.1; }
