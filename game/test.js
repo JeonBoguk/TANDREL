@@ -555,7 +555,7 @@
       G.tickFx(1 / 1.6 + 0.01, true); t.check(G.trauma === 0 && G.hitStop === 0 && G.shake === 0, "시간이 지나면 0으로 돌아온다");
       G.endFight(W, "fled"); G.updateFight(W, 3); p.at_war = false; W.war.active = false; zero();
     } },
-    { id: "spellslots", name: "챙긴 마법 셋: 익히면 채워지고, 쉼터에서만 바꾸며, 싸움에선 칸마다 따로 쓴다", run(t) {
+    { id: "spellslots", name: "장착한 마법 셋: 익히면 채워지고, 쉼터에서만 바꾸며, 싸움에선 칸마다 따로 쓴다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       for (const k of ["staff_wood", "staff_silver", "staff_gem", "staff_ancient"]) e.inv[k] = 0;
       A.learn(p, "magic_fire"); A.learn(p, "magic_frost"); G.ensureSpell(W); delete e.spellSlots;
@@ -567,11 +567,11 @@
       t.check(G.canSwapSpells(W), "집(여관) 안에서는 바꾼다");
       G.unequipSpell(W, 2);
       t.check(G.equipSpell(W, "점화", 2) && sl[2] === "점화", "빈 칸에 점화");
-      t.check(!G.equipSpell(W, "고드름 감옥", 0), "촉매 계층이 모자라면 못 챙긴다");
+      t.check(!G.equipSpell(W, "고드름 감옥", 0), "촉매 계층이 모자라면 못 장착한다");
       const s0 = sl[0];
-      t.check(G.equipSpell(W, "점화", 0) && sl[0] === "점화" && sl[2] === s0, "이미 챙긴 마법은 자리만 맞바꾼다");
+      t.check(G.equipSpell(W, "점화", 0) && sl[0] === "점화" && sl[2] === s0, "이미 장착한 마법은 자리만 맞바꾼다");
       t.check(new Set(sl.filter(Boolean)).size === sl.filter(Boolean).length, "같은 마법은 한 번만");
-      t.check(G.unequipSpell(W, 1) && sl[1] === null, "내려놓기");
+      t.check(G.unequipSpell(W, 1) && sl[1] === null, "해제");
       W.ppos = out;
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10;
       const c = G.MAP.places.find((q) => q.kind === "camp"); G.doBuilding(W, c, "frontline"); const F = G.fight;

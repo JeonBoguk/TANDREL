@@ -898,7 +898,7 @@
     const sp = spellsOf(el).find((s) => s.name === name); if (!sp || sp.tier > magicTier(w, el)) return false;
     const e = ext(w); (e.spellPick = e.spellPick || {})[el] = name; return true;
   }
-  /** 챙긴 마법 셋 (docs/UI_MAGIC_BOOK.md): 칸마다 마법 이름 하나, 빈 칸은 null. 처음엔 익힌 속성의 지금 특기로 채운다 */
+  /** 장착한 마법 셋 (docs/UI_MAGIC_BOOK.md): 칸마다 마법 이름 하나, 빈 칸은 null. 처음엔 익힌 속성의 지금 특기로 채운다 */
   function spellSlots(w) {
     const e = ext(w); if (Array.isArray(e.spellSlots)) return e.spellSlots;
     const names = myMagic(w).map((m) => (spellOf(w, m.id) || {}).name).filter(Boolean);
@@ -914,7 +914,7 @@
     if (!knowsSpell(w, name) || !canSwapSpells(w)) return false;
     const sl = spellSlots(w); if (!ext(w).spellSlots) ext(w).spellSlots = sl;
     const j = sl.indexOf(name), i = at >= 0 && at < 3 ? at : sl.indexOf(null) >= 0 ? sl.indexOf(null) : 2;
-    if (j >= 0) sl[j] = sl[i];   /* 이미 챙긴 마법이면 자리만 맞바꾼다 */
+    if (j >= 0) sl[j] = sl[i];   /* 이미 장착한 마법이면 자리만 맞바꾼다 */
     sl[i] = name; return true;
   }
   function unequipSpell(w, i) { if (!canSwapSpells(w)) return false; const sl = spellSlots(w); if (!sl[i]) return false; sl[i] = null; return true; }
@@ -1080,7 +1080,7 @@
     return "닿지 않는다";
   }
   /** G/Z: 5계층 속성 특기 (마법이 없으면 돌진 베기) */
-  /** 특기. si(0~2)를 주면 챙긴 마법 그 칸을 쓴다(칸마다 쿨이 따로 돈다) */
+  /** 특기. si(0~2)를 주면 장착한 마법 그 칸을 쓴다(칸마다 쿨이 따로 돈다) */
   function fightSpecial(w, si) {
     if (!fight || fight.done) return null;
     const slot = si >= 0 ? spellInfo(spellSlots(w)[si]) : null;
