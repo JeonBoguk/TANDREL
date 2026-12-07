@@ -1007,7 +1007,7 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
   return [spread(left, right)];
 }
 /* 수첩 '마법' 장 (docs/UI_MAGIC_BOOK.md): 왼쪽 속성 고리와 아는 마법 동전, 오른쪽 장착한 마법 셋과 고른 마법 미리보기 */
-let magicEl = null, magicSel = null, magicSlot = -1;
+let magicEl = null, magicSel = null;
 /* 속성 문장(16×16 도트): 불꽃·눈송이·번개·바위·바람·잎·해·달. 밝은 면은 왼쪽 위, 그늘은 오른쪽 아래, 짙은 외곽선 */
 const EMBLEM = {
   fire: ".......#..............##..............###............####...........#####..#........######.##......##########......###########....############....#####..#####....####....####....####....####.....####..####.......########.........######.....................",
@@ -1096,7 +1096,7 @@ function magicPreview(name) {
   let Wd = 320, Hd = 120, cx = 70, tx = 250, bg = null;
   const c = h("canvas", { class: "mgpv", width: Wd, height: Hd }), me = { inst: null, wait: 0.3, last: performance.now() };
   let foe = null; try { foe = G.soldierLook(W, null, 1, true); } catch (e) {}
-  const fit = () => { const cw = Math.round(c.clientWidth) || 320; if (bg && cw === Wd) return; Wd = Math.max(150, cw); Hd = Math.round(touchMode && innerHeight <= 500 ? Math.max(70, Math.min(96, Wd * 0.26)) : Math.max(80, Math.min(120, Wd * 0.3)));   /* 가로로 긴 판 */ cx = Math.round(Wd * 0.2); tx = Math.round(Wd * 0.8); c.width = Wd; c.height = Hd; bg = previewStage(Wd, Hd, W.player, foe, cx, tx); me.inst = null; };
+  const fit = () => { const cw = Math.round(c.clientWidth) || 320; if (bg && cw === Wd) return; Wd = Math.max(150, cw); Hd = Math.round(touchMode && innerHeight <= 500 ? Math.max(62, Math.min(84, Wd * 0.22)) : Math.max(80, Math.min(120, Wd * 0.3)));   /* 가로로 긴 판 */ cx = Math.round(Wd * 0.2); tx = Math.round(Wd * 0.8); c.width = Wd; c.height = Hd; bg = previewStage(Wd, Hd, W.player, foe, cx, tx); me.inst = null; };
   const tick = (now) => {
     if (!c.isConnected && me.started) return; me.started = true; if (c.isConnected) fit();
     const x = c.getContext("2d"), dt = Math.min(0.05, (now - me.last) / 1000); me.last = now;
@@ -1124,13 +1124,22 @@ function winMagic() {
     h("div", { class: "mgcoins" }, G.spellsOf(magicEl).map((s) => { const lk = s.tier > ut, j = slots.indexOf(s.name);
       return h("button", { type: "button", class: "mgcoin" + (lk ? " lock" : ""), disabled: lk, "aria-pressed": String(s.name === magicSel), onclick: () => { magicSel = s.name; renderWin(); } },
         h("span", { class: "mgc" }, spellIcon(s.name, 52), j >= 0 ? h("b", { class: "key" }, keysU[j]) : null), h("span", { class: "nm" }, lk ? `${s.tier}계층` : s.name)); }))];
-  const right = [h("div", { class: "mgslots" }, slots.map((nm, i) => h("button", { type: "button", class: "mgslot", "aria-pressed": String(i === magicSlot), onclick: () => { magicSlot = magicSlot === i ? -1 : i; if (nm) { magicSel = nm; magicEl = G.spellInfo(nm).el; } renderWin(); } },
-      h("span", { class: "mgc" }, nm ? spellIcon(nm, 64) : null), h("span", { class: "nm" }, nm || "비어 있음"), h("kbd", null, keysU[i])))),
-    sel ? h("div", { class: "mgdet" }, magicPreview(magicSel), h("div", { class: "mginfo" }, h("h3", { class: "mgname" }, magicSel), h("p", { class: "mgmeta" }, h("b", { class: "mgel_" + sel.el }, EL[sel.el].name), ...tags.map((tg) => h("span", { class: "mgtag" }, tg)), h("b", null, `${sel.sp.tier}계층`)), h("p", null, sel.sp.desc),
-      h("div", { class: "mgbtns" }, at >= 0
-        ? h("button", { type: "button", class: "wbtn", disabled: !can, onclick: () => { G.unequipSpell(W, at); magicSlot = -1; renderHotbar(true); renderWin(); } }, "해제")
-        : h("button", { type: "button", class: "wbtn gold", disabled: !can, onclick: () => { G.equipSpell(W, magicSel, magicSlot); magicSlot = -1; renderHotbar(true); renderWin(); } }, "장착"),
-        can ? null : h("small", { class: "faint" }, "쉼터에서 바꿀 수 있어요")))) : null];
+  /* 칸에 놓기 (docs/UI_MAGIC_BOOK.md 7 나): 고른 마법이 아직 칸에 없으면 칸 셋이 빛나고, 칸을 누르면 들어간다. 든 칸은 길게 누르면(PC는 오른쪽 클릭) 빠진다 */
+  const arm = can && !!sel && at < 0, redo = () => { renderHotbar(true); renderWin(); };
+  const slotBtn = (nm, i) => {
+    const b = h("button", { type: "button", class: "mgslot" + (nm && nm === magicSel ? " cur" : ""), "aria-label": `${keysU[i]} 칸 ${nm || "비어 있음"}` },
+      h("span", { class: "mgc" }, nm ? spellIcon(nm, 64) : h("b", { class: "plus" }, "+")), h("span", { class: "nm" }, nm || "비어 있음"), h("kbd", null, keysU[i]));
+    let t = null, long = false;
+    const clear = () => { clearTimeout(t); t = null; };
+    b.addEventListener("pointerdown", () => { long = false; if (!nm || !can) return; t = setTimeout(() => { long = true; G.unequipSpell(W, i); redo(); }, 550); });
+    for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, clear);
+    b.addEventListener("contextmenu", (e) => { e.preventDefault(); clear(); if (nm && can) { G.unequipSpell(W, i); redo(); } });
+    b.addEventListener("click", () => { if (long) return; if (arm) { G.equipSpell(W, magicSel, i); redo(); return; } if (nm) { magicSel = nm; magicEl = G.spellInfo(nm).el; renderWin(); } });
+    return b;
+  };
+  const hint = !can ? "쉼터에서 바꿀 수 있어요" : arm ? "칸을 눌러 넣어요" : at >= 0 ? "칸을 길게 누르면 빠져요" : "";
+  const right = [h("div", { class: "mgslots" + (arm ? " arm" : "") }, slots.map(slotBtn)), h("p", { class: "mghint" }, hint),
+    sel ? h("div", { class: "mgdet" }, magicPreview(magicSel), h("div", { class: "mginfo" }, h("h3", { class: "mgname" }, magicSel), h("p", { class: "mgmeta" }, h("b", { class: "mgel_" + sel.el }, EL[sel.el].name), ...tags.map((tg) => h("span", { class: "mgtag" }, tg)), h("b", null, `${sel.sp.tier}계층`)), h("p", null, sel.sp.desc))) : null];
   return [spread(left, right, "mgbook")];
 }
 /** 마을이 보는 나 (docs/TALK_CHOICES.md 10): 숫자 없이, 나를 부르는 말과 그 말이 어디서 퍼졌는지, 무리마다 한 줄 */

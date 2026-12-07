@@ -617,7 +617,14 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .mgcoin.lock { cursor: default; color: #9a8a70; }
 .mgcoin.lock .spico { opacity: 0.2; }
 .mgc .key { position: absolute; right: -6px; top: -6px; font: 700 11px var(--pix); background: #efe2c4; border: 2px solid #3a2416; border-radius: 3px; padding: 0 4px; }
-.mgslots { display: flex; gap: 24px; justify-content: center; margin: 10px 0 12px; }
+.mgslots { display: flex; gap: 24px; justify-content: center; margin: 10px 0 2px; }
+.mgslot { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.mgslot .plus { font: 700 26px var(--pix); color: #d6b45a; }
+.mgslot.cur .mgc { border: 3px solid #d6b45a; }
+.mgslots.arm .mgc { animation: mgarm 0.9s steps(2, jump-none) infinite; }   /* 넣을 칸: 테가 금빛으로 깜빡인다(번짐 없이 도트 테) */
+@keyframes mgarm { 0% { border-color: #b08440; outline: 0 solid transparent; } 100% { border-color: #ffd86a; outline: 2px solid #ffd86a; outline-offset: 2px; } }
+@media (prefers-reduced-motion: reduce) { .mgslots.arm .mgc { animation: none; border-color: #ffd86a; } }
+.mghint { text-align: center; font-size: 12px; color: #6b4528; min-height: 16px; margin: 2px 0 6px; }
 .mgslot .mgc { width: 74px; height: 74px; }
 .mgslot kbd, .mgmini kbd { font: 700 11px var(--pix); border: 2px solid #3a2416; border-radius: 3px; padding: 0 5px; background: #efe2c4; }
 .mgmini { display: flex; gap: 14px; margin: 4px 0 8px; }
@@ -638,11 +645,12 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .touch .mgslot .mgc { width: clamp(40px, 14.5vh, 78px); height: clamp(40px, 14.5vh, 78px); }
 .touch .mgslots { gap: clamp(8px, 4vh, 24px); margin: clamp(2px, 1.5vh, 10px) 0 clamp(4px, 2vh, 12px); }
 .touch .mgdet { max-width: none; }   /* 미리보기는 가로로 길게, 설명은 그 아래 */
-@media (max-height: 500px) { .touch .mginfo { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; } .touch .mginfo > * { grid-column: 1; } .touch .mginfo .mgbtns { grid-column: 2; grid-row: 1 / span 3; margin: 0; } }   /* 휴대폰 가로: 버튼은 설명 오른쪽 */
+
 .touch .mgpv { margin: 0; width: 100%; }
 .touch .mginfo p { margin: 2px 0; font-size: clamp(11px, 3.3vh, 14px); }
 .touch .mgbtns .wbtn { min-height: 40px; }
 .touch .mgslot .nm { display: none; }
+@media (max-height: 500px) { .touch .mghint { font-size: 11px; margin: 0 0 3px; min-height: 13px; } .touch .mginfo p { margin: 1px 0; } .touch .mginfo .mgname { margin: 2px 0 0; } }
 .touch .spread h3.mgname { font-size: clamp(13px, 4.2vh, 18px); }
 .touch .mgbtns { margin-top: 2px; }
 .touch .mgcoins { gap: clamp(4px, 3.4vh, 22px) 2px; }
