@@ -423,7 +423,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .almanac .date { left: calc(var(--dot) * 8px); top: calc(var(--dot) * 7px); width: calc(var(--dot) * 55px); height: calc(var(--dot) * 16px); display: grid; place-items: center; font-weight: 700; white-space: nowrap; overflow: hidden; }
 .almanac .wx { left: calc(var(--dot) * 31px); top: calc(var(--dot) * 33px); width: calc(var(--dot) * 32px); height: calc(var(--dot) * 20px); background: center / contain no-repeat; image-rendering: pixelated; }
 .almanac .time { left: calc(var(--dot) * 29px); top: calc(var(--dot) * 53px); width: calc(var(--dot) * 36px); text-align: center; font-weight: 700; line-height: 1; }
-.almanac canvas { left: calc(var(--dot) * 72px); top: calc(var(--dot) * 9px); width: calc(var(--dot) * 52px); height: calc(var(--dot) * 52px); image-rendering: pixelated; }
+.almanac canvas { cursor: pointer; transition: transform 0.15s ease-in; left: calc(var(--dot) * 68px); top: calc(var(--dot) * 5px); width: calc(var(--dot) * 60px); height: calc(var(--dot) * 60px); image-rendering: pixelated; }
 .almanac .coin { left: calc(var(--dot) * 94px); top: calc(var(--dot) * 75px); width: calc(var(--dot) * 31px); height: calc(var(--dot) * 16px); display: flex; align-items: center; font-weight: 700; color: #6b3f10; }
 .plaque { padding: 2px 6px; white-space: nowrap; border-image: url(ui/plaque.png) 6 fill / calc(var(--frame) * 6 / 9) stretch; }
 /* 위 왼쪽 상태판: 얼굴 창 + 막대 홈 셋이 한 그림(game/ui/status.png, 149×58 도트) */
@@ -1099,25 +1099,28 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .touch .padacts .padbtn { position: absolute; width: 58px; height: 58px; pointer-events: auto; border-radius: 50%; border: 3px solid #3a2416; background: #f6ecd2; color: #3a2416; font-family: var(--pix); font-size: 12px; font-weight: 700; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.45); padding: 0; display: grid; place-items: center; touch-action: none; }
 .touch .padacts .padbtn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(58, 36, 22, 0.45); }
 .touch .padacts .padbtn.big { left: 148px; top: 148px; width: 84px; height: 84px; background: #a8322a; color: #fff4dc; font-size: 13px; line-height: 1.2; text-align: center; padding: 6px; }
-.touch .padacts .padbtn.atk { left: 66px; top: 144px; }
-.touch .padacts .padbtn.tool { left: 128px; top: 71px; }
 .touch .padacts .padbtn.sp { background: #3a2a20; border-color: #b08440; overflow: hidden; }
 .touch .padacts .padbtn.sp.cool { opacity: 0.45; }
-.touch .pad.fight .padbtn.big { display: none; }   /* 싸움 중 (와일드리프트·브롤스타즈처럼): 공격이 오른쪽 아래 큰 단추, 마법 셋은 그 둘레 같은 거리(100px)에 왼쪽·왼쪽 위·위로 */
-.touch .pad.fight .padbtn.atk { left: 148px; top: 148px; width: 84px; height: 84px; background: #a8322a; color: #fff4dc; font-size: 15px; }
 .touch .padacts .padbtn.sp0 { left: 61px; top: 161px; }
 .touch .padacts .padbtn.sp1 { left: 90px; top: 90px; }
 .touch .padacts .padbtn.sp2 { left: 161px; top: 61px; }
 .touch .padbtn.sp canvas { image-rendering: pixelated; }
 .touch .aimpad { position: absolute; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 2px solid rgba(255, 244, 214, 0.45); background: rgba(42, 34, 38, 0.22); pointer-events: none; }   /* 겨누는 동안: 끌 수 있는 판 */
 .touch .aimpad .knob { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: #fff4d6; border: 3px solid #3a2416; box-shadow: 0 2px 0 rgba(58, 36, 22, 0.45); }
-.touch .pad:has(.fan:not([hidden])) { z-index: 7; }   /* 부채꼴은 수첩 버튼 위로 */
-.touch .padbtn.tool canvas { width: 30px !important; height: 30px !important; image-rendering: pixelated; }
-.touch .fan { position: absolute; left: 190px; top: 190px; width: 0; height: 0; }
-.touch .fslot { position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; border-radius: 50%; border: 3px solid #3a2416; background: #f6ecd2; display: grid; place-items: center; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.45); }
-.touch .fslot.on { background: #dfeac0; border-color: #4f7a3a; }
-.touch .fslot canvas { width: 24px !important; height: 24px !important; image-rendering: pixelated; }
-.touch .hotbar, .touch .handname { display: none; }
+.touch .handname { display: none; }
+.touch .padacts .padbtn.big { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.touch .padacts .padbtn.big b { font-size: 15px; line-height: 1.1; }
+.touch .padacts .padbtn.big small { font-size: 10px; font-weight: 500; line-height: 1; opacity: 0.85; max-width: 72px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.touch .padacts .padbtn.big small:empty { display: none; }
+.almanac canvas.shut { transform: scaleX(0); }   /* 시계 뒤집기 (docs/UI_HUD_V2.md 4) */
+/* 휴대폰 아래 가운데 도구 줄 (docs/UI_HUD_V2.md 2): 손가락 크기 칸 여섯. 든 칸은 밝은 테. 싸움 중엔 접는다 */
+.touch .hotbar { z-index: 4; bottom: max(6px, env(safe-area-inset-bottom, 0px)); gap: 2px; overflow: visible; }
+.touch .slot { width: 48px; height: 48px; border-width: 12px; border-image-width: 12px; }
+.touch .slot[aria-pressed="true"] { border-width: 12px; border-image-width: 12px; }
+.touch .slot canvas { width: 24px !important; height: 24px !important; }
+.touch .slot .n { font-size: 11px; bottom: -10px; right: -8px; }
+.touch .slot.more { font-family: var(--pix); font-size: 18px; font-weight: 700; color: #6b4528; line-height: 1; }
+.touch.fighting .hotbar { display: none; }
 .touch .book { top: calc(100px + env(safe-area-inset-top, 0px)); bottom: auto; right: max(10px, env(safe-area-inset-right, 0px)); width: 52px; height: 50px; }
 .rotate { display: none; }
 @media (orientation: portrait) {
@@ -1150,6 +1153,7 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
   .titlescreen .tbtn { min-height: 40px; }
 }
 
+.touch .mail { bottom: auto; top: calc(260px + env(safe-area-inset-top, 0px)); }   /* 태블릿: 봉투는 달력 아래로 (오른쪽 아래는 큰 단추 자리) */
 /* 휴대폰 손보기 (2026-12-04): 두 번 눌러 확대 막기, 선배의 한 줄은 누르면 닫힘, 시계 숫자, 수첩 버튼은 날짜판 왼쪽·메뉴는 그 아래 화면 안에 */
 html, body, .game { touch-action: manipulation; }
 .tell { pointer-events: auto; cursor: pointer; }
@@ -1242,7 +1246,7 @@ html, body, .game { touch-action: manipulation; }
     <div class="cards" id="cards" aria-label="조작"></div>
   </div>
   <div class="tr">
-    <div class="almanac"><div class="date" id="date"></div><div class="wx" id="wx" aria-hidden="true"></div><span class="time num" id="clock">06:00</span><canvas id="clockc" width="52" height="52" aria-hidden="true"></canvas><span class="coin num" id="coin"></span></div>
+    <div class="almanac"><div class="date" id="date"></div><div class="wx" id="wx" aria-hidden="true"></div><span class="time num" id="clock">06:00</span><canvas id="clockc" width="60" height="60" aria-hidden="true"></canvas><span class="coin num" id="coin"></span></div>
     <div class="frame mini"><div class="title"><span id="where">탄드렐</span><button class="toggle" type="button" data-open="map" aria-label="전체 지도">⤢</button></div><canvas id="minimap" aria-label="미니맵. 누르면 전체 지도"></canvas></div>
     <div class="frame here"><div class="title"><span id="hereTitle">이곳의 사람들</span><button class="toggle" type="button" id="hereToggle" aria-expanded="true">접기</button></div><div class="body" id="hereBody"></div></div>
   </div>

@@ -68,7 +68,7 @@ function loadAuto() { // 옛 자동 저장을 저장 칸 하나로 옮긴다
 }
 // ---- 설정 (이 브라우저에만 저장)
 const SETTINGS_KEY = "asteria.settings.v1";
-let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1, keys: 0, stickFixed: 0 };   /* keys 0: 방향키로 걷기 + A·S·D 마법, 1: WASD로 걷기 + J·K·L 마법 */
+let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1, keys: 0, stickFixed: 0, clockMap: 0 };   /* keys 0: 방향키로 걷기 + A·S·D 마법, 1: WASD로 걷기 + J·K·L 마법 */
 try { Object.assign(settings, JSON.parse(store.get(SETTINGS_KEY)) || {}); } catch (e) {}
 function saveSettings() { try { store.set(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} applySettings(); }
 function applySettings() { const tab = touchMode && Math.min(innerWidth, innerHeight) >= 600 ? 1.25 : 1;   /* 태블릿: 손가락으로 누를 만하게 판과 글자를 키운다 */
@@ -266,6 +266,14 @@ function actionAt() {
   return { label: TOOL_WORD[item] || (it.weapon ? "휘두르기" : it.seed ? "심기" : it.food || it.energy ? "먹기" : "쓰기"), run: () => useTool(tx, ty) };
 }
 function interactFront() { didCard("act"); actionAt().run(); }
+/** 휴대폰 큰 단추가 할 일 (docs/UI_HUD_V2.md 3): 싸움 중 → 공격 · 앞의 사람·문·일터·작물 → 그 일 · 곁에 덤비는 것 → 공격 · 그 밖 → 든 도구 쓰기 */
+function padAction() {
+  if (G.fight && !G.fight.done) return { label: "공격", run: () => fightKey("f") };
+  const a = actionAt(); if (a.at) return a;
+  const P = W.ppos, near = (x, y) => Math.hypot(x - P.x, y - P.y) < 1.6;
+  if (G.animals.some((x) => x.type !== "chicken" && near(x.x, x.y)) || G.visibleNPCs(W).some(({ k }) => (k.fight || k.chase) && near(k.x, k.y))) return { label: "공격", run: strikeFront };
+  return a;
+}
 /** 세상 행동 한 번: 몸짓을 보이고, 일이 끝났으면 결과를 알린다 */
 function wsRun(wa) {
   const r = wa.run(); if (!r) return;
@@ -444,10 +452,10 @@ function drawWeather() {   /* 위 오른쪽 날씨 칸: 해·구름·비·눈·�
 }
 function drawClockFace() {   /* 24시간 시계 (시계판은 game/ui/almanac.png 안, 가운데 (98, 35)): 바늘 하나가 하루에 한 바퀴, 정오가 위·자정이 아래.
    안쪽 원판은 낮(6~19시) 하늘색·밤 남색으로 실제 길이만큼 칠해 두고, 바늘 끝에 해나 달을 단다 */
-  const c = $("#clockc"); if (!c || !W) return; const x = c.getContext("2d"), t = 360 + W.clock, hr = (t / 60) % 24;
+  const c = $("#clockc"); if (!c || !W || settings.clockMap) return; const x = c.getContext("2d"), t = 360 + W.clock, hr = (t / 60) % 24;
   const key = Math.floor(t / 5); if (c.dataset.k === String(key)) return; c.dataset.k = String(key);
   const DAY0 = 6, DAY1 = 19, isDay = (h) => h >= DAY0 && h < DAY1, ang = (h) => (((h + 12) % 24) / 24) * Math.PI * 2, R = 16;
-  x.clearRect(0, 0, 52, 52);
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 60, 60); x.setTransform(1, 0, 0, 1, 4, 4);   /* 캔버스는 60점(시계 테 안쪽 끝까지), 시계판은 가운데 52점 */
   for (let y = 0; y < 52; y++) for (let xx = 0; xx < 52; xx++) {
     const dx = xx + 0.5 - 26, dy = y + 0.5 - 26, d = Math.hypot(dx, dy); if (d > R) continue;
     const ph = ((Math.atan2(dx, -dy) / (Math.PI * 2)) * 24 + 36) % 24, lit = dx + dy < -4;
@@ -461,6 +469,52 @@ function drawClockFace() {   /* 24시간 시계 (시계판은 game/ui/almanac.pn
   else { const M = ["..###..", ".###...", "###....", "###....", "###....", ".###...", "..###.."];   /* 초승달 */
     M.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === "#") { x.fillStyle = i + j < 5 ? "#fffbe0" : "#efe2a0"; x.fillRect(mx - 3 + i, my - 3 + j, 1, 1); } })); }
   x.fillStyle = "#3a2416"; x.fillRect(24, 24, 4, 4); x.fillStyle = "#c99a3a"; x.fillRect(25, 25, 2, 2);
+}
+/* 시계 뒷면 둘레 지도 (docs/UI_HUD_V2.md 4): 시계 얼굴 전체(나무 테 안쪽 끝, 반지름 29점)에 나를 가운데, 위가 북쪽. 한 칸 = 한 점.
+ * 흰 화살 = 나(보는 쪽), 금빛 = 갈 곳(원 밖이면 테두리에 화살), 파란 점 = 식구·찾는 사람. 그림은 수첩 지도의 바탕을 그대로 쓴다 */
+let mapPix = null;
+function drawClockMap() {
+  const c = $("#clockc"); if (!c || !W || !W.ppos || !settings.clockMap || !window.mapBase) return;
+  const base = window.mapBase(W); if (!mapPix || mapPix.src !== base) mapPix = { src: base, d: base.getContext("2d").getImageData(0, 0, base.width, base.height).data, w: base.width, h: base.height };
+  const x = c.getContext("2d"), R = 29, P = W.ppos, px0 = Math.floor(P.x) - 30, py0 = Math.floor(P.y) - 30, img = x.createImageData(60, 60), D = img.data, M = mapPix;
+  for (let y = 0; y < 60; y++) for (let xx = 0; xx < 60; xx++) {
+    const d = Math.hypot(xx + 0.5 - 30, y + 0.5 - 30); if (d > R) continue;
+    const o = (y * 60 + xx) * 4, tx = px0 + xx, ty = py0 + y;
+    let r = 0x2a, g = 0x6c, b = 0xb0;
+    if (d > R - 1) { r = 0x5a; g = 0x3a; b = 0x22; } else if (tx >= 0 && ty >= 0 && tx < M.w && ty < M.h) { const k = (ty * M.w + tx) * 4; r = M.d[k]; g = M.d[k + 1]; b = M.d[k + 2]; }
+    D[o] = r; D[o + 1] = g; D[o + 2] = b; D[o + 3] = 255;
+  }
+  x.setTransform(1, 0, 0, 1, 0, 0); x.putImageData(img, 0, 0);
+  const at = (wx, wy) => [Math.floor(wx) - px0, Math.floor(wy) - py0], inside = (sx, sy, m) => Math.hypot(sx + 0.5 - 30, sy + 0.5 - 30) <= R - m;
+  const dot = (sx, sy, col) => { x.fillStyle = "#1d1620"; x.fillRect(sx - 1, sy - 1, 3, 3); x.fillStyle = col; x.fillRect(sx, sy, 1, 1); };
+  const e = G.ext(W), seen = new Set();
+  const ppl = [];
+  if (playing()) for (const f of S.familyList(W, W.player)) if (f.x.alive) ppl.push(f.x.id);
+  for (const m of e.missions) if (!m.done) for (const id of [m.to, m.from]) if (id !== null && id !== undefined && W.npcs[id] && W.npcs[id].alive && W.npcs[id] !== W.player) ppl.push(id);
+  for (const id of ppl) { if (seen.has(id)) continue; seen.add(id); const k = G.walkers.get(id); if (!k || k.inside) continue; const [sx, sy] = at(k.x, k.y); if (inside(sx, sy, 2)) dot(sx, sy, "#6aa8f0"); }
+  const nm = e.nav && e.missions.find((m) => m.id === e.nav && !m.done), ng = (playing() && G.roundGoal(W)) || (nm && S.missionGoal(W, nm));
+  if (ng) { const [gx, gy] = at(ng.x, ng.y);
+    if (inside(gx, gy, 3)) { x.fillStyle = "#1d1620"; x.fillRect(gx - 2, gy - 2, 5, 5); x.fillStyle = "#f2c94c"; x.fillRect(gx - 1, gy - 1, 3, 3); }
+    else { const a = Math.atan2(gy - 30, gx - 30), ux = Math.cos(a), uy = Math.sin(a), vx = -uy, vy = ux;   /* 원 밖: 테두리 안쪽에 바깥을 가리키는 금빛 화살 */
+      for (let t = 0; t <= 3; t++) for (let s2 = -t; s2 <= t; s2++) { const rr = R - 2 - t, qx = Math.round(30 + ux * rr + vx * s2 * 0.8 - 0.5), qy = Math.round(30 + uy * rr + vy * s2 * 0.8 - 0.5); x.fillStyle = Math.abs(s2) === t || t === 3 ? "#5a3a10" : "#f2c94c"; x.fillRect(qx, qy, 1, 1); } } }
+  const ARW = { up: ["..#..", ".#o#.", "#ooo#", "#####"], down: ["#####", "#ooo#", ".#o#.", "..#.."] }, f = e.facing || "down";
+  const pat = f === "left" || f === "right" ? ARW.up.map((_, i) => [0, 1, 2, 3].map((j) => ARW.up[3 - j][i]).join("")) : ARW[f];   /* 옆 보기는 위 화살을 눕힌다 */
+  const rows = f === "right" ? pat.map((r) => [...r].reverse().join("")) : pat;
+  const hgt = rows.length, wid = rows[0].length;
+  rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === ".") return; x.fillStyle = ch === "#" ? "#1d1620" : "#fff8e8"; x.fillRect(30 - (wid >> 1) + i, 30 - (hgt >> 1) + j, 1, 1); }));
+}
+function flipClock() {   /* 시계 ↔ 지도: 0.3초 동안 가로로 좁아졌다 넓어진다. 다시 누를 때까지 그대로 둔다 */
+  const c = $("#clockc"); if (!c || c.classList.contains("shut")) return;
+  c.classList.add("shut");
+  setTimeout(() => { settings.clockMap = settings.clockMap ? 0 : 1; saveSettings(); c.dataset.k = ""; if (settings.clockMap) drawClockMap(); else drawClockFace(); c.classList.remove("shut"); c.setAttribute("aria-label", settings.clockMap ? "둘레 지도 (누르면 시계)" : "시계 (누르면 둘레 지도)"); }, 150);
+}
+function setupClock() {
+  const c = $("#clockc"); if (!c) return; let lp = null, longed = false;
+  c.setAttribute("role", "button"); c.setAttribute("aria-hidden", "false"); c.setAttribute("aria-label", settings.clockMap ? "둘레 지도 (누르면 시계)" : "시계 (누르면 둘레 지도)");
+  c.addEventListener("pointerdown", () => { longed = false; clearTimeout(lp); lp = setTimeout(() => { longed = true; if (playing()) openWin("map"); }, 550); });   /* 길게 누르면 수첩 지도 */
+  const up = () => clearTimeout(lp); c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up); c.addEventListener("pointerleave", up);
+  c.addEventListener("click", () => { if (longed) { longed = false; return; } flipClock(); });
+  c.addEventListener("dblclick", () => { if (playing()) openWin("map"); });   /* PC: 두 번 누르면 수첩 지도 */
 }
 function renderHud() {
   $("#clock").textContent = playing() || W.dayOpen ? G.clockText(W) : "—";
@@ -512,6 +566,13 @@ function renderHotbar(force) {
   const sig = e.hot.join() + "|" + e.sel + "|" + e.hot.map((id) => e.inv[id] || 0).join() + "|" + (sl ? sl.join() + mk.join() : "");
   if (sig === hotSig && !force) return; hotSig = sig;
   const EL = window.MAGIC_EL || {};
+  if (touchMode) {   /* 휴대폰: 아래 가운데 도구 줄 여섯 칸. 누르면 든다. 넘치면 '+'가 가방을 연다 (마법은 큰 단추 둘레) */
+    const six = e.hot.slice(0, 6);
+    $("#hotbar").replaceChildren(...six.map((id, i) => { const it = G.ITEMS[id], n = e.inv[id] || 0;
+      return h("button", { class: "slot" + (!it.tool && !n ? " empty" : ""), type: "button", "aria-pressed": String(i === e.sel), "aria-label": it.name, onclick: () => { e.sel = i; didCard("tool"); renderHotbar(true); renderHud(); } }, icon(id), !it.tool ? h("span", { class: "n" }, String(n)) : null); }),
+      e.hot.length > 6 ? h("button", { class: "slot more", type: "button", "aria-label": "가방", onclick: () => openWin("bag") }, "+") : null);
+    return;
+  }
   const skills = sl ? [h("span", { class: "sep", "aria-hidden": "true" })].concat(sl.map((nm, i) => { const inf = nm && G.spellInfo(nm), col = inf && EL[inf.el] ? EL[inf.el].color : "", key = mk[i].toUpperCase();
     return h("button", { class: "slot skill" + (nm ? "" : " empty"), type: "button", title: `${key}: ${nm || "비어 있음"}`, "aria-label": `마법 ${key} ${nm || "비어 있음"}`, onclick: () => useSlot(i), style: col ? `border-color:${col}` : "" },
       h("span", { class: "k" }, key), nm ? spellIcon(nm, 36) : null); })) : [];
@@ -530,7 +591,7 @@ function renderMini() {
   if (hb) marks.push({ x: hb.x + hb.w / 2, y: hb.y + hb.h / 2, color: "#7CB7E8", shape: "home" });
   const nm = e.nav && e.missions.find((m) => m.id === e.nav && !m.done), ng = (playing() && G.roundGoal(W)) || (nm && S.missionGoal(W, nm));
   if (ng) marks.push({ x: ng.x, y: ng.y, color: "#7be07b", r: 3.5 });
-  window.drawMap($("#minimap"), W, { marks, scale: 2 });
+  window.drawMap($("#minimap"), W, { marks, scale: 2 }); drawClockMap();
   const p = W.player;
   let where = "탄드렐 전도";
   if (playing()) {
@@ -861,7 +922,7 @@ function greetTick() {   /* 곁을 지나는 주민이 하루 한 번 인사한�
 // ------------------------------------------------------------ 초반 안내 (docs/UI_TUTORIAL.md): 해 보면서 익힌다
 /* G.ext(W).tut = { cards: {walk: 날}, tips: {id: 날}, t0: 시작한 날, off: 안내 끄기, last: 마지막 쪽지(게임 분), season } */
 function tut() { const e = G.ext(W); return e.tut || (e.tut = { cards: {}, tips: {}, t0: W.day }); }
-const CARDS = touchMode ? [["walk", "막대", "걷기"], ["act", "큰 버튼", "하기"], ["tool", "작은 버튼", "도구"], ["book", "책", "수첩"]]
+const CARDS = touchMode ? [["walk", "막대", "걷기"], ["tool", "아래 칸", "도구 고르기"], ["act", "큰 단추", "하기"], ["book", "책", "수첩"]]
   : [["walk", "", "걷기"], ["run", "Shift", "달리기"], ["act", "E", "하기"], ["tool", "Space", "도구"], ["book", "Tab", "수첩"]];
 const cardDone = new Map();   /* 방금 해 본 카드: 줄을 긋고 잠깐 보여 준 뒤 지운다 */
 function didCard(k) {
@@ -908,7 +969,6 @@ const TIPS = {
   energy: ["기력", "자거나 먹으면 차요", "ui/ic_en.png"], fight: ["싸움", "Space로 쳐요", "ui/ic_hp.png"],
   wanted: ["수배", "마을을 떠나 있으면 풀려요", "ui/ic_arrow.png"], money: ["돈", "시장에 팔면 돈이 돼요", "ui/ic_coin.png"],
   season: ["계절", "작물마다 자라는 철이 있어요", "ui/ic_suncloud.png"], craft: ["만들기", "재료가 모였어요 (K)", "ui/ic_scroll.png"],
-  toolswap: ["도구 바꾸기", "손 버튼을 꾹 누르고 밀어요", "ui/ic_arrow.png"],   /* 휴대폰만: 손 버튼 길게 누르기는 눈에 안 보여서 */
 };
 const tipQ = [];
 function tipWant(id) { if (!playing()) return; const t = tut(); if (t.off || t.tips[id] || tipQ.includes(id) || tipOn === id) return; tipQ.push(id); }
@@ -934,7 +994,6 @@ function tutTick() {   /* 1초마다: 처음 일어난 일을 살피고, 밀린 
   if (G.fight && !G.fight.done) tipWant("fight");
   if (e.wanted.level > 0) tipWant("wanted");
   if (W.day > t.t0 && hr >= 8) tipWant("money");
-  if (touchMode && e.hot.some((x) => x && x !== "hand" && x !== "skill" && !((G.ITEMS[x] || {}).food || (G.ITEMS[x] || {}).energy))) tipWant("toolswap");   /* 먹을 것 말고 첫 연장이 생기면 */
   if (t.season && t.season !== W.season) tipWant("season"); t.season = W.season;
   if (++tutN % 5 === 0 && !t.tips.craft && G.recipes(W).some((c) => c.ok && !c.unknown && (!c.r.station || c.r.station === "home"))) tipWant("craft");
   if (!tipQ.length || tipOn || lifeOn || letterOn || session || bmenu || epView || !t.cards.walk) return;   /* 걸어 보기 전에는 쪽지를 띄우지 않는다 */
@@ -2147,22 +2206,18 @@ function setupBook() {
 }
 function setupTouch() {
   // 좁은 화면에서는 내 상태 판을 시계 아래에 붙인다
-  setupBook();   // 내 상태 판은 늘 위 왼쪽(.tl) 맨 위에 있다 (U2)
+  setupBook(); setupClock();   // 내 상태 판은 늘 위 왼쪽(.tl) 맨 위에 있다 (U2)
   if (!touchMode) return;
   $("#game").classList.add("touch");
   /* U6 휴대폰 가로 (docs/UI_U6_LANDSCAPE.md): 왼쪽 35%는 엄지가 닿는 곳에 생기는 막대, 오른쪽은 엄지 호(큰 버튼 + 공격 + 도구). 도구를 길게 누르면 단축칸 부채꼴 */
   const knob = h("span", { class: "knob" });
   const stick = h("div", { class: "stick", "aria-hidden": "true" }, knob);
   const zone = h("div", { class: "stickzone", role: "group", "aria-label": "이동" }, stick);
-  const act = h("button", { class: "padbtn big", type: "button", "aria-label": "행동" }, "말 걸기");
-  const use = h("button", { class: "padbtn atk", type: "button", "aria-label": "공격" }, "공격");
-  const tool = h("button", { class: "padbtn tool", type: "button", "aria-label": "도구 (길게 누르면 단축칸)" });
+  const actV = h("b", null, "말 걸기"), actT = h("small"), act = h("button", { class: "padbtn big", type: "button", "aria-label": "하기" }, actV, actT);   /* 큰 단추 하나 (docs/UI_HUD_V2.md 2·3): 할 일의 동사 + 든 도구 이름 */
   const sps = [0, 1, 2].map((i) => h("button", { class: `padbtn sp sp${i}`, type: "button", "aria-label": `마법 ${i + 1}`, hidden: true }));
   const aimKnob = h("span", { class: "knob" }), aimPad = h("div", { class: "aimpad", hidden: true, "aria-hidden": "true" }, aimKnob);   /* 겨누는 동안 단추 위에 뜨는 손잡이와 끌 수 있는 테 */
   const aimShow = (b, dx, dy) => { const R = 52, L = Math.hypot(dx, dy) || 1, k = Math.min(1, R / L); aimPad.hidden = false; aimPad.style.left = `${b.offsetLeft + b.offsetWidth / 2}px`; aimPad.style.top = `${b.offsetTop + b.offsetHeight / 2}px`; aimKnob.style.transform = `translate(${dx * k}px, ${dy * k}px)`; };   /* 장착한 마법 셋: 싸움 중에만 큰 버튼 둘레에 (도구 자리를 쓴다) */
-  const fan = h("div", { class: "fan", hidden: true });
-  /* 엄지 호: 큰 버튼 둘레 반지름 96px에 작은 버튼을 180°·225°·270°로 고르게. 부채꼴은 바깥 반지름 168px에 180°~270° */
-  $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, act, use, tool, ...sps, aimPad, fan)));
+  $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, act, ...sps, aimPad)));
   sps.forEach((b, i) => {   /* 마법 단추: 누르고 끌면 그쪽으로 겨누고, 떼면 나간다. 끌지 않고 떼면 가까운 적에게 */
     b.addEventListener("pointerdown", (ev) => { if (!playing() || !G.fight) return; ev.preventDefault(); try { b.setPointerCapture(ev.pointerId); } catch (er) {} if (!aimStart(i, "touch", ev)) aiming = { i, sh: null, src: "touch", ox: ev.clientX, oy: ev.clientY, t0: performance.now() }; else aimShow(b, 0, 0); });
     b.addEventListener("pointermove", (ev) => {
@@ -2177,12 +2232,12 @@ function setupTouch() {
   let spSig = "";
   setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()), sl = on && G.myMagic(W).length ? G.spellSlots(W) : [null, null, null], F = G.fight;
     const sig = on + sl.join();
-    if (sig !== spSig) { spSig = sig; tool.hidden = on; $("#pad").classList.toggle("fight", on);   /* 싸움 중: 공격이 큰 단추, 마법 셋이 그 둘레 */ sps.forEach((b, i) => { b.hidden = !sl[i]; b.replaceChildren(sl[i] ? spellIcon(sl[i], 40) : ""); }); }
+    if (sig !== spSig) { spSig = sig; $("#pad").classList.toggle("fight", on);   /* 싸움 중: 공격이 큰 단추, 마법 셋이 그 둘레 */ sps.forEach((b, i) => { b.hidden = !sl[i]; b.replaceChildren(sl[i] ? spellIcon(sl[i], 40) : ""); }); }
     if (on) sps.forEach((b, i) => b.classList.toggle("cool", ((F.specs || [])[i] || 0) > 0)); }, 250);
   // 버튼 글자는 지금 누르면 일어날 일 (말 걸기·갈기·줍기·들어가기…)
-  setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) { act.textContent = a.label; if (W.day - tut().t0 < 3 && !tut().off) { act.classList.remove("ping"); void act.offsetWidth; act.classList.add("ping"); } } }, 200);
+  setInterval(() => { if (!playing() || busy()) return; const a = padAction(); if (actV.textContent !== a.label) { actV.textContent = a.label; if (W.day - tut().t0 < 3 && !tut().off) { act.classList.remove("ping"); void act.offsetWidth; act.classList.add("ping"); } } }, 200);
   let toolSig = "";
-  setInterval(() => { if (!playing()) return; const e = G.ext(W), id = e.hot[e.sel] || "hand"; if (toolSig === id) return; toolSig = id; tool.replaceChildren(icon(id, 28)); }, 250);   /* 도구 버튼: 지금 든 것 */
+  setInterval(() => { if (!playing()) return; const e = G.ext(W), id = e.hot[e.sel] || "hand", t = G.fight && !G.fight.done ? "" : id === "skill" ? G.SKILL[W.player.job].name : (G.ITEMS[id] || {}).name || ""; if (toolSig === t) return; toolSig = t; actT.textContent = t; }, 250);   /* 큰 단추 아래 글: 지금 든 것 */
   // 막대: 왼쪽 35% 어디든 누르면 그 자리에 생기고, 떼면 사라진다
   let id = null, ox = 0, oy = 0;
   const dirs = ["left", "right", "up", "down"], R = 52;
@@ -2208,30 +2263,7 @@ function setupTouch() {
   placeStick(); window.addEventListener("resize", placeStick); G.placeStick = placeStick;
   zone.addEventListener("pointerup", end); zone.addEventListener("pointercancel", end);
   const tap = (el, fn) => el.addEventListener("pointerup", (ev) => { ev.preventDefault(); if (!playing() || busy() || win) return; fn(); });   /* click은 아이폰 사파리에서 늦거나 먹힌다 */
-  tap(act, interactFront);
-  tap(use, () => { use.classList.remove("ping"); void use.offsetWidth; use.classList.add("ping"); if (G.fight && !G.fight.done) fightKey("f"); else strikeFront(); });   /* 공격: 맨손이면 주먹, 무기면 휘두르기 */
-  // 도구: 짧게 누르면 든 것을 쓰고, 길게(0.35초) 누르면 엄지 둘레에 단축칸 부채꼴. 미끄러뜨려 고르고 떼면 든다
-  let fanT = null, fanOn = false, fanPick = -1, tid = null;
-  const openFan = () => {
-    const e = G.ext(W), items = e.hot.slice(0, 6); if (!items.length) return;
-    fanOn = true; fanPick = e.sel;
-    const n = items.length, a0 = 180, a1 = n > 1 ? 270 : 225, rr = 168;
-    fan.replaceChildren(...items.map((it, i) => { const a = (a0 + (n > 1 ? (a1 - a0) * i / (n - 1) : 0)) * Math.PI / 180;
-      return h("span", { class: "fslot" + (i === e.sel ? " on" : ""), style: `transform: translate(${Math.round(Math.cos(a) * rr)}px, ${Math.round(Math.sin(a) * rr)}px)` }, icon(it, 24)); }));
-    fan.hidden = false;
-  };
-  const pickAt = (ev) => {
-    let best = -1, bd = 40; [...fan.children].forEach((el, i) => { const r = el.getBoundingClientRect(), d = Math.hypot(ev.clientX - (r.left + r.width / 2), ev.clientY - (r.top + r.height / 2)); if (d < bd) { bd = d; best = i; } });
-    fanPick = best; [...fan.children].forEach((el, i) => el.classList.toggle("on", i === best));
-  };
-  tool.addEventListener("pointerdown", (ev) => { if (!playing() || busy() || win) return; ev.preventDefault(); tid = ev.pointerId; tool.setPointerCapture(tid); fanOn = false; fanT = setTimeout(openFan, 350); });
-  tool.addEventListener("pointermove", (ev) => { if (ev.pointerId === tid && fanOn) pickAt(ev); });
-  const toolEnd = (ev, cancel) => {
-    if (ev.pointerId !== tid) return; tid = null; clearTimeout(fanT);
-    if (fanOn) { fan.hidden = true; fanOn = false; if (!cancel && fanPick >= 0) { G.ext(W).sel = fanPick; renderHotbar(true); renderHud(); } return; }
-    if (!cancel && playing() && !busy() && !win) { if (G.fight && !G.fight.done) { fightKey("f"); return; } didCard("tool"); const [tx, ty] = G.facingTile(W); useTool(tx, ty); }   /* 도구: 앞 칸에 든 것을 쓴다 (맨손이면 줍기) */
-  };
-  tool.addEventListener("pointerup", (ev) => toolEnd(ev, false)); tool.addEventListener("pointercancel", (ev) => toolEnd(ev, true));
+  tap(act, () => { didCard("act"); padAction().run(); });
   // 휴대폰은 가로만: 세로로 들면 덮는 화면 (게임은 멈춘다)
   $("#game").append(h("div", { class: "rotate", id: "rotate", role: "alert" }, h("span", { class: "rotic", "aria-hidden": "true" }), h("b", null, "휴대폰을 눕혀 주세요")));
   $("#game").addEventListener("contextmenu", (ev) => ev.preventDefault());   /* 길게 누를 때 뜨는 메뉴를 막는다 */

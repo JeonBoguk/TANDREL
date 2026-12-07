@@ -1894,5 +1894,5 @@
     const [sx, sy, sw, sh] = big && src.width >= 88 ? [24, 18, 40, 62] : [0, 0, src.width, src.height];   /* 32×48 그림 둘레의 빈 칸을 잘라 사람만 */
     c.width = sw; c.height = sh; c.getContext("2d").drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh); c.style.width = sw * (scale || 1) + "px"; c.style.height = sh * (scale || 1) + "px"; c.style.imageRendering = "pixelated"; return c; };
   root.drawPortrait = (n, size, isPlayer) => { const src = portrait(n, isPlayer), c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); c.style.width = size + "px"; c.style.height = size + "px"; c.style.imageRendering = "pixelated"; return c; };
-  root.drawMap = drawMap;
+  root.drawMap = drawMap; root.mapBase = baseMap;   /* 시계 뒷면 지도: 한 칸 = 한 점 */
 })(typeof window !== "undefined" ? window : globalThis);

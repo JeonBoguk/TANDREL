@@ -574,6 +574,15 @@
       t.check(far.frozen > 0 && F.foes[0].frozen === 0, "겨눈 곳의 적을 가둔다");
       G.endFight(W, "fled"); G.updateFight(W, 3); p.at_war = false; W.war.active = false;
     } },
+    { id: "hudmap", name: "시계 뒷면 지도: 내 둘레와 갈 곳·식구 자리가 지도 안에서 잡힌다 (docs/UI_HUD_V2.md 4)", run(t) {
+      const W = t.w, e = t.e(), inMap = (x, y) => x >= 0 && y >= 0 && x < G.MW && y < G.MH;
+      t.check(inMap(Math.floor(W.ppos.x), Math.floor(W.ppos.y)), "내 자리는 지도 안");
+      const hb = G.homeBuilding(W); t.check(hb && inMap(hb.x, hb.y), "집은 지도 안");
+      const nm = e.missions.find((m) => !m.done), g = G.roundGoal(W) || (nm && S.missionGoal(W, nm));
+      t.check(!g || inMap(g.x, g.y), "갈 곳은 지도 안 (없으면 그대로)");
+      const fam = S.familyList(W, W.player); t.check(Array.isArray(fam), `식구 목록 ${fam.length}명`);
+      t.check(["up", "down", "left", "right"].includes(e.facing || "down"), "보는 쪽은 네 방향 중 하나");
+    } },
     { id: "spellslots", name: "장착한 마법 셋: 익히면 채워지고, 쉼터에서만 바꾸며, 싸움에선 칸마다 따로 쓴다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       for (const k of ["staff_wood", "staff_silver", "staff_gem", "staff_ancient"]) e.inv[k] = 0;
