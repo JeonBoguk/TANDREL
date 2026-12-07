@@ -1070,10 +1070,10 @@
       t.check(ids.length === new Set(ids).size && fm.filter((v) => v.work).length === 2 && fw && fm.some((v) => v.id === "wk:" + fw.id), `밭의 일: ${fm.filter((v) => v.work).map((v) => v.label).join(", ")}`);
       p.energy = 100; const g0 = p.gold, r0 = G.doBuilding(W, fields, "work");
       t.check(p.gold > g0, `예전 이름(work)으로도 일한다: ${r0.text}`);
-      // 빵 굽기: 계량 → 반죽 → 발효 → 굽기
+      // 빵 굽기: 손맛 둘 (반죽 → 꺼내기)
       A.setJob(p, "baker"); t.standAt(market.x, market.y); p.energy = 100;
       const bake = A.worksOf("baker").find((x) => x.id === "bake");
-      t.check(bake.steps.map((s) => s.name).join("·") === "계량·반죽·발효·굽기" && G.workReady(bake), "빵 굽기는 네 단계, 모든 조작 부품이 준비됨");
+      t.check(bake.steps.map((s) => s.name).join("·") === "반죽·꺼내기" && G.workReady(bake), "빵 굽기는 손맛 두 단계, 모든 조작 부품이 준비됨");
       t.check(!G.buildingMenu(W, market).find((v) => v.id === "wk:bake").ok, "밀이 없으면 빵을 못 굽는다");
       G.give(W, "wheat", 2);
       t.check(!!G.doBuilding(W, market, "wk:bake").sim, "메뉴에서 고르면 조작 화면이 열린다");
@@ -1121,7 +1121,7 @@
       const J = A.JOBS.w_dragon_tongue, wk = A.worksOf("w_dragon_tongue")[0];
       t.check(J && J.name === "용언 통역가" && sage.job === J.id, `새 직업: ${J && J.name}, 첫 사람 ${sage.name}`);
       t.check(W.events.some((e) => e && e.kind === "job_born" && e.data && e.data.gen), W.events.filter((e) => e && e.kind === "job_born").pop().text);
-      t.check(wk && wk.client === "race:dragonkin" && wk.steps.every((s) => (A.TOOL_DOMAINS[s.tool] || []).includes("language")) && G.workReady(wk), `업무 ‘${wk.name}’: ${wk.steps.map((s) => s.name).join(" → ")}`);
+      t.check(wk && wk.client === "race:dragonkin" && wk.steps.filter(A.isCraft).every((s) => (A.TOOL_DOMAINS[A.stepGame(s)] || []).includes("language")) && G.workReady(wk), `업무 ‘${wk.name}’: ${wk.steps.map((s) => A.stepView(s).name).join(" → ")}`);
       // 처음 연 사람은 꿈이나 더 나은 벌이가 보여도 떠나지 않는다
       sage.gold = 999; sage.dream = { id: "rich", job: "baker", since: W.day }; sage.job_cooldown = 0;
       t.check(A._.betterJob(sage, W) === null || A._.betterJob(sage, W).id === "farmer", "개척자는 자기 일을 떠나지 않는다 (흉년에 밭으로 가는 것만 예외)");
@@ -2148,25 +2148,103 @@
       const gp = G.MAP.places.find((q) => q.town === p.town && G.buildingMenu(W, q).some((o) => o.id === "wk:patrol"));
       t.standAt(gp.x, gp.y); W.clock = (21 - 6) * 60;
       const sr = G.doBuilding(W, gp, "wk:patrol");
-      t.check(!!sr.round && !!e.round && e.round.spots.length === 3 && !!G.roundGoal(W), `순찰 시작: ${sr.text}`);
-      t.check(G.buildingMenu(W, gp).some((v) => v.id === "round:cancel") && G.buildingMenu(W, gp).some((v) => v.id === "wk_auto:patrol"), "순찰 중엔 바로 맡기기·그만두기 선택지가 열린다");
-      for (const sp of e.round.spots) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepRound(W); }
-      t.check(e.round.ready === true && !G.roundGoal(W), "세 곳을 모두 돌면 마무리 준비가 된다");
-      const rd = G.takeReadyRound(W);
-      t.check(!!rd && rd.wk.id === "patrol" && rd.night === true && !e.round, "마무리 단계로 넘기면 밤 순찰 기록이 유지된다");
+      const vs = G.wsNow(W);
+      t.check(!!sr.round && !!e.ws && vs && vs.do === "visit" && vs.spots.length === 3 && !!G.wsGoal(W), `순찰 시작: ${sr.text}`);
+      t.check(G.buildingMenu(W, gp).some((v) => v.id === "ws:cancel"), "순찰 중엔 그만두기 선택지가 열린다");
+      for (const sp of vs.spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
+      t.check(G.wsNow(W) && G.wsNow(W).craft && !G.wsTakeGame(W), "세 곳을 모두 돌면 손맛 차례 (일터로 돌아가야 연다)");
+      t.standAt(gp.x, gp.y);
+      const rd = G.wsTakeGame(W);
+      t.check(!!rd && rd.wk.ws && rd.wk.steps.length === 2 && rd.wk.steps.every((s) => s.craft), "일터에 오면 손맛 두 판이 열린다");
       const n0 = (e.tally && e.tally.night) || 0, p0 = (e.tally && e.tally.wk && e.tally.wk.patrol) || 0;
-      G.finishWork(W, rd.pl, rd.wk, [0.9, 0.9]);
-      t.check((e.tally.wk.patrol || 0) === p0 + 1 && (e.tally.night || 0) === n0 + 1, "순찰 마무리로 순찰 횟수와 밤 순찰이 함께 오른다");
+      G.wsGameDone(W, [0.9, 0.9]);
+      t.check((e.tally.wk.patrol || 0) === p0 + 1 && (e.tally.night || 0) === n0 + 1 && !e.ws, "순찰 마무리로 순찰 횟수와 밤 순찰이 함께 오른다");
       // 3. 새 직업(makeJobDef): 분야별 자연스러운 순서 + 몸 분야는 현장 돌기(route) + 첫 걸음 자동 생성
       const kHeat = { id: "t_kiln", name: "가마 굽기", noun: "가마", domain: ["heat"], makes: { needs: { stone: 2 }, gives: { basket: 1 } } };
       const kBody = { id: "t_watch", name: "성벽 살피기", noun: "성벽", domain: ["body"] };
       const dHeat = A.makeJobDef(W, kHeat), dBody = A.makeJobDef(W, kBody);
-      t.check(dHeat.work.steps.map((s) => s.tool).join("→") === "gauge→rhythm→timing", `불 분야 새 직업 순서: ${dHeat.work.steps.map((s) => s.name).join(" → ")}`);
-      t.check(dBody.work.route === 2 && dBody.work.steps.map((s) => s.tool).join("→") === "observe→react", `몸 분야 새 직업: route=${dBody.work.route}, ${dBody.work.steps.map((s) => s.name).join(" → ")}`);
+      t.check(dHeat.work.steps.map((s) => s.do + (s.mg ? ":" + s.mg : "")).join("→") === "carry→craft:timing", `불 분야 새 직업: ${dHeat.work.steps.map((s) => A.stepView(s).name).join(" → ")}`);
+      t.check(dBody.work.steps.map((s) => s.do + (s.mg ? ":" + s.mg : "")).join("→") === "visit→craft:rhythm" && dBody.work.steps[0].n === 2, `몸 분야 새 직업: ${dBody.work.steps.map((s) => A.stepView(s).name).join(" → ")}`);
       W.defs = W.defs || { jobs: [], works: [] }; W.defs.jobs.push(dBody.job); W.defs.works.push(dBody.work); A.applyDefs(W);
       A.setJob(p, dBody.job.id); e.missions = e.missions.filter((m) => m.type !== "story");
       const ms = S.beginStory(W, true);
       t.check(!!ms && new RegExp(dBody.work.name).test(S.missionTitle(W, ms)), `새 직업 첫 걸음 자동 생성: ${ms && S.missionTitle(W, ms)}`);
+    } },
+    { id: "worksteps", name: "일 단계: 행동 목록·대신 미니게임·손맛 둘까지·새 직업 틀과 체계·건넨 도구 돌려받기·세상에서 씨뿌리기·맡기기는 손맛에만", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), fields = t.placeOf("fields");
+      // 1. 행동마다 기본 장소·도구·몸짓·대신할 미니게임
+      const acts = Object.values(A.CONTENT.workActs), bad = acts.filter((a) => a.id !== "craft" && !(a.name && A.CONTENT.workPlaces[a.at] && typeof a.tool === "string" && a.from && a.mo && G.toolReady(a.fb)));
+      t.check(acts.length >= 70 && !bad.length && A.CONTENT.workActs.divine && A.CONTENT.workActs.translate, `행동 ${acts.length}개 모두 기본값을 가진다${bad.length ? ` (빠짐: ${bad.map((a) => a.id).join(", ")})` : ""}`);
+      // 2. 손맛 단계는 둘까지, 모든 일이 준비돼 있다
+      const over = A.CONTENT.works.filter((x) => A.craftCount(x) > 2), unready = A.CONTENT.works.filter((x) => x.steps && !G.workReady({ ...x, sim: "steps" }));
+      t.check(!over.length && !unready.length, `손맛 둘 이하·준비됨${over.length ? ` (넘침: ${over.map((x) => x.id)})` : ""}${unready.length ? ` (안 됨: ${unready.map((x) => x.id)})` : ""}`);
+      // 3. 새 직업: 분야마다 행동 틀 + 손맛 하나, 기댈 체계(needs)
+      const doms = ["nature", "craft", "art", "heat", "care", "language", "social", "knowledge", "magic", "body"];
+      const defs = doms.map((d) => A.makeJobDef(W, { id: "t_ws_" + d, name: "시험", noun: "시험", domain: [d] }));
+      t.check(defs.every(({ work }) => A.craftCount(work) === 1 && work.steps.some((s) => s.do && s.do !== "craft") && G.workReady({ ...work, sim: "steps" })), `새 직업 틀: ${defs.map(({ work }) => work.steps.map((s) => s.do).join("+")).join(" / ")}`);
+      t.check(A.jobNeedsMet(W, defs[1].job) && !A.jobNeedsMet(W, { needs: ["tax"] }), "체계가 있으면 되고, 세금 체계가 없으면 안 된다");
+      const K = { id: "t_ws_tax", name: "세금 셈", noun: "세금", domain: ["social"], needs: ["tax"], demand: { pop: 1 } };
+      A.extend({ knowledge: [K] });
+      const sage = W.spawn(t.town(), { race: "human", job: "merchant", ageYears: 40 }); A.learn(sage, K.id);
+      W.day = W.day - (W.day % 5) + 2; A.genesis(W, true);
+      t.check(!A.JOBS.w_t_ws_tax && !(W.defs.jobs || []).some((j) => j.id === "w_t_ws_tax"), "세금 체계가 없는 세계엔 세리 같은 직업이 생기지 않는다");
+      A.CONTENT.knowledge.splice(A.CONTENT.knowledge.findIndex((x) => x.id === K.id), 1); A.extend({});
+      // 4. 봄 씨뿌리기: 세상에서 갈기 6 → 심기 6 (미니게임 없음), 괭이는 빌리고 씨앗은 받는다
+      A.setJob(p, "farmer"); t.standAt(fields.x, fields.y); p.energy = 100;
+      W.day = Math.floor(W.day / A.DPY) * A.DPY + 5; W.clock = 120;
+      delete e.inv.hoe; delete e.inv.seed_turnip; e.ws = null;
+      const sow = A.worksOf("farmer").find((x) => x.id === "field_sow");
+      const r0 = G.doBuilding(W, fields, "wk:field_sow");
+      const plan = e.ws && e.ws.steps;
+      t.check(!!r0.round && plan && plan.every((s) => s.mode === "world") && e.inv.seed_turnip === 6 && e.inv.hoe === 1 && e.ws.lent.hoe, `시작: ${r0.text}`);
+      t.check(G.wsTiles(W).length === 6 && /갈기 0\/6/.test(G.wsHud(W)), `금빛 칸 6 · ${G.wsHud(W)}`);
+      const n0 = ((e.works || {}).field_sow || {}).n || 0;
+      let last = null, label = "";
+      for (let k = 0; k < 12 && e.ws; k++) {
+        const tl = G.wsTiles(W).find((x) => !x.done); if (!tl) break;
+        t.standAt(tl.x, tl.y + 1); e.facing = "up";
+        const h = G.wsHere(W, tl.x, tl.y, null); if (!h) break;
+        if (k === 0 || k === 6) label += h.label;
+        last = h.run();
+      }
+      const tiles = plan[1].tiles, crops = tiles.filter(([x, y]) => (e.farm[x + "," + y] || {}).crop).length;
+      t.check(label === "갈기심기" && !e.ws && last && last.done && crops === 6, `세상 행동만으로 끝: ${last && last.text}`);
+      t.check((((e.works || {}).field_sow || {}).n || 0) === n0 + 1 && !e.inv.hoe && !e.inv.seed_turnip, "빌린 괭이를 돌려주고 씨앗은 다 썼다");
+      // 5. 건넨 것은 남으면 돌려받는다 (중간에 접어도)
+      W.day += 1; delete e.inv.hoe;
+      G.doBuilding(W, fields, "wk:field_sow");
+      const s1 = G.wsNow(W); for (const [x, y] of s1.tiles) G.wsDo(W, s1, [x, y]);
+      const s2 = G.wsNow(W); G.wsDo(W, s2, s2.tiles[0]); G.wsDo(W, s2, s2.tiles[1]);
+      t.check(e.inv.seed_turnip === 4, "씨앗 6개 중 2개를 심었다");
+      const rc = G.doBuilding(W, fields, "ws:cancel");
+      t.check(!e.ws && !e.inv.seed_turnip && !e.inv.hoe && /돌려/.test(rc.text), `접으면 남은 것을 돌려준다: ${rc.text}`);
+      // 6. 장소가 없는 마을: 밭이 없으면 대신 미니게임으로 하고 끝까지 할 수 있다
+      W.day += 1;
+      const fi = G.MAP.places.indexOf(fields); G.MAP.places.splice(fi, 1);
+      const plan2 = G.planSteps(W, fields, sow);
+      G.MAP.places.splice(fi, 0, fields);
+      t.check(plan2.every((s) => s.mode === "game"), `밭이 없으면: ${plan2.map((s) => s.name + "→" + s.game).join(", ")}`);
+      const sub = { ...sow, steps: sow.steps.map((s) => ({ ...s, tool: { item: "no_such_tool", from: "own" } })) };
+      const plan3 = G.planSteps(W, fields, sub);
+      t.check(plan3[0].mode === "game", "도구 물건이 게임에 없으면 대신 미니게임");
+      e.ws = null; const n1 = ((e.works || {}).field_sow || {}).n || 0;
+      G.MAP.places.splice(fi, 1); const rs = G.startWs(W, fields, sow); G.MAP.places.splice(fi, 0, fields);
+      t.check(!!rs.sim && rs.sim.steps.length === 2 && rs.sim.steps.every((s) => s.craft === false), "대신 미니게임 판 (손맛이 아니라 맡기기는 없다)");
+      const rd = G.wsGameDone(W, [0.6, 0.6]);
+      t.check(rd.done && !e.ws && (((e.works || {}).field_sow || {}).n || 0) === n1 + 1, `대신 미니게임으로 끝: ${rd.text}`);
+      // 7. 맡기기는 손맛 단계에만: 겨울 밭 손질은 거름 주기(대신 미니게임) + 연장 갈기(손맛)
+      W.day = Math.floor(W.day / A.DPY) * A.DPY + 3 * A.DPS + 5; e.ws = null; p.energy = 100;
+      const rp = G.doBuilding(W, fields, "wk:field_prep");
+      t.check(rp.sim && rp.sim.steps.map((s) => s.craft).join() === "false,true", `거름 주기는 맡기기 없음, 연장 갈기는 맡기기: ${rp.sim && rp.sim.steps.map((s) => s.name).join(" → ")}`);
+      if (typeof document !== "undefined" && root.Sims) {
+        const host = document.createElement("div"); document.body.append(host);
+        let seen = [];
+        Sims.run(host, rp.sim, 1, () => {});
+        seen.push(host.querySelector(".simauto").hidden);
+        Sims.stop(); host.remove();
+        t.check(seen[0] === true, "첫 판(대신 미니게임)에는 맡기기 단추가 숨는다");
+      }
+      G.wsCancel(W);
     } },
   ];
 

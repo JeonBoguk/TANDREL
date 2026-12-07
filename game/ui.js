@@ -117,11 +117,12 @@ function frame(now) {
         else { const r = G.finishWork(W, rd.pl, rd.wk, null); toast(r.text, "good"); renderAll(); }
       }
     }
+    if (playing() && !busy() && e.ws) { const g = G.wsTakeGame(W); if (g) { thinkT = 0; $("#think").hidden = true; bmenu = { pl: g.pl, pick: "sim", sim: g.wk, result: null, anywhere: true }; path = []; keys.clear(); renderTalk(); } }   /* 일 단계: 미니게임 차례 (손맛은 일터 앞에서) */
     const marks = new Set([...W.episodes.map((x) => x.who), ...e.missions.filter((m) => !m.done).flatMap((m) => [m.to, m.b, m.target])].filter((x) => x !== null && x !== undefined));
     const navM = playing() && e.nav ? e.missions.find((m) => m.id === e.nav && !m.done) : null;
     if (e.nav && !navM) e.nav = null; // 끝난 미션의 길 안내는 멈춘다
-    const rGoal = playing() ? G.roundGoal(W) : null;
-    view.draw(W, { dt, follow: playing(), showPlayer: playing(), walking, running: walking && keys.has("run"), item: e.hot[e.sel], marks, wanted: e.wanted.level, target: aimTile(), nav: rGoal || (navM ? S.missionGoal(W, navM) : null) });
+    const rGoal = playing() ? G.roundGoal(W) || G.wsGoal(W) : null;
+    view.draw(W, { dt, follow: playing(), showPlayer: playing(), walking, running: walking && keys.has("run"), item: e.hot[e.sel], marks, wanted: e.wanted.level, target: aimTile(), wsTiles: playing() ? G.wsTiles(W) : null, nav: rGoal || (navM ? S.missionGoal(W, navM) : null) });
     hudT -= dt; miniT -= dt; hereT -= dt;
     if (hudT <= 0) { hudT = 0.25; renderHud(); renderHotbar(); renderMail(); refreshHint(); }
     placeThink(dt); placeHint();
@@ -238,6 +239,8 @@ function actionAt() {
   const [tx, ty] = G.facingTile(W), e = G.ext(W), item = e.hot[e.sel] || "hand", it = G.ITEMS[item] || {};
   const inHouse = G.insideBuilding(W) && G.insideBuilding(W).kind === "house"; // 초대받은 집 안: 바로 앞 사람과만 말하고, 아니면 집 안에서 할 일을 연다
   const n = G.npcAtTile(W, tx, ty) || (inHouse || nearPlace() ? null : nearestNPC(1.6)); // 건물 앞에서는 바로 앞 칸 사람에게만 말을 건다 (붐비는 곳에서도 메뉴가 열리게)
+  const wa = G.wsHere(W, tx, ty, n ? n.id : null);   /* 일 단계: 금빛 칸·맡은 사람 앞이면 큰 단추가 그 행동(갈기·심기·건네기…)이 된다 */
+  if (wa) return { label: wa.label, at: wa.at, run: () => wsRun(wa) };
   if (n) { const k = G.walkers.get(n.id); if (it.weapon && k && (k.fight || k.chase)) return { label: "공격", run: () => useTool(tx, ty) }; return { label: "말 걸기", run: () => openTalk(n.id), at: k ? [k.x, k.y, 40] : null }; }
   const an = G.animals.find((a) => Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1);
   if (an && an.type === "chicken") return { at: [an.x, an.y, 16], label: "쓰다듬기", run: () => toast(pick1(["닭이 꼬꼬댁 하고 고개를 갸웃했다.", "닭이 손바닥을 콕 쪼았다.", "마을 사람이 기르는 닭이다. 순하다."])) }; // 마을 닭은 주인이 있다
@@ -256,6 +259,13 @@ function actionAt() {
   return { label: TOOL_WORD[item] || (it.weapon ? "휘두르기" : it.seed ? "심기" : it.food || it.energy ? "먹기" : "쓰기"), run: () => useTool(tx, ty) };
 }
 function interactFront() { didCard("act"); actionAt().run(); }
+/** 세상 행동 한 번: 몸짓을 보이고, 일이 끝났으면 결과를 알린다 */
+function wsRun(wa) {
+  const r = wa.run(); if (!r) return;
+  if (r.mo && !["none", "walk", "stand", "job"].includes(r.mo)) { view.actMo = r.mo; view.actT = 0.9; }
+  if (r.text) toast(r.text, r.done ? "good" : undefined);
+  renderHotbar(true); renderHud();
+}
 /** Space: 곁(1.6칸)에 덤비는 짐승이나 나와 싸우는 사람이 있으면 그쪽을 보고 친다. 없으면 앞 칸에 손에 든 도구를 쓴다(맨손이면 주먹질). 사람에게 말 걸기·건물 메뉴·줍기는 E */
 function strikeFront() {
   didCard("tool");
@@ -425,6 +435,7 @@ function renderHud() {
     if ($("#date").dataset.t !== d + rest) { $("#date").dataset.t = d + rest; $("#date").replaceChildren(h("span", null, h("span", { class: "yr" }, d.slice(0, sp) + " "), rest)); } }
   $("#date").title = `${W.weather ? W.weather.kind + " · " : ""}${W.war.active ? `전선 ${Math.round(W.war.front)}` : "평화"}`;
   renderQuests(); renderMenubar();
+  { const wh = $("#workHud"), t = playing() && !busy() ? G.wsHud(W) : ""; if (wh.textContent !== t) wh.textContent = t; wh.hidden = !t; }   /* 일 단계 진행: "봄 밭 갈고 씨뿌리기 · 갈기 3/6 · 심기 0/6" */
   if (playing() && G.ext(W).jobPick && !busy() && !(window.Sims && Sims.running())) { G.ext(W).jobPick = false; setTimeout(() => { if (!busy()) openWin("jobpick"); }, 400); } // 다 거들어 봤다: 일 고르는 창
   const p = W.player, e = G.ext(W);
   if (!playing()) { $("#bl").replaceChildren(); $("#handname").textContent = ""; return; }
@@ -605,6 +616,11 @@ function renderMenu() {
       if (!bmenu) return;
       const anywhere = !!bmenu.anywhere;
       bmenu.pick = null; bmenu.sim = null;
+      if (wk.ws) {   /* 일 단계의 미니게임 판: 끝나면 다음 단계로 (그만두면 일을 접는다) */
+        const r = res ? G.wsGameDone(W, res.auto ? null : res.scores) : G.wsCancel(W);
+        if (anywhere || !r.done) { closeMenu(); if (r.text) toast(r.text, "good"); renderAll(); return; }
+        bmenu.result = r.text; renderMenu(); renderHotbar(true); renderHud(); refocus(); return;
+      }
       if (res) {
         const r = G.finishWork(W, pl, wk.id, res.auto ? null : res.scores);
         if (anywhere) { closeMenu(); toast(r.text, "good"); return; }
@@ -639,7 +655,7 @@ function renderMenu() {
       if (r.report) { bmenu.pick = "report"; renderMenu(); return; }
       if (r.jobmake) { const J = A.JOBS[p.job]; jmDraft = G.jobDraft(W, J && J.creator === p.id ? p.job : null); closeMenu(); openWin("jobmake"); return; }
       if (r.round) { closeMenu(); toast(r.text, "good"); renderAll(); return; } // 현장 돌기 시작: 메뉴를 닫고 길 안내를 따라 걷는다
-      if (r.sim) { bmenu.pick = "sim"; bmenu.sim = r.sim; bmenu.result = null; renderMenu(); return; }
+      if (r.sim) { if (r.text) line(r.text); bmenu.pick = "sim"; bmenu.sim = r.sim; bmenu.result = null; renderMenu(); return; }
       if (r.talk !== undefined) { const id = r.talk; closeMenu(); toast(r.text); openTalk(id); return; } // 노크: 문을 열고 나온 사람과 이야기
       if (r.fight) { closeMenu(); toast(r.text, "warn"); renderAll(); return; } // 지도 위 싸움이 시작됐다
       bmenu.result = r.text; renderMenu(); renderHotbar(true); renderHud();
