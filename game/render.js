@@ -20,8 +20,8 @@
     field: "#8a5f36", tilled: "#6f4a29", wet: "#4f3420", waste: ["#8a6b5c", "#7f6152"], bridge: "#a87a4c", bridge2: "#8b6138",
     trunk: "#6b4a2b", shadow: "rgba(20,30,10,0.28)", stone: "#9a9ea6", stoneD: "#777c85", fence: "#a3743f", fenceD: "#7c5428",
   };
-  const ROOF = { tower: ["#7a5ab0", "#5e4590"], tavern: ["#b8463a", "#93362c"], forge: ["#55555f", "#3f3f47"], temple: ["#5b80c2", "#46669f"], guild: ["#4f7041", "#3c5631"], market: ["#e2b84a", "#c4982f"], inn: ["#c76a3f", "#a65330"], house: ["#9a5a3a", "#7e472d"] };
-  const WALL = { tower: "#8f877b", tavern: "#c08a55", forge: "#8f877b", temple: "#ece4d2", guild: "#b19c74", market: "#e8d6a6", inn: "#e0c79c", house: "#dcc49a" };
+  const ROOF = { tower: ["#7a5ab0", "#5e4590"], tavern: ["#b8463a", "#93362c"], forge: ["#55555f", "#3f3f47"], temple: ["#5b80c2", "#46669f"], guild: ["#4f7041", "#3c5631"], market: ["#e2b84a", "#c4982f"], tailor: ["#8a6ab0", "#6e5290"], inn: ["#c76a3f", "#a65330"], house: ["#9a5a3a", "#7e472d"] };
+  const WALL = { tower: "#8f877b", tavern: "#c08a55", forge: "#8f877b", temple: "#ece4d2", guild: "#b19c74", market: "#e8d6a6", tailor: "#e6dcc8", inn: "#e0c79c", house: "#dcc49a" };
   const JOBC = new Proxy({}, { get: (_, id) => (A.JOBS[id] && A.JOBS[id].color) || "#8a8f9a" });
   const SKIN = { human: "#f1c9a5", elf: "#f6dcc7", dwarf: "#e0a982", beastkin: "#c99566" };
   const HAIR = ["#3b2a1e", "#7a4a26", "#d9b25a", "#a33a2a", "#2a2a2a", "#cfcfcf", "#5a3d7a"];
@@ -434,6 +434,7 @@
     temple: { wall: "plaster", roof: "blue", gableWindow: true, doorW: 14 },
     guild: { wall: "log", roof: "green", gableWindow: true },
     market: { wall: "plank", roof: "gold", sign: "bread" },
+    tailor: { wall: "plaster", roof: "purple", sign: "spool", gableWindow: true },   /* 재봉 가게: 흰 회벽 + 보라 지붕 + 실패 간판 */
     tower: { wall: "stone", roof: "slate" }, // 바깥은 tower()가 따로 그린다. 여기서는 실내 뒷벽 재질만
   };
   function buildingSprite(w, bd, sty) {
@@ -564,7 +565,7 @@
   }).catch(() => {});
   const DECOR_KIND = { house: ["planter", "pot", "shrub", "bucket", "barrel", "woodpile", "basket", "haybale", "wheelbarrow"], inn: ["bench", "barrel", "pot", "planter", "lamppost", "table", "shrub"],
     tavern: ["barrels", "bench", "table", "lamppost", "barrel", "crates", "bucket"], forge: ["anvil", "grindstone", "woodpile", "crates", "bucket", "barrel", "sacks"],
-    market: ["crates", "sacks", "basket", "pumpkins", "wheelbarrow", "barrels", "haybale"], temple: ["candles", "planter", "pot", "shrub", "bench", "lamppost"], guild: ["noticeboard", "dummy", "chest", "crates", "barrel", "bench"] };
+    market: ["crates", "sacks", "basket", "pumpkins", "wheelbarrow", "barrels", "haybale"], temple: ["candles", "planter", "pot", "shrub", "bench", "lamppost"], guild: ["noticeboard", "dummy", "chest", "crates", "barrel", "bench"], tailor: ["planter", "pot", "bench", "basket", "lamppost"] };
   const FLOWERS = new Set(["planter", "pot"]);
   // ---------------------------------------------------------------- 마탑(속성마다)·마차(짐수레·손님 마차, 옆·앞·뒤): game/tex/bld/tower (Gemini, 격자 다듬기)
   const TW = { meta: null, img: {} };
@@ -1376,6 +1377,14 @@
         }
         case "rug": R(1, 1, 14, 14, "#4f8a4a"); R(2, 2, 12, 12, "#6fae5a"); R(4, 4, 8, 8, "#e8c45a"); break;
         case "pot": ol(5, 7, 6, 6); R(5, 7, 6, 6, "#c46a3a"); R(5, 7, 6, 1, "#e08a5a"); R(6, 1, 2, 6, "#3a8a3a"); R(8, 2, 3, 3, "#4fae4a"); R(4, 3, 3, 2, "#e57ab0"); break;
+        case "loom": ol(0, -4, 16, 17); R(0, -4, 2, 17, "#7a5230"); R(14, -4, 2, 17, "#7a5230"); R(0, -4, 16, 2, "#a8743f"); R(2, 9, 12, 2, "#a8743f");   /* 베틀: 나무 틀에 날실, 가운데 짜인 천 */
+          for (let k = 3; k < 14; k += 2) R(k, -2, 1, 11, "#ece4d2"); R(2, 3, 12, 5, "#8a6ab0"); R(2, 3, 12, 1, "#a88ad0"); R(2, 7, 12, 1, "#6e5290"); R(1, 11, 2, 3, "#5a3a20"); R(13, 11, 2, 3, "#5a3a20"); break;
+        case "dress": ol(5, -5, 6, 4); ol(3, -1, 10, 10); R(5, -5, 6, 4, "#ece4d2"); R(3, -1, 10, 10, "#ece4d2"); R(3, -1, 10, 2, "#ffffff"); R(11, 1, 2, 8, "#c8c0a8");   /* 마네킹: 흰 몸통 (도안을 입히면 그 옷) */
+          R(7, 9, 2, 4, "#7a5230"); R(4, 12, 8, 2, "#5a3a20"); break;
+        case "mirror": ol(3, -5, 10, 17); R(3, -5, 10, 17, "#a8743f"); R(5, -3, 6, 12, "#a8d0e0"); R(5, -3, 2, 12, "#d8f0f8"); R(9, 4, 2, 5, "#88b0c8"); R(4, 12, 8, 2, "#7a5230"); break;   /* 거울: 나무 틀, 빛은 왼쪽 위 */
+        case "sewtable": ol(0, 3, 16, 9); R(0, 3, 16, 6, "#b07a44"); R(0, 3, 16, 1, "#d29a5c"); R(2, 4, 6, 3, "#c04a4a"); R(9, 4, 3, 3, "#ece4d2"); R(13, 2, 2, 4, "#9aa0a8"); R(1, 9, 2, 4, "#7a5230"); R(13, 9, 2, 4, "#7a5230"); break;   /* 재봉 탁자: 천 · 실 · 가위 */
+        case "clothrack": ol(1, -4, 14, 17); R(1, -4, 14, 2, "#7a5230"); R(1, -4, 2, 17, "#7a5230"); R(13, -4, 2, 17, "#7a5230");   /* 옷걸이: 색색의 옷 넷 */
+          [["#c04a4a", 3], ["#4a6aa8", 6], ["#6f8f33", 9]].forEach(([c, x]) => { R(x, -2, 3, 9, c); R(x, -2, 1, 9, shade(c, 0.2)); }); R(1, 11, 14, 2, "#5a3a20"); break;
         case "basket": ol(3, 6, 10, 7); R(3, 6, 10, 7, "#c9a24a"); for (let k = 3; k < 13; k += 2) R(k, 6, 1, 7, "#a8823a"); R(3, 6, 10, 1, "#e8c46a"); break;
         default: ol(3, 4, 10, 9); R(3, 4, 10, 9, "#9a6a3a");
       }
@@ -1724,7 +1733,7 @@
         const [bx, by] = this.toBuf(bd.x, bd.y);
         if (bx < -100 || by < -60 || bx > this.bw + 100 || by > this.bh + 60) continue;
         const [sx, sy] = P(bd._signAt[0], bd._signAt[1]);
-        const sg = { tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "bread" }[bd.kind]; // 간판 그림
+        const sg = { tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "bread", tailor: "fiber" }[bd.kind]; // 간판 그림
         if (sg) { const sz = Math.round(this.px * 7); ctx.imageSmoothingEnabled = false; ctx.drawImage(itemIconCanvas(sg), Math.round(sx - sz / 2), Math.round(sy - sz / 2), sz, sz); }
         const near = w.ppos && Math.hypot(bd.x + bd.w / 2 - w.ppos.x, bd.door[1] + 0.5 - w.ppos.y) < 5;
         if (bd.kind === "tower") { outline(bd.name, sx, sy, 13, ((window.MAGIC_EL || {})[bd.el] || {}).color || "#ffe9a8"); continue; } // 마탑 이름은 멀리서도 보인다

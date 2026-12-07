@@ -574,6 +574,17 @@
       t.check(far.frozen > 0 && F.foes[0].frozen === 0, "겨눈 곳의 적을 가둔다");
       G.endFight(W, "fled"); G.updateFight(W, 3); p.at_war = false; W.war.active = false;
     } },
+    { id: "tailorshop", name: "재봉 가게: 마을마다 건물 하나, 재봉사 한 명, 들어가서 할 일을 연다 (docs/TAILOR.md)", run(t) {
+      const W = t.w, towns = Object.keys(W.towns).filter((k) => G.MAP.buildings.some((b) => b.town === k && b.kind === "inn"));
+      const shops = towns.map((k) => G.MAP.buildings.find((b) => b.town === k && b.kind === "tailor"));
+      t.check(shops.every(Boolean), `마을마다 재봉 가게 (${shops.filter(Boolean).length}/${towns.length})`);
+      t.check(shops.every((b) => b && G.canEnter(W, b)), "재봉 가게는 들어갈 수 있다");
+      t.check(towns.every((k) => W.alive().some((n) => n.town === k && n.job === "tailor")), "마을마다 재봉사 한 명");
+      const bd = shops[0], f = G.furnitureIn ? G.furnitureIn(W, bd) : [];
+      t.check(!f.length || ["loom", "mirror", "dress"].every((k) => f.some((x) => x.type === k)), "안에 베틀 · 거울 · 마네킹");
+      const ids = new Set(); let over = 0; for (const b of G.MAP.buildings) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) { const k = x + "," + y; if (ids.has(k)) over++; ids.add(k); }
+      t.check(!over, `건물끼리 겹치는 칸 ${over}`);
+    } },
     { id: "hudmap", name: "시계 뒷면 지도: 내 둘레와 갈 곳·식구 자리가 지도 안에서 잡힌다 (docs/UI_HUD_V2.md 4)", run(t) {
       const W = t.w, e = t.e(), inMap = (x, y) => x >= 0 && y >= 0 && x < G.MW && y < G.MH;
       t.check(inMap(Math.floor(W.ppos.x), Math.floor(W.ppos.y)), "내 자리는 지도 안");

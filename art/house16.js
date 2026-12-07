@@ -179,5 +179,6 @@ export function building(o) {
 export const SIGN = {
   mug: (B, x, y) => { for (let j = 1; j < 6; j++) for (let i = 0; i < 4; i++) B.set(x + i, y + j, j === 1 ? "#f0e6c8" : "#d6a640"); B.set(x + 4, y + 2, "#8a6a30"); B.set(x + 5, y + 3, "#8a6a30"); B.set(x + 4, y + 4, "#8a6a30"); },
   anvil: (B, x, y) => { for (let i = 0; i < 6; i++) B.set(x + i, y + 2, "#3a3c44"); for (let i = 1; i < 5; i++) B.set(x + i, y + 1, "#6a6c74"); B.set(x + 2, y + 3, "#3a3c44"); B.set(x + 3, y + 3, "#3a3c44"); for (let i = 1; i < 5; i++) B.set(x + i, y + 4, "#3a3c44"); },
+  spool: (B, x, y) => { for (let i = 0; i < 6; i++) { B.set(x + i, y, "#8a5a32"); B.set(x + i, y + 5, "#8a5a32"); } for (let j = 1; j < 5; j++) for (let i = 1; i < 5; i++) B.set(x + i, y + j, j === 1 ? "#b898e0" : i === 4 ? "#6e5290" : "#8a6ab0"); B.set(x + 5, y + 2, "#c8ced6"); B.set(x + 5, y + 3, "#c8ced6"); },   /* 재봉 가게 간판: 실패 + 바늘 */
   bread: (B, x, y) => { for (let i = 0; i < 6; i++) for (let j = 2; j < 5; j++) B.set(x + i, y + j, j === 2 ? "#e0a860" : "#b87838"); B.set(x + 1, y + 2, "#f0c880"); B.set(x + 3, y + 2, "#f0c880"); },
 };

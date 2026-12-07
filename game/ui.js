@@ -265,6 +265,8 @@ function actionAt() {
   if (mon) return { label: "읽기", run: () => showStone(mon.title, [mon.line, `${mon.when}${mon.names.length ? " · " + mon.names.join(" · ") : ""}`]), at: [tx + 0.5, ty + 0.5, 34] };
   if (rest.length) return { label: "읽기", run: () => readRest(rest), at: [tx + 0.5, ty + 0.5, rest[0].kind === "pole" ? 34 : 20] };
   const pl = myFurn ? null : nearPlace();
+  const plB = pl && !inB && pl.b !== undefined ? G.MAP.buildings[pl.b] : null;   /* 들어갈 수 있는 건물은 문 앞에서 들어가기만: 할 일은 안에서 연다 */
+  if (plB && G.canEnter(W, plB)) return { label: "들어가기", run: () => walkTo(plB.door[0], plB.y + plB.h - 1, null, true), at: [tx + 0.5, ty + 0.5, 14] };
   if (pl) return { label: inB ? "할 일 보기" : pl.kind === "fields" ? "밭 보기" : `${pl.name || "들어가기"}`, run: () => openMenu(pl), at: [tx + 0.5, ty + 0.5, 14] };
   return { label: TOOL_WORD[item] || (it.weapon ? "휘두르기" : it.seed ? "심기" : it.food || it.energy ? "먹기" : "쓰기"), run: () => useTool(tx, ty) };
 }

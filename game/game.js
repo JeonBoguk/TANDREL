@@ -24,7 +24,8 @@
     { kind: "temple", name: "신전", x: -12, y: -10, w: 6, h: 6 },
     { kind: "guild", name: "경비대·길드", x: -12, y: 1, w: 6, h: 5 },
     { kind: "market", name: "시장", x: 5, y: 1, w: 7, h: 4 },
-    { kind: "inn", name: "여관", x: -10, y: 8, w: 4, h: 3 }, // 경비대 건물에 붙어 있던 것을 두 줄 띄웠다
+    { kind: "inn", name: "여관", x: -10, y: 8, w: 4, h: 3 },
+    { kind: "tailor", name: "재봉 가게", x: -5, y: 4, w: 4, h: 4 },   /* 광장 왼쪽 아래 빈터 (docs/TAILOR.md) */ // 경비대 건물에 붙어 있던 것을 두 줄 띄웠다
     { kind: "house", name: "", x: 6, y: 7, w: 4, h: 3, hid: 1 },
     { kind: "house", name: "", x: 12, y: -5, w: 4, h: 3, hid: 2 },
     { kind: "house", name: "", x: -17, y: -4, w: 4, h: 3, hid: 3 },
@@ -481,7 +482,7 @@
   /* 발자국: 막히는 것들이 칸 전체가 아니라 실제로 그려진 땅 위 자리만 막도록 [x0, x1, y0, y1] (칸 안 비율). 그림의 픽셀 크기에서 잰 것.
    *  나무는 줄기, 덤불·바위는 아랫부분, 표지판은 기둥, 울타리는 가로대(세로로 이어지면 기둥 줄), 가구는 그려진 몸통. 없는 것(침대·화덕·천막·유적)은 칸 전체 */
   const OBJ_FOOT = { [O.OAK]: [0.3, 0.7, 0.55, 1], [O.APPLE]: [0.3, 0.7, 0.55, 1], [O.PINE]: [0.36, 0.64, 0.55, 1], [O.BUSH]: [0.12, 0.88, 0.4, 1], [O.ROCK]: [0.1, 0.9, 0.5, 1], [O.SIGN]: [0.38, 0.62, 0.55, 1] };
-  const FURN_FOOT = { bench: [0, 1, 0.38, 0.82], chest: [0.12, 0.88, 0.45, 0.9], barrel: [0.18, 0.82, 0.45, 0.9], counter: [0, 1, 0.4, 0.9], table: [0.06, 0.94, 0.4, 0.82], anvil: [0.12, 0.88, 0.5, 0.85], rack: [0.12, 0.88, 0.25, 0.65], altar: [0, 1, 0.35, 0.9], desk: [0, 1, 0.4, 0.82], crate: [0.12, 0.88, 0.4, 0.9], chair: [0.25, 0.75, 0.4, 0.85], pot: [0.3, 0.7, 0.5, 0.85], basket: [0.18, 0.82, 0.4, 0.85] };
+  const FURN_FOOT = { bench: [0, 1, 0.38, 0.82], chest: [0.12, 0.88, 0.45, 0.9], barrel: [0.18, 0.82, 0.45, 0.9], counter: [0, 1, 0.4, 0.9], table: [0.06, 0.94, 0.4, 0.82], anvil: [0.12, 0.88, 0.5, 0.85], rack: [0.12, 0.88, 0.25, 0.65], altar: [0, 1, 0.35, 0.9], desk: [0, 1, 0.4, 0.82], crate: [0.12, 0.88, 0.4, 0.9], chair: [0.25, 0.75, 0.4, 0.85], pot: [0.3, 0.7, 0.5, 0.85], basket: [0.18, 0.82, 0.4, 0.85], loom: [0.06, 0.94, 0.35, 0.9], dress: [0.25, 0.75, 0.55, 0.9], mirror: [0.18, 0.82, 0.55, 0.9], sewtable: [0.06, 0.94, 0.4, 0.82], clothrack: [0.06, 0.94, 0.45, 0.85] };
   /** 막힌 칸의 막는 부분들: [] = 디딜 수 있음, null = 칸 전체가 막힘 */
   /* 지붕 뒤: 건물 통 그림(game/tex/bld/kind, 두 배 해상도) [그림 높이, 처마 윗변, 지붕 아랫변(열 넷 중 셋은 지붕이 여기까지 내려온다)].
    *  밖에서 걸어 들어온 사람은 지붕 아랫변까지 터 안으로 들어갈 수 있다(지붕 뒤에 가린다). 문간 줄(맨 아랫줄)에는 닿지 않는다.
@@ -542,7 +543,7 @@
   }
   // ================================================================ 건물 안
   /* 문으로 걸어 들어가면 지붕이 사라지고 안이 보인다. 맨 윗줄은 뒷벽, 가구 자리는 막혀 있다. */
-  const ENTER = new Set(["tavern", "forge", "temple", "guild", "market", "inn", "tower"]);
+  const ENTER = new Set(["tavern", "forge", "temple", "guild", "market", "inn", "tower", "tailor"]);
   const FURN = {
     inn: [[0, 1, "bed"], [3, 1, "chest"]],
     tavern: [[0, 1, "barrel"], [1, 1, "counter"], [2, 1, "counter"], [6, 1, "barrel"], [1, 3, "table"], [5, 3, "table"]],
@@ -552,6 +553,7 @@
     market: [[1, 1, "counter"], [2, 1, "counter"], [4, 1, "crate"], [5, 1, "crate"], [0, 2, "barrel"]],
     house: [[0, 1, "bed"], [3, 1, "chest"], [3, 2, "table"]],
     tower: [[0, 1, "rack"], [1, 1, "desk"], [3, 1, "stairs_up"]],
+    tailor: [[0, 1, "loom"], [1, 1, "dress"], [2, 1, "dress"], [3, 1, "mirror"], [0, 2, "sewtable"], [3, 2, "clothrack"]],   /* 재봉 가게: 베틀 · 마네킹 둘 · 거울 · 재봉 탁자 · 옷걸이 */
   };
   /* 층: FLOORS[건물 종류] = [층마다 { name, furn }]. 0층의 가구는 FURN이다. 같은 자리(건물 칸) 위에 층마다 다른 가구를 그린다.
    * 계단 칸(stairs_up·stairs_down)을 디디면 위·아래층의 같은 칸에 선다. 그래서 위층의 내려가는 계단은 아래층 올라가는 계단과 같은 칸에 둔다.
@@ -1501,6 +1503,19 @@
   /** kind: 알림 모양(U4, docs/UI_U4_NOTICE.md). "mail:색" 봉투 · "life" 삶을 바꾸는 일 · "tell" 선배가 일러 주는 다음 할 일(화면 아래 한 줄) · 없으면 머리 위 생각 거품 */
   function log(w, text, tone, kind) { w.todayLog.push({ t: clockText(w), d: w.day, text, tone }); if (w.todayLog.length > 80) w.todayLog.shift(); G.onLog && G.onLog(text, tone, kind); }
 
+  /** 재봉 가게마다 재봉사 하나 (docs/TAILOR.md 6). 없는 마을은 그 마을 어른 가운데 가장 흔한 일을 하는 사람 하나가 맡는다 (경비·사제는 빼고) */
+  function ensureTailors(w) {
+    if (!A.JOBS.tailor) return;
+    for (const t of Object.keys(w.towns)) {
+      if (!MAP.buildings.some((b) => b.town === t && b.kind === "tailor")) continue;
+      const ppl = w.alive().filter((n) => n.town === t && n !== w.player && A.isAdult(n));
+      if (!ppl.length || ppl.some((n) => n.job === "tailor")) continue;
+      const cnt = {}; for (const n of ppl) cnt[n.job] = (cnt[n.job] || 0) + 1;
+      const pool = ppl.filter((n) => !["guard", "priest"].includes(n.job) && cnt[n.job] > 1);
+      const n = (pool.length ? pool : ppl).sort((a, b) => cnt[b.job] - cnt[a.job] || a.id - b.id)[0];
+      A.setJob(n, "tailor");
+    }
+  }
   function setup(w) {
     ext(w); fight = null; // 싸움은 저장하지 않는다
     A.syncContent(w); // 저장된 세계에 새로 더해진 마을·인물을 들인다
@@ -1523,6 +1538,7 @@
       e0.mw = MW;
     }
     if (root.Story) root.Story.setup(w);
+    ensureTailors(w);
     if (e0.furn) for (const k of Object.keys(e0.furn)) if (/^\d+$/.test(k)) { const bd = MAP.buildings[+k]; if (bd) e0.furn[furnKey(bd)] = e0.furn[k]; delete e0.furn[k]; } // 옛 저장: 건물 번호 → 고정 키
     if (!e0.codex && w.player) { e0.codex = {}; for (const id of Object.keys(e0.inv)) note(w, id, null, "", true); } // 도감이 생기기 전의 저장
     const p = w.player;
