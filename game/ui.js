@@ -102,7 +102,7 @@ function frame(now) {
       } else if ((session || bmenu) && speed !== 0 && !document.hidden && !titleOpen && !win) { // 대화·건물 메뉴 중: 시간은 멈추지만 둘레 사람들은 가던 길을 마저 간다 (말 건 상대만 멈춘다)
         W.holdNpc = session ? session.nid : null; G.updateWalkers(W, dt); delete W.holdNpc; /* 찾아오던 이웃은 이 동안 말을 걸지 않는다 (game.js k.seek) */
       }
-      renderFight();
+      renderFight(); aimTick();
     } else {
       if (obsRun) { for (let i = 0; i < ({ 1: 1, 2: 3, 3: 12 })[obsSpeed]; i++) A.step(W); W.clock = 360; }
       G.updateWalkers(W, dt);
@@ -211,7 +211,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (keymap()[k] && playing() && !win) { e.preventDefault(); keys.add(keymap()[k]); return; }
   if (G.fight && !G.fight.done && playing() && !win && (k === " " || k === "f")) { e.preventDefault(); fightKey("f"); return; } // 싸움 중: Space 공격 (평소처럼)
-  if (magicKeyList().includes(k) && playing() && !win && G.myMagic(W).length) { e.preventDefault(); useSlot(magicKeyList().indexOf(k)); return; } // 장착한 마법 셋 (수첩 '마법' 장)
+  if (magicKeyList().includes(k) && playing() && !win && G.myMagic(W).length) { e.preventDefault(); if (e.repeat || (aiming && aiming.key === k)) return; if (!aimStart(magicKeyList().indexOf(k), "key", e)) useSlot(magicKeyList().indexOf(k)); return; }   /* 싸움 중엔 누르고 있는 동안 겨누고 떼면 나간다 */ // 장착한 마법 셋 (수첩 '마법' 장)
   const wk = { b: "codex", c: "info", i: "bag", k: "craft", m: "map", r: "rel", j: "story", n: "paperToday", q: "missions", u: "inf", p: "people", t: "towns", h: "help" }[k];
   if (wk) { e.preventDefault(); win === wk ? closeWin() : openWin(wk); return; }
   if (!playing() || win) return;
@@ -220,7 +220,7 @@ document.addEventListener("keydown", (e) => {
   if (k === " ") { e.preventDefault(); strikeFront(); return; } // Space: 공격·도구 쓰기 (말을 걸거나 건물 메뉴를 열지 않는다)
   if (k === "f") { e.preventDefault(); attackFront(); }
 });
-document.addEventListener("keyup", (e) => { const m = MOVE_WASD[e.key.toLowerCase()]; if (m) keys.delete(m); });
+document.addEventListener("keyup", (e) => { const m = MOVE_WASD[e.key.toLowerCase()]; if (m) keys.delete(m); if (aiming && aiming.key === e.key.toLowerCase()) aimCast(); });
 window.addEventListener("blur", () => keys.clear());
 
 /* 선택지 키보드 이동: 같은 줄(위치가 같은 것)끼리 칸, 위아래로 줄 */
@@ -289,11 +289,38 @@ function strikeFront() {
 let chickWarn = 0;
 /** 지도 위 싸움의 손 */
 /** 장착한 마법 한 칸을 쓴다. 싸움 중이면 그 마법, 싸움 밖이면 그 속성 주문을 손에 쥔다(Space로 부린다) */
-function useSlot(i) {
+/* 겨누기 (docs/UI_MAGIC_BOOK.md 8): 싸움 중 마법 글쇠·단추를 누르고 있으면 범위와 방향이 보이고, 떼면 나간다.
+ * PC는 마우스 쪽으로, 휴대폰은 단추에서 끈 쪽으로. 짧게 누르거나 끌지 않으면 가까운 적에게(지금처럼). 내 둘레·나에게 거는 마법은 바로 나간다 */
+let aiming = null;
+function aimStart(i, src, ev) {
+  const sh = G.spellAim(W, i); if (!sh || sh.type === "self" || !G.fight || G.fight.done) return false;
+  aiming = { i, sh, src, t0: performance.now(), ox: ev ? ev.clientX : 0, oy: ev ? ev.clientY : 0, moved: false, aim: null, key: src === "key" ? ev.key.toLowerCase() : null };
+  return true;
+}
+function aimPoint() {   /* 지금 겨눈 곳 (세계 좌표) 또는 null */
+  const a = aiming; if (!a) return null;
+  if (a.src === "key") { if (!view.mouse || performance.now() - a.t0 < 120) return null; const [wx, wy] = view.toWorld(...view.mouse); return { x: wx, y: wy }; }
+  return a.moved ? a.aim : null;
+}
+function aimTick() {
+  if (!aiming || !G.fight || G.fight.done || !playing()) { aiming = null; G.aim = null; return; }
+  const a = aiming, sh = a.sh, me = W.ppos, P = aimPoint();
+  let ax = me.x, ay = me.y;
+  if (P) { const dx = P.x - me.x, dy = P.y - me.y, L = Math.hypot(dx, dy) || 1, k2 = sh.type === "line" ? sh.range / L : Math.min(1, sh.range / L); ax = me.x + dx * k2; ay = me.y + dy * k2; }
+  else {   /* 아직 겨누지 않았으면 저절로 갈 곳(가까운 적)을 보여 준다 */
+    const f = G.fight.foes.filter((x) => x.hp > 0).sort((p1, p2) => Math.hypot(p1.x - me.x, p1.y - me.y) - Math.hypot(p2.x - me.x, p2.y - me.y))[0];
+    const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[G.ext(W).facing] || [0, 1];
+    if (sh.type === "line") { ax = me.x + dir[0] * sh.range; ay = me.y + dir[1] * sh.range; }
+    else if (f) { const dx = f.x - me.x, dy = f.y - me.y, L = Math.hypot(dx, dy) || 1, k2 = Math.min(1, sh.range / L); ax = me.x + dx * k2; ay = me.y + dy * k2; }
+  }
+  G.aim = { x: me.x, y: me.y, el: sh.el, type: sh.type, r: sh.r, range: sh.range, ax, ay };
+}
+function aimCast() { const a = aiming; if (!a) return; const P = aimPoint(); aiming = null; G.aim = null; useSlot(a.i, P); }
+function useSlot(i, aim) {
   const name = G.spellSlots(W)[i], E = window.MAGIC_EL || {}, key = magicKeyList()[i].toUpperCase();
   if (!name) { toast(`${key} 칸이 비었어요. 마법 장에서 장착해요.`); return; }
   const info = G.spellInfo(name), e = G.ext(W), col = (E[info.el] || {}).color || "#a87ce8";
-  if (G.fight && !G.fight.done) { const r = G.fightSpecial(W, i); if (r) { view.castT = 0.45; view.castCol = col; }   /* 마법 이름은 띄우지 않는다: 그림이 말한다 */ renderHotbar(true); renderHud(); return; }
+  if (G.fight && !G.fight.done) { const r = G.fightSpecial(W, i, aim || null); if (r) { view.castT = 0.45; view.castCol = col; }   /* 마법 이름은 띄우지 않는다: 그림이 말한다 */ renderHotbar(true); renderHud(); return; }
   e.spell = info.el; const hi = e.hot.indexOf("spell"); if (hi >= 0) e.sel = hi;
   toast(`${E[info.el].name} 주문을 쥐었다. Space로 부린다.`); renderHotbar(true); renderHud();
 }
@@ -2109,7 +2136,17 @@ function setupTouch() {
   const fan = h("div", { class: "fan", hidden: true });
   /* 엄지 호: 큰 버튼 둘레 반지름 96px에 작은 버튼을 180°·225°·270°로 고르게. 부채꼴은 바깥 반지름 168px에 180°~270° */
   $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, act, use, tool, ...sps, fan)));
-  sps.forEach((b, i) => b.addEventListener("click", () => { if (playing() && G.fight) useSlot(i); }));
+  sps.forEach((b, i) => {   /* 마법 단추: 누르고 끌면 그쪽으로 겨누고, 떼면 나간다. 끌지 않고 떼면 가까운 적에게 */
+    b.addEventListener("pointerdown", (ev) => { if (!playing() || !G.fight) return; ev.preventDefault(); try { b.setPointerCapture(ev.pointerId); } catch (er) {} if (!aimStart(i, "touch", ev)) aiming = { i, sh: null, src: "touch", ox: ev.clientX, oy: ev.clientY, t0: performance.now() }; });
+    b.addEventListener("pointermove", (ev) => {
+      const a = aiming; if (!a || a.src !== "touch" || a.i !== i || !a.sh) return;
+      const dx = ev.clientX - a.ox, dy = ev.clientY - a.oy, L = Math.hypot(dx, dy);
+      if (L < 16) { a.moved = false; a.aim = null; return; }
+      const R = a.sh.range, dist = a.sh.type === "line" ? R : Math.min(R, (L / 90) * R); a.moved = true; a.aim = { x: W.ppos.x + (dx / L) * dist, y: W.ppos.y + (dy / L) * dist };
+    });
+    b.addEventListener("pointerup", () => { const a = aiming; if (!a || a.src !== "touch" || a.i !== i) return; if (!a.sh) { aiming = null; useSlot(i); } else aimCast(); });
+    b.addEventListener("pointercancel", () => { aiming = null; G.aim = null; });
+  });
   let spSig = "";
   setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()), sl = on && G.myMagic(W).length ? G.spellSlots(W) : [null, null, null], F = G.fight;
     const sig = on + sl.join();

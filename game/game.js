@@ -1031,7 +1031,8 @@
   /* 적의 한 번 공격 = 예고(wind, 머리 위 '!') → 공격 → 빈틈(rec, 멈춰 선다). 맞으면 비틀거리며(stag) 밀려나고, 예고 중에 맞으면 그 공격은 끊긴다.
    * (.claude/skills/design-action-combat · tune-enemy-ai: 읽을 수 있는 예고, 반격할 빈틈, 끊기) */
   const FOE = { wind: 0.5, rec: 0.6, stag: 0.35, push: 3.2, interruptCd: 1.1, closeRetreat: 1.0 };
-  let fW = null;   // 싸움 중인 세계 (맞은 적이 내 반대쪽으로 밀려나게: 내 자리는 그때그때 w.ppos)
+  let fW = null;
+  let aimAt = null;   /* 겨눈 곳 (싸움 특기 한 번 동안만): { x, y, dx, dy } — 없으면 가까운 적에게 */   // 싸움 중인 세계 (맞은 적이 내 반대쪽으로 밀려나게: 내 자리는 그때그때 w.ppos)
   function fDamage(f, d, k) { const E = EL(), opp = k && E[k] && E[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); f.hurt = 0.1; f.sleep = 0;
     f.stag = FOE.stag; if (f.wind > 0) { f.wind = 0; f.cd = FOE.interruptCd; pushFx(fight.fx, { x: f.x, y: f.y - 0.9, t: 0.3, ring: 0.7, color: "#efe3c4" });   /* 끊김: 글자 대신 옅은 고리 하나 */ }
     const fMe = fW && fW.ppos; if (fMe) { const dx = f.x - fMe.x, dy = f.y - fMe.y, L = Math.hypot(dx, dy) || 1; f.kx = dx / L * FOE.push; f.ky = dy / L * FOE.push; } feel(f.hp <= 0 ? "large" : "small"); pushFx(fight.fx, { kind: "hit", x: f.x, y: f.y - 0.5, t: k ? 0.34 : 0.26, max: k ? 0.34 : 0.26, el: k || null, seed: Math.floor(Math.random() * 9999) }); }
@@ -1080,12 +1081,29 @@
     return "닿지 않는다";
   }
   /** G/Z: 5계층 속성 특기 (마법이 없으면 돌진 베기) */
-  /** 특기. si(0~2)를 주면 장착한 마법 그 칸을 쓴다(칸마다 쿨이 따로 돈다) */
-  function fightSpecial(w, si) {
+  /** 겨누기 모양 (docs/UI_MAGIC_BOOK.md 8): self 바로 · ring 내 둘레 · area 겨눈 곳 둘레 · target 겨눈 곳의 적 · line 그 방향으로 내달림.
+   *  r = 범위(칸), range = 겨눌 수 있는 거리(칸) */
+  const AIM_KIND = { ignite: "target", jail: "target", pit: "target", behind: "target", chain: "target", ward: "ring", leap: "ring", fear: "ring", mire: "area", cage: "area", sleep: "area", dash: "line" };
+  const AIM_EL = { fire: "area", frost: "ring", storm: "target", earth: "ring", wind: "ring", verdant: "ring", light: "ring", shadow: "line" };
+  function spellAim(w, si) {
+    const s = spellInfo(spellSlots(w)[si]); if (!s) return null;
+    const sp = s.sp, type = sp.kind ? AIM_KIND[sp.kind] || "self" : AIM_EL[s.el] || "self", tier = magicTier(w, s.el);
+    const r = !sp.kind && s.el === "frost" ? sp.r + 1.5 : !sp.kind && s.el === "verdant" ? sp.r + 1.2 : sp.r || 1;
+    const len = sp.kind === "dash" ? sp.r : !sp.kind && s.el === "shadow" ? (tier >= 3 ? 4 : 2.5) : 0;
+    return { type, r: type === "target" ? 0.9 : r, range: type === "line" ? len : 6.5, el: s.el };
+  }
+  /** 특기. si(0~2)를 주면 장착한 마법 그 칸을 쓴다(칸마다 쿨이 따로 돈다). aim(세계 좌표)을 주면 그쪽으로 */
+  function fightSpecial(w, si, aim) {
     if (!fight || fight.done) return null;
     const slot = si >= 0 ? spellInfo(spellSlots(w)[si]) : null;
     if (si >= 0 && (!slot || !knowsSpell(w, slot.sp.name) || ((fight.specs || [])[si] || 0) > 0)) return null;
     if (!(si >= 0) && fight.spec > 0) return null;
+    aimAt = null;
+    const A0 = aim && slot ? spellAim(w, si) : null;
+    if (A0 && A0.type !== "self" && A0.type !== "ring") {
+      const dx = aim.x - w.ppos.x, dy = aim.y - w.ppos.y, L = Math.hypot(dx, dy);
+      if (L > 0.2) { const k2 = Math.min(1, A0.range / L); aimAt = { x: w.ppos.x + dx * k2, y: w.ppos.y + dy * k2, dx: dx / L, dy: dy / L }; ext(w).facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up"; }
+    }
     if (slot) ext(w).spell = slot.el;   /* 기본 공격(마법탄)도 마지막에 쓴 속성을 따른다 */
     const k = slot ? slot.el : fCur(w), lv = slot ? Math.max(1, A.skillLv(w.player, "magic_" + k)) : fLv(w), me = w.ppos, E = EL();
     if (!k) {
@@ -1101,7 +1119,7 @@
     if (slot) { fight.specs = fight.specs || [0, 0, 0]; fight.specs[si] = cd; } else fight.spec = cd;
     if (sp.kind) moreSpell(w, sp, k, tier, d);
     else if (k === "fire") {
-      const f = fNearest(me.x, me.y, fLive());
+      const f = aimAt ? { x: aimAt.x, y: aimAt.y } : fNearest(me.x, me.y, fLive());   /* 겨눈 곳 둘레가 탄다 */
       if (f) {
         fight.fx.push({ x: f.x, y: f.y, t: 0.55, ring: sp.r, color: E.fire.color });
         if (tier >= 5) fight.fx.push({ x: f.x, y: f.y, t: 0.5, column: true, color: E.fire.color });
@@ -1117,7 +1135,8 @@
       }
     } else if (k === "storm") {
       const cnt = Math.min(fLive().length, tier + 1);
-      fLive().sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y)).slice(0, cnt).forEach((g) => {
+      const o = aimAt || me;   /* 겨눈 곳에서 가까운 적부터 */
+      fLive().sort((a, b) => Math.hypot(a.x - o.x, a.y - o.y) - Math.hypot(b.x - o.x, b.y - o.y)).slice(0, cnt).forEach((g) => {
         fDamage(g, d, k);
         fight.fx.push({ x: g.x, y: g.y, t: 0.4, bolt: true, color: E.storm.color });
         if (tier >= 5) fight.fx.push({ x: g.x, y: g.y, t: 0.45, ring: 1.5, color: E.storm.color });
@@ -1150,7 +1169,7 @@
       pushFx(fight.fx, { x: me.x, y: me.y, t: 0.6, ring: sp.r, color: E.light.color });
       if (tier >= 4) for (const g of fLive()) if (Math.hypot(g.x - me.x, g.y - me.y) < sp.r) fDamage(g, d * 0.8, k);
     } else if (k === "shadow") {
-      const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[ext(w).facing] || [0, -1];
+      const dir = aimAt ? [aimAt.dx, aimAt.dy] : { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[ext(w).facing] || [0, -1];
       const step = tier >= 3 ? 4 : 2.5, nx = me.x + dir[0] * step, ny = me.y + dir[1] * step;
       if (walkable(w, Math.floor(nx), Math.floor(ny))) w.ppos = { x: nx, y: ny };
       fight.inv = 0.8 + tier * 0.25;
@@ -1161,16 +1180,17 @@
     }
     if (root.SFX && root.SFX.SPELLS[sp.name]) {   /* 마법 그림(spellfx.js)이 있으면 옛 고리·기둥 대신 그 마법 그림 한 벌을 띄운다 */
       for (let i = Math.min(n0, fight.fx.length); i < fight.fx.length; i++) if (!fight.fx[i].kind) fight.fx[i].alt = true;
-      const f = fNearest(me0.x, me0.y, fLive()), moved = k === "shadow" || MOVES[sp.kind], to = moved ? w.ppos : f || { x: me0.x + 2, y: me0.y };
+      const f = fNearest(me0.x, me0.y, fLive()), moved = k === "shadow" || MOVES[sp.kind], to = moved ? w.ppos : aimAt || f || { x: me0.x + 2, y: me0.y };
       pushFx(fight.fx, { spell: sp.name, x: me0.x, y: me0.y, tx: to.x, ty: to.y, t: 4, seed: Math.floor(Math.random() * 9999) });
     }
+    aimAt = null;
     return `[${tier}계층] ${sp.name}!`;
   }
   const MOVES = { dash: 1, leap: 1, behind: 1 };
   function healMe(w, n) { const p = w.player, h0 = p.health; p.health = Math.min(10, p.health + n); if (p.health > h0) popHeal(w); }
   /** 바라보는 쪽으로 dist칸 내달린다(막히면 거기서 멈춤). 지나간 길 [처음,끝] */
-  function fDash(w, dist) {
-    const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[ext(w).facing] || [0, -1], a = { x: w.ppos.x, y: w.ppos.y };
+  function fDash(w, dist, aim) {
+    const dir = aim ? [aim.dx, aim.dy] : { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[ext(w).facing] || [0, -1], a = { x: w.ppos.x, y: w.ppos.y };
     let x = a.x, y = a.y;
     for (let s = 0.25; s <= dist; s += 0.25) { const nx = a.x + dir[0] * s, ny = a.y + dir[1] * s; if (!walkable(w, Math.floor(nx), Math.floor(ny))) break; x = nx; y = ny; }
     w.ppos = { x, y }; return [a, { x, y }];
@@ -1178,25 +1198,25 @@
   const segDist = (g, [a, b]) => { const vx = b.x - a.x, vy = b.y - a.y, L2 = vx * vx + vy * vy || 1, t = clamp(((g.x - a.x) * vx + (g.y - a.y) * vy) / L2, 0, 1); return Math.hypot(g.x - a.x - vx * t, g.y - a.y - vy * t); };
   /** 속성다운 마법 25개의 쓰임 (pack-magic.js MORE). kind 하나가 한 갈래 */
   function moreSpell(w, sp, k, tier, d) {
-    const F = fight, me = w.ppos, live = fLive(), near = fNearest(me.x, me.y, live);
+    const F = fight, me = w.ppos, live = fLive(), near = aimAt ? fNearest(aimAt.x, aimAt.y, live) : fNearest(me.x, me.y, live), ctr = aimAt || near;   /* 겨눈 곳이 있으면 거기 둘레·거기서 가까운 적 */
     const around = (x, y, r) => live.filter((g) => Math.hypot(g.x - x, g.y - y) < r);
     switch (sp.kind) {
       case "ignite": if (near) { fDamage(near, d, k); near.burn = 4 + tier; near.fear = 2 + tier * 0.3; near.wind = 0; } break;
       case "ward": F.ward = { t: 4 + tier * 0.5, r: sp.r }; for (const g of around(me.x, me.y, sp.r)) { fDamage(g, d, k); g.burn = 2; } break;
-      case "dash": { const path = fDash(w, sp.r); F.inv = Math.max(F.inv, 0.4);
+      case "dash": { const path = fDash(w, sp.r, aimAt); F.inv = Math.max(F.inv, 0.4);
         for (const g of live) if (segDist(g, path) < 1.2) { if (d > 0 && sp.mul > 0) fDamage(g, d, k); if (k === "fire") g.burn = 2 + tier; if (k === "storm") g.stag = 1.2 + tier * 0.2; }
         break; }
-      case "mire": if (near) for (const g of around(near.x, near.y, sp.r)) { g.slowF = 3 + tier * 0.6; fDamage(g, d, k); } break;
+      case "mire": if (ctr) for (const g of around(ctr.x, ctr.y, sp.r)) { g.slowF = 3 + tier * 0.6; fDamage(g, d, k); } break;
       case "armor": F.armor = sp.n || 2; F.armorT = 10; F.armorEl = k; break;
       case "jail": if (near) { fDamage(near, d, k); near.frozen = 3.5 + tier * 0.5; } break;
       case "chain": if (near) [near, ...live.filter((g) => g !== near).sort((a, b) => Math.hypot(a.x - near.x, a.y - near.y) - Math.hypot(b.x - near.x, b.y - near.y)).slice(0, 2)].forEach((g) => { fDamage(g, d, k); g.stag = 1.6 + tier * 0.3; }); break;
       case "pit": if (near) { fDamage(near, d, k); near.rooted = 2.5 + tier * 0.4; } break;
-      case "cage": if (near) for (const g of around(near.x, near.y, sp.r)) { fDamage(g, d, k); g.rooted = 2.5 + tier * 0.4; } break;
+      case "cage": if (ctr) for (const g of around(ctr.x, ctr.y, sp.r)) { fDamage(g, d, k); g.rooted = 2.5 + tier * 0.4; } break;
       case "haste": F.haste = 6 + tier; break;
       case "leap": for (const g of around(me.x, me.y, sp.r)) { fDamage(g, d, k); const dx = g.x - me.x, dy = g.y - me.y, L = Math.hypot(dx, dy) || 1; g.kx = dx / L * 9; g.ky = dy / L * 9; }
         fDash(w, 3); F.inv = Math.max(F.inv, 0.5); break;
       case "regen": F.regen = sp.n || 6; F.regenAcc = 0; break;
-      case "sleep": if (near) for (const g of around(near.x, near.y, sp.r)) { g.sleep = 4 + tier * 0.5; g.wind = 0; } break;
+      case "sleep": if (ctr) for (const g of around(ctr.x, ctr.y, sp.r)) { g.sleep = 4 + tier * 0.5; g.wind = 0; } break;
       case "cleanse": F.slow = 0; F.root = 0; healMe(w, 1); break;
       case "fade": F.inv = Math.max(F.inv, 1.6 + tier * 0.25); break;
       case "fear": for (const g of around(me.x, me.y, sp.r)) { g.fear = 2.5 + tier * 0.4; g.wind = 0; } break;
@@ -3971,7 +3991,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, closetOf, grantOutfit, closetIds, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, closetOf, grantOutfit, closetIds, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

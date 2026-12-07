@@ -555,6 +555,25 @@
       G.tickFx(1 / 1.6 + 0.01, true); t.check(G.trauma === 0 && G.hitStop === 0 && G.shake === 0, "시간이 지나면 0으로 돌아온다");
       G.endFight(W, "fled"); G.updateFight(W, 3); p.at_war = false; W.war.active = false; zero();
     } },
+    { id: "spellaim", name: "마법 겨누기: 겨눈 곳 둘레·겨눈 곳의 적·그 방향으로, 겨누지 않으면 가까운 적", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), EL = root.MAGIC_EL;
+      for (const k of Object.keys(EL)) A.learn(p, "magic_" + k); G.ensureSpell(W); e.inv.staff_ancient = 1;
+      W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10;
+      const c = G.MAP.places.find((q) => q.kind === "camp"); G.doBuilding(W, c, "frontline"); const F = G.fight;
+      if (!F) { t.check(false, "싸움터"); return; }
+      const C = { x: W.ppos.x, y: W.ppos.y }, reset = () => { W.ppos = { x: C.x, y: C.y }; F.specs = [0, 0, 0]; F.foes.forEach((f, i) => Object.assign(f, { hp: 99, x: C.x + (i === 0 ? 1.2 : 4), y: C.y + (i === 0 ? 0 : -2 + i), rooted: 0, frozen: 0, slowF: 0, stag: 0, kx: 0, ky: 0 })); };
+      e.spellSlots = ["돌기둥 감옥", "질풍 걸음", "고드름 감옥"];
+      t.check(G.spellAim(W, 0).type === "area" && G.spellAim(W, 1).type === "line" && G.spellAim(W, 2).type === "target", "겨누기 모양: 감옥 둘레·내달림·한 적");
+      reset(); const far = F.foes[2]; G.fightSpecial(W, 0, { x: far.x, y: far.y });
+      t.check(far.rooted > 0 && F.foes[0].rooted === 0, `겨눈 곳 둘레만 묶인다 (먼 적 ${far.rooted > 0}, 가까운 적 ${F.foes[0].rooted})`);
+      reset(); G.fightSpecial(W, 0, null);
+      t.check(F.foes[0].rooted > 0, "겨누지 않으면 가까운 적 둘레");
+      reset(); G.ext(W).facing = "right"; G.fightSpecial(W, 1, { x: C.x - 10, y: C.y });
+      t.check(W.ppos.x < C.x - 0.5, `겨눈 쪽(왼쪽)으로 내달린다 (${(W.ppos.x - C.x).toFixed(1)}칸)`);
+      reset(); G.fightSpecial(W, 2, { x: far.x, y: far.y });
+      t.check(far.frozen > 0 && F.foes[0].frozen === 0, "겨눈 곳의 적을 가둔다");
+      G.endFight(W, "fled"); G.updateFight(W, 3); p.at_war = false; W.war.active = false;
+    } },
     { id: "spellslots", name: "장착한 마법 셋: 익히면 채워지고, 쉼터에서만 바꾸며, 싸움에선 칸마다 따로 쓴다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       for (const k of ["staff_wood", "staff_silver", "staff_gem", "staff_ancient"]) e.inv[k] = 0;

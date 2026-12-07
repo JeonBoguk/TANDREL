@@ -1440,7 +1440,31 @@
         else if (f.bolt) { const [x, y] = T(f.x, f.y - 1); b.beginPath(); b.moveTo(x - 4, y - 30); b.lineTo(x + 4, y - 14); b.lineTo(x - 2, y - 10); b.lineTo(x + 2, y + 6); b.stroke(); }
         /* 싸움 중 글자 팝업(끊었다·쓰러뜨렸다·상극)은 그리지 않는다: 효과는 그림과 움직임으로만 */
       }
+      if (G.aim && G.fight) this.drawAim(b, G.aim, EL);
       if (F.wall > 0 && G.fight) { const p = this.playerBuf; if (p) { b.fillStyle = "#1a1410"; b.fillRect(p[0] - 26, p[1] - 44, 52, 8); b.fillStyle = col("earth"); b.fillRect(p[0] - 25, p[1] - 43, 50, 6); } }
+    }
+    /** 겨누기 표시: 내 둘레 범위(ring) · 겨눌 수 있는 거리(점선) + 겨눈 곳 범위(area·target) · 내달릴 길(line). 짙은 선 위에 속성 색 */
+    drawAim(b, A2, EL) {
+      const col = (EL[A2.el] && EL[A2.el].color) || "#e8e4dc", [px, py] = this.toBuf(A2.x, A2.y), [qx, qy] = this.toBuf(A2.ax, A2.ay), T = TS;
+      const ell = (x, y, r, fill, dash) => {
+        b.beginPath(); b.ellipse(x, y, r * T, r * T * 0.5, 0, 0, Math.PI * 2);
+        if (fill) { b.globalAlpha = 0.2; b.fillStyle = col; b.fill(); b.globalAlpha = 1; }
+        b.setLineDash(dash ? [3, 3] : []); b.lineWidth = 3; b.strokeStyle = "rgba(42,34,38,0.55)"; b.stroke(); b.lineWidth = 1; b.strokeStyle = col; b.stroke(); b.setLineDash([]);
+      };
+      b.save();
+      if (A2.type === "ring") ell(px, py, A2.r, true);
+      else if (A2.type === "line") {
+        const a = Math.atan2(qy - py, qx - px), L = A2.range * T, hw = T * 0.4;
+        b.translate(px, py - T * 0.4); b.rotate(a);
+        b.globalAlpha = 0.2; b.fillStyle = col; b.fillRect(0, -hw, L, hw * 2); b.globalAlpha = 1;
+        b.beginPath(); b.moveTo(0, -hw); b.lineTo(L, -hw); b.lineTo(L, -hw * 2); b.lineTo(L + T * 0.8, 0); b.lineTo(L, hw * 2); b.lineTo(L, hw); b.lineTo(0, hw);
+        b.lineWidth = 3; b.strokeStyle = "rgba(42,34,38,0.55)"; b.stroke(); b.lineWidth = 1; b.strokeStyle = col; b.stroke();
+      } else {
+        ell(px, py, A2.range, false, true);
+        ell(qx, qy, A2.r, true);
+        if (A2.type === "target") { b.fillStyle = col; b.fillRect(qx - 4, qy, 9, 1); b.fillRect(qx, qy - 4, 1, 9); }
+      }
+      b.restore();
     }
     whiteFlash(spr) {
       if (!this._flashC) this._flashC = document.createElement("canvas");
