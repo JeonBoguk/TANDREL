@@ -22,6 +22,9 @@ jobs:
       # 작업 지시서도 함께 올린다: git·터미널이 없는 AI(웹 채팅)가 주소로 읽도록. 목록은 /tasks/
       - run: |
           mkdir -p _site && cp -r game/. _site/ && mkdir -p _site/tasks
+          # 스크립트마다 ?v=커밋 꼬리표: 휴대폰이 새 ui.js와 캐시에 남은 옛 content.js를 섞어 불러와 멈추던 것(2026-12-07)
+          sed -i -E "s#(<script[^>]*src=\")([^\":/]+\.js)\"#\1\2?v=${GITHUB_SHA::8}\"#g" _site/index.html
+          grep -c "?v=${GITHUB_SHA::8}" _site/index.html
           for f in tasks/*.md; do cp "$f" "_site/tasks/$(basename "$f" .md).txt"; done
           { echo '<!doctype html><meta charset="utf-8"><title>작업 지시서</title><h1>작업 지시서</h1><ul>'
             for f in tasks/*.md; do b=$(basename "$f" .md); st=$(grep -m1 '^상태:' "$f" || true); echo "<li><a href=\"$b.txt\">$b</a> $st</li>"; done
