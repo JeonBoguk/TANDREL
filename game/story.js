@@ -1340,13 +1340,13 @@
       return s;
     }
     const ex = EX(w), first = !(ex.met || {})[n.id];
-    const heard = first && tier(w, n) === "stranger" && !G.isNight(w) ? heardOfMe(w, n) : null; // 소문으로 먼저 나를 아는 사람 (§10)
+    const heard = first && tier(w, n) === "stranger" && !G.isNight(w) ? heardOfMe(w, n) : null; /* 소문으로 먼저 나를 아는 사람 (§10) */
     const bad = heard && (heard.sent || 0) < 0;
     say("npc", heard ? (bad ? pick(w, ["…당신 얘기는 들었어요.", "아, 그 사람이군요. …무슨 일이에요?"]) : `아, ${titleFor(heard, n)} 분이죠? 얘기 많이 들었어요.`) : greeting(w, n));
-    { ex.met = ex.met || {}; // 처음 만난 사람은 자기소개를 한다 (나쁜 소문을 들었으면 말을 아낀다)
+    { ex.met = ex.met || {}; /* 처음 만난 사람은 자기소개를 한다 (나쁜 소문을 들었으면 말을 아낀다) */
       if (first && !bad && A.isAdult(n) && !G.isNight(w) && tier(w, n) !== "hostile" && !["spouse", "lover", "family"].includes(tier(w, n))) { say("npc", introduce(w, n)); adjust(w.player, n.id, 1); }
       ex.met[n.id] = ex.met[n.id] || w.day; }
-    if (!G.isNight(w)) { // 지난번 걱정이 풀렸으면 먼저 말하고, 말 많은 사람은 먼저 이야기를 꺼낸다 (§6, §7)
+    if (!G.isNight(w)) { /* 지난번 걱정이 풀렸으면 먼저 말하고, 말 많은 사람은 먼저 이야기를 꺼낸다 (§6, §7) */
       const thanks = closeResolved(w, n);
       if (thanks) say("npc", thanks);
       else {
@@ -1480,7 +1480,7 @@
       if (!e || e.imp < 2 || w.day - e.day > 60 || e.kind === "theft_unknown" || e.secret === n.id) continue;
       const rec = (m.s || 1) * Math.max(0.3, 1 - (w.day - e.day) / 60), mood = newsKind(e);
       const base = { e, m, mood, ref: "e" + e.id, key: "e" + e.id };
-      if (e.actor === p.id && e.target !== n.id) { // 나에 대한 소문
+      if (e.actor === p.id && e.target !== n.id) { /* 나에 대한 소문 */
         if (!PLAYER_KINDS.has(e.kind) || toldRef(w, n.id, base.ref)) continue;
         const via = !m.f && m.v !== null && m.v !== undefined && m.v !== p.id && w.npcs[m.v] ? w.npcs[m.v] : null;
         const line = m.f ? `${speak(w, n, e.text, "seen")} 제가 봤어요.` : (via ? `${jo(via.name, "이/가")} 그러던데, ` : "") + asQuestion(speak(w, n, e.text, "heard")).replace(/^(당신이|네가) /, "");
@@ -1488,11 +1488,11 @@
         continue;
       }
       if (e.target === p.id || p.known.has(e.id) || toldRef(w, n.id, base.ref)) continue;
-      if (aboutSelf(e, n)) { // 그 사람 자기 일
+      if (aboutSelf(e, n)) { /* 그 사람 자기 일 */
         const o = e.actor === n.id ? e.target : e.actor, on = o !== null && o !== undefined && w.npcs[o] ? w.npcs[o].name : null;
         const L = SELF_LINE[e.kind] && SELF_LINE[e.kind](on, e.actor === n.id);
         if (!L) continue;
-        if ((SHAME.has(e.kind) || (mood === "wrong" && e.actor === n.id) || e.kind === "quarrel") && !near) continue; // 부끄러운 일은 친한 사이에만
+        if ((SHAME.has(e.kind) || (mood === "wrong" && e.actor === n.id) || e.kind === "quarrel") && !near) continue; /* 부끄러운 일은 친한 사이에만 */
         out.push({ ...base, kind: "self", line: L, score: e.imp * 1.6 * rec * warmth, hook: mood === "joy" ? "요즘 좋은 일 있어요?" : "무슨 일 있었어요?" });
         continue;
       }
@@ -1505,7 +1505,7 @@
     }
     const L = talksOf(w, n.id);
     for (const d of needsOf(w, n)) {
-      if (L.some((t) => t.ref === d.ref && (t.open || w.day - t.day < 3))) continue; // 이미 들은 걱정은 '지난번 그 일'로
+      if (L.some((t) => t.ref === d.ref && (t.open || w.day - t.day < 3))) continue; /* 이미 들은 걱정은 '지난번 그 일'로 */
       out.push({ ...d, kind: "need", key: "n" + d.ref, mood: "woe", score: d.imp * 1.5 * (tr === "stranger" ? 0.5 : 1) * (0.7 + tk * 0.5), hook: "무슨 걱정 있어요?" });
     }
     // 다른 사람 이야기: 내가 아는 사람을 그 사람이 어떻게 여기나
