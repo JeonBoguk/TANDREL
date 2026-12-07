@@ -692,7 +692,7 @@ function renderMenu() {
       if (r.round) { closeMenu(); toast(r.text, "good"); renderAll(); return; } // 현장 돌기 시작: 메뉴를 닫고 길 안내를 따라 걷는다
       if (r.sim) { if (r.text) line(r.text); bmenu.pick = "sim"; bmenu.sim = r.sim; bmenu.result = null; renderMenu(); return; }
       if (r.talk !== undefined) { const id = r.talk; closeMenu(); toast(r.text); openTalk(id); return; } // 노크: 문을 열고 나온 사람과 이야기
-      if (r.fight) { closeMenu(); toast(r.text, "warn"); renderAll(); return; } // 지도 위 싸움이 시작됐다
+      if (r.fight) { closeMenu(); renderAll(); return; } // 지도 위 싸움이 시작됐다 (말로 알리지 않는다)
       bmenu.result = r.text; renderMenu(); renderHotbar(true); renderHud();
     } }, h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, v.label), h("span", { class: "oc" }, v.ok ? `${v.min ? `${v.min >= 60 ? Math.floor(v.min / 60) + "시간" + (v.min % 60 ? ` ${v.min % 60}분` : "") : v.min + "분"}` : ""}` : v.why || "지금은 할 수 없다")));
     // 이 건물 안(같은 층)에서 일하는 사람에게 말 걸기: 좁은 실내라 바로 앞 칸에 설 수 없어도 말을 걸 수 있게
@@ -855,18 +855,29 @@ function greetTick() {   /* 곁을 지나는 주민이 하루 한 번 인사한�
 /* G.ext(W).tut = { cards: {walk: 날}, tips: {id: 날}, t0: 시작한 날, off: 안내 끄기, last: 마지막 쪽지(게임 분), season } */
 function tut() { const e = G.ext(W); return e.tut || (e.tut = { cards: {}, tips: {}, t0: W.day }); }
 const CARDS = touchMode ? [["walk", "막대", "걷기"], ["act", "큰 버튼", "하기"], ["tool", "작은 버튼", "도구"], ["book", "책", "수첩"]]
-  : [["walk", settings.keys === 1 ? "W A S D" : "← ↑ ↓ →", "걷기"], ["run", "Shift", "달리기"], ["act", "E", "하기"], ["tool", "Space", "도구"], ["book", "Tab", "수첩"]];
+  : [["walk", "", "걷기"], ["run", "Shift", "달리기"], ["act", "E", "하기"], ["tool", "Space", "도구"], ["book", "Tab", "수첩"]];
 const cardDone = new Map();   /* 방금 해 본 카드: 줄을 긋고 잠깐 보여 준 뒤 지운다 */
 function didCard(k) {
   if (!playing() || titleOpen) return; const t = tut(); if (t.cards[k]) return;
   t.cards[k] = W.day + 1; cardDone.set(k, performance.now()); renderCards(); setTimeout(renderCards, 1300);
 }
-function renderCards() {   /* 조작 카드: 왼쪽 위 미션 판 아래. 해 본 것은 지워지고, 다 하면 다시 나오지 않는다 */
+/* 조작 안내 (PC): 한 장의 작은 판에 도트 글쇠와 한 단어. 걷기 글쇠는 실제 배치대로 묶어 보인다(↑ / ← ↓ →).
+ * 해 본 줄은 초록 표시와 함께 옅어져 사라지고, 다 하면 판이 없어진다. 휴대폰은 카드 없이 큰 버튼 글자가 대신한다 */
+function keycap(t, wide) { return h("span", { class: "kc" + (wide ? " wide" : "") }, t); }
+function renderCards() {
   const box = $("#cards"); if (!box) return;
   const t = playing() && !titleOpen ? tut() : null, now = performance.now();
   const list = t && !t.off ? CARDS.filter(([k]) => !t.cards[k] || now - (cardDone.get(k) || 0) < 1200) : [];
-  box.replaceChildren(...list.map(([k, keyz, verb]) => h("div", { class: "tcard" + (t.cards[k] ? " done" : "") },
-    h("span", { class: "keys" }, (touchMode ? [keyz] : keyz.split(" ")).map((x) => h("kbd", null, x))), h("b", null, verb))));
+  box.classList.toggle("ctl", !touchMode); box.hidden = !list.length;
+  box.replaceChildren(...list.map(([k, keyz, verb]) => {
+    const done = !!t.cards[k];
+    if (touchMode) return h("div", { class: "tcard" + (done ? " done" : "") }, h("span", { class: "keys" }, h("kbd", null, keyz)), h("b", null, verb));   /* 태블릿: 예전 카드 */
+    let keys;
+    if (k === "walk") { const [u, l, d, r] = settings.keys === 1 ? ["W", "A", "S", "D"] : ["↑", "←", "↓", "→"];   /* 글쇠 배치 그대로 */
+      keys = h("span", { class: "kcl" }, h("i"), keycap(u), h("i"), keycap(l), keycap(d), keycap(r)); }
+    else keys = h("span", { class: "keys" }, keycap(keyz, keyz.length > 1));
+    return h("div", { class: "crow" + (done ? " done" : "") }, keys, h("b", null, verb), done ? h("span", { class: "ok", "aria-label": "해 봄" }) : null);
+  }));
 }
 let hintA = null;
 function refreshHint() { hintA = !touchMode && playing() && !busy() && !titleOpen && !(G.fight && !G.fight.done) ? actionAt() : null; }
