@@ -706,7 +706,10 @@ function toast(text, tone) {
   if (playing() && W.ppos && !win && !titleOpen && !lifeOn && !letterOn) think(text, tone); else line(text, tone);
 }
 let thinkT = 0;
+/* 휴대폰은 큰 버튼에 동사가 떠 있으니, 튜토리얼('하기' 카드)을 마친 뒤엔 '…를 눌러요' 안내를 빼고 나머지만 보인다. PC는 그대로 */
+const pressLess = (text) => (touchMode && W && tut().cards.act ? String(text).replace(/\s*[^.。]*‘[^’]+’[을를] 눌러요\.?/g, "").trim() : text);
 function think(text, tone) {   /* 생각 거품: 내 머리 위 짧은 글. 길이만큼 조금 더 머문다 */
+  text = pressLess(text); if (!text) return;
   const b = $("#think"); b.className = "think" + (tone === "warn" || tone === "bad" ? " warn" : ""); b.textContent = text; b.hidden = false;
   thinkT = Math.min(6, 1.8 + text.length * 0.07); placeThink(0);
 }
