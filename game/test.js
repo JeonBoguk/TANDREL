@@ -604,6 +604,22 @@
       const w3 = A.newWorld(99, "t"); G.setup(w3); t.check(!G.designsOf(w3).length, "다른 세계에는 도안이 없다");
       G.setup(W);
     } },
+    { id: "tailorjob", name: "재봉사 일: 도안은 재봉사만 저장하고, 주문 조건(틀 · 색 몫)을 맞추면 품삯, 진열대에 걸면 주민이 사 입는다 (docs/TAILOR.md 7)", run(t) {
+      const W = t.w, p = t.p();
+      t.check(!G.saveDesign(W, G.blankDesign("shirt")), "재봉사가 아니면 도안을 저장하지 못한다");
+      A.setJob(p, "tailor"); p.gold = 0;
+      const os = G.tailorOrders(W); t.check(os.length >= 1 && os.length <= 3, `주문 쪽지 ${os.length}장`);
+      const o = os[0], d0 = G.blankDesign(o.base === "shirt" ? "tunic" : "shirt");
+      t.check(!G.fillOrder(W, o.id, G.saveDesign(W, d0).id).ok, "틀이 다르면 받지 않는다");
+      const blank = G.saveDesign(W, G.blankDesign(o.base)); t.check(!G.fillOrder(W, o.id, blank.id).ok, "그 색이 모자라면 받지 않는다");
+      const d = G.blankDesign(o.base); d.f = o.ci.toString(36).repeat(d.f.length); d.name = "주문 옷"; const sd = G.saveDesign(W, d);
+      const r = G.fillOrder(W, o.id, sd.id); t.check(r.ok && p.gold >= o.pay, r.text);
+      t.check(W.npcs[o.who].dz && W.npcs[o.who].dz[sd.slot] === sd.id, "손님이 그 옷을 입는다");
+      t.check(G.hangDesign(W, sd.id) && !G.hangDesign(W, sd.id), "진열대에 한 번만 건다");
+      const g0 = p.gold, T = G.tjobOf(W); T.shelfDay = W.day - 7; const rr = W.rng.next; W.rng.next = () => 0.5; const sold = G.shelfDay(W); W.rng.next = rr;
+      t.check(sold.length > 0 && p.gold > g0 && G.wearers(W, sd.id) > 1, `이레 동안 ${sold.length}벌 팔렸다 (입은 사람 ${G.wearers(W, sd.id)})`);
+      sd.name = "고친 옷"; const v0 = sd.v; const again = G.saveDesign(W, { ...sd }); t.check(again.id === sd.id && again.v === v0 + 1, "고치면 같은 도안의 판 번호가 오른다");
+    } },
     { id: "hudmap", name: "시계 뒷면 지도: 내 둘레와 갈 곳·식구 자리가 지도 안에서 잡힌다 (docs/UI_HUD_V2.md 4)", run(t) {
       const W = t.w, e = t.e(), inMap = (x, y) => x >= 0 && y >= 0 && x < G.MW && y < G.MH;
       t.check(inMap(Math.floor(W.ppos.x), Math.floor(W.ppos.y)), "내 자리는 지도 안");

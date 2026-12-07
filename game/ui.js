@@ -762,7 +762,7 @@ function renderMenu() {
       if (r.slept) { bmenu = null; renderTalk(); onNewDay(); renderAll(); return; }
       if (r.board) { bmenu.pick = "board"; renderMenu(); return; }
       if (r.craft) { bmenu = null; renderTalk(); openWin("craft"); return; }
-      if (r.win) { if (r.text) toast(r.text, "good"); if (r.win === "order") ord.town = pl.town; closeMenu(); openWin(r.win); return; }   /* 재봉 가게 의뢰서 · 옷장 */
+      if (r.win) { if (r.text) toast(r.text, "good"); if (r.win === "order") ord.town = pl.town; if (r.win === "design") edS = null; closeMenu(); openWin(r.win); return; }   /* 재봉 가게 의뢰서 · 옷장 */
       if (r.report) { bmenu.pick = "report"; renderMenu(); return; }
       if (r.jobmake) { const J = A.JOBS[p.job]; jmDraft = G.jobDraft(W, J && J.creator === p.id ? p.job : null); closeMenu(); openWin("jobmake"); return; }
       if (r.round) { closeMenu(); toast(r.text, "good"); renderAll(); return; } // 현장 돌기 시작: 메뉴를 닫고 길 안내를 따라 걷는다
@@ -1050,8 +1050,8 @@ function renderWin() {
   const box = $("#win");
   if (!win) { box.hidden = true; return; }
   if (win === "jobmake" && window.Sims && Sims.running() && $("#win .simwrap")) return; // 시험 중에는 다시 그리지 않는다
-  const titles = { order: "재봉 가게", closet: "옷장", jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "안내", born: "", test: "테스트 단계", jobpick: "내 일 정하기" };
-  const fn = { order: winOrder, closet: winCloset, jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, magic: winMagic, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
+  const titles = { order: "재봉 가게", closet: "옷장", design: "도안 판", tjob: "재봉사 일", jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "안내", born: "", test: "테스트 단계", jobpick: "내 일 정하기" };
+  const fn = { order: winOrder, closet: winCloset, design: winDesign, tjob: winTailorJob, jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, magic: winMagic, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
   const g = GROUPS[groupOf(win)];
   box.hidden = false;
   const scroll = box.querySelector(".body") && box.dataset.win === win ? box.querySelector(".body").scrollTop : 0;
@@ -1103,6 +1103,97 @@ function winCloset() {
       h("button", { class: "wbtn" + (on ? "" : " gold"), type: "button", onclick: () => { if (on) G.takeOffDesign(W, d.slot); else G.wearDesign(W, d.id); renderWin(); renderHud(); } }, on ? "벗기" : "입기")); };
   const left = [pghead("옷장"), ds.length ? h("div", { class: "dgrid" }, ds.map(card)) : h("p", { class: "faint" }, "맞춘 옷이 없어요. 재봉 가게에서 맡겨요.")];
   const right = [pghead("거울"), h("div", { class: "ordpv" }, personIn([], "down", 4), personIn([], "up", 4))];
+  return [spread(left, right, "tailorwin")];
+}
+/* ---- 도안 판 (docs/TAILOR.md 4): 재봉사만. 실제 옷 크기 판에 한 점씩, 칠한 색 위에 틀의 그림자가 얹힌다 */
+const SYM32 = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", TONE32 = [-0.42, -0.2, 0, 0.14];
+const shadeHex = (hex, f) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f)); return "#" + c.map((v) => v.toString(16).padStart(2, "0")).join(""); };
+function bandOf(R) {   /* art/person32.js partBand와 같은 셈: 칠하는 칸이 가장 많이 이어진 줄 묶음 */
+  const n = (r) => (r.match(/[0-3]/g) || []).length; let best = null, cur = null;
+  R.forEach((r, y) => { const k = n(r); if (k) { if (!cur) cur = { y0: y, y1: y, s: 0 }; cur.y1 = y; cur.s += k; } else if (cur) { if (!best || cur.s > best.s) best = cur; cur = null; } });
+  if (cur && (!best || cur.s > best.s)) best = cur; if (!best) return null;
+  let x0 = 99, x1 = -1; for (let y = best.y0; y <= best.y1; y++) for (let x = 0; x < R[y].length; x++) { const c = R[y][x]; if (c >= "0" && c <= "3") { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
+  return [x0, best.y0, x1 - x0 + 1, best.y1 - best.y0 + 1];
+}
+let edS = null;   /* { d, side, tool, sym, ci, undo, oid } */
+function edStart(d, oid) { edS = { d: { ...d }, side: "f", tool: "pen", sym: true, ci: 11, undo: [], oid: oid || null }; }
+function edView() { const S = edS, pt = window.PARTS32 && window.PARTS32[S.d.base] && window.PARTS32[S.d.base].views[S.side === "f" ? "down" : "up"]; if (!pt) return null; return { pt, bb: bandOf(pt.rows), gw: S.d[S.side + "w"], gh: S.d[S.side + "h"] }; }
+function edCell(V, rx, ry) {   /* 판 칸 (rx, ry) → 도안 칸 번호, 칠할 수 없으면 -1 */
+  const ch = (V.pt.rows[ry] || "")[rx]; if (!(ch >= "0" && ch <= "3")) return -1;
+  const [bx, by, bw, bh] = V.bb; if (ry < by || ry >= by + bh || rx < bx || rx >= bx + bw) return -1;
+  const gx = Math.round((bw > 1 ? (rx - bx) / (bw - 1) : 0) * (V.gw - 1)), gy = Math.round((bh > 1 ? (ry - by) / (bh - 1) : 0) * (V.gh - 1));
+  return gy * V.gw + gx;
+}
+function edDraw(cv) {
+  const S = edS, V = edView(); if (!V) return; const [bx, by, bw, bh] = V.bb, cs = Math.max(12, Math.min(26, Math.floor(Math.min(400 / (bw + 2), 330 / (bh + 2))))), X0 = bx - 1, Y0 = by - 1, W = bw + 2, H = bh + 2, g = S.d[S.side];
+  cv.width = W * cs; cv.height = H * cs; const x = cv.getContext("2d");
+  x.fillStyle = "#e9dcbd"; x.fillRect(0, 0, cv.width, cv.height);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const rx = X0 + i, ry = Y0 + j, ch = (V.pt.rows[ry] || "")[rx]; if (!ch || ch === ".") continue;
+    const k = edCell(V, rx, ry); let col;
+    if (k >= 0) { const c = g[k]; col = shadeHex(c === "." ? "#f4f0e6" : S.d.cols[parseInt(c, 36)], TONE32[+ch]); }
+    else if (ch >= "0" && ch <= "3") col = shadeHex("#d8d0c0", TONE32[+ch]); else col = V.pt.pal[SYM32.indexOf(ch)] || "#26180f";
+    x.fillStyle = col; x.fillRect(i * cs, j * cs, cs, cs);
+    if (k >= 0) { x.strokeStyle = "rgba(58,36,22,0.18)"; x.strokeRect(i * cs + 0.5, j * cs + 0.5, cs - 1, cs - 1); }
+  }
+  cv._map = { X0, Y0, cs, V };
+}
+function edApply(cv, ev) {
+  const S = edS, m = cv._map; if (!m) return; const r = cv.getBoundingClientRect(), sx = cv.width / r.width;
+  const rx = m.X0 + Math.floor(((ev.clientX - r.left) * sx) / m.cs), ry = m.Y0 + Math.floor(((ev.clientY - r.top) * sx) / m.cs), k = edCell(m.V, rx, ry); if (k < 0) return;
+  const gw = m.V.gw, gh = m.V.gh, arr = [...S.d[S.side]], put = (i, c) => { arr[i] = c; if (S.sym) { const gx = i % gw, gy = Math.floor(i / gw); arr[gy * gw + (gw - 1 - gx)] = c; } };
+  const ink = S.tool === "erase" ? "." : S.ci.toString(36);
+  if (S.tool === "pick") { const c = arr[k]; S.ci = c === "." ? 0 : parseInt(c, 36); S.tool = "pen"; renderWin(); return; }
+  if (S.tool === "fill") { const from = arr[k]; if (from === ink) return; const st = [k], seen = new Set(); while (st.length) { const i = st.pop(); if (seen.has(i) || arr[i] !== from) continue; seen.add(i); put(i, ink); const gx = i % gw, gy = Math.floor(i / gw); if (gx > 0) st.push(i - 1); if (gx < gw - 1) st.push(i + 1); if (gy > 0) st.push(i - gw); if (gy < gh - 1) st.push(i + gw); } }
+  else put(k, ink);
+  S.d[S.side] = arr.join(""); edDraw(cv);
+}
+function edPreview() { const d = G.setPreview(edS.d); return h("div", { class: "ordpv" }, personIn([d], "down", 4), personIn([d], "up", 4)); }
+function winDesign() {
+  if (!G.isTailor(W)) return [h("p", { class: "faint" }, "도안 판은 재봉사만 열 수 있어요.")];
+  if (!edS) {   /* 새 도안: 흰 옷 틀 고르기 · 내 도안 고치기 */
+    const mine = G.designsOf(W).filter((d) => d.mine);
+    const left = [pghead("흰 옷 틀"), h("div", { class: "dgrid" }, Object.keys(G.DESIGN_SIZE).map((b) => { const d = G.blankDesign(b);
+      return h("button", { type: "button", class: "dcard", onclick: () => { edStart(d); renderWin(); } }, personIn([G.setPreview(d)], "down", 2), h("b", null, G.DESIGN_BASE_NAME[b])); }))];
+    const right = [pghead("내 도안"), mine.length ? h("div", { class: "dgrid" }, mine.map((d) => h("button", { type: "button", class: "dcard", onclick: () => { edStart(d); renderWin(); } }, personIn([d], "down", 2), h("b", null, d.name)))) : h("p", { class: "faint" }, "아직 그린 도안이 없어요.")];
+    return [spread(left, right, "tailorwin")];
+  }
+  const S = edS, o = S.oid ? G.tjobOf(W).orders.find((x) => x.id === S.oid) : null;
+  const cv = document.createElement("canvas"); cv.className = "edcv"; edDraw(cv);
+  let down = false;
+  cv.addEventListener("pointerdown", (ev) => { ev.preventDefault(); down = true; try { cv.setPointerCapture(ev.pointerId); } catch (e) {} S.undo.push({ f: S.d.f, b: S.d.b }); if (S.undo.length > 40) S.undo.shift(); edApply(cv, ev); });
+  cv.addEventListener("pointermove", (ev) => { if (down && (S.tool === "pen" || S.tool === "erase")) edApply(cv, ev); });
+  const up = () => { if (!down) return; down = false; const pv = $("#win .tailorwin .ordpv"); if (pv) pv.replaceWith(edPreview()); const sh = $("#win .edshare"); if (sh && o) sh.textContent = `지금 ${Math.round(G.colorShare(S.d, o.ci) * 100)}%`; };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  const TOOLS = [["pen", "펜"], ["erase", "지우개"], ["fill", "채우기"], ["pick", "스포이트"]];
+  const left = [pghead(`도안 · ${G.DESIGN_BASE_NAME[S.d.base]}`),
+    o ? h("div", { class: "edorder" }, h("b", null, o.what), h("span", null, G.orderText(o)), h("span", { class: "edshare" }, `지금 ${Math.round(G.colorShare(S.d, o.ci) * 100)}%`)) : null,
+    h("div", { class: "chips" }, [["f", "앞"], ["b", "뒤"]].map(([k, l]) => h("button", { type: "button", class: "chip" + (S.side === k ? " on" : ""), onclick: () => { S.side = k; renderWin(); } }, l))),
+    h("div", { class: "edwrap" }, cv),
+    h("div", { class: "edtools" }, ...TOOLS.map(([k, l]) => h("button", { type: "button", class: "chip" + (S.tool === k ? " on" : ""), onclick: () => { S.tool = k; renderWin(); } }, l)),
+      h("button", { type: "button", class: "chip" + (S.sym ? " on" : ""), "aria-pressed": String(S.sym), onclick: () => { S.sym = !S.sym; renderWin(); } }, "대칭"),
+      h("button", { type: "button", class: "chip", disabled: !S.undo.length, onclick: () => { const u = S.undo.pop(); if (u) { S.d.f = u.f; S.d.b = u.b; renderWin(); } } }, "되돌리기"))];
+  const right = [pghead("입혀 보기"), edPreview(),
+    h("div", { class: "sws edpal" }, S.d.cols.map((c, i) => h("button", { type: "button", class: "sw" + (S.ci === i ? " on" : ""), style: `background:${c}`, "aria-label": `색 ${i + 1}`, onclick: () => { S.ci = i; if (S.tool === "erase" || S.tool === "pick") S.tool = "pen"; renderWin(); } }))),
+    h("div", { class: "ordrow" }, h("b", null, "이름"), h("input", { class: "field", maxlength: 12, value: S.d.name || "", placeholder: G.DESIGN_BASE_NAME[S.d.base], oninput: (e) => { S.d.name = e.target.value; } })),
+    h("div", { class: "mgbtns" }, h("button", { class: "wbtn", type: "button", onclick: () => { edS = null; renderWin(); } }, "닫기"),
+      h("button", { class: "wbtn gold", type: "button", onclick: () => { const nd = G.saveDesign(W, S.d); if (!nd) return; S.d = { ...nd };
+        if (S.oid) { const r = G.fillOrder(W, S.oid, nd.id); toast(r.text, r.ok ? "good" : undefined); if (r.ok) { edS = null; openWin("tjob"); renderHud(); return; } }
+        else toast("도안을 저장했어요.", "good"); renderWin(); } }, o ? "건네기" : "저장"))];
+  return [spread(left, right, "tailorwin")];
+}
+/* ---- 재봉사 일: 왼쪽 주문 쪽지, 오른쪽 진열대 (걸이 여섯) */
+function winTailorJob() {
+  const T = G.tjobOf(W), orders = G.tailorOrders(W), mine = G.designsOf(W).filter((d) => d.mine);
+  const left = [pghead("주문 쪽지"), orders.length ? h("div", { class: "tjorders" }, orders.map((o) => h("div", { class: "tjorder" },
+      h("b", null, o.what), h("span", { class: "small muted" }, (W.npcs[o.who] || {}).name || ""), h("span", { class: "tjcond" }, G.orderText(o)), h("span", { class: "tjpay" }, `${o.pay}닢`),
+      h("button", { class: "wbtn gold", type: "button", onclick: () => { edStart(G.blankDesign(o.base), o.id); openWin("design"); } }, "그리기")))) : h("p", { class: "faint" }, "오늘 주문은 다 받았어요. 내일 또 와요."),
+    h("p", { class: "small muted" }, `번 돈 ${T.earned}닢`)];
+  const hung = T.shelf.map((id) => G.designOf(id)).filter(Boolean), rest = mine.filter((d) => !T.shelf.includes(d.id));
+  const right = [pghead("진열대"), h("div", { class: "dgrid" }, ...hung.map((d) => h("div", { class: "dcard" }, personIn([d], "down", 2), h("b", null, d.name), h("span", { class: "small muted" }, `입은 사람 ${G.wearers(W, d.id)}`),
+      h("button", { class: "wbtn", type: "button", onclick: () => { G.unhangDesign(W, d.id); renderWin(); } }, "내리기"))),
+    ...Array.from({ length: Math.max(0, 6 - hung.length) }, () => h("div", { class: "dcard empty" }, h("span", { class: "small muted" }, "빈 걸이")))),
+    rest.length && hung.length < 6 ? h("div", { class: "tjrest" }, h("span", { class: "small" }, "걸 수 있는 도안"), ...rest.map((d) => h("button", { type: "button", class: "chip", onclick: () => { G.hangDesign(W, d.id); renderWin(); } }, d.name))) : null];
   return [spread(left, right, "tailorwin")];
 }
 function spread(left, right, cls) { return h("div", { class: "spread" + (cls ? " " + cls : "") }, h("section", { class: "page l" }, left), h("span", { class: "gutter", "aria-hidden": "true" }), h("section", { class: "page r" }, right)); }

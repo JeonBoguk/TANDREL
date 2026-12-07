@@ -51,7 +51,7 @@
     // 옷 색: 직업 색을 바탕으로 사람마다 다른 색을 섞고 밝기도 조금씩 (같은 직업이 다 같은 옷을 입어 똑같아 보이던 것)
     const base = job.color || "#8a8f9a", pool = CLOTH_POOL[Math.floor(hsh(8) * CLOTH_POOL.length)];
     const own = (slot) => (lk && lk[slot] !== undefined && (lk[slot] === null || A.wardrobeHas(slot, lk[slot])) ? lk[slot] : undefined);   /* 거울에서 고른 것 (목록에서 빠진 id는 무시) */
-    const dz = lk && lk.dz && G.designOf ? { top: G.designOf(lk.dz.top), over: G.designOf(lk.dz.over), bottom: G.designOf(lk.dz.bottom) } : null;   /* 입은 옷 도안 (docs/TAILOR.md) */
+    const dzSrc = (lk && lk.dz) || n.dz, dz = dzSrc && G.designOf ? { top: G.designOf(dzSrc.top), over: G.designOf(dzSrc.over), bottom: G.designOf(dzSrc.bottom) } : null;   /* 주민은 n.dz (진열대에서 산 옷) */   /* 입은 옷 도안 (docs/TAILOR.md) */
     const dzKey = dz ? ["top", "over", "bottom"].map((k) => (dz[k] ? dz[k].id + "." + (dz[k].v || 0) : "")).join(",") : "";
     const cloth = dz && dz.top ? G.designMain(dz.top) : lk && lk.topC ? lk.topC : n.role === "hero" ? "#e3c14b" : shade(mixc(base, pool, 0.4 + hsh(9) * 0.4), hsh(10) * 0.28 - 0.14);
     // 모자: 직업 모자는 고정이 아니라 후보 가운데 사람마다 (안 쓰는 사람도)
@@ -68,7 +68,7 @@
       hat, apron: kid ? null : jl.apron || null, trim: jl.trim || shade(cloth, 0.35),
       blush: lk && lk.blush !== undefined ? !!lk.blush : hsh(6) < 0.5, player: isPlayer,
       eyeShape: own("eyeShape"), brow: own("brow"), lash: lk && lk.lash !== undefined ? !!lk.lash : undefined, beastPick: own("beast"),
-      top: own("top"), bottom: own("bottom"), over: own("over"), overC: (lk && lk.overC) || null, hatC: (lk && lk.hatC) || null,
+      top: dz && dz.top ? dz.top.base : own("top"), bottom: dz && dz.bottom ? dz.bottom.base : own("bottom"), over: dz && dz.over ? dz.over.base : own("over"), overC: (lk && lk.overC) || null, hatC: (lk && lk.hatC) || null,
       topD: dz && dz.top, overD: dz && dz.over, bottomD: dz && dz.bottom,
     };
   }
