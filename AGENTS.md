@@ -23,7 +23,7 @@ Tandrel(탄드렐): 브라우저에서 도는 판타지 생활 시뮬레이션. 
 
 ## 게임 개발 스킬
 
-`.claude/skills/`에 게임 개발 지침 열두 개가 있다(gamedev-skills 일곱 개 Apache-2.0, MengTo/Skills 다섯 개 MIT. 엔진에 매이지 않는 것만 골랐다. Three.js 전용·3D 모델 스킬과 반투명 유리 UI 스킬은 일부러 뺐다: 이 게임의 UI는 종이·나무 재질의 불투명 판이다, docs/UI_DIRECTION.md). Claude Code는 저절로 찾아 쓰고, 다른 AI는 해당 일을 할 때만 그 `SKILL.md` 하나를 읽는다(필요하면 그 폴더의 `references/`).
+`.claude/skills/`에 게임 개발 지침 열세 개가 있다(pixelcore 하나 MIT, gamedev-skills 일곱 개 Apache-2.0, MengTo/Skills 다섯 개 MIT. 엔진에 매이지 않는 것만 골랐다. Three.js 전용·3D 모델 스킬과 반투명 유리 UI 스킬은 일부러 뺐다: 이 게임의 UI는 종이·나무 재질의 불투명 판이다, docs/UI_DIRECTION.md). Claude Code는 저절로 찾아 쓰고, 다른 AI는 해당 일을 할 때만 그 `SKILL.md` 하나를 읽는다(필요하면 그 폴더의 `references/`).
 예시 코드가 Godot·Unity 등으로 되어 있어도 원리만 가져와 이 프로젝트(순수 JS) 짜임에 맞춘다. 이 문서의 규칙이 먼저다.
 
 | 일 | 스킬 |
@@ -39,6 +39,7 @@ Tandrel(탄드렐): 브라우저에서 도는 판타지 생활 시뮬레이션. 
 | 적의 판단(알아채기·거리·공격 예고·물러나기) | `tune-enemy-ai` |
 | 브라우저에서 처음부터 끝까지 시험(조작·휴대폰·저장·콘솔) | `test-playable-web-games` |
 | 행동에 맞춘 효과음 | `author-game-foley` |
+| 도트 그림 만들기(시설 단계 · 깃발 · 배경 · UI 화면 그림), 빛 · 그림자 · 밤 조명 | `pixelcore` (방법과 점검 도구만 빌린다. 게임 그림 엔진은 지금의 Canvas2D 그대로, WebGL2 엔진으로 갈아타지 않는다. 결과는 B 톤 팔레트로 맞춘다) |
 | 소리 전체 설계(음악·음량·음소거·휴대폰 소리 잠금) | `build-game-audio-feedback` |
 
 ## 작업 규칙
