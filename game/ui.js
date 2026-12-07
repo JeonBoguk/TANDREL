@@ -577,7 +577,7 @@ function renderHotbar(force) {
     const six = e.hot.slice(0, 6);
     $("#hotbar").replaceChildren(...six.map((id, i) => { const it = G.ITEMS[id], n = e.inv[id] || 0;
       return h("button", { class: "slot" + (!it.tool && !n ? " empty" : ""), type: "button", "aria-pressed": String(i === e.sel), "aria-label": it.name, onclick: () => { e.sel = i; didCard("tool"); renderHotbar(true); renderHud(); } }, icon(id), !it.tool ? h("span", { class: "n" }, String(n)) : null); }),
-      e.hot.length > 6 ? h("button", { class: "slot more", type: "button", "aria-label": "가방", onclick: () => openWin("bag") }, "+") : null);
+      ...(e.hot.length > 6 ? [h("button", { class: "slot more", type: "button", "aria-label": "가방", onclick: () => openWin("bag") }, "+")] : []));   /* replaceChildren에 null을 넘기면 'null' 글자가 찍힌다 */
     return;
   }
   const skills = sl ? [h("span", { class: "sep", "aria-hidden": "true" })].concat(sl.map((nm, i) => { const inf = nm && G.spellInfo(nm), col = inf && EL[inf.el] ? EL[inf.el].color : "", key = mk[i].toUpperCase();
@@ -664,7 +664,7 @@ function renderTalk() {
   optFocus = -1;
   const ep = blockingEp();
   $("#game").classList.toggle("talking", !!(session || epView || ep || bmenu));   /* 대화 중엔 HUD를 접는다 */
-  if (!session && !epView && !ep && !bmenu) { box.hidden = true; return; }
+  if (!session && !epView && !ep && !bmenu) { box.hidden = true; box.replaceChildren(); return; }   /* 숨길 때 비운다: 끝난 일 조작 화면(.simwrap)이 남아 있으면 휴대폰 조이스틱·단추가 계속 숨는다 */
   box.hidden = false;
   if (ep || epView) return renderEp(ep || epView);
   if (bmenu) return renderMenu();

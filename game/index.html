@@ -846,7 +846,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .padbtn { width: 72px; height: 56px; border-radius: var(--r3); background: var(--hud); border: 1px solid var(--line-2); font-size: var(--fs-2); font-weight: 500; }
 .padbtn:active { border-color: var(--accent); color: var(--accent); }
 .touch.winopen .pad { display: none; }
-.touch:has(#talk .simwrap) .pad { display: none; } /* 일 조작 화면이 떠 있는 동안 조이스틱이 뒤로 비치지 않게 */
+.touch:has(#talk:not([hidden]) .simwrap) .pad { display: none; } /* 일 조작 화면이 떠 있는 동안 조이스틱이 뒤로 비치지 않게 */
 .touch .handname { display: none; }
 
 .tl, .tr, .bl, .hotbar, .bookpop, .book, .win, .talk, .toasts, .handname, .pad { zoom: var(--ui-zoom, 1); }
