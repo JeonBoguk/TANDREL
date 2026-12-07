@@ -1443,26 +1443,47 @@
       if (G.aim && G.fight) this.drawAim(b, G.aim, EL);
       if (F.wall > 0 && G.fight) { const p = this.playerBuf; if (p) { b.fillStyle = "#1a1410"; b.fillRect(p[0] - 26, p[1] - 44, 52, 8); b.fillStyle = col("earth"); b.fillRect(p[0] - 25, p[1] - 43, 50, 6); } }
     }
-    /** 겨누기 표시: 내 둘레 범위(ring) · 겨눌 수 있는 거리(점선) + 겨눈 곳 범위(area·target) · 내달릴 길(line). 짙은 선 위에 속성 색 */
+    /** 겨누기 표시 (docs/UI_MAGIC_BOOK.md 8): 도트 전술 게임처럼 칸에 맞춰 칠한다(Into the Breach · Wargroove).
+     *  맞을 칸 = 속성 색 사선 줄무늬 + 짙은 선·속성 색 테 / 닿는 거리 = 칸 테만 점선 / 내달림 = 지나갈 칸 + 흘러가는 도트 갈매기표 / 한 적 = 그 칸 네 모서리 꺾쇠 */
     drawAim(b, A2, EL) {
-      const col = (EL[A2.el] && EL[A2.el].color) || "#e8e4dc", [px, py] = this.toBuf(A2.x, A2.y), [qx, qy] = this.toBuf(A2.ax, A2.ay), T = TS;
-      const ell = (x, y, r, fill, dash) => {
-        b.beginPath(); b.ellipse(x, y, r * T, r * T * 0.5, 0, 0, Math.PI * 2);
-        if (fill) { b.globalAlpha = 0.2; b.fillStyle = col; b.fill(); b.globalAlpha = 1; }
-        b.setLineDash(dash ? [3, 3] : []); b.lineWidth = 3; b.strokeStyle = "rgba(42,34,38,0.55)"; b.stroke(); b.lineWidth = 1; b.strokeStyle = col; b.stroke(); b.setLineDash([]);
-      };
+      const col = (EL[A2.el] && EL[A2.el].color) || "#e8e4dc", T = TS, ph = Math.floor(this.t * 8) % 8;
+      const key = (x, y) => x + "," + y, disc = (cx, cy, r) => { const S = new Set(); for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++) for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= r) S.add(key(x, y)); return S; };
+      const hatch = this._hatch || (this._hatch = new Map());
+      const tileImg = (c, p) => { const k = c + p; let cv = hatch.get(k); if (cv) return cv; cv = document.createElement("canvas"); cv.width = cv.height = T; const x = cv.getContext("2d");
+        x.globalAlpha = 0.1; x.fillStyle = c; x.fillRect(0, 0, T, T); x.globalAlpha = 0.42;
+        for (let yy = 0; yy < T; yy++) for (let xx = 0; xx < T; xx++) if ((xx + yy + p) % 8 === 0) x.fillRect(xx, yy, 1, 1);   /* 성긴 사선 한 줄: 땅이 비쳐 보이게 */
+        hatch.set(k, cv); return cv; };
+      const edges = (S, inner, outer, dotted) => {   /* 칸 모임의 바깥 테: 바깥쪽 짙은 선, 안쪽 속성 색 (점선이면 둘 걸러 하나) */
+        for (const k of S) { const [tx, ty] = k.split(",").map(Number), [sx, sy] = this.toBuf(tx, ty);
+          const side = (nx, ny, f) => { if (S.has(key(tx + nx, ty + ny))) return; for (let i = 0; i < T; i++) { if (dotted && ((i >> 1) + tx + ty) % 2) continue; f(i); } };
+          side(0, -1, (i) => { if (outer) { b.fillStyle = outer; b.fillRect(sx + i, sy - 1, 1, 1); } b.fillStyle = inner; b.fillRect(sx + i, sy, 1, 1); });
+          side(0, 1, (i) => { if (outer) { b.fillStyle = outer; b.fillRect(sx + i, sy + T, 1, 1); } b.fillStyle = inner; b.fillRect(sx + i, sy + T - 1, 1, 1); });
+          side(-1, 0, (i) => { if (outer) { b.fillStyle = outer; b.fillRect(sx - 1, sy + i, 1, 1); } b.fillStyle = inner; b.fillRect(sx, sy + i, 1, 1); });
+          side(1, 0, (i) => { if (outer) { b.fillStyle = outer; b.fillRect(sx + T, sy + i, 1, 1); } b.fillStyle = inner; b.fillRect(sx + T - 1, sy + i, 1, 1); }); } };
+      const paint = (S) => { const im = tileImg(col, ph); for (const k of S) { const [tx, ty] = k.split(",").map(Number), [sx, sy] = this.toBuf(tx, ty); b.drawImage(im, sx, sy); } edges(S, col, "rgba(42,34,38,0.85)"); };
       b.save();
-      if (A2.type === "ring") ell(px, py, A2.r, true);
+      if (A2.type === "ring") paint(disc(A2.x, A2.y - 0.3, A2.r));
       else if (A2.type === "line") {
-        const a = Math.atan2(qy - py, qx - px), L = A2.range * T, hw = T * 0.4;
-        b.translate(px, py - T * 0.4); b.rotate(a);
-        b.globalAlpha = 0.2; b.fillStyle = col; b.fillRect(0, -hw, L, hw * 2); b.globalAlpha = 1;
-        b.beginPath(); b.moveTo(0, -hw); b.lineTo(L, -hw); b.lineTo(L, -hw * 2); b.lineTo(L + T * 0.8, 0); b.lineTo(L, hw * 2); b.lineTo(L, hw); b.lineTo(0, hw);
-        b.lineWidth = 3; b.strokeStyle = "rgba(42,34,38,0.55)"; b.stroke(); b.lineWidth = 1; b.strokeStyle = col; b.stroke();
+        const dx = A2.ax - A2.x, dy = A2.ay - A2.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, S = new Set();
+        for (let d = 0.6; d <= A2.range; d += 0.25) S.add(key(Math.floor(A2.x + ux * d), Math.floor(A2.y - 0.3 + uy * d)));
+        paint(S);
+        /* 갈매기표: 길을 따라 흘러간다 (도트로 찍은 > 모양, 짙은 테) */
+        const a = Math.atan2(uy, ux), off = (this.t * 1.8) % 0.6;
+        for (let d = 0.7 + off; d < A2.range; d += 0.6) {
+          const [cx, cy] = this.toBuf(A2.x + ux * d, A2.y - 0.3 + uy * d);
+          b.save(); b.translate(Math.round(cx), Math.round(cy)); b.rotate(Math.round(a / (Math.PI / 4)) * (Math.PI / 4));
+          for (const [c2, w2] of [["rgba(42,34,38,0.85)", 1], ["#fff4d6", 0]]) { b.fillStyle = c2; for (let i = -2; i <= 2; i++) { const xx = -Math.abs(i) + 1; b.fillRect(xx - w2, i - w2, 1 + w2 * 2, 1 + w2 * 2); } }   /* 작은 > 다섯 점 */
+          b.restore();
+        }
       } else {
-        ell(px, py, A2.range, false, true);
-        ell(qx, qy, A2.r, true);
-        if (A2.type === "target") { b.fillStyle = col; b.fillRect(qx - 4, qy, 9, 1); b.fillRect(qx, qy - 4, 1, 9); }
+        edges(disc(A2.x, A2.y - 0.3, A2.range), "rgba(240,228,200,0.75)", null, true);   /* 닿는 거리: 칸 테 점선 */
+        const S = disc(A2.ax, A2.ay - 0.3, Math.max(0.6, A2.r)); paint(S);
+        if (A2.type === "target") {   /* 꺾쇠: 겨눈 칸 네 모서리, 깜빡인다 */
+          const [sx, sy] = this.toBuf(Math.floor(A2.ax), Math.floor(A2.ay - 0.3)), g = Math.floor(this.t * 4) % 2 ? 2 : 1, L2 = 5;
+          for (const [c2, w2] of [["rgba(42,34,38,0.9)", 1], ["#fff4d6", 0]]) { b.fillStyle = c2;
+            for (const [ox, oy, hx, hy] of [[-g, -g, 1, 1], [T + g - 1, -g, -1, 1], [-g, T + g - 1, 1, -1], [T + g - 1, T + g - 1, -1, -1]]) {
+              b.fillRect(sx + ox + (hx < 0 ? -L2 + 1 : 0) - w2, sy + oy - w2, L2 + w2 * 2, 1 + w2 * 2); b.fillRect(sx + ox - w2, sy + oy + (hy < 0 ? -L2 + 1 : 0) - w2, 1 + w2 * 2, L2 + w2 * 2); } }
+        }
       }
       b.restore();
     }
