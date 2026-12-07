@@ -793,7 +793,7 @@
       t.check(G.activity(W, a).includes(b.name), `같이 주점에 있으면 함께: ${G.activity(W, a)}`);
     } },
     { id: "foetiming", name: "싸움의 적: 예고(!) → 공격 → 빈틈 순서, 예고 중엔 쏘지 않고, 맞으면 비틀거리며 밀려나고 예고가 끊기며, 바짝 붙으면 내 걸음보다 느리게 물러난다", run(t) {
-      const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.health = 10; p.at_war = false;
+      const W = t.w, p = t.p(); const [hx0, hy0] = G.TOWN_POS[t.town()]; W.ppos = { x: hx0 + 0.5, y: hy0 + 13.5 };   /* 공동 밭 한가운데: 건물 벽에 화살이 막히지 않게 */ p.health = 10; p.at_war = false;
       const R0 = Math.random; Math.random = () => 0.3;
       try {
         if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); }
