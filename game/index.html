@@ -618,7 +618,9 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .mgslot kbd, .mgmini kbd { font: 700 11px var(--pix); border: 2px solid #3a2416; border-radius: 3px; padding: 0 5px; background: #efe2c4; }
 .mgmini { display: flex; gap: 14px; margin: 4px 0 8px; }
 .mgmini .mgc { width: 46px; height: 46px; }
-.mgpv { display: block; width: 100%; max-width: 380px; image-rendering: pixelated; border: 3px solid #b08440; margin: 4px auto 8px; }
+.mgdet { max-width: 380px; margin: 0 auto; }   /* 미리보기 · 이름 · 설명 · 버튼이 한 왼쪽 선에 선다 */
+.mgpv { display: block; width: 100%; box-sizing: border-box; image-rendering: pixelated; border: 3px solid #b08440; margin: 4px 0 10px; }
+.mginfo p { margin: 4px 0; }
 .spread h3.mgname { margin: 2px 0; font-size: 18px; color: #3a2416; }
 .mgbtns { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .touch .mgc { width: 44px; height: 44px; }
@@ -626,7 +628,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .touch .mgslot .mgc { width: 46px; height: 46px; }
 .touch .mgslot .mgc .spico { width: 40px !important; height: 40px !important; }
 .touch .mgslots { gap: 12px; margin: 30px 0 6px; }
-.touch .mgdet { display: grid; grid-template-columns: 46% 1fr; gap: 8px; align-items: start; }
+.touch .mgdet { max-width: none; display: grid; grid-template-columns: 46% 1fr; gap: 8px; align-items: start; }
 .touch .mgpv { margin: 0; }
 .touch .mginfo p { margin: 2px 0; font-size: 12px; }
 .touch .mgbtns .wbtn { min-height: 44px; }
