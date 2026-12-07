@@ -68,10 +68,10 @@ function loadAuto() { // 옛 자동 저장을 저장 칸 하나로 옮긴다
 }
 // ---- 설정 (이 브라우저에만 저장)
 const SETTINGS_KEY = "asteria.settings.v1";
-let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1 };
+let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1, keys: 0 };   /* keys 0: 방향키로 걷기 + A·S·D 마법, 1: WASD로 걷기 + J·K·L 마법 */
 try { Object.assign(settings, JSON.parse(store.get(SETTINGS_KEY)) || {}); } catch (e) {}
 function saveSettings() { try { store.set(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} applySettings(); }
-function applySettings() { document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; }
+function applySettings() { document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; G.magicKeys = magicKeyList().map((k) => k.toUpperCase()).join("·"); }
 applySettings();
 function freshWorld(seed, name) { return A.freshWorld(seed, name); }
 function setWorld(w, note) {
@@ -187,7 +187,11 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("blur", () => { if (W && !titleOpen) $("#game").classList.add("nofocus"); keys.clear(); });
 window.addEventListener("focus", () => $("#game").classList.remove("nofocus"));
 document.addEventListener("pointerdown", () => $("#game").classList.remove("nofocus"), true);
-const KEYMAP = { arrowleft: "left", a: "left", arrowright: "right", d: "right", arrowup: "up", w: "up", arrowdown: "down", s: "down", shift: "run" };
+/* 조작 (docs/UI_MAGIC_BOOK.md 5): 한 손은 걷고 다른 손은 마법. 0 = 방향키 + A·S·D, 1 = WASD(방향키도) + J·K·L */
+const MOVE_ARROWS = { arrowleft: "left", arrowright: "right", arrowup: "up", arrowdown: "down", shift: "run" };
+const MOVE_WASD = { ...MOVE_ARROWS, a: "left", d: "right", w: "up", s: "down" };
+function magicKeyList() { return settings.keys === 1 ? ["j", "k", "l"] : ["a", "s", "d"]; }
+const keymap = () => (settings.keys === 1 ? MOVE_WASD : MOVE_ARROWS);
 document.addEventListener("keydown", (e) => {
   if (!W || (e.target.closest && e.target.closest("input,select,textarea"))) return;
   if (lifeOn || letterOn) return;   /* 편지·삶의 일 판이 열린 동안 놀이 키는 쉰다 */
@@ -203,9 +207,9 @@ document.addEventListener("keydown", (e) => {
     if (session && session.over && (k === " " || k === "e" || k === "enter")) { e.preventDefault(); endSession(); return; }
     return;
   }
-  if (KEYMAP[k] && playing() && !win) { e.preventDefault(); keys.add(KEYMAP[k]); return; }
+  if (keymap()[k] && playing() && !win) { e.preventDefault(); keys.add(keymap()[k]); return; }
   if (G.fight && !G.fight.done && playing() && !win && (k === " " || k === "f")) { e.preventDefault(); fightKey("f"); return; } // 싸움 중: Space 공격 (평소처럼)
-  if (SKILL_KEYS.includes(k) && playing() && !win && G.myMagic(W).length) { e.preventDefault(); useSkill(k); return; } // 마법 칸 Z X V G (‘나’ 창에서 넣는다)
+  if (magicKeyList().includes(k) && playing() && !win && G.myMagic(W).length) { e.preventDefault(); useSlot(magicKeyList().indexOf(k)); return; } // 챙긴 마법 셋 (수첩 '마법' 장에서 챙긴다)
   const wk = { b: "codex", c: "info", i: "bag", k: "craft", m: "map", r: "rel", j: "story", n: "paperToday", q: "missions", u: "inf", p: "people", t: "towns", h: "help" }[k];
   if (wk) { e.preventDefault(); win === wk ? closeWin() : openWin(wk); return; }
   if (!playing() || win) return;
@@ -214,7 +218,7 @@ document.addEventListener("keydown", (e) => {
   if (k === " ") { e.preventDefault(); strikeFront(); return; } // Space: 공격·도구 쓰기 (말을 걸거나 건물 메뉴를 열지 않는다)
   if (k === "f") { e.preventDefault(); attackFront(); }
 });
-document.addEventListener("keyup", (e) => { const m = KEYMAP[e.key.toLowerCase()]; if (m) keys.delete(m); });
+document.addEventListener("keyup", (e) => { const m = MOVE_WASD[e.key.toLowerCase()]; if (m) keys.delete(m); });
 window.addEventListener("blur", () => keys.clear());
 
 /* 선택지 키보드 이동: 같은 줄(위치가 같은 것)끼리 칸, 위아래로 줄 */
@@ -282,27 +286,21 @@ function strikeFront() {
 /** F: 일부러 공격 (무기를 들고 있을 때만) */
 let chickWarn = 0;
 /** 지도 위 싸움의 손 */
-// 마법 칸: 마법을 익히면 Z X V G 네 칸에 '지금 속성 특기'·'속성 바꾸기'·속성별 특기를 골라 넣는다 (기본 Z 특기, X 속성 바꾸기)
-const SKILL_KEYS = ["z", "x", "v", "g"];
-function skillSlots() { const e = G.ext(W); if (!e.skillKeys) e.skillKeys = { z: "special", x: "cycle", v: null, g: null }; return e.skillKeys; }
-function skillLabel(v) { const E = window.MAGIC_EL || {}, cur = E[G.ext(W).spell]; return !v ? "비어 있음" : v === "cycle" ? "속성 바꾸기" : v === "special" ? `특기${cur ? ` (${cur.special})` : ""}` : E[v] ? E[v].special : v; }
-function useSkill(k) {
-  const mm = G.myMagic(W), v = skillSlots()[k], e = G.ext(W), E = window.MAGIC_EL || {};
-  if (!mm.length) return;
-  if (!v) { toast(`${k.toUpperCase()} 칸이 비었다. ‘나’ 창(C)의 익힌 마법에서 넣는다.`); return; }
-  if (v === "cycle") { const r = G.fightCycle(W); if (r) toast(r); renderHotbar(true); renderHud(); return; }
-  G.ensureSpell(W);
-  if (v !== "special" && mm.some((m) => m.id === v)) e.spell = v;
-  if (G.fight && !G.fight.done) { const r = G.fightSpecial(W); if (r) { if (r === "휘둘러 베기!") { view.swing = 0.32; view.swingMax = 0.32; view.slashCol = null; } else { view.castT = 0.45; view.castCol = (E[e.spell] && E[e.spell].color) || "#a87ce8"; } } toast(r || "특기를 다시 쓰려면 조금 기다려야 한다."); renderHotbar(true); renderHud(); return; }
-  const i = e.hot.indexOf("spell"); if (i >= 0) e.sel = i;   // 싸움 밖: 그 속성 주문을 손에 쥔다 (Space로 부린다)
-  toast(`${E[e.spell] ? E[e.spell].name : ""} 마법 주문을 손에 쥐었다. Space로 부린다.`); renderHotbar(true); renderHud();
+/** 챙긴 마법 한 칸을 쓴다. 싸움 중이면 그 마법, 싸움 밖이면 그 속성 주문을 손에 쥔다(Space로 부린다) */
+function useSlot(i) {
+  const name = G.spellSlots(W)[i], E = window.MAGIC_EL || {}, key = magicKeyList()[i].toUpperCase();
+  if (!name) { toast(`${key} 칸이 비었어요. 수첩 '마법' 장에서 챙겨요.`); return; }
+  const info = G.spellInfo(name), e = G.ext(W), col = (E[info.el] || {}).color || "#a87ce8";
+  if (G.fight && !G.fight.done) { const r = G.fightSpecial(W, i); if (r) { view.castT = 0.45; view.castCol = col; toast(r); } renderHotbar(true); renderHud(); return; }
+  e.spell = info.el; const hi = e.hot.indexOf("spell"); if (hi >= 0) e.sel = hi;
+  toast(`${E[info.el].name} 주문을 쥐었다. Space로 부린다.`); renderHotbar(true); renderHud();
 }
 function fightKey(k) { const r = k === "f" ? G.fightAttack(W) : k === "g" ? G.fightSpecial(W) : G.fightCycle(W); if (r && k !== "f") toast(r); const E = window.MAGIC_EL || {}, el = G.ext(W).spell, ec = (E[el] && E[el].color) || "#a87ce8"; if (k === "f" && r) { if (r === "주문을 날렸다") { view.castT = 0.36; view.castCol = ec; } else { view.swing = 0.28; view.swingMax = 0.28; view.slashCol = r.includes("검기") ? ec : null; } } if (k === "g" && r) { if (r === "휘둘러 베기!") { view.swing = 0.32; view.swingMax = 0.32; view.slashCol = null; } else { view.castT = 0.45; view.castCol = ec; } } renderHud(); }
 function renderFight() {
   const F = G.fight, box = $("#fightHud");
   if (!F || !playing()) { if (!box.hidden) box.hidden = true; return; }
   const live = F.foes.filter((f) => f.hp > 0).length, el = G.ext(W).spell, E = window.MAGIC_EL || {}, cur = F.myEls.some((m) => m.id === el) ? E[el] : null;
-  const txt = F.done ? { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐" }[F.done] : `${F.foeName} ${live}/${F.foes.length} · 맞은 횟수 ${F.hits}/${F.maxHit} · ${cur ? cur.name : "맨손"} · ${cur ? cur.special : "휘둘러 베기"} ${F.spec > 0 ? Math.ceil(F.spec) + "초" : "준비"} · 남은 ${Math.max(0, Math.ceil(F.dur - F.t))}초 · Space 공격${F.myEls.length ? " · Z X V G 마법" : ""}`;
+  const txt = F.done ? { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐" }[F.done] : `${F.foeName} ${live}/${F.foes.length} · 맞은 횟수 ${F.hits}/${F.maxHit} · 남은 ${Math.max(0, Math.ceil(F.dur - F.t))}초 · Space 공격${F.myEls.length ? ` · ${G.magicKeys} 마법` : ""}`;
   if (box.textContent !== txt) box.textContent = txt; box.hidden = false;
 }
 function attackFront() {
@@ -474,13 +472,13 @@ function renderHotbar(force) {
   if (!playing()) { $("#hotbar").hidden = true; return; }
   $("#hotbar").hidden = false;
   const e = G.ext(W);
-  const mm = G.myMagic(W), sk = mm.length ? skillSlots() : null;
-  const sig = e.hot.join() + "|" + e.sel + "|" + e.hot.map((id) => e.inv[id] || 0).join() + "|" + (sk ? SKILL_KEYS.map((k) => sk[k]).join() + e.spell : "");
+  const mm = G.myMagic(W), sl = mm.length ? G.spellSlots(W) : null, mk = magicKeyList();
+  const sig = e.hot.join() + "|" + e.sel + "|" + e.hot.map((id) => e.inv[id] || 0).join() + "|" + (sl ? sl.join() + mk.join() : "");
   if (sig === hotSig && !force) return; hotSig = sig;
-  const EL = window.MAGIC_EL || {}, elOf = (v) => (v === "special" ? e.spell : EL[v] ? v : null);
-  const skills = sk ? [h("span", { class: "sep", "aria-hidden": "true" })].concat(SKILL_KEYS.map((k) => { const v = sk[k], el = elOf(v);
-    return h("button", { class: "slot skill" + (v ? "" : " empty"), type: "button", title: `${k.toUpperCase()}: ${skillLabel(v)}`, "aria-label": `마법 칸 ${k.toUpperCase()} ${skillLabel(v)}`, onclick: () => useSkill(k), style: el && EL[el] ? `border-color:${EL[el].color}` : "" },
-      h("span", { class: "k" }, k.toUpperCase()), h("span", { class: "sk", style: el && EL[el] ? `color:${EL[el].color}` : "" }, v === "cycle" ? "⇄" : v ? (EL[el] ? EL[el].name.slice(0, 1) : "?") : "")); })) : [];
+  const EL = window.MAGIC_EL || {};
+  const skills = sl ? [h("span", { class: "sep", "aria-hidden": "true" })].concat(sl.map((nm, i) => { const inf = nm && G.spellInfo(nm), col = inf && EL[inf.el] ? EL[inf.el].color : "", key = mk[i].toUpperCase();
+    return h("button", { class: "slot skill" + (nm ? "" : " empty"), type: "button", title: `${key}: ${nm || "비어 있음"}`, "aria-label": `마법 ${key} ${nm || "비어 있음"}`, onclick: () => useSlot(i), style: col ? `border-color:${col}` : "" },
+      h("span", { class: "k" }, key), nm ? spellIcon(nm, 36) : null); })) : [];
   $("#hotbar").replaceChildren(...e.hot.map((id, i) => {
     const it = G.ITEMS[id], n = e.inv[id] || 0;
     return h("button", { class: "slot" + (!it.tool && !n ? " empty" : ""), type: "button", "aria-pressed": String(i === e.sel), title: `${it.name}${it.tool ? "" : ` ×${n}`}`, "aria-label": `${i + 1}번 ${it.name}`, onclick: () => { e.sel = i; renderHotbar(true); renderHud(); $("#world").focus(); } },
@@ -821,7 +819,7 @@ function greetTick() {   /* 곁을 지나는 주민이 하루 한 번 인사한�
 /* G.ext(W).tut = { cards: {walk: 날}, tips: {id: 날}, t0: 시작한 날, off: 안내 끄기, last: 마지막 쪽지(게임 분), season } */
 function tut() { const e = G.ext(W); return e.tut || (e.tut = { cards: {}, tips: {}, t0: W.day }); }
 const CARDS = touchMode ? [["walk", "막대", "걷기"], ["act", "큰 버튼", "하기"], ["tool", "작은 버튼", "도구"], ["book", "책", "수첩"]]
-  : [["walk", "W A S D", "걷기"], ["run", "Shift", "달리기"], ["act", "E", "하기"], ["tool", "Space", "도구"], ["book", "Tab", "수첩"]];
+  : [["walk", settings.keys === 1 ? "W A S D" : "← ↑ ↓ →", "걷기"], ["run", "Shift", "달리기"], ["act", "E", "하기"], ["tool", "Space", "도구"], ["book", "Tab", "수첩"]];
 const cardDone = new Map();   /* 방금 해 본 카드: 줄을 긋고 잠깐 보여 준 뒤 지운다 */
 function didCard(k) {
   if (!playing() || titleOpen) return; const t = tut(); if (t.cards[k]) return;
@@ -894,7 +892,7 @@ function tutTick() {   /* 1초마다: 처음 일어난 일을 살피고, 밀린 
 /* 창은 수첩 한 권이다(U3). 책갈피 리본 여섯: 나 · 가방 · 소식(내가 알게 된 것) · 세계(세계 자체) · 지도 · 도감. 리본 안에서는 쪽 머리 탭으로 옮겨 다닌다.
    리본 색은 game/ui/ribbon0~5.png 순서. 도움말·저장·직업 고르기 같은 창은 리본 없이 같은 수첩에 뜬다 */
 const GROUPS = {
-  me: { title: "나", tabs: [["info", "정보", "C"], ["rel", "관계", "R"], ["missions", "미션", "Q"], ["inf", "영향력", "U"]] },
+  me: { title: "나", tabs: [["info", "정보", "C"], ["magic", "마법"], ["rel", "관계", "R"], ["missions", "미션", "Q"], ["inf", "영향력", "U"]] },
   bag: { title: "가방", tabs: [["bag", "가방", "I"], ["craft", "만들기", "K"]] },
   news: { title: "소식", tabs: [["paperToday", "신문", "N"], ["story", "이야기", "J"], ["news", "답을 기다리는 일"], ["mail", "편지"]] },
   world: { title: "세계", tabs: [["people", "인물", "P"], ["towns", "마을", "T"], ["nations", "나라"], ["chron", "연대기"]] },
@@ -932,7 +930,7 @@ function renderWin() {
   if (!win) { box.hidden = true; return; }
   if (win === "jobmake" && window.Sims && Sims.running() && $("#win .simwrap")) return; // 시험 중에는 다시 그리지 않는다
   const titles = { jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "안내", born: "", test: "테스트 단계", jobpick: "내 일 정하기" };
-  const fn = { jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
+  const fn = { jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, magic: winMagic, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
   const g = GROUPS[groupOf(win)];
   box.hidden = false;
   const scroll = box.querySelector(".body") && box.dataset.win === win ? box.querySelector(".body").scrollTop : 0;
@@ -998,20 +996,88 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
   const mm = G.myMagic(W), EL = window.MAGIC_EL || {};
   if (mm.length) G.ensureSpell(W);
   const catT = G.staffTierOf ? G.staffTierOf(W) : 1, bm = !!(G.hasManaRing && G.hasManaRing(W));
-  const slotOpts = mm.length ? ["", "special", "cycle", ...mm.map((m) => m.id)] : [];
   const right = [pghead("솜씨"),
     h("h3", null, "성격"), h("div", { class: "traits2" }, [["탐욕", "greed", "#c8963a"], ["선량", "kindness", "#6c9a4a"], ["용기", "bravery", "#b9563f"], ["야망", "ambition", "#5a74a8"]].map(([l, k, c]) => [h("span", null, l), seg(p.traits[k], c)])),
     h("h3", null, "직업 기술"), h("div", { class: "skillrow" }, h("span", { class: "badge2" }, icon("skill", 28)), h("div", null, h("b", null, G.SKILL[p.job].name), G.SKILL[p.job].hint ? h("div", { class: "faint" }, G.SKILL[p.job].hint) : null)),
-    mm.length ? [h("h3", null, `마법 · 촉매 ${catT}계층${bm ? " · 마력 반지" : ""}`), h("div", { class: "magicrow" },
-      h("div", { class: "badges" }, mm.map((m) => h("button", { type: "button", class: "badge2 mbadge", "aria-pressed": String(e.spell === m.id), style: `color:${EL[m.id].color}`, title: `${EL[m.id].name} Lv${m.lv} · ${G.magicTier ? G.magicTier(W, m.id) : 1}계층 · 싸움: ${EL[m.id].special} · 싸움 밖: ${EL[m.id].use}`, onclick: () => { e.spell = m.id; renderWin(); } }, EL[m.id].name.slice(0, 1)))),
-      h("div", { class: "keyslots" }, SKILL_KEYS.map((k) => { const sk = skillSlots(), v = sk[k] || "";   /* 칸을 누를 때마다 넣을 것이 바뀐다 */
-        return h("button", { type: "button", class: "keyslot", title: `${k.toUpperCase()}: ${skillLabel(v)} (누르면 바뀐다)`, onclick: () => { sk[k] = slotOpts[(slotOpts.indexOf(v) + 1) % slotOpts.length] || null; renderHotbar(true); renderWin(); } }, h("kbd", null, k.toUpperCase()), h("span", null, v ? skillLabel(v).slice(0, 4) : "—")); }))),
-      (() => { const D = EL[e.spell]; if (!D) return null; const ut = G.magicTier ? G.magicTier(W, e.spell) : 1, cur = G.spellOf(W, e.spell);   /* 계층: 지팡이(촉매)가 정한다. 그 안에서 싸움 특기를 하나 고른다 */
-        return [h("div", { class: "spellpick" }, G.spellsOf(e.spell).map((s) => h("button", { type: "button", class: "spellbtn", disabled: s.tier > ut, "aria-pressed": String(!!cur && cur.name === s.name), title: `${s.tier}계층 · ${s.desc}`, onclick: () => { G.pickSpell(W, e.spell, s.name); renderWin(); } }, s.name))),
-          h("p", { class: "faint" }, `${cur ? cur.desc : ""} · 주문으로: ${D.use}${bm ? " · 검을 들면 속성 검기" : ""}`)]; })()] : null,
+    mm.length ? [h("h3", null, `마법 · 촉매 ${catT}계층${bm ? " · 마력 반지" : ""}`), h("div", { class: "mgmini" }, G.spellSlots(W).map((nm, i) => h("button", { type: "button", class: "mgslot", title: nm || "비어 있음", onclick: () => openWin("magic") }, h("span", { class: "mgc" }, nm ? spellIcon(nm, 40) : null), h("kbd", null, magicKeyList()[i].toUpperCase()))))] : null,
     h("h3", null, "아는 것"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id));   /* 아는 것만 (모르는 것의 수는 알려 주지 않는다) */
       return ks.length ? h("div", { class: "badges" }, ks.map((k) => h("button", { type: "button", class: "badge2 kbadge" + (k.lost ? " lost" : ""), title: `${k.name}${A.skillLv(p, k.id) >= 2 ? ` · ${A.SKILL_LV_NAME[A.skillLv(p, k.id)]}` : ""}`, onclick: () => openWin("codex", "k:" + k.id) }, k.name.slice(0, 2)))) : h("p", { class: "faint" }, "아직 없다."); })()];
   return [spread(left, right)];
+}
+/* 수첩 '마법' 장 (docs/UI_MAGIC_BOOK.md): 왼쪽 속성 고리와 아는 마법 동전, 오른쪽 챙긴 마법 셋과 고른 마법 미리보기 */
+let magicEl = null, magicSel = null, magicSlot = -1;
+const SPICON = new Map(), iconWait = [];
+/** 마법 동전 그림: 그 마법 효과에서 가장 꽉 찬 한 장면을 떠 온다(처음 한 번 굽고 기억) */
+function spellIcon(name, px) {
+  const c = document.createElement("canvas"); c.width = c.height = 72; c.className = "spico"; c.style.width = c.style.height = px + "px";
+  const put = () => { const src = SPICON.get(name); if (src) c.getContext("2d").drawImage(src, 0, 0); };
+  if (SPICON.has(name)) put(); else { iconWait.push([name, put]); if (iconWait.length === 1) setTimeout(iconRun, 0); }
+  return c;
+}
+async function iconRun() {
+  if (!window.SFX) { setTimeout(iconRun, 300); return; }
+  await window.SFX.ready;
+  const [nm, cb] = iconWait.shift();
+  if (!SPICON.has(nm)) { try { SPICON.set(nm, bakeIcon(nm)); } catch (e) { SPICON.set(nm, null); } }
+  cb(); for (let i = iconWait.length - 1; i >= 0; i--) if (SPICON.has(iconWait[i][0])) iconWait.splice(i, 1)[0][1]();
+  if (iconWait.length) setTimeout(iconRun, 0);
+}
+function bakeIcon(name) {
+  const S = window.SFX, Wd = 200, Hd = 160, it = S.play(name, { x: 50, y: 120, tx: 150, ty: 118, seed: 7 }), best = document.createElement("canvas"), tmp = document.createElement("canvas");
+  best.width = tmp.width = Wd; best.height = tmp.height = Hd; const bx = best.getContext("2d"), tx = tmp.getContext("2d", { willReadFrequently: true });
+  let top = -1, mx = Wd / 2, my = Hd / 2;
+  for (let t = 0, k = 0; it && !it.done() && t < 6; t += 1 / 30, k++) {
+    it.update(1 / 30); if (k % 3) continue;
+    tx.clearRect(0, 0, Wd, Hd); it.draw(tx, 1); const d = tx.getImageData(0, 0, Wd, Hd).data; let n = 0, sx = 0, sy = 0;
+    for (let i = 3; i < d.length; i += 8) if (d[i]) { n++; const q = (i - 3) / 4; sx += q % Wd; sy += (q / Wd) | 0; }
+    if (n > top) { top = n; mx = sx / (n || 1); my = sy / (n || 1); bx.clearRect(0, 0, Wd, Hd); bx.drawImage(tmp, 0, 0); }
+  }
+  const out = document.createElement("canvas"); out.width = out.height = 72; const ox = out.getContext("2d");
+  if (top > 60) { ox.drawImage(best, Math.round(mx - 36), Math.round(my - 36), 72, 72, 0, 0, 72, 72); return out; }
+  /* 장면이 거의 빈 마법(내달리기): 속성 빛깔 겹화살 */
+  const col = ((window.MAGIC_EL || {})[(G.spellInfo(name) || {}).el] || {}).color || "#e8e4dc";
+  for (const [x0, c] of [[18, "#2a2226"], [20, col], [34, "#2a2226"], [36, col]]) { ox.fillStyle = c; for (let y = 0; y < 13; y++) { const w = c === col ? 6 : 10; ox.fillRect(x0 + (y < 7 ? y : 12 - y) * 2 - (c === col ? 0 : 2), 23 + y * 2, w, 2); } }
+  return out;
+}
+/** 고른 마법이 시전자와 목표 사이에서 되풀이된다 */
+function magicPreview(name) {
+  const c = h("canvas", { class: "mgpv", width: 320, height: 120 }), me = { c, name, inst: null, wait: 0.3, last: performance.now() };
+  const tick = (now) => {
+    if (!c.isConnected && me.started) return; me.started = true;
+    const x = c.getContext("2d"), dt = Math.min(0.05, (now - me.last) / 1000); me.last = now;
+    x.fillStyle = "#3a2a20"; x.fillRect(0, 0, 320, 120);
+    for (const [px, col] of [[70, "#e8e4dc"], [250, "#c05040"]]) { x.fillStyle = "#1d1620"; x.fillRect(px - 12, 72, 24, 36); x.fillStyle = col; x.fillRect(px - 11, 73, 22, 34); x.fillStyle = "#f0c8a0"; x.fillRect(px - 7, 76, 14, 11); }
+    if (window.SFX && window.SFX.SPELLS[name]) {
+      if (!me.inst || me.inst.done()) { me.wait += dt; if (me.wait > 0.5) { me.inst = window.SFX.play(name, { x: 70, y: 108, tx: 250, ty: 106, seed: 5 }); me.wait = 0; } }
+      if (me.inst) { me.inst.update(dt); me.inst.draw(x, 1); }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick); return c;
+}
+function winMagic() {
+  const mm = G.myMagic(W), EL = window.MAGIC_EL || {};
+  if (!mm.length) return [spread([pghead("마법"), h("p", { class: "faint" }, "아직 익힌 마법이 없어요. 마탑에서 배워요.")], [pghead("챙긴 마법")])];
+  const firstOf = (el) => (G.spellsOf(el).find((s) => s.tier <= G.magicTier(W, el)) || {}).name;
+  if (!mm.some((m) => m.id === magicEl)) magicEl = (mm.find((m) => m.id === G.ext(W).spell) || mm[0]).id;
+  const slots = G.spellSlots(W), keysU = magicKeyList().map((k) => k.toUpperCase()), ut = G.magicTier(W, magicEl);
+  if (!magicSel || !G.knowsSpell(W, magicSel)) magicSel = slots.find(Boolean) || firstOf(magicEl);
+  const sel = G.spellInfo(magicSel), at = slots.indexOf(magicSel), can = G.canSwapSpells(W), tags = ((window.SFX && window.SFX.SPELLS[magicSel]) || {}).tags || [];
+  const left = [pghead("마법"),
+    h("div", { class: "mgtop" }, h("div", { class: "mgels" }, mm.map((m) => h("button", { type: "button", class: "mgel", "aria-pressed": String(m.id === magicEl), onclick: () => { magicEl = m.id; magicSel = firstOf(m.id); renderWin(); } }, h("i", { style: `background:${EL[m.id].color}` }), h("span", null, EL[m.id].name)))),
+      h("small", { class: "faint" }, `촉매 ${G.staffTierOf(W)}계층`)),
+    h("div", { class: "mgcoins" }, G.spellsOf(magicEl).map((s) => { const lk = s.tier > ut, j = slots.indexOf(s.name);
+      return h("button", { type: "button", class: "mgcoin" + (lk ? " lock" : ""), disabled: lk, "aria-pressed": String(s.name === magicSel), onclick: () => { magicSel = s.name; renderWin(); } },
+        h("span", { class: "mgc" }, spellIcon(s.name, 52), j >= 0 ? h("b", { class: "key" }, keysU[j]) : null), h("span", { class: "nm" }, lk ? `${s.tier}계층` : s.name)); }))];
+  const right = [pghead("챙긴 마법"),
+    h("div", { class: "mgslots" }, slots.map((nm, i) => h("button", { type: "button", class: "mgslot", "aria-pressed": String(i === magicSlot), onclick: () => { magicSlot = magicSlot === i ? -1 : i; if (nm) { magicSel = nm; magicEl = G.spellInfo(nm).el; } renderWin(); } },
+      h("span", { class: "mgc" }, nm ? spellIcon(nm, 64) : null), h("span", { class: "nm" }, nm || "비어 있음"), h("kbd", null, keysU[i])))),
+    sel ? h("div", { class: "mgdet" }, magicPreview(magicSel), h("div", { class: "mginfo" }, h("h3", { class: "mgname" }, magicSel), h("p", { class: "faint" }, [EL[sel.el].name, ...tags, `${sel.sp.tier}계층`].join(" · ")), h("p", null, sel.sp.desc),
+      h("div", { class: "mgbtns" }, at >= 0
+        ? h("button", { type: "button", class: "wbtn", disabled: !can, onclick: () => { G.unequipSpell(W, at); magicSlot = -1; renderHotbar(true); renderWin(); } }, "내려놓기")
+        : h("button", { type: "button", class: "wbtn gold", disabled: !can, onclick: () => { G.equipSpell(W, magicSel, magicSlot); magicSlot = -1; renderHotbar(true); renderWin(); } }, "챙기기"),
+        can ? null : h("small", { class: "faint" }, "쉼터에서 바꿀 수 있어요")))) : null];
+  return [spread(left, right, "mgbook")];
 }
 /** 마을이 보는 나 (docs/TALK_CHOICES.md 10): 숫자 없이, 나를 부르는 말과 그 말이 어디서 퍼졌는지, 무리마다 한 줄 */
 function repSection(p) {
@@ -1553,13 +1619,13 @@ const KB = [["Tab", "Q", "W", "E", "R"], ["A", "S", "D", "F", "G", "H"], ["Shift
 const KB_WORD = { W: "걷기", E: "하기", Shift: "달리기", Tab: "수첩", H: "안내", F: "덤비기" };
 function winHelp() {   /* 수첩 '안내' 장: 왼쪽 쪽 조작(키보드 그림, 쓰는 키에 한 단어), 오른쪽 쪽 지금까지 본 쪽지 (docs/UI_TUTORIAL.md) */
   const k = (a, b) => [h("span", null, a.split(" ").map((x) => h("kbd", null, x))), h("span", null, b)];
-  const lit = new Set(["W", "A", "S", "D", ...Object.keys(KB_WORD)]);
+  const kw = settings.keys === 1 ? KB_WORD : { ...KB_WORD, W: "", A: "마법", S: "마법", D: "마법" }, lit = new Set([...(settings.keys === 1 ? ["W", "A", "S", "D"] : []), ...Object.keys(kw).filter((x) => kw[x])]);
   const left = [pghead("조작"),
     touchMode ? h("div", { class: "lines" }, [["막대", "걷기"], ["큰 버튼", "하기 (글자가 지금 할 일)"], ["작은 버튼", "도구 · 공격"], ["책", "수첩"]].map(([a, b]) => h("div", { class: "line" }, h("span", { class: "d" }, a), h("span", { class: "t" }, b))))
-      : [h("div", { class: "kbd" }, KB.map((row, r) => h("div", { class: "kbrow", style: `margin-left:${r * 16}px` }, row.map((x) => h("span", { class: "kb" + (lit.has(x) ? " on" : "") + (x.length > 1 ? " wide" : "") }, h("kbd", null, x), KB_WORD[x] ? h("small", null, KB_WORD[x]) : null)))),
+      : [h("div", { class: "kbd" }, KB.map((row, r) => h("div", { class: "kbrow", style: `margin-left:${r * 16}px` }, row.map((x) => h("span", { class: "kb" + (lit.has(x) ? " on" : "") + (x.length > 1 ? " wide" : "") }, h("kbd", null, x), kw[x] ? h("small", null, kw[x]) : null)))),
           h("div", { class: "kbrow" }, h("span", { class: "kb on space" }, h("kbd", null, "Space"), h("small", null, "도구")))),
-        h("p", { class: "faint" }, "1 ~ 0 단축바 · Z X V G 마법 · 휠 확대")],
-    h("details", { class: "morekeys" }, h("summary", null, "더 보기"), h("div", { class: "keys" }, k("W A S D", "걷기 (방향키도 된다)"), k("Shift", "달리기 (기력을 쓴다)"), k("E", "상호작용: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기). Enter도 같다"), k("Space", "공격·도구 쓰기: 곁에 덤비는 짐승이 있으면 그쪽을 친다. 맨손이면 주먹질(줍기는 E). 말을 걸거나 건물을 열지 않는다"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
+        h("p", { class: "faint" }, `${settings.keys === 1 ? "W A S D" : "방향키"} 걷기 · ${magicKeyList().join(" ").toUpperCase()} 마법 · 1 ~ 0 단축바 · 휠 확대`)],
+    h("details", { class: "morekeys" }, h("summary", null, "더 보기"), h("div", { class: "keys" }, k(settings.keys === 1 ? "W A S D" : "← ↑ ↓ →", "걷기"), k(magicKeyList().join(" ").toUpperCase(), "챙긴 마법 셋"), k("Shift", "달리기 (기력을 쓴다)"), k("E", "상호작용: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기). Enter도 같다"), k("Space", "공격·도구 쓰기: 곁에 덤비는 짐승이 있으면 그쪽을 친다. 맨손이면 주먹질(줍기는 E). 말을 걸거나 건물을 열지 않는다"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
       k("좌클릭", "도구 쓰기 · 걸어가기 · 말 걸기"), k("우클릭", "그냥 걸어가기"), k("휠", "확대 · 축소"), k("C I K R Q", "나: 정보·가방·만들기·관계·미션"), k("N J", "소식: 신문·이야기"), k("P T", "세계: 인물·마을"), k("M B H", "지도 · 도감 · 도움말"), k("Esc", "창 닫기")))];
   const t = playing() ? tut() : { tips: {} }, seen = Object.keys(TIPS).filter((id) => t.tips[id]);
   if (!seen.includes(helpSel)) helpSel = seen[0] || null;
@@ -1976,12 +2042,16 @@ function setupTouch() {
   const act = h("button", { class: "padbtn big", type: "button", "aria-label": "행동" }, "말 걸기");
   const use = h("button", { class: "padbtn atk", type: "button", "aria-label": "공격" }, "공격");
   const tool = h("button", { class: "padbtn tool", type: "button", "aria-label": "도구 (길게 누르면 단축칸)" });
-  const spc = h("button", { class: "padbtn s270", type: "button", "aria-label": "특기", hidden: true }, "특기"), cyc = h("button", { class: "padbtn s225", type: "button", "aria-label": "속성 바꾸기", hidden: true }, "속성"); // 싸움 중에만 (도구 자리를 쓴다)
+  const sps = [0, 1, 2].map((i) => h("button", { class: `padbtn sp sp${i}`, type: "button", "aria-label": `마법 ${i + 1}`, hidden: true }));   /* 챙긴 마법 셋: 싸움 중에만 큰 버튼 둘레에 (도구 자리를 쓴다) */
   const fan = h("div", { class: "fan", hidden: true });
   /* 엄지 호: 큰 버튼 둘레 반지름 96px에 작은 버튼을 180°·225°·270°로 고르게. 부채꼴은 바깥 반지름 168px에 180°~270° */
-  $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, act, use, tool, spc, cyc, fan)));
-  spc.addEventListener("click", () => { if (playing() && G.fight) useSkill("z"); }); cyc.addEventListener("click", () => { if (playing() && G.fight) useSkill("x"); });   // 휴대폰: 마법 칸 Z·X
-  setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()); if (spc.hidden === on) { spc.hidden = !on; cyc.hidden = !on || !G.fight.myEls.length; tool.hidden = on; } }, 250);
+  $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, act, use, tool, ...sps, fan)));
+  sps.forEach((b, i) => b.addEventListener("click", () => { if (playing() && G.fight) useSlot(i); }));
+  let spSig = "";
+  setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()), sl = on && G.myMagic(W).length ? G.spellSlots(W) : [null, null, null], F = G.fight;
+    const sig = on + sl.join();
+    if (sig !== spSig) { spSig = sig; tool.hidden = on; sps.forEach((b, i) => { b.hidden = !sl[i]; b.replaceChildren(sl[i] ? spellIcon(sl[i], 40) : ""); }); }
+    if (on) sps.forEach((b, i) => b.classList.toggle("cool", ((F.specs || [])[i] || 0) > 0)); }, 250);
   // 버튼 글자는 지금 누르면 일어날 일 (말 걸기·갈기·줍기·들어가기…)
   setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) { act.textContent = a.label; if (W.day - tut().t0 < 3 && !tut().off) { act.classList.remove("ping"); void act.offsetWidth; act.classList.add("ping"); } } }, 200);
   let toolSig = "";
@@ -2214,6 +2284,7 @@ function renderTitle() {
       row("화면 흔들림", sel("shake", [[1, "보통"], [0.5, "약하게"], [0, "끄기"]])),
       row("번쩍임", sel("flash", [[1, "켜기"], [0, "끄기"]])),
       row("소리", sel("sound", [[1, "켜기"], [0, "끄기"]])),
+      row("조작", sel("keys", [[0, "방향키로 걷기 · A S D 마법"], [1, "WASD로 걷기 · J K L 마법"]])),
       h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."));
   } else body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "종료"), h("p", null, W && W.player ? "지금 세계를 저장했다. 이 탭을 닫으면 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫으면 된다."));
   el.replaceChildren(h("div", { class: "ttbox" + (titlePanel === "main" ? "" : " sub") }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));

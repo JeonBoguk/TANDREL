@@ -599,6 +599,41 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .badge2.kbadge.lost { color: #5a3a8a; }
 .badge2.mbadge[aria-pressed="true"] { filter: drop-shadow(0 0 0 #000); outline: 3px solid var(--accent); outline-offset: -4px; }
 .keyslots { display: flex; gap: 4px; }
+/* 수첩 '마법' 장 (docs/UI_MAGIC_BOOK.md) */
+.mgtop { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 4px 0 12px; }
+.mgels { display: flex; gap: 12px; flex-wrap: wrap; }
+.mgel { display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; border-bottom: 3px solid transparent; padding: 0 0 3px; font: 12px var(--pix); color: #7a6448; cursor: pointer; }
+.mgel i { display: block; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #3a2416; }
+.mgel[aria-pressed="true"] { color: #3a2416; font-weight: 700; border-bottom-color: #3a2416; }
+.mgcoins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 6px; }
+.mgcoin, .mgslot { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; font: 12px var(--pix); color: #3a2416; cursor: pointer; }
+.mgc { position: relative; width: 60px; height: 60px; border-radius: 50%; background: #3a2a20; border: 2px solid #b08440; display: grid; place-items: center; }
+.mgc .spico { image-rendering: pixelated; border-radius: 50%; }
+.mgcoin[aria-pressed="true"] .mgc, .mgslot[aria-pressed="true"] .mgc { border: 3px solid #d6b45a; }
+.mgcoin.lock { cursor: default; color: #9a8a70; }
+.mgcoin.lock .spico { opacity: 0.2; }
+.mgc .key { position: absolute; right: -6px; top: -6px; font: 700 11px var(--pix); background: #efe2c4; border: 2px solid #3a2416; border-radius: 3px; padding: 0 4px; }
+.mgslots { display: flex; gap: 24px; justify-content: center; margin: 6px 0 10px; }
+.mgslot .mgc { width: 74px; height: 74px; }
+.mgslot kbd, .mgmini kbd { font: 700 11px var(--pix); border: 2px solid #3a2416; border-radius: 3px; padding: 0 5px; background: #efe2c4; }
+.mgmini { display: flex; gap: 14px; margin: 4px 0 8px; }
+.mgmini .mgc { width: 46px; height: 46px; }
+.mgpv { display: block; width: 100%; max-width: 380px; image-rendering: pixelated; border: 3px solid #b08440; margin: 4px auto 8px; }
+.spread h3.mgname { margin: 2px 0; font-size: 18px; color: #3a2416; }
+.mgbtns { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.touch .mgc { width: 44px; height: 44px; }
+.touch .mgc .spico { width: 38px !important; height: 38px !important; }
+.touch .mgslot .mgc { width: 46px; height: 46px; }
+.touch .mgslot .mgc .spico { width: 40px !important; height: 40px !important; }
+.touch .mgslots { gap: 12px; margin: 2px 0 4px; }
+.touch .mgdet { display: grid; grid-template-columns: 46% 1fr; gap: 8px; align-items: start; }
+.touch .mgpv { margin: 0; }
+.touch .mginfo p { margin: 2px 0; font-size: 12px; }
+.touch .mgbtns .wbtn { min-height: 44px; }
+.touch .mgslot .nm { display: none; }
+.touch .spread h3.mgname { font-size: 15px; }
+.touch .mgbtns { margin-top: 2px; }
+.touch .mgcoins { gap: 6px 2px; }
 .spellpick { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
 .spellbtn { font: 12px var(--pix); color: #3a2416; background: #efe2c4; border: 2px solid #5a3a24; padding: 3px 7px; cursor: pointer; }
 .spellbtn[aria-pressed="true"] { background: #5a3a24; color: #fff4d6; }
@@ -986,8 +1021,12 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .touch .padacts .padbtn.big { left: 148px; top: 148px; width: 84px; height: 84px; background: #a8322a; color: #fff4dc; font-size: 13px; line-height: 1.2; text-align: center; padding: 6px; }
 .touch .padacts .padbtn.atk { left: 66px; top: 144px; }
 .touch .padacts .padbtn.tool { left: 128px; top: 71px; }
-.touch .padacts .padbtn.s225 { left: 106px; top: 82px; }
-.touch .padacts .padbtn.s270 { left: 178px; top: 66px; }
+.touch .padacts .padbtn.sp { background: #3a2a20; border-color: #b08440; overflow: hidden; }
+.touch .padacts .padbtn.sp.cool { opacity: 0.45; }
+.touch .padacts .padbtn.sp0 { left: 4px; top: 118px; }
+.touch .padacts .padbtn.sp1 { left: 46px; top: 58px; }
+.touch .padacts .padbtn.sp2 { left: 112px; top: 22px; }
+.touch .padbtn.sp canvas { image-rendering: pixelated; }
 .touch .pad:has(.fan:not([hidden])) { z-index: 7; }   /* 부채꼴은 수첩 버튼 위로 */
 .touch .padbtn.tool canvas { width: 30px !important; height: 30px !important; image-rendering: pixelated; }
 .touch .fan { position: absolute; left: 190px; top: 190px; width: 0; height: 0; }

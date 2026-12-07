@@ -555,6 +555,33 @@
       G.tickFx(1 / 1.6 + 0.01, true); t.check(G.trauma === 0 && G.hitStop === 0 && G.shake === 0, "시간이 지나면 0으로 돌아온다");
       G.endFight(W, "fled"); G.updateFight(W, 3); p.at_war = false; W.war.active = false; zero();
     } },
+    { id: "spellslots", name: "챙긴 마법 셋: 익히면 채워지고, 쉼터에서만 바꾸며, 싸움에선 칸마다 따로 쓴다", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      for (const k of ["staff_wood", "staff_silver", "staff_gem", "staff_ancient"]) e.inv[k] = 0;
+      A.learn(p, "magic_fire"); A.learn(p, "magic_frost"); G.ensureSpell(W); delete e.spellSlots;
+      const want = G.myMagic(W).slice(0, 3).map((m) => G.spellOf(W, m.id).name), sl = G.spellSlots(W);
+      t.check(want.every((n, i) => sl[i] === n), `처음 칸은 익힌 속성의 특기: ${sl.join(", ")}`);
+      const out = { x: W.ppos.x, y: W.ppos.y }, inn = G.homeBuilding(W);
+      t.check(!G.canSwapSpells(W) && !G.equipSpell(W, "점화", 2), "밖에서는 못 바꾼다");
+      W.ppos = { x: inn.x + inn.w / 2, y: inn.y + inn.h / 2 };
+      t.check(G.canSwapSpells(W), "집(여관) 안에서는 바꾼다");
+      G.unequipSpell(W, 2);
+      t.check(G.equipSpell(W, "점화", 2) && sl[2] === "점화", "빈 칸에 점화");
+      t.check(!G.equipSpell(W, "고드름 감옥", 0), "촉매 계층이 모자라면 못 챙긴다");
+      const s0 = sl[0];
+      t.check(G.equipSpell(W, "점화", 0) && sl[0] === "점화" && sl[2] === s0, "이미 챙긴 마법은 자리만 맞바꾼다");
+      t.check(new Set(sl.filter(Boolean)).size === sl.filter(Boolean).length, "같은 마법은 한 번만");
+      t.check(G.unequipSpell(W, 1) && sl[1] === null, "내려놓기");
+      W.ppos = out;
+      W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10;
+      const c = G.MAP.places.find((q) => q.kind === "camp"); G.doBuilding(W, c, "frontline"); const F = G.fight;
+      if (!F) { t.check(false, "싸움터"); return; }
+      F.foes.forEach((f, i) => Object.assign(f, { hp: 99, x: W.ppos.x + 1.5 + i * 0.4, y: W.ppos.y }));
+      const r0 = G.fightSpecial(W, 0), r2 = G.fightSpecial(W, 2), again = G.fightSpecial(W, 0), none = G.fightSpecial(W, 1);
+      t.check(/점화/.test(r0 || "") && (r2 || "").includes(s0) && again === null && none === null, `칸마다 따로: ${r0} / ${r2} / 다시 ${again} / 빈 칸 ${none}`);
+      t.check(!G.equipSpell(W, sl[2], 1), "싸움 중에는 못 바꾼다");
+      G.endFight(W, "fled"); G.updateFight(W, 3); p.at_war = false; W.war.active = false;
+    } },
     { id: "morespells", name: "속성다운 마법 25개: 촉매 계층이 되면 고르고, 싸움 특기로 쓰면 저마다 쓰임이 난다", run(t) {
       const W = t.w, p = t.p(), e = t.e(), EL = root.MAGIC_EL;
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;

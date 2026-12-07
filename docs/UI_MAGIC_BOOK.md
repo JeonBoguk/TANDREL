@@ -1,6 +1,6 @@
 # 수첩 '마법' 장: 마법 고르기와 챙긴 마법
 
-2026-12-07. 시안이며 아직 짓지 않았다. 마법의 짜임은 `docs/MAGIC_COMBOS.md`, 큰 단추 둘레의 단추 셋은 `docs/UI_HUD_V2.md`를 따른다.
+2026-12-07. 지었다(`ui.js` winMagic · useSlot, `game.js` spellSlots · equipSpell). 마법의 짜임은 `docs/MAGIC_COMBOS.md`, 큰 단추 둘레의 단추 셋은 `docs/UI_HUD_V2.md`를 따른다.
 
 ## 1. 지금
 
