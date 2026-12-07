@@ -2132,20 +2132,22 @@ function setupTouch() {
   const act = h("button", { class: "padbtn big", type: "button", "aria-label": "행동" }, "말 걸기");
   const use = h("button", { class: "padbtn atk", type: "button", "aria-label": "공격" }, "공격");
   const tool = h("button", { class: "padbtn tool", type: "button", "aria-label": "도구 (길게 누르면 단축칸)" });
-  const sps = [0, 1, 2].map((i) => h("button", { class: `padbtn sp sp${i}`, type: "button", "aria-label": `마법 ${i + 1}`, hidden: true }));   /* 장착한 마법 셋: 싸움 중에만 큰 버튼 둘레에 (도구 자리를 쓴다) */
+  const sps = [0, 1, 2].map((i) => h("button", { class: `padbtn sp sp${i}`, type: "button", "aria-label": `마법 ${i + 1}`, hidden: true }));
+  const aimKnob = h("span", { class: "knob" }), aimPad = h("div", { class: "aimpad", hidden: true, "aria-hidden": "true" }, aimKnob);   /* 겨누는 동안 단추 위에 뜨는 손잡이와 끌 수 있는 테 */
+  const aimShow = (b, dx, dy) => { const R = 52, L = Math.hypot(dx, dy) || 1, k = Math.min(1, R / L); aimPad.hidden = false; aimPad.style.left = `${b.offsetLeft + b.offsetWidth / 2}px`; aimPad.style.top = `${b.offsetTop + b.offsetHeight / 2}px`; aimKnob.style.transform = `translate(${dx * k}px, ${dy * k}px)`; };   /* 장착한 마법 셋: 싸움 중에만 큰 버튼 둘레에 (도구 자리를 쓴다) */
   const fan = h("div", { class: "fan", hidden: true });
   /* 엄지 호: 큰 버튼 둘레 반지름 96px에 작은 버튼을 180°·225°·270°로 고르게. 부채꼴은 바깥 반지름 168px에 180°~270° */
-  $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, act, use, tool, ...sps, fan)));
+  $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, act, use, tool, ...sps, aimPad, fan)));
   sps.forEach((b, i) => {   /* 마법 단추: 누르고 끌면 그쪽으로 겨누고, 떼면 나간다. 끌지 않고 떼면 가까운 적에게 */
-    b.addEventListener("pointerdown", (ev) => { if (!playing() || !G.fight) return; ev.preventDefault(); try { b.setPointerCapture(ev.pointerId); } catch (er) {} if (!aimStart(i, "touch", ev)) aiming = { i, sh: null, src: "touch", ox: ev.clientX, oy: ev.clientY, t0: performance.now() }; });
+    b.addEventListener("pointerdown", (ev) => { if (!playing() || !G.fight) return; ev.preventDefault(); try { b.setPointerCapture(ev.pointerId); } catch (er) {} if (!aimStart(i, "touch", ev)) aiming = { i, sh: null, src: "touch", ox: ev.clientX, oy: ev.clientY, t0: performance.now() }; else aimShow(b, 0, 0); });
     b.addEventListener("pointermove", (ev) => {
       const a = aiming; if (!a || a.src !== "touch" || a.i !== i || !a.sh) return;
-      const dx = ev.clientX - a.ox, dy = ev.clientY - a.oy, L = Math.hypot(dx, dy);
+      const dx = ev.clientX - a.ox, dy = ev.clientY - a.oy, L = Math.hypot(dx, dy); aimShow(b, dx, dy);
       if (L < 16) { a.moved = false; a.aim = null; return; }
       const R = a.sh.range, dist = a.sh.type === "line" ? R : Math.min(R, (L / 90) * R); a.moved = true; a.aim = { x: W.ppos.x + (dx / L) * dist, y: W.ppos.y + (dy / L) * dist };
     });
-    b.addEventListener("pointerup", () => { const a = aiming; if (!a || a.src !== "touch" || a.i !== i) return; if (!a.sh) { aiming = null; useSlot(i); } else aimCast(); });
-    b.addEventListener("pointercancel", () => { aiming = null; G.aim = null; });
+    b.addEventListener("pointerup", () => { aimPad.hidden = true; const a = aiming; if (!a || a.src !== "touch" || a.i !== i) return; if (!a.sh) { aiming = null; useSlot(i); } else aimCast(); });
+    b.addEventListener("pointercancel", () => { aimPad.hidden = true; aiming = null; G.aim = null; });
   });
   let spSig = "";
   setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()), sl = on && G.myMagic(W).length ? G.spellSlots(W) : [null, null, null], F = G.fight;
