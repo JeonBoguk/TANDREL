@@ -1,40 +1,76 @@
-// 사용법: game/ 폴더를 8766 포트로 띄운 뒤 (cd game && python3 -m http.server 8766) 저장소 루트에서 node tools/shots.js
-// UI 점검용 스크린샷: 데스크톱과 휴대폰
-const { chromium, devices } = require('playwright');
+// 사용법: game/ 폴더를 8766 포트로 띄운 뒤 (cd game && python3 -m http.server 8766) 저장소 루트에서
+//   node tools/shots.js            → 모든 기종
+//   node tools/shots.js iphone14pro ipad   → 고른 기종만
+// 기종마다 shots/<기종>_title|play|talk.png 를 찍고, 화면 밖으로 나가거나 서로 겹치는 HUD를 적는다.
+// 휴대폰은 가로만(세로는 '눕혀 주세요' 화면). 크기는 CSS 픽셀, '-safari'는 주소창·아래 막대를 뺀 대략의 크기.
+const { chromium } = require('playwright');
+const phone = (w, h, dpr = 3) => ({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, isMobile: true, hasTouch: true });
+const DEVICES = {
+  desk: { viewport: { width: 1280, height: 800 } },
+  'desk-small': { viewport: { width: 1024, height: 640 } },
+  ipad: phone(1024, 768, 2),                 // 4:3 태블릿
+  iphone14pro: phone(852, 393),              // 2.17:1, 홈 화면에 추가해 전체 화면으로
+  'iphone14pro-safari': phone(852, 340),     // 사파리 가로: 주소창이 세로를 먹는다 (대략)
+  'iphone-se': phone(667, 375, 2),           // 16:9 작은 아이폰
+  'galaxy-s23': phone(780, 360),             // 흔한 안드로이드
+  'android-small': phone(640, 360, 2),       // 작은 안드로이드
+};
+const D = 'shots/';
+async function start(p) {
+  await p.goto('http://localhost:8766/index.html'); await p.waitForSelector('.tbtn', { timeout: 20000 }); await p.waitForTimeout(800);
+  await p.click('.tbtn:has-text("새 게임")', { timeout: 5000 }); await p.waitForTimeout(2500);
+  for (let i = 0; i < 14; i++) {   // 마을 고르기·면담: 보이는 대로 첫 칸을 고른다
+    if (await p.evaluate(() => !!(window.asteriaWorld && asteriaWorld() && asteriaWorld().player))) break;
+    const c = (sel) => p.click(sel, { timeout: 3000 }).catch(() => {});
+    if (await p.locator('#bName').count()) { await p.fill('#bName', '하늘'); await c('#win button[type=submit]'); }
+    else if (await p.locator('#win .wbtn.gold').count()) await c('#win .wbtn.gold');
+    else if (await p.locator('#win .ntowns button').count()) await c('#win .ntowns button >> nth=0');
+    else if (await p.locator('#win .opt').count()) await c('#win .opt >> nth=0');
+    await p.waitForTimeout(1200);
+  }
+  await p.waitForTimeout(1500);
+  for (let k = 0; k < 10 && !(await p.evaluate(() => document.querySelector('#talk').hidden)); k++) { await p.click('#talk .tpanel', { timeout: 2000 }).catch(() => {}); await p.waitForTimeout(350); }
+}
+/** 화면 밖으로 나간 것, 서로 겹치는 HUD, 가로 스크롤 */
+const LAYOUT = () => {
+  const vw = innerWidth, vh = innerHeight, out = [], boxes = [];
+  if (document.scrollingElement.scrollWidth > vw + 1) out.push(`가로 스크롤 ${document.scrollingElement.scrollWidth}>${vw}`);
+  for (const sel of ['.tl', '.tr', '.hotbar', '#pad .padbig, #pad .padbtn.big', '.book', '#talk:not([hidden]) .tpanel', '#win:not([hidden])', '.mail', '.handname']) {
+    for (const e of document.querySelectorAll(sel)) {
+      const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden') continue;
+      if (r.left < -1 || r.top < -1 || r.right > vw + 1 || r.bottom > vh + 1) out.push(`${sel} 화면 밖 (${Math.round(r.left)},${Math.round(r.top)})-(${Math.round(r.right)},${Math.round(r.bottom)}) / ${vw}x${vh}`);
+      boxes.push([sel, r]);
+    }
+  }
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const [a, r] = boxes[i], [b, s] = boxes[j]; if (a.includes('talk') || b.includes('talk') || a.includes('#win') || b.includes('#win')) continue;   // 창·대화는 HUD를 덮어도 된다
+    const ox = Math.min(r.right, s.right) - Math.max(r.left, s.left), oy = Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top);
+    if (ox > 4 && oy > 4) out.push(`겹침: ${a} ↔ ${b} (${Math.round(ox)}x${Math.round(oy)})`);
+  }
+  return out;
+};
 (async () => {
-  const mode = process.argv[2] || 'desk';
-  const b = await chromium.launch();
-  const ctx = mode === 'mobile' ? await b.newContext({ ...devices['iPhone 13'] }) : await b.newContext({ viewport: { width: 1280, height: 800 } });
-  const p = await ctx.newPage();
-  const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  const shot = (n) => p.screenshot({ path: `shots/u_${mode}_${n}.png` });
-  await p.goto('http://localhost:8766/index.html'); await p.waitForTimeout(2500); await shot('title');
-  await p.click('.tbtn:has-text("새 게임")'); await p.click('.tpanel .wbtn.gold'); await p.waitForTimeout(2500);
-  // 촌장 면담: 마을 → 이름 → 겨레 → 부를 말 → 하는 일 → 시작
-  await p.click('#win .opt >> nth=0'); await p.waitForTimeout(2500); await shot('interview');
-  await p.fill('#bName', '하늘'); await p.click('#win button[type=submit]'); await p.waitForTimeout(300);
-  for (let k = 0; k < 3; k++) { await p.click('#win .opt >> nth=0'); await p.waitForTimeout(300); }
-  await p.click('#win .wbtn.gold'); await p.waitForTimeout(800);
-  // 미션 두 개 받아 두기
-  await p.evaluate(() => { const W = asteriaWorld(), S = Story, A = Asteria; const ns = W.residents(W.player.home, true).filter((n) => n.controller !== 'player');
-    S.addMission(W, { type: 'fetch', item: 'branch', n: 6, from: ns[0].id, reward: 12 }); S.addMission(W, { type: 'hunt', animal: 'rabbit', n: 3, reward: 12, board: W.player.home }); Game.give(W, 'stone', 3, '바위 둘레에서 줍기', '들판'); Game.give(W, 'apple', 2, '사과나무에서 따기', '루멘'); Game.give(W, 'meat', 1, '토끼 사냥', '들판'); Game.give(W, 'stone_spear', 1, '만들기', ''); });
-  await p.waitForTimeout(600); await shot('play');
-  // 대화창
-  await p.evaluate(() => { const W = asteriaWorld(), G = Game; const v = G.visibleNPCs(W)[0]; W.ppos = { x: v.k.x + 0.9, y: v.k.y }; G.ext(W).facing = 'left'; });
-  await p.waitForTimeout(300);
-  if (mode === 'mobile') await p.click('.padbtn:has-text("말 걸기")'); else { await p.locator('#world').focus(); await p.keyboard.press('e'); }
-  await p.waitForTimeout(400); await shot('talk');
-  const sc = await p.evaluate(() => { const o = document.querySelector('.talk .opts'); if (!o) return null; o.scrollTop = 999; return [o.scrollHeight, o.clientHeight, o.scrollTop]; });
-  console.log('opts scroll (scrollHeight, clientHeight, scrollTop)', sc);
-  if (mode === 'mobile') await p.click('.talk .opt:has-text("잘 있어요")'); else await p.keyboard.press('Escape');
-  await p.waitForTimeout(300);
-  for (const [btn, name] of [['나', 'me'], ['소식', 'news']]) { await p.click(`.mbtn:has-text("${btn}")`); await p.waitForTimeout(300); await shot(name); await p.click('#win .x'); await p.waitForTimeout(200); }
-  await p.click('.mbtn:has-text("나")'); await p.click('.tab:has-text("미션")'); await p.waitForTimeout(300); await shot('missions');
-  await p.click('.tab:has-text("만들기")'); await p.waitForTimeout(300); await shot('craft');
-  const wsc = await p.evaluate(() => { const bd = document.querySelector('#win .body'); bd.scrollTop = 9999; return [bd.scrollHeight, bd.clientHeight, bd.scrollTop]; });
-  console.log('win body scroll', wsc);
-  await p.click('#win .x'); await p.click('.mbtn:has-text("도감")'); await p.waitForTimeout(300); await shot('codex');
-  await p.click('.cats button:has-text("음식")'); await p.click('.cxitem:has-text("사과")'); await p.waitForTimeout(200); await shot('codex2');
-  await p.click('#win .x'); await p.click('.mbtn:has-text("도움말")'); await p.waitForTimeout(300); await shot('help');
-  console.log('errors:', errs.join('\n')); await b.close();
+  const pick = process.argv.slice(2).filter((a) => DEVICES[a]), names = pick.length ? pick : Object.keys(DEVICES);
+  if (process.argv[2] === 'mobile') names.splice(0, names.length, 'iphone14pro', 'iphone14pro-safari', 'iphone-se', 'android-small');   // 예전 사용법
+  require('fs').mkdirSync(D, { recursive: true });
+  const b = await chromium.launch(); let bad = 0;
+  for (const name of names) {
+    const p = await (await b.newContext(DEVICES[name])).newPage(), errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    const shot = (n) => p.screenshot({ path: `${D}${name}_${n}.png` });
+    try {
+      await start(p); await shot('play');
+      const lay = await p.evaluate(LAYOUT);
+      // 대화창: 가까운 어른 앞에서 행동
+      await p.evaluate(() => { const W = asteriaWorld(), G = Game; const v = G.visibleNPCs(W).filter(({ n, k }) => !k.inside && Asteria.isAdult(n))[0]; if (v) { v.k.path = []; W.ppos = { x: v.k.x, y: v.k.y + 1 }; G.ext(W).facing = 'up'; } W.clock = 360; });
+      if (DEVICES[name].hasTouch) await p.click('.padbtn.big', { timeout: 3000 }).catch(() => {}); else { await p.locator('#world').focus().catch(() => {}); await p.keyboard.press('Space'); }
+      await p.waitForTimeout(600);
+      for (let k = 0; k < 6 && !(await p.evaluate(() => !!document.querySelector('#talk .tlist') || document.querySelector('#talk').hidden)); k++) { await p.click('#talk .tpanel', { timeout: 2000 }).catch(() => {}); await p.waitForTimeout(350); }
+      await shot('talk');
+      const talkLay = (await p.evaluate(LAYOUT)).filter((x) => x.includes('talk'));
+      const all = [...lay, ...talkLay, ...errs.map((e) => '오류: ' + e)]; bad += all.length;
+      console.log(`${name.padEnd(20)} ${DEVICES[name].viewport.width}x${DEVICES[name].viewport.height}  ${all.length ? '\n  - ' + all.join('\n  - ') : '문제 없음'}`);
+    } catch (e) { bad++; console.log(`${name}: 실패 ${e.message.split('\n')[0]}`); }
+  }
+  await b.close(); process.exitCode = bad ? 1 : 0;
 })();
