@@ -1039,16 +1039,44 @@ function bakeIcon(name) {
   for (const [x0, c] of [[18, "#2a2226"], [20, col], [34, "#2a2226"], [36, col]]) { ox.fillStyle = c; for (let y = 0; y < 13; y++) { const w = c === col ? 6 : 10; ox.fillRect(x0 + (y < 7 ? y : 12 - y) * 2 - (c === col ? 0 : 2), 23 + y * 2, w, 2); } }
   return out;
 }
-/** 고른 마법이 시전자와 목표 사이에서 되풀이된다 */
+/** 미리보기 땅: 게임 바닥과 같은 풀 결(tex/grass.png, R = 명암 번호)을 지금 계절 색 넷으로 칠한다. 인물은 실제 게임 그림(내 모습 · 마왕군 병사) */
+const GRASS_PV = { 봄: ["#5a6630", "#7a7e38", "#9b9540", "#aea654"], 여름: ["#46592c", "#5e7034", "#78883e", "#8c9a4c"], 가을: ["#665c2e", "#827838", "#9c9042", "#ada050"], 겨울: ["#8c9aa2", "#aab6bc", "#d2dade", "#eaeff1"] };
+let grassTex = null;
+function loadGrassTex(cb) {
+  if (grassTex) { cb(); return; }
+  const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const x = c.getContext("2d"); x.drawImage(im, 0, 0); grassTex = { w: im.width, h: im.height, d: x.getImageData(0, 0, im.width, im.height).data }; cb(); }; im.src = "tex/grass.png";
+}
+function previewStage(Wd, Hd, me, foe, cx, tx) {
+  const c = document.createElement("canvas"); c.width = Wd; c.height = Hd; const x = c.getContext("2d");
+  const pal = (GRASS_PV[W.season] || GRASS_PV.봄).map((h2) => [1, 3, 5].map((k) => parseInt(h2.slice(k, k + 2), 16)));
+  const paint = () => {
+    const img = x.createImageData(Wd, Hd), o = img.data, T = grassTex;
+    for (let y = 0; y < Hd; y++) for (let xx = 0; xx < Wd; xx++) {
+      const i = (y * Wd + xx) * 4;
+      if (T) { const q = ((y % T.h) * T.w + (xx % T.w)) * 4, g = T.d[q + 3] === 254 ? [T.d[q], T.d[q + 1], T.d[q + 2]] : pal[Math.max(0, Math.min(3, T.d[q]))]; o[i] = g[0]; o[i + 1] = g[1]; o[i + 2] = g[2]; }
+      else { o[i] = pal[2][0]; o[i + 1] = pal[2][1]; o[i + 2] = pal[2][2]; }
+      o[i + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    for (const [n, fx, fy, dir, pl] of [[me, cx, Hd - 12, "right", true], [foe, tx, Hd - 14, "left", false]]) {
+      x.fillStyle = "rgba(42,34,38,0.3)"; x.beginPath(); x.ellipse(fx, fy, 12, 3.5, 0, 0, Math.PI * 2); x.fill();
+      if (n && window.drawPerson) { const p = window.drawPerson(n, dir, 1, pl); x.drawImage(p, Math.round(fx - p.width / 2), fy - p.height + 2); }
+    }
+  };
+  paint(); if (!grassTex) loadGrassTex(paint);
+  return c;
+}
+/** 고른 마법이 시전자(나)와 목표(마왕군 병사) 사이에서 되풀이된다 */
 function magicPreview(name) {
-  const c = h("canvas", { class: "mgpv", width: 320, height: 120 }), me = { c, name, inst: null, wait: 0.3, last: performance.now() };
+  const [Wd, Hd, cx, tx] = touchMode ? [190, 96, 38, 152] : [320, 120, 70, 250], c = h("canvas", { class: "mgpv", width: Wd, height: Hd }), me = { inst: null, wait: 0.3, last: performance.now() };   /* 휴대폰은 작은 판을 1:1로: 줄이면 도트가 뭉개진다 */
+  let foe = null; try { foe = G.soldierLook(W, null, 1, true); } catch (e) {}
+  const bg = previewStage(Wd, Hd, W.player, foe, cx, tx);
   const tick = (now) => {
     if (!c.isConnected && me.started) return; me.started = true;
     const x = c.getContext("2d"), dt = Math.min(0.05, (now - me.last) / 1000); me.last = now;
-    x.fillStyle = "#3a2a20"; x.fillRect(0, 0, 320, 120);
-    for (const [px, col] of [[70, "#e8e4dc"], [250, "#c05040"]]) { x.fillStyle = "#1d1620"; x.fillRect(px - 12, 72, 24, 36); x.fillStyle = col; x.fillRect(px - 11, 73, 22, 34); x.fillStyle = "#f0c8a0"; x.fillRect(px - 7, 76, 14, 11); }
+    x.drawImage(bg, 0, 0);
     if (window.SFX && window.SFX.SPELLS[name]) {
-      if (!me.inst || me.inst.done()) { me.wait += dt; if (me.wait > 0.5) { me.inst = window.SFX.play(name, { x: 70, y: 108, tx: 250, ty: 106, seed: 5 }); me.wait = 0; } }
+      if (!me.inst || me.inst.done()) { me.wait += dt; if (me.wait > 0.5) { me.inst = window.SFX.play(name, { x: cx, y: Hd - 12, tx, ty: Hd - 14, seed: 5 }); me.wait = 0; } }
       if (me.inst) { me.inst.update(dt); me.inst.draw(x, 1); }
     }
     requestAnimationFrame(tick);
