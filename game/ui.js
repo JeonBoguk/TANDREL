@@ -71,7 +71,9 @@ const SETTINGS_KEY = "asteria.settings.v1";
 let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1, keys: 0 };   /* keys 0: 방향키로 걷기 + A·S·D 마법, 1: WASD로 걷기 + J·K·L 마법 */
 try { Object.assign(settings, JSON.parse(store.get(SETTINGS_KEY)) || {}); } catch (e) {}
 function saveSettings() { try { store.set(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} applySettings(); }
-function applySettings() { document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; G.magicKeys = magicKeyList().map((k) => k.toUpperCase()).join("·"); }
+function applySettings() { const tab = touchMode && Math.min(innerWidth, innerHeight) >= 600 ? 1.25 : 1;   /* 태블릿: 손가락으로 누를 만하게 판과 글자를 키운다 */
+  document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale * tab)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; G.magicKeys = magicKeyList().map((k) => k.toUpperCase()).join("·"); G.fightHint = touchMode ? "공격 단추와 마법 단추로 싸운다" : `Space 공격, 마법은 ${G.magicKeys}`; }
+window.addEventListener("resize", () => applySettings());
 applySettings();
 function freshWorld(seed, name) { return A.freshWorld(seed, name); }
 function setWorld(w, note) {
@@ -300,7 +302,7 @@ function renderFight() {
   const F = G.fight, box = $("#fightHud");
   if (!F || !playing()) { if (!box.hidden) box.hidden = true; return; }
   const live = F.foes.filter((f) => f.hp > 0).length, el = G.ext(W).spell, E = window.MAGIC_EL || {}, cur = F.myEls.some((m) => m.id === el) ? E[el] : null;
-  const txt = F.done ? { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐" }[F.done] : `${F.foeName} ${live}/${F.foes.length} · 맞은 횟수 ${F.hits}/${F.maxHit} · 남은 ${Math.max(0, Math.ceil(F.dur - F.t))}초 · Space 공격${F.myEls.length ? ` · ${G.magicKeys} 마법` : ""}`;
+  const txt = F.done ? { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐" }[F.done] : `${F.foeName} ${live}/${F.foes.length} · 맞은 횟수 ${F.hits}/${F.maxHit} · 남은 ${Math.max(0, Math.ceil(F.dur - F.t))}초 ${touchMode ? "" : ` · Space 공격${F.myEls.length ? ` · ${G.magicKeys} 마법` : ""}`}`;   /* 휴대폰은 글쇠 안내 없이: 단추가 보인다 */
   if (box.textContent !== txt) box.textContent = txt; box.hidden = false;
 }
 function attackFront() {
@@ -1006,6 +1008,28 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
 }
 /* 수첩 '마법' 장 (docs/UI_MAGIC_BOOK.md): 왼쪽 속성 고리와 아는 마법 동전, 오른쪽 장착한 마법 셋과 고른 마법 미리보기 */
 let magicEl = null, magicSel = null, magicSlot = -1;
+/* 속성 문장(16×16 도트): 불꽃·눈송이·번개·바위·바람·잎·해·달. 밝은 면은 왼쪽 위, 그늘은 오른쪽 아래, 짙은 외곽선 */
+const EMBLEM = {
+  fire: ".......#..............##..............###............####...........#####..#........######.##......##########......###########....############....#####..#####....####....####....####....####.....####..####.......########.........######.....................",
+  frost: ".......##............#.##.#...........####.......#.....##.....#...##...##...##.....##..##..##.......########......############....############......########.......##..##..##.....##...##...##...#.....##.....#.......####...........#.##.#............##.......",
+  storm: ".........................####...........####...........####...........####...........####...........#########......#########...........####...........####...........####...........###............##.............#.............................................",
+  earth: "......................................................##.............####...........######..........#######..#.....#########.##...############....#############..##############..##############.################................................................",
+  wind: ".....................................######.........##....##...............##....#########.##.............##.....############.....................#########................##..............##..........##.##............###.....................................",
+  verdant: ".............................##...........#####........########......##########.....###########....###########.....##########.....##########......#########.......########........#######.........#.####.........#..............#...............................",
+  light: ".......##........#.....##.....#...#..........#.......######.........########.......##########...##.##########.####.##########.##...##########.......########.........######.......#..........#...#.....##.....#........##.......................................",
+  shadow: ".....#####.........######.........#####..........#####...........####...........#####...........####............####............#####............#####.......#...######....###....###########......#########.........#####......................................"
+};
+const EMBLEM_TONE = { fire: ["#f0b050", "#d8782e", "#a8462a"], frost: ["#e4f0f0", "#86b2c6", "#4a7c9c"], storm: ["#f4eab4", "#d6bc66", "#8a7440"], earth: ["#caa674", "#9c784e", "#6a4b39"],
+  wind: ["#e4eee4", "#a8c0b0", "#6a867c"], verdant: ["#a8cc80", "#71a05c", "#3e6840"], light: ["#fffbe6", "#ece0a0", "#b0944a"], shadow: ["#b494b8", "#8a6a94", "#5a4466"] };
+function elEmblem(el, px) {
+  const c = document.createElement("canvas"); c.width = c.height = 18; c.className = "spico"; c.style.width = c.style.height = px + "px";
+  const m = EMBLEM[el], T = EMBLEM_TONE[el]; if (!m || !T) return c;
+  const x = c.getContext("2d"), on = (i, j) => i >= 0 && j >= 0 && i < 16 && j < 16 && m[j * 16 + i] === "#";
+  x.fillStyle = "#2a2226";
+  for (let j = -1; j <= 16; j++) for (let i = -1; i <= 16; i++) if (!on(i, j) && (on(i - 1, j) || on(i + 1, j) || on(i, j - 1) || on(i, j + 1))) x.fillRect(i + 1, j + 1, 1, 1);
+  for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) if (on(i, j)) { x.fillStyle = !on(i - 1, j) || !on(i, j - 1) ? T[0] : !on(i + 1, j) || !on(i, j + 1) ? T[2] : T[1]; x.fillRect(i + 1, j + 1, 1, 1); }
+  return c;
+}
 const SPICON = new Map(), iconWait = [];
 /** 마법 동전 그림: 그 마법 효과에서 가장 꽉 찬 한 장면을 떠 온다(처음 한 번 굽고 기억) */
 function spellIcon(name, px) {
@@ -1068,12 +1092,15 @@ function previewStage(Wd, Hd, me, foe, cx, tx) {
 }
 /** 고른 마법이 시전자(나)와 목표(마왕군 병사) 사이에서 되풀이된다 */
 function magicPreview(name) {
-  const [Wd, Hd, cx, tx] = touchMode ? [190, 96, 38, 152] : [320, 120, 70, 250], c = h("canvas", { class: "mgpv", width: Wd, height: Hd }), me = { inst: null, wait: 0.3, last: performance.now() };   /* 휴대폰은 작은 판을 1:1로: 줄이면 도트가 뭉개진다 */
+  /* 판의 픽셀 수를 보이는 폭(CSS px)에 맞춘다: 기기마다 폭이 달라도 1:1이라 도트가 뭉개지지 않는다 */
+  let Wd = 320, Hd = 120, cx = 70, tx = 250, bg = null;
+  const c = h("canvas", { class: "mgpv", width: Wd, height: Hd }), me = { inst: null, wait: 0.3, last: performance.now() };
   let foe = null; try { foe = G.soldierLook(W, null, 1, true); } catch (e) {}
-  const bg = previewStage(Wd, Hd, W.player, foe, cx, tx);
+  const fit = () => { const cw = Math.round(c.clientWidth) || 320; if (bg && cw === Wd) return; Wd = Math.max(150, cw); Hd = Math.round(touchMode && innerHeight <= 500 ? Math.max(70, Math.min(96, Wd * 0.26)) : Math.max(80, Math.min(120, Wd * 0.3)));   /* 가로로 긴 판 */ cx = Math.round(Wd * 0.2); tx = Math.round(Wd * 0.8); c.width = Wd; c.height = Hd; bg = previewStage(Wd, Hd, W.player, foe, cx, tx); me.inst = null; };
   const tick = (now) => {
-    if (!c.isConnected && me.started) return; me.started = true;
+    if (!c.isConnected && me.started) return; me.started = true; if (c.isConnected) fit();
     const x = c.getContext("2d"), dt = Math.min(0.05, (now - me.last) / 1000); me.last = now;
+    if (!bg) { requestAnimationFrame(tick); return; }
     x.drawImage(bg, 0, 0);
     if (window.SFX && window.SFX.SPELLS[name]) {
       if (!me.inst || me.inst.done()) { me.wait += dt; if (me.wait > 0.5) { me.inst = window.SFX.play(name, { x: cx, y: Hd - 12, tx, ty: Hd - 14, seed: 5 }); me.wait = 0; } }
@@ -1092,14 +1119,14 @@ function winMagic() {
   if (!magicSel || !G.knowsSpell(W, magicSel)) magicSel = slots.find(Boolean) || firstOf(magicEl);
   const sel = G.spellInfo(magicSel), at = slots.indexOf(magicSel), can = G.canSwapSpells(W), tags = ((window.SFX && window.SFX.SPELLS[magicSel]) || {}).tags || [];
   const left = [pghead("마법"),
-    h("div", { class: "mgtop" }, h("div", { class: "mgels" }, mm.map((m) => h("button", { type: "button", class: "mgel", "aria-pressed": String(m.id === magicEl), onclick: () => { magicEl = m.id; magicSel = firstOf(m.id); renderWin(); } }, h("i", { style: `background:${EL[m.id].color}` }), h("span", null, EL[m.id].name)))),
+    h("div", { class: "mgtop" }, h("div", { class: "mgels" }, mm.map((m) => h("button", { type: "button", class: "mgel", "aria-pressed": String(m.id === magicEl), onclick: () => { magicEl = m.id; magicSel = firstOf(m.id); renderWin(); } }, h("span", { class: "mgc" }, elEmblem(m.id, 36)), h("span", null, EL[m.id].name)))),
       h("small", { class: "faint" }, `촉매 ${G.staffTierOf(W)}계층`)),
     h("div", { class: "mgcoins" }, G.spellsOf(magicEl).map((s) => { const lk = s.tier > ut, j = slots.indexOf(s.name);
       return h("button", { type: "button", class: "mgcoin" + (lk ? " lock" : ""), disabled: lk, "aria-pressed": String(s.name === magicSel), onclick: () => { magicSel = s.name; renderWin(); } },
         h("span", { class: "mgc" }, spellIcon(s.name, 52), j >= 0 ? h("b", { class: "key" }, keysU[j]) : null), h("span", { class: "nm" }, lk ? `${s.tier}계층` : s.name)); }))];
   const right = [h("div", { class: "mgslots" }, slots.map((nm, i) => h("button", { type: "button", class: "mgslot", "aria-pressed": String(i === magicSlot), onclick: () => { magicSlot = magicSlot === i ? -1 : i; if (nm) { magicSel = nm; magicEl = G.spellInfo(nm).el; } renderWin(); } },
       h("span", { class: "mgc" }, nm ? spellIcon(nm, 64) : null), h("span", { class: "nm" }, nm || "비어 있음"), h("kbd", null, keysU[i])))),
-    sel ? h("div", { class: "mgdet" }, magicPreview(magicSel), h("div", { class: "mginfo" }, h("h3", { class: "mgname" }, magicSel), h("p", { class: "faint" }, [EL[sel.el].name, ...tags, `${sel.sp.tier}계층`].join(" · ")), h("p", null, sel.sp.desc),
+    sel ? h("div", { class: "mgdet" }, magicPreview(magicSel), h("div", { class: "mginfo" }, h("h3", { class: "mgname" }, magicSel), h("p", { class: "mgmeta" }, h("b", { class: "mgel_" + sel.el }, EL[sel.el].name), ...tags.map((tg) => h("span", { class: "mgtag" }, tg)), h("b", null, `${sel.sp.tier}계층`)), h("p", null, sel.sp.desc),
       h("div", { class: "mgbtns" }, at >= 0
         ? h("button", { type: "button", class: "wbtn", disabled: !can, onclick: () => { G.unequipSpell(W, at); magicSlot = -1; renderHotbar(true); renderWin(); } }, "해제")
         : h("button", { type: "button", class: "wbtn gold", disabled: !can, onclick: () => { G.equipSpell(W, magicSel, magicSlot); magicSlot = -1; renderHotbar(true); renderWin(); } }, "장착"),
