@@ -1001,7 +1001,7 @@
     fight = { kind: "bandit", arena: [ax, ay + 3], /* 싸움터 가운데 = 산적이 선 탁 트인 땅 (예전엔 내 자리라, 땅이 멀면 산적이 좌우로 꼼짝 못 했다) */ foes, allies: [], shots: [], warns: [], fx: [], t: 0, dur: 120, hits: 0, maxHit: 5, spec: 0, fire: 0, wall: 0, slow: 0, root: 0, inv: 0,
       foeName: "산적", myEls: myMagic(w), done: null };
     ensureSpell(w);
-    log(w, `길목에서 산적이 덮쳤다! ${G.fightHint || "Space 공격, 마법은 A·S·D"}. 멀리 달아나면 물러난다.`, "warn");
+    log(w, "길목에서 산적이 덮쳤다!", "warn");
     return { ok: true, text: "산적이 덮쳤다." };
   }
   function startFight(w, kind) {
@@ -1023,8 +1023,8 @@
       foeName: isFront ? "마왕군" : `${A.nationName(w, foeNat)} 병사`, myEls: myMagic(w), done: null };
     ensureSpell(w);
     const what = kinds.map(battleStyleName).join("·");
-    log(w, `${fight.foeName}${jo(fight.foeName, "과/와").slice(fight.foeName.length)}의 싸움이 시작됐다! 상대는 ${what}. ${G.fightHint || "Space 공격, 마법은 A·S·D"}. 멀리 벗어나면 물러난다.`, "warn");
-    return { ok: true, text: `싸움터로 나섰다. 상대는 ${what}.` };
+    log(w, `${fight.foeName}${jo(fight.foeName, "과/와").slice(fight.foeName.length)} 싸움이 붙었다!`, "warn");   /* 상대 속성은 싸우면서 본다 */
+    return { ok: true, text: "싸움터로 나섰다." };
   }
   const fLive = () => (fight ? fight.foes.filter((f) => f.hp > 0) : []);
   function fNearest(x, y, list) { let best = null, bd = 1e9; for (const f of list) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } } return best; }
@@ -2231,7 +2231,7 @@
       foeName: `${towerName(o.el)}의 ${o.name}`, myEls: myMagic(w), done: null };
     ensureSpell(w);
     const what = `${cupRound(C)}: ${jo(fight.foeName, "과/와")}의 대련. 상대는 ${E[o.el] ? E[o.el].name : ""} 마법.`;
-    log(w, `${what} ${G.fightHint || "Space 공격, 마법은 A·S·D"}. 상대를 쓰러뜨려야 이긴다.`, "warn");
+    log(w, what, "warn");
     return { ok: true, text: what };
   }
   function finishDuel(w, q) {

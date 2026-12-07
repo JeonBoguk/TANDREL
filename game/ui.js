@@ -68,11 +68,11 @@ function loadAuto() { // 옛 자동 저장을 저장 칸 하나로 옮긴다
 }
 // ---- 설정 (이 브라우저에만 저장)
 const SETTINGS_KEY = "asteria.settings.v1";
-let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1, keys: 0 };   /* keys 0: 방향키로 걷기 + A·S·D 마법, 1: WASD로 걷기 + J·K·L 마법 */
+let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1, keys: 0, stickFixed: 0 };   /* keys 0: 방향키로 걷기 + A·S·D 마법, 1: WASD로 걷기 + J·K·L 마법 */
 try { Object.assign(settings, JSON.parse(store.get(SETTINGS_KEY)) || {}); } catch (e) {}
 function saveSettings() { try { store.set(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} applySettings(); }
 function applySettings() { const tab = touchMode && Math.min(innerWidth, innerHeight) >= 600 ? 1.25 : 1;   /* 태블릿: 손가락으로 누를 만하게 판과 글자를 키운다 */
-  document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale * tab)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; G.magicKeys = magicKeyList().map((k) => k.toUpperCase()).join("·"); G.fightHint = touchMode ? "공격 단추와 마법 단추로 싸운다" : `Space 공격, 마법은 ${G.magicKeys}`; }
+  document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale * tab)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; G.magicKeys = magicKeyList().map((k) => k.toUpperCase()).join("·"); if (G.placeStick) G.placeStick(); }
 window.addEventListener("resize", () => applySettings());
 applySettings();
 function freshWorld(seed, name) { return A.freshWorld(seed, name); }
@@ -194,6 +194,7 @@ const MOVE_ARROWS = { arrowleft: "left", arrowright: "right", arrowup: "up", arr
 const MOVE_WASD = { ...MOVE_ARROWS, a: "left", d: "right", w: "up", s: "down" };
 function magicKeyList() { return settings.keys === 1 ? ["j", "k", "l"] : ["a", "s", "d"]; }
 const keymap = () => (settings.keys === 1 ? MOVE_WASD : MOVE_ARROWS);
+const STICK_AT = [88, 88];   /* 고정 막대 자리: 막대 칸 왼쪽 아래에서 (px) */
 document.addEventListener("keydown", (e) => {
   if (!W || (e.target.closest && e.target.closest("input,select,textarea"))) return;
   if (lifeOn || letterOn) return;   /* 편지·삶의 일 판이 열린 동안 놀이 키는 쉰다 */
@@ -325,12 +326,18 @@ function useSlot(i, aim) {
   toast(`${E[info.el].name} 주문을 쥐었다. Space로 부린다.`); renderHotbar(true); renderHud();
 }
 function fightKey(k) { const r = k === "f" ? G.fightAttack(W) : k === "g" ? G.fightSpecial(W) : G.fightCycle(W); if (r && k !== "f") toast(r); const E = window.MAGIC_EL || {}, el = G.ext(W).spell, ec = (E[el] && E[el].color) || "#a87ce8"; if (k === "f" && r) { if (r === "주문을 날렸다") { view.castT = 0.36; view.castCol = ec; } else { view.swing = 0.28; view.swingMax = 0.28; view.slashCol = r.includes("검기") ? ec : null; } } if (k === "g" && r) { if (r === "휘둘러 베기!") { view.swing = 0.32; view.swingMax = 0.32; view.slashCol = null; } else { view.castT = 0.45; view.castCol = ec; } } renderHud(); }
+/** 싸움 띠: 숫자와 칸만 (남은 적 · 버틸 수 있는 횟수 · 남은 시간). 조작 안내 글은 없다 */
 function renderFight() {
   const F = G.fight, box = $("#fightHud");
+  $("#game").classList.toggle("fighting", !!(F && !F.done && playing()));   /* 싸움 중엔 이야기 띠를 접는다 */
   if (!F || !playing()) { if (!box.hidden) box.hidden = true; return; }
-  const live = F.foes.filter((f) => f.hp > 0).length, el = G.ext(W).spell, E = window.MAGIC_EL || {}, cur = F.myEls.some((m) => m.id === el) ? E[el] : null;
-  const txt = F.done ? { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐" }[F.done] : `${F.foeName} ${live}/${F.foes.length} · 맞은 횟수 ${F.hits}/${F.maxHit} · 남은 ${Math.max(0, Math.ceil(F.dur - F.t))}초 ${touchMode ? "" : ` · Space 공격${F.myEls.length ? ` · ${G.magicKeys} 마법` : ""}`}`;   /* 휴대폰은 글쇠 안내 없이: 단추가 보인다 */
-  if (box.textContent !== txt) box.textContent = txt; box.hidden = false;
+  const live = F.foes.filter((f) => f.hp > 0).length, left = Math.max(0, Math.ceil(F.dur - F.t)), hp = Math.max(0, F.maxHit - F.hits);
+  const sig = F.done ? "d" + F.done : `${live}|${hp}|${left}`;
+  if (box.dataset.sig === sig) return; box.dataset.sig = sig; box.hidden = false;
+  if (F.done) { box.replaceChildren(h("b", null, { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐" }[F.done])); return; }
+  box.replaceChildren(h("span", { class: "fh foe", title: F.foeName }, h("i"), h("b", null, `${live}`), h("small", null, `/${F.foes.length}`)),
+    h("span", { class: "fh pips", title: "버틸 수 있는 횟수" }, ...Array.from({ length: F.maxHit }, (_, i) => h("i", { class: i < hp ? "on" : "" }))),
+    h("span", { class: "fh time" }, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`));
 }
 function attackFront() {
   const e = G.ext(W), it = G.ITEMS[e.hot[e.sel]] || {};
@@ -2152,7 +2159,7 @@ function setupTouch() {
   let spSig = "";
   setInterval(() => { const on = !!(G.fight && !G.fight.done && playing()), sl = on && G.myMagic(W).length ? G.spellSlots(W) : [null, null, null], F = G.fight;
     const sig = on + sl.join();
-    if (sig !== spSig) { spSig = sig; tool.hidden = on; sps.forEach((b, i) => { b.hidden = !sl[i]; b.replaceChildren(sl[i] ? spellIcon(sl[i], 40) : ""); }); }
+    if (sig !== spSig) { spSig = sig; tool.hidden = on; $("#pad").classList.toggle("fight", on);   /* 싸움 중: 공격이 큰 단추, 마법 셋이 그 둘레 */ sps.forEach((b, i) => { b.hidden = !sl[i]; b.replaceChildren(sl[i] ? spellIcon(sl[i], 40) : ""); }); }
     if (on) sps.forEach((b, i) => b.classList.toggle("cool", ((F.specs || [])[i] || 0) > 0)); }, 250);
   // 버튼 글자는 지금 누르면 일어날 일 (말 걸기·갈기·줍기·들어가기…)
   setInterval(() => { if (!playing() || busy()) return; const a = actionAt(); if (act.textContent !== a.label) { act.textContent = a.label; if (W.day - tut().t0 < 3 && !tut().off) { act.classList.remove("ping"); void act.offsetWidth; act.classList.add("ping"); } } }, 200);
@@ -2172,12 +2179,15 @@ function setupTouch() {
   zone.addEventListener("pointerdown", (ev) => {
     ev.preventDefault(); id = ev.pointerId; zone.setPointerCapture(id);
     if (session) endSession(); if (bmenu) closeMenu(); if (epView) { epView = null; renderTalk(); }
-    const r = zone.getBoundingClientRect(); ox = ev.clientX; oy = ev.clientY;
+    const r = zone.getBoundingClientRect();
+    if (settings.stickFixed) { ox = r.left + STICK_AT[0]; oy = r.bottom - STICK_AT[1]; } else { ox = ev.clientX; oy = ev.clientY; }   /* 고정: 늘 같은 자리에서 끈다 */
     stick.style.left = `${ox - r.left}px`; stick.style.top = `${oy - r.top}px`; zone.classList.add("on");
     path = []; set(ev);
   });
   zone.addEventListener("pointermove", (ev) => { if (ev.pointerId === id) set(ev); });
-  const end = (ev) => { if (ev.pointerId !== id) return; id = null; knob.style.transform = ""; zone.classList.remove("on"); for (const k of dirs) keys.delete(k); };
+  const end = (ev) => { if (ev.pointerId !== id) return; id = null; knob.style.transform = ""; zone.classList.remove("on"); for (const k of dirs) keys.delete(k); placeStick(); };
+  const placeStick = () => { zone.classList.toggle("fixed", !!settings.stickFixed); if (settings.stickFixed && !zone.classList.contains("on")) { stick.style.left = `${STICK_AT[0]}px`; stick.style.top = `calc(100% - ${STICK_AT[1]}px)`; } };
+  placeStick(); window.addEventListener("resize", placeStick); G.placeStick = placeStick;
   zone.addEventListener("pointerup", end); zone.addEventListener("pointercancel", end);
   const tap = (el, fn) => el.addEventListener("pointerup", (ev) => { ev.preventDefault(); if (!playing() || busy() || win) return; fn(); });   /* click은 아이폰 사파리에서 늦거나 먹힌다 */
   tap(act, interactFront);
@@ -2387,6 +2397,7 @@ function renderTitle() {
       row("번쩍임", sel("flash", [[1, "켜기"], [0, "끄기"]])),
       row("소리", sel("sound", [[1, "켜기"], [0, "끄기"]])),
       row("조작", sel("keys", [[0, "방향키로 걷기 · A S D 마법"], [1, "WASD로 걷기 · J K L 마법"]])),
+      row("휴대폰 막대", sel("stickFixed", [[0, "누른 곳에 생기기"], [1, "한 자리에 두기"]])),
       h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."));
   } else body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "종료"), h("p", null, W && W.player ? "지금 세계를 저장했다. 이 탭을 닫으면 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫으면 된다."));
   el.replaceChildren(h("div", { class: "ttbox" + (titlePanel === "main" ? "" : " sub") }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));

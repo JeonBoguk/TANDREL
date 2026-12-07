@@ -1451,7 +1451,7 @@
       const dot = (x, y, c, s2 = 1) => { b.fillStyle = c; b.fillRect(Math.round(x), Math.round(y), s2, s2); };
       /* 도트 타원: 둘레를 한 점씩 찍는다(번짐 없이). gap이면 점선, seg면 끊긴 고리(조각 수), rot는 도는 각 */
       const ring = (cx, cy, r, c, o = {}) => {
-        const rx = r * T, ry = r * T * 0.55, n = Math.max(24, Math.round(rx * 3.2));
+        const rx = r * T, ry = r * T * 0.55, n = Math.max(24, Math.ceil(Math.PI * 2 * rx * 1.4));   /* 둘레 길이보다 촘촘히: 끊김 없는 선 */
         for (let k = 0; k < n; k++) {
           const a = (k / n) * Math.PI * 2 + (o.rot || 0);
           if (o.gap && Math.floor(k / o.gap) % 2) continue;
@@ -1462,16 +1462,17 @@
         }
       };
       const disc = (cx, cy, r, a) => { b.save(); b.globalAlpha = a; b.fillStyle = col; b.beginPath(); b.ellipse(cx, cy, r * T, r * T * 0.55, 0, 0, Math.PI * 2); b.fill(); b.restore(); };
-      const trail = (x0, y0, x1, y1, arc) => {   /* 흘러가는 점: 2px 점, 짙은 그림자 한 칸. arc면 던지는 포물선 */
-        const L = Math.hypot(x1 - x0, y1 - y0), step = 7, off = (t * 28) % step;
-        for (let d = off + 6; d < L - 4; d += step) { const k = d / L, h = arc ? Math.sin(k * Math.PI) * Math.min(26, L * 0.25) : 0, x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - h;
-          dot(x, y + 1, INKA, 2); dot(x, y, k > 0.85 ? "#fff4d6" : col, 2); }
+      const trail = (x0, y0, x1, y1, arc) => {   /* 가는 도트 선(끊김 없이) + 짙은 그림자 한 칸. arc면 던지는 포물선. 밝은 한 점이 길을 따라 흐른다 */
+        const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.ceil(L)), run = (t * 1.4) % 1, pts = [];
+        for (let i = 0; i <= n; i++) { const k = i / n, h = arc ? Math.sin(k * Math.PI) * Math.min(26, L * 0.25) : 0; pts.push([x0 + (x1 - x0) * k, y0 + (y1 - y0) * k - h, k]); }
+        for (const [x, y] of pts) dot(x, y + 1, INKA);
+        for (const [x, y, k] of pts) if (k > 0.08) dot(x, y, Math.abs(k - run) < 0.06 ? "#fff4d6" : col);
       };
       const feetY = py + 1;
       b.save();
       if (A2.type === "ring") { disc(px, feetY, A2.r, 0.13); ring(px, feetY, A2.r, col, { ink: true }); }
       else {
-        disc(px, feetY, A2.range, 0.06); ring(px, feetY, A2.range, "rgba(240,228,200,0.55)", { gap: 3 });   /* 닿는 거리: 거의 안 보이게 */
+        disc(px, feetY, A2.range, 0.08);   /* 닿는 거리: 옅은 판뿐 (테 없이) */
         if (A2.type === "line") {
           trail(px, py - 6, qx, qy - 6, false);
           ring(qx, qy + 1, 0.55, col, { ink: true, seg: 4, rot: t * 2 });   /* 닿을 곳 */

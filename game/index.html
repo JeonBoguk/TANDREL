@@ -399,6 +399,12 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 
 .infrow { display: grid; grid-template-columns: auto minmax(0, 1fr) 2.5em; gap: 8px; align-items: center; margin: 4px 0; }
 .infrow b { text-align: right; }
+.fighthud .fh { display: inline-flex; align-items: center; gap: 4px; }
+.fighthud .fh + .fh { margin-left: 14px; }
+.fighthud .foe i { width: 10px; height: 10px; background: #a8322a; border: 2px solid #3a2416; transform: rotate(45deg); }
+.fighthud .pips i { width: 9px; height: 9px; border: 2px solid #3a2416; background: transparent; }
+.fighthud .pips i.on { background: #d84a3a; }
+.fighthud small { opacity: 0.7; }
 .fighthud { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 4; background: var(--hud); border: 1px solid var(--red); border-radius: var(--r2); padding: 5px 12px; font-size: var(--fs-1); white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .workhud { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 4; background: var(--hud); color: var(--text); border: 2px solid var(--line-2); font-family: var(--pix); border-radius: var(--r2); padding: 5px 14px; font-size: var(--fs-1); white-space: nowrap; max-width: calc(100% - 360px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 @media (max-width: 760px) and (min-height: 501px) { .fighthud { top: auto; bottom: calc(160px + env(safe-area-inset-bottom, 0px)); white-space: normal; text-align: center; } }
@@ -945,7 +951,7 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .tcard.done { opacity: 0.55; text-decoration: line-through; text-decoration-color: #4f7a3a; text-decoration-thickness: 2px; transition: opacity 1s; }
 .cards kbd, .keyhint kbd, .kbd kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin-right: 2px; border: 2px solid #3a2416; border-bottom-width: 3px; border-radius: 3px; background: #faf4e2; font-family: var(--pix); font-size: 11px; line-height: 16px; text-align: center; color: #3a2416; }
 .keyhint { position: absolute; transform: translate(-50%, -100%); z-index: 4; display: flex; align-items: center; gap: 4px; padding: 2px 8px 2px 3px; border: 6px solid transparent; border-image: url(ui/letter.png) 8 fill / 6px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 12px; color: #3a2416; white-space: nowrap; pointer-events: none; }
-.game.winopen .keyhint, .game.winopen .tell { display: none; }
+.game.winopen .keyhint, .game.winopen .tell, .game.fighting .tell { display: none; }
 .tell { position: absolute; left: 50%; bottom: calc(26px + 48px * var(--dot) + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 4; max-width: min(560px, calc(100% - 24px)); padding: 4px 14px; border: 9px solid transparent; border-image: url(ui/plaque.png) 6 fill / 9px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 12px; line-height: 1.5; color: #3a2416; text-align: center; pointer-events: none; animation: thinkin 0.3s ease-out; }
 .tipbox { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 10; }
 .tipwrap { width: 300px; padding: 22px 14px 10px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; color: #3a2416; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.35); animation: envin 0.3s ease-out; position: relative; }
@@ -1041,10 +1047,11 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .touch .pad { display: block; position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 .touch .pad > * { pointer-events: none; }
 .stickzone { position: absolute; left: 0; top: 96px; bottom: 0; width: 35%; padding-left: env(safe-area-inset-left, 0px); pointer-events: auto !important; touch-action: none; }
-.stickzone::after { content: ""; position: absolute; left: calc(72px + env(safe-area-inset-left, 0px)); bottom: 56px; width: 88px; height: 88px; margin: -44px; border-radius: 50%; border: 3px dashed rgba(255, 250, 235, 0.45); pointer-events: none; }
+.stickzone::after { content: ""; position: absolute; left: calc(88px + env(safe-area-inset-left, 0px)); bottom: 88px; width: 96px; height: 96px; margin: 0 0 -48px -48px; border-radius: 50%; border: 2px solid rgba(255, 250, 235, 0.3); background: rgba(42, 34, 38, 0.12); pointer-events: none; }   /* 막대 자리 표시: 옅은 판 (점선 없이) */
 .stickzone.on::after { display: none; }
 .touch .stick { position: absolute; display: none; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 3px solid rgba(58, 36, 22, 0.8); background: rgba(255, 250, 235, 0.35); place-items: center; }
-.stickzone.on .stick { display: grid; }
+.stickzone.on .stick, .stickzone.fixed .stick { display: grid; }
+.stickzone.fixed::after { display: none; }
 .touch .stick .knob { width: 44px; height: 44px; border-radius: 50%; background: #f6ecd2; border: 3px solid #3a2416; transition: none; }
 .touch .padacts { position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px)); width: 240px; height: 240px; display: block; }
 /* 엄지 호: 큰 버튼 중심 (190, 190). 작은 버튼 58px은 반지름 96px 위에. 평소 공격 190°·도구 250°, 싸움 중 공격 190°·특기 235°·속성 280° (같은 간격) */
@@ -1055,11 +1062,13 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .touch .padacts .padbtn.tool { left: 128px; top: 71px; }
 .touch .padacts .padbtn.sp { background: #3a2a20; border-color: #b08440; overflow: hidden; }
 .touch .padacts .padbtn.sp.cool { opacity: 0.45; }
-.touch .padacts .padbtn.sp0 { left: 4px; top: 118px; }
-.touch .padacts .padbtn.sp1 { left: 46px; top: 58px; }
-.touch .padacts .padbtn.sp2 { left: 112px; top: 22px; }
+.touch .pad.fight .padbtn.big { display: none; }   /* 싸움 중 (와일드리프트·브롤스타즈처럼): 공격이 오른쪽 아래 큰 단추, 마법 셋은 그 둘레 같은 거리(100px)에 왼쪽·왼쪽 위·위로 */
+.touch .pad.fight .padbtn.atk { left: 148px; top: 148px; width: 84px; height: 84px; background: #a8322a; color: #fff4dc; font-size: 15px; }
+.touch .padacts .padbtn.sp0 { left: 61px; top: 161px; }
+.touch .padacts .padbtn.sp1 { left: 90px; top: 90px; }
+.touch .padacts .padbtn.sp2 { left: 161px; top: 61px; }
 .touch .padbtn.sp canvas { image-rendering: pixelated; }
-.touch .aimpad { position: absolute; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 2px dashed rgba(255, 244, 214, 0.75); background: rgba(42, 34, 38, 0.18); pointer-events: none; }   /* 겨누는 동안: 끌 수 있는 테 */
+.touch .aimpad { position: absolute; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 2px solid rgba(255, 244, 214, 0.45); background: rgba(42, 34, 38, 0.22); pointer-events: none; }   /* 겨누는 동안: 끌 수 있는 판 */
 .touch .aimpad .knob { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: #fff4d6; border: 3px solid #3a2416; box-shadow: 0 2px 0 rgba(58, 36, 22, 0.45); }
 .touch .pad:has(.fan:not([hidden])) { z-index: 7; }   /* 부채꼴은 수첩 버튼 위로 */
 .touch .padbtn.tool canvas { width: 30px !important; height: 30px !important; image-rendering: pixelated; }
