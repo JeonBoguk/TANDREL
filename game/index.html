@@ -926,6 +926,14 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .talk .topts .opt .oc { display: inline; flex: none; font-size: 11px; color: #6b4528; }
 .talk .topts .opt[disabled] { opacity: 1; color: #9a8670; }
 .talk .topts .opt .oc { max-width: 50%; text-align: right; line-height: 1.3; }
+.talk .topts .ogrp { align-self: flex-start; flex: none; margin-top: 4px; padding: 0 10px; border: 6px solid transparent; border-image: url(ui/plaque.png) 6 fill / 6px stretch; image-rendering: pixelated; font: 700 12px var(--pix); color: #3a2416; }   /* '다른 말…' 안의 무리 머리 */
+.reprows { display: flex; flex-direction: column; gap: 6px; }
+.reprow { padding: 4px 10px; border: 2px solid #a88458; background: #efe2c4; color: #3a2416; }
+.reprow b { display: block; font: 700 15px var(--pix); }
+.reprow small { font: 12px var(--pix); color: #6b5a40; }
+.repgroups { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.repg { display: grid; grid-template-columns: auto minmax(12px, 1fr) auto; gap: 6px; align-items: center; font: 13px var(--pix); color: #3a2416; }
+.repg .lead { border-bottom: 2px dotted #b89a6a; height: 0; }
 .sign { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border: 8px solid transparent; border-image: url(ui/plaque.png) 6 fill / 8px stretch; image-rendering: pixelated; font-family: var(--pix); color: #3a2416; }
 .sign b { font-size: 15px; } .sign small { margin-left: auto; font-size: 11px; color: #6b4528; }
 .sign canvas { width: 28px !important; height: 28px !important; }
