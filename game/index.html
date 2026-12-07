@@ -42,6 +42,37 @@
   .mirgrid.wide { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
   .mirgrid.wide canvas { width: auto !important; height: 72px !important; }
 }
+
+/* 재봉 가게 (docs/TAILOR.md): 의뢰서 · 옷장 */
+.tailorwin .ordrow { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; margin: 10px 0; }
+.tailorwin .ordrow > b { color: #6b4528; font-size: 13px; }
+.tailorwin .chip.on, .tailorwin .pat.on { border-color: #4f7a3a; box-shadow: inset 0 0 0 2px #4f7a3a; }
+.tailorwin .pats { display: flex; flex-wrap: wrap; gap: 6px; }
+.tailorwin .pat { display: grid; justify-items: center; gap: 2px; padding: 4px; background: #fdf8ea; border: 1px solid var(--line); border-radius: 4px; font-size: 11px; }
+.tailorwin .patsw { width: 36px; height: 36px; image-rendering: pixelated; border: 1px solid #3a2416; }
+.tailorwin .sws { display: flex; flex-wrap: wrap; gap: 6px; }
+.tailorwin .sw { width: 30px; height: 26px; border: 1px solid #3a2416; border-radius: 3px; padding: 0; }
+.tailorwin .sw.on { outline: 3px solid #4f7a3a; outline-offset: 1px; }
+.tailorwin .ordpv { display: flex; justify-content: center; gap: 12px; padding: 12px; background: #d6c4a0; border: 1px solid var(--line); border-radius: 4px; }
+.tailorwin .pv { image-rendering: pixelated; }
+.tailorwin .ordinfo { display: grid; gap: 2px; margin: 10px 0; }
+.tailorwin .ordinfo b { font-size: 16px; }
+.tailorwin .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.tailorwin .dcard { display: grid; justify-items: center; gap: 4px; padding: 8px; background: #fdf8ea; border: 1px solid var(--line); border-radius: 4px; }
+.tailorwin .dcard.on { border-color: #4f7a3a; box-shadow: inset 0 0 0 2px #4f7a3a; }
+@media (max-height: 500px) {   /* 휴대폰 가로: 한 장에 다 들어가게 */
+  .tailorwin .ordrow { grid-template-columns: 52px 1fr; margin: 5px 0; gap: 6px; }
+  .tailorwin .pats { gap: 4px; flex-wrap: nowrap; }
+  .tailorwin .pat { padding: 2px; font-size: 10px; }
+  .tailorwin .patsw { width: 24px; height: 24px; }
+  .tailorwin .sws { gap: 4px; flex-wrap: nowrap; }
+  .tailorwin .sw { width: 22px; height: 20px; }
+  .tailorwin .chips .chip { padding: 1px 6px; font-size: 11px; }
+  .tailorwin .ordpv { padding: 4px; gap: 8px; }
+  .tailorwin .ordpv canvas { height: 34vh !important; width: auto !important; }
+  .tailorwin .ordinfo { margin: 4px 0; }
+  .tailorwin .dcard canvas { height: 22vh !important; width: auto !important; }
+}
 </style></head><body>
 <title>탄드렐</title>
 <meta name="claude:viewport-fit-sides" content="cover">

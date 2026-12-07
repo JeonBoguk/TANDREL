@@ -762,6 +762,7 @@ function renderMenu() {
       if (r.slept) { bmenu = null; renderTalk(); onNewDay(); renderAll(); return; }
       if (r.board) { bmenu.pick = "board"; renderMenu(); return; }
       if (r.craft) { bmenu = null; renderTalk(); openWin("craft"); return; }
+      if (r.win) { if (r.text) toast(r.text, "good"); if (r.win === "order") ord.town = pl.town; closeMenu(); openWin(r.win); return; }   /* 재봉 가게 의뢰서 · 옷장 */
       if (r.report) { bmenu.pick = "report"; renderMenu(); return; }
       if (r.jobmake) { const J = A.JOBS[p.job]; jmDraft = G.jobDraft(W, J && J.creator === p.id ? p.job : null); closeMenu(); openWin("jobmake"); return; }
       if (r.round) { closeMenu(); toast(r.text, "good"); renderAll(); return; } // 현장 돌기 시작: 메뉴를 닫고 길 안내를 따라 걷는다
@@ -1049,8 +1050,8 @@ function renderWin() {
   const box = $("#win");
   if (!win) { box.hidden = true; return; }
   if (win === "jobmake" && window.Sims && Sims.running() && $("#win .simwrap")) return; // 시험 중에는 다시 그리지 않는다
-  const titles = { jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "안내", born: "", test: "테스트 단계", jobpick: "내 일 정하기" };
-  const fn = { jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, magic: winMagic, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
+  const titles = { order: "재봉 가게", closet: "옷장", jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "안내", born: "", test: "테스트 단계", jobpick: "내 일 정하기" };
+  const fn = { order: winOrder, closet: winCloset, jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, magic: winMagic, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
   const g = GROUPS[groupOf(win)];
   box.hidden = false;
   const scroll = box.querySelector(".body") && box.dataset.win === win ? box.querySelector(".body").scrollTop : 0;
@@ -1063,6 +1064,47 @@ function renderWin() {
   if (win === "map") requestAnimationFrame(drawFullMap);
 }
 /** 펼친 두 쪽(U3, docs/UI_U3_PAGES.md): 왼쪽 쪽은 고르는 곳, 오른쪽 쪽은 고른 것의 자세한 쪽. 가운데에 고리 줄 */
+/* ---- 재봉 가게 (docs/TAILOR.md): 의뢰서와 옷장 */
+const ORD_COLS = ["#f4f0e6", "#c04a4a", "#6f8f33", "#4a6aa8", "#e0c060", "#6a4a8a", "#7a5230", "#3a3a42"];
+let ord = { base: "shirt", pat: "flower", c1: 3, c2: 0, town: null };
+/** 도안을 입힌 나 (그림만, 저장하지 않는다) */
+function personIn(designs, dir, scale) {
+  const p = W.player, lk = { ...(p.look || {}), dz: { ...((p.look || {}).dz || {}) } };
+  for (const d of designs) { lk.dz[d.slot] = d.id; lk[d.slot] = d.base; }
+  const c = window.drawPerson({ ...p, look: lk }, dir, scale, true); c.classList.add("pv"); return c;
+}
+function patSwatch(pat, c1, c2) {   /* 무늬 칸: 12×12 판에 무늬를 그대로 */
+  const c = document.createElement("canvas"); c.width = c.height = 12; const x = c.getContext("2d");
+  const g = G.makeDesign(W, { base: "shirt", pat, c1, c2, seed: 1 }, false), cols = [c1, c2, "#e0c060"];
+  for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) { x.fillStyle = cols[+g.f[j * g.fw + i]] || c1; x.fillRect(i, j, 1, 1); }
+  c.className = "patsw"; return c;
+}
+function winOrder() {
+  const t = G.tailorOf(W, ord.town), P = G.PATTERNS, B = G.DESIGN_BASE_NAME;
+  const pick = (k, v) => () => { ord[k] = v; renderWin(); };
+  const left = [pghead("의뢰서"),
+    h("div", { class: "ordrow" }, h("b", null, "틀"), h("div", { class: "chips" }, Object.keys(B).map((k) => h("button", { type: "button", class: "chip" + (ord.base === k ? " on" : ""), "aria-pressed": String(ord.base === k), onclick: pick("base", k) }, B[k])))),
+    h("div", { class: "ordrow" }, h("b", null, "무늬"), h("div", { class: "pats" }, Object.keys(P).map((k) => h("button", { type: "button", class: "pat" + (ord.pat === k ? " on" : ""), "aria-pressed": String(ord.pat === k), onclick: pick("pat", k) }, patSwatch(k, ORD_COLS[ord.c1], ORD_COLS[ord.c2]), h("span", null, P[k]))))),
+    ...[["c1", "바탕 색"], ["c2", "무늬 색"]].map(([k, lab]) => h("div", { class: "ordrow" }, h("b", null, lab), h("div", { class: "sws" }, ORD_COLS.map((c, i) => h("button", { type: "button", class: "sw" + (ord[k] === i ? " on" : ""), style: `background:${c}`, "aria-label": `${lab} ${i + 1}`, onclick: pick(k, i) })))))];
+  const spec = { base: ord.base, pat: ord.pat, c1: ORD_COLS[ord.c1], c2: ORD_COLS[ord.c2] };
+  const pv = G.makeDesign(W, { ...spec, seed: t ? t.id : 1 }, false);
+  const price = t ? G.tailorPrice(t) : 0;
+  const right = [pghead("입혀 보기"),
+    h("div", { class: "ordpv" }, personIn([pv], "down", 4), personIn([pv], "up", 4)),
+    h("div", { class: "ordinfo" }, h("b", null, pv.name), t ? h("span", null, `${t.name} · 솜씨 ${"★".repeat(G.tailorStars(t))}${"☆".repeat(3 - G.tailorStars(t))}`) : null, h("span", null, `금화 ${price} · 이틀`)),
+    h("div", { class: "mgbtns" }, h("button", { class: "wbtn", type: "button", onclick: closeWin }, "그만두기"),
+      h("button", { class: "wbtn gold", type: "button", disabled: !t || W.player.gold < price, onclick: () => { const r = G.orderOutfit(W, ord.town, spec); toast(r.text, r.ok ? "good" : undefined); if (r.ok) { closeWin(); renderHud(); } } }, "맡기기"))];
+  return [spread(left, right, "tailorwin")];
+}
+function winCloset() {
+  const ds = G.myDesigns(W), lk = W.player.look || {}, worn = lk.dz || {};
+  const card = (d) => { const on = worn[d.slot] === d.id;
+    return h("div", { class: "dcard" + (on ? " on" : "") }, personIn([d], "down", 2), h("b", null, d.name), h("span", { class: "small muted" }, d.by),
+      h("button", { class: "wbtn" + (on ? "" : " gold"), type: "button", onclick: () => { if (on) G.takeOffDesign(W, d.slot); else G.wearDesign(W, d.id); renderWin(); renderHud(); } }, on ? "벗기" : "입기")); };
+  const left = [pghead("옷장"), ds.length ? h("div", { class: "dgrid" }, ds.map(card)) : h("p", { class: "faint" }, "맞춘 옷이 없어요. 재봉 가게에서 맡겨요.")];
+  const right = [pghead("거울"), h("div", { class: "ordpv" }, personIn([], "down", 4), personIn([], "up", 4))];
+  return [spread(left, right, "tailorwin")];
+}
 function spread(left, right, cls) { return h("div", { class: "spread" + (cls ? " " + cls : "") }, h("section", { class: "page l" }, left), h("span", { class: "gutter", "aria-hidden": "true" }), h("section", { class: "page r" }, right)); }
 const pghead = (text, extra) => h("div", { class: "pghead" + (String(text).length > 14 ? " long" : "") }, h("span", null, text), extra || null);   /* 긴 제목은 본문 크기로 */
 /** 나와의 사이를 말 한마디로. 숫자·하트·막대로 보이지 않는다(수치를 올리는 공략 놀이가 되므로).

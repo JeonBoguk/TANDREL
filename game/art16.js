@@ -837,6 +837,29 @@ const BROWS32 = {
 const EYE_Y = 16, EYE_FX = [15, 22], EYE_SX = 23;
 const SYM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
+/* 옷 도안 (docs/TAILOR.md 5): 조각의 칠하는 칸(밝기 0~3)이 가장 많이 이어진 줄 묶음을 판으로 삼고, 칸의 자리(가로 · 세로 비율)로 도안(앞 f · 뒤 b)의 색을 집는다.
+ * 도안 칸 글자: '.' 흰 천, 그 밖은 D.cols의 36진 번호. 밝기 단계는 0 어둠 → 3 밝음 */
+function partBand(pt) {
+  if (pt._bb !== undefined) return pt._bb;
+  const R = pt.rows, n = (r) => (r.match(/[0-3]/g) || []).length; let best = null, cur = null;
+  R.forEach((r, y) => { const k = n(r); if (k) { if (!cur) cur = { y0: y, y1: y, s: 0 }; cur.y1 = y; cur.s += k; } else if (cur) { if (!best || cur.s > best.s) best = cur; cur = null; } });
+  if (cur && (!best || cur.s > best.s)) best = cur;
+  if (!best) return (pt._bb = null);
+  let x0 = 99, x1 = -1; for (let y = best.y0; y <= best.y1; y++) for (let x = 0; x < R[y].length; x++) { const c = R[y][x]; if (c >= "0" && c <= "3") { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
+  return (pt._bb = [x0, best.y0, x1 - x0 + 1, best.y1 - best.y0 + 1]);
+}
+const DESIGN_TONE = [-0.42, -0.2, 0, 0.14], DESIGN_WHITE = "#f4f0e6";
+function designColor(D, pt, side) {
+  const bb = partBand(pt), g = D[side] || D.f, gw = D[side + "w"] || D.fw, gh = D[side + "h"] || D.fh;
+  if (!bb || !g || !gw || !gh) return null;
+  const memo = {};
+  return (x, y, t) => {
+    const u = Math.max(0, Math.min(1, bb[2] > 1 ? (x - bb[0]) / (bb[2] - 1) : 0)), v = Math.max(0, Math.min(1, bb[3] > 1 ? (y - bb[1]) / (bb[3] - 1) : 0));
+    const ch = g[Math.round(v * (gh - 1)) * gw + Math.round(u * (gw - 1))] || ".", base = ch === "." ? DESIGN_WHITE : (D.cols && D.cols[parseInt(ch, 36)]) || DESIGN_WHITE, k = base + t;
+    if (memo[k]) return memo[k];
+    const f = DESIGN_TONE[t] || 0; return (memo[k] = f < 0 ? darken(base, -f) : f > 0 ? lighten(base, f) : base);
+  };
+}
 function personFrameMQ(L, dir, frame, MQ, PT) {
   // 그림판: 사람 좌표(40×56, 발끝 (20, 55))는 그대로, 실제 판은 사방에 여백을 둔 64×72 (긴 괭이·창·높은 모자가 잘리지 않게). 발끝은 판 (32, 71)
   const RUN_LIFT = frame === "rF1" || frame === "rF2" ? -2 : 0;
@@ -911,10 +934,11 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   };
   // 조각: 옆모습 걸음 프레임은 걸음 자세에 맞춰 다시 생성한 옷(right1·right3)이 있으면 그것으로
   const pk = (id) => { const p = PT && id && PT[id]; if (!p) return null; return (fk && p.views[view + fk]) || p.views[view] || null; };   // 그 방향 그 컷에 맞춰 다시 입힌 옷(right1·downrA…)이 있으면 그것
-  const lay = (pt, ramp, fromY = 0) => {
+  const lay = (pt, ramp, fromY = 0, D = null) => {
     if (!pt) return;
     if (pt.erase) pt.erase.forEach((r, y) => { for (let x = 1; x <= 40 && x < r.length; x++) if (r[x] === "x") B.px[(y + PY + HOY) * BW + x - 1 + PX + HOX] = 0; });
-    pt.rows.forEach((r, y) => { if (y < fromY) return; for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(x - 1, y, ch >= "0" && ch <= "3" ? ramp[+ch] : pt.pal[SYM.indexOf(ch)]); } });
+    const dc = D ? designColor(D, pt, view === "up" ? "b" : "f") : null;   /* 옷 도안: 칸마다 도안의 색에 이 칸의 밝기 단계를 얹는다 */
+    pt.rows.forEach((r, y) => { if (y < fromY) return; for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(x - 1, y, ch >= "0" && ch <= "3" ? (dc ? dc(x, y, +ch) : ramp[+ch]) : pt.pal[SYM.indexOf(ch)]); } });
   };
   // 모자: 조각(PARTS32의 hat·hatfix)이 있으면 그것, 없으면 예전 코드 모자. 쓰면 챙(모자에서 가장 넓은 줄)보다 위의 머리카락은 모자 속이라 그리지 않는다. 머리띠·작은 관은 그대로
   const pHat = hatKey && PT && PT[hatKey] && /^hat/.test(PT[hatKey].kind) ? pk(hatKey) : null, small = ["crown", "circlet", "ribbon", "flower"].includes(hatKey);
@@ -1012,9 +1036,9 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const pHair = hooded ? null : pk(L.hairStyle32 || "short"), pBeard = L.beard ? pk(L.beardPart || "beard") : null;
   HOX = HOY = 0;
   if (!isCustomAct) {
-    lay(pk(top), r4(L.shirt));
-    if (bottom === "skirt") lay(pk("skirt"), r4(L.pants));
-    if (over) lay(pk(over), r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.overPal || L.pants));
+    lay(pk(top), r4(L.shirt), 0, L.topD);
+    if (bottom === "skirt") lay(pk("skirt"), r4(L.pants), 0, L.bottomD);
+    if (over) lay(pk(over), r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.overPal || L.pants), 0, L.overD);
   }
   HOX = HD[0]; HOY = HD[1];
   if (view === "right") { lay(pHair, r4(L.hair), hairFrom); lay(pBeard, r4(L.hair)); }

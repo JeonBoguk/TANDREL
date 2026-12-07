@@ -585,6 +585,25 @@
       const ids = new Set(); let over = 0; for (const b of G.MAP.buildings) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) { const k = x + "," + y; if (ids.has(k)) over++; ids.add(k); }
       t.check(!over, `건물끼리 겹치는 칸 ${over}`);
     } },
+    { id: "tailororder", name: "제작 의뢰: 틀 · 무늬 · 색을 골라 맡기면 이틀 뒤 찾고, 옷장에서 입고 벗는다. 도안은 세계에 묶인다 (docs/TAILOR.md 6)", run(t) {
+      const W = t.w, p = t.p(), town = p.town; p.gold = 200;
+      const tl = G.tailorOf(W, town); t.check(!!tl, `이 마을 재봉사 ${tl && tl.name}`);
+      const price = G.tailorPrice(tl), g0 = p.gold;
+      const r = G.orderOutfit(W, town, { base: "tunic", pat: "check", c1: "#c04a4a", c2: "#f4f0e6" });
+      t.check(r.ok && p.gold === g0 - price, `맡기면 금화 ${price}닢을 낸다`);
+      t.check(!G.orderOutfit(W, town, { base: "shirt", pat: "plain", c1: "#c04a4a", c2: "#f4f0e6" }).ok, "맡긴 옷을 찾기 전엔 또 못 맡긴다");
+      t.check(!G.pickupOutfit(W, town), "다 되기 전엔 못 찾는다");
+      W.day += 2; const d = G.pickupOutfit(W, town);
+      t.check(d && d.base === "tunic" && d.f.length === d.fw * d.fh && d.fw === G.DESIGN_SIZE.tunic.f[0], `이틀 뒤 ${d && d.name} (앞 판 ${d && d.fw}×${d && d.fh})`);
+      t.check(G.myDesigns(W).some((x) => x.id === d.id) && !d.pending, "옷장에 들어온다");
+      const before = p.look && p.look.top;
+      t.check(G.wearDesign(W, d.id) && p.look.dz.top === d.id && p.look.top === "tunic", "입으면 윗옷이 그 틀이 된다");
+      t.check(G.takeOffDesign(W, "top") && !p.look.dz.top && p.look.top === before, "벗으면 전에 입던 옷으로");
+      const w2 = A.World.deserialize(W.serialize()); G.setup(w2);
+      t.check(G.myDesigns(w2).some((x) => x.id === d.id), "저장했다 불러와도 도안이 남는다");
+      const w3 = A.newWorld(99, "t"); G.setup(w3); t.check(!G.designsOf(w3).length, "다른 세계에는 도안이 없다");
+      G.setup(W);
+    } },
     { id: "hudmap", name: "시계 뒷면 지도: 내 둘레와 갈 곳·식구 자리가 지도 안에서 잡힌다 (docs/UI_HUD_V2.md 4)", run(t) {
       const W = t.w, e = t.e(), inMap = (x, y) => x >= 0 && y >= 0 && x < G.MW && y < G.MH;
       t.check(inMap(Math.floor(W.ppos.x), Math.floor(W.ppos.y)), "내 자리는 지도 안");
