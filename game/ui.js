@@ -1190,10 +1190,10 @@ function winTailorJob() {
       h("button", { class: "wbtn gold", type: "button", onclick: () => { edStart(G.blankDesign(o.base), o.id); openWin("design"); } }, "그리기")))) : h("p", { class: "faint" }, "오늘 주문은 다 받았어요. 내일 또 와요."),
     h("p", { class: "small muted" }, `번 돈 ${T.earned}닢`)];
   const hung = T.shelf.map((id) => G.designOf(id)).filter(Boolean), rest = mine.filter((d) => !T.shelf.includes(d.id));
-  const right = [pghead("진열대"), h("div", { class: "dgrid" }, ...hung.map((d) => h("div", { class: "dcard" }, personIn([d], "down", 2), h("b", null, d.name), h("span", { class: "small muted" }, `입은 사람 ${G.wearers(W, d.id)}`),
+  const right = [pghead(`진열대 · 걸이 ${G.racksOf(W, W.player.town)}`), h("div", { class: "dgrid" + (G.racksOf(W, W.player.town) > 6 ? " many" : "") }, ...hung.map((d) => h("div", { class: "dcard" }, personIn([d], "down", 2), h("b", null, d.name), h("span", { class: "small muted" }, `입은 사람 ${G.wearers(W, d.id)}`),
       h("button", { class: "wbtn", type: "button", onclick: () => { G.unhangDesign(W, d.id); renderWin(); } }, "내리기"))),
-    ...Array.from({ length: Math.max(0, 6 - hung.length) }, () => h("div", { class: "dcard empty" }, h("span", { class: "small muted" }, "빈 걸이")))),
-    rest.length && hung.length < 6 ? h("div", { class: "tjrest" }, h("span", { class: "small" }, "걸 수 있는 도안"), ...rest.map((d) => h("button", { type: "button", class: "chip", onclick: () => { G.hangDesign(W, d.id); renderWin(); } }, d.name))) : null];
+    ...Array.from({ length: Math.max(0, G.racksOf(W, W.player.town) - hung.length) }, () => h("div", { class: "dcard empty" }, h("span", { class: "small muted" }, "빈 걸이")))),
+    rest.length && hung.length < G.racksOf(W, W.player.town) ? h("div", { class: "tjrest" }, h("span", { class: "small" }, "걸 수 있는 도안"), ...rest.map((d) => h("button", { type: "button", class: "chip", onclick: () => { G.hangDesign(W, d.id); renderWin(); } }, d.name))) : null];
   return [spread(left, right, "tailorwin")];
 }
 function spread(left, right, cls) { return h("div", { class: "spread" + (cls ? " " + cls : "") }, h("section", { class: "page l" }, left), h("span", { class: "gutter", "aria-hidden": "true" }), h("section", { class: "page r" }, right)); }

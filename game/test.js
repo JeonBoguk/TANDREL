@@ -620,6 +620,23 @@
       t.check(sold.length > 0 && p.gold > g0 && G.wearers(W, sd.id) > 1, `이레 동안 ${sold.length}벌 팔렸다 (입은 사람 ${G.wearers(W, sd.id)})`);
       sd.name = "고친 옷"; const v0 = sd.v; const again = G.saveDesign(W, { ...sd }); t.check(again.id === sd.id && again.v === v0 + 1, "고치면 같은 도안의 판 번호가 오른다");
     } },
+    { id: "tailorracks", name: "진열대 걸이: 목수에게 맡기면 6→9→12, 가게 안 옷걸이도 는다. 이레 동안 안 팔린 도안은 저절로 내려간다 (docs/TAILOR.md 11)", run(t) {
+      const W = t.w, p = t.p(), town = p.town, e = t.e(); A.setJob(p, "tailor");
+      t.check(G.racksOf(W, town) === 6, "처음 걸이 여섯");
+      if (!W.alive().some((n) => n.job === "builder" && n !== p)) W.spawn(town, { race: "human", job: "builder", ageYears: 35 });
+      p.gold = 0; e.inv.wood = 0; t.check(!G.orderRacks(W, town).ok, "돈과 나무가 모자라면 맡기지 못한다");
+      p.gold = 500; e.inv.wood = 30; const r = G.orderRacks(W, town); t.check(r.ok, r.text);
+      t.check(!G.orderRacks(W, town).ok && G.racksOf(W, town) === 6, "공사 중엔 그대로 여섯");
+      W.day += 2; t.check(G.racksOf(W, town) === 9, "이틀 뒤 아홉");
+      const bd = G.MAP.buildings.find((b) => b.kind === "tailor" && b.town === town);
+      t.check(G.furnitureIn(W, bd, 0).filter((f) => f.type === "clothrack").length === 2, "가게 안 옷걸이가 하나 는다");
+      const ds = Array.from({ length: 10 }, (_, i) => { const d = G.blankDesign("shirt"); d.name = "옷" + i; return G.saveDesign(W, d); });
+      ds.forEach((d) => G.hangDesign(W, d.id)); t.check(G.tjobOf(W).shelf.length === 9, `아홉까지 건다 (${G.tjobOf(W).shelf.length})`);
+      G.orderRacks(W, town); W.day += 2; t.check(G.racksOf(W, town) === 12 && !G.orderRacks(W, town).ok, "열둘이 끝");
+      const T = G.tjobOf(W); T.hungAt[ds[0].id] = W.day - 8; ds[0].lastSold = 0; T.hungAt[ds[1].id] = W.day - 8; ds[1].lastSold = W.day - 2;
+      const down = G.unhangStale(W); t.check(!T.shelf.includes(ds[0].id) && T.shelf.includes(ds[1].id) && down.length >= 1, `이레 동안 안 팔린 것만 내린다 (${down.join(", ")})`);
+      t.check(G.myDesigns(W).some((d) => d.id === ds[0].id), "내린 도안은 옷장에 남는다");
+    } },
     { id: "hudmap", name: "시계 뒷면 지도: 내 둘레와 갈 곳·식구 자리가 지도 안에서 잡힌다 (docs/UI_HUD_V2.md 4)", run(t) {
       const W = t.w, e = t.e(), inMap = (x, y) => x >= 0 && y >= 0 && x < G.MW && y < G.MH;
       t.check(inMap(Math.floor(W.ppos.x), Math.floor(W.ppos.y)), "내 자리는 지도 안");

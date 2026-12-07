@@ -631,6 +631,7 @@
     const F = floorsOf(bd), list = f > 0 && F && F[f] ? F[f].furn || [] : FURN[bd.kind] || [];
     const base = list.filter(([rx, ry]) => f > 0 || !isEntry(bd, bd.x + rx, bd.y + ry)).map(([rx, ry, type]) => ({ rx, ry, type, block: !STAIRS[type], stairs: STAIRS[type] || 0 }));
     if (f > 0) return base; // 내가 놓은 가구는 아직 1층에만
+    if (bd.kind === "tailor" && w && w.land && w.land.racks) { const rk = w.land.racks[bd.town] || 6; if (rk >= 9) base.push({ rx: 0, ry: 3, type: "clothrack", block: true, stairs: 0 }); if (rk >= 12) base.push({ rx: 3, ry: 3, type: "clothrack", block: true, stairs: 0 }); }   /* 늘린 걸이 */
     const mine = w && w.ext && w.ext.furn && w.ext.furn[furnKey(bd)] ? w.ext.furn[furnKey(bd)].map((f) => ({ rx: f.rx, ry: f.ry, type: ITEMS[f.id] ? ITEMS[f.id].furniture : "crate", item: f.id, block: !(ITEMS[f.id] && ITEMS[f.id].walk) })) : [];
     return [...base, ...mine];
   }
@@ -853,6 +854,27 @@
     lk.dz[d.slot] = d.id; lk[d.slot] = d.base; if (d.base === "robe") lk.bottom = lk.bottom || "pants";
     return true;
   }
+  /* 진열대 걸이 (docs/TAILOR.md 11): 처음 여섯. 목수에게 맡기면 아홉 · 열둘로 는다 (가게 안 옷걸이도 늘어난다) */
+  const RACK_STEPS = { 6: { to: 9, gold: 60, wood: 6 }, 9: { to: 12, gold: 120, wood: 10 } };
+  function rackWork(w) { const e = ext(w), o = e.rackOrder; if (!o || w.day < o.until) return null; e.racks = { ...(e.racks || {}), [o.town]: o.to }; e.rackOrder = null; return o; }
+  const racksOf = (w, town) => { rackWork(w); return ((ext(w).racks || {})[town]) || 6; };
+  /** 걸이를 맡길 목수: 이 마을에 있으면 그 사람, 없으면 가장 가까운 마을의 목수 */
+  function rackBuilder(w, town) {
+    const bs = w.alive().filter((n) => n.job === "builder" && n !== w.player); if (!bs.length) return null;
+    const [cx, cy] = TOWN_POS[town] || [0, 0], d = (n) => (n.town === town ? -1 : Math.hypot(...((TOWN_POS[n.town] || [0, 0]).map((v, i) => v - [cx, cy][i]))));
+    return bs.sort((a, b) => d(a) - d(b))[0];
+  }
+  function orderRacks(w, town) {
+    const p = w.player, e = ext(w), st = RACK_STEPS[racksOf(w, town)];
+    if (!st) return { text: "걸이를 더 늘릴 자리가 없다." };
+    if (e.rackOrder) return { text: "이미 공사가 진행 중이다." };
+    const b = rackBuilder(w, town); if (!b) return { text: "맡길 목수가 없다." };
+    if (p.gold < st.gold) return { text: `금화 ${st.gold}닢이 필요하다.` };
+    if (!has(w, "wood", st.wood)) return { text: `나무 ${st.wood}개가 필요하다.` };
+    take(w, "wood", st.wood); p.gold -= st.gold; b.gold = (b.gold || 0) + st.gold;
+    e.rackOrder = { town, to: st.to, until: w.day + 2, builder: b.id };
+    return { ok: true, text: `${jo(b.name, "이/가")} 걸이를 ${st.to}개로 늘린다. 이틀 뒤에 끝난다.` };
+  }
   /* ---- 재봉사 일 (docs/TAILOR.md 7): 도안 판은 재봉사만 연다. 주문 쪽지 · 진열대 */
   const DESIGN_PAL = ["#f4f0e6", "#c8c0a8", "#8a8f9a", "#3a3a42", "#7a3a3a", "#c04a4a", "#d0803a", "#e0c060", "#6f8f33", "#3a7a5a", "#3a6a8a", "#4a6aa8", "#6a4a8a", "#a05a8a", "#7a5230", "#5a3d28"];
   const COLOR_WORD = { 3: "검정", 5: "빨강", 6: "주황", 7: "노랑", 8: "풀빛", 10: "물빛", 11: "파랑", 12: "보라", 14: "밤색" };
@@ -904,7 +926,7 @@
   /** 주민에게 도안을 입힌다 (그 사람의 생김새는 그대로, 그 자리 옷만) */
   function dressNpc(n, d) { n.dz = n.dz || {}; n.dz[d.slot] = d.id; }
   /** 진열대: 걸이 여섯 */
-  function hangDesign(w, id) { const T = tjobOf(w), d = designOf(id, w); if (!isTailor(w) || !d || !d.mine || T.shelf.includes(id) || T.shelf.length >= 6) return false; T.shelf.push(id); return true; }
+  function hangDesign(w, id) { const T = tjobOf(w), d = designOf(id, w); if (!isTailor(w) || !d || !d.mine || T.shelf.includes(id) || T.shelf.length >= racksOf(w, w.player.town)) return false; T.shelf.push(id); (T.hungAt = T.hungAt || {})[id] = w.day; return true; }
   function unhangDesign(w, id) { const T = tjobOf(w); const k = T.shelf.indexOf(id); if (k < 0) return false; T.shelf.splice(k, 1); return true; }
   const hexRGB = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
   const colDist = (a, b) => { const [x, y, z] = hexRGB(a), [u, v, q] = hexRGB(b); return Math.hypot(x - u, y - v, z - q) / 441; };
@@ -912,19 +934,26 @@
   function shelfDay(w) {
     const T = tjobOf(w), p = w.player, out = [];
     if (!isTailor(w)) return out;
-    const days = Math.min(7, w.day - (T.shelfDay || w.day)); T.shelfDay = w.day;
+    const from = T.shelfDay || w.day, days = Math.min(7, w.day - from); T.shelfDay = w.day; T.shelfDay0 = w.day - days;
     const ds = T.shelf.map((id) => designOf(id, w)).filter(Boolean);
     if (!ds.length) return out;
     for (let k = 0; k < days; k++) {
       const ppl = w.alive().filter((n) => n.town === p.town && n !== p && A.isAdult(n) && !(n.dz && Object.keys(n.dz).length));
-      for (let c = 0; c < 2 && ppl.length; c++) {
+      const day = (T.shelfDay0 || w.day - days) + k + 1;
+      for (let c = 0; c < Math.floor(racksOf(w, p.town) / 3) && ppl.length; c++) {
         if (w.rng.next() < 0.4) continue;
         const n = ppl.splice(Math.floor(w.rng.next() * ppl.length), 1)[0], col = (n.look && n.look.topC) || (A.JOBS[n.job] || {}).color || "#8a8f9a";
         const d = ds.slice().sort((a, b) => colDist(designMain(a), col) - colDist(designMain(b), col))[0];
-        dressNpc(n, d); d.sold = (d.sold || 0) + 1; p.gold += 6; T.earned += 6; out.push({ n: n.name, d: d.name });
+        dressNpc(n, d); d.sold = (d.sold || 0) + 1; d.lastSold = day; p.gold += 6; T.earned += 6; out.push({ n: n.name, d: d.name });
       }
     }
     return out;
+  }
+  /** 이레 동안 한 벌도 안 팔린 도안은 저절로 내려 빈 걸이를 만든다 (도안은 옷장에 남는다) */
+  function unhangStale(w) {
+    const T = tjobOf(w), down = []; T.hungAt = T.hungAt || {};
+    for (const id of T.shelf.slice()) { const d = designOf(id, w), since = Math.max(T.hungAt[id] ?? w.day, (d && d.lastSold) || 0); if (!d || w.day - since >= 7) { unhangDesign(w, id); delete T.hungAt[id]; if (d) down.push(d.name); } }
+    return down;
   }
   /** 이 도안을 입은 사람 수 */
   const wearers = (w, id) => w.alive().filter((n) => n.dz && Object.values(n.dz).includes(id)).length;
@@ -3939,6 +3968,9 @@
     if (pl.kind === "tailor") {   /* 재봉 가게 (docs/TAILOR.md 6): 재봉사가 아니면 제작 의뢰 */
       const t = tailorOf(w, pl.town), o = ordersOf(w).find((x) => x.town === pl.town);
       if (p.job !== "tailor") add({ id: "tailor:order", label: t ? `옷 맞추기 (금화 ${tailorPrice(t)})` : "옷 맞추기", min: 0, e: 0, hint: "틀 · 무늬 · 색을 골라 맡긴다. 이틀 뒤에 찾는다", ok: !!t && !o, why: !t ? "재봉사가 없다" : "맡긴 옷을 먼저 찾아야 한다" });
+      if (p.job === "tailor") { const ro = ext(w).rackOrder, cur = racksOf(w, pl.town), st = RACK_STEPS[cur], bld = rackBuilder(w, pl.town);
+        if (ro && ro.town === pl.town) add({ id: "tailor:racks", label: `걸이 늘리기 (공사 중)`, ok: false, why: `${ro.until - w.day}일 뒤에 끝난다` });
+        else if (st) add({ id: "tailor:racks", label: `걸이 늘리기 ${cur}→${st.to} (금화 ${st.gold} · 나무 ${st.wood})`, min: 0, e: 0, hint: bld ? `목수 ${bld.name}에게 맡긴다. 이틀 걸린다` : "", ok: !!bld && !ro && p.gold >= st.gold && has(w, "wood", st.wood), why: !bld ? "맡길 목수가 없다" : ro ? "다른 공사가 진행 중이다" : p.gold < st.gold ? "금화가 모자라다" : "나무가 모자라다" }); }
       if (p.job === "tailor") add({ id: "tailor:job", label: "재봉사 일 (주문 · 진열대)", min: 0, e: 0, hint: "주문을 받아 도안을 그리고, 진열대에 걸어 판다" }, { id: "tailor:draw", label: "도안 그리기", min: 0, e: 0, hint: "흰 옷 틀에 무늬를 찍는다" });
       if (o) add({ id: "tailor:pickup", label: "맞춘 옷 찾기", min: 0, e: 0, hint: "맡긴 옷을 받는다", ok: w.day >= o.ready, why: `${o.ready - w.day}일 뒤에 다 된다` });
     }
@@ -4032,7 +4064,8 @@
     const def = buildingMenu(w, pl).find((a) => a.id === id);
     if (id === "closet") return { win: "closet" };
     if (id === "tailor:order" && def && def.ok) return { win: "order" };
-    if (id === "tailor:job" && def) { const sold = shelfDay(w); return { win: "tjob", text: sold.length ? `진열대에서 ${sold.length}벌이 팔렸다.` : null }; }
+    if (id === "tailor:job" && def) { const sold = shelfDay(w), down = unhangStale(w); return { win: "tjob", text: [sold.length ? `진열대에서 ${sold.length}벌이 팔렸다.` : "", down.length ? `안 팔린 ${down.length}벌을 내렸다.` : ""].filter(Boolean).join(" ") || null }; }
+    if (id === "tailor:racks" && def && def.ok) return { text: orderRacks(w, pl.town).text };
     if (id === "tailor:draw" && def) return { win: "design" };
     if (id === "tailor:pickup" && def && def.ok) { const d = pickupOutfit(w, pl.town); return d ? { text: `${jo(d.name, "을/를")} 받았다.`, win: "closet" } : { text: "아직 다 짓지 못했다." }; }
     if (id.startsWith("craft:") && def && def.ok) return { text: craft(w, id.slice(6)) };
@@ -4351,7 +4384,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, closetOf, grantOutfit, closetIds, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
