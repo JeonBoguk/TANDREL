@@ -1330,7 +1330,7 @@
       if (f.sleep > 0) { f.sleep -= dt; continue; }   // 졸음(꽃가루): 맞으면 깬다
       if (f.fear > 0) {   // 겁먹음(공포·점화): 쏘지 않고 나에게서 달아난다
         f.fear -= dt; const dd = Math.hypot(f.x - me.x, f.y - me.y) || 1, nx = f.x + (f.x - me.x) / dd * 2.2 * dt, ny = f.y + (f.y - me.y) / dd * 2.2 * dt;
-        if (fWalk(w, nx, f.y) && Math.abs(nx - F.arena[0]) < 10) f.x = nx; if (fWalk(w, f.x, ny)) f.y = ny; continue;
+        if (fWalk(w, nx, f.y) && Math.abs(nx - F.arena[0]) < 7) f.x = nx; if (fWalk(w, f.x, ny)) f.y = ny; continue;
       }
       if (f.slowF > 0) { f.slowF -= dt; f.slowAcc = (f.slowAcc || 0) + 0.4; if (f.slowAcc < 1) continue; f.slowAcc -= 1; }   // 늪·빙판: 열 번에 네 번만 움직이고 노린다
       if (f.role === "shield") {   // 방패는 천천히 나를 향해 돈다: 빨리 돌아 들어가면 옆 · 뒤가 빈다
@@ -1348,7 +1348,7 @@
       if (f.wind > 0) {   // 예고: 선 채로 노린다
         f.wind -= dt;
         if (f.wind <= 0) {
-          if (f.role === "charge") { const a = Math.atan2(f.aim.y - f.y, f.aim.x - f.x); f.dash = { vx: Math.cos(a) * FOE.dashV, vy: Math.sin(a) * FOE.dashV, t: FOE.dashLen / FOE.dashV }; }
+          if (f.role === "charge") { const a = Math.atan2(f.aim.y - f.y, f.aim.x - f.x), len = Math.min(FOE.dashLen, Math.hypot(f.aim.x - f.x, f.aim.y - f.y) + 1.5); f.dash = { vx: Math.cos(a) * FOE.dashV, vy: Math.sin(a) * FOE.dashV, t: len / FOE.dashV }; }   /* 노린 자리 조금 너머까지만 */
           else if (f.role === "shield") { if (Math.hypot(me.x - f.x, me.y - f.y) < 1.9) fHitMe(w, "방패"); pushFx(F.fx, { x: f.x + f.face[0] * 0.8, y: f.y + f.face[1] * 0.8, t: 0.25, ring: 0.6, color: "#c8c8c8" }); f.rec = FOE.rec; }
           else { fightFoeAttack(f, f.aim.x, f.aim.y); f.rec = FOE.rec; }
         }
@@ -1356,7 +1356,7 @@
       }
       if (f.rec > 0) { f.rec -= dt; continue; }   // 빈틈: 쏜 뒤 잠깐 멈춰 선다 (다가가 칠 때)
       const d = Math.hypot(me.x - f.x, me.y - f.y), want = f.kind === "gun" || f.kind === "arrow" ? 7 : 5.5;
-      const step = (vx, vy) => { const nx = f.x + vx * dt, ny = f.y + vy * dt; let ok = false; if (fWalk(w, nx, f.y) && Math.abs(nx - F.arena[0]) < 10) { f.x = nx; ok = true; } if (fWalk(w, f.x, ny)) { f.y = ny; ok = true; } return ok; };
+      const step = (vx, vy) => { const nx = f.x + vx * dt, ny = f.y + vy * dt; let ok = false; if (fWalk(w, nx, f.y) && Math.abs(nx - F.arena[0]) < 7) { f.x = nx; ok = true; } if (fWalk(w, f.x, ny)) { f.y = ny; ok = true; } return ok; };
       const toward = (tx, ty, v) => { const L = Math.hypot(tx - f.x, ty - f.y); if (L <= 0.2) return; step((tx - f.x) / L * v, (ty - f.y) / L * v); if (Math.hypot(tx - f.x, ty - f.y) > L - v * dt * 0.3 && !step(f.dir * v, 0)) f.dir *= -1; };   /* 막히면 옆으로 비켜 돌아간다 */
       if (f.role === "shield") { if (d > 1.4) toward(me.x, me.y, 1.1); }   // 방패: 천천히 다가온다
       else if (f.role === "charge") { if (d > 5.5) toward(me.x, me.y, 1.6); else if (d < 3) toward(f.x * 2 - me.x, f.y * 2 - me.y, 1.2); else if (!step(f.dir * 1.0, 0)) f.dir *= -1; }   // 돌격: 달려들 거리를 잡는다
@@ -1377,7 +1377,7 @@
       if (f.cd <= 0) {   // 예고부터 (칠 때 cd를 다시 정한다)
         const al = F.allies.filter((x) => x.hp > 0), tgt = f.role !== "shoot" || Math.random() < 0.75 || !al.length ? me : fNearest(f.x, f.y, al);
         f.aim = { x: tgt.x, y: tgt.y };
-        if (f.role === "charge") { f.wind = FOE.chargeWind; f.cd = 3 + Math.random() * 1.5; F.warns.push({ type: "lane", f, a: Math.atan2(tgt.y - f.y, tgt.x - f.x), len: FOE.dashLen, t: FOE.chargeWind, t0: FOE.chargeWind }); }
+        if (f.role === "charge") { f.wind = FOE.chargeWind; f.cd = 3 + Math.random() * 1.5; F.warns.push({ type: "lane", f, a: Math.atan2(tgt.y - f.y, tgt.x - f.x), len: Math.min(FOE.dashLen, Math.hypot(tgt.x - f.x, tgt.y - f.y) + 1.5), t: FOE.chargeWind, t0: FOE.chargeWind }); }
         else if (f.role === "shield") { f.wind = FOE.shieldWind; f.cd = 2.2 + Math.random(); }
         else { f.wind = FOE.wind; f.cd = 9; }
       }

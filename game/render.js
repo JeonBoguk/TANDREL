@@ -1444,12 +1444,12 @@
       for (const A2 of F.warns) {
         if (A2.type === "lane") {   /* 돌진 예고: 달려올 띠. 안쪽이 적 쪽부터 차오르고, 다 차면 달린다 */
           if (A2.f.hp <= 0) continue;
-          const [x0, y0] = T(A2.f.x, A2.f.y), L = A2.len * TS, hw = Math.round(TS * 0.6), k = 1 - Math.max(0, A2.t) / (A2.t0 || 0.75);
+          const [x0, y0] = T(A2.f.x, A2.f.y), L = A2.len * TS, hw = 3, k = 1 - Math.max(0, A2.t) / (A2.t0 || 0.75);   /* 가늘고 옅게: 몸 너비 남짓 */
           b.save(); b.translate(x0, y0); b.rotate(A2.a);
-          b.fillStyle = "rgba(230,70,50,0.22)"; b.fillRect(0, -hw, L, hw * 2);
-          b.fillStyle = "rgba(230,70,50,0.45)"; b.fillRect(0, -hw, Math.round(L * k), hw * 2);
-          b.fillStyle = "rgba(42,34,38,0.8)"; b.fillRect(0, -hw - 1, L, 1); b.fillRect(0, hw, L, 1);
-          b.fillStyle = "#e0604a"; b.fillRect(0, -hw, L, 1); b.fillRect(0, hw - 1, L, 1);
+          b.fillStyle = "rgba(224,96,74,0.10)"; b.fillRect(0, -hw, L, hw * 2);
+          b.fillStyle = "rgba(224,96,74,0.22)"; b.fillRect(0, -hw, Math.round(L * k), hw * 2);
+          b.fillStyle = "rgba(224,96,74,0.45)"; b.fillRect(0, -hw, L, 1); b.fillRect(0, hw - 1, L, 1);
+          b.fillStyle = "rgba(224,96,74,0.6)"; for (let i = 0; i < 4; i++) { b.fillRect(L - 4 + i, -hw - 1 + i, 1, 1); b.fillRect(L - 4 + i, hw - i, 1, 1); }   /* 끝 꺾쇠: 적에게서 이쪽으로 */
           b.restore(); continue;
         }
         b.fillStyle = "rgba(230,70,50,0.28)"; b.strokeStyle = "rgba(230,70,50,0.8)"; b.lineWidth = 1;
