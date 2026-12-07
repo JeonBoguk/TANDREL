@@ -29,7 +29,7 @@
     };
     const talkPick = (n, labels) => {
       const s = S.talk(w, n.id);
-      for (const l of labels) { const o = s.options.find((x) => x.label.startsWith(l)); if (!o) return { s, ok: false, missing: l }; o.go(); }
+      for (const l of labels) { const o = S.findOpt(s, (x) => x.label.startsWith(l)); if (!o) return { s, ok: false, missing: l }; o.go(); }
       S.endTalk(w, s);
       return { s, ok: true };
     };
@@ -167,7 +167,7 @@
         const N = W.nations[c], k = N.ruler !== null && N.ruler !== undefined ? W.npcs[N.ruler] : null;
         if (k && k.alive) {
           A.adjustTie(W, c, d, -200); p.inf = { t: {}, n: { [c]: 80, [d]: 80 } }; t.e().mediated = null; k.traits.kindness = 0.9;
-          const sTalk = S.talk(W, k.id), o = sTalk.options.find((x) => /중재하고 싶습니다/.test(x.label));
+          const sTalk = S.talk(W, k.id), o = S.findOpt(sTalk, (x) => /중재하고 싶습니다/.test(x.label));
           t.check(!!o, `왕에게 중재를 청할 수 있다: ${o && o.label}`);
           const before = A.tieOf(W, c, d); if (o) o.go(); S.endTalk(W, sTalk);
           t.check(A.tieOf(W, c, d) > before || sTalk.lines.some((l) => /받아들여지지/.test(l.text)), `중재: ${before} → ${A.tieOf(W, c, d)} / ${sTalk.lines.slice(-2).map((l) => l.text).join(" ")}`);
@@ -1619,7 +1619,7 @@
       const pick = e.missions.find((m) => m.type === "dreampick" && !m.done);
       t.check(arc.done && pick && e.nav === pick.id && /꿈 정하기/.test(S.missionTitle(W, pick)), `자리를 잡은 뒤: ${pick && S.missionTitle(W, pick)}`);
       const n = t.npcs((x) => A.isAdult(x))[0]; n.rel[p.id] = 30;
-      const tk = S.talk(W, n.id); const o = tk.options.find((x) => x.label === "앞으로의 꿈 이야기");
+      const tk = S.talk(W, n.id); const o = S.findOpt(tk, (x) => x.label === "앞으로의 꿈 이야기");
       t.check(!!o, "친한 사람에게 꿈 이야기를 꺼낼 수 있다");
       o.go(); const labels = tk.options.map((x) => x.label);
       t.check(["큰 부자 되기", "다른 일의 길", "따뜻한 가정 꾸리기", "이름을 떨치기", "세상 구경하기", "이웃에게 힘이 되기"].every((l) => labels.includes(l)), `고를 수 있는 꿈: ${labels.join(", ")}`);
@@ -1634,7 +1634,7 @@
       t.check(m.done && !p.dream && p.fame >= f0 + 5 && W.events.some((ev) => ev && ev.kind === "dream_done" && ev.actor === p.id), "꿈을 이루면 기록에 남는다");
       t.check(e.missions.some((x) => x.type === "dreampick" && !x.done), "새 꿈을 고를 수 있다");
       // 다른 일의 길: 배워야 할 지식이 있으면 그 단계부터
-      const tk2 = S.talk(W, n.id); tk2.options.find((x) => x.label === "앞으로의 꿈 이야기").go(); tk2.options.find((x) => x.label === "다른 일의 길").go();
+      const tk2 = S.talk(W, n.id); S.findOpt(tk2, (x) => x.label === "앞으로의 꿈 이야기").go(); tk2.options.find((x) => x.label === "다른 일의 길").go();
       const jo = tk2.options.find((x) => /밑천 금화/.test(x.hint || ""));
       if (jo) { jo.go(); S.endTalk(W, tk2); const m2 = e.missions.find((x) => x.type === "dream" && !x.done), J = A.JOBS[p.dream.job];
         t.check(m2 && (J.needKnow && !A.knows(p, J.needKnow) ? /배우기/ : p.gold >= J.entry_cost ? /되기/ : /금화/).test(S.missionTitle(W, m2)), `다른 일의 길 (${J.name}): ${S.missionTitle(W, m2)}`);
@@ -1677,7 +1677,7 @@
       e.tally.heal = (e.tally.heal || 0) + 1; S.storyTick(W);
       const pupil = t.npcs((x) => A.isAdult(x) && !A.knows(x, "letters"))[0];
       t.check(m.step === 2 && (!pupil || /글 가르치기/.test(S.missionTitle(W, m))), S.missionTitle(W, m));
-      if (pupil) { const tk = S.talk(W, pupil.id); const o = tk.options.find((x) => x.label.startsWith("내가 아는 걸 알려 줄게요")); o && o.go(); const o2 = tk.options.find((x) => /글/.test(x.label)); o2 && o2.go(); S.endTalk(W, tk); S.storyTick(W);
+      if (pupil) { const tk = S.talk(W, pupil.id); const o = S.findOpt(tk, (x) => x.label.startsWith("내가 아는 걸 알려 줄게요")); o && o.go(); const o2 = tk.options.find((x) => /글/.test(x.label)); o2 && o2.go(); S.endTalk(W, tk); S.storyTick(W);
         t.check(A.knows(pupil, "letters") && m.step === 3, `${pupil.name}에게 글을 가르쳤다 → ${S.missionTitle(W, m)}`); }
     } },
     { id: "workev", name: "일터의 작은 일: 구경꾼의 팁, 손님의 주문, 잘 풀리는 날, 연장 말썽, 옆자리 소문 — 같은 것이 연달아 나오지 않는다", run(t) {
@@ -2067,6 +2067,88 @@
       const npc = w3.npcs.find((n) => n.alive && n.controller !== "player" && !n.at_war);
       t.check(npc.house === A.houseId(npc.town, 1 + (npc.id % 5)) && w3.assets[A.houseId(styled.town, styled.hid)].style.roof === "blue", "옛 저장의 집 배정과 집 꾸밈이 그대로 옮겨진다");
     } },
+    { id: "talk", name: "대화 선택지(docs/TALK_CHOICES.md): 처음엔 4개 안팎에 '다른 말…'·'잘 있어요', 아는 소식이 없으면 소식 말이 없고, 같은 말은 하루 한 번, 대화 기록은 사람당 10개로 저장되며, 친한 이에게 들은 내 소문은 '…그러던데', 일거리는 진짜 필요에 대꾸할 때만", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      W.clock = 4 * 60; /* 오전 10시 */ e.met = e.met || {};
+      const all = (s) => [...s.options, ...(s.options.some((o) => o.more) ? s.more || [] : [])];
+      const menu = (s) => { for (let k = 0; k < 4 && !s.options.some((o) => o.label === "잘 있어요"); k++) { const ps = s.options.find((o) => o.pass || /^(그렇군요|곧 할게요)/.test(o.label)); if (!ps) break; ps.go(); } return s; };
+      const has = (s, re) => all(s).some((o) => re.test(o.label));
+      const calm = (n) => { n.ill = null; n.gold = 50; n.hunger = 0; n.fatigue = 0; n.rel[p.id] = 20; e.met[n.id] = W.day - 1; S.talksOf(W, n.id).length = 0; for (const m of n.mem) p.known.add(m.e); };
+      const ns = t.npcs((x) => A.isAdult(x) && !x.trip && !x.away);
+      if (ns.length < 4) { t.note("어른 주민이 모자라 건너뜀"); return; }
+      // 1) 처음 보이는 말은 6개 이하 (다른 말·잘 있어요 포함)
+      let worst = 0;
+      for (const n of ns.slice(0, 8)) { const s = menu(S.talk(W, n.id)); worst = Math.max(worst, s.options.length); t.check(s.options[s.options.length - 1].label === "잘 있어요", `${n.name}: 끝은 '잘 있어요'`); S.endTalk(W, s); }
+      t.check(worst <= 6, `처음 보이는 말은 많아야 ${worst}개`);
+      // 2) 아는 소식이 없으면 '무슨 소식' 말이 없다, 새 소식이 생기면 나온다
+      const a = ns[0]; calm(a);
+      for (const m of a.mem) p.known.add(m.e);
+      let s = menu(S.talk(W, a.id));
+      t.check(!has(s, /^무슨 소식/), "그 사람이 아는 걸 내가 다 알면 '무슨 소식 없어요?'가 없다");
+      S.endTalk(W, s);
+      const ev = W.record("town_news", `${W.towns[a.town].name} 우물가에 새 두레박이 걸렸다`, { town: a.town, imp: 3, wr: 0 });
+      W.remember(a, ev, true);
+      s = S.talk(W, a.id);
+      const told = s.lines.some((l) => /두레박/.test(l.text));
+      menu(s);
+      t.check(told || has(s, /^무슨 소식/), `새 소식이 있으면 꺼내거나 '무슨 소식'이 생긴다 (${told ? "먼저 꺼냄" : "선택지"})`);
+      S.endTalk(W, s);
+      // 3) 같은 말은 하루 한 번
+      const b = ns[1]; calm(b);
+      s = S.talk(W, b.id); let o = S.findOpt(s, (x) => x.label === "요즘 어때요?");
+      t.check(!!o, "아는 사이엔 '요즘 어때요?'가 있다");
+      if (o) o.go(); S.endTalk(W, s);
+      s = menu(S.talk(W, b.id));
+      t.check(!has(s, /^요즘 어때요/), "같은 날 다시 말을 걸면 '요즘 어때요?'가 빠진다");
+      S.endTalk(W, s);
+      for (const x of S.talksOf(W, b.id)) x.day -= 1;
+      s = menu(S.talk(W, b.id));
+      t.check(has(s, /^요즘 어때요/), "이튿날엔 다시 물을 수 있다");
+      S.endTalk(W, s);
+      // 4) 대화 기록: 사람당 10개, 저장했다 불러와도 그대로
+      for (let i = 0; i < 14; i++) { for (const x of S.talksOf(W, b.id)) x.day -= 1; const ss = S.talk(W, b.id); const q = S.findOpt(ss, (x) => x.label === "요즘 어때요?"); if (q) q.go(); S.endTalk(W, ss); }
+      const log = S.talksOf(W, b.id);
+      t.check(log.length === 10, `대화 기록은 사람당 10개 (${log.length})`);
+      const w2 = A.World.deserialize(W.serialize()); G.setup(w2);
+      const log2 = ((w2.player.ext || {}).talks || {})[b.id] || [];
+      t.check(JSON.stringify(log2) === JSON.stringify(log), "대화 기록이 저장했다 불러와도 그대로다");
+      G.setup(W);
+      // 5) 친한 이에게 들은 내 소문: '브론이 그러던데…'
+      const c = ns[2], f = ns[3]; calm(c); c.rel[f.id] = 60;
+      const deed = W.record("help", `${jo(p.name, "이/가")} 무너진 다리를 고치는 일을 거들었다`, { actor: p.id, town: c.town, imp: 4, sent: 5, wr: 0 });
+      W.remember(f, deed, true); W.remember(c, deed, false, f.id);
+      const tp = S.topicsOf(W, c).find((x) => x.kind === "player");
+      t.check(tp && tp.line.startsWith(jo(f.name, "이/가") + " 그러던데"), `친구에게 들은 내 소문: ${tp && tp.line}`);
+      s = S.talk(W, c.id);
+      if (!s.lines.some((l) => /그러던데/.test(l.text))) { const h = S.findOpt(s, (x) => x.label === "제 얘기 들었어요?"); if (h) h.go(); }
+      t.check(s.lines.some((l) => /그러던데/.test(l.text)), "말을 걸면 그 소문을 꺼낸다");
+      t.check(s.options.some((x) => /^네,/.test(x.label)) && s.options.length >= 2 && s.options.length <= 3, `대꾸 2~3개: ${s.options.map((x) => x.label).join(" / ")}`);
+      S.endTalk(W, s);
+      const rep = S.repOf(W, c.town);
+      t.check(rep.some((r) => r.title === "남을 돕는 사람" && r.from === `${f.name}에게서 퍼짐` && !/\d/.test(r.spread)), `평판(말로만): ${rep.map((r) => `${r.title} · ${r.from} · ${r.spread}`).join(" / ")}`);
+      t.check(S.repGroups(W, c.town).every((g) => !/\d/.test(g.word)), "무리마다 한 줄도 숫자 없이");
+      // 6) 일거리는 진짜 필요에 대꾸할 때만
+      const d = ns[1]; calm(d); A.setJob(d, "merchant"); W.towns[d.town].short = {};
+      s = S.talk(W, d.id);
+      const offered0 = has(s, /^도울 일/);
+      o = S.findOpt(s, (x) => x.label === "요즘 어때요?"); if (o) o.go();
+      const offered1 = has(s, /^도울 일/); menu(s);
+      t.check(!offered0 && !offered1 && !has(s, /^도울 일|^부탁이 있어요/), "필요가 없는 사람에게는 일거리 말이 없다");
+      S.endTalk(W, s);
+      d.ill = { id: "cold", since: W.day, until: W.day + 5 }; S.talksOf(W, d.id).length = 0;
+      s = S.talk(W, d.id);
+      if (!has(s, /^도울 일/)) { o = S.findOpt(s, (x) => x.label === "무슨 걱정 있어요?" || x.label === "요즘 어때요?"); if (o) o.go(); }
+      o = s.options.find((x) => /^도울 일/.test(x.label));
+      t.check(!!o, "앓는 사람의 걱정에 대꾸할 때 '도울 일 있어요?'가 나온다");
+      if (o) { o.go(); const acc = s.options.find((x) => /^맡겨/.test(x.label)); if (acc) acc.go(); }
+      S.endTalk(W, s);
+      const mi = e.missions.find((m) => !m.done && m.from === d.id);
+      t.check(!!mi, `부탁이 미션이 된다: ${mi && S.missionTitle(W, mi)}`);
+      for (const x of S.talksOf(W, d.id)) x.day -= 1;
+      s = S.talk(W, d.id); menu(s);
+      t.check(!has(s, /^도울 일/) && has(s, /^지난번에 말한 그 일/), "열린 부탁이 있으면 일거리는 더 없고, '지난번에 말한 그 일'을 묻는다");
+      S.endTalk(W, s);
+    } },
     { id: "talkfavor", name: "대화 맥락 ↔ 부탁 연결: 농부 봄 심기→비농부 밭 거들기, 빵 품귀→밀 부탁, 앓는 중→약초, 짝수 폭 가운데 문 출입", run(t) {
       const W = t.w, p = t.p(), T = W.towns[t.town()], yr = Math.floor(W.day / A.DPY);
       W.day = yr * A.DPY + 5; // 봄
@@ -2078,8 +2160,9 @@
       fm.gold = 50; fm.fatigue = 0; fm.hunger = 0; fm.rel[p.id] = 10;
       let s = null;
       for (let i = 0; i < 20; i++) {
+        S.talksOf(W, fm.id).length = 0; /* '요즘 어때요?'는 하루 한 번: 다시 묻게 기록을 비운다 */
         s = S.talk(W, fm.id);
-        const o = s.options.find((x) => x.label.startsWith("요즘 어때요?")); if (o) o.go();
+        const o = S.findOpt(s, (x) => x.label.startsWith("요즘 어때요?")); if (o) o.go();
         if (s.jobCue && s.jobCue.kind === "field") break;
       }
       t.check(s && s.jobCue && s.jobCue.kind === "field", "봄 농부 '요즘 어때요?'에서 공동 밭 심기 단서가 잡힌다");
@@ -2100,8 +2183,9 @@
       bk.gold = 50; bk.fatigue = 0; bk.hunger = 0; bk.rel[p.id] = 10;
       let s2 = null;
       for (let i = 0; i < 20; i++) {
+        S.talksOf(W, bk.id).length = 0; /* '요즘 어때요?'는 하루 한 번: 다시 묻게 기록을 비운다 */
         s2 = S.talk(W, bk.id);
-        const o = s2.options.find((x) => x.label.startsWith("요즘 어때요?")); if (o) o.go();
+        const o = S.findOpt(s2, (x) => x.label.startsWith("요즘 어때요?")); if (o) o.go();
         if (s2.jobCue && s2.jobCue.kind === "short") break;
       }
       t.check(s2 && s2.jobCue && s2.jobCue.item === "bread", "빵 품귀 때 빵집 주인에게 품귀 단서가 잡힌다");
@@ -2113,7 +2197,7 @@
       const sk = W.spawn(t.town(), { race: "human", job: "merchant", ageYears: 30 });
       sk.gold = 50; sk.ill = { id: "cold", until: W.day + 5 }; sk.rel[p.id] = 10;
       const s3 = S.talk(W, sk.id);
-      const fav = s3.options.find((x) => x.label.startsWith("부탁")); if (fav) fav.go();
+      const fav = S.findOpt(s3, (x) => x.label.startsWith("요즘 어때요?") || x.label.startsWith("무슨 걱정")); if (fav) fav.go(); /* 부탁(일거리)은 그 사람의 걱정에 대꾸할 때만 나온다 */
       const ask3 = s3.options.find((x) => x.label.startsWith("도울 일 있어요?")); if (ask3) ask3.go();
       const acc3 = s3.options.find((x) => x.label.startsWith("맡겨 주세요")); if (acc3) acc3.go();
       const mi = t.e().missions.find((m) => !m.done && m.type === "fetch" && m.from === sk.id);

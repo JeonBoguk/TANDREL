@@ -561,6 +561,7 @@ function renderTalk() {
     ? [h("button", { class: "opt", type: "button", onclick: endSession }, h("b", null, h("span", { class: "k" }, "1"), "대화를 마친다"))]
     : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
       h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, o.label)));
+  if (!more && !session.over) for (let i = opts.length - 1; i >= 0; i--) { const g = session.options[i].grp; if (g && (i === 0 || session.options[i - 1].grp !== g)) opts.splice(i, 0, h("div", { class: "ogrp" }, g)); }   /* '다른 말…' 안: 묻기 · 주고받기 · 마음 · 거친 말 머리 */
   talkBox(x.name, `${A.RACES[x.race].name} ${W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts, null, endSession);
 }
 /** 지금 보여 줄 말들: 마지막으로 고른 뒤에 나온 말(내 말 되풀이는 뺀다). 한 쪽에 한 마디 */
@@ -965,11 +966,12 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
     h("div", { class: "idcard" }, h("div", { class: "pframe" }, portraitCanvas(p, 96)),
       h("div", { class: "idtext" }, h("div", { class: "idname" }, p.name), h("div", { class: "bioline gold" }, W.jobName(p) + (p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : "")),
         h("div", { class: "bioline" }, `${A.RACES[p.race].name} · ${A.age(p)}세 · ${p.home ? `${W.towns[p.home].name}의 집` : "집 없음"}`),
-        h("div", { class: "idnums" }, h("span", null, icI("coin"), `${Math.floor(p.gold)}닢`), h("span", { title: "명성" }, icI("scroll"), `명성 ${p.fame}`)),
+        h("div", { class: "idnums" }, h("span", null, icI("coin"), `${Math.floor(p.gold)}닢`)),
         p.job === "hand" ? h("button", { class: "linkbtn", type: "button", onclick: () => openWin("jobpick") }, "내 일 정하기") : null),
       e.wanted.level ? h("div", { class: "stamp" }, `수배 ${"★".repeat(e.wanted.level)}`, h("small", null, W.towns[e.wanted.town].name)) : null),
     h("h3", null, "가족"),
     fam.length ? h("div", { class: "faces" }, fam.map((f) => faceBtn(f.x, f.rel + (f.x.alive ? "" : " (잠듦)")))) : h("p", { class: "faint" }, "아직 가족이 없다."),
+    ...repSection(p),
     p.goal ? [h("h3", null, "품은 마음"), h("p", { class: "bioline", style: "color:var(--red)" }, `${W.npcs[p.goal.target].name}에게 복수를 다짐했다.`)] : null];
   const seg = (v, col) => { const n = Math.round(Math.max(0, Math.min(1, (v + 1) / 2)) * 10); return h("span", { class: "segs" }, [...Array(10)].map((_, i) => h("i", { style: i < n ? `background:${col}` : "" }))); };
   const mm = G.myMagic(W), EL = window.MAGIC_EL || {};
@@ -989,6 +991,14 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
     h("h3", null, "아는 것"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id));   /* 아는 것만 (모르는 것의 수는 알려 주지 않는다) */
       return ks.length ? h("div", { class: "badges" }, ks.map((k) => h("button", { type: "button", class: "badge2 kbadge" + (k.lost ? " lost" : ""), title: `${k.name}${A.skillLv(p, k.id) >= 2 ? ` · ${A.SKILL_LV_NAME[A.skillLv(p, k.id)]}` : ""}`, onclick: () => openWin("codex", "k:" + k.id) }, k.name.slice(0, 2)))) : h("p", { class: "faint" }, "아직 없다."); })()];
   return [spread(left, right)];
+}
+/** 마을이 보는 나 (docs/TALK_CHOICES.md 10): 숫자 없이, 나를 부르는 말과 그 말이 어디서 퍼졌는지, 무리마다 한 줄 */
+function repSection(p) {
+  const T = W.towns[p.town]; if (!T) return [];
+  const rows = S.repOf(W, p.town), groups = S.repGroups(W, p.town);
+  return [h("h3", null, `${T.name}에서 나는`),
+    rows.length ? h("div", { class: "reprows" }, rows.map((r) => h("div", { class: "reprow" }, h("b", null, r.title), h("small", null, `${r.from} · ${r.spread}`)))) : h("p", { class: "faint" }, "아직 나를 아는 사람이 없다."),
+    groups.length ? h("div", { class: "repgroups" }, groups.map((g) => h("div", { class: "repg" }, h("span", null, g.name), h("span", { class: "lead" }), h("b", null, g.word)))) : null];
 }
 const BAG_CATS = [["all", "전체", "bag"], ["food", "먹을 것", "bread"], ["tool", "도구", "axe"], ["stuff", "재료", "stone"]];
 const bagCatOf = (it) => (it.food || it.heal ? "food" : it.tool ? "tool" : "stuff");
@@ -2059,7 +2069,7 @@ function goThen(x, y, fn, what) {
 }
 function autoTalk(n, labels) {
   const s = S.talk(W, n.id), said = [];
-  for (const l of labels) { const o = s.options.find((x) => x.label.startsWith(l)); if (!o) break; o.go(); said.push(o.label); }
+  for (const l of labels) { const o = S.findOpt(s, (x) => x.label.startsWith(l)); if (!o) break; o.go(); said.push(o.label); }
   S.endTalk(W, s);
   const last = [...s.lines].reverse().find((x) => x.who === "npc" || x.who === "sys");
   autoSay(`${n.name}: ${said.join(" → ") || "인사"}${last ? ` — “${last.text.slice(0, 50)}”` : ""}`);
