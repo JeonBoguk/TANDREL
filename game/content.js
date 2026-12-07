@@ -138,6 +138,8 @@
       flowerpot: { name: "화분", icon: "🪴", sell: 10, furniture: "pot", hint: "집 안에 놓는다" },
       fever_tonic: { name: "해열 탕약", icon: "🍵", heal: 6, sell: 20 },
       rune_spear: { name: "룬 돌창", icon: "🔱", tool: true, weapon: 4, sell: 40, hint: "룬이 빛나는 창" },
+      sickle: { name: "낫", tool: true, act: "reap", price: 18, sell: 8, art: ["hoe", "#b8bec6"], hint: "여문 곡식을 벤다" },
+      letter: { name: "편지", sell: 0, art: ["scroll", "#f0e6cc"], hint: "받을 사람에게 전한다" },
       elixir: { name: "비약", icon: "⚗️", heal: 10, energy: 100, sell: 60 },
       old_coin: { name: "옛 금화", icon: "🪙", sell: 15 }, relic: { name: "낡은 유물", icon: "🏺", sell: 40, hint: "누가 만든 걸까" },
       scroll_medicine: { name: "의술 두루마리", icon: "📜", teaches: "medicine", sell: 30 },
@@ -146,68 +148,66 @@
       scroll_dragon: { name: "알 수 없는 문자의 두루마리", icon: "📜", teaches: "dragon_tongue", sell: 50 },
     },
     /* 만들기. station 없음 = 맨손으로 어디서나, "home" = 내 집 앞, "workbench" = 내 집 작업대 */
-    /* 직업의 업무 (일터 건물 메뉴에 나온다). steps의 tool은 조작 부품:
-     *   gauge   불·온도 지키기: 누르고 있으면 오르고 떼면 내린다. 표시 구간 안에 오래 머물수록 좋다 (p: zone[아래,위], secs)
-     *   rhythm  박자 맞추기: 내려오는 표시가 선에 닿을 때 누른다 (p: beats, bpm)
-     *   timing  때 맞추기: 움직이는 바늘을 한 번에 멈춘다 (p: zone[아래,위], speed)
-     *   measure 계량: 누르고 있으면 차오른다. 목표에 가깝게 떼되 넘치면 안 된다 (p: target, speed)
-     *   trace   선 따라가기: 끌어서 선을 따라 자른다 (p: shape: "line"|"arc"|"zigzag")
-     *   grind   연마: 좌우를 번갈아 눌러 고르게 간다 (p: n, secs)
-     * w는 단계의 무게(품질에 미치는 몫). 단계가 없는 업무는 '반나절 일하기'처럼 바로 끝난다(sim: shift) */
+    /* 직업의 업무 (일터 건물 메뉴에 나온다). 단계는 두 가지다 (docs/WORK_STEPS.md):
+     *   세상 행동: { do, at, tool: { item, from: "given"|"own"|"none", n }, n, when, wait, law, name }
+     *     do는 A.CONTENT.workActs의 id. at·tool을 비우면 행동의 기본값. 플레이어는 세상에서 직접 하고(장소·도구가 없으면 대신 미니게임), 주민은 자동 점수.
+     *     when: "night"|"day"|계절|"market" 이때만 · wait: 앞 단계 뒤 며칠 기다림 · law: "shady"(들키면 수배, 아직 데이터만)
+     *   손맛: { do: "craft", name, mg: 조작 부품, p, w } 결과의 품질을 정한다. 한 일에 둘까지.
+     *   예전 꼴 { name, tool: 조작 부품, p, w }도 손맛처럼 돈다.
+     * 조작 부품: gauge 온도 지키기(p: zone, secs) · rhythm 박자(beats, bpm) · timing 때(zone, speed) · measure 계량(target, speed) · trace 선 따라가기(shape)
+     *   grind 연마(n, secs) · observe 살피기 · talk 말 고르기 · memory 순서 외우기 · match 낱말 옮기기 · react 피하고 받아치기
+     * w는 손맛 단계의 무게. 단계가 없는 업무는 '반나절 일하기'처럼 바로 끝난다(sim: shift) */
     works: [
       { id: "fields_help", job: "farmer", name: "공동 밭일 거들기", hint: "마을 곳간을 채우고 품삯을 받는다" },
-      { id: "field_sow", job: "farmer", name: "봄 밭 갈고 씨뿌리기", seasons: ["봄"], mins: 240, energy: 16, client: null, skill: "farming", hint: "봄 밭의 땅을 고르고 씨앗을 고르게 뿌린다",
-        steps: [{ name: "땅 고르기", tool: "rhythm", p: { beats: 6, bpm: 84 } }, { name: "씨뿌리기", tool: "measure", p: { target: 0.5, speed: 0.4, label: "씨앗" }, w: 1.5 }],
+      { id: "field_sow", job: "farmer", name: "봄 밭 갈고 씨뿌리기", seasons: ["봄"], mins: 240, energy: 16, client: null, skill: "farming", hint: "표시된 밭 칸을 갈고 씨앗을 심는다",
+        steps: [{ do: "till", n: 6 }, { do: "plant", n: 6, tool: { item: "seed_turnip", from: "given", n: 6 } }],
         effects: { food: 1, gold: [0.5, 2], record: { kind: "harvest", text: "{me:이/가} 봄에 갈고 심은 {town}의 밭이 고르게 싹을 틔웠다", imp: 2, p: 0.05 } } },
-      { id: "field_weed", job: "farmer", name: "여름 김매기", seasons: ["여름"], mins: 240, energy: 16, client: null, skill: "farming", hint: "자라는 곡식 사이 잡초를 가려 뽑는다",
-        steps: [{ name: "잡초 살피기", tool: "observe", p: { rounds: 2 } }, { name: "김매기", tool: "rhythm", p: { beats: 6, bpm: 90 }, w: 1.5 }],
+      { id: "field_weed", job: "farmer", name: "여름 김매기", seasons: ["여름"], mins: 240, energy: 16, client: null, skill: "farming", hint: "자라는 곡식 사이 잡초를 뽑는다",
+        steps: [{ do: "weed", n: 6, p: { rounds: 2 } }],
         effects: { food: 1, gold: [0.5, 2], record: { kind: "harvest", text: "{me:이/가} 정성껏 김을 맨 {town}의 밭이 유난히 잘 자랐다", imp: 2, p: 0.05 } } },
-      { id: "field_reap", job: "farmer", name: "가을 걷이", seasons: ["가을"], mins: 240, energy: 18, client: null, skill: "farming", hint: "여문 곡식을 알맞게 베어 단으로 묶는다",
-        steps: [{ name: "알맞게 베기", tool: "timing", p: { zone: [0.55, 0.74], speed: 0.9, label: "알맞게 익었을 때" }, w: 1.5 }, { name: "단 묶기", tool: "rhythm", p: { beats: 6, bpm: 92 } }],
+      { id: "field_reap", job: "farmer", name: "가을 걷이", seasons: ["가을"], mins: 240, energy: 18, client: null, skill: "farming", hint: "여문 곡식을 베어 단으로 묶는다",
+        steps: [{ do: "reap", n: 6, p: { zone: [0.55, 0.74], speed: 0.9, label: "알맞게 익었을 때" } }, { do: "craft", name: "단 묶기", mg: "rhythm", p: { beats: 6, bpm: 92 }, w: 1.5 }],
         effects: { food: 1.2, gold: [0.8, 2.2], record: { kind: "harvest", text: "{me:이/가} 거둔 {town}의 가을 곡식이 곳간을 넉넉히 채웠다", imp: 2, p: 0.05 } } },
-      { id: "field_prep", job: "farmer", name: "겨울 밭 손질", seasons: ["겨울"], mins: 240, energy: 14, client: null, skill: "farming", hint: "거름을 고르고 봄 농사 연장을 간다",
-        steps: [{ name: "거름 고르기", tool: "measure", p: { target: 0.55, speed: 0.45, label: "거름" } }, { name: "연장 갈기", tool: "grind", p: { n: 12, secs: 5 }, w: 1.5 }],
+      { id: "field_prep", job: "farmer", name: "겨울 밭 손질", seasons: ["겨울"], mins: 240, energy: 14, client: null, skill: "farming", hint: "거름을 펴고 봄 농사 연장을 간다",
+        steps: [{ do: "feed", n: 4, p: { target: 0.55, speed: 0.45, label: "거름" } }, { do: "craft", name: "연장 갈기", mg: "grind", p: { n: 12, secs: 5 }, w: 1.5 }],
         effects: { food: 0.6, gold: [0.5, 1.8] } },
-      { id: "patrol", job: "guard", name: "순찰 돌기", route: 3, mins: 180, energy: 16, client: null, hint: "마을 세 곳을 직접 돌며 살피고, 덤비는 자를 제압한다",
-        steps: [{ name: "수상한 것 살피기", tool: "observe", p: { rounds: 2 } }, { name: "제압하기", tool: "react", p: { rounds: 4 }, w: 1.5 }],
+      { id: "patrol", job: "guard", name: "순찰 돌기", mins: 180, energy: 16, client: null, hint: "마을 세 곳을 돌며 살피고, 덤비는 자를 제압한다",
+        steps: [{ do: "visit", n: 3 }, { do: "craft", name: "수상한 것 가리기", mg: "observe", p: { rounds: 2 } }, { do: "craft", name: "제압하기", mg: "react", p: { rounds: 4 }, w: 1.5 }],
         effects: { gold: [1, 3], fame: 1, record: { kind: "patrol", text: "{me:이/가} 순찰을 돌다 {town}에 숨어든 좀도둑을 붙잡았다", imp: 3, p: 0.05 } } },
       { id: "escort", job: "mercenary", name: "길손 호위", mins: 240, energy: 20, client: "foreign", hint: "먼 길을 가는 사람을 지켜 준다",
-        steps: [{ name: "길 살피기", tool: "observe", p: { rounds: 1 } }, { name: "막아서기", tool: "react", p: { rounds: 5 }, w: 2 }, { name: "발맞추기", tool: "rhythm", p: { beats: 6, bpm: 100 } }],
+        steps: [{ do: "escort", p: { rounds: 3 } }, { do: "craft", name: "막아서기", mg: "react", p: { rounds: 5 }, w: 2 }],
         effects: { gold: [3, 8], rel: 6, record: { kind: "escort", text: "{me:이/가} {client:을/를} 노리던 산적들을 물리치고 무사히 데려다주었다", imp: 3, p: 0.08 } } },
       { id: "forge_hoe", job: "blacksmith", name: "괭이 벼리기", specName: "농기구 대장장이", mins: 120, energy: 14, needs: { wood: 2, stone: 3 }, gives: { hoe: 1 }, skill: "smithing", hint: "대장간 불로 괭이를 벼린다",
-        steps: [{ name: "가열", tool: "gauge", p: { zone: [0.62, 0.8], secs: 5, label: "쇠의 빛깔" } },
-          { name: "망치질", tool: "rhythm", p: { beats: 8, bpm: 92 }, w: 1.5 },
-          { name: "담금질", tool: "timing", p: { zone: [0.7, 0.82], speed: 1.1, label: "물에 담글 때" } }] },
+        steps: [{ do: "carry", name: "쇠·나무 나르기", at: "anvil" },
+          { do: "craft", name: "망치질", mg: "rhythm", p: { beats: 8, bpm: 92 }, w: 1.5 },
+          { do: "craft", name: "담금질", mg: "timing", p: { zone: [0.7, 0.82], speed: 1.1, label: "물에 담글 때" } }] },
       { id: "forge_axe", job: "blacksmith", name: "도끼 벼리기", specName: "도끼 장인", mins: 150, energy: 16, needs: { wood: 2, stone: 4 }, gives: { axe: 1 }, skill: "smithing", hint: "날이 선 도끼를 만든다",
-        steps: [{ name: "가열", tool: "gauge", p: { zone: [0.66, 0.82], secs: 6, label: "쇠의 빛깔" } },
-          { name: "망치질", tool: "rhythm", p: { beats: 10, bpm: 100 }, w: 1.5 },
-          { name: "날 세우기", tool: "grind", p: { n: 16, secs: 6 } },
-          { name: "담금질", tool: "timing", p: { zone: [0.72, 0.82], speed: 1.2, label: "물에 담글 때" } }] },
+        steps: [{ do: "carry", name: "쇠·나무 나르기", at: "anvil" },
+          { do: "craft", name: "망치질", mg: "rhythm", p: { beats: 10, bpm: 100 }, w: 1.5 },
+          { do: "craft", name: "담금질", mg: "timing", p: { zone: [0.72, 0.82], speed: 1.2, label: "물에 담글 때" } }] },
       { id: "bake", job: "baker", name: "빵 굽기", mins: 120, energy: 8, needs: { wheat: 2 }, gives: { bread: 5 }, skill: "baking", hint: "밀로 빵을 굽는다",
-        steps: [{ name: "계량", tool: "measure", p: { target: 0.7, speed: 0.5, label: "밀가루" } },
-          { name: "반죽", tool: "rhythm", p: { beats: 8, bpm: 80 } },
-          { name: "발효", tool: "gauge", p: { zone: [0.4, 0.6], secs: 5, label: "따뜻함" } },
-          { name: "굽기", tool: "timing", p: { zone: [0.6, 0.74], speed: 0.8, label: "꺼낼 때" }, w: 1.5 }] },
+        steps: [{ do: "craft", name: "반죽", mg: "rhythm", p: { beats: 8, bpm: 80 } },
+          { do: "craft", name: "꺼내기", mg: "timing", p: { zone: [0.6, 0.74], speed: 0.8, label: "꺼낼 때" }, w: 1.5 }] },
       { id: "stew", job: "cook", name: "스튜 끓이기", mins: 90, energy: 6, needs: { meat: 1, turnip: 1 }, gives: { meal: 2 }, skill: "cooking", hint: "고기와 순무로 스튜를 끓인다",
-        steps: [{ name: "손질", tool: "rhythm", p: { beats: 8, bpm: 110 } },
-          { name: "불 조절", tool: "gauge", p: { zone: [0.45, 0.65], secs: 6, label: "불 세기" }, w: 1.5 },
-          { name: "간 맞추기", tool: "measure", p: { target: 0.45, speed: 0.4, label: "소금" } }] },
-      // 봉사하는 일: 손님(client)에게 하고, 결과(effects)는 물건이 아니라 체력·마음·금화·소식
-      { id: "treat", job: "doctor", name: "진료하기", specName: "진료 의원", mins: 90, energy: 8, client: "sick", skill: "medicine", hint: "아픈 사람을 살피고 약을 지어 준다",
-        steps: [{ name: "증상 살피기", tool: "observe", p: { rounds: 3 } }, { name: "안심시키기", tool: "talk", p: { rounds: 2 } }, { name: "약 달기", tool: "measure", p: { target: 0.5, speed: 0.45, label: "약재" }, w: 1.5 }],
+        steps: [{ do: "carry", name: "재료 나르기", at: "pot" },
+          { do: "craft", name: "불 조절", mg: "gauge", p: { zone: [0.45, 0.65], secs: 6, label: "불 세기" }, w: 1.5 },
+          { do: "craft", name: "간 맞추기", mg: "measure", p: { target: 0.45, speed: 0.4, label: "소금" } }] },
+      /* 봉사하는 일: 손님(client)에게 하고, 결과(effects)는 물건이 아니라 체력·마음·금화·소식 */
+      { id: "treat", job: "doctor", name: "진료하기", specName: "진료 의원", mins: 90, energy: 8, client: "sick", skill: "medicine", hint: "아픈 사람을 살피고 약을 건넨다",
+        steps: [{ do: "talk", at: "client" }, { do: "craft", name: "증상 가리기", mg: "observe", p: { rounds: 3 }, w: 1.5 }, { do: "give", name: "약 건네기", at: "client", tool: { item: "potion", from: "given", n: 1 } }],
         effects: { heal: 4, gold: [2, 6], rel: 8, fame: 1, record: { kind: "cure", text: "{me:이/가} 앓아누운 {client:을/를} 정성껏 돌봐 일으켜 세웠다", imp: 3, p: 0.3 } } },
       { id: "brew_tonic", job: "doctor", name: "탕약 짓기", specName: "약제사", mins: 120, energy: 8, needs: { herb: 3, mushroom: 1 }, gives: { fever_tonic: 1 }, skill: "medicine", hint: "환자가 없는 날엔 약을 지어 둔다",
-        steps: [{ name: "약재 고르기", tool: "observe", p: { rounds: 2 } }, { name: "달이기", tool: "gauge", p: { zone: [0.5, 0.68], secs: 6, label: "불 세기" }, w: 1.5 }, { name: "덜어 담기", tool: "measure", p: { target: 0.6, speed: 0.45, label: "탕약" } }] },
+        steps: [{ do: "carry", name: "약재 나르기", at: "pot" }, { do: "craft", name: "달이기", mg: "gauge", p: { zone: [0.5, 0.68], secs: 6, label: "불 세기" }, w: 1.5 }, { do: "craft", name: "덜어 담기", mg: "measure", p: { target: 0.6, speed: 0.45, label: "탕약" } }] },
       { id: "bless", job: "priest", name: "축복 기도", mins: 60, energy: 5, client: "any", hint: "찾아온 사람을 위해 기도한다",
-        steps: [{ name: "이야기 듣기", tool: "talk", p: { rounds: 2 } }, { name: "기도문 외우기", tool: "memory", p: { len: 4 } }, { name: "촛불 지키기", tool: "gauge", p: { zone: [0.35, 0.55], secs: 5, label: "촛불" } }],
+        steps: [{ do: "talk", at: "client" }, { do: "pray", p: { len: 4 } }, { do: "craft", name: "촛불 지키기", mg: "gauge", p: { zone: [0.35, 0.55], secs: 5, label: "촛불" } }],
         effects: { rel: 6, heal: 1, gold: [0.5, 2] } },
-      { id: "deliver", job: "courier", name: "편지 전하기", mins: 120, energy: 12, client: "any", hint: "맡은 편지를 받을 사람에게 전한다",
-        steps: [{ name: "받는 곳 외우기", tool: "memory", p: { len: 5 } }, { name: "걸음 맞추기", tool: "rhythm", p: { beats: 8, bpm: 120 } }, { name: "전하며 인사", tool: "talk", p: { rounds: 1 } }],
+      { id: "deliver", job: "courier", name: "편지 나르기", mins: 120, energy: 12, client: "any", hint: "맡은 편지를 받을 사람에게 전한다",
+        steps: [{ do: "deliver", tool: { item: "letter", from: "given", n: 1 }, p: { len: 5 } }],
         effects: { gold: [1.5, 4], rel: 4 } },
       { id: "brew_salve", job: "alchemist", name: "연고 달이기", mins: 90, energy: 6, needs: { herb: 2, fiber: 1 }, gives: { salve: 2 }, skill: "herbal", hint: "약초로 연고를 달인다",
-        steps: [{ name: "빻기", tool: "grind", p: { n: 14, secs: 5 } },
-          { name: "계량", tool: "measure", p: { target: 0.55, speed: 0.45, label: "기름" } },
-          { name: "달이기", tool: "gauge", p: { zone: [0.5, 0.66], secs: 6, label: "불 세기" }, w: 1.5 }] },
+        steps: [{ do: "carry", name: "약초 나르기", at: "pot" },
+          { do: "craft", name: "빻기", mg: "grind", p: { n: 14, secs: 5 } },
+          { do: "craft", name: "달이기", mg: "gauge", p: { zone: [0.5, 0.66], secs: 6, label: "불 세기" }, w: 1.5 }] },
     ],
     recipes: [
       { id: "stone_axe", out: "stone_axe", needs: { branch: 3, stone: 2, fiber: 3 }, mins: 30, energy: 4, hint: "나무를 벨 수 있다" },
@@ -567,4 +567,68 @@
       nation_founded: "전황", follow_founder: "사람들", granary_open: "마을 소식", food_aid: "살림·장사", food_worry: "마을 소식", job_born: "살림·장사", founding: "전황",
     },
   });
+
+  /* 일의 행동 (docs/WORK_STEPS.md 3장). 행동마다 [이름, 기본 장소, 기본 도구(아이템 id, ""는 맨손), 도구 출처, 몸짓, 대신할 조작 부품].
+   * 몸짓은 render.js WORK_SEQ의 이름 (walk 걷기 · stand 서기 · none 없음은 따로 그리지 않는다).
+   * 도구 아이템이 아직 게임에 없거나(곡괭이·빗자루…) 그 마을에 장소가 없으면, 그 단계는 대신할 조작 부품(미니게임)으로 한다.
+   * 목록 밖의 일이 필요하면 여기에 한 줄을 더한다. craft(손맛)는 단계의 mg가 곧 미니게임이다 */
+  const ACT_ROWS = {
+    /* 3-1 밭 · 짐승 */
+    till: ["갈기", "farm", "hoe", "own", "till", "rhythm"], plant: ["심기", "tilled", "seed_turnip", "given", "crouch", "measure"],
+    water: ["물 주기", "planted", "can", "own", "crouch", "gauge"], weed: ["김매기", "weedy", "", "none", "crouch", "observe"],
+    feed: ["거름 주기", "farm", "manure", "given", "crouch", "measure"], reap: ["거두기", "ripe", "sickle", "own", "till", "timing"],
+    pick: ["따기", "bush", "basket", "own", "raise", "timing"], collect: ["모으기", "coop", "pail", "own", "crouch", "observe"],
+    herd: ["몰기", "meadow", "crook", "own", "wave", "rhythm"], groom: ["손질", "beast", "shears", "own", "crouch", "grind"],
+    /* 3-2 숲 · 들 · 물 */
+    chop: ["베기", "tree", "axe", "own", "ham", "rhythm"], mine: ["캐기", "rock", "pickaxe", "own", "ham", "rhythm"],
+    dig: ["파기", "ground", "hoe", "own", "till", "rhythm"], gather: ["줍기", "forage", "", "none", "crouch", "observe"],
+    fish: ["낚기", "shore", "rod", "own", "raise", "timing"], hunt: ["사냥", "wild", "stone_spear", "own", "raise", "react"],
+    draw: ["물 긷기", "well", "pail", "own", "crouch", "gauge"], scout: ["둘러보기", "spots", "", "none", "wave", "observe"],
+    /* 3-3 나르기 · 길 · 지키기 */
+    carry: ["나르기", "bench", "", "given", "walk", "memory"], deliver: ["전하기", "client", "letter", "given", "wave", "memory"],
+    fetch: ["받아 오기", "away", "", "none", "walk", "memory"], visit: ["돌기", "spots", "", "none", "wave", "observe"],
+    stand: ["지키기", "gate", "stone_spear", "own", "stand", "react"], escort: ["데려가기", "away", "sword", "own", "walk", "react"],
+    fight: ["싸우기", "here", "sword", "own", "none", "react"],
+    /* 3-4 집 · 가게 · 마을 */
+    clean: ["쓸기", "work", "broom", "own", "sweep", "rhythm"], light: ["불 켜기", "lamp", "lantern", "own", "raise", "timing"],
+    repair: ["고치기", "broken", "hammer", "own", "ham", "rhythm"], build: ["짓기", "site", "hammer", "own", "ham", "rhythm"],
+    paint: ["칠하기", "wall", "brush", "own", "sweep", "trace"], stock: ["채우기", "shelf", "", "given", "crouch", "memory"],
+    sell: ["팔기", "counter", "", "own", "wave", "talk"], buy: ["사들이기", "market", "", "given", "wave", "talk"],
+    cook: ["차리기", "client", "meal", "own", "stir", "measure"],
+    /* 3-5 사람 · 말 · 앎 · 믿음 · 마법 */
+    talk: ["말 걸기", "client", "", "none", "wave", "talk"], give: ["건네기", "client", "", "given", "wave", "talk"],
+    ask: ["물어보기", "folk", "", "none", "wave", "observe"], announce: ["알리기", "square", "paper", "given", "wave", "memory"],
+    tend: ["곁 지키기", "patient", "potion", "given", "crouch", "gauge"], teach: ["가르치기", "pupil", "book", "own", "read", "talk"],
+    read: ["읽기", "desk", "book", "own", "read", "match"], write: ["적기", "desk", "brush", "own", "read", "match"],
+    pray: ["기도", "altar", "", "none", "pray", "memory"], bless: ["축복", "client", "holy", "own", "pray", "talk"],
+    perform: ["공연", "stage", "lute", "own", "wave", "rhythm"], sense: ["느끼기", "spots", "staff_wood", "own", "raise", "observe"],
+    cast: ["걸기", "client", "staff_wood", "own", "raise", "gauge"], inscribe: ["새기기", "stone", "chisel", "own", "ham", "trace"],
+    /* 3-5b 사회 · 다스림 · 소식 */
+    witness: ["지켜보기", "event", "", "none", "wave", "observe"], interview: ["캐묻기", "involved", "notebook", "own", "read", "talk"],
+    persuade: ["설득", "folk", "", "none", "wave", "talk"], negotiate: ["협상", "envoy", "", "none", "wave", "talk"],
+    mediate: ["중재", "feud", "", "none", "wave", "observe"], speak: ["연설", "square", "", "none", "raise", "rhythm"],
+    convene: ["모으기", "hall", "", "none", "wave", "memory"], translate: ["말 옮기기", "foreigner", "", "none", "wave", "match"],
+    publish: ["펴내기", "press", "", "own", "read", "match"],
+    /* 3-5c 더 넓힌 행동 */
+    track: ["뒤쫓기", "trail", "", "none", "crouch", "observe"], trap: ["덫 놓기", "shore", "trap", "own", "crouch", "timing"],
+    tame: ["길들이기", "beast", "meat", "given", "wave", "rhythm"], wash: ["빨기", "well", "pail", "own", "crouch", "rhythm"],
+    serve: ["시중", "client", "tray", "own", "wave", "memory"], bury: ["묻기", "grave", "shovel", "own", "till", "memory"],
+    appraise: ["감정", "goods", "loupe", "own", "read", "observe"], levy: ["걷기", "house", "ledger", "own", "wave", "talk"],
+    arrest: ["붙잡기", "wanted", "sword", "own", "none", "react"], sneak: ["엿보기", "house", "", "none", "crouch", "react"],
+    chart: ["지도 그리기", "spots", "paper", "own", "read", "trace"], douse: ["불 끄기", "fire", "pail", "own", "raise", "rhythm"],
+    drive: ["몰기", "away", "cart", "own", "none", "memory"], divine: ["점 보기", "client", "cards", "own", "read", "observe"],
+    /* 3-6 손맛 */
+    craft: ["손질", "bench", "", "own", "job", ""],
+  };
+  A.CONTENT.workActs = Object.fromEntries(Object.entries(ACT_ROWS).map(([id, [name, at, tool, from, mo, fb]]) => [id, { id, name, at, tool, from, mo, fb }]));
+  /* 장소 낱말 (3-7). 행동의 기본 장소가 이 가운데 하나다 */
+  A.CONTENT.workPlaces = {
+    farm: "일터 밭", tilled: "갈린 칸", planted: "심은 칸", ripe: "여문 칸", weedy: "잡초 칸", meadow: "풀밭", shore: "물가", tree: "나무", rock: "바위", forage: "채집 자리", ground: "아무 땅",
+    bush: "덤불", coop: "닭장", wild: "숲 · 들", trail: "흔적",
+    anvil: "모루", oven: "화덕", pot: "솥", bench: "작업대", loom: "베틀", desk: "책상", altar: "제단", counter: "계산대", well: "우물", shelf: "선반", granary: "곳간", stage: "무대", board: "알림판", press: "인쇄소", hall: "회관",
+    work: "일터", inn: "여관", temple: "신전", forge: "대장간", market: "시장", guild: "길드", tavern: "주점", house: "집", gate: "성문", away: "다른 마을", square: "광장", lamp: "등", broken: "망가진 것", site: "공사 터", wall: "벽", stone: "돌 · 문", grave: "잠든 곳", fire: "불난 건물", goods: "물건",
+    client: "손님", folk: "마을 사람", patient: "환자", child: "아이", pupil: "견습", chief: "촌장", beast: "짐승", wanted: "수배자",
+    event: "최근 사건 자리", involved: "사건 속 인물", worried: "걱정하는 주민", foreigner: "다른 겨레 손님", envoy: "사절", feud: "사이 나쁜 두 사람",
+    spots: "표시한 곳", here: "그 자리",
+  };
 })(typeof window !== "undefined" ? window : globalThis);

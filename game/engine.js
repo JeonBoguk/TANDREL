@@ -229,7 +229,22 @@
   const GRADES = [{ id: "rough", name: "거친", at: 0, mult: 0.5 }, { id: "plain", name: "보통", at: 0.4, mult: 1 }, { id: "good", name: "좋은", at: 0.7, mult: 1.25 }, { id: "master", name: "걸작", at: 0.9, mult: 1.5 }];
   const gradeOf = (q) => GRADES.filter((g) => q >= g.at).pop();
   const stepsOf = (wk) => wk.steps || [];
-  const toolsOf = (wk) => [...new Set(stepsOf(wk).map((s) => s.tool))];
+  /* 일 단계의 꼴 (docs/WORK_STEPS.md 2장): 세상 행동 { do, at, tool: { item, from, n }, n, when, wait, law } · 손맛 { do: "craft", mg, p, w } · 예전 꼴 { tool: 조작 부품 }(손맛처럼) */
+  const workAct = (id) => (CONTENT.workActs || {})[id] || null;
+  const isCraft = (s) => typeof s.tool === "string" || s.do === "craft";
+  /** 이 단계를 미니게임으로 할 때(손맛, 대신하기, 주민의 자동 점수) 쓰는 조작 부품. 목록 밖의 행동은 살피기로 */
+  const stepGame = (s) => (typeof s.tool === "string" ? s.tool : s.do === "craft" ? s.mg || "observe" : (workAct(s.do) || {}).fb || "observe");
+  /** 행동의 기본값(이름·장소·도구·몸짓)을 채운 단계 */
+  function stepView(s) {
+    if (typeof s.tool === "string") return { ...s, craft: true, game: s.tool, n: 1, p: s.p || {} };
+    const a = workAct(s.do) || {}, n = s.n || 1;
+    let tool = s.tool !== undefined ? s.tool : a.tool ? { item: a.tool, from: a.from } : null;
+    if (tool && (!tool.item || tool.from === "none")) tool = null;
+    if (tool) tool = { ...tool, n: tool.n || (tool.from === "given" ? n : 1) };
+    return { ...s, name: s.name || a.name || s.do, at: s.at || a.at || "here", tool, n, mo: a.mo || "none", craft: s.do === "craft", game: stepGame(s), p: s.p || {} };
+  }
+  const craftCount = (wk) => stepsOf(wk).filter(isCraft).length;
+  const toolsOf = (wk) => [...new Set(stepsOf(wk).map(stepGame))];
   /** 이 업무에 쓰는 솜씨 단계: 업무의 기술, 없으면 직업 기술 중 가장 높은 것 */
   function workLv(n, wk) {
     if (wk.skill) return Math.max(1, skillLv(n, wk.skill));
@@ -238,14 +253,14 @@
   }
   /** 단계별 점수 → 전체 품질 (단계의 무게 w, 기본 1) */
   function workQuality(wk, scores) {
-    const st = stepsOf(wk); let sum = 0, tw = 0;
-    st.forEach((s, i) => { const wt = s.w || 1; sum += (scores[i] || 0) * wt; tw += wt; });
+    const st = stepsOf(wk), anyCraft = st.some(isCraft); let sum = 0, tw = 0;
+    st.forEach((s, i) => { const wt = !anyCraft || isCraft(s) ? s.w || 1 : 0; sum += (scores[i] || 0) * wt; tw += wt; }); /* 손맛이 있으면 품질은 손맛이 정한다 (세상 행동은 다 하면 끝) */
     return tw ? sum / tw : 0.5;
   }
   /** 자동으로 한 단계씩 점수를 낸다 (주민, 맡기기). 부품이 없으면 null */
   function autoScores(n, wk, rng, penalty = 0) {
     const lv = workLv(n, wk), form = (rng.next() + rng.next() - 1) * 0.16; // 그날의 컨디션
-    return stepsOf(wk).map((s) => (TOOL_AUTO[s.tool] ? clamp(TOOL_AUTO[s.tool](s.p || {}, lv, rng, n) + form - penalty, 0, 1) : null));
+    return stepsOf(wk).map((s) => { const t = stepGame(s); return TOOL_AUTO[t] ? clamp(TOOL_AUTO[t](s.p || {}, lv, rng, n) + form - penalty, 0, 1) : null; });
   }
   const workAutoReady = (wk) => toolsOf(wk).every((t) => TOOL_AUTO[t]);
 
@@ -2975,19 +2990,22 @@
     work: { language: "{noun} 통역하기", care: "{noun}로 돌보기", magic: "{noun} 부리기", knowledge: "{noun} 가르치기", craft: "{noun} 일 맡기", art: "{noun} 꾸미기", heat: "{noun} 일 맡기", nature: "{noun} 거두기", social: "{noun} 거래 잇기", body: "{noun} 일 하기" },
     step: { "language:talk": "뜻 전하기", "language:match": "낱말 옮기기", "language:memory": "긴 말 외우기", "care:observe": "살피기", "care:talk": "안심시키기", "care:measure": "약 달기",
       "magic:memory": "주문 외우기", "magic:match": "문양 읽기", "magic:gauge": "힘 모으기", "knowledge:observe": "살피기", "knowledge:memory": "정리하기", "knowledge:match": "풀이하기", "social:talk": "흥정하기" },
-    // 분야별 자연스러운 작업 순서 (앞→뒤 흐름이 어색하지 않게)
-    plan: {
-      craft: [["measure", "재료 가늠"], ["trace", "본뜨기"], ["grind", "다듬기"]],
-      heat: [["gauge", "불 지피기"], ["rhythm", "두드리기"], ["timing", "식히기"]],
-      art: [["observe", "결 살피기"], ["trace", "새기기"], ["grind", "윤내기"]],
-      nature: [["observe", "살피기"], ["rhythm", "손질하기"], ["measure", "갈무리"]],
-      care: [["observe", "증상 살피기"], ["talk", "안심시키기"], ["measure", "약 달기"]],
-      language: [["match", "낱말 옮기기"], ["memory", "긴 말 외우기"], ["talk", "뜻 전하기"]],
-      magic: [["match", "문양 읽기"], ["memory", "주문 외우기"], ["gauge", "힘 모으기"]],
-      knowledge: [["observe", "살피기"], ["match", "풀이하기"], ["memory", "정리하기"]],
-      social: [["observe", "눈치 살피기"], ["talk", "흥정하기"], ["memory", "약속 챙기기"]],
-      body: [["observe", "둘러보기"], ["react", "대응하기"]],
+    /* 분야마다 행동 틀 하나 + 손맛 하나 (6장). acts: 세상 행동, mg: 손맛 조작 부품(cn: 이름), after: 손맛 뒤 행동 */
+    frame: {
+      nature: { acts: [{ do: "gather", n: 3 }], mg: "observe", cn: "가려 담기" },
+      craft: { acts: [{ do: "carry", name: "재료 나르기" }], mg: "rhythm", cn: "다듬기" },
+      art: { acts: [{ do: "carry", name: "재료 나르기" }], mg: "grind", cn: "윤내기" },
+      heat: { acts: [{ do: "carry", name: "재료 나르기" }], mg: "timing", cn: "식히기" },
+      care: { acts: [{ do: "talk", at: "client" }], mg: "observe", cn: "증상 살피기", after: [{ do: "give", name: "건네기", at: "client", tool: null }] },
+      language: { acts: [{ do: "talk", at: "client" }], mg: "match", cn: "낱말 옮기기" },
+      social: { acts: [{ do: "talk", at: "client" }], mg: "talk", cn: "흥정하기" },
+      knowledge: { acts: [{ do: "visit", n: 2 }], mg: "observe", cn: "살피기" },
+      magic: { acts: [{ do: "visit", n: 2 }], mg: "gauge", cn: "힘 모으기" },
+      body: { acts: [{ do: "visit", n: 2 }], mg: "rhythm", cn: "힘쓰기" },
+      haul: { acts: [{ do: "drive" }], mg: "rhythm", cn: "걸음 맞추기" },
     },
+    /* 분야가 기대는 세상의 체계 (3-5f). 지식에 needs를 적으면 그것을 쓴다 */
+    needs: { nature: ["field"], craft: ["goods"], art: ["goods"], heat: ["goods"], social: ["goods"], care: [], language: [], knowledge: ["school"], magic: ["faith"], body: [] },
     client: { language: (K) => (K.lang ? "race:" + K.lang : "foreign"), care: () => "sick" },
     effects: {
       language: { gold: [2, 6], bond: 4, rel: 6, fame: 1, record: { kind: "interpret", text: "{me:이/가} {race}과 {town} 사람들 사이에서 말을 옮겼다. 서로의 뜻이 통하기 시작했다", imp: 4, p: 0.12 } },
@@ -3052,25 +3070,26 @@
     reindex();
     if (root.Game && root.Game.syncGenItems) root.Game.syncGenItems(); // 화면 쪽 아이템 표에도
   }
-  /** 지식 K로 새 직업 정의를 만든다 (데이터만) */
+  /* 직업이 서는 세상의 체계 (docs/WORK_STEPS.md 3-5f). 직업 정의의 needs: ["goods", "law"]에 적고, 체계가 없는 세계에서는 그 직업이 생기지 않는다.
+   * 세금 · 빚 · 세 놓기 · 여관 방값은 아직 체계가 없다(먼저 체계를 설계한다) */
+  const SYSTEMS = {
+    field: () => true, goods: () => true, news: () => true, law: () => true, burial: () => true, school: () => true, relations: () => true, wedding: () => true, faith: () => true,
+    war: (w) => Object.keys(w.nations || {}).length > 1,
+    tax: () => false, debt: () => false, lease: () => false, rooms: () => false,
+  };
+  const hasSystem = (w, id) => !!(SYSTEMS[id] && SYSTEMS[id](w));
+  const jobNeedsMet = (w, j) => !j || (j.needs || []).every((id) => hasSystem(w, id));
+  /** 지식 K로 새 직업 정의를 만든다 (데이터만). 단계는 분야의 행동 틀 하나 + 손맛 하나 (docs/WORK_STEPS.md 6장) */
   function makeJobDef(w, K) {
     const dom = (K.domain || ["craft"])[0], noun = K.noun || K.name, id = "w_" + K.id;
-    const plan = K.haul ? [["memory", "길 외우기"], ["rhythm", "걸음 맞추기"]] : (GEN.plan[dom] || []).filter(([t]) => TOOL_AUTO[t]);
-    let steps;
-    if (plan.length >= 2) {
-      steps = plan.map(([t, nm], i) => ({ name: GEN.step[dom + ":" + t] || nm, tool: t, p: {}, ...(i === plan.length - 1 ? { w: 1.5 } : {}) }));
-    } else {
-      const tools = Object.keys(TOOL_AUTO).filter((t) => (TOOL_DOMAINS[t] || []).includes(dom));
-      const pool = tools.length >= 2 ? tools : Object.keys(TOOL_AUTO);
-      const pick = w.rng.shuffle(pool).slice(0, 3);
-      steps = pick.map((t, i) => ({ name: GEN.step[dom + ":" + t] || ["준비", "본일", "마무리"][i], tool: t, p: {}, ...(i === pick.length - 1 ? { w: 1.5 } : {}) }));
-    }
+    const t = K.haul ? GEN.frame.haul : GEN.frame[dom] || GEN.frame.craft;
+    const craft = { do: "craft", name: GEN.step[dom + ":" + t.mg] || t.cn, mg: TOOL_AUTO[t.mg] ? t.mg : "observe", p: {}, w: 1.5 };
+    const steps = [...t.acts.map((x) => ({ ...x, ...(K.route && x.do === "visit" ? { n: K.route } : {}) })), craft, ...(t.after || []).map((x) => ({ ...x }))];
     const job = { id, name: K.jobName || fill(GEN.name[dom] || "{noun} 일꾼", { noun }), income: [2.0, 5.0], entry_cost: 20, weight: 0, shift: false, teaches: [K.id], needKnow: K.id,
-      color: GEN.color[dom] || "#9a9a9a", workplace: GEN.place[dom] || "market", look: { hat: GEN.hat[dom] || "cap" }, born: w.day, from: K.id };
+      color: GEN.color[dom] || "#9a9a9a", workplace: GEN.place[dom] || "market", look: { hat: GEN.hat[dom] || "cap" }, born: w.day, from: K.id, needs: [...(K.needs || GEN.needs[dom] || [])] };
     const work = { id: id + "_work", job: id, name: K.workName || fill(GEN.work[dom] || "{noun} 일", { noun }), mins: 120, energy: 10, skill: K.id, steps,
       hint: `${K.name}${jo(K.name, "을/를").slice(K.name.length)} 아는 사람만 할 수 있는 일` };
     if (K.seasons) work.seasons = [...K.seasons];
-    if (K.route || (dom === "body" && !K.makes && !K.haul)) work.route = K.route || 2; // 몸으로 현장을 도는 일
     if (K.haul) Object.assign(job, { haul: K.haul, workplace: "inn", income: K.haul === "people" ? [2.0, 4.0] : [1.0, 2.5], look: { hat: K.haul === "people" ? "hat" : "cap" } }); // 길 위의 일 (haulHour)
     if (K.makes) Object.assign(work, { needs: { ...K.makes.needs }, gives: { ...K.makes.gives } }); // 물건을 만드는 지식
     else Object.assign(work, { client: K.client || (GEN.client[dom] ? GEN.client[dom](K) : "any"), effects: K.effects || GEN.effects[dom] || GEN.effects._ });
@@ -3090,6 +3109,7 @@
       if (!who.length) continue;
       const n = maxBy(who, (x) => x.traits.ambition + x.traits.kindness * 0.5 + w.rng.next() * 0.3);
       const { job, work } = makeJobDef(w, K);
+      if (!jobNeedsMet(w, job)) continue; /* 기댈 체계가 없는 세계엔 생기지 않는다 */
       w.defs.jobs.push(job); w.defs.works.push(work); applyDefs(w); w.lastGenesis = w.day;
       const old = JOBS[n.job] ? JOBS[n.job].name : "", from = n.job;
       setJob(n, job.id); n.job_cooldown = 200; n.fame += 4; n.pioneer = job.id;
@@ -3660,6 +3680,6 @@
   }
 
   const _ = { RNG, maxBy, clamp, adjust, power, related, rWork, rJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent };
-  root.Asteria = { neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  root.Asteria = { neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

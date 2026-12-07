@@ -452,10 +452,10 @@
     cur = st;
     const head = el("div", { class: "simhead" }), body = el("div", { class: "simbody" }), how = el("div", { class: "simhow small muted" }), foot = el("div", { class: "simfoot" });
     host.replaceChildren(head, how, body, foot);
-    const chips = () => head.replaceChildren(el("b", null, wk.name), el("div", { class: "chips" }, steps.map((s, i) => el("span", { class: "chip" + (i === st.i ? " accent" : "") + (i < st.i ? " done" : "") }, `${i + 1}. ${s.name}${i < st.i ? ` ${Math.round(scores[i] * 100)}` : ""}`))));
-    foot.append(
-      el("button", { type: "button", class: "wbtn", onclick: () => end({ auto: true }) }, "손에 익은 대로 맡기기"),
-      el("button", { type: "button", class: "wbtn", onclick: () => end(null) }, "그만두기"));
+    /* 손에 익은 대로 맡기기: 손맛 단계에만, 누르는 칸에서 떨어진 오른쪽 위에 작게 (휴대폰에서 잘못 눌리지 않게) */
+    const autoBtn = el("button", { type: "button", class: "wbtn simauto", onclick: () => end({ auto: true }) }, "손에 익은 대로 맡기기");
+    const chips = () => head.replaceChildren(el("b", null, wk.name), autoBtn, el("div", { class: "chips" }, steps.map((s, i) => el("span", { class: "chip" + (i === st.i ? " accent" : "") + (i < st.i ? " done" : "") }, `${i + 1}. ${s.name}${i < st.i ? ` ${Math.round(scores[i] * 100)}` : ""}`))));
+    foot.append(el("button", { type: "button", class: "wbtn", onclick: () => end(null) }, "그만두기"));
     const press = (down) => st.pressCb && st.pressCb(down);
     body.addEventListener("pointerdown", (e) => { if (e.target.closest("button") || !st.pressCb) return; e.preventDefault(); press(true); });
     root.addEventListener("pointerup", st.pu = () => press(false));
@@ -476,6 +476,7 @@
     function begin() {
       chips();
       const s = steps[st.i], hand = HANDS[s.tool];
+      autoBtn.hidden = s.craft === false;
       st.pressCb = st.sideCb = st.enterCb = st.numCb = null;
       how.textContent = `${s.name}: ${hand.how}`;
       body.replaceChildren();

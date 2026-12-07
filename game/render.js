@@ -813,6 +813,7 @@
       { const D = root.FXDEBUG; SUN = sunOf(D && D.h !== undefined ? D.h : 6 + w.clock / 60, D && D.wk !== undefined ? D.wk : w.weather && w.weather.kind); }   // 이 프레임의 해
       if (this.pickT > 0) this.pickT -= state.dt;
       if (this.castT > 0) this.castT -= state.dt;
+      if (this.actT > 0) this.actT -= state.dt;
       if (w.ppos && state.follow && !this.peek) { this.cam.x += (w.ppos.x - this.cam.x) * Math.min(1, state.dt * 8); this.cam.y += (w.ppos.y - 0.3 - this.cam.y) * Math.min(1, state.dt * 8); }
       const halfW = W / 2 / TS, halfH = H / 2 / TS;
       this.cam.x = Math.max(halfW, Math.min(MW - halfW, this.cam.x));
@@ -924,6 +925,9 @@
         b.fillRect(0, 0, W, Math.max(0, top)); b.fillRect(0, sy + Hd + 2, W, H); b.fillRect(0, top, Math.max(0, sx - 2), Hd + 12); b.fillRect(sx + Wd + 2, top, W, Hd + 12);
       }
       // 목표 타일 표시
+      if (state.wsTiles) for (const t of state.wsTiles) {   /* 일 단계: 해야 할 밭 칸은 금빛 테, 한 칸은 옅게 */
+        const [sx, sy] = this.toBuf(t.x, t.y); b.lineWidth = 2; b.strokeStyle = t.done ? "rgba(255,236,170,0.35)" : `rgba(232,184,64,${0.75 + 0.25 * Math.sin(this.t * 4)})`; b.strokeRect(sx + 1, sy + 1, TS - 2, TS - 2);
+      }
       if (state.target && w.ppos) { const [sx, sy] = this.toBuf(state.target[0], state.target[1]); b.strokeStyle = "rgba(255,240,150,0.9)"; b.lineWidth = 1; b.strokeRect(sx + 0.5, sy + 0.5, TS - 1, TS - 1); }
       // 빛과 날씨 (fx.js의 PFX): 실제 버퍼 픽셀 좌표로 그린다
       const DBG = root.FXDEBUG || null;
@@ -1530,6 +1534,11 @@
           if (dir !== "left" && dir !== "right") dir = this.lastHDir || "right";
           const aProp = L.held && L.held !== "none" ? L.held : null;
           L = { ...L, workProp: aProp, slashCol: this.slashCol || null, key: L.key + "|atk|" + (aProp || "hand") + "|" + (this.slashCol || "") };
+        } else if (isPlayer && this.actT > 0 && WORK_SEQ[this.actMo] && MQ32W()) {   /* 일 단계 세상 행동: 그 행동의 몸짓 한 번 (갈기·숙이기·손짓…) */
+          frame = workFrame(this.actMo, 0.9 - this.actT) || 0;
+          if (dir !== "left" && dir !== "right") dir = this.lastHDir || "right";
+          const prop = this.actMo === "till" ? "hoe" : this.actMo === "ham" ? "hammer" : this.actMo === "read" ? "book" : this.actMo === "sweep" ? "broom" : this.actMo === "stir" ? "ladle" : null;
+          L = { ...L, workProp: prop, key: L.key + "|act|" + this.actMo + (prop || "") };
         } else if (isPlayer && this.pickT > 0 && MQ32W()) {   // 줍기: 줍는 쪽(네 방향)을 보고 숙여 줍고(crouch0) 바로 선다
           const p = 1 - this.pickT / 0.7; frame = p < 0.15 || p > 0.85 ? 0 : "crouch0"; dir = this.pickDir;
           L = { ...L, workProp: null, key: L.key + "|pick" };
