@@ -423,5 +423,6 @@
     }
   }
 
-  root.PFX = { stamp, night, flicker, flame, torch, campfire, rain, snow, fog, rays, fireflies, bay, hit, pickup, heal, smoke };
+  root.PFX = { stamp, night, flicker, flame, torch, campfire, rain, snow, fog, rays, fireflies, bay, hit, pickup, heal, smoke,
+    _: { px, dot, seg, cross, puff, hash, bay, noise } };   /* 마법 효과(spellfx.js)가 같은 붓을 쓴다 */
 })(typeof window !== "undefined" ? window : globalThis);

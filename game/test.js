@@ -573,6 +573,8 @@
       // 5계층 마법(지팡이 등급) & 배틀메이지(마력 반지) 검증
       e.inv.staff_silver = 1; for (let i = 0; i < 20; i++) A.addXp(p, "magic_storm", 3); F.spec = 0;
       t.check(/연쇄 번개/.test(G.fightSpecial(W) || ""), "은심 지팡이 3계층: 연쇄 번개 해금");
+      { const r0 = root.SFX; F.fx.length = 0; root.SFX = { SPELLS: { "연쇄 번개": {} } }; F.spec = 0; const said = G.fightSpecial(W); root.SFX = r0;   /* 마법 그림이 있으면 옛 번개 줄 대신 그림 한 벌 */
+        const sf = F.fx.find((f) => f.spell === "연쇄 번개"); t.check(!!sf && F.fx.filter((f) => f.bolt).every((f) => f.alt), `마법 그림: 연쇄 번개 그림 한 벌, 옛 번개 줄은 숨김 (${said}, ${F.fx.map((f) => f.spell || (f.bolt ? "bolt" : f.kind || "ring") + (f.alt ? "·숨김" : "")).join(" ")})`); }
       e.inv.sword = 1; e.hot = ["sword", "spell"]; e.sel = 0; F.fire = 0;
       if (F.foes[0]) { F.foes[0].hp = 10; F.foes[0].x = W.ppos.x + 1.0; F.foes[0].y = W.ppos.y; }
       t.check(G.fightAttack(W) === "베었다", "검을 쥐면 마법을 알아도 근접 베기 유지");

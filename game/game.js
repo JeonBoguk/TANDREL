@@ -1064,6 +1064,7 @@
       return "휘둘러 베기!";
     }
     const tier = magicTier(w, k), sp = spellOf(w, k) || { tier, name: E[k].special, cd: 5, mul: 1.2, r: 2.6 };
+    const n0 = fight.fx.length, me0 = { x: me.x, y: me.y };
     const d = Math.max(1, Math.round((1.5 + lv * 0.6) * sp.mul * 10) / 10);
     fight.spec = Math.max(2.2, sp.cd - (lv - 1) * 0.35);
     if (k === "fire") {
@@ -1124,6 +1125,11 @@
         const f = fNearest(w.ppos.x, w.ppos.y, fLive());
         if (f && Math.hypot(f.x - w.ppos.x, f.y - w.ppos.y) < sp.r) fDamage(f, d, k);
       }
+    }
+    if (root.SFX && root.SFX.SPELLS[sp.name]) {   /* 마법 그림(spellfx.js)이 있으면 옛 고리·기둥 대신 그 마법 그림 한 벌을 띄운다 */
+      for (let i = Math.min(n0, fight.fx.length); i < fight.fx.length; i++) if (!fight.fx[i].kind) fight.fx[i].alt = true;
+      const f = fNearest(me0.x, me0.y, fLive()), to = k === "shadow" ? w.ppos : f || { x: me0.x + 2, y: me0.y };
+      pushFx(fight.fx, { spell: sp.name, x: me0.x, y: me0.y, tx: to.x, ty: to.y, t: 4, seed: Math.floor(Math.random() * 9999) });
     }
     return `[${tier}계층] ${sp.name}!`;
   }

@@ -1,0 +1,48 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>마법 효과 미리보기</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; background: #2a2018; color: #f0e4c8; font: 13px/1.4 "Noto Sans KR", sans-serif; }
+  h1 { font-size: 16px; margin: 12px 16px 4px; }
+  .note { margin: 0 16px 8px; color: #b8a888; font-size: 12px; }
+  .el { margin: 8px 16px 18px; }
+  .el h2 { font-size: 14px; margin: 0 0 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
+  .cell { background: #4a5a34; border: 2px solid #1d1620; border-radius: 4px; }
+  .cell canvas { display: block; width: 100%; image-rendering: pixelated; }
+  .cell b { display: block; padding: 3px 6px; background: #efe2c4; color: #2a1a10; font-size: 12px; }
+</style></head><body>
+<h1>마법 효과 미리보기</h1>
+<p class="note">그림: pixelfx (MIT, Patch). 왼쪽 시전자, 오른쪽 목표(32×48, 게임 인물 크기). 효과마다 되풀이한다. 조리법은 spellfx.js.</p>
+<div id="root"></div>
+<script type="module">
+  import SFX from "./spellfx.js";
+  await SFX.ready;
+  const EL = { fire: "불꽃", frost: "얼음", storm: "번개", earth: "대지", wind: "바람", verdant: "덩굴", light: "빛", shadow: "그림자" };
+  const W = 320, H = 200, cells = [];
+  const person = (x, cx, cy, col) => { x.fillStyle = "#1d1620"; x.fillRect(cx - 16, cy - 48, 32, 48); x.fillStyle = col; x.fillRect(cx - 15, cy - 47, 30, 46); x.fillStyle = "#f0c8a0"; x.fillRect(cx - 10, cy - 44, 20, 16); };
+  for (const [k, nm] of Object.entries(EL)) {
+    const sec = document.createElement("div"); sec.className = "el"; sec.innerHTML = `<h2>${nm}</h2>`;
+    const grid = document.createElement("div"); grid.className = "grid"; sec.append(grid);
+    for (const name of SFX.list.filter((n) => SFX.SPELLS[n].el === k)) {
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      const cell = document.createElement("div"); cell.className = "cell"; cell.append(c); const b = document.createElement("b"); b.textContent = name; cell.append(b);
+      grid.append(cell); cells.push({ c, x: c.getContext("2d"), name, sd: cells.length + 1, inst: null, wait: 0 });
+    }
+    document.getElementById("root").append(sec);
+  }
+  window.LAB = { SFX, W, H, person };
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    for (const k of cells) {
+      const x = k.x; x.fillStyle = "#4a5a34"; x.fillRect(0, 0, W, H);
+      const cx = 70, cy = 170, tx = 240, ty = 166;
+      person(x, cx, cy, "#e8e4dc"); person(x, tx, ty, "#c05040");
+      if (!k.inst || k.inst.done()) { k.wait += dt; if (k.wait > 0.4) { k.inst = SFX.play(k.name, { x: cx, y: cy, tx, ty, seed: k.sd }); k.wait = 0; } }
+      if (k.inst) { k.inst.update(dt); k.inst.draw(x, 1); }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>
+</body></html>

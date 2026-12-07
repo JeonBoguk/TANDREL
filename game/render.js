@@ -1431,6 +1431,8 @@
       }
       for (const f of F.fx) {
         b.strokeStyle = f.color || "#fff"; b.fillStyle = f.color || "#fff"; b.lineWidth = 2;
+        if (f.alt && root.SFX) continue;
+        if (f.spell) { this.drawSpellFx(b, f); continue; }
         if (f.kind === "hit") { this.drawHitFx(b, f, EL); }
         else if (f.ring) { const [x, y] = T(f.x, f.y); b.beginPath(); b.ellipse(x, y, f.ring * TS, f.ring * TS * 0.5, 0, 0, Math.PI * 2); b.stroke(); }
         else if (f.column) { const [x, y] = T(f.x, f.y); b.fillRect(x - 3, y - 200, 6, 200); b.fillRect(x - 8, y - 2, 16, 4); }
@@ -1446,6 +1448,15 @@
       const x = c.getContext("2d"); x.globalCompositeOperation = "source-over"; x.clearRect(0, 0, c.width, c.height);
       x.drawImage(spr, 0, 0); x.globalCompositeOperation = "source-atop"; x.fillStyle = "#ffffff"; x.fillRect(0, 0, c.width, c.height);
       x.globalCompositeOperation = "source-over"; return c;
+    }
+    /** 마법 그림 한 벌 (spellfx.js: pixelfx를 게임 그림체로 맞춘 것). 버퍼 실제 픽셀에 그리고, 카메라가 움직이면 그만큼 따라 옮긴다 */
+    drawSpellFx(b, f) {
+      if (!root.SFX) return;
+      const [x, y] = this.toBuf(f.x, f.y);
+      if (!f.inst) { const [tx, ty] = this.toBuf(f.tx, f.ty); f.inst = root.SFX.play(f.spell, { x: x * RES, y: y * RES, tx: tx * RES, ty: ty * RES, seed: f.seed, T: TS * RES }); f.b0 = [x, y]; f.last = this.t; }
+      if (!f.inst || f.inst.done()) return;
+      f.inst.update(Math.min(0.1, this.t - f.last)); f.last = this.t;
+      b.save(); b.setTransform(1, 0, 0, 1, Math.round((x - f.b0[0]) * RES), Math.round((y - f.b0[1]) * RES)); b.imageSmoothingEnabled = false; f.inst.draw(b, 1); b.restore();
     }
     /** 단색 픽셀 타격 파편 및 8속성 마법 피격 효과 (fx.js PFX.hit, 버퍼 실제 픽셀) */
     drawHitFx(b, f, EL) {

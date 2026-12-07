@@ -7,7 +7,8 @@ let all = 0, ok = 0;
 const fs = require('fs'), vm = require('vm');
 for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.js'))) {
   all++;
-  try { new vm.Script(fs.readFileSync(dir + f, 'utf8'), {filename: f}); ok++; } catch (e) { console.log('문법 오류', f, e.message); }
+  const src = fs.readFileSync(dir + f, 'utf8');
+  try { if (/^import /m.test(src)) require('child_process').execFileSync(process.execPath, ['--check', '--input-type=module'], { input: src }); else new vm.Script(src, {filename: f}); ok++; } catch (e) { console.log('문법 오류', f, e.message); }   /* import로 시작하는 파일(spellfx.js)은 모듈로 본다 */
 }
 for (const seed of (process.env.SEEDS ? process.env.SEEDS.split(",").map(Number) : [1, 2, 3, 5, 7, 8, 11, 42])) {
   const w = A.newWorld(seed, 't'); for (let i = 0; i < 400; i++) A.step(w); Game.setup(w);
