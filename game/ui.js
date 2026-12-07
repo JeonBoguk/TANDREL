@@ -604,23 +604,30 @@ function renderTalk() {
   const pages = talkPages(), pg = Math.min(session.pg || 0, pages.length - 1), more = pg < pages.length - 1, l = pages[pg] || { text: "" };
   const opts = more ? [] : session.over
     ? [h("button", { class: "opt", type: "button", onclick: endSession }, h("b", null, h("span", { class: "k" }, "1"), "대화를 마친다"))]
-    : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
-      h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, o.label)));
-  if (!more && !session.over) for (let i = opts.length - 1; i >= 0; i--) { const g = session.options[i].grp; if (g && (i === 0 || session.options[i - 1].grp !== g)) opts.splice(i, 0, h("div", { class: "ogrp" }, g)); }   /* '다른 말…' 안: 묻기 · 주고받기 · 마음 · 거친 말 머리 */
+    : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", "data-foot": o.more || o.label === "잘 있어요" || o.label === "처음 말로" ? "1" : null, "data-grp": o.grp || null, onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
+      h("b", null, o.label === "처음 말로" ? "‹ 처음 말로" : o.label)));
   talkBox(x.name, `${A.RACES[x.race].name} ${W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts, null, endSession);
 }
 /** 지금 보여 줄 말들: 마지막으로 고른 뒤에 나온 말(내 말 되풀이는 뺀다). 한 쪽에 한 마디 */
 function talkPages() { const L = session.lines.slice(session.mark || 0).filter((l) => l.who !== "me"); return L.length ? L : session.lines.filter((l) => l.who !== "me").slice(-1); }
 function talkNext() { if (session && (session.pg || 0) < talkPages().length - 1) { session.pg = (session.pg || 0) + 1; renderTalk(); return true; } return false; }
-/** 대화 상자 (U5, docs/UI_U5_TALK.md): 이름표 · 큰 얼굴 · 지금 하는 말 · ▼, 오른쪽에 고르기 줄. 대화·답을 기다리는 일·건물이 같이 쓴다 */
+/** 대화 판 (docs/TALK_CHOICES.md 12): 테두리는 판 하나. 얼굴 · 이름 · 말 · 닫기는 판 안에 테 없이, 고를 말은 판 안의 글줄.
+ *  고른 줄만 연두 띠와 ▶. '다른 말…' · '잘 있어요' · '처음 말로'는 아래 작은 줄. '다른 말…' 안은 무리(묻기 · 주고받기 · 마음 · 거친 말)마다 한 칸씩.
+ *  대화 · 답을 기다리는 일이 같이 쓴다. 줄 번호(1~9 키)는 판에 놓인 차례대로 */
 function talkBox(name, sub, face, text, more, opts, head, onClose) {
-  const box = $("#talk"); box.className = "talk";
-  const x = onClose ? h("button", { class: "tclose", type: "button", "aria-label": "닫기", onclick: (ev) => { ev.stopPropagation(); onClose(); } }, "×") : null;
-  box.replaceChildren(
-    h("div", { class: "tbox" + (more ? " more" : ""), onclick: more ? () => talkNext() : null },
-      h("div", { class: "tname" }, h("b", null, name, sub ? h("small", null, sub) : null)), x,
-      h("div", { class: "tbody" }, ...(face ? [h("div", { class: "tface" }, face)] : []), h("div", { class: "tsay" }, text), ...(more ? [h("span", { class: "tnext", "aria-label": "다음" }, "▼")] : []))),
-    ...(opts.length || head ? [h("div", { class: "topts" }, ...(head ? [head] : []), h("div", { class: "opts" }, opts))] : []));
+  const box = $("#talk"); box.className = "talk one";
+  const x = onClose ? h("button", { class: "tx", type: "button", "aria-label": "닫기", onclick: (ev) => { ev.stopPropagation(); onClose(); } }, "×") : null;
+  const main = opts.filter((o) => !o.dataset.foot && !o.dataset.grp), foot = opts.filter((o) => o.dataset.foot), grouped = opts.filter((o) => o.dataset.grp);
+  const groups = []; for (const o of grouped) { const g = o.dataset.grp; let G0 = groups.find((q) => q.g === g); if (!G0) groups.push(G0 = { g, list: [] }); G0.list.push(o); }
+  [...main, ...groups.flatMap((q) => q.list), ...foot].forEach((o, i) => { const b0 = o.querySelector("b"); if (!b0) return; const old = b0.querySelector(".k"); if (old) old.remove(); if (i < 9) b0.prepend(h("span", { class: "k" }, String(i + 1))); });
+  const list = opts.length ? h("div", { class: "tlist" },
+    main.length ? h("div", { class: "trows" }, main) : null,
+    groups.length ? h("div", { class: "tgrid", style: `--n:${groups.length}` }, groups.map((q) => h("div", { class: "tcol" }, h("small", null, q.g), q.list))) : null,
+    foot.length ? h("div", { class: "tfoot" }, foot) : null) : null;
+  box.replaceChildren(h("div", { class: "tpanel" + (more ? " more" : ""), onclick: more ? () => talkNext() : null },
+    h("div", { class: "thead" }, face ? h("div", { class: "tface" }, face) : null,
+      h("div", { class: "tinfo" }, h("div", { class: "tn" }, h("b", null, name), sub ? h("small", null, sub) : null), h("div", { class: "tsay" }, text))),
+    x, more ? h("span", { class: "tnext", "aria-label": "다음" }, "▼") : null, head || null, list));
 }
 function endSession() { if (session) { S.endTalk(W, session); session = null; } renderTalk(); renderAll(); refocus(); }
 // 대화 선택지·단축바·메뉴 버튼을 누른 뒤에도 키보드가 바로 게임에 먹도록 초점을 돌려 둔다
