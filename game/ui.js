@@ -856,6 +856,7 @@ const TIPS = {
   energy: ["기력", "자거나 먹으면 차요", "ui/ic_en.png"], fight: ["싸움", "Space로 쳐요", "ui/ic_hp.png"],
   wanted: ["수배", "마을을 떠나 있으면 풀려요", "ui/ic_arrow.png"], money: ["돈", "시장에 팔면 돈이 돼요", "ui/ic_coin.png"],
   season: ["계절", "작물마다 자라는 철이 있어요", "ui/ic_suncloud.png"], craft: ["만들기", "재료가 모였어요 (K)", "ui/ic_scroll.png"],
+  toolswap: ["도구 바꾸기", "손 버튼을 꾹 누르고 밀어요", "ui/ic_arrow.png"],   /* 휴대폰만: 손 버튼 길게 누르기는 눈에 안 보여서 */
 };
 const tipQ = [];
 function tipWant(id) { if (!playing()) return; const t = tut(); if (t.off || t.tips[id] || tipQ.includes(id) || tipOn === id) return; tipQ.push(id); }
@@ -881,6 +882,7 @@ function tutTick() {   /* 1초마다: 처음 일어난 일을 살피고, 밀린 
   if (G.fight && !G.fight.done) tipWant("fight");
   if (e.wanted.level > 0) tipWant("wanted");
   if (W.day > t.t0 && hr >= 8) tipWant("money");
+  if (touchMode && e.hot.some((x) => x && x !== "hand" && x !== "skill" && !((G.ITEMS[x] || {}).food || (G.ITEMS[x] || {}).energy))) tipWant("toolswap");   /* 먹을 것 말고 첫 연장이 생기면 */
   if (t.season && t.season !== W.season) tipWant("season"); t.season = W.season;
   if (++tutN % 5 === 0 && !t.tips.craft && G.recipes(W).some((c) => c.ok && !c.unknown && (!c.r.station || c.r.station === "home"))) tipWant("craft");
   if (!tipQ.length || tipOn || lifeOn || letterOn || session || bmenu || epView || !t.cards.walk) return;   /* 걸어 보기 전에는 쪽지를 띄우지 않는다 */
