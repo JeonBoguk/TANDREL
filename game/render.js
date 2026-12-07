@@ -814,7 +814,7 @@
       if (this.pickT > 0) this.pickT -= state.dt;
       if (this.castT > 0) this.castT -= state.dt;
       if (this.actT > 0) this.actT -= state.dt;
-      if (w.ppos && state.follow && !this.peek) { this.cam.x += (w.ppos.x - this.cam.x) * Math.min(1, state.dt * 8); this.cam.y += (w.ppos.y - 0.3 - this.cam.y) * Math.min(1, state.dt * 8); }
+      if (w.ppos && state.follow && !this.peek) { const tg = (G.fightCam && G.fightCam(w)) || w.ppos, k = Math.min(1, state.dt * (tg === w.ppos ? 8 : 4)); this.cam.x += (tg.x - this.cam.x) * k; this.cam.y += (tg.y - 0.3 - this.cam.y) * k; }   /* 싸움 중엔 나와 적 사이 */
       const halfW = W / 2 / TS, halfH = H / 2 / TS;
       this.cam.x = Math.max(halfW, Math.min(MW - halfW, this.cam.x));
       this.cam.y = Math.max(halfH, Math.min(MH - halfH, this.cam.y));
@@ -886,12 +886,19 @@
       }
       // 지도 위 싸움: 적과 아군 (사람 그림으로), 머리 위에 체력, 발밑에 속성 빛깔
       const FG = G.fight, ELc = window.MAGIC_EL || {};
+      if (FG && FG.cover) for (const c of FG.cover) {   /* 싸움터 가림막: 바위 · 상자 · 통 · 풀숲 (사람과 함께 앞뒤를 가린다) */
+        if (c.hp === 0 || c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 2) continue;
+        const [sx, sy] = this.toBuf(c.x, c.y);
+        items.push({ d: c.y + (c.kind === "bush" ? 0.45 : 0.1), f: () => this.coverProp(b, w, c, sx, sy) });
+      }
       if (FG) for (const [list, foe] of [[FG.foes, true], [FG.allies, false]]) for (const f of list) {
         if (f.x < x0 - 1 || f.x > x1 + 1 || f.y < y0 - 1 || f.y > y1 + 2) continue;
         const [sx, sy] = this.toBuf(f.x, f.y);
         items.push({ d: f.y, f: () => {
           if (f.hp <= 0) { b.fillStyle = "rgba(20,12,10,0.5)"; b.fillRect(sx - 6, sy - 2, 12, 3); return; }
+          if (f.role === "shield" && f.face && f.face[1] < -0.3) this.shieldPlate(b, f, sx, sy);   /* 등을 보이면 방패가 몸 뒤로 */
           this.person(b, f.n, sx, sy, foe ? "down" : "up", !f.frozen && !f.rooted && !(f.wind > 0) && !(f.rec > 0) && !(f.stag > 0), false, f.hurt > 0 || f.stag > 0.25 ? { flash: true } : undefined);   // 예고·빈틈·비틀거림엔 선다
+          if (f.role === "shield" && f.face && f.face[1] >= -0.3) this.shieldPlate(b, f, sx, sy);
           b.fillStyle = "#1a1410"; b.fillRect(sx - 7, sy - 44, 14, 3); b.fillStyle = foe ? "#e0604a" : "#8fdc8a"; b.fillRect(sx - 6, sy - 43, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
           if (foe) { const c = ELc[f.kind] ? ELc[f.kind].color : f.kind === "gun" ? "#e8b040" : "#d8d0c0"; b.fillStyle = c; b.fillRect(sx - 5, sy + 2, 10, 2); }
           if (foe && f.wind > 0) {   // 공격 예고: 머리 위 노란 '!' (끝 무렵 깜빡인다) — 이때 치면 공격이 끊긴다
@@ -1414,9 +1421,37 @@
       bd._signAt = [cx, ty - 6];
     }
     /** 싸움의 탄·경고·효과 (단색, 그라데이션 없이) */
+    /** 가림막 그림: 바위 · 풀숲은 들판 그림 그대로, 상자 · 통은 살림살이 그림. 발치에 그림자 */
+    coverProp(b, w, c, sx, sy) {
+      const seed = 1 + (Math.floor(c.x * 7 + c.y * 13) % 5);
+      if (c.kind === "rock" || c.kind === "bush") {
+        const s = ART && propSprite(c.kind === "rock" ? O.ROCK : O.BUSH, seed, w.season, false);
+        if (s) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 2, s.sh ? s.sh.rx : 7, 2, 0, 0, Math.PI * 2); b.fill(); if (s.hi) b.drawImage(s.c, sx - s.ax, sy + 3 - s.ay, s.c.width / RES, s.c.height / RES); else b.drawImage(s.c, sx - s.ax, sy + 3 - s.ay); return; }
+      }
+      const m = DECOR.meta && DECOR.meta[c.kind === "crates" ? "crates" : "barrels"];
+      b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 2, 7, 2, 0, 0, Math.PI * 2); b.fill();
+      if (m) { const dw = m.w / RES, dh = m.h / RES; b.drawImage(DECOR.img[c.kind === "crates" ? "crates" : "barrels"], Math.round((sx - dw / 2) * RES) / RES, Math.round((sy + 3 - dh) * RES) / RES, dw, dh); }
+      else { b.fillStyle = "#2a2226"; b.fillRect(sx - 6, sy - 9, 12, 11); b.fillStyle = "#7f5c45"; b.fillRect(sx - 5, sy - 8, 10, 9); }
+      if (c.hp > 0 && c.hp < 3) { b.fillStyle = "#2a2226"; b.fillRect(sx - 3, sy - 6, 1, 4); b.fillRect(sx - 2, sy - 3, 3, 1); if (c.hp < 2) b.fillRect(sx + 2, sy - 8, 1, 5); }   /* 금이 간다 */
+    }
+    /** 방패병의 방패: 바라보는 쪽에 돌빛 판 (짙은 테, 위 밝게) */
+    shieldPlate(b, f, sx, sy) {
+      const x = Math.round(sx + f.face[0] * 6) - 4, y = Math.round(sy - 16 + f.face[1] * 3);
+      b.fillStyle = "#2a2226"; b.fillRect(x, y, 9, 11); b.fillStyle = "#868890"; b.fillRect(x + 1, y + 1, 7, 9); b.fillStyle = "#a2a4a8"; b.fillRect(x + 1, y + 1, 7, 2); b.fillStyle = "#55565e"; b.fillRect(x + 1, y + 8, 7, 2); b.fillRect(x + 4, y + 3, 1, 4);
+    }
     fightLayer(b, F, EL) {
       const col = (k) => (EL[k] ? EL[k].color : k === "gun" ? "#e8b040" : "#e8e4dc"), T = (x, y) => this.toBuf(x, y);
       for (const A2 of F.warns) {
+        if (A2.type === "lane") {   /* 돌진 예고: 달려올 띠. 안쪽이 적 쪽부터 차오르고, 다 차면 달린다 */
+          if (A2.f.hp <= 0) continue;
+          const [x0, y0] = T(A2.f.x, A2.f.y), L = A2.len * TS, hw = Math.round(TS * 0.6), k = 1 - Math.max(0, A2.t) / (A2.t0 || 0.75);
+          b.save(); b.translate(x0, y0); b.rotate(A2.a);
+          b.fillStyle = "rgba(230,70,50,0.22)"; b.fillRect(0, -hw, L, hw * 2);
+          b.fillStyle = "rgba(230,70,50,0.45)"; b.fillRect(0, -hw, Math.round(L * k), hw * 2);
+          b.fillStyle = "rgba(42,34,38,0.8)"; b.fillRect(0, -hw - 1, L, 1); b.fillRect(0, hw, L, 1);
+          b.fillStyle = "#e0604a"; b.fillRect(0, -hw, L, 1); b.fillRect(0, hw - 1, L, 1);
+          b.restore(); continue;
+        }
         b.fillStyle = "rgba(230,70,50,0.28)"; b.strokeStyle = "rgba(230,70,50,0.8)"; b.lineWidth = 1;
         if (A2.type === "aim") { const [x0, y0] = T(A2.f.x, A2.f.y - 0.5); b.beginPath(); b.moveTo(x0, y0); b.lineTo(x0 + Math.cos(A2.a) * 400, y0 + Math.sin(A2.a) * 400); b.stroke(); }
         else if (A2.type === "beam") { const [x0, y0] = T(A2.x0, A2.y0 - 0.5); b.save(); b.translate(x0, y0); b.rotate(A2.a); b.fillRect(0, -TS * 0.8, 600, TS * 1.6); b.restore(); }

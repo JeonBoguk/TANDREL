@@ -787,7 +787,7 @@
       try {
         if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); }
         G.startFight(W, "bandit"); const F = G.fight; F.inv = 99; F.maxHit = 99;
-        const f = F.foes[0]; for (const g of F.foes) g.cd = 99; f.cd = 0.01;
+        const f = F.foes.find((g) => g.role === "shoot"); for (const g of F.foes) g.cd = 99; f.cd = 0.01; F.cover = [];   /* 사수의 예고 · 빈틈 (돌격 · 방패는 아래 fightroles) */
         G.updateFight(W, 0.02);
         t.check(f.wind > 0 && F.shots.length === 0, `쏘기 전에 예고한다 (예고 ${f.wind && f.wind.toFixed(2)}초, 화살 ${F.shots.length})`);
         const x0 = f.x, y0 = f.y; for (let i = 0; i < 10; i++) G.updateFight(W, 0.03);
@@ -803,6 +803,50 @@
         if (!side) { t.note("적 둘레가 막혀 물러나기는 건너뜀"); return; }
         W.ppos = { x: f.x + side[0], y: f.y + side[1] }; const d0 = Math.hypot(f.x - W.ppos.x, f.y - W.ppos.y); G.updateFight(W, 0.5);
         const v = (Math.hypot(f.x - W.ppos.x, f.y - W.ppos.y) - d0) / 0.5; t.check(v > 0 && v < 4, `바짝 붙으면 물러나되 내 걸음보다 느리다 (초당 ${v.toFixed(2)}칸)`);
+      } finally { Math.random = R0; if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); } }
+    } },
+    { id: "fightroles", name: "싸움 구도 (docs/FIGHT_LAYOUT.md 7 · 8): 가림막이 놓이고 탄을 막으며, 적은 돌격 · 사수 · 방패로 나뉘고, 돌격은 띠로 예고한 뒤 달려들다 막히면 멈칫하고, 방패는 앞을 막고 뒤는 빈다. 구르기는 3칸 남짓 짧게 무적, 카메라는 나와 적 사이", run(t) {
+      const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.health = 10; p.at_war = false;
+      const R0 = Math.random; Math.random = () => 0.3;
+      try {
+        if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); }
+        G.startFight(W, "bandit"); const F = G.fight; F.inv = 99; F.maxHit = 99;
+        t.check(F.foes.some((g) => g.role === "charge") && F.foes.some((g) => g.role === "shoot"), `역할이 나뉜다 (${F.foes.map((g) => g.role).join(" · ")})`);
+        t.check(Array.isArray(F.cover), `가림막 ${F.cover.length}개`);
+        for (const g of F.foes) g.cd = 99;
+        // 탄이 가림막에 막힌다 (상자는 금이 간다)
+        const ln = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => [1, 2, 3, 4].every((k) => G.walkable(W, Math.floor(W.ppos.x + dx * k), Math.floor(W.ppos.y + dy * k))));
+        if (!ln) { t.note("탄 시험 자리가 막혀 건너뜀"); return; }
+        const cv = { x: W.ppos.x + ln[0] * 2, y: W.ppos.y + ln[1] * 2, kind: "crates", r: 0.5, hp: 3 }; F.cover = [cv];
+        F.shots.push({ x: W.ppos.x + ln[0] * 3.8, y: W.ppos.y + ln[1] * 3.8, ox: W.ppos.x + ln[0] * 3.8, oy: W.ppos.y + ln[1] * 3.8, vx: -8 * ln[0], vy: -8 * ln[1], kind: "arrow", from: "foe", life: 5, t: 0 });
+        for (let i = 0; i < 20 && F.shots.length; i++) G.updateFight(W, 0.03);
+        t.check(F.shots.length === 0 && cv.hp === 2, `가림막이 탄을 막는다 (상자 ${cv.hp}/3)`);
+        t.check(!!G.coverAt(cv.x, cv.y), "가림막 자리는 막혀 있다");
+        // 돌격: 띠 예고 → 달려듦 → 가림막에 막히면 멈칫
+        const c = F.foes.find((g) => g.role === "charge"); F.cover = [];
+        W.ppos = { x: c.x, y: c.y + 4 }; if (!G.walkable(W, Math.floor(W.ppos.x), Math.floor(W.ppos.y))) { t.note("돌격 시험 자리가 막혀 건너뜀"); return; }
+        c.cd = 0.01; G.updateFight(W, 0.02);
+        t.check(c.wind > 0 && F.warns.some((a) => a.type === "lane" && a.f === c), "돌격은 띠로 예고한다");
+        for (let i = 0; i < 30 && !c.dash; i++) G.updateFight(W, 0.03);
+        t.check(!!c.dash, "예고가 끝나면 달려든다");
+        F.cover = [{ x: c.x + c.dash.vx / 11 * 1.2, y: c.y + c.dash.vy / 11 * 1.2, kind: "rock", r: 0.6, hp: -1 }];
+        for (let i = 0; i < 10 && c.dash; i++) G.updateFight(W, 0.03);
+        t.check(!c.dash && c.stag > 0, `가림막에 부딪히면 멈칫한다 (${(c.stag || 0).toFixed(2)}초)`);
+        // 방패: 앞에서 친 것은 막고, 뒤에서 친 것은 들어간다
+        const s = { ...F.foes[0], role: "shield", face: [0, 1], hp: 5, max: 5, stag: 0, wind: 0, x: W.ppos.x, y: W.ppos.y - 3 }; F.foes.push(s);
+        t.check(G.fDamage(s, 1, null, { x: s.x, y: s.y + 2 }) === false && s.hp === 5, "방패는 앞에서 친 것을 막는다");
+        G.fDamage(s, 1, null, { x: s.x, y: s.y - 2 }); t.check(s.hp === 4, "뒤에서 친 것은 들어간다");
+        // 구르기: 짧게 무적, 3칸 남짓
+        F.inv = 0; F.cover = []; F.foes.forEach((g) => { g.cd = 99; g.dash = null; }); F.warns.length = 0;
+        const dir = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => [1, 2, 3].every((k) => G.walkable(W, Math.floor(W.ppos.x + dx * k), Math.floor(W.ppos.y + dy * k))));
+        if (!dir) { t.note("구르기 자리가 막혀 건너뜀"); return; }
+        const x0 = W.ppos.x, y0 = W.ppos.y;
+        t.check(G.fightRoll(W, dir[0], dir[1]) && F.inv > 0, "구르면 잠깐 무적");
+        t.check(!G.fightRoll(W, dir[0], dir[1]), "구르기는 곧바로 다시 못 한다");
+        for (let i = 0; i < 10; i++) G.updateFight(W, 0.03);
+        const moved = Math.hypot(W.ppos.x - x0, W.ppos.y - y0); t.check(moved > 2.5 && moved < 3.5, `3칸 남짓 구른다 (${moved.toFixed(2)}칸)`);
+        const cam = G.fightCam(W), live = F.foes.filter((g) => g.hp > 0), cy = live.reduce((a, g) => a + g.y, 0) / live.length;
+        t.check(!!cam && Math.min(W.ppos.y, cy) - 0.5 <= cam.y && cam.y <= Math.max(W.ppos.y, cy) + 0.5, "카메라는 나와 적 사이");
       } finally { Math.random = R0; if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); } }
     } },
     { id: "hungerwarn", name: "굶주림 경고: 밥값이 없어 배가 고프거나 굶주려 몸이 상하면 하루 한 번 알린다 (조용히 굶어 죽지 않게)", run(t) {

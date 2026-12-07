@@ -192,6 +192,8 @@ document.addEventListener("pointerdown", () => $("#game").classList.remove("nofo
 /* 조작 (docs/UI_MAGIC_BOOK.md 5): 한 손은 걷고 다른 손은 마법. 0 = 방향키 + A·S·D, 1 = WASD(방향키도) + J·K·L */
 const MOVE_ARROWS = { arrowleft: "left", arrowright: "right", arrowup: "up", arrowdown: "down", shift: "run" };
 const MOVE_WASD = { ...MOVE_ARROWS, a: "left", d: "right", w: "up", s: "down" };
+/** 구르기: 누르고 있는 방향(없으면 걷던 쪽)으로 */
+function rollNow() { const dx = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0), dy = (keys.has("down") ? 1 : 0) - (keys.has("up") ? 1 : 0); G.fightRoll(W, dx, dy); }
 function magicKeyList() { return settings.keys === 1 ? ["j", "k", "l"] : ["a", "s", "d"]; }
 const keymap = () => (settings.keys === 1 ? MOVE_WASD : MOVE_ARROWS);
 const STICK_AT = [88, 88];   /* 고정 막대 자리: 막대 칸 왼쪽 아래에서 (px) */
@@ -210,6 +212,7 @@ document.addEventListener("keydown", (e) => {
     if (session && session.over && (k === " " || k === "e" || k === "enter")) { e.preventDefault(); endSession(); return; }
     return;
   }
+  if (k === "shift" && G.fight && !G.fight.done && playing() && !win) { e.preventDefault(); if (!e.repeat) rollNow(); return; }   /* 싸움 중 Shift: 구르기 (docs/FIGHT_LAYOUT.md 7) */
   if (keymap()[k] && playing() && !win) { e.preventDefault(); keys.add(keymap()[k]); return; }
   if (G.fight && !G.fight.done && playing() && !win && (k === " " || k === "f")) { e.preventDefault(); fightKey("f"); return; } // 싸움 중: Space 공격 (평소처럼)
   if (magicKeyList().includes(k) && playing() && !win && G.myMagic(W).length) { e.preventDefault(); if (e.repeat || (aiming && aiming.key === k)) return; if (!aimStart(magicKeyList().indexOf(k), "key", e)) useSlot(magicKeyList().indexOf(k)); return; }   /* 싸움 중엔 누르고 있는 동안 겨누고 떼면 나간다 */ // 장착한 마법 셋 (수첩 '마법' 장)
@@ -1799,7 +1802,7 @@ function winHelp() {   /* 수첩 '안내' 장: 왼쪽 쪽 조작(키보드 그�
       : [h("div", { class: "kbd" }, KB.map((row, r) => h("div", { class: "kbrow", style: `margin-left:${r * 16}px` }, row.map((x) => h("span", { class: "kb" + (lit.has(x) ? " on" : "") + (x.length > 1 ? " wide" : "") }, h("kbd", null, x), kw[x] ? h("small", null, kw[x]) : null)))),
           h("div", { class: "kbrow" }, h("span", { class: "kb on space" }, h("kbd", null, "Space"), h("small", null, "도구")))),
         h("p", { class: "faint" }, `${settings.keys === 1 ? "W A S D" : "방향키"} 걷기 · ${magicKeyList().join(" ").toUpperCase()} 마법 · 1 ~ 0 단축바 · 휠 확대`)],
-    h("details", { class: "morekeys" }, h("summary", null, "더 보기"), h("div", { class: "keys" }, k(settings.keys === 1 ? "W A S D" : "← ↑ ↓ →", "걷기"), k(magicKeyList().join(" ").toUpperCase(), "장착한 마법 셋"), k("Shift", "달리기 (기력을 쓴다)"), k("E", "상호작용: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기). Enter도 같다"), k("Space", "공격·도구 쓰기: 곁에 덤비는 짐승이 있으면 그쪽을 친다. 맨손이면 주먹질(줍기는 E). 말을 걸거나 건물을 열지 않는다"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
+    h("details", { class: "morekeys" }, h("summary", null, "더 보기"), h("div", { class: "keys" }, k(settings.keys === 1 ? "W A S D" : "← ↑ ↓ →", "걷기"), k(magicKeyList().join(" ").toUpperCase(), "장착한 마법 셋"), k("Shift", "달리기 (기력을 쓴다). 싸움 중엔 구르기"), k("E", "상호작용: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기). Enter도 같다"), k("Space", "공격·도구 쓰기: 곁에 덤비는 짐승이 있으면 그쪽을 친다. 맨손이면 주먹질(줍기는 E). 말을 걸거나 건물을 열지 않는다"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
       k("좌클릭", "도구 쓰기 · 걸어가기 · 말 걸기"), k("우클릭", "그냥 걸어가기"), k("휠", "확대 · 축소"), k("C I K R Q", "나: 정보·가방·만들기·관계·미션"), k("N J", "소식: 신문·이야기"), k("P T", "세계: 인물·마을"), k("M B H", "지도 · 도감 · 도움말"), k("Esc", "창 닫기")))];
   const t = playing() ? tut() : { tips: {} }, seen = Object.keys(TIPS).filter((id) => t.tips[id]);
   if (!seen.includes(helpSel)) helpSel = seen[0] || null;
@@ -2240,12 +2243,15 @@ function setupTouch() {
   setInterval(() => { if (!playing()) return; const e = G.ext(W), id = e.hot[e.sel] || "hand", t = G.fight && !G.fight.done ? "" : id === "skill" ? G.SKILL[W.player.job].name : (G.ITEMS[id] || {}).name || ""; if (toolSig === t) return; toolSig = t; actT.textContent = t; }, 250);   /* 큰 단추 아래 글: 지금 든 것 */
   // 막대: 왼쪽 35% 어디든 누르면 그 자리에 생기고, 떼면 사라진다
   let id = null, ox = 0, oy = 0;
-  const dirs = ["left", "right", "up", "down"], R = 52;
+  const dirs = ["left", "right", "up", "down"], R = 52, flick = { t: 0, dx: 0, dy: 0, out: false };
   const set = (ev) => {
     let dx = (ev.clientX - ox) / R, dy = (ev.clientY - oy) / R; const d = Math.hypot(dx, dy);
     if (d > 1) { dx /= d; dy /= d; }
     knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
     for (const k of dirs) keys.delete(k);
+    /* 막대를 빠르게 두 번 끝까지 밀면 그쪽으로 구른다 (싸움 중) */
+    if (d >= 0.85 && !flick.out) { const now = performance.now(); if (G.fight && !G.fight.done && now - flick.t < 320 && dx * flick.dx + dy * flick.dy > 0.6) { G.fightRoll(W, dx, dy); flick.t = 0; } else flick.t = now; flick.dx = dx; flick.dy = dy; flick.out = true; }
+    else if (d < 0.5) flick.out = false;
     if (d < 0.25) return;
     if (dx < -0.38) keys.add("left"); if (dx > 0.38) keys.add("right"); if (dy < -0.38) keys.add("up"); if (dy > 0.38) keys.add("down");
   };
@@ -2258,7 +2264,7 @@ function setupTouch() {
     path = []; set(ev);
   });
   zone.addEventListener("pointermove", (ev) => { if (ev.pointerId === id) set(ev); });
-  const end = (ev) => { if (ev.pointerId !== id) return; id = null; knob.style.transform = ""; zone.classList.remove("on"); for (const k of dirs) keys.delete(k); placeStick(); };
+  const end = (ev) => { if (ev.pointerId !== id) return; id = null; flick.out = false; knob.style.transform = ""; zone.classList.remove("on"); for (const k of dirs) keys.delete(k); placeStick(); };
   const placeStick = () => { zone.classList.toggle("fixed", !!settings.stickFixed); if (settings.stickFixed && !zone.classList.contains("on")) { stick.style.left = `${STICK_AT[0]}px`; stick.style.top = `calc(100% - ${STICK_AT[1]}px)`; } };
   placeStick(); window.addEventListener("resize", placeStick); G.placeStick = placeStick;
   zone.addEventListener("pointerup", end); zone.addEventListener("pointercancel", end);
