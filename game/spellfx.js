@@ -28,7 +28,7 @@ const TONE = {
   shadow: ["#1a1420", "#3a2a46", "#5a4466", "#8a6a94", "#b494b8"],
 };
 const RGB = Object.fromEntries(Object.entries(TONE).map(([k, a]) => [k, a.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)))]));
-const SMOKY = { earth: 1, wind: 1, shadow: 1 };   /* 흙먼지·바람·어둠은 잿빛도 제 몸이다 */
+const SMOKY = { wind: 1, shadow: 1 };   /* 바람·어둠은 잿빛도 제 몸이다. 흙먼지는 납작한 덩어리가 되어 버린다(돌 조각만 남긴다) */
 const CUT = { shadow: [0.12, 0.3, 0.5], light: [0.5, 0.72, 0.92], storm: [0.45, 0.68, 0.9], frost: [0.35, 0.6, 0.86] };   /* 밝기 → 톤 경계: 빛·번개는 거의 흰빛이라 위로 올려야 금빛이 산다 */
 const DOT = 1;   /* 도트 한 칸 = 실제 1px: 인물 그림(32×48)과 같은 굵기. 2로 두면 효과만 투박해진다 */
 const SIZE = 0.8;   /* pixelfx 효과는 우리 인물에 견주어 크다: 기본으로 0.8배 */
@@ -92,9 +92,9 @@ const LIST = [
   S("돌창", "earth", [{ fx: "nature/earth-spike", at: "target", speed: 1.8 }], ["일격", "제어"]),
   S("바위 방벽", "earth", [{ fx: "nature/earth-spike", at: "ahead", d: 1.2, speed: 1.6 }, { fx: "nature/earth-spike", at: "ahead", d: 1.2, side: -0.7, delay: 0.08, speed: 1.6 }, { fx: "nature/earth-spike", at: "ahead", d: 1.2, side: 0.7, delay: 0.16, speed: 1.6 }], ["방어"]),
   S("대지 분쇄", "earth", [{ fx: "nature/quake", at: "self", speed: 1.6 }], ["광역", "방어"]),
-  S("태산 붕괴", "earth", [{ fx: "nature/quake", at: "target", speed: 1.4 }, { fx: "explosions/dirt-explosion", at: "target", delay: 0.25, speed: 1.4, cut: 0.7, size: 0.55 }], ["광역", "방어"]),
+  S("태산 붕괴", "earth", [{ fx: "nature/quake", at: "target", speed: 1.4, size: 0.7 }, ...[-0.9, 0, 0.9].map((sd, i) => ({ fx: "nature/earth-spike", at: "target", side: sd, back: i === 1 ? -0.1 : 0.1, delay: 0.15 + i * 0.08, speed: 1.6, size: 0.9 }))], ["광역", "방어"]),   /* 흙먼지 덩어리 대신 땅 울림 + 바위 셋 */
   S("늪", "earth", [{ fx: "nature/toxic-puddle", at: "target", speed: 1, paint: true }], ["제어"]),
-  S("땅 꺼짐", "earth", [{ fx: "explosions/implosion", at: "target", speed: 1.6, paint: true, size: 0.55 }, { fx: "explosions/dirt-explosion", at: "target", delay: 0.3, speed: 1.6, cut: 0.65, size: 0.5 }], ["제어"]),
+  S("땅 꺼짐", "earth", [{ fx: "water/whirlpool", at: "target", speed: 1.6, size: 0.5, tone: "earth" }], ["제어"]),   /* 흙이 소용돌이치며 꺼진다 */
   S("돌 피부", "earth", [{ fx: "impacts/shield-block", at: "self", speed: 1.2, paint: true }], ["방어"]),
   S("돌기둥 감옥", "earth", [-0.6, 0.6, -0.3, 0.3].map((sd, i) => ({ fx: "nature/earth-spike", at: "target", side: sd, back: i < 2 ? 0 : 0.15, delay: i * 0.07, speed: 1.8 })), ["제어"]),
   /* 바람 */
@@ -114,7 +114,7 @@ const LIST = [
   S("세계수의 포옹", "verdant", [{ fx: "nature/root-snare", at: "target", speed: 1.2 }, { fx: "nature/healing-bloom", at: "self", delay: 0.2, speed: 1.4 }], ["제어", "회복"]),
   S("나무껍질", "verdant", [{ fx: "impacts/shield-block", at: "self", speed: 1.2, paint: true }, { fx: "nature/thorns", at: "self", speed: 1.6, cut: 1 }], ["방어"]),
   S("약초 숨결", "verdant", [{ fx: "nature/healing-bloom", at: "self", speed: 1.4 }], ["회복"]),
-  S("꽃가루", "verdant", [{ fx: "nature/spore-burst", at: "target", speed: 1.4, size: 0.6 }, { fx: "status/sleep", at: "target", delay: 0.4, speed: 1.2 }], ["제어"]),
+  S("꽃가루", "verdant", [{ fx: "weather/cherry-blossoms", at: "target", speed: 1.0, size: 0.3, cut: 1.5, tone: "light" }, { fx: "status/sleep", at: "target", delay: 0.3, speed: 1.2, size: 0.7, tone: "wind" }], ["제어"]),   /* 노란 꽃가루가 흩날리고 Z */
   /* 빛 */
   S("빛방울", "light", [{ fx: "nature/healing-bloom", at: "self", speed: 1.6, paint: true }], ["회복"]),
   S("섬광탄", "light", [{ fx: "holy/sunburst", at: "target", speed: 1.6, size: 0.65 }], ["제어", "회복"]),
@@ -164,7 +164,7 @@ function player(part, el, o) {
     done() { return at === "fly" ? t >= (part.fly || 0.4) : t >= dur || (part.cut && fx.done()); },
     draw(ctx, scale = 1) {
       if (t <= 0 || this.done()) return;
-      clearFrame(frame); fx.draw(frame); composite(frame, raw, null, 0); stylize(raw, w, h, B, el, img, ow, oh, cell, aw, ah); cx.putImageData(img, 0, 0);
+      clearFrame(frame); fx.draw(frame); composite(frame, raw, null, 0); stylize(raw, w, h, B, part.tone || el, img, ow, oh, cell, aw, ah); cx.putImageData(img, 0, 0);
       const [ax, ay] = anchor(), fx0 = (flip ? w - ox : ox) * k2;
       ctx.drawImage(cv, Math.round(ax - (fx0 + 1) * scale), Math.round(ay - (oy * k2 + 1) * scale), ow * scale, oh * scale);
     },
