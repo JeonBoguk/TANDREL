@@ -65,3 +65,21 @@
 - 저장은 `ext.spellSlots = [이름, 이름, 이름]`. 옛 저장은 속성마다 고른 마법(`spellPick`)으로 앞에서부터 세 칸까지 채운다.
 - 동전 그림은 효과에서 한 장면을 떠 와 미리 구워 둔다. 내달리기 마법(번개 걸음 · 질풍 걸음 · 그림자 걸음 · 빛살)은 장면이 거의 비어 있어서 동전 그림을 따로 그려야 한다.
 - 시험: 장착과 해제, 같은 마법 두 번 금지, 쉼터 밖에서 못 바꿈, 두 글쇠 배치로 각각 시전, 옛 저장 옮기기.
+
+## 7. 장착 표현 다시 보기 (2026-12-07)
+
+'장착' · '해제' 글자 버튼이 어색하다. 게임 UI 모음(interfaceingame)에서 기술을 칸에 넣는 화면만 골라 봤다.
+
+| 게임 · 화면 | 장착을 어떻게 보이나 |
+|---|---|
+| [Marvel's Spider-Man 2 · Abilities](https://interfaceingame.com/screenshots/marvels-spider-man-2-abilities/) | 든 기술 넷을 손잡이 단추 모양(마름모)으로 놓는다. 자세히 판에는 'EQUIPPED' 띠와 'Use with LB + X' 한 줄이 있다. 버튼이 아니라 상태다 |
+| [Assassin's Creed Valhalla · Abilities](https://interfaceingame.com/screenshots/assassins-creed-valhalla-abilities/) | 원거리 · 근접 칸 묶음이 손잡이 단추 배치 그대로다. 칸을 골라 기술을 넣는다 |
+| [Destiny 2 · Super ability](https://interfaceingame.com/screenshots/destiny-2-super-ability/) | 설명 끝에 'Binds to [F]'처럼 글쇠 그림 한 줄 |
+| [Call of Duty MW · Killstreaks](https://interfaceingame.com/screenshots/call-of-duty-modern-warfare-killstreaks/) | 'Equipped 3/3'과 든 칸 세로줄. 고르면 바로 칸에 들어간다 |
+| [NieR:Automata · Skills chips](https://interfaceingame.com/screenshots/nierautomata-skills-chips/) | 목록 앞 동그라미로 든 것 표시, 아래에 글쇠 안내 줄 |
+| Diablo Immortal (게임 안내) | 기술을 고르면 단축 칸이 빛나고, 칸을 눌러 넣는다 |
+
+![장착 두 안](ui-wire/mb_04_equip.png)
+
+- **가. 글쇠 칩:** 설명 아래 'A · S · D' 칩 셋. 누르면 그 칸에 들어가고, 지금 든 칸은 짙다. 짙은 칩을 다시 누르면 빠진다.
+- **나. 칸에 놓기:** 동전을 고르면 위 칸 셋이 금빛으로 깜빡이고, 칸을 누르면 들어간다. 빼기는 길게 누르거나 끌어낸다. 버튼이 아예 없다.
