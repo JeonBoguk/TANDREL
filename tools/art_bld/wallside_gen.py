@@ -1,6 +1,6 @@
 """세로로 이어지는 방벽 그림 (docs/TOWN_GROWTH.md): 나무 방벽 · 돌 성벽이 위아래(남북)로 이어질 때의 모습. 정면 그림(game/tex/dev/pali · stonew)을 색 · 재질 기준으로 준다.
   ART_WORK=<작업 폴더> python wallside_gen.py gen | cut
-결과: game/tex/dev/paliv.png · stonewv.png (위아래로 이어 붙는 줄, 한 칸 = 그림 32픽셀)
+결과: game/tex/dev/stonewv.png (성벽 위 통로, 위아래로 이어 붙는 줄, 한 칸 = 그림 32픽셀). 나무 방벽 세로는 그림 없이 render.js townWall이 정면 통나무를 겹쳐 그린다
 """
 import json
 import os
@@ -114,22 +114,5 @@ def gen_pali():
             print("retry", str(ex)[:160])
 
 
-def pali_side(x0=37, x1=46, step=16):
-    """나무 방벽이 남북으로 이어질 때 (레퍼런스: 탑다운 울타리 세트의 세로 조각 · 실내 옆벽은 얇은 띠).
-    정면 방벽에서 통나무 하나(양옆 이음매 포함)를 떼어 step픽셀마다 겹쳐 쌓는다: 앞(아래) 통나무가 뒤 통나무를 거의 가린다.
-    결과는 위아래로 이어 붙는 64픽셀(두 칸) 토막. 새 그림 없음 (색 · 픽셀이 정면 방벽 그대로)"""
-    a = np.array(Image.open(os.path.join(OUT, "pali.png")).convert("RGBA"))
-    log = a[:, x0:x1 + 1]
-    H = log.shape[0]; n = (64 + H) // step + 2
-    can = np.zeros((n * step + H, log.shape[1], 4), np.uint8)
-    for k in range(n):   # 위(먼 것)부터 그려서 아래(가까운 것)가 덮는다
-        y = k * step; m = log[..., 3] > 0
-        can[y:y + H][m] = log[m]
-    out = can[H:H + 64]
-    meta = json.load(open(os.path.join(OUT, "dev.json")))
-    Image.fromarray(out, "RGBA").save(os.path.join(OUT, "paliv.png")); meta["paliv"] = {"w": int(out.shape[1]), "h": int(out.shape[0])}
-    json.dump(meta, open(os.path.join(OUT, "dev.json"), "w")); print("paliv", out.shape)
-
-
 if __name__ == "__main__":
-    {"gen": gen, "gen_pali": gen_pali, "cut": cut, "pali_side": pali_side}[sys.argv[1]]()
+    {"gen": gen, "gen_pali": gen_pali, "cut": cut}[sys.argv[1]]()
