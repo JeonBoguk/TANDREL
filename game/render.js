@@ -1027,6 +1027,13 @@
       if (state.wsTiles) for (const t of state.wsTiles) {   /* 일 단계: 해야 할 밭 칸은 금빛 테, 한 칸은 옅게 */
         const [sx, sy] = this.toBuf(t.x, t.y); b.lineWidth = 2; b.strokeStyle = t.done ? "rgba(255,236,170,0.35)" : `rgba(232,184,64,${0.75 + 0.25 * Math.sin(this.t * 4)})`; b.strokeRect(sx + 1, sy + 1, TS - 2, TS - 2);
       }
+      if (G.moveMark && G.moveMark.t > 0) {   /* 누른 곳 표시 (롤의 이동 화살표처럼): 도트 고리가 0.45초 동안 오므라들며 옅어진다 */
+        const M = G.moveMark, k = M.t / 0.45, [mx, my] = this.toBuf(M.x, M.y), rx = 3 + k * 7, ry = rx * 0.5, n = 20;
+        M.t -= state.dt || 0;
+        b.save(); b.globalAlpha = Math.min(1, k * 1.6);
+        for (let i = 0; i < n; i++) { if (i % 5 === 4) continue; const a = (i / n) * Math.PI * 2, x = Math.round(mx + Math.cos(a) * rx), y = Math.round(my + Math.sin(a) * ry); b.fillStyle = "#2a2226"; b.fillRect(x, y + 1, 1, 1); b.fillStyle = "#b8e070"; b.fillRect(x, y, 1, 1); }
+        b.fillStyle = "#e8f8c8"; b.fillRect(Math.round(mx), Math.round(my), 1, 1); b.restore();
+      }
       if (state.target && w.ppos) { const [sx, sy] = this.toBuf(state.target[0], state.target[1]); b.strokeStyle = "rgba(255,240,150,0.9)"; b.lineWidth = 1; b.strokeRect(sx + 0.5, sy + 0.5, TS - 1, TS - 1); }
       // 빛과 날씨 (fx.js의 PFX): 실제 버퍼 픽셀 좌표로 그린다
       const DBG = root.FXDEBUG || null;

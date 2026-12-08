@@ -177,8 +177,10 @@ function walkTo(x, y, then, quiet, exact) {
   let p = G.findPath(W, W.ppos.x, W.ppos.y, x, y, 20000);
   if (!p && !then) for (let r = 1; r <= 2 && !p; r++) for (let dy = -r; dy <= r && !p; dy++) for (let dx = -r; dx <= r && !p; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r) p = G.findPath(W, W.ppos.x, W.ppos.y, x + dx, y + dy, 4000);   /* 바위 · 물처럼 설 수 없는 곳을 누르면 그 곁으로 */
   if (!p) { if (!quiet) toast("갈 수 없는 곳이다."); return false; }
+  if (p && p.length > 1) { for (let k = Math.min(p.length - 1, 40); k >= 1; k--) if (clearLine(W.ppos.x, W.ppos.y, p[k][0], p[k][1])) { p = p.slice(k); break; } }   /* 시작부터 곧장: 바로 갈 수 있는 가장 먼 점으로 (옆 칸 가운데로 먼저 비껴 가지 않게) */
   if (p && exact && G.walkable(W, Math.floor(exact.x), Math.floor(exact.y))) { if (p.length) p[p.length - 1] = [exact.x, exact.y]; else if (Math.hypot(exact.x - W.ppos.x, exact.y - W.ppos.y) > 0.15) p.push([exact.x, exact.y]); }   /* 누른 바로 그 자리까지 (칸 가운데가 아니라) */
   path = p; pathThen = then || null;
+  if (exact && mouseMode() && p) G.moveMark = { x: p.length ? p[p.length - 1][0] : exact.x, y: p.length ? p[p.length - 1][1] : exact.y, t: 0.45 };   /* 누른 곳 표시 */
   if (!p.length && then) { pathThen = null; then(); }
 }
 function aimTile() {
