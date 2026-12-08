@@ -2696,19 +2696,25 @@ function renderTitle() {
   el.replaceChildren(h("div", { class: "ttbox" + (titlePanel === "main" ? "" : " sub") }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));
   $("#game").classList.add("titling");
 }
+function bootErr(e) {   /* 화면에 오류 한 줄: 어디서 멈췄는지 사용자가 보고 알려 줄 수 있게 */
+  let el = $("#booterr"); if (!el) { el = h("div", { id: "booterr", onclick: () => el.remove() }); document.body.appendChild(el); }
+  el.textContent = "오류: " + String(e && (e.message || e)).slice(0, 160) + " (" + String(e && e.stack || "").split(String.fromCharCode(10)).slice(1, 2).join("").trim().slice(0, 80) + ")";
+}
+window.addEventListener("error", (ev) => bootErr(ev.error || ev.message));
 function boot(data) {
   let w = null;
   if (data && data.save) try { w = A.World.deserialize(data.save); } catch (e) {}
   if (!w) w = loadAuto();
   if (!w) { const sl = slotsList()[0]; if (sl) { w = loadSlotLocal(sl.id); if (w) slotId = sl.id; } } // 배경으로 보여 줄 최근 세계
-  const fresh = !w;
+  let fresh = !w;
   if (!w) w = freshWorld(1, "탄드렐");
-  W = w; G.setup(W);
   view = new WorldView($("#world"), { onClick: onWorldClick, hasPlayer: playing, fast: () => mouseMode() && playing() && !titleOpen });
-  if (W.ppos) view.cam = { x: W.ppos.x, y: W.ppos.y };
+  const show = (x) => { W = x; G.setup(W); if (W.ppos) view.cam = { x: W.ppos.x, y: W.ppos.y }; renderAll(); };
+  try { show(w); } catch (e) {   /* 남은 저장을 지금 코드로 못 세우면 메인 화면까지 멈췄다(2026-12-08): 배경만 새 세계로 바꾸고 오류를 띄운다. 저장은 지우지 않는다 */
+    if (fresh) throw e; bootErr(e); fresh = true; show(freshWorld(1, "탄드렐"));
+  }
   autoNote = fresh ? "새 세계를 만들었다. 이 브라우저에 자동으로 저장된다." : `이어서 불러옴 · ${W.date()}`;
   speed = settings.speed;
-  renderAll();
   if (data && data.save) { if (!playing()) openWin("born"); } else openTitle(); // 처음엔 메인 화면
   setupTouch();
   requestAnimationFrame(frame);
