@@ -1,0 +1,40 @@
+global.window = globalThis;
+const path = require('path');
+const dir = path.join(__dirname, '../game/');
+for (const f of ['engine', 'content', 'pack-jeweler', 'pack-magic', 'game', 'sims', 'story']) require(dir + f + '.js');
+const A = Asteria;
+
+const seeds = process.argv.slice(2).length ? process.argv.slice(2).map(Number) : [1, 2, 3];
+for (const seed of seeds) {
+  const t0 = Date.now();
+  const w = A.newWorld(seed, 'sim10');
+  const days = A.DPY * 10;
+  for (let i = 0; i < days; i++) A.step(w);
+  const ms = Date.now() - t0;
+  const ev = w.events.filter(Boolean);
+  const leasedNow = Object.values(w.assets || {}).filter((a) => a.lessor && a.owner !== null && a.owner !== undefined).length;
+  const leaseEnd = ev.filter((e) => e.kind === 'lease_end').length;
+  const debtNew = ev.filter((e) => e.kind === 'debt').length;
+  const debtPaid = ev.filter((e) => e.kind === 'debt_paid' && !(e.data && e.data.dead)).length;
+  const debtDef = ev.filter((e) => e.kind === 'debt_default').length;
+  const hireNew = ev.filter((e) => e.kind === 'hire').length;
+  const handOut = ev.filter((e) => e.kind === 'hand_out').length;
+  const alive = w.alive().filter((n) => A.isAdult(n));
+  const golds = alive.map((n) => Math.max(0, n.gold || 0)).sort((a, b) => b - a);
+  const totG = golds.reduce((a, b) => a + b, 0) || 1;
+  const topN = Math.max(1, Math.ceil(golds.length * 0.1));
+  const top10 = (golds.slice(0, topN).reduce((a, b) => a + b, 0) / totG) * 100;
+  const careers = ev.filter((e) => e.kind === 'career').length;
+  const avgCareer = careers / Math.max(1, w.npcs.length);
+  const saveKB = (w.serialize().length / 1024).toFixed(0);
+  console.log(JSON.stringify({
+    seed, days, ms,
+    leasedNow, leaseEnd,
+    debtNew, debtPaid, debtDef,
+    hireNew, handOut,
+    top10Pct: Number(top10.toFixed(1)),
+    avgCareerPerNpc: Number(avgCareer.toFixed(2)),
+    saveKB: Number(saveKB),
+    aliveAdults: alive.length,
+  }));
+}

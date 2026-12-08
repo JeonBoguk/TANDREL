@@ -579,7 +579,7 @@
       const shops = towns.map((k) => G.MAP.buildings.find((b) => b.town === k && b.kind === "tailor"));
       t.check(shops.every(Boolean), `마을마다 재봉 가게 (${shops.filter(Boolean).length}/${towns.length})`);
       t.check(shops.every((b) => b && G.canEnter(W, b)), "재봉 가게는 들어갈 수 있다");
-      t.check(towns.filter((k) => W.residents(k, true).length > 0).every((k) => W.alive().some((n) => n.town === k && n.job === "tailor")), "마을마다 재봉사 한 명");
+      t.check(towns.filter((k) => W.alive().some((n) => n.town === k && n !== W.player && A.isAdult(n))).every((k) => W.alive().some((n) => n.town === k && n.job === "tailor")), "마을마다 재봉사 한 명");
       const bd = shops[0], f = G.furnitureIn ? G.furnitureIn(W, bd) : [];
       t.check(!f.length || ["loom", "mirror", "dress"].every((k) => f.some((x) => x.type === k)), "안에 베틀 · 거울 · 마네킹");
       const ids = new Set(); let over = 0; for (const b of G.MAP.buildings) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) { const k = x + "," + y; if (ids.has(k)) over++; ids.add(k); }
@@ -759,10 +759,10 @@
       t.check(!A.takeLease(W, n, A.freeLease(W, town, kind)), "한 사람은 일터 하나만");
       const due0 = a.due, g0 = n.gold; W.day = a.due; A.leaseLife(W);
       t.check(a.owner === n.id && a.behind === 0 && n.gold === g0 - a.rent && a.due === due0 + 30, "철이 바뀌면 세를 또 낸다");
-      n.gold = 0; W.day = a.due; A.leaseLife(W);
+      const tmpD = { id: "tmp_lease_test", from: "town", town, to: n.id, gold: 1, left: 1, interest: 0, due: W.day + 999, since: W.day, late: 0 }; W.debts = W.debts || []; W.debts.push(tmpD); n.gold = 0; W.day = a.due; A.leaseLife(W);
       t.check(a.owner === n.id && a.behind === 1, "못 내면 한 철 밀림");
       W.day = a.due; A.leaseLife(W);
-      t.check(a.owner === null && W.events.some((e) => e && e.kind === "lease_end" && e.data && e.data.asset === a.id), "두 철 밀리면 돌려준다");
+      t.check(a.owner === null && W.events.some((e) => e && e.kind === "lease_end" && e.data && e.data.asset === a.id), "두 철 밀리면 돌려준다"); W.debts = W.debts.filter((d) => d !== tmpD);
       n.gold = 100; A.takeLease(W, n, a); const job0 = n.job; n.job = A.CONTENT.jobs.find((j) => A.ownKind(j.id) && A.ownKind(j.id) !== kind).id; A.leaseLife(W);
       t.check(a.owner !== n.id, "다른 일을 하게 되면 넘기거나 돌려준다"); n.job = job0; if (a.owner !== null) A.endLease(W, a, "시험");
       // 넘기기: 같은 일을 하는 돈 있는 이웃이 웃돈을 내고 받는다
@@ -813,6 +813,121 @@
       sb.worldId = sc.worldId = "cmp";
       t.check(JSON.stringify(sb) === JSON.stringify(sc), "앞 세계(60일) 뒤 연달아 만든 같은 시드 세계 B·C의 첫날 상태가 같다");
       A.World.deserialize(save);   // 현재 시험 세계의 defs 복원
+    } },
+    { id: "debt", name: "빚: 마을 금고에서 빌리고, 철마다 이자가 붙고, 자동 상환하며, 두 철 넘기면 못 갚은 빚과 일터 반납, 저장 보존", run(t) {
+      const W = t.w, town = t.p().town, T = W.towns[town];
+      T.treasury = 100;
+      const ns = W.residents(town, true).filter((x) => x.controller !== "player" && A.isAdult(x) && x.town === town && !A.debtOf(W, x));
+      if (ns.length < 2) { t.check(true, "어른 주민 부족으로 건너뜀"); return; }
+      const n1 = ns[0], n2 = ns[1];
+      const g0 = n1.gold || 0;
+      const d1 = A.borrow(W, n1, 30, "시험");
+      t.check(!!d1 && T.treasury === 70 && n1.gold === g0 + 30 && W.debts.includes(d1), "금고 100→70, 금화 +30, 빚 하나");
+      t.check(!A.borrow(W, n1, 10, "중복"), "한 사람은 빚 하나만");
+      t.check(!A.borrow(W, n2, 999, "초과"), "금고가 모자라면 거절");
+      const left0 = d1.left; W.day = d1.since + A.DPS; n1.gold = 0; A.debtLife(W);
+      t.check(d1.left > left0, `한 철 뒤 이자 증가 (${left0} → ${d1.left})`);
+      n1.gold = 300;
+      for (let i = 0; i < 15 && A.debtOf(W, n1); i++) { W.day += 1; A.debtLife(W); }
+      t.check(!A.debtOf(W, n1) && T.treasury > 100, `다 갚아 빚이 사라지고 금고 증가 (${T.treasury})`);
+      // 두 철 넘기면 debt_default + 빌린 일터 반납
+      A.ensureLeases(W, town);
+      const kind = A.ownKind(n2.job) || "plot"; if (!A.ownKind(n2.job)) A.setJob(n2, "farmer");
+      const a = A.freeLease(W, town, kind); if (a) { n2.gold = 50; A.takeLease(W, n2, a); }
+      T.treasury = 100; n2.gold = 0;
+      const d2 = A.borrow(W, n2, 20, "시험연체");
+      W.day = d2.due + A.DPS; n2.gold = 0; A.debtLife(W);
+      t.check(d2.late === 2 && W.events.some((e) => e && e.kind === "debt_default" && e.actor === n2.id), "두 철 넘기면 debt_default 기록");
+      if (a) t.check(a.owner !== n2.id, "빚을 못 갚으면 빌린 일터 반납");
+      const w2 = A.World.deserialize(W.serialize());
+      t.check((w2.debts || []).length === (W.debts || []).length, `저장·불러오기 뒤 w.debts 보존 (${(w2.debts || []).length})`);
+    } },
+    { id: "playerlease", name: "플레이어 일터·빚: 길드 메뉴에서 빌리고 돌려주고, 금고에서 빌리고 갚고, 제 일터 품삯 1.25배, 타 마을 길드 미표시", run(t) {
+      const W = t.w, p = t.p(), town = p.town, T = W.towns[town];
+      A.setJob(p, "farmer"); p.gold = 100; T.treasury = 100;
+      const existing = A.leaseOf(W, p); if (existing) A.endLease(W, existing, "시험");
+      const existingD = A.debtOf(W, p); if (existingD) A.repay(W, existingD, existingD.left);
+      A.ensureLeases(W, town);
+      if (!A.freeLease(W, town, "plot")) { const any = Object.values(W.assets).find((x) => x.lessor && x.town === town && x.kind === "plot"); if (any) A.endLease(W, any, "시험"); }
+      const gpl = G.MAP.places.find((x) => x.kind === "guild" && x.town === town);
+      const r0 = W.rng.next; W.rng.next = () => 0.5;
+      const w0 = A.playerWage(W, p, town).base;
+      const m1 = G.buildingMenu(W, gpl);
+      t.check(m1.some((x) => x.id === "lease:take" && x.ok), "내 마을 길드 메뉴에 일터 빌리기 있음");
+      const g0 = p.gold; G.doBuilding(W, gpl, "lease:take");
+      const L = A.leaseOf(W, p);
+      t.check(!!L && p.gold === g0 - L.rent, "빌리면 leaseOf 생기고 첫 세 차감");
+      const w1 = A.playerWage(W, p, town).base; W.rng.next = r0;
+      t.check(w1 > w0, `제 일터 품삯 1.25배 (${w0.toFixed(1)} → ${w1.toFixed(1)})`);
+      const m2 = G.buildingMenu(W, gpl);
+      t.check(!m2.some((x) => x.id === "lease:take") && m2.some((x) => x.id === "lease:end"), "빌린 뒤엔 lease:take 없고 lease:end 있음");
+      p.gold = 0; G.doBuilding(W, gpl, "debt:borrow");
+      t.check(!!A.debtOf(W, p) && p.gold > 0, "금화 0으로 debt:borrow 시 빚과 금화 생성");
+      const left0 = A.debtOf(W, p).left; G.doBuilding(W, gpl, "debt:repay");
+      t.check(!A.debtOf(W, p) || A.debtOf(W, p).left < left0, "debt:repay로 빚 상환");
+      const otherG = G.MAP.places.find((x) => x.kind === "guild" && x.town !== town);
+      if (otherG) t.check(!G.buildingMenu(W, otherG).some((x) => x.id.startsWith("lease:") || x.id.startsWith("debt:")), "다른 마을 길드에서는 일터·빚 메뉴 미표시");
+    } },
+    { id: "hires", name: "고용: 일손 두기·품삯·밀림 종료·120일 독립·상속 일손 유지·저장 보존", run(t) {
+      const W = t.w, town = t.p().town;
+      A.ensureLeases(W, town);
+      const cand = W.residents(town, true).filter((x) => x.controller !== "player" && A.isAdult(x) && x.town === town && !A.leaseOf(W, x) && !A.hireOfHand(W, x.id) && !x.apprentice && !x.towerLord && !x.towerApprentice);
+      if (cand.length < 3) { t.check(true, "후보 부족으로 건너뜀"); return; }
+      const boss = cand[0], hand = cand[1], heir = cand[2];
+      A.setJob(boss, "farmer"); boss.gold = 100;
+      let a = A.freeLease(W, town, "plot");
+      if (!a) { a = Object.values(W.assets).find((x) => x.lessor && x.town === town && x.kind === "plot"); A.endLease(W, a, "시험"); }
+      A.takeLease(W, boss, a);
+      const h = A.hire(W, boss, hand);
+      t.check(!!h && hand.job === boss.job && A.hiresOf(W, boss.id).length === 1, "고용 시 w.hires 추가 및 일손 직업 일치");
+      const bg0 = boss.gold, hg0 = hand.gold; W.day += 1; A.hireLife(W);
+      t.check(boss.gold === bg0 - h.wage && hand.gold === hg0 + h.wage, "하루 뒤 품삯 이동");
+      boss.gold = 0; for (let i = 0; i < 3; i++) { W.day += 1; A.hireLife(W); }
+      t.check(A.hiresOf(W, boss.id).length === 0 && W.events.some((e) => e && e.kind === "hire_end" && e.actor === hand.id), "품삯 사흘 밀리면 고용 종료");
+      // 120일 독립
+      boss.gold = 100; const h2 = A.hire(W, boss, hand);
+      h2.since = W.day - 125; hand.gold = a.rent * 4;
+      if (!A.freeLease(W, town, "plot")) { const a2 = Object.values(W.assets).find((x) => x.lessor && x.town === town && x.kind === "plot" && x !== a); if (a2) A.endLease(W, a2, "시험"); }
+      const r0 = W.rng.next; W.rng.next = () => 0.01; A.hireLife(W); W.rng.next = r0;
+      t.check(!!A.leaseOf(W, hand) && W.events.some((e) => e && e.kind === "hand_out" && e.actor === hand.id), "120일 뒤 독립해 제 일터 얻고 hand_out 기록");
+      // 상속 시 일손이 있으면 일터 유지
+      const hand2 = W.spawn(town, { race: "human", job: "hand", ageYears: 25 });
+      boss.gold = 100; const h3 = A.hire(W, boss, hand2);
+      A.setJob(heir, "merchant"); const sp0 = boss.spouse, ch0 = [...(boss.children || [])]; boss.spouse = null; boss.children = [heir.id];
+      const home = boss.town; boss.town = "__away"; A.leaseLife(W); A.hireLife(W);
+      if (a.pending) { const r1 = W.rng.next; W.rng.next = () => 0.99; W.day = a.pending.by; A.leaseLife(W); W.rng.next = r1; }
+      t.check(a.owner === heir.id && A.hiresOf(W, heir.id).some((x) => x.hand === hand2.id), "물려받은 식구가 다른 일을 해도 기존 일손에게 맡겨 일터 유지");
+      const w2 = A.World.deserialize(W.serialize());
+      t.check((w2.hires || []).length === (W.hires || []).length, "저장·불러오기 뒤 w.hires 보존");
+      boss.town = home; boss.spouse = sp0; boss.children = ch0;
+    } },
+    { id: "career", name: "세 축 이름·꿈·직업 전환 억제: 농부 3단계 호칭, 일터 보유 시 uJob 점수 하락, 새 꿈 2종", run(t) {
+      const W = t.w, town = t.p().town;
+      A.ensureLeases(W, town);
+      const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 28 }); n.traits.ambition = 0.8; n.traits.greed = 0.5; n.gold = 200; n.job_cooldown = 0;
+      const hand = W.spawn(town, { race: "human", job: "farmer", ageYears: 24 });
+      t.check(A.careerOf(W, n).place === "hand", "일터 없으면 place: hand");
+      const r0 = W.rng.next; W.rng.next = () => 0.5;
+      const u0 = A._.uJob ? A._.uJob(n, W) : null;
+      let a = A.freeLease(W, town, "plot");
+      if (!a) { a = Object.values(W.assets).find((x) => x.lessor && x.town === town && x.kind === "plot"); A.endLease(W, a, "시험"); }
+      A.takeLease(W, n, a);
+      t.check(A.careerOf(W, n).place === "lease" && A.careerName(W, n) === "제 밭 농부", `빌리면 제 밭 농부 (${A.careerName(W, n)})`);
+      const u1 = A._.uJob ? A._.uJob(n, W) : null; W.rng.next = r0;
+      if (u0 !== null && u0 > 0) t.check(u1 < u0, `일터 보유 시 직업 바꾸기 점수 하락 (${u0.toFixed(2)} → ${u1.toFixed(2)})`);
+      A.hire(W, n, hand);
+      t.check(A.careerOf(W, n).size === 1 && A.careerName(W, n) === "밭 주인", `일손 두면 밭 주인 (${A.careerName(W, n)})`);
+      t.check(A.careerName(W, hand) === "밭 일꾼", `고용된 일손은 밭 일꾼 (${A.careerName(W, hand)})`);
+      // 새 꿈 2종 가중치 및 달성 확인
+      const dOwn = A.DREAMS.own_place, dHand = A.DREAMS.take_hand;
+      const newcomer = W.spawn(town, { race: "human", job: "farmer", ageYears: 22 }); newcomer.traits.ambition = 0.8;
+      t.check(dOwn && dOwn.weight(newcomer, W) > 0, "일터 없는 어른에게 own_place 꿈 가중치 > 0");
+      const boss2 = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }); boss2.traits.ambition = 0.8; boss2.gold = 100;
+      let a2 = A.freeLease(W, town, "plot");
+      if (!a2) { a2 = Object.values(W.assets).find((x) => x.lessor && x.town === town && x.kind === "plot" && x !== a); A.endLease(W, a2, "시험"); }
+      A.takeLease(W, boss2, a2);
+      t.check(dHand && dHand.weight(boss2, W) > 0, "일터 있는 어른에게 take_hand 꿈 가중치 > 0");
+      t.check(dOwn.progress(boss2, W, dOwn.init(boss2, W)) === 1 && dHand.progress(n, W, dHand.init(n, W)) === 1, "조건 달성 시 새 꿈 progress = 1");
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();

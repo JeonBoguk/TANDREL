@@ -756,7 +756,7 @@ function renderTalk() {
     ? [h("button", { class: "opt", type: "button", onclick: endSession }, h("b", null, h("span", { class: "k" }, "1"), "대화를 마친다"))]
     : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", "data-foot": o.more || o.label === "잘 있어요" || o.label === "처음 말로" ? "1" : null, "data-grp": o.grp || null, onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
       h("b", null, o.label === "처음 말로" ? "‹ 처음 말로" : o.label)));
-  talkBox(x.name, `${A.RACES[x.race].name} ${W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts, null, endSession);
+  talkBox(x.name, `${A.RACES[x.race].name} ${A.careerName ? A.careerName(W, x) : W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts, null, endSession);
 }
 /** 지금 보여 줄 말들: 마지막으로 고른 뒤에 나온 말(내 말 되풀이는 뺀다). 한 쪽에 한 마디 */
 function talkPages() { const L = session.lines.slice(session.mark || 0).filter((l) => l.who !== "me"); return L.length ? L : session.lines.filter((l) => l.who !== "me").slice(-1); }
@@ -1341,6 +1341,8 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
       h("div", { class: "idtext" }, h("div", { class: "idname" }, p.name), h("div", { class: "bioline gold" }, W.jobName(p) + (p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : "")),
         h("div", { class: "bioline" }, `${A.RACES[p.race].name} · ${A.age(p)}세 · ${p.home ? `${W.towns[p.home].name}의 집` : "집 없음"}`),
         h("div", { class: "idnums" }, h("span", null, icI("coin"), `${Math.floor(p.gold)}닢`)),
+        (() => { const L = A.leaseOf && A.leaseOf(W, p); return L ? h("div", { class: "bioline" }, `제 ${A.LEASE_NAME[L.kind]} · 세 ${L.rent}닢 · 다음 ${L.due}일`) : null; })(),
+        (() => { const D = A.debtOf && A.debtOf(W, p); return D ? h("div", { class: "bioline" }, `빚 ${D.left}닢 · 갚을 날 ${D.due}일`) : null; })(),
         p.job === "hand" ? h("button", { class: "linkbtn", type: "button", onclick: () => openWin("jobpick") }, "내 일 정하기") : null),
       e.wanted.level ? h("div", { class: "stamp" }, `수배 ${"★".repeat(e.wanted.level)}`, h("small", null, W.towns[e.wanted.town].name)) : null),
     h("h3", null, "가족"),
@@ -1898,7 +1900,7 @@ function bioCard(n) {
       h("div", { style: "min-width:0;flex:1" },
         h("div", { class: "bioname" }, h("span", { class: "nm" }, n.name),   /* 관심 인물은 이름 옆 별 하나 (목록의 별과 같은 것) */
           n.id !== (p && p.id) ? h("button", { class: "starbtn", type: "button", "aria-pressed": String(following(n.id)), "aria-label": `${n.name} 관심 인물`, title: "관심 인물의 소식은 작은 일까지 매일 아침 신문에 실린다", onclick: () => { toggleFollow(n.id); renderWin(); } }, following(n.id) ? "★" : "☆") : null),
-        h("div", { class: "bioline" }, `${A.RACES[n.race].name} ${W.jobName(n)}${n.side && A.JOBS[n.side] && A.isAdult(n) ? `(부업 ${A.JOBS[n.side].name})` : ""} · ${A.age(n)}세 · 명성 ${n.fame}`),
+        h("div", { class: "bioline" }, `${A.RACES[n.race].name} ${A.careerName ? A.careerName(W, n) : W.jobName(n)}${n.side && A.JOBS[n.side] && A.isAdult(n) ? `(부업 ${A.JOBS[n.side].name})` : ""} · ${A.age(n)}세 · 명성 ${n.fame}`),
         h("div", { class: "bioline" }, status),
         n.title ? h("div", { class: "bioline gold" }, n.title) : null,
         n.pioneer ? h("div", { class: "bioline gold" }, `이 세계 최초의 ${A.JOBS[n.pioneer].name}`) : null,

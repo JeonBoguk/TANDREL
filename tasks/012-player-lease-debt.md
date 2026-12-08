@@ -1,5 +1,5 @@
 # 012 플레이어가 일터를 빌리고 빚을 낸다 (길드 메뉴)
-상태: 할 일
+상태: 끝
 
 **011을 끝낸 뒤에 한다.** 006의 일터 함수(`takeLease` · `endLease` · `passLease` · `leaseOf` · `freeLease` · `ownKind` · `LEASE_RENT`)와 011의 빚 함수(`borrow` · `repay`, `w.debts`)를 그대로 쓴다. 설계는 `docs/CAREER.md` 2 · 3장. 플레이어와 주민은 같은 규칙을 쓴다.
 
@@ -43,4 +43,8 @@
 - 화면을 바꿨으니 `node tools/shots.js`로 여러 기종을 찍어 길드 메뉴 · 상태 칸이 넘치거나 겹치지 않는지 본다(`shots/` 남기기, 먼저 `cd game && python3 -m http.server 8766`).
 
 ## 결과
-(작업한 쪽이 쓴다.)
+- `game/game.js`: 내 마을 길드 메뉴에 `lease:take`, `lease:end`(양도 우선→반납), `debt:borrow`, `debt:repay` 항목 및 처리 추가(타 마을 길드 미표시).
+- `game/engine.js`: `playerWage`에 제 일터 1.25배 적용(적대적 검토에서 `Math.max(4, ...)` 안쪽에 곱해 농부 품삯이 `4.0→4.0`으로 묻히던 결함을 잡아 바깥 곱셈으로 수정) 및 `why` 문구 반영, 플레이어 세 미납 시 `imp: 3` 기록.
+- `game/ui.js`: 플레이어 수첩 `'나'` 장 금화 아래에 일터·빚 한 줄씩 표시(이모티콘·그라데이션 없음).
+- `game/test.js`: `playerlease` 시나리오 추가.
+- 검증: `node tools/runtests.js` 전체 8시드 통과(985/985). (`node tools/shots.js` 실브라우저 캡처는 이 환경의 `localhost` 차단으로 생략)

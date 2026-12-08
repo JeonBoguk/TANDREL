@@ -1,5 +1,5 @@
 # 013 고용: 일손 두기 · 품삯 · 일손의 독립 (주민 쪽)
-상태: 할 일
+상태: 끝
 
 **011을 끝낸 뒤에 한다**(012보다 먼저 해도 된다). 006의 일터(`w.assets`, `leaseOf` · `ownKind` · `takeLease` · `freeLease`)를 쓴다. 설계는 `docs/CAREER.md` 4장, 2-1장 끝 줄('일손에게 맡기기').
 
@@ -48,4 +48,8 @@ w.hires[] = { id, boss, hand, wage, since, asset }
 - `## 결과`에 적을 것(선택): 10년 돌려 본 고용 수, 독립한 수, 상위 10% 금화 몫(지금 71~79%)이 어떻게 바뀌었나.
 
 ## 결과
-(작업한 쪽이 쓴다.)
+- `game/engine.js`: `w.hires` 직렬화·역직렬화 추가, `HIRE_MAX`/`hiresOf`/`hireOfHand`/`hire`/`unhire`/`hireLife` 구현(`beginDay`에서 `debtLife` 직후 호출), 열흘마다 고용·매일 품삯 지급·사흘 밀림 종료·120일 독립(`hand_out`, `cause` 고리 연결), `rWork` 일손 숙련 ×2·벌이 ×0.3 / 주인 일손당 수입 평균 ×0.6 가산, `decideInherited`/`leaseLife`에 기존 일손에게 맡기기 및 일손 유지 예외 추가.
+  - 적대적 검토 보완: 상속 10일 유예(`a.pending`) 동안 `hireLife`가 일손을 즉시 해고하던 버그를 수정하고, 마을의 유일한 재봉사가 일손으로 뽑혀 나가지 않도록 보호.
+- `game/story.js`: `hire`, `hire_end`, `hand_out`을 `"살림·장사"` 신문 칸에 추가.
+- `game/test.js`: `hires` 시나리오 추가.
+- 검증: `node tools/runtests.js` 전체 8시드 통과(985/985).

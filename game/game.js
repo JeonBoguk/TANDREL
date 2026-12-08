@@ -2112,7 +2112,7 @@
     if (!A.JOBS.tailor) return;
     for (const t of Object.keys(w.towns)) {
       if (!MAP.buildings.some((b) => b.town === t && b.kind === "tailor")) continue;
-      const ppl = w.alive().filter((n) => n.town === t && n !== w.player && A.isAdult(n));
+      const ppl = w.alive().filter((n) => n.town === t && n !== w.player && A.isAdult(n) && !n.towerLord && !n.towerApprentice);
       if (!ppl.length || ppl.some((n) => n.job === "tailor")) continue;
       const cnt = {}; for (const n of ppl) cnt[n.job] = (cnt[n.job] || 0) + 1;
       const pool = ppl.filter((n) => !["guard", "priest"].includes(n.job) && cnt[n.job] > 1);
@@ -2237,7 +2237,6 @@
       e0.mw = MW;
     }
     if (root.Story) root.Story.setup(w);
-    ensureTailors(w); ensureHerders(w);
     if (e0.furn) for (const k of Object.keys(e0.furn)) if (/^\d+$/.test(k)) { const bd = MAP.buildings[+k]; if (bd) e0.furn[furnKey(bd)] = e0.furn[k]; delete e0.furn[k]; } // 옛 저장: 건물 번호 → 고정 키
     if (!e0.codex && w.player) { e0.codex = {}; for (const id of Object.keys(e0.inv)) note(w, id, null, "", true); } // 도감이 생기기 전의 저장
     const p = w.player;
@@ -2245,6 +2244,7 @@
     if (p && (!w.ppos || !Number.isFinite(w.ppos.x) || !walkable(w, Math.floor(w.ppos.x), Math.floor(w.ppos.y)))) placeIn(w, p.town, "square");
     if (!w.dayOpen) A.beginDay(w);
     ensureTowerLords(w); towerWorldDay(w); lordDay = w.day;
+    ensureTailors(w); ensureHerders(w);
     walkers.clear(); animals.length = 0; G.shake = 0; G.trauma = 0; G.hitStop = 0; G.meFlash = 0; G.popups.length = 0; G.worldFx.length = 0;
   }
   function placeIn(w, town, kind) {
@@ -3352,7 +3352,7 @@
       if (!town || town.fallen) continue;
       let L = lordOfTower(w, el);
       if (L && L.job !== "mage") { L.towerLord = null; w.record("career", `${jo(L.name, "이/가")} ${jo(E.tower, "을/를")} 떠났다`, { actor: L.id, town: q.town, imp: 2, wr: 0.2 }); L = null; }
-      if (L) { if (L.town !== q.town && !L.away && !L.trip && !L.at_war) w.move(L, q.town); continue; } // 탑 자리가 다른 마을 곁으로 옮겨졌으면 따라간다
+      if (L) { if (L.town !== q.town && !L.away && !L.trip && !L.at_war) w.move(L, q.town, false); continue; } // 탑 자리가 다른 마을 곁으로 옮겨졌으면 따라간다
       const free = (n) => n.alive && n.controller !== "player" && A.isAdult(n) && !n.towerLord && !n.at_war && !(n.jail > 0) && !n.trip && !n.away && !A.isRuler(w, n);
       const mages = w.npcs.filter((n) => free(n) && n.job === "mage");
       L = maxBy(mages, (n) => (A.knows(n, k) ? 100 : 0) + (n.town === q.town ? 20 : 0) + A.skillLv(n, k) * 5 + A.age(n) * 0.1);
@@ -3360,7 +3360,7 @@
       if (L) {
         if (!A.knows(L, k)) A.learn(L, k, "tower");
         text = L.town === q.town ? `마법사 ${jo(L.name, "이/가")} ${E.tower}의 탑주가 되었다` : `${w.towns[L.town].name}의 마법사 ${jo(L.name, "이/가")} 옮겨 와 ${E.tower}의 탑주가 되었다`;
-        if (L.town !== q.town) w.move(L, q.town);
+        if (L.town !== q.town) w.move(L, q.town, false);
       } else {
         L = w.spawn(q.town, { job: "mage", ageYears: 38 + Math.floor(w.rng.next() * 30) }); A.learn(L, k, "tower");
         text = `먼 곳에서 온 마법사 ${jo(L.name, "이/가")} ${E.tower}의 탑주가 되었다`;
@@ -4684,6 +4684,21 @@
     if (pl.kind === "guild") {
       add({ id: "board", label: "의뢰 게시판 보기", min: 0, e: 0, hint: "사냥·채집·현상금 의뢰" });
       add({ id: "report", label: "범죄 신고하기", min: 30, e: 2, hint: "내가 아는 범죄를 고발한다" });
+      if (pl.town === p.town) {
+        const myL = A.leaseOf(w, p), kind = A.ownKind(p.job), tr = (w.towns[pl.town] && w.towns[pl.town].treasury) || 0;
+        if (!myL && kind) {
+          const fl = A.freeLease(w, pl.town, kind);
+          if (fl) add({ id: "lease:take", label: `${A.LEASE_NAME[kind]} 빌리기 (철마다 ${fl.rent}닢)`, min: 20, e: 0, hint: `첫 세 ${fl.rent}닢 · 품삯 1.25배`, ok: (p.gold || 0) >= fl.rent, why: `첫 세 ${fl.rent}닢이 모자란다` });
+        }
+        if (myL) add({ id: "lease:end", label: `빌린 ${A.LEASE_NAME[myL.kind]} 돌려주기`, min: 20, e: 0, hint: `세 ${myL.rent}닢 · 다음 ${myL.due}일` });
+        const myD = A.debtOf(w, p);
+        if (!myD) {
+          const amt = kind ? A.LEASE_RENT[kind] * 3 : 20;
+          add({ id: "debt:borrow", label: `금고에서 빌리기 (${amt}닢)`, min: 20, e: 0, hint: `금고 ${Math.floor(tr)}닢 · 4철 뒤 갚기`, ok: tr >= amt, why: `마을 금고가 모자란다 (${Math.floor(tr)}/${amt}닢)` });
+        } else {
+          add({ id: "debt:repay", label: `빚 갚기 (남은 ${myD.left}닢)`, min: 10, e: 0, hint: `갚을 날 ${myD.due}일`, ok: Math.floor(p.gold || 0) > 0, why: "가진 금화가 없다" });
+        }
+      }
       const mine = JOBS[p.job] && JOBS[p.job].creator === p.id;
       add({ id: "jobmake", label: mine ? "내 직업에 업무 더하기" : "새 직업 만들기", min: 0, e: 0, hint: mine ? `${JOBS[p.job].name}의 일을 하나 더 짠다` : "아는 기술로 이 세계에 없던 일을 만든다", ok: A.knownSkills(p).length > 0, why: "바탕이 될 기술을 하나는 알아야 한다" });
       if (e.wanted.level > 0 && e.wanted.town === pl.town) add({ id: "surrender", label: `자수하기 (벌금 ${15 * e.wanted.level})`, min: 30, e: 0, hint: "감옥에 가지 않고 수배를 푼다", ok: p.gold >= 15 * e.wanted.level, why: "벌금이 모자라다" });
@@ -4901,6 +4916,30 @@
     else if (id === "board") return { text: null, board: true };
     else if (id === "craft") return { text: null, craft: true };
     else if (id === "report") return { text: null, report: true };
+    else if (id === "lease:take") {
+      const kind = A.ownKind(p.job), fl = kind && A.freeLease(w, pl.town, kind);
+      if (fl && A.takeLease(w, p, fl)) text = `${w.towns[pl.town].name}에서 ${jo(A.LEASE_NAME[kind], "을/를")} 빌렸다. 첫 세 ${fl.rent}닢을 금고에 냈다.`;
+      else text = "일터를 빌릴 수 없다.";
+    }
+    else if (id === "lease:end") {
+      const myL = A.leaseOf(w, p);
+      if (!myL) text = "빌린 일터가 없다.";
+      else if (A.passLease(w, myL, p)) text = `빌린 ${jo(A.LEASE_NAME[myL.kind], "을/를")} 이웃에게 넘기고 웃돈 ${myL.rent * 3}닢을 받았다.`;
+      else { A.endLease(w, myL, "스스로"); text = `빌린 ${jo(A.LEASE_NAME[myL.kind], "을/를")} 마을에 돌려주었다.`; }
+    }
+    else if (id === "debt:borrow") {
+      const kind = A.ownKind(p.job), amt = kind ? A.LEASE_RENT[kind] * 3 : 20;
+      const d = A.borrow(w, p, amt, "길드에서 빌림");
+      text = d ? `마을 금고에서 금화 ${amt}닢을 빌렸다. 갚을 날은 ${d.due}일.` : "금고에서 빌릴 수 없다.";
+    }
+    else if (id === "debt:repay") {
+      const myD = A.debtOf(w, p);
+      if (!myD) text = "갚을 빚이 없다.";
+      else {
+        const paid = A.repay(w, myD, Math.floor(p.gold || 0));
+        text = myD.left <= 0 ? `금화 ${paid}닢을 내고 빚을 다 갚았다.` : `금화 ${paid}닢을 갚았다. 남은 빚 ${myD.left}닢.`;
+      }
+    }
     else if (id === "surrender") { const f = 15 * e.wanted.level; p.gold -= f; e.wanted = { town: null, level: 0, lastSeen: 0 }; for (const k of walkers.values()) k.chase = false; text = `벌금 ${f}닢을 내고 수배를 풀었다.`; }
     else if (id === "skirmish" || id === "frontline" || id === "defend" || id === "assault" || id === "lord") { const r = startFight(w, id); return r.ok ? { text: r.text, fight: true } : { text: r.text }; }
     else if (id === "enlist") { enlist(p, w); syncPos(w); text = "전선으로 떠났다."; return finish(w, text, 0, 0); }

@@ -1,5 +1,5 @@
 # 011 빚: 마을 금고에서 빌리고 갚기 (주민 쪽)
-상태: 할 일
+상태: 끝
 
 **006을 끝낸 뒤에 한다.** 006의 `w.assets`(빌린 일터) · `town.treasury`(마을 금고) · `leaseLife`를 쓴다. 설계는 `docs/CAREER.md` 3장.
 
@@ -49,4 +49,7 @@ w.debts[] = { id, from: "town", town, to: npcId, gold, left, interest, due, sinc
 - `## 결과`에 적을 것(선택): 10년 돌려 본 빚 수, 다 갚은 수, 못 갚은 수, 빚 때문에 돌려준 일터 수.
 
 ## 결과
-(작업한 쪽이 쓴다.)
+- `game/engine.js`: `w.debts` 직렬화·역직렬화 추가, `debtOf`/`borrow`/`repay`/`debtLife` 구현(`beginDay`에서 `leaseLife` 직후 호출), 철마다 5% 이자(최소 1), 주민 자동 상환(25닢 초과분의 절반), 기한 초과 시 철마다 `late` +1·촌장 호감 `-10`·`debt_late` 기록, `late >= 2` 시 `debt_default` + 빌린 일터 반납 + 이자 중단, 사망 시 빚 정리. `leaseLife`에 야망 큰 주민 일터 마련 대출 및 세 미납 시 1철 대출 연동, `SYSTEMS.debt: () => true`, 내보내기 추가.
+- `game/story.js`: `debt`, `debt_paid`, `debt_late`, `debt_default`를 `"살림·장사"` 신문 칸에 추가.
+- `game/test.js`: `debt` 시나리오 추가, 기존 `lease` 밀림 시험은 011의 자동 대출 규칙에 맞게 기보유 빚 상태에서 밀림을 검증하도록 보정.
+- 검증: `node tools/runtests.js` 전체 8시드 통과(985/985).
