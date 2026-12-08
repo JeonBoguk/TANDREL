@@ -457,7 +457,7 @@ function nearPlace() {
     const fp = G.MAP.places.find((p) => p.kind === "fields" && p.town === ft);
     if (fp) return fp;
   }
-  return G.MAP.places.filter((p) => (p.town === t || p.kind === "camp" || p.kind === "tower") && p.kind !== "square" && p.kind !== "ranch").find((p) => {
+  return G.MAP.places.filter((p) => (p.town === t || p.kind === "camp" || p.kind === "tower") && p.kind !== "square").find((p) => {
     if (p.kind === "camp") return Math.abs(px - (p.x + 0.5)) <= 6.5 && py >= p.y - 5.5 && py <= p.y + 1.8;
     const bd = p.b !== undefined ? G.MAP.buildings[p.b] : null;
     const cx = bd ? bd.x + bd.w / 2 : p.x + 0.5;

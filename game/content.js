@@ -68,6 +68,10 @@
       // 일손: 새로 온 사람이 아직 제 일을 정하기 전. 여러 일을 거들어 보고 고른다 (주민은 갖지 않는다, 직업 목록에도 나오지 않는다)
       { id: "hand", name: "일손", hidden: true, income: [0.8, 2.2], entry_cost: 0, weight: 0, start_text: "마을 일손이 되었다", color: "#9a8a70", icon: "🧺", workplace: "guild", teaches: [] },
       /* 재봉사 (docs/TAILOR.md): 마을마다 재봉 가게에 하나. 도안 그리기는 재봉사만 한다. 아니면 돈을 내고 제작을 맡긴다 */
+      /* 목동 (docs/RANCH.md 7): 공동 우리가 있는 마을마다 하나. 가축을 먹이고 거두며, 농부처럼 마을 곳간을 채우되 철을 타지 않는다 */
+      { id: "herder", name: "목동", income: [1.2, 3], food: 2, entry_cost: 10, weight: 0, start_text: "목동이 되었다", color: "#7a8a4a", icon: "🐑", workplace: "ranch",
+        look: { hat: "felt" }, skill: { name: "가축 부르기", hint: "공동 우리의 가축을 돌본다" }, exp: [["care", "beast"], ["nature", "beast"]],
+        likes: "fiber", ask: ["fiber", 6, "여물로 쓸 풀섬유가 모자라요."], talk: "누렁이는 아침마다 제 발소리를 먼저 알아요. 문만 잘 닫아 주세요.", teaches: ["husbandry"] },
       { id: "tailor", name: "재봉사", income: [1.8, 4], food: 1.2, entry_cost: 40, weight: 0, start_text: "재봉 가게를 열었다", color: "#9a7ac0", icon: "🧵", workplace: "tailor",
         look: { apron: "#8a6aa8" }, skill: { name: "도안 그리기", hint: "재봉 가게 베틀 앞에서 흰 옷 틀에 무늬를 찍는다" },
         likes: "fiber", ask: ["fiber", 6, "천 짤 풀섬유가 모자라요."], talk: "바늘 끝만 보다 보니 눈이 침침해요. 그래도 새 무늬가 떠오르면 잠이 안 와요.", teaches: ["weaving"] },
@@ -454,6 +458,7 @@
       { id: "cooking", domain: ["craft", "heat", "care"], name: "요리", desc: "재료를 손질하고 불을 다뤄 음식을 낸다" },
       // practice: 같은 일을 n번 거듭하면 혼자서도 깨우친다
       { id: "woodwork", domain: ["craft", "art"], name: "목공", desc: "나무 가구를 짜고, 목수가 될 수 있다", practice: { stat: "chop", n: 12, text: "나무를 베고 다듬기를 거듭하다 보니 나뭇결을 읽는 법이 보였다." } },
+      { id: "husbandry", domain: ["nature", "care"], name: "가축 돌보기", desc: "가축을 먹이고 젖을 짜고 털을 깎는다" },
       { id: "weaving", domain: ["craft", "art"], name: "짜기", desc: "풀섬유로 바구니와 깔개를 짠다", practice: { stat: "fiber", n: 30, text: "풀을 꼬고 엮다 보니 손이 저절로 움직인다." } },
       { id: "herbal", domain: ["nature", "knowledge"], name: "약초학", desc: "약초로 연고를 만든다", practice: { stat: "herb", n: 12, text: "약초와 버섯을 수없이 만지다 보니 어떤 게 약이 되는지 알 것 같다." } },
       { id: "medicine", domain: ["care", "knowledge"], name: "의술", desc: "병을 고치는 탕약을 짓는다. 의사가 되려면 필요하다", lost: true },

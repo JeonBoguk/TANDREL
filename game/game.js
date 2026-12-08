@@ -330,7 +330,7 @@
       for (let y = Y0 - 1; y <= Y1 + 2; y++) for (let x = X0 - 2; x <= X1 + 2; x++) if (inb(x, y)) clear[I(x, y)] = 1;   /* 둘레 두 칸엔 들의 나무를 두지 않는다 (나무 갓이 울타리를 가린다) */
       obj[I(X0 + 1, Y0 + 1)] = O.TROUGH; obj[I(X1 - 1, Y0 + 1)] = O.COOP; obj[I(gx, Y0)] = O.GATE;   /* 문은 열고 닫는다 (docs/RANCH.md 4-1) */
       pens[town] = { town, x0: X0 + 1, x1: X1 - 1, y0: Y0 + 1, y1: Y1 - 1, gx, gy: Y0 };
-      places.push({ town, kind: "ranch", name: "공동 우리", x: gx, y: Y0 - 1 });
+      places.push({ town, kind: "ranch", name: "공동 우리", x: X1, y: Y0 - 1 });   /* 목동 일터: 문에서 비켜 오른쪽 모서리 위 (문 앞에서는 문 열기가 먼저) */
     }
     // 건물 곁 살림살이(통·상자·장작·화분…): 앞쪽 양 모서리 바로 옆 풀밭에 한 칸씩. 무엇인지는 화면이 옆 건물 종류로 고른다.
     // 문 앞길·다른 건물·길과 겹치지 않는 칸에만, 자리마다 정해진 운으로(모든 건물에 다 놓지는 않는다)
@@ -2096,6 +2096,17 @@
   /** kind: 알림 모양(U4, docs/UI_U4_NOTICE.md). "mail:색" 봉투 · "life" 삶을 바꾸는 일 · "tell" 선배가 일러 주는 다음 할 일(화면 아래 한 줄) · 없으면 머리 위 생각 거품 */
   function log(w, text, tone, kind) { w.todayLog.push({ t: clockText(w), d: w.day, text, tone }); if (w.todayLog.length > 80) w.todayLog.shift(); G.onLog && G.onLog(text, tone, kind); }
 
+  /** 공동 우리마다 목동 하나 (docs/RANCH.md 7). 재봉사처럼, 없으면 그 마을 어른 가운데 가장 흔한 일을 하는 사람 하나가 맡는다 */
+  function ensureHerders(w) {
+    if (!A.JOBS.herder) return;
+    for (const t of Object.keys(MAP.pens || {})) {
+      const ppl = w.alive().filter((n) => n.town === t && n !== w.player && A.isAdult(n));
+      if (!ppl.length || ppl.some((n) => n.job === "herder")) continue;
+      const cnt = {}; for (const n of ppl) cnt[n.job] = (cnt[n.job] || 0) + 1;
+      const free = ppl.filter((n) => !["guard", "priest", "tailor", "towerlord"].includes(n.job) && !n.towerLord), pool = free.filter((n) => cnt[n.job] > 1);
+      const n = (pool.length ? pool : free).sort((a, b) => cnt[b.job] - cnt[a.job] || a.id - b.id)[0]; if (n) A.setJob(n, "herder");
+    }
+  }
   /** 재봉 가게마다 재봉사 하나 (docs/TAILOR.md 6). 없는 마을은 그 마을 어른 가운데 가장 흔한 일을 하는 사람 하나가 맡는다 (경비·사제는 빼고) */
   function ensureTailors(w) {
     if (!A.JOBS.tailor) return;
@@ -2226,7 +2237,7 @@
       e0.mw = MW;
     }
     if (root.Story) root.Story.setup(w);
-    ensureTailors(w);
+    ensureTailors(w); ensureHerders(w);
     if (e0.furn) for (const k of Object.keys(e0.furn)) if (/^\d+$/.test(k)) { const bd = MAP.buildings[+k]; if (bd) e0.furn[furnKey(bd)] = e0.furn[k]; delete e0.furn[k]; } // 옛 저장: 건물 번호 → 고정 키
     if (!e0.codex && w.player) { e0.codex = {}; for (const id of Object.keys(e0.inv)) note(w, id, null, "", true); } // 도감이 생기기 전의 저장
     const p = w.player;
@@ -2676,9 +2687,30 @@
     if (w.day - e.herdDay > 30) e.herdDay = w.day - 30;
     while (e.herdDay < w.day) { e.herdDay++; for (const town of Object.keys(MAP.pens || {})) herdDay(w, town, e.herdDay); }
   }
+  /** 그 마을의 목동 주민 (플레이어 말고) */
+  const townHerder = (w, town) => w.alive().find((n) => n.town === town && n.job === "herder" && n !== w.player && A.isAdult(n) && !n.ill) || null;
+  const PIG_DAYS = 10;
+  /** 목동의 밤일 (docs/RANCH.md 7): 낮에 아무도 거두지 않은 산물을 곳간에, 늦은 털을 깎고, 여물통을 채우고, 밖에 나온 하나를 데려오고, 다 큰 돼지 하나를 잡는다 (둘 이상일 때) */
+  function herderNight(w, town, day, H) {
+    const T = w.towns[town], e = ext(w);
+    let got = 0;
+    for (const r of H) {
+      if (r.out) continue;
+      if ((r.type === "chicken" || r.type === "cow") && r.ready > 0) { const n = herdYield(r, r.ready); r.ready = 0; if (T) A.stockAdd(T, r.type === "cow" ? "milk" : "egg", n); got += n; }
+      if (r.type === "sheep" && r.ready > 0 && day - 1 - r.shorn >= WOOL_DAYS) { const n = herdYield(r, 2); r.ready = 0; r.shorn = day - 1; if (T) A.stockAdd(T, "wool", n); }
+      r.trust = Math.min(5, r.trust + 0.2); r.pet = Math.max(r.pet, day - 1);   // 목동이 하루 돌봐 주었다
+    }
+    if (!grazeDay(w)) e.trough[town] = Math.max(e.trough[town] || 0, Math.min(TROUGH_MAX, H.length));   // 풀을 베어 와 채운다
+    const lost = H.find((r) => r.out && r.out.day < day && !animals.some((a) => a.rec === r && (a.lead || a.carry)));
+    if (lost) { lost.out = null; const a = animals.find((q) => q.rec === lost); if (a) { a.out = false; a.stray = null; const at = penSpot(w, MAP.pens[town], lost.k * 7 + 3); if (at) { a.x = at[0]; a.y = at[1]; } } }   // 해 질 녘 하나는 찾아 들인다
+    const pigs = H.filter((r) => r.type === "pig" && !r.out), big = pigs.find((r) => r.ready >= PIG_DAYS);
+    if (big && pigs.length >= 2) { herdKilled(w, big); if (T) { A.stockAdd(T, "meat", 6); A.stockAdd(T, "hide", 1); } }
+    return got;
+  }
   function herdDay(w, town, day) {
     const e = ext(w), H = herdOf(w, town), T = w.towns[town], graze = grazeDay(w);
     e.trough = e.trough || {};
+    if (townHerder(w, town)) herderNight(w, town, day, H);
     for (const r of H.slice()) {
       if (r.out && r.out.day < day) {   // 밤을 밖에서 났다: 늑대가 물어 갔다 (데려오는 중이면 봐준다)
         const a = animals.find((q) => q.rec === r); if (a && (a.lead || a.carry)) { r.out.day = day; continue; }
@@ -2696,6 +2728,7 @@
         if (r.type === "chicken") r.ready = Math.min(3, r.ready + 1);
         else if (r.type === "cow") r.ready = Math.min(2, r.ready + 1);
         else if (r.type === "sheep") r.ready = day - r.shorn >= WOOL_DAYS ? 1 : 0;
+        else if (r.type === "pig") r.ready = Math.min(PIG_DAYS, r.ready + 1);   // 돼지는 먹은 날만큼 자란다
       } else { r.hungry++; r.trust = Math.max(0, r.trust - 0.5); }
       if (r.pet < day - 1) r.trust = Math.max(0, r.trust - 0.1);   // 하루를 거르면 조금씩 멀어진다
     }
@@ -2716,6 +2749,7 @@
   function herdChore(w, a) {
     const R = a.rec; if (!R) return { label: "쓰다듬기", run: () => "순하다." };
     if (R.type === "cow" && R.ready > 0) return { label: "젖 짜기", run: () => { const n = herdYield(R, R.ready); R.ready = 0; const s = shareOut(w, a.town, "milk", n, "젖 짜기"); spend(w, 10, 2); return `${R.name}의 젖을 짜 ${jo(`우유 ${n}`, "을/를")} 얻었다${s}.`; } };
+    if (R.type === "pig" && R.ready >= PIG_DAYS && w.player.job === "herder") return { label: "잡기", run: () => { herdKilled(w, R); shareOut(w, a.town, "meat", 6, "돼지 잡기"); shareOut(w, a.town, "hide", 2, "돼지 잡기"); spend(w, 30, 6); return `${jo(R.name, "을/를")} 잡았다. 고기 3 · 가죽 1을 얻고 나머지는 마을 곳간에.`; } };   // 목동의 일 (목동이 아니면 도둑질)
     if (R.type === "sheep" && R.ready > 0 && w.day - R.shorn >= WOOL_DAYS) return { label: "털 깎기", run: () => { const n = herdYield(R, 2); R.ready = 0; R.shorn = w.day; a.sheet = sheetOf(w, R); const s = shareOut(w, a.town, "wool", n, "털 깎기"); spend(w, 15, 3); return `${R.name}의 털을 깎아 ${jo(`양털 ${n}`, "을/를")} 얻었다${s}.`; } };
     return { label: "쓰다듬기", run: () => {
       if (R.pet === w.day) return fillName(TRUST_LINE.find(([k]) => R.trust >= k)[1], R.name);
@@ -2763,6 +2797,10 @@
   let animalSeq = 0;
   function updateAnimals(w, dt) {
     herdDays(w);
+    if (hour(w) >= 19 || hour(w) < 6) for (const town of Object.keys((ext(w).penGate) || {})) if (gateOpen(w, town) && townHerder(w, town)) {   // 해 질 녘 목동의 문단속
+      ext(w).penGate[town] = false;
+      if (w.ppos && townAt(w.ppos.x, w.ppos.y) === town) log(w, `${jo(townHerder(w, town).name, "이/가")} 우리 문을 닫았다.`);
+    }
     const p = w.player, px = w.ppos ? w.ppos.x : 75, py = w.ppos ? w.ppos.y : 60;
     // 주변에 짐승을 채운다
     const counts = {};
@@ -3407,7 +3445,7 @@
   // 건물이 일터인 사람(요리사·대장장이·사제…)은 건물 안 자리에서만 일하고, 문 앞에 나와 있으면 쉬며 둘러본다
   const outdoorWork = (w, n) => {
     const J = JOBS[n.job] || {};
-    if (J.workplace === "fields" || n.job === "hand" || n.job === "merchant") return true;
+    if (J.workplace === "fields" || J.workplace === "ranch" || n.job === "hand" || n.job === "merchant") return true;
     if (n.job === "builder") { const rn = w.ext && w.ext.reno, tb = w.towns[n.town] && w.towns[n.town].build; return !!((rn && rn.builder === n.id) || (tb && tb.by === n.id)); }
     return false;
   };
@@ -5036,7 +5074,7 @@
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, fDamage, feel, FEEL, punch, PUNCH, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, punch, PUNCH, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, ensureHerders, PIG_DAYS, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;

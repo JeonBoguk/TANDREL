@@ -595,7 +595,7 @@
   }
   // 인물: 종족·직업 정의 → 조각 조합
   const HAT16 = { straw: "straw", chef: "chef", cap: "cap", helmet: "helmet", bandana: "bandana", witch: "wizard", hood: "hood", veil: "crown", circlet: "crown" };
-  const PROP16 = { mage: "staff", blacksmith: "hammer", builder: "hammer", guard: "sword", mercenary: "sword", adventurer: "sword", alchemist: "staff", priest: "book", doctor: "book", baker: "basket", cook: "basket" };
+  const PROP16 = { herder: "staff", mage: "staff", blacksmith: "hammer", builder: "hammer", guard: "sword", mercenary: "sword", adventurer: "sword", alchemist: "staff", priest: "book", doctor: "book", baker: "basket", cook: "basket" };
   /** 플레이어가 손에 든 것: 지금 고른 도구 (맨손이면 아무것도 들지 않는다) */
   const HELD16 = (id) => { const it = (G.ITEMS || {})[id] || {}; if (!id || id === "hand" || id === "skill") return "none"; if (ART && ART.personFrame32 && /hoe/.test(id)) return "hoe"; if (ART && ART.personFrame32 && /axe/.test(id)) return "axe"; if (ART && ART.personFrame32 && /rod|fishing/.test(id)) return "rod"; if (/sword|dagger|spear|blade/.test(id) || it.weapon) return "sword"; if (/axe|hoe|hammer|pick/.test(id)) return "hammer"; if (/staff|wand/.test(id)) return "staff"; if (/book|scroll/.test(id)) return "book"; if (/basket/.test(id)) return "basket"; return "none"; };
   const STYLE16 = { short: "short", long: "long", pony: "long", bun: "bun", spiky: "short", bob: "short", curly: "short" };
@@ -629,7 +629,7 @@
   const PROP_CHOICES = { farmer: ["hoe", "hoe", "pitchfork", "basket", "bucket", null], blacksmith: ["hammer", "hammer", "axe", null], builder: ["hammer", "axe", "hammer", null],
     guard: ["sword", "spear", "sword", "spear"], mercenary: ["sword", "spear", "axe"], adventurer: ["sword", "spear", "staff", "lantern", null], alchemist: ["staff", "potion", "book", null],
     priest: ["book", "lantern", "staff"], doctor: ["book", "potion", null], baker: ["basket", "ladle", null], cook: ["ladle", "basket", "bucket", null], mage: ["staff", "staff", "book", "wand"],
-    merchant: ["basket", "book", "lantern", null, null], courier: ["lantern", null, null], beekeeper: ["bucket", "lantern", null], hand: ["broom", "bucket", "basket", "axe", null] };
+    merchant: ["basket", "book", "lantern", null, null], courier: ["lantern", null, null], beekeeper: ["bucket", "lantern", null], herder: ["staff", "staff", "bucket", null], hand: ["broom", "bucket", "basket", "axe", null] };
   const HAT_COLORS = ["#4a5a8a", "#7a3a3a", "#5a6a3a", "#6a5040", "#3a3a3a", "#8a7a5a", "#5a3a6a", "#3a6a6a", "#a06a3a"];
   function look32(n, L) {
     const l = look16(n, L);
