@@ -59,6 +59,7 @@
 .devwin .devcell canvas { image-rendering: pixelated; background: #9ab07a; }
 .devwin .devcell.on { border: 2px solid #4f7a3a; background: #fdf8ea; }
 .devwin .devcell.next { opacity: 0.55; }
+.devwin .devcell small { font-size: 10px; color: #6b5a44; line-height: 1.1; text-align: center; }   /* 단계의 쓸모 한 줄 (13절) */
 @media (max-height: 500px) { .devwin .devcell canvas { height: 34px !important; width: auto !important; } .devwin .devcell span { font-size: 10px; } .devwin .devrow canvas { height: 56px !important; width: auto !important; } }
 /* 재봉 가게 (docs/TAILOR.md): 의뢰서 · 옷장 */
 .tailorwin .ordrow { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; margin: 10px 0; }
@@ -208,6 +209,8 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .slot.skill .sk { font-family: var(--ui); font-size: 15px; font-weight: 700; }
 .skillkeys { display: grid; gap: 4px; }
 .slot .n { position: absolute; bottom: 0; right: 3px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.slot .n.can { bottom: 3px; right: 3px; padding: 0 3px; border-radius: 3px; background: #f3e7c8; border: 1px solid #6b5a44; color: #3a2a20; font-weight: 700; font-size: 11px; line-height: 13px; }   /* 물뿌리개 남은 물: 잘 보이게 작은 딱지 */
+.slot .n.can.out { color: #c0392b; border-color: #c0392b; }   /* 빈 물뿌리개 */
 .slot.empty { opacity: 0.45; }
 .handname { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); font-size: var(--fs-2); color: var(--text); background: var(--hud); border: 1px solid var(--line); border-radius: var(--r1); padding: 2px 8px; pointer-events: none; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; }
 .handname:empty { display: none; }
@@ -850,6 +853,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
   .slot, .slot[aria-pressed="true"] { width: 48px; height: 48px; border-width: 8px; border-image-width: 8px; }
   .slot canvas { width: 28px !important; height: 28px !important; }
   .slot .k, .slot .n { display: none; }
+  .slot .n.can { display: block; bottom: 1px; right: 1px; font-size: 10px; line-height: 12px; }   /* 물뿌리개 남은 물은 휴대폰에서도 보인다 */
   .bookpop { right: 8px; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); width: 200px; max-height: calc(100dvh - 82px); }
 }
 

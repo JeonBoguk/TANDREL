@@ -264,6 +264,8 @@ function actionAt() {
     return { label: fm.crop.dead ? "뽑기" : "거두기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 16] };
   const dvT = G.devSignAt(W, tx, ty);   /* 공사 표지판: 읽기 (docs/TOWN_GROWTH.md 4) */
   if (dvT) return { label: "읽기", run: () => { devTown = dvT; openWin("dev"); }, at: [tx + 0.5, ty + 0.5, 24] };
+  const stl = G.stallAt(W, tx, ty);   /* 장날 노점 (docs/TOWN_GROWTH.md 13) */
+  if (stl) return { label: G.stallOpen(W) ? "장 보기" : "노점", run: () => openMenu({ kind: "stall", town: stl.town, i: stl.i, name: G.stallOpen(W) ? `${G.stallSeller(W, stl.town, stl.i)}의 노점` : "장날 노점" }), at: [tx + 0.5, ty + 0.5, 24] };
   const mon = G.monumentAt(W, tx, ty), rest = G.restAt(W, tx, ty);   /* 기념비·잠든 곳: E로 읽기 (U7) */
   if (mon) return { label: "읽기", run: () => showStone(mon.title, [mon.line, `${mon.when}${mon.names.length ? " · " + mon.names.join(" · ") : ""}`]), at: [tx + 0.5, ty + 0.5, 34] };
   if (rest.length) return { label: "읽기", run: () => readRest(rest), at: [tx + 0.5, ty + 0.5, rest[0].kind === "pole" ? 34 : 20] };
@@ -271,6 +273,7 @@ function actionAt() {
   const plB = pl && !inB && pl.b !== undefined ? G.MAP.buildings[pl.b] : null;   /* 들어갈 수 있는 건물은 문 앞에서 들어가기만: 할 일은 안에서 연다 */
   if (plB && G.canEnter(W, plB)) return { label: "들어가기", run: () => walkTo(plB.door[0], plB.y + plB.h - 1, null, true), at: [tx + 0.5, ty + 0.5, 14] };
   if (pl) return { label: inB ? "할 일 보기" : pl.kind === "fields" ? "밭 보기" : `${pl.name || "들어가기"}`, run: () => openMenu(pl), at: [tx + 0.5, ty + 0.5, 14] };
+  if (item === "can" && G.canSource(W, tx, ty) && !(G.ext(W).farm || {})[tx + "," + ty]) return { label: "물 채우기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 14] };   /* 물가 · 우물 · 분수 (docs/TOWN_GROWTH.md 13) */
   return { label: TOOL_WORD[item] || (it.weapon ? "휘두르기" : it.seed ? "심기" : it.food || it.energy ? "먹기" : "쓰기"), run: () => useTool(tx, ty) };
 }
 function interactFront() { didCard("act"); actionAt().run(); }
@@ -585,13 +588,13 @@ function renderHotbar(force) {
   $("#hotbar").hidden = false;
   const e = G.ext(W);
   const mm = G.myMagic(W), sl = mm.length ? G.spellSlots(W) : null, mk = magicKeyList();
-  const sig = e.hot.join() + "|" + e.sel + "|" + e.hot.map((id) => e.inv[id] || 0).join() + "|" + (sl ? sl.join() + mk.join() : "");
+  const sig = e.hot.join() + "|" + e.sel + "|" + e.hot.map((id) => e.inv[id] || 0).join() + "|" + (sl ? sl.join() + mk.join() : "") + "|" + G.canLeft(W);
   if (sig === hotSig && !force) return; hotSig = sig;
   const EL = window.MAGIC_EL || {};
   if (touchMode) {   /* 휴대폰: 아래 가운데 도구 줄 여섯 칸. 누르면 든다. 넘치면 '+'가 가방을 연다 (마법은 큰 단추 둘레) */
     const six = e.hot.slice(0, 6);
     $("#hotbar").replaceChildren(...six.map((id, i) => { const it = G.ITEMS[id], n = e.inv[id] || 0;
-      return h("button", { class: "slot" + (!it.tool && !n ? " empty" : ""), type: "button", "aria-pressed": String(i === e.sel), "aria-label": it.name, onclick: () => { e.sel = i; didCard("tool"); renderHotbar(true); renderHud(); } }, icon(id), !it.tool ? h("span", { class: "n" }, String(n)) : null); }),
+      return h("button", { class: "slot" + (!it.tool && !n ? " empty" : ""), type: "button", "aria-pressed": String(i === e.sel), "aria-label": it.name, onclick: () => { e.sel = i; didCard("tool"); renderHotbar(true); renderHud(); } }, icon(id), !it.tool ? h("span", { class: "n" }, String(n)) : id === "can" ? h("span", { class: "n can" + (G.canLeft(W) ? "" : " out") }, String(G.canLeft(W))) : null); }),
       ...(e.hot.length > 6 ? [h("button", { class: "slot more", type: "button", "aria-label": "가방", onclick: () => openWin("bag") }, "+")] : []));   /* replaceChildren에 null을 넘기면 'null' 글자가 찍힌다 */
     return;
   }
@@ -601,7 +604,7 @@ function renderHotbar(force) {
   $("#hotbar").replaceChildren(...e.hot.map((id, i) => {
     const it = G.ITEMS[id], n = e.inv[id] || 0;
     return h("button", { class: "slot" + (!it.tool && !n ? " empty" : ""), type: "button", "aria-pressed": String(i === e.sel), title: `${it.name}${it.tool ? "" : ` ×${n}`}`, "aria-label": `${i + 1}번 ${it.name}`, onclick: () => { e.sel = i; renderHotbar(true); renderHud(); $("#world").focus(); } },
-      h("span", { class: "k" }, i === 9 ? "0" : String(i + 1)), icon(id), !it.tool ? h("span", { class: "n" }, String(n)) : null);
+      h("span", { class: "k" }, i === 9 ? "0" : String(i + 1)), icon(id), !it.tool ? h("span", { class: "n" }, String(n)) : id === "can" ? h("span", { class: "n can" + (G.canLeft(W) ? "" : " out") }, String(G.canLeft(W))) : null);
   }), ...skills);
 }
 function renderMini() {
@@ -1227,7 +1230,7 @@ function winDev() {
     left.push(h("p", { class: "small muted" }, p.started ? "길드 게시판에서도 공사 일을 받을 수 있어요." : "주민이 날마다 조금씩 모아요."));
   } else left.push(h("p", { class: "faint" }, "모든 시설이 다 지어졌어요."));
   const right = [h("div", { class: "devgrid" }, ...Object.keys(F).map((f) => h("div", { class: "devfac" }, h("b", null, F[f].name),
-    ...[1, 2, 3].map((s) => h("div", { class: "devcell" + (d.lv[f] === s ? " on" : d.lv[f] > s ? " past" : " next"), title: F[f].st[s - 1] }, window.drawDevIcon(f, s, 60), h("span", null, F[f].st[s - 1]))))))];
+    ...[1, 2, 3].map((s) => h("div", { class: "devcell" + (d.lv[f] === s ? " on" : d.lv[f] > s ? " past" : " next"), title: F[f].st[s - 1] + (F[f].use[s - 1] ? " · " + F[f].use[s - 1] : "") }, window.drawDevIcon(f, s, 60), h("span", null, F[f].st[s - 1]), F[f].use[s - 1] ? h("small", null, F[f].use[s - 1]) : null)))))];
   return [spread(left, right, "devwin")];
 }
 function spread(left, right, cls) { return h("div", { class: "spread" + (cls ? " " + cls : "") }, h("section", { class: "page l" }, left), h("span", { class: "gutter", "aria-hidden": "true" }), h("section", { class: "page r" }, right)); }

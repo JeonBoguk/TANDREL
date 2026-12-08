@@ -653,6 +653,35 @@
       if (want) { let found = false; for (let y = cy - 12; y <= cy + 17 && !found; y++) for (let x = cx - 18; x <= cx + 17; x++) if (G.objAt(W, x, y) === want) { found = true; break; } t.check(found, `지도에 ${fac} 그림`); }
       const w2 = A.World.deserialize(W.serialize()); G.setup(w2); t.check(G.devOf(w2, town).lv[fac] === 2, "저장했다 불러와도 단계가 남는다"); G.setup(W);
     } },
+    { id: "towndevuse", name: "시설의 쓸모: 물뿌리개는 스무 번 담고 물가 · 우물에서 채운다, 장날 노점, 냇물 건너는 자리, 마을 앞 방벽 (docs/TOWN_GROWTH.md 13)", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = p.town, d = G.devOf(W, town), [cx, cy] = G.TOWN_POS[town];
+      /* 물뿌리개 */
+      G.give(W, "can", 1); e.hot = ["can"]; e.sel = 0; e.farm = e.farm || {}; p.energy = 100;
+      const k1 = (cx + 1) + "," + (cy + 12), k2 = (cx + 2) + "," + (cy + 12);
+      e.farm[k1] = { crop: { type: "turnip", g: 0 }, owner: p.id, watered: -1 }; e.farm[k2] = { crop: { type: "turnip", g: 0 }, owner: p.id, watered: -1 };
+      e.can = 1; G.useAt(W, cx + 1, cy + 12);
+      t.check(e.farm[k1].watered === W.day && G.canLeft(W) === 0, "물을 한 번 주면 하나 준다");
+      const r = G.useAt(W, cx + 2, cy + 12); t.check(e.farm[k2].watered !== W.day && /비었다/.test(r || ""), `빈 물뿌리개: ${r}`);
+      d.lv.well = 2; d.proj = null; W.onMapChange(true);
+      t.check(G.objAt(W, cx + 6, cy - 2) === G.O.WELL && G.canSource(W, cx + 6, cy - 2) === "well", "우물이 서면 채울 곳이 된다");
+      G.useAt(W, cx + 6, cy - 2); t.check(G.canLeft(W) === G.CAN_MAX, `우물에서 가득 (${G.canLeft(W)})`);
+      d.lv.well = 3; W.onMapChange(true); G.useAt(W, cx + 6, cy - 2); G.useAt(W, cx + 2, cy + 12);
+      t.check(e.farm[k2].watered === W.day && e.farm[k2].soak === W.day + 1, "분수 물은 땅을 이틀 적신다");
+      /* 장날 노점 */
+      d.lv.market = 2; W.onMapChange(true); W.day = Math.ceil(W.day / 7) * 7; W.clock = 240;
+      const st = G.stallAt(W, cx + 2, cy + 2); t.check(st && st.i === 0 && G.stallOpen(W), "장날 낮엔 노점이 연다");
+      const pl = { kind: "stall", town, i: 0, name: "노점" }, menu = G.buildingMenu(W, pl), buy = menu.find((a) => a.id.startsWith("stall:") && a.ok);
+      if (buy) { const g0 = p.gold = 500, it = buy.id.slice(6), n0 = e.inv[it] || 0; const res = G.doBuilding(W, pl, buy.id); t.check(p.gold < g0 && (e.inv[it] || 0) === n0 + 1, res.text); }
+      else t.note(`이 마을 재고가 비어 살 것이 없다 (${menu.length})`);
+      W.day += 1; t.check(!G.stallOpen(W) && G.buildingMenu(W, pl)[0].id === "stall:closed", "장날이 아니면 닫혀 있다");
+      d.lv.market = 3; W.onMapChange(true); t.check(G.stallAt(W, cx + 2, cy + 4) && G.stallAt(W, cx + 2, cy + 4).i === 2, "돌 노점은 넷");
+      /* 냇물 건너는 자리 */
+      const cks = Object.keys(G.MAP.creeks); t.check(cks.length >= Math.min(4, Object.keys(G.TOWN_POS).length - 1), `마을 곁 냇물 ${cks.length}곳 (${cks.join(", ")})`);
+      for (const tw of cks) { const c = G.MAP.creeks[tw]; t.check(c.x1 >= c.x0 && [c.y, c.y + 1].every((y) => G.creekCross(c.x0, y) && G.walkable(W, c.x1, y)), `${tw}: 건너는 자리 ${c.x1 - c.x0 + 1}칸 · 걸을 수 있다`); }
+      /* 방벽: 싸움 쪽이 읽는 단계 */
+      d.lv.wall = 3; t.check(G.wallLevelAt(W, town) === 3, "방벽 단계를 싸움이 읽는다");
+      d.lv.well = 1; d.lv.market = 1; d.lv.wall = 1; W.onMapChange(true);
+    } },
     { id: "hudmap", name: "시계 뒷면 지도: 내 둘레와 갈 곳·식구 자리가 지도 안에서 잡힌다 (docs/UI_HUD_V2.md 4)", run(t) {
       const W = t.w, e = t.e(), inMap = (x, y) => x >= 0 && y >= 0 && x < G.MW && y < G.MH;
       t.check(inMap(Math.floor(W.ppos.x), Math.floor(W.ppos.y)), "내 자리는 지도 안");
@@ -2448,8 +2477,8 @@
       // 5) 친한 이에게 들은 내 소문: '브론이 그러던데…'
       const c = ns[2], f = ns[3]; calm(c); c.rel[f.id] = 60;
       const deed = W.record("help", `${jo(p.name, "이/가")} 무너진 다리를 고치는 일을 거들었다`, { actor: p.id, town: c.town, imp: 4, sent: 5, wr: 0 });
-      W.remember(f, deed, true); W.remember(c, deed, false, f.id);
-      const tp = S.topicsOf(W, c).find((x) => x.kind === "player");
+      W.remember(f, deed, true); W.remember(c, deed, false, f.id); for (const n of W.residents(c.town, true).filter((n) => n.id !== f.id && n.id !== c.id && n.id !== p.id).slice(0, 6)) W.remember(n, deed, false, f.id);   /* 세계마다 다른 '도운 일' 소문이 더 널리 퍼져 있을 수 있다: 이 소문을 가장 널리 */
+      const tp = S.topicsOf(W, c).find((x) => x.kind === "player" && /그러던데/.test(x.line || ""))   /* 내 소문 말은 여럿일 수 있다(평판 등): 들은 소문만 */;
       t.check(tp && tp.line.startsWith(jo(f.name, "이/가") + " 그러던데"), `친구에게 들은 내 소문: ${tp && tp.line}`);
       s = S.talk(W, c.id);
       if (!s.lines.some((l) => /그러던데/.test(l.text))) { const h = S.findOpt(s, (x) => x.label === "제 얘기 들었어요?"); if (h) h.go(); }

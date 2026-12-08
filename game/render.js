@@ -5,6 +5,7 @@
   "use strict";
   const G = root.Game, A = root.Asteria;
   const { T, O, MAP, MW, MH } = G;
+  const RGT = (x, y) => { const t = MAP.getT(x, y); return t === T.BRIDGE && G.creekCross && G.creekCross(x, y) ? T.WATER : t; };   /* 마을 곁 냇물 건너는 자리는 물로 그리고 그 위에 징검돌 · 다리 그림을 얹는다 (docs/TOWN_GROWTH.md 13) */
   const TS = 16, RES = 2;
 
   const SEASON = {
@@ -159,7 +160,7 @@
   function paintChunk(w, ccx, ccy, phase) {
     const x0t = ccx * CH - MARG, y0t = ccy * CH - MARG, nT = CH + MARG * 2, W = nT * TS, H = W;
     const B = new ART.Buf(W, H), f = new Uint8Array(W * H), gx0 = x0t * TS, gy0 = y0t * TS;
-    const cat = (tx, ty) => CAT(MAP.getT(tx, ty));
+    const cat = (tx, ty) => CAT(RGT(tx, ty));
     const smooth = (c, gx, gy) => {
       const fx = gx / TS - 0.5, fy = gy / TS - 0.5, x0 = Math.floor(fx), y0 = Math.floor(fy), u = sm3(fx - x0), v = sm3(fy - y0);
       const k = (tx, ty) => (cat(tx, ty) === c ? 1 : 0);
@@ -180,7 +181,7 @@
       for (let k = 0; k < q.length; k++) { const i = q[k], x = i % W, y = (i / W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = ny * W + nx; if (d[j] > d[i] + 1) { d[j] = d[i] + 1; q.push(j); } } } return d; };
     const toWater = dist((v) => v === 2), toLand = hasWater ? dist((v) => v !== 2) : null, toDirt = dist((v) => v === 1);
     const G = GRASS_S[w.season] || GRASS_S.봄, D = ART.RAMP.dirt, Wt = ART.RAMP.water, S = ART.RAMP.sand, X = ["#4a3a36", "#6a5048", "#86685a", "#9a7c6a", "#9a7c6a", "#b0927e", "#c4a894"];
-    const tileOf = (x, y) => MAP.getT(x0t + Math.floor(x / TS), y0t + Math.floor(y / TS));
+    const tileOf = (x, y) => RGT(x0t + Math.floor(x / TS), y0t + Math.floor(y / TS));
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x, t = f[i], gx = gx0 + x, gy = gy0 + y;
       if (t === 2) { const d = toLand[i] + (ART.fbm(gx / 14, gy / 14, 5) - 0.5) * 3, deep = tileOf(x, y) === T.DEEP; B.set(x, y, d < 2.5 ? Wt[5] : deep && d > 6 ? Wt[2] : Wt[3]); continue; }
@@ -236,12 +237,12 @@
     // 타일 그대로 그리는 것: 포장길·밭·다리·벼랑
     const St = ART.RAMP.stone, Wd = ART.RAMP.wood;
     for (let ty = 0; ty < nT; ty++) for (let tx = 0; tx < nT; tx++) {
-      const t = MAP.getT(x0t + tx, y0t + ty), ox = tx * TS, oy = ty * TS;
+      const t = RGT(x0t + tx, y0t + ty), ox = tx * TS, oy = ty * TS;
       if (t === T.PAVE) for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) { const row = Math.floor(y / 4), u = (x + (row % 2) * 4 + 16) % 8, v = y % 4; B.set(ox + x, oy + y, u === 0 || v === 3 ? St[2] : v === 0 || u === 1 ? St[5] : ART.hash(Math.floor((x0t + tx) * 2 + (x + (row % 2) * 4) / 8), (y0t + ty) * 4 + row, 3) < 0.3 ? St[3] : St[4]); }
       else if (t === T.FIELD) for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) B.set(ox + x, oy + y, y % 4 === 3 ? D[1] : y % 4 === 0 ? D[4] : D[2]);
       else if (t === T.BRIDGE) {
-        const vert = MAP.getT(x0t + tx, y0t + ty - 1) === T.BRIDGE || MAP.getT(x0t + tx, y0t + ty + 1) === T.BRIDGE;
-        const hz = MAP.getT(x0t + tx - 1, y0t + ty) === T.BRIDGE || MAP.getT(x0t + tx + 1, y0t + ty) === T.BRIDGE;
+        const vert = RGT(x0t + tx, y0t + ty - 1) === T.BRIDGE || RGT(x0t + tx, y0t + ty + 1) === T.BRIDGE;
+        const hz = RGT(x0t + tx - 1, y0t + ty) === T.BRIDGE || RGT(x0t + tx + 1, y0t + ty) === T.BRIDGE;
         const across = hz || !vert; // 가로 다리면 널빤지가 세로로
         for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) { const k = (across ? x : y) % 4; B.set(ox + x, oy + y, k === 3 ? Wd[2] : k === 0 ? Wd[6] : Wd[5]); }
         if (across) { for (let x = 0; x < TS; x++) { B.set(ox + x, oy, Wd[1]); B.set(ox + x, oy + 1, Wd[3]); B.set(ox + x, oy + TS - 2, Wd[3]); B.set(ox + x, oy + TS - 1, Wd[1]); } }
@@ -280,12 +281,12 @@
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const ctx = c.getContext("2d"), img = ctx.createImageData(W, H), out = img.data;
     const tiles = new Int16Array(nT * nT), cats = new Uint8Array((nT + 2) * (nT + 2));
-    for (let ty = -1; ty <= nT; ty++) for (let tx = -1; tx <= nT; tx++) { const t = MAP.getT(x0t + tx, y0t + ty); cats[(ty + 1) * (nT + 2) + tx + 1] = CAT(t); if (tx >= 0 && ty >= 0 && tx < nT && ty < nT) tiles[ty * nT + tx] = t; }
-    const catAt = (tx, ty) => { tx -= x0t; ty -= y0t; return tx < -1 || ty < -1 || tx > nT || ty > nT ? CAT(MAP.getT(tx + x0t, ty + y0t)) : cats[(ty + 1) * (nT + 2) + tx + 1]; };
+    for (let ty = -1; ty <= nT; ty++) for (let tx = -1; tx <= nT; tx++) { const t = RGT(x0t + tx, y0t + ty); cats[(ty + 1) * (nT + 2) + tx + 1] = CAT(t); if (tx >= 0 && ty >= 0 && tx < nT && ty < nT) tiles[ty * nT + tx] = t; }
+    const catAt = (tx, ty) => { tx -= x0t; ty -= y0t; return tx < -1 || ty < -1 || tx > nT || ty > nT ? CAT(RGT(tx + x0t, ty + y0t)) : cats[(ty + 1) * (nT + 2) + tx + 1]; };
     const smooth = (cc, fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), u = sm3(fx - x0), v = sm3(fy - y0), k = (tx, ty) => (catAt(tx, ty) === cc ? 1 : 0);
       return k(x0, y0) * (1 - u) * (1 - v) + k(x0 + 1, y0) * u * (1 - v) + k(x0, y0 + 1) * (1 - u) * v + k(x0 + 1, y0 + 1) * u * v; };
     // 돌길은 타일 네모 그대로 가르지 않고, 돌길 타일 비중 + 잡음으로 둥글게 (흙 묶음 안에서만)
-    const paveW = (fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), u = sm3(fx - x0), v = sm3(fy - y0), k = (tx, ty) => (MAP.getT(tx, ty) === T.PAVE ? 1 : 0);
+    const paveW = (fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), u = sm3(fx - x0), v = sm3(fy - y0), k = (tx, ty) => (RGT(tx, ty) === T.PAVE ? 1 : 0);
       return k(x0, y0) * (1 - u) * (1 - v) + k(x0 + 1, y0) * u * (1 - v) + k(x0, y0 + 1) * (1 - u) * v + k(x0 + 1, y0 + 1) * u * v; };
     const f = new Uint8Array(W * H), pv = new Uint8Array(W * H), gx0 = x0t * TS * R, gy0 = y0t * TS * R;
     /** 버퍼 픽셀 좌표(세계)의 한 점이 돌길인가: 본 그리기와 같은 규칙 */
@@ -338,7 +339,7 @@
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x, k = f[i], gx = gx0 + x, gy = gy0 + y, tile = tiles[Math.floor(y / (TS * R)) * nT + Math.floor(x / (TS * R))];
       if (tile === T.BRIDGE) {   // 다리: 물 묶음(CAT 2)에 들지만 물보다 먼저 판자로 그린다
-        const vert = MAP.getT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) - 1) === T.BRIDGE || MAP.getT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) + 1) === T.BRIDGE;
+        const vert = RGT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) - 1) === T.BRIDGE || RGT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) + 1) === T.BRIDGE;
         const lx = (x >> 1) % TS, ly = (y >> 1) % TS, kk = (vert ? ly : lx) % 4, e = vert ? lx : ly, cw = e === 0 || e === TS - 1 ? Wd[1] : e === 1 || e === TS - 2 ? Wd[3] : kk === 3 ? Wd[2] : kk === 0 ? Wd[6] : Wd[5];
         put(i, cw[0], cw[1], cw[2]); continue;
       }
@@ -354,7 +355,7 @@
       if (inc[i]) { samp("pave", gx, gy, i); continue; }
       if (tile === T.FIELD) { samp("field", gx, gy, i); continue; }
       if (tile === T.BRIDGE) {
-        const vert = MAP.getT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) - 1) === T.BRIDGE || MAP.getT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) + 1) === T.BRIDGE;
+        const vert = RGT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) - 1) === T.BRIDGE || RGT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) + 1) === T.BRIDGE;
         const lx = (x >> 1) % TS, ly = (y >> 1) % TS, kk = (vert ? ly : lx) % 4, e = vert ? lx : ly, cw = e === 0 || e === TS - 1 ? Wd[1] : e === 1 || e === TS - 2 ? Wd[3] : kk === 3 ? Wd[2] : kk === 0 ? Wd[6] : Wd[5];
         put(i, cw[0], cw[1], cw[2]); continue;
       }
@@ -843,7 +844,7 @@
       }
       // 공동 밭: 마을 농부들이 일한 만큼 이랑이 심기고 자라고 거둬진다 (내가 일군 칸은 내 작물)
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        if (MAP.getT(x, y) !== G.T.FIELD || e.farm[x + "," + y]) continue;
+        if (RGT(x, y) !== G.T.FIELD || e.farm[x + "," + y]) continue;
         const tid = G.townAt(x, y), tw = tid && w.towns[tid], fd = tw && tw.field; if (!fd) continue;
         const [cx0, cy0] = G.TOWN_POS[tid], i = (y - cy0 - 11) * 9 + (x - cx0 + 4);
         if (i < 0) continue;
@@ -1079,14 +1080,42 @@
       for (const [key, f] of Object.entries(e.farm)) {
         const [fx, fy] = key.split(",").map(Number);
         if (fx < x0 || fx > x1 || fy < y0 || fy > y1) continue;
-        const [sx, sy] = this.toBuf(fx, fy), wet = f.watered === w.day;
+        const [sx, sy] = this.toBuf(fx, fy), wet = f.watered === w.day || f.soak === w.day;
         b.fillStyle = wet ? "#4e3a2c" : D[1]; b.fillRect(sx + 1, sy + 1, TS - 2, TS - 2);
         b.fillStyle = wet ? "#6a4e38" : D[2]; for (let k = 2; k < TS - 1; k += 4) b.fillRect(sx + 1, sy + k, TS - 2, 2);
         b.fillStyle = wet ? "#3a2a20" : D[0]; b.fillRect(sx + 1, sy + TS - 2, TS - 2, 1);
       }
+      for (const [town, c] of Object.entries(MAP.creeks || {})) {   /* 냇물 건너는 자리: 다리 단계 그림 (1 징검돌 · 2 나무다리 · 3 돌다리) */
+        if (c.x0 === undefined || c.x1 < x0 - 6 || c.x0 > x1 + 6 || c.y < y0 - 6 || c.y > y1 + 6) continue;
+        const lv = G.bridgeLevelAt(w, town), im = devImg(lv >= 3 ? "xbridge3" : lv >= 2 ? "xbridge2" : "xstones"); if (!im) continue;
+        const [sx, sy] = this.toBuf((c.x0 + c.x1 + 1) / 2, c.y), dw = im.width / RES, dh = im.height / RES, mid = sy + TS;   /* 길 두 줄(c.y, c.y + 1)의 가운데 */
+        if (lv < 2) {   /* 징검돌: 물 칸마다 하나씩, 아랫단은 물에 잠기고 물살 테두리 */
+          const SEG = [[0, 37], [44, 38], [89, 39], [135, 38]], sub = 0.58;
+          const [bx0] = this.toBuf(c.x0, c.y), span = (c.x1 - c.x0 + 1) * TS, nS = Math.max(2, Math.round(span / 24));   /* 돌 사이로 물이 보이게: 세 칸 냇물에 둘, 엇갈려 */
+          for (let j = 0; j < nS; j++) {
+            const [s0, sw] = SEG[(j + (c.y & 1)) % 4], w2 = sw / RES, h2 = im.height / RES, cxS = bx0 + span * (j + 0.5) / nS, lx = Math.round((cxS - w2 / 2) * RES) / RES, ty = Math.round((mid - h2 * 0.45 + (j % 2 ? 2 : -1.5)) * RES) / RES, cut = Math.round(h2 * sub * RES) / RES, x = c.x0 + j;
+            b.fillStyle = "rgba(20,50,90,0.35)"; b.fillRect(lx + 1, ty + cut, w2 - 1, 1.5);   /* 물속으로 비치는 그림자 */
+            b.drawImage(im, s0, 0, sw, Math.round(cut * RES), lx, ty, w2, cut);
+            const fl = (Math.floor(this.t * 2) + x) % 2 ? 0.5 : 0;
+            b.fillStyle = C.foam; b.fillRect(lx - 0.5 + fl, ty + cut - 0.5, w2 + 0.5, 0.5); b.fillRect(lx - 1.5 + fl, ty + cut, 1.5, 0.5); b.fillRect(lx + w2 - fl, ty + cut, 1.5, 0.5);   /* 물살 테두리 */
+          }
+          continue;
+        }
+        const top = Math.round((lv >= 3 ? mid - TS - 1 : mid - dh * 0.45) * RES) / RES,   /* 돌다리는 윗면(뒤 난간)을 길 윗변에 맞춘다: 길이 다리 위로 그대로 이어진다 */ left = Math.round((sx - dw / 2) * RES) / RES;
+        /* 땅에 닿는 곳: 그림에서 아래까지 내려온 기둥 · 받침을 찾아, 그 밑 칸이 물이면 물살, 땅이면 그림자 (세계마다 둑 모양이 달라도 맞게) */
+        const [, syRow] = this.toBuf(c.x0, c.y), [bxRow] = this.toBuf(c.x0, c.y), feet = footOf(im).map(([f0, f1, fy]) => {
+          const ex0 = left + f0 / RES, ex1 = left + (f1 + 1) / RES, ey = top + (fy + 1) / RES;
+          const tx = c.x0 + Math.floor(((ex0 + ex1) / 2 - bxRow) / TS), ty = c.y + Math.floor((ey - 0.5 - syRow) / TS), tt = RGT(tx, ty);
+          return { ex0, ex1, ey, wet: tt === T.WATER || tt === T.DEEP || tt === T.BRIDGE };
+        });
+        for (const f of feet) if (!f.wet) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse((f.ex0 + f.ex1) / 2 + 1, f.ey, (f.ex1 - f.ex0) / 2 + 2, 1.6, 0, 0, Math.PI * 2); b.fill(); }
+        b.drawImage(im, left, top, dw, dh);
+        const fl = Math.floor(this.t * 2) % 2 ? 0.5 : 0;
+        for (const f of feet) if (f.wet) { b.fillStyle = "rgba(20,50,90,0.35)"; b.fillRect(f.ex0, f.ey - 1, f.ex1 - f.ex0, 1); b.fillStyle = C.foam; b.fillRect(f.ex0 - 1 + fl, f.ey - 1.5, f.ex1 - f.ex0 + 1.5, 0.5); }   /* 물에 선 기둥: 물살 테두리 */
+      }
     }
     ground(b, w, x, y, pal, e) {
-      const t = MAP.tile[MAP.I(x, y)], [sx, sy] = this.toBuf(x, y), v = hash(x, y);
+      const t = RGT(x, y), [sx, sy] = this.toBuf(x, y), v = hash(x, y);
       const fill = (c) => { b.fillStyle = c; b.fillRect(sx, sy, TS, TS); };
       const dot = (c, dx, dy, ww = 1, hh = 1) => { b.fillStyle = c; b.fillRect(sx + dx, sy + dy, ww, hh); };
       switch (t) {
@@ -1106,12 +1135,12 @@
           fill(t === T.DEEP ? C.deep : C.water);
           const ph = Math.floor(this.t * 2 + v * 8) % 8;
           dot(C.water2, ph * 2, 4 + Math.floor(v * 6), 4, 1);
-          const up = MAP.getT(x, y - 1);
+          const up = RGT(x, y - 1);
           if (up !== T.WATER && up !== T.DEEP && up !== T.BRIDGE) { dot(C.foam, 0, 0, TS, 1); if ((Math.floor(this.t * 3) + x) % 3 === 0) dot(C.foam, 3, 1, 5, 1); }
           break;
         }
         case T.CLIFF: {
-          const below = MAP.getT(x, y + 1);
+          const below = RGT(x, y + 1);
           fill(v < 0.5 ? C.cliffTop : C.cliffTop2);
           dot("#b89a70", Math.floor(v * 10), 3, 4, 1); dot("#8a7150", Math.floor(hash(x, y, 2) * 10), 9, 3, 1);
           if (below !== T.CLIFF) { b.fillStyle = C.cliffFace; b.fillRect(sx, sy + 7, TS, 9); b.fillStyle = C.cliffFace2; b.fillRect(sx + 2 + Math.floor(v * 6), sy + 9, 3, 6); b.fillRect(sx + 9, sy + 8, 2, 7); b.fillStyle = C.cliffLine; b.fillRect(sx, sy + 7, TS, 1); }
@@ -2148,6 +2177,21 @@
     for (const k of ks) { const im = new Image(); im.onload = () => { DEVIMG.img[k] = im; if (++n === ks.length) DEVIMG.meta = m; }; im.src = `tex/dev/${k}.png`; }
   }).catch(() => {});
   const devImg = (kind) => (DEVIMG.meta && DEVIMG.img[kind]) || null;
+  /* 그림의 '발': 아래쪽(높이의 80% 밑)까지 내려온 세로 줄들을 이어 [x0, x1, 바닥 y] 묶음으로 (다리 기둥 · 받침이 땅이나 물에 닿는 곳) */
+  const FOOT = new WeakMap();
+  function footOf(im) {
+    if (FOOT.has(im)) return FOOT.get(im);
+    const W2 = im.width, H2 = im.height, cv = document.createElement("canvas"); cv.width = W2; cv.height = H2; const g = cv.getContext("2d"); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, W2, H2).data, bot = [];
+    for (let x = 0; x < W2; x++) { let y = H2 - 1; while (y >= 0 && d[(y * W2 + x) * 4 + 3] < 128) y--; bot.push(y); }
+    const out = [];
+    for (let x = 0; x < W2; x++) {
+      if (bot[x] < H2 * 0.8) continue;
+      let x1 = x, fy = bot[x]; while (x1 + 1 < W2 && bot[x1 + 1] >= H2 * 0.8 && Math.abs(bot[x1 + 1] - bot[x]) <= 2) { x1++; fy = Math.max(fy, bot[x1]); }
+      out.push([x, x1, fy]); x = x1;
+    }
+    FOOT.set(im, out); return out;
+  }
   /* 마계 그림 (tools/art_bld/realm_gen.py → game/tex/realm): 관문 · 요새 · 마왕성 · 깃발 · 부러진 말뚝 · 뼈 */
   const REALMT = { meta: null, img: {} };
   if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/realm/realm.json").then((r) => r.json()).then((m) => {
