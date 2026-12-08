@@ -39,6 +39,15 @@ BEASTS = {
                "head lowered, pawing the ground, about to charge", "charging forward at full speed, head down", 14),
     "f_wolf": ("field", "a grey forest wolf with NARROW FIERCE amber eyes under a frowning brow (not big round eyes)", 30, "trotting, one front leg and the opposite back leg forward",
                "crouching low, head down, ready to pounce", "lunging forward with jaws open, legs stretched", 14),
+    # 가축(docs/RANCH.md): 들판 동물 그림체. 칸은 서기 · 걷기 · 풀 뜯기 · 놀람 (게임 쪽 칸 차례는 같다)
+    "l_cow": ("farm", "a gentle dairy cow with a big sturdy body, short curved horns, a pink muzzle, a cream coat with large brown patches and big simple dark eyes", 34,
+              "walking slowly, one front leg lifted", "grazing, head lowered to the grass", "startled, head up, stepping back", 16),
+    "l_sheep": ("farm", "a sheep with a big round fluffy cream-white wool coat, a black face, black ears and thin black legs, big simple dark eyes", 28,
+                "walking, one front leg lifted", "grazing, head lowered to the grass", "startled, hopping sideways", 14),
+    "l_sheep_shorn": ("farm", "a sheep with a black face, black ears and thin black legs, big simple dark eyes, right after its wool was SHORN OFF: the big fluffy wool cloud is completely GONE. The body is now SLIM and SMALL, about half as wide as before, a smooth narrow barrel shape of pale cream skin with only a thin short fuzz and a few short uneven clipping tufts. The thin legs look longer because the wool is gone. Same black face, ears and black legs, looking a bit surprised and chilly", 26,
+                      "walking, one front leg lifted", "grazing, head lowered to the grass", "startled, hopping sideways", 14),
+    "l_pig": ("farm", "a plump pink farm pig with a round snout, floppy ears, a curly tail and big simple dark eyes", 24,
+              "trotting, one front leg lifted", "sniffing and rooting the ground with its snout, head down", "startled, squealing, jumping back", 12),
     # 마수: 마왕군 그림체
     "b_wolf": ("army", "a demon wolf: lean and bigger than a normal wolf, dark ash-grey fur, a ridge of bone spikes along the spine, glowing red eyes",
                32, "running, legs stretched and gathered", "crouching low with hackles and spikes raised, snarling", "leaping forward in mid-air, jaws open, claws out", 16),
@@ -71,17 +80,24 @@ def refs_for(kind):
                                          "so the creature clearly belongs to this army. Menacing, not cute.")
 
 
+# 같은 짐승의 다른 모습: 이 원본 그림을 기준으로 함께 넣어 같은 얼굴 · 몸 · 크기로 뽑는다
+SAME_AS = {}   # 털 깎은 양은 기준 그림을 넣으면 몸까지 베껴 와서 글로만 맞춘다
+
+
 def gen(name):
     from google import genai
     from google.genai import types
     kind, what, _, mv, wu, st, _ = BEASTS[name]
-    refs, head = refs_for(kind)
+    refs, head = refs_for("field" if kind == "farm" else kind)
+    if name in SAME_AS:
+        refs = refs + [types.Part.from_bytes(data=open(os.path.join(WORK, "raw", f"{SAME_AS[name]}.png"), "rb").read(), mime_type="image/png")]
+        head += " The last image is this exact animal before: keep only its head, legs, outline style and the four poses; the body must change exactly as described (do NOT copy its body shape)."
     os.makedirs(os.path.join(WORK, "raw"), exist_ok=True)
     path = os.path.join(WORK, "raw", f"{name}.png")
     if os.path.exists(path):
         print("skip"); return
     prompt = (f"{head} The creature: {what}. Draw it as an animation sprite sheet of FOUR frames in ONE row, each frame in its own equal cell with wide empty space between: "
-              f"1) standing at rest; 2) {mv}; 3) WIND-UP: {wu}; 4) STRIKE: {st}. "
+              + (f"1) standing at rest; 2) {mv}; 3) {wu}; 4) {st}. " if kind == "farm" else f"1) standing at rest; 2) {mv}; 3) WIND-UP: {wu}; 4) STRIKE: {st}. ") +
               "The SAME creature in every frame (same body, colors, proportions and size), side view facing RIGHT, seen slightly from above like a top-down action game, feet on one common ground line. "
               "Each pose must be clearly different. Pixel art: crisp small square pixels, dark outline, light from the upper left, a few flat tone steps per material, no soft gradients, no blur, no glow halos. "
               "Pure flat magenta #FF00FF background everywhere. ABSOLUTELY NO TEXT, NO LABELS, NO NUMBERS, no grid lines, no ground, no shadow. Output only the image.")
@@ -184,7 +200,7 @@ def cut(name):
     frames, imgs = [], []
     for fn, crop in zip(FRAMES, ps):
         h = max(4, int(round(crop.shape[0] * k))); w = max(4, int(round(crop.shape[1] * k)))
-        a = RG.tidy(clean((snap_keep if kind == "field" else snap)(crop, w, h)), k=ncol)
+        a = RG.tidy(clean((snap_keep if kind in ("field", "farm") else snap)(crop, w, h)), k=ncol)
         a = ink(a)
         ys, xs = np.nonzero(a[..., 3] > 0)
         frames.append({"name": fn, "w": int(a.shape[1]), "h": int(a.shape[0]), "ax": int(round(np.median(xs))), "ay": int(a.shape[0])}); imgs.append(a)
@@ -207,22 +223,42 @@ VARIANTS = {
     "f_chicken": [["#5a2e1c", "#844626", "#a8623a", "#c88452"],  # 갈색
                   ["#24222a", "#3a3640", "#544e5a", "#706a76"],  # 검정
                   ["#8a5a1c", "#b47e2c", "#d6a446", "#ecc66a"]], # 금빛
+    # 가축: 한 벌이 램프 하나면 몸 색 전체, [[부위, 램프], …]면 부위마다 (소는 바탕 털 · 얼룩을 따로)
+    "l_cow": [[["patch", ["#24222a", "#3a3640", "#4e4a54"]]],                                   # 검정 얼룩
+              [["cream", ["#9a6a30", "#c08a44", "#d8a85c", "#e8c27a"]], ["patch", ["#6e4222", "#86542c"]]],   # 누렁
+              [["patch", ["#40241c", "#562e22", "#6a3a2a"]]]],                                  # 짙은 밤색 얼룩
+    "l_sheep": [["#5a5660", "#7e7a84", "#a8a4ac", "#c8c4ca"],   # 잿빛
+                ["#5a3a26", "#7a5236", "#9a6c48", "#b8885e"]],  # 밤색
+    "l_pig": [["#2e2a30", "#3e3a42", "#524c56", "#686270"],     # 검정
+              ["#6a3a24", "#8a5030", "#a86a42", "#c4885a"]],    # 밤색
 }
+VARIANTS["l_sheep_shorn"] = VARIANTS["l_sheep"]   # 털 깎은 양도 같은 차례의 털빛 (n번 양을 깎으면 n번 그림)
 
 
-def body_mask(name, a):
+def body_mask(name, a, part=None):
     import colorsys
     c = a[..., :3].astype(float) / 255; al = a[..., 3] > 0
     hsv = np.array([[colorsys.rgb_to_hsv(*c[y, x]) for x in range(a.shape[1])] for y in range(a.shape[0])])
     h, s_, v = hsv[..., 0] * 360, hsv[..., 1], hsv[..., 2]
     ink = (np.abs(a[..., :3].astype(int) - INK).sum(axis=2) < 30)
     if name == "f_chicken": m = (s_ < 0.3) & (v > 0.45)           # 흰 깃털 (볏 · 부리 · 발은 채도가 높다)
+    elif name == "l_cow" and part == "patch": m = (h > 10) & (h < 30) & (s_ > 0.45) & (v > 0.42) & (v < 0.68)   # 밤색 얼룩
+    elif name == "l_cow": m = (h > 22) & (h < 52) & (s_ < 0.42) & (v > 0.68)   # 크림 바탕 털 (주둥이 분홍 · 뿔 회색은 빠진다)
+    elif name.startswith("l_sheep"): m = (h > 20) & (h < 56) & (v > 0.6)        # 크림 털 · 살 (얼굴 · 다리는 검다)
+    elif name == "l_pig": m = ((h > 340) | (h < 15)) & (s_ > 0.25) & (v > 0.5)  # 분홍 살 (콧구멍 · 귓속 짙은 색은 남긴다)
     else: m = (h > 10) & (h < 50) & (s_ > 0.15) & (v > 0.18)     # 밤색 털 (눈은 짙고 무채색)
     return m & al & ~ink
 
 
 def recolor(name, a, ramp):
-    m = body_mask(name, a)
+    if ramp and not isinstance(ramp[0], str):   # 부위마다
+        for part, rp in ramp: a = recolor_part(name, a, rp, part)
+        return a
+    return recolor_part(name, a, ramp)
+
+
+def recolor_part(name, a, ramp, part=None):
+    m = body_mask(name, a, part)
     cols = sorted({tuple(a[y, x, :3]) for y, x in zip(*np.nonzero(m))}, key=lambda q: 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2])
     R = [tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) for h in ramp]
     to = {}; L = lambda q: 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2]; lo, hi = L(cols[0]), L(cols[-1])
@@ -238,7 +274,8 @@ def pub(_=None):
     """다 뗀 시트를 게임으로: game/tex/beast/{이름}.png + beast.json {이름: {f: [{x, y, w, h, ax, ay}…], v: 털빛 수}} (털빛은 {이름}_1.png …) (칸 차례: 서기 · 움직임 · 예고 · 덮치기)"""
     import shutil
     dst = os.path.join(ROOT, "game", "tex", "beast"); os.makedirs(dst, exist_ok=True)
-    meta = {}
+    jp = os.path.join(dst, "beast.json")
+    meta = json.load(open(jp)) if os.path.exists(jp) else {}   # 이 작업 폴더에 없는 짐승은 지금 게임 것을 그대로 둔다
     for name in BEASTS:
         src = os.path.join(WORK, "out", f"{name}.json")
         if not os.path.exists(src): continue
