@@ -1036,7 +1036,7 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .bossbar .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #1a1410; display: none; }
 .bossbar.lord .tick { display: block; } .bossbar .t1 { left: 33.33%; } .bossbar .t2 { left: 66.66%; }
 .bossbar.guard .fill { background: #8a6a94; border-top-color: #b494b8; }
-.touch .bossbar { bottom: 8px; width: min(420px, 50vw); }
+.touch .bossbar { top: 46px; bottom: auto; width: min(440px, 52vw); }   /* 휴대폰: 위가 잘 보인다 (아래는 엄지 · 단추 자리) */
 .game.winopen .keyhint, .game.winopen .tell, .game.fighting .tell, .game.fighting .keyhint, .game.fighting .cards { display: none; }
 .tell { position: absolute; left: 50%; bottom: calc(26px + 48px * var(--dot) + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 4; max-width: min(560px, calc(100% - 24px)); padding: 4px 14px; border: 9px solid transparent; border-image: url(ui/plaque.png) 6 fill / 9px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 12px; line-height: 1.5; color: #3a2416; text-align: center; pointer-events: none; animation: thinkin 0.3s ease-out; }
 .tipbox { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 10; }

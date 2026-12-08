@@ -1023,6 +1023,32 @@
         t.check(!p.alive, "마왕에게 지면 용사는 죽는다");
       } finally { Math.random = R0; if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); } }
     } },
+    { id: "demonroster", name: "마왕군 식구 (docs/FIGHT_LAYOUT.md 9-1): 전선 · 거점 싸움의 적은 마왕군 그림(병사 · 마수 · 속성 간부)을 쓰고, 마랑은 뛰어들고 박쥐는 가림막을 넘어 날며 돌 골렘은 내려찍고 거미줄은 느리게 한다", run(t) {
+      const W = t.w, p = t.p(); p.health = 10;
+      const R0 = Math.random; Math.random = () => 0.3;
+      try {
+        if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); }
+        const tex = typeof require !== "undefined" ? JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "tex", "realm", "realm.json"), "utf8")) : new Proxy({}, { get: () => true });   /* 브라우저에서는 그림 목록을 건너뛴다 */
+        W.war.active = true; p.at_war = true; G.startFight(W, "frontline"); let F = G.fight; F.inv = 99; F.maxHit = 99;
+        t.check(F.foes.every((f) => f.sp && tex[f.sp]) && F.foes.some((f) => f.sp.startsWith("b_")), `전선의 적은 마왕군 그림 (${F.foes.map((f) => f.sp).join(" · ")})`);
+        const all = ["s_spear", "s_archer", "s_shield", "s_shaman", "b_wolf", "b_boar", "b_bat", "b_spider", "b_golem", "o_fire", "o_frost", "o_storm", "o_shadow", "o_wind"];
+        t.check(all.every((k) => tex[k]) && ["s_spear", "b_wolf", "b_golem"].every((k) => tex[k + "_atk"]), "병사 · 마수 · 간부 그림이 다 있다 (공격 몸짓 포함)");
+        for (const f of F.foes) f.cd = 99;
+        const wolf = F.foes.find((f) => f.role === "pounce"); W.ppos = { x: wolf.x, y: wolf.y + 2.5 };
+        wolf.cd = 0.01; G.updateFight(W, 0.02); for (let i = 0; i < 20 && !wolf.dash; i++) G.updateFight(W, 0.03);
+        t.check(!!wolf.dash, "마랑은 예고 뒤 뛰어든다");
+        const bat = F.foes.find((f) => f.role === "bat"); F.cover = [{ x: bat.x + 0.5, y: bat.y, kind: "rock", r: 0.6, hp: -1 }];
+        bat.dash = { vx: 9, vy: 0, t: 0.3 }; const bx = bat.x; G.updateFight(W, 0.1); t.check(bat.x > bx + 0.5 && bat.dash !== null || bat.x > bx + 0.5, "박쥐는 가림막을 넘어 날아간다");
+        F.cover = []; G.endFight(W, "fled"); G.updateFight(W, 3);
+        // 골렘 · 거미 (마왕성 부르기에서 나오는 마수)
+        G.startFight(W, "frontline"); F = G.fight; F.inv = 0; F.maxHit = 99; for (const f of F.foes) f.cd = 99;
+        const g = F.foes[0]; Object.assign(g, { role: "golem", hp: 8, max: 8, dash: null, wind: 0, rec: 0, cd: 0.01 }); W.ppos = { x: g.x, y: g.y + 1.2 };
+        const h0 = F.hits; G.updateFight(W, 0.02); for (let i = 0; i < 40 && F.hits === h0; i++) G.updateFight(W, 0.03);
+        t.check(F.hits > h0, "돌 골렘이 내려찍는다");
+        F.inv = 0; F.shots.push({ x: W.ppos.x + 0.3, y: W.ppos.y, ox: W.ppos.x + 3, oy: W.ppos.y, vx: -1, vy: 0, kind: "web", from: "foe", life: 5, t: 0 }); G.updateFight(W, 0.02);
+        t.check(F.slow > 1.5, "거미줄에 맞으면 느려진다");
+      } finally { Math.random = R0; if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); } }
+    } },
     { id: "hungerwarn", name: "굶주림 경고: 밥값이 없어 배가 고프거나 굶주려 몸이 상하면 하루 한 번 알린다 (조용히 굶어 죽지 않게)", run(t) {
       const W = t.w, p = t.p(), e = t.e(); const logs = []; const L0 = G.onLog; G.onLog = (x, tone) => logs.push([x, tone]);
       const g0 = p.gold, h0 = p.hunger, hp0 = p.health; delete e.hungerDay;

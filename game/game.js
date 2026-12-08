@@ -1184,7 +1184,7 @@
    * G는 속성 특기, X는 속성 바꾸기. 다섯 번 맞거나 체력이 다하면 쓰러지고, 싸움터에서 멀리(18칸) 벗어나면 물러난 것이 된다.
    * 시간은 그대로 흐른다(현실 1초 = 게임 1분). 저장하지 않는다(불러오면 싸움은 없던 일) */
   let fight = null;
-  const FS = { arrow: 6, bullet: 13, fireball: 4, ember: 3.5, shard: 8, blade: 6, shade: 7, seek: 4 };
+  const FS = { arrow: 6, bullet: 13, fireball: 4, ember: 3.5, shard: 8, blade: 6, shade: 7, seek: 4, web: 5.5 };
   /** (x, y) 가까이에서 둘레가 트인 빈 땅 (싸움터 자리) */
   function openGround(w, x, y) {
     const open = (cx, cy) => { let k = 0; for (let dy = -4; dy <= 4; dy++) for (let dx = -5; dx <= 5; dx++) if (walkable(w, cx + dx, cy + dy) && !townAt(cx + dx, cy + dy)) k++; return k; };
@@ -1263,14 +1263,15 @@
     for (let i = 0; i < n; i++) {
       let fx = ax + (i - (n - 1) / 2) * 2.2, fy = ay - 3.5 - (i % 2) * 1.0;
       for (let k = 0; k < 6 && !walkable(w, Math.floor(fx), Math.floor(fy)); k++) fy += 0.8; // 걸을 수 있는 칸에 세운다
-      const role = (ROLES[isFront ? "demon" : battleStyle(w, foeNat) === "gun" ? "gun" : "def"])[i % 5] || "shoot", fh = hp + (role === "shield" ? 1 : 0);
-      foes.push({ x: fx, y: fy, hp: fh, max: fh, kind: kinds[i % kinds.length], role, face: [0, 1], cd: 1.2 + Math.random() * 1.5, dir: Math.random() < 0.5 ? -1 : 1, frozen: 0, rooted: 0, burn: 0, n: soldierLook(w, isFront ? null : foeNat, i, isFront) });
+      const role = (ROLES[isFront ? "demon" : battleStyle(w, foeNat) === "gun" ? "gun" : "def"])[i % 5] || "shoot", fh = role === "bat" ? 1.5 : hp + (role === "shield" ? 1 : 0);
+      const fo = { x: fx, y: fy, hp: fh, max: fh, kind: kinds[i % kinds.length], role, beast: role === "charge" && isFront && i % 2 ? "boar" : null, face: [0, 1], cd: 1.2 + Math.random() * 1.5, dir: Math.random() < 0.5 ? -1 : 1, frozen: 0, rooted: 0, burn: 0, n: soldierLook(w, isFront ? null : foeNat, i, isFront) };
+      foes.push(isFront ? demonLook(fo) : fo);   /* 마왕군은 마왕군 그림 · 마수 */
     }
     const myNat = isFront ? (w.towns[p.home] || {}).nation : natSide(w);
     for (let i = 0; i < 3; i++) allies.push({ x: ax + (i - 1) * 2.5, y: ay + 5, hp: 3, cd: 1 + Math.random(), n: soldierLook(w, myNat, i + 10, false) });
     fight = { kind, arena: [ax, ay], foes, allies, shots: [], warns: [], fx: [], t: 0, dur: 150, hits: 0, maxHit: 5, spec: 0, fire: 0, wall: 0, slow: 0, root: 0, inv: 0,
       foeName: isFront ? "마왕군" : `${A.nationName(w, foeNat)} 병사`, myEls: myMagic(w), done: null };
-    placeCover(w, fight, ax, ay);
+    placeCover(w, fight, ax, ay); revealRealm(w, { x: ax, y: ay - 3 });
     ensureSpell(w);
     const what = kinds.map(battleStyleName).join("·");
     return { ok: true, text: "싸움터로 나섰다." };
@@ -1278,10 +1279,20 @@
   /* 2단계 (docs/FIGHT_LAYOUT.md 4-4): 전선 값이 판을 정한다. 밀리면 마을 지키기(목책 · 물결 셋 · 틈 막기), 밀면 관문 치기(적 목책 · 대장 · 깃발) */
   const SIEGE = { defend: { dur: 100, gap: 3, breachMax: 3, waves: [["raider", "charge", "raider", "shoot"], ["shield", "raider", "shoot", "charge", "raider"], ["charge", "raider", "shield", "raider", "shoot", "charge"]] },
     assault: { dur: 150, flagHp: 8, capHp: 14, slamR: 2.4 } };
+  /* 마왕군 식구 그림 (tools/art_bld/realm_roster_gen.py): 역할 · 속성으로 고른다. 사람 그림 대신 */
+  const OFFICER_EL = new Set(["fire", "frost", "storm", "shadow", "wind"]);
+  function demonLook(f) {
+    const r = f.role, k = f.kind;
+    f.sp = r === "pounce" || r === "raider" ? "b_wolf" : r === "bat" ? "b_bat" : r === "web" ? "b_spider" : r === "golem" ? "b_golem"
+      : r === "charge" ? (f.beast === "boar" ? "b_boar" : "s_spear") : r === "shield" ? "s_shield" : r === "shoot" ? (k === "arrow" || k === "gun" ? "s_archer" : "s_shaman")
+      : r === "captain" ? (OFFICER_EL.has(k) ? "o_" + k : "boss_officer") : null;
+    if (r === "bat") f.fly = true;
+    return f;
+  }
   function fSpawn(w, F, role, x, y, kinds) {
     let fy = y; for (let k = 0; k < 6 && !walkable(w, Math.floor(x), Math.floor(fy)); k++) fy += 0.8;
-    const hp = role === "raider" ? 2 : role === "shield" ? 4 : role === "captain" ? SIEGE.assault.capHp : role === "lord" ? LORD.hp : 3;
-    F.foes.push({ x, y: fy, hp, max: hp, kind: kinds[F.foes.length % kinds.length], role, face: [0, 1], cd: 1 + Math.random() * 1.5, dir: Math.random() < 0.5 ? -1 : 1, frozen: 0, rooted: 0, burn: 0, n: soldierLook(w, null, F.foes.length + 40, true) });
+    const hp = role === "raider" ? 2 : role === "shield" ? 4 : role === "captain" ? SIEGE.assault.capHp : role === "lord" ? LORD.hp : role === "bat" ? 1.5 : role === "golem" ? 8 : 3;
+    F.foes.push(demonLook({ x, y: fy, hp, max: hp, kind: role === "web" ? "web" : kinds[F.foes.length % kinds.length], role, beast: role === "charge" && Math.random() < 0.4 ? "boar" : null, face: [0, 1], cd: 1 + Math.random() * 1.5, dir: Math.random() < 0.5 ? -1 : 1, frozen: 0, rooted: 0, burn: 0, n: soldierLook(w, null, F.foes.length + 40, true) }));
   }
   function spawnWave(w, F, roles) { const [ax, ay] = F.arena, kinds = foeKinds(w, "demon"); roles.forEach((r, i) => fSpawn(w, F, r, ax + (i - (roles.length - 1) / 2) * 1.8, ay - 5 - (i % 2) * 0.8, kinds)); }
   function startSiege(w, kind) {
@@ -1305,7 +1316,7 @@
     else {
       fight.foes.push({ x: ax, y: ay - 3.6, hp: S.flagHp, max: S.flagHp, kind: "none", role: "flag", face: [0, 1], cd: 99, dir: 1, frozen: 0, rooted: 0, burn: 0, n: null });
       fSpawn(w, fight, "captain", ax, ay - 2.6, node && node.el ? [node.el] : kinds); fight.foes[fight.foes.length - 1].cd = 2.5;   /* 요새 간부는 그 요새의 속성 */
-      for (const [r, ox, oy] of [["shoot", -4, -2.4], ["shoot", 4, -2.4], ["charge", -2.5, -0.2], ["shield", 0, -0.4], ["charge", 2.5, -0.2]]) fSpawn(w, fight, r, ax + ox, ay + oy, kinds);
+      for (const [r, ox, oy] of [["shoot", -4, -2.4], ["web", 4, -2.4], ["pounce", -2.5, -0.2], ["shield", 0, -0.4], ["charge", 2.5, -0.2], ["bat", 0, -3.2]]) fSpawn(w, fight, r, ax + ox, ay + oy, kinds);
       fight.cover.push(...[[-5.5, 1.0, "rock"], [5, 1.4, "barrel"], [-2.5, 2.2, "crates"]].map(([ox, oy, k]) => ({ x: ax + ox, y: ay + oy, kind: k, r: k === "rock" ? 0.6 : 0.5, hp: k === "rock" ? -1 : 3 })).filter((c) => walkable(w, Math.floor(c.x), Math.floor(c.y))));
     }
     ensureSpell(w);
@@ -1407,7 +1418,7 @@
       else if (m === "volley") { const n = ph === 1 ? 3 : 5; for (let i = 0; i < n; i++) fShoot(f.x, f.y - 1, a0 + (i - (n - 1) / 2) * 0.22, f.kind === "fire" ? "fireball" : "shade", "foe", f.kind === "fire" ? { boom: 1.1 } : {}); if (ph >= 2) f.seq = [{ gap: 0.45, go: () => { const a1 = Math.atan2(w.ppos.y - f.y, w.ppos.x - f.x); for (let i = 0; i < n; i++) fShoot(f.x, f.y - 1, a1 + (i - (n - 1) / 2) * 0.22 + 0.11, "shade", "foe"); } }]; else f.rec = 0.9; }
       else if (m === "charge") { const len = Math.min(9, d + 2.5); f.dash = { vx: Math.cos(f.aimA) * 10, vy: Math.sin(f.aimA) * 10, t: len / 10 }; }
       else if (m === "ring") { const ring = (off) => { for (let i = 0; i < 14; i++) fShoot(f.x, f.y - 1, off + i * Math.PI * 2 / 14, "shade", "foe"); }; fx(F, "심연의 낫", f.x, f.y); ring(0); f.seq = ph >= 3 ? [{ gap: 0.35, go: () => ring(Math.PI / 14) }, { gap: 0.35, go: () => ring(0) }] : [{ gap: 0.4, go: () => ring(Math.PI / 14) }]; }
-      else if (m === "summon") { fx(F, "암흑 장막", f.x, f.y); for (const ox of [-2.2, 2.2]) fSpawn(w, F, ph >= 3 ? "charge" : Math.random() < 0.5 ? "charge" : "shoot", f.x + ox, f.y + 1.2, kinds); f.rec = 0.8; }
+      else if (m === "summon") { fx(F, "암흑 장막", f.x, f.y); const pick = ph >= 3 ? ["golem", "pounce"] : [Math.random() < 0.5 ? "pounce" : "web", "bat"]; pick.forEach((r, i) => fSpawn(w, F, r, f.x + (i ? 2.2 : -2.2), f.y + 1.2, kinds)); f.rec = 0.8; }   // 마수를 부른다
       else if (m === "meteor") { const n = ph >= 3 ? 6 : 4; f.seq = Array.from({ length: n }, (_, i) => ({ gap: 0.32, go: () => { const t = w.ppos, x = t.x + (i ? (Math.random() - 0.5) * 2.5 : 0), y = t.y + (i ? (Math.random() - 0.5) * 2 : 0); F.warns.push({ type: "vent", meteor: true, x, y, r: 1.2, t: 0.9, t0: 0.9 }); } })); }
       else if (m === "sweep") { f.seq = [-0.5, 0, 0.5].map((o, i) => ({ gap: 0.3, go: () => { const a = Math.atan2(w.ppos.y - f.y, w.ppos.x - f.x) + (ph >= 3 ? o * 1.4 : o); F.warns.push({ type: "beam", x0: f.x, y0: f.y - 1, a, t: 0.75 }); } })); }
       else if (m === "blink") { fx(F, "그림자 걸음", f.x, f.y); const a = Math.random() * Math.PI * 2; let nx = me.x + Math.cos(a) * 2.2, ny = me.y + Math.sin(a) * 2.2; if (!fWalk(w, nx, ny)) { nx = me.x; ny = me.y - 2.2; } if (fWalk(w, nx, ny)) { f.x = nx; f.y = ny; } fx(F, "그림자 걸음", f.x, f.y); f.move = "slam"; f.last = "slam"; f.wind = 0.55; F.warns.push({ type: "slam", f, r: R, t: 0.55, t0: 0.55 }); return; }
@@ -1428,7 +1439,7 @@
   const FOE = { wind: 0.5, rec: 0.6, stag: 0.35, push: 3.2, interruptCd: 1.1, closeRetreat: 1.0,
     chargeWind: 0.75, dashV: 11, dashLen: 7, bonk: 1.3, shieldWind: 0.55, turn: 1.6, guard: 0.35 };
   /* 적의 역할 (docs/FIGHT_LAYOUT.md 8): 돌격 = 띠로 예고하고 곧게 달려든다(막히면 멈칫) · 사수 = 가림막 뒤에서 쏜다 · 방패 = 앞을 막고 다가와 친다(옆 · 뒤가 빈다) */
-  const ROLES = { demon: ["charge", "shoot", "shield", "charge", "shoot"], gun: ["shoot", "shield", "shoot", "charge"], bandit: ["charge", "shoot", "shoot"], def: ["shield", "shoot", "charge", "shoot"] };
+  const ROLES = { demon: ["pounce", "shoot", "shield", "charge", "bat"], gun: ["shoot", "shield", "shoot", "charge"], bandit: ["charge", "shoot", "shoot"], def: ["shield", "shoot", "charge", "shoot"] };
   /* 가림막: 바위 · 상자 · 통은 탄과 걸음을 막는다(상자 · 통은 세 번 맞으면 부서진다). 풀숲은 막지 않고 숨겨 준다 */
   const COVER_SPOTS = [[-5.5, -1.8, "rock"], [-1.5, -1.2, "crates"], [2.5, -2.0, "rock"], [6, -1.0, "barrel"], [-3, 1.4, "barrel"], [3.8, 1.0, "rock"], [-7.5, 0.5, "bush"], [7.5, 2.0, "bush"]];
   function placeCover(w, F, ax, ay) {
@@ -1697,6 +1708,7 @@
     else if (k === "verdant") { f.cd = 2.2 + Math.random(); for (let i = 0; i < 2; i++) fight.warns.push({ type: "root", x: tx + (Math.random() - 0.5) * 3, y: ty + (Math.random() - 0.5) * 2, t: 0.9 }); }
     else if (k === "light") { f.cd = 2.8 + Math.random(); fight.warns.push({ type: "beam", x0: f.x, y0: f.y, a, t: 0.8 }); }
     else if (k === "shadow") { f.cd = 1.6 + Math.random(); fShoot(f.x, f.y, a, "shade", "foe"); }
+    else if (k === "web") { f.cd = 2.4 + Math.random(); fShoot(f.x, f.y, a, "web", "foe"); }   // 거미줄: 맞으면 느려진다
     else { f.cd = 2; fShoot(f.x, f.y, a, "seek", "foe"); }
   }
   /** 실시간: 화면이 매 프레임 부른다 */
@@ -1706,7 +1718,7 @@
     if (!p || !p.alive || !me) { fight = null; return; }
     F.t += dt; F.inv = Math.max(0, F.inv - dt); F.spec = Math.max(0, F.spec - dt); if (F.specs) for (let i = 0; i < 3; i++) F.specs[i] = Math.max(0, F.specs[i] - dt); F.fire = Math.max(0, F.fire - dt); F.wall = Math.max(0, F.wall - dt);
     F.rollCd = Math.max(0, (F.rollCd || 0) - dt);
-    if (F.node) revealRealm(w);   /* 마계 거점 싸움: 싸우는 곳 둘레가 열린다 */
+    revealRealm(w);   /* 마계 안에서 싸우면 싸우는 곳 둘레가 열린다 */
     if (F.roll) {   /* 구르기: 막히면 거기서 멈춘다 */
       const nx = me.x + F.roll.vx * dt, ny = me.y + F.roll.vy * dt;
       if (fWalk(w, nx, me.y)) w.ppos.x = nx; if (fWalk(w, w.ppos.x, ny)) w.ppos.y = ny;
@@ -1749,7 +1761,7 @@
       }
       if (f.dash) {   // 돌진: 곧게 달린다. 가림막 · 벽에 부딪히면 멈칫(빈틈)
         const nx = f.x + f.dash.vx * dt, ny = f.y + f.dash.vy * dt;
-        if (!fWalk(w, nx, ny)) { f.dash = null; f.stag = FOE.bonk; pushFx(F.fx, { x: f.x, y: f.y - 0.6, t: 0.3, ring: 0.7, color: "#efe3c4" }); feel("small"); continue; }
+        if (!f.fly && !fWalk(w, nx, ny)) { f.dash = null; f.stag = FOE.bonk; pushFx(F.fx, { x: f.x, y: f.y - 0.6, t: 0.3, ring: 0.7, color: "#efe3c4" }); feel("small"); continue; }
         f.x = nx; f.y = ny;
         if (Math.hypot(me.x - f.x, me.y - f.y) < 0.8) { fHitMe(w, "돌진"); f.dash = null; f.rec = FOE.rec; continue; }
         if ((f.dash.t -= dt) <= 0) { f.dash = null; f.rec = 0.9; }
@@ -1758,7 +1770,9 @@
       if (f.wind > 0) {   // 예고: 선 채로 노린다
         f.wind -= dt;
         if (f.wind <= 0) {
-          if (f.role === "charge") { const a = Math.atan2(f.aim.y - f.y, f.aim.x - f.x), len = Math.min(FOE.dashLen, Math.hypot(f.aim.x - f.x, f.aim.y - f.y) + 1.5); f.dash = { vx: Math.cos(a) * FOE.dashV, vy: Math.sin(a) * FOE.dashV, t: len / FOE.dashV }; }   /* 노린 자리 조금 너머까지만 */
+          if (f.role === "pounce" || f.role === "bat") { const a = Math.atan2(f.aim.y - f.y, f.aim.x - f.x), len = Math.min(f.role === "bat" ? 5 : 4.5, Math.hypot(f.aim.x - f.x, f.aim.y - f.y) + 0.8), v = f.role === "bat" ? 9 : 12; f.dash = { vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: len / v }; }   // 마랑은 뛰어들고, 박쥐는 내리꽂는다
+          else if (f.role === "golem") { pushFx(F.fx, { x: f.x, y: f.y, t: 0.35, ring: 2, color: "#cc7a66" }); feel("medium"); if (Math.hypot(me.x - f.x, me.y - f.y) < 2) fHitMe(w, "골렘"); for (const a of F.allies) if (a.hp > 0 && Math.hypot(a.x - f.x, a.y - f.y) < 2) a.hp -= 1; f.rec = 1.2; }   // 돌 골렘: 두 주먹 내려찍기
+          else if (f.role === "charge") { const a = Math.atan2(f.aim.y - f.y, f.aim.x - f.x), len = Math.min(FOE.dashLen, Math.hypot(f.aim.x - f.x, f.aim.y - f.y) + 1.5); f.dash = { vx: Math.cos(a) * FOE.dashV, vy: Math.sin(a) * FOE.dashV, t: len / FOE.dashV }; }   /* 노린 자리 조금 너머까지만 */
           else if (f.role === "shield") { if (Math.hypot(me.x - f.x, me.y - f.y) < 1.9) fHitMe(w, "방패"); pushFx(F.fx, { x: f.x + f.face[0] * 0.8, y: f.y + f.face[1] * 0.8, t: 0.25, ring: 0.6, color: "#c8c8c8" }); f.rec = FOE.rec; }
           else { fightFoeAttack(f, f.aim.x, f.aim.y); f.rec = FOE.rec; }
         }
@@ -1774,6 +1788,9 @@
         if (f.y < F.line - 0.2) { const st = (F.cover || []).filter((c) => c.kind === "stake"), op = st.filter((c) => c.hp === 0), tg = (op.length ? op : st).sort((a, c) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(c.x - f.x, c.y - f.y))[0]; if (tg) toward(tg.x, tg.y + 0.9, 2.0); }
         else toward(f.x, F.line + 3, 2.0);
       }
+      else if (f.role === "bat") { f.ang = (f.ang ?? Math.random() * 6) + dt * 1.6; const tx = me.x + Math.cos(f.ang) * 3, ty = me.y + Math.sin(f.ang) * 2 - 0.4, L = Math.hypot(tx - f.x, ty - f.y) || 1; f.x += (tx - f.x) / L * 3 * dt; f.y += (ty - f.y) / L * 3 * dt; }   // 박쥐: 날아서 가림막을 넘어 내 둘레를 돈다
+      else if (f.role === "golem") { if (d > 1.8) toward(me.x, me.y, 0.6); }   // 돌 골렘: 느리게 다가온다
+      else if (f.role === "pounce") { if (d > 3) toward(me.x, me.y, 3.0); else if (!step(f.dir * 1.6, 0)) f.dir *= -1; }   // 마랑: 빠르게 다가와 둘레를 맴돈다
       else if (f.role === "shield") { if (d > 1.4) toward(me.x, me.y, 1.1); }   // 방패: 천천히 다가온다
       else if (f.role === "charge") { if (d > 5.5) toward(me.x, me.y, 1.6); else if (d < 3) toward(f.x * 2 - me.x, f.y * 2 - me.y, 1.2); else if (!step(f.dir * 1.0, 0)) f.dir *= -1; }   // 돌격: 달려들 거리를 잡는다
       else {   // 사수: 가까운 가림막 뒤(나와 반대쪽)에 선다. 없으면 예전처럼 좌우로
@@ -1791,10 +1808,15 @@
       if (f.role === "shield" && d > 1.9) f.cd = Math.max(f.cd, 0.2);   // 방패는 붙어서 친다
       if (f.role === "charge" && d > 8) f.cd = Math.max(f.cd, 0.3);
       if (f.role === "raider") f.cd = 99;
+      if ((f.role === "pounce" || f.role === "bat") && d > 3.8) f.cd = Math.max(f.cd, 0.2);
+      if (f.role === "golem" && d > 2.3) f.cd = Math.max(f.cd, 0.2);
       if (f.cd <= 0) {   // 예고부터 (칠 때 cd를 다시 정한다)
         const al = F.allies.filter((x) => x.hp > 0), tgt = f.role !== "shoot" || Math.random() < 0.75 || !al.length ? me : fNearest(f.x, f.y, al);
         f.aim = { x: tgt.x, y: tgt.y };
         if (f.role === "charge") { f.wind = FOE.chargeWind; f.cd = 3 + Math.random() * 1.5; F.warns.push({ type: "lane", f, a: Math.atan2(tgt.y - f.y, tgt.x - f.x), len: Math.min(FOE.dashLen, Math.hypot(tgt.x - f.x, tgt.y - f.y) + 1.5), t: FOE.chargeWind, t0: FOE.chargeWind }); }
+        else if (f.role === "pounce") { f.wind = 0.45; f.cd = 2.2 + Math.random(); F.warns.push({ type: "lane", f, a: Math.atan2(tgt.y - f.y, tgt.x - f.x), len: Math.min(4.5, Math.hypot(tgt.x - f.x, tgt.y - f.y) + 0.8), t: 0.45, t0: 0.45 }); }
+        else if (f.role === "bat") { f.wind = 0.35; f.cd = 2.6 + Math.random(); }
+        else if (f.role === "golem") { f.wind = 1.0; f.cd = 3 + Math.random(); F.warns.push({ type: "slam", f, r: 2, t: 1.0, t0: 1.0 }); }
         else if (f.role === "shield") { f.wind = FOE.shieldWind; f.cd = 2.2 + Math.random(); }
         else { f.wind = FOE.wind; f.cd = 9; }
       }
@@ -1842,7 +1864,7 @@
         if (F.wall > 0 && b.y < me.y && b.y > me.y - 2 && Math.abs(b.x - me.x) < 2.2) { F.shots.splice(i, 1); continue; } // 바위 방벽
         if (F.ward && Math.hypot(b.x - me.x, b.y - me.y) < F.ward.r) { F.shots.splice(i, 1); continue; }   // 불의 장막
         const rr = { fireball: 0.45, ember: 0.25, shard: 0.25, blade: 0.3, shade: 0.25, seek: 0.3 }[b.kind] || 0.2;
-        if (Math.hypot(b.x - me.x, b.y - me.y) < 0.35 + rr) { if (fHitMe(w, b.kind) && b.kind === "shard") F.slow = 1.5; F.shots.splice(i, 1); continue; }
+        if (Math.hypot(b.x - me.x, b.y - me.y) < 0.35 + rr) { if (fHitMe(w, b.kind) && (b.kind === "shard" || b.kind === "web")) F.slow = b.kind === "web" ? 2.2 : 1.5; F.shots.splice(i, 1); continue; }
         const al = F.allies.find((x) => x.hp > 0 && Math.hypot(b.x - x.x, b.y - x.y) < 0.5); if (al) { al.hp -= 1; F.shots.splice(i, 1); }
       } else {
         const f = fLive().find((x) => Math.hypot(x.x - b.x, x.y - b.y) < 0.55); if (f) { fDamage(f, b.from === "ally" ? (Math.random() < 0.5 ? 1 : 0) : b.dmg, b.k, { x: b.x - b.vx, y: b.y - b.vy }); F.shots.splice(i, 1); }

@@ -921,11 +921,24 @@
           }
           if (f.role === "captain") {   /* 관문의 대장: 두 배 크기, 머리 위 긴 체력 막대 */
             b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 11, 3, 0, 0, Math.PI * 2); b.fill();
-            const oim = realmImg("boss_officer"), otop = oim ? sy - oim.height / RES - 8 : sy - 84;   /* 요새 간부 그림 */
+            const oim = realmImg(f.sp || "boss_officer") || realmImg("boss_officer"), otop = oim ? sy - oim.height / RES - 8 : sy - 84;   /* 요새 간부 그림: 요새 속성대로 */
             if (oim) blitFoot(b, f.hurt > 0 && this.whiteFlash ? this.whiteFlash(oim) : oim, sx, sy + 1 - (f.wind > 0 ? 0 : Math.floor(this.t * 2 + 1) % 2));
             else this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0), false, { scale: 2, flash: f.hurt > 0 });
             b.fillStyle = "#1a1410"; b.fillRect(sx - 15, otop, 30, 4); b.fillStyle = "#e0604a"; b.fillRect(sx - 14, otop + 1, Math.round(28 * Math.max(0, f.hp / f.max)), 2);
             if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, otop - 14, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, otop - 13, 4, 6); b.fillRect(sx - 2, otop - 5, 4, 2); }
+            return;
+          }
+          const dim = foe && f.sp && f.role !== "captain" && f.role !== "lord" ? realmImg(f.sp) : null;
+          if (dim) {   /* 마왕군 · 마수 그림: 예고 · 공격 땐 공격 몸짓, 나를 바라본다. 박쥐는 떠서 출렁인다 */
+            const atk = (f.wind > 0 || f.dash || (f.rec > 0 && f.rec > 0.3)) && realmImg(f.sp + "_atk"), im2 = atk || dim, me = w.ppos, flip = me && me.x < f.x - 0.1;
+            const lift = f.fly ? 10 + Math.round(Math.sin(this.t * 6 + f.x) * 2) : (f.wind > 0 || f.dash ? 0 : Math.floor(this.t * 2 + f.x) % 2);
+            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 1, Math.max(4, im2.width / RES / 2.5), 2, 0, 0, Math.PI * 2); b.fill();
+            blitFootFlip(b, f.hurt > 0 || f.stag > 0.25 ? this.whiteFlash(im2) : im2, sx, sy + 1 - lift, flip);
+            const top = sy - im2.height / RES - lift - 5;
+            b.fillStyle = "#1a1410"; b.fillRect(sx - 7, top, 14, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - 6, top + 1, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
+            if (f.wind > 0 && f.role !== "pounce" && f.role !== "bat" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, top - 14, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, top - 13, 4, 6); b.fillRect(sx - 2, top - 5, 4, 2); }
+            if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - im2.width / RES / 2 - 1, top + 4, im2.width / RES + 2, sy - top - 2); }
+            if (f.rooted > 0) { b.fillStyle = (ELc.verdant || {}).color || "#6cbf5a"; b.fillRect(sx - 8, sy - 1, 16, 3); }
             return;
           }
           if (f.role === "shield" && f.face && f.face[1] < -0.3) this.shieldPlate(b, f, sx, sy);   /* 등을 보이면 방패가 몸 뒤로 */
@@ -2142,6 +2155,8 @@
     for (const k of ks) { const im = new Image(); im.onload = () => { REALMT.img[k] = im; if (++n === ks.length) REALMT.meta = m; }; im.src = `tex/realm/${k}.png`; }
   }).catch(() => {});
   const realmImg = (k) => (REALMT.meta && REALMT.img[k]) || null;
+  /** 좌우를 뒤집어 그리기 (마왕군 · 마수가 나를 바라보게) */
+  const blitFootFlip = (b, im, fx, fy, flip) => { if (!flip) return blitFoot(b, im, fx, fy); b.save(); b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); blitFoot(b, im, 0, fy); b.restore(); };
   /** 그림 한 장을 발끝(가운데 아래)이 (fx, fy)에 오게 (RES 2: 그림 2픽셀 = 세계 1픽셀) */
   const blitFoot = (b, im, fx, fy, sx0 = 0, sw = im.width) => b.drawImage(im, sx0, 0, sw, im.height, Math.round((fx - sw / RES / 2) * RES) / RES, Math.round((fy - im.height / RES) * RES) / RES, sw / RES, im.height / RES);
   const DEV_OBJ = () => ({ [O.PALIV]: "paliv", [O.STONEWV]: "stonewv", [O.WELL]: "well", [O.FOUNTAIN]: "fountain", [O.STALL]: "stall", [O.STALL2]: "stall2", [O.PALI]: "pali", [O.STONEW]: "stonew", [O.SITE]: "site", [O.DEVSIGN]: "devsign" });
