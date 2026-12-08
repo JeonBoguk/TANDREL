@@ -1319,7 +1319,7 @@
     return { ok: true, text: "싸움터로 나섰다." };
   }
   /* 2단계 (docs/FIGHT_LAYOUT.md 4-4): 전선 값이 판을 정한다. 밀리면 마을 지키기(목책 · 물결 셋 · 틈 막기), 밀면 관문 치기(적 목책 · 대장 · 깃발) */
-  const SIEGE = { defend: { dur: 100, gap: 3, breachMax: 3, waves: [["raider", "charge", "raider", "shoot"], ["shield", "raider", "shoot", "charge", "raider"], ["charge", "raider", "shield", "raider", "shoot", "charge"]] },
+  const SIEGE = { defend: { dur: 100, gap: 3, breachMax: 3, waves: [["raider", "pounce", "raider", "shoot"], ["shield", "raider", "bat", "charge", "raider"], ["golem", "raider", "pounce", "raider", "bat", "web"]] },
     assault: { dur: 150, flagHp: 8, capHp: 14, slamR: 2.4 } };
   /* 마왕군 식구 그림 (tools/art_bld/realm_roster_gen.py): 역할 · 속성으로 고른다. 사람 그림 대신 */
   const OFFICER_EL = new Set(["fire", "frost", "storm", "shadow", "wind"]);
