@@ -871,8 +871,9 @@
         t.check(f.wind > 0 && F.shots.length === 0, `쏘기 전에 예고한다 (예고 ${f.wind && f.wind.toFixed(2)}초, 화살 ${F.shots.length})`);
         const x0 = f.x, y0 = f.y; for (let i = 0; i < 10; i++) G.updateFight(W, 0.03);
         t.check(Math.hypot(f.x - x0, f.y - y0) < 0.01 && F.shots.length === 0, "예고 중엔 서서 쏘지 않는다");
+        let fired = 0; F.shots.push = (...a) => { fired += a.length; return Array.prototype.push.apply(F.shots, a); };   /* 쏜 순간을 센다 (곁의 울타리 · 나무에 바로 막혀도) */
         for (let i = 0; i < 10; i++) G.updateFight(W, 0.03);
-        t.check(F.shots.length > 0 && f.rec > 0, `예고가 끝나면 쏘고 빈틈이 생긴다 (화살 ${F.shots.length}, 빈틈 ${f.rec && f.rec.toFixed(2)})`);
+        t.check(fired > 0 && f.rec > 0, `예고가 끝나면 쏘고 빈틈이 생긴다 (화살 ${fired}, 빈틈 ${f.rec && f.rec.toFixed(2)})`); delete F.shots.push;
         F.shots.length = 0; f.rec = 0; f.cd = 0.01; G.updateFight(W, 0.02); t.check(f.wind > 0, "다시 예고");
         W.ppos = { x: f.x - 1, y: f.y }; const hx = f.x; G.fDamage(f, 0.1, null); G.updateFight(W, 0.05);
         t.check(f.wind === 0 && f.stag > 0 && f.x > hx, `맞으면 예고가 끊기고 비틀거리며 밀려난다 (밀림 ${(f.x - hx).toFixed(2)}칸)`);
@@ -959,10 +960,31 @@
         t.check(!!flag && !!cap && F.cover.some((c) => c.kind === "stake"), "관문: 깃발 · 대장 · 적 목책");
         const n0 = F.foes.length; cap.hp = cap.max / 2; cap.rec = 0; cap.wind = 0; cap.stag = 0; G.updateFight(W, 0.05);
         t.check(F.foes.length === n0 + 2, "대장이 반쯤 다치면 졸개 둘을 부른다");
-        const fr = W.war.front; G.fDamage(flag, 99, null); G.updateFight(W, 0.05);
+        const ch = G.ensureChain(W), at0 = ch ? ch.at : 0; G.fDamage(flag, 99, null); G.updateFight(W, 0.05);
         t.check(F.done === "won", "깃발을 꺾으면 이긴다");
-        G.updateFight(W, 3); t.check(W.war.front > fr, `관문을 깨면 전선이 오른다 (${fr} → ${W.war.front.toFixed(1)})`);
+        G.updateFight(W, 3); t.check(!ch || (ch.at === at0 + 1 && ch.nodes[at0].taken), `깃발을 꺾으면 그 거점을 빼앗는다 (${ch ? ch.nodes[at0].name : "-"})`);
       } finally { Math.random = R0; if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); } Object.assign(W.war, war0); p.at_war = at0; }
+    } },
+    { id: "warchain", name: "싸움 3단계 (docs/FIGHT_LAYOUT.md 4-1 · 4-2): 전선은 거점 사슬(관문 → 요새들 → 마왕성). 요새 수는 마왕 성격대로, 마계는 가 본 곳만 열리고, 기세가 차면 거점을 빼앗고 바닥나면 잃는다", run(t) {
+      const W = t.w, p = t.p(), war0 = JSON.parse(JSON.stringify({ ...W.war, refused: [] })), e = G.ext(W), seen0 = e.realmSeen;
+      const ev0 = W.events.slice(), mon0 = W.land && W.land.monuments ? W.land.monuments.slice() : null, towns0 = JSON.stringify(Object.values(W.towns).map((x) => [x.id, x.fallen, x.food]));   /* warDay가 남긴 사건 · 기념비 · 마을 형편은 되돌린다 (뒤 시험이 같은 세계를 쓴다) */
+      try {
+        W.war.active = true; W.war.chain = null; W.war.front = 50;
+        const L = A.lordOf(W); Object.assign(L, { cunning: 0.9, greed: 0.9, pride: 0.2 });
+        let ch = G.ensureChain(W); t.check(ch && ch.nodes.length === 5 && ch.nodes[0].kind === "gate", `교활 · 욕심 많은 마왕: 관문 + 요새 넷 (${ch && ch.nodes.length})`);
+        W.war.chain = null; Object.assign(L, { cunning: 0.2, greed: 0.2, pride: 0.9 }); ch = G.ensureChain(W);
+        t.check(ch.nodes.length === 2, `오만한 마왕: 요새 하나 (${ch.nodes.length - 1})`);
+        const fort = ch.nodes[1];
+        t.check(G.inRealm(fort.x, fort.y) && G.MAP.getT(Math.floor(fort.x), Math.floor(fort.y + 2)) === G.T.WASTE, "요새는 마계 땅에 있다");
+        e.realmSeen = {}; t.check(G.realmSeen(W, ch.nodes[0].x, ch.nodes[0].y) && !G.realmSeen(W, fort.x, fort.y - 1), "처음엔 관문만 보이고 요새는 가려져 있다");
+        W.ppos = { x: fort.x, y: fort.y + 3 }; G.revealRealm(W); t.check(G.realmSeen(W, fort.x, fort.y - 1), "가 보면 열린다");
+        t.check(!!G.nodeAt(W, fort.x, fort.y - 0.5), "요새 건물 자리는 막혀 있다");
+        // 기세가 차면 빼앗고, 바닥나면 잃는다 (엔진 warDay)
+        const g0 = W.rng.gauss; W.war.hero_wait = 99;
+        W.rng.gauss = () => 50; W.war.front = 100; A._.warDay(W); t.check(ch.at === 1 && ch.nodes[0].taken && W.war.front > 40 && W.war.front < 70, `기세가 차면 관문을 빼앗는다 (전선 ${W.war.front.toFixed(1)})`);
+        W.rng.gauss = () => -50; W.war.front = 1; A._.warDay(W); t.check(ch.at === 0 && !ch.nodes[0].taken, "기세가 바닥나면 마지막에 얻은 거점을 잃는다");
+        W.rng.gauss = g0;
+      } finally { e.realmSeen = seen0; Object.assign(W.war, war0, { refused: new Set(war0.refused) }); W.events.length = 0; W.events.push(...ev0); if (mon0) W.land.monuments = mon0; for (const [id, f, fd] of JSON.parse(towns0)) Object.assign(W.towns[id], { fallen: f, food: fd }); }
     } },
     { id: "hungerwarn", name: "굶주림 경고: 밥값이 없어 배가 고프거나 굶주려 몸이 상하면 하루 한 번 알린다 (조용히 굶어 죽지 않게)", run(t) {
       const W = t.w, p = t.p(), e = t.e(); const logs = []; const L0 = G.onLog; G.onLog = (x, tone) => logs.push([x, tone]);
@@ -1048,6 +1070,8 @@
         t.check(r.x === undefined || G.restAt(W, r.x, r.y).some((x) => x.nid === n.id), "지도 칸에서 그 사람의 잠든 곳을 찾는다");
         t.check(!!r.line && !!r.born && !!r.died, "묘비 글(한 줄·해)이 적힌다");
       }
+      if (W.land.monuments) W.land.monuments = W.land.monuments.filter((m) => m.town !== p.town);   /* 마을마다 셋까지라, 세계가 이미 세 개를 세워 두었으면 새 것이 서지 못한다: 이 마을의 지난 큰 일은 비운다 */
+      for (let i = W.events.length - 1; i >= 0; i--) if (W.events[i] && W.events[i].town === p.town && ["victory", "liberation", "nation_founded", "hero", "bandits_beaten", "independence"].includes(W.events[i].kind)) W.events.splice(i, 1);
       const town = p.town, ev = W.record("victory", `${W.towns[town].name} 사람들이 마을을 지켜냈다`, { town, imp: 6 });
       G.syncRests(W);
       const sq = Object.values(W.land.monuments || {}).find((m) => m.e === ev.id);

@@ -277,6 +277,15 @@
         if ((shut(x - 1, y) && shut(x + 1, y)) || (shut(x, y - 1) && shut(x, y + 1))) { obj[I(x, y)] = 0; again = true; }
       }
     }
+    // 마계 (docs/FIGHT_LAYOUT.md 4-2): 진지 너머 북쪽 땅. 재 · 바위 땅이고, 처음엔 가려져 있다(ext.realmSeen)
+    REALM.gx = gx; REALM.gy = gy; REALM.y1 = gy - 23;   /* 진지 바로 너머부터 */
+    for (let y = 0; y <= REALM.y1; y++) for (let x = gx - 46; x <= gx + 46; x++) {
+      if (!inb(x, y) || Math.abs(x - gx) > 38 + vnoise(x, y, 6, 51) * 8 || y > REALM.y1 - vnoise(x, y, 5, 52) * 3) continue;
+      const t = getT(x, y), i = I(x, y);
+      if (t === T.WATER || t === T.DEEP || solid[i] >= 0 || inTown(x, y)) continue;
+      tile[i] = T.WASTE; if (obj[i] !== O.TENT) obj[i] = 0;
+    }
+    for (let y = REALM.y1 - 4; y <= gy - 22; y++) setT(gx, y, T.DIRT);   // 진지에서 관문으로 가는 길
     // 자연물
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
       const i = I(x, y), t = tile[i];
@@ -292,7 +301,40 @@
     }
     return { tile, obj, solid, buildings, places, I, getT, inb, sig: defs.map((t) => t.id).join(",") };
   }
+  const REALM = { gx: 0, gy: 0, y1: -1 };   /* 마계 땅의 자리 (buildMap이 채운다) */
   const MAP = buildMap(A.CONTENT.towns);
+  const inRealm = (x, y) => y <= REALM.y1 + 1 && Math.abs(x - REALM.gx) <= 47;
+  /** 거점 사슬: 관문 → 요새(마왕 성격대로 1~4) → 마왕성. 전쟁마다 새로 짠다 (engine.js warDay가 at을 움직인다) */
+  const OFFICERS = ["가르드", "모르칸", "시엘", "바쿠르", "네리아", "도르간", "하스크", "이레트", "벨자", "카론"];
+  function ensureChain(w) {
+    const war = w.war; if (!war || !war.active || !REALM.y1) return null;
+    if (war.chain && war.chain.nodes) return war.chain;
+    const L = A.lordOf(w) || {}, E = EL(), kinds = foeKinds(w, "demon"), { gx, gy } = REALM;
+    const n = clamp(2 + ((L.cunning ?? 0.5) > 0.6 ? 1 : 0) + ((L.greed ?? 0.5) > 0.6 ? 1 : 0) - ((L.pride ?? 0.5) > 0.7 ? 1 : 0), 1, 4);   /* 교활 · 욕심은 요새를 늘리고, 오만은 제가 나선다 */
+    const seed = (war.lord_index || 0) * 7 + w.day;
+    const nodes = [{ id: "gate", kind: "gate", name: "마계 관문", x: gx, y: gy - 29 }];
+    const els = [...kinds, ...["fire", "shadow", "storm", "frost", "wind"].filter((k) => !kinds.includes(k))];   /* 요새마다 다른 속성 (마왕 성격의 속성부터) */
+    for (let i = 0; i < n; i++) { const el = els[i % els.length], en = E[el] ? E[el].name : "어둠"; nodes.push({ id: "fort" + i, kind: "fort", el, name: `${en} 요새`, officer: `간부 ${OFFICERS[(seed + i * 3) % OFFICERS.length]}`, x: gx + Math.round((i - (n - 1) / 2) * 16), y: gy - 40 - (i % 2) * 4 }); }
+    war.chain = { at: 0, nodes, castle: { x: gx, y: Math.max(5, gy - 54) }, lord: war.lord_index || 0 };
+    return war.chain;
+  }
+  /** 마계는 가 본 곳만 열린다 (4칸 덩어리). 관문 둘레는 진지에서 보인다 */
+  const seenKey = (x, y) => `${Math.floor(x / 4)},${Math.floor(y / 4)}`;
+  function realmSeen(w, x, y) {
+    if (!inRealm(x, y)) return true;
+    if (Math.hypot(x - REALM.gx, y - (REALM.gy - 29)) < 7) return true;
+    const e = w && w.ext; return !!(e && e.realmSeen && e.realmSeen[seenKey(x, y)]);
+  }
+  function revealRealm(w) {
+    const p = w.ppos; if (!p || !inRealm(p.x, p.y)) return; const e = ext(w); e.realmSeen = e.realmSeen || {};
+    for (let dy = -7; dy <= 7; dy += 2) for (let dx = -7; dx <= 7; dx += 2) if (dx * dx + dy * dy <= 52) e.realmSeen[seenKey(p.x + dx, p.y + dy)] = 1;
+  }
+  /** 거점 건물 자리 (걸어 들어가지 못한다): 관문 3×2, 요새 3×2, 마왕성 5×3 */
+  function nodeAt(w, x, y) {
+    const ch = w && w.war && w.war.chain; if (!ch || !ch.nodes) return null;
+    for (const nd of [...ch.nodes, { ...ch.castle, kind: "castle" }]) { const hw = nd.kind === "castle" ? 2.5 : 1.5, hh = nd.kind === "castle" ? 3 : 2; if (x > nd.x - hw && x < nd.x + hw && y > nd.y - hh && y < nd.y) return nd; }
+    return null;
+  }
   // ================================================================ 집 공사
   /* ext.home[town] = { done: [공사 id…], dx, dw, dh, roof, wall, floor }, ext.reno = 진행 중인 공사 { id, town, builder, until, paid } */
   function homeMods(w) {
@@ -1011,6 +1053,7 @@
     const t = townAt(w.ppos.x, w.ppos.y);
     if (t) return w.towns[t].name;
     const tile = MAP.tile[MAP.I(Math.floor(w.ppos.x), Math.floor(w.ppos.y))];
+    if (inRealm(w.ppos.x, w.ppos.y)) return "마계";
     return tile === T.FLOOR ? "깊은 숲" : tile === T.WASTE ? "북쪽 황무지" : tile === T.SAND ? "모래사장" : "들판";
   }
   /** 도감에 적는다. how: 얻은 방법(짧은 명사구), at: 곳(없으면 지금 있는 곳) */
@@ -1155,8 +1198,9 @@
   function arenaFor(w, kind) {
     const p = w.player;
     if (kind === "frontline") { const c = placeOf(FRONT, "camp"); return openGround(w, c.x, c.y - 10); }
-    if (kind === "assault") { const c = placeOf(FRONT, "camp"); return openGround(w, c.x, c.y - 12); }   /* 마계 관문: 진지 너머 */
-    if (kind === "defend") { const T = TOWN_POS[FRONT]; return openGround(w, T[0], T[1] - 8); }   /* 국경 마을 목책 앞 */
+    const ch = ensureChain(w);
+    if (kind === "assault") { const nd = ch && ch.nodes[ch.at]; if (nd) return openGround(w, nd.x, nd.y + 4); const c = placeOf(FRONT, "camp"); return openGround(w, c.x, c.y - 12); }   /* 치러 갈 다음 거점 앞 */
+    if (kind === "defend") { const nd = ch && ch.at > 0 && ch.nodes[ch.at - 1]; if (nd) return openGround(w, nd.x, nd.y + 4); const T = TOWN_POS[FRONT]; return openGround(w, T[0], T[1] - 8); }   /* 지킬 곳: 마지막에 얻은 거점, 없으면 국경 마을 목책 앞 */
     const N = w.natWar, T = TOWN_POS[N.town], foeNat = natSide(w) === N.a ? N.b : N.a;
     const ft = Object.values(w.towns).filter((t) => t.nation === foeNat && TOWN_POS[t.id]).map((t) => TOWN_POS[t.id]);
     const [fx0, fy0] = ft.length ? ft.reduce((a, b) => (Math.hypot(b[0] - T[0], b[1] - T[1]) < Math.hypot(a[0] - T[0], a[1] - T[1]) ? b : a)) : [T[0], T[1] - 40];
@@ -1243,8 +1287,9 @@
     const myNat = (w.towns[p.home] || {}).nation, allies = [];
     for (let i = 0; i < 3; i++) allies.push({ x: ax + (i - 1) * 2.5, y: ay + 5, hp: 3, cd: 1 + Math.random(), n: soldierLook(w, myNat, i + 10, false) });
     const S = SIEGE[kind];
+    const ch = ensureChain(w), node = ch ? (def ? (ch.at > 0 ? ch.nodes[ch.at - 1] : null) : ch.nodes[ch.at]) : null;
     fight = { kind, arena: [ax, ay], foes: [], allies, shots: [], warns: [], fx: [], t: 0, dur: S.dur, hits: 0, maxHit: 5, spec: 0, fire: 0, wall: 0, slow: 0, root: 0, inv: 0,
-      foeName: "마왕군", myEls: myMagic(w), done: null, cover: [] };
+      foeName: node && node.officer && !def ? node.officer : "마왕군", node: node ? node.id : null, myEls: myMagic(w), done: null, cover: [] };
     /* 목책 한 줄. 지키기: 내 앞, 처음부터 두 군데가 무너져 있다(E로 고친다). 관문: 적 앞, 가운데가 문 */
     const line = def ? ay + 1.2 : ay - 1.6; fight.line = line;   /* 화면(세로 12칸 남짓)에 깃발까지 들어오게 */
     for (let x = -7; x <= 7.01; x += 0.9) {
@@ -1255,7 +1300,7 @@
     if (def) { fight.waves = S.waves.map((r) => r.slice()); fight.waveN = fight.waves.length; fight.wave = 0; fight.breach = 0; spawnWave(w, fight, fight.waves.shift()); fight.wave = 1; }
     else {
       fight.foes.push({ x: ax, y: ay - 3.6, hp: S.flagHp, max: S.flagHp, kind: "none", role: "flag", face: [0, 1], cd: 99, dir: 1, frozen: 0, rooted: 0, burn: 0, n: null });
-      fSpawn(w, fight, "captain", ax, ay - 2.6, kinds); fight.foes[fight.foes.length - 1].cd = 2.5;
+      fSpawn(w, fight, "captain", ax, ay - 2.6, node && node.el ? [node.el] : kinds); fight.foes[fight.foes.length - 1].cd = 2.5;   /* 요새 간부는 그 요새의 속성 */
       for (const [r, ox, oy] of [["shoot", -4, -2.4], ["shoot", 4, -2.4], ["charge", -2.5, -0.2], ["shield", 0, -0.4], ["charge", 2.5, -0.2]]) fSpawn(w, fight, r, ax + ox, ay + oy, kinds);
       fight.cover.push(...[[-5.5, 1.0, "rock"], [5, 1.4, "barrel"], [-2.5, 2.2, "crates"]].map(([ox, oy, k]) => ({ x: ax + ox, y: ay + oy, kind: k, r: k === "rock" ? 0.6 : 0.5, hp: k === "rock" ? -1 : 3 })).filter((c) => walkable(w, Math.floor(c.x), Math.floor(c.y))));
     }
@@ -1299,7 +1344,7 @@
   }
   const coverAt = (x, y, pad = 0) => (fight && fight.cover ? fight.cover.find((c) => c.kind !== "bush" && c.hp !== 0 && Math.hypot(x - c.x, (y - c.y) * 1.6) < c.r + pad) || null : null);
   const inBush = (x, y) => !!(fight && fight.cover && fight.cover.some((c) => c.kind === "bush" && Math.hypot(x - c.x, y - c.y) < c.r));
-  const fWalk = (w, x, y) => walkable(w, Math.floor(x), Math.floor(y)) && !coverAt(x, y, 0.25);
+  const fWalk = (w, x, y) => walkable(w, Math.floor(x), Math.floor(y)) && !coverAt(x, y, 0.25) && !nodeAt(w, x, y);
   /* 구르기: 3칸, 짧게 무적. PC Shift(싸움 중), 휴대폰은 막대를 빠르게 두 번 */
   const ROLL = { len: 3, time: 0.2, inv: 0.3, cd: 0.8 };
   const FACE_V = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -1561,6 +1606,7 @@
     if (!p || !p.alive || !me) { fight = null; return; }
     F.t += dt; F.inv = Math.max(0, F.inv - dt); F.spec = Math.max(0, F.spec - dt); if (F.specs) for (let i = 0; i < 3; i++) F.specs[i] = Math.max(0, F.specs[i] - dt); F.fire = Math.max(0, F.fire - dt); F.wall = Math.max(0, F.wall - dt);
     F.rollCd = Math.max(0, (F.rollCd || 0) - dt);
+    if (F.node) revealRealm(w);   /* 마계 거점 싸움: 싸우는 곳 둘레가 열린다 */
     if (F.roll) {   /* 구르기: 막히면 거기서 멈춘다 */
       const nx = me.x + F.roll.vx * dt, ny = me.y + F.roll.vy * dt;
       if (fWalk(w, nx, me.y)) w.ppos.x = nx; if (fWalk(w, w.ppos.x, ny)) w.ppos.y = ny;
@@ -1756,7 +1802,12 @@
       const big = id === "assault", town = w.towns[FRONT] ? w.towns[FRONT].name : "국경";
       w.war.front = clamp(w.war.front + (win ? (big ? 6 + 8 * q : 3 + 4 * q) : -(big ? 2 + 2 * (1 - q) : 4 + 4 * (1 - q))), 0, 100);
       text = big ? (win ? "마계 관문의 깃발을 꺾었다. 전선이 크게 밀려 올라갔다." : "관문 앞에서 밀려났다.") : (win ? `${town} 목책을 지켜 냈다.` : `마왕군이 목책을 넘어 ${jo(town, "으로/로")} 들이쳤다.`);
-      if (win && big) w.record("deed", `${jo(p.name, "이/가")} 마계 관문의 깃발을 꺾었다`, { actor: p.id, imp: 6, wr: 0 });
+      const ch = ensureChain(w), nd = ch && big && win && ch.at < ch.nodes.length ? ch.nodes[ch.at] : null;
+      if (nd) {   /* 깃발을 꺾으면 그 거점을 빼앗는다 */
+        nd.taken = true; ch.at++; w.war.front = 55;
+        text = `${nd.name}의 깃발을 꺾었다.${nd.officer ? ` ${jo(nd.officer, "이/가")} 쓰러졌다.` : ""}`;
+        w.record("deed", `${jo(p.name, "이/가")} ${nd.name}의 깃발을 꺾었다${nd.officer ? ` (${nd.officer})` : ""}`, { actor: p.id, imp: 7, wr: 0 });
+      } else if (win && big) w.record("deed", `${jo(p.name, "이/가")} 마계 관문의 깃발을 꺾었다`, { actor: p.id, imp: 6, wr: 0 });
     } else {
       w.war.front = clamp(w.war.front + (win ? 1 + 4 * q : -(1 + 2 * (1 - q))), 0, 100);
       text = win ? "마왕군의 마법사들을 쓰러뜨렸다. 전선이 조금 밀려 올라갔다." : "마왕군의 마법에 밀려 물러났다.";
@@ -2148,7 +2199,7 @@
       const bd = MAP.buildings[sa], [ex] = entryOf(bd);
       return bd.w % 2 === 0 && cx0 === ex - 1 && x - BODY.l < ex - 0.5;
     };
-    const ok = (x, y) => (crossOK(cx0, cy0, Math.floor(x), Math.floor(y)) || roofX(Math.floor(x), Math.floor(y))) && !wallOut(x, y) && bodyFits(w, x, y) && (!upBd || MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] === upBd.id) && !(fight && !fight.done && coverAt(x, y, 0.2));
+    const ok = (x, y) => (crossOK(cx0, cy0, Math.floor(x), Math.floor(y)) || roofX(Math.floor(x), Math.floor(y))) && !wallOut(x, y) && bodyFits(w, x, y) && (!upBd || MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] === upBd.id) && !(fight && !fight.done && coverAt(x, y, 0.2)) && !nodeAt(w, x, y);
     let moved = false;
     if (ok(nx, w.ppos.y)) { w.ppos.x = nx; moved = true; }
     if (ok(w.ppos.x, ny)) { w.ppos.y = ny; moved = true; }
@@ -2157,6 +2208,7 @@
       if (sid < 0) delete w.ppos.roof; else if (sa < 0 && !isEntry(MAP.buildings[sid], Math.floor(w.ppos.x), Math.floor(w.ppos.y))) w.ppos.roof = sid; } // 문 말고 다른 데로 터에 들어서면 지붕 뒤
     if (Math.floor(w.ppos.x) !== cx0 || Math.floor(w.ppos.y) !== cy0) stepOnStairs(w); // 계단 칸에 막 들어섰으면 층을 옮긴다
     if (running) p.energy = Math.max(0, p.energy - dt * 1.2);
+    revealRealm(w);
     const t = townAt(w.ppos.x, w.ppos.y);
     if (t) {
       if (p.outside || p.town !== t) { p.outside = false; p.town = t; log(w, `${w.towns[t].name}에 들어섰다.`, "quiet"); G.onPlace && G.onPlace(w.towns[t].name); if (root.Story) root.Story.onEnterTown(w, t); }
@@ -4122,8 +4174,9 @@
       else add({ id: "sleep:inn", label: "여관에서 묵기 (금화 3)", min: 0, e: 0, hint: "다음 날 아침까지", ok: p.gold >= 3 }, { id: "settle", label: "이 마을에 방 얻기", min: 60, e: 5, hint: "이곳이 내 집이 된다" });
     }
     if (pl.kind === "camp" && w.war.active && !p.at_war) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: "전선에서 싸운다" });
-    if (pl.kind === "camp" && w.war.active && p.at_war) { const fr = w.war.front, sid = fr < 35 ? "defend" : fr > 65 ? "assault" : null;   /* 전선이 판을 정한다 */
-      if (sid) add({ id: sid, label: sid === "defend" ? `${(w.towns[FRONT] || {}).name || "국경"} 목책 지키기` : "마계 관문 치러 가기", min: 240, e: 25, hint: sid === "defend" ? "마왕군이 국경 마을로 몰려온다" : "관문의 깃발을 꺾으면 전선이 크게 오른다", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" }); }
+    if (pl.kind === "camp" && w.war.active && p.at_war) { const ch = ensureChain(w), fr = w.war.front, next = ch && ch.nodes[ch.at], held = ch && ch.at > 0 && ch.nodes[ch.at - 1];
+      const sid = fr < 35 ? "defend" : fr > 65 && next ? "assault" : null;   /* 전선이 판을 정한다. 거점을 다 빼앗으면 마왕성(4단계) */
+      if (sid) add({ id: sid, label: sid === "defend" ? `${held ? held.name : (w.towns[FRONT] || {}).name || "국경"} 지키기` : `${next.name} 치러 가기`, min: 240, e: 25, hint: sid === "defend" ? "마왕군이 국경 마을로 몰려온다" : "관문의 깃발을 꺾으면 전선이 크게 오른다", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" }); }
     if (pl.kind === "camp" && w.war.active && p.at_war) add({ id: "frontline", label: "마왕군과 싸우러 나가기", min: 240, e: 25, hint: `상대: ${foeKinds(w, "demon").map((k) => battleStyleName(k)).join("·")}`, ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
     return v;
   }
@@ -4457,7 +4510,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
