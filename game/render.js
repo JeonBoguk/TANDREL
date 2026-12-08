@@ -781,7 +781,13 @@
     toWorld(sx, sy) { const qx = this.camQx ?? this.cam.x * TS * RES, qy = this.camQy ?? this.cam.y * TS * RES; return [(sx / this.px - Math.floor(this.bw / 2)) / TS + qx / (TS * RES), (sy / this.px - Math.floor(this.bh / 2)) / TS + qy / (TS * RES)]; }
     bind() {
       let drag = null;
-      this.c.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, cam: { ...this.cam }, moved: false, btn: e.button }; this.c.setPointerCapture(e.pointerId); });
+      this.c.addEventListener("pointerdown", (e) => {
+        drag = { x: e.clientX, y: e.clientY, cam: { ...this.cam }, moved: false, btn: e.button }; this.c.setPointerCapture(e.pointerId);
+        if (e.pointerType === "mouse" && this.opts.fast && this.opts.fast()) {   /* 마우스 조작: 누르는 순간 한다 (떼기 전에 마우스가 움직여도 놓치지 않게) */
+          drag.done = true; const r = this.c.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, [wx, wy] = this.toWorld(sx, sy);
+          this.opts.onClick({ wx, wy, tx: Math.floor(wx), ty: Math.floor(wy), hit: this.pick(sx, sy), right: e.button === 2 });
+        }
+      });
       this.c.addEventListener("pointermove", (e) => {
         const r = this.c.getBoundingClientRect();
         this.mouse = [e.clientX - r.left, e.clientY - r.top];
@@ -792,7 +798,7 @@
       });
       this.c.addEventListener("pointerup", (e) => {
         const d = drag; drag = null;
-        if (d && d.moved) return;
+        if (d && (d.moved || d.done)) return;
         const r = this.c.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
         const [wx, wy] = this.toWorld(sx, sy);
         this.opts.onClick({ wx, wy, tx: Math.floor(wx), ty: Math.floor(wy), hit: this.pick(sx, sy), right: d && d.btn === 2 });
@@ -1678,6 +1684,7 @@
         b.fillStyle = "#1a1410";
         if (s.kind === "arrow" || s.kind === "blade" || s.kind === "shard") { const a = Math.atan2(s.vy, s.vx), L = s.kind === "blade" ? 6 : 8; b.strokeStyle = "#1a1410"; b.lineWidth = 3; b.beginPath(); b.moveTo(x, y); b.lineTo(x - Math.cos(a) * L, y - Math.sin(a) * L); b.stroke(); b.strokeStyle = c; b.lineWidth = s.kind === "blade" ? 2 : 1; b.stroke(); }
         else if (s.kind === "shade") { const pb = this.playerBuf, d = pb ? Math.hypot(x - pb[0], y - pb[1]) / TS : 9; /* 그림자 탄은 가까이 와야 보인다 */ b.globalAlpha = Math.max(0.12, Math.min(1, 1 - (d - 2) / 5)); drawOrb(b, "shade", x, y, s.vx, s.vy, 4, this.t + s.ox); b.globalAlpha = 1; }
+        else if (s.kind === "mine" && s.from === "me" && ORB[s.k]) { const vx = s.target ? s.target.x - s.x : s.vx, vy = s.target ? s.target.y - s.y : s.vy; drawOrb(b, s.k, x, y, vx || 0.01, vy || 0.01, 4, this.t + s.ox); }   /* 내 기본 마법탄: 쫓는 적 쪽을 향한 속성 색 탄 */
         else if (s.from !== "me" && s.from !== "ally" && (s.kind === "fireball" || s.kind === "seek")) drawOrb(b, s.kind, x, y, s.vx, s.vy, s.kind === "fireball" ? 6 : 4, this.t + s.ox);   /* 마왕 · 간부의 불덩이 · 쫓는 탄 */
         else { const r = s.kind === "fireball" ? 4 : s.kind === "ember" ? 2 : s.kind === "mine" ? 3 : 2; b.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); b.fillStyle = c; b.fillRect(x - r, y - r, r * 2, r * 2); }
       }
@@ -2291,7 +2298,11 @@
   }
   /* 마왕 · 마수의 탄 (사용자: 마왕이 날리는 투사체): 둥근 덩이 하나에 네 톤(빛은 왼쪽 위) + 먹색 테, 두 칸으로 일렁이고, 날아온 쪽으로 작아지는 꼬리 둘.
    톤은 마법 효과(spellfx.js TONE)와 같은 램프. 탄은 많이 날아오니(고리 14발) 미리 그려 두고 찍는다. [테, 그늘, 바탕, 밝음, 반짝임] */
-  const ORB = { shade: ["#1a1420", "#3a2a46", "#5a4466", "#8a6a94", "#d8c8f0"], fireball: ["#3a1a10", "#a8462a", "#d8782e", "#f0b050", "#fbe4a8"], seek: ["#1a1420", "#4a2a6a", "#6a4a90", "#9a7ac0", "#e8d8ff"] };
+  const ORB = { shade: ["#1a1420", "#3a2a46", "#5a4466", "#8a6a94", "#d8c8f0"], fireball: ["#3a1a10", "#a8462a", "#d8782e", "#f0b050", "#fbe4a8"], seek: ["#1a1420", "#4a2a6a", "#6a4a90", "#9a7ac0", "#e8d8ff"],
+    /* 내 지팡이 기본 마법탄(1계층부터): 속성마다 마법 효과와 같은 램프 [테, 그늘, 바탕, 밝음, 반짝임] */
+    fire: ["#3a1a10", "#a8462a", "#d8782e", "#f0b050", "#fbe4a8"], frost: ["#26303e", "#4a7c9c", "#86b2c6", "#c4dde0", "#f0f4ee"], storm: ["#2e2a30", "#8a7440", "#d6bc66", "#ece0a0", "#fbf6dc"],
+    earth: ["#33241f", "#6a4b39", "#9c784e", "#caa674", "#e0caa0"], wind: ["#2c3c3a", "#6a867c", "#a8c0b0", "#d4e2d4", "#f0eee6"], verdant: ["#203a30", "#3e6840", "#71a05c", "#92ba70", "#c8dc9c"],
+    light: ["#5a4428", "#b0944a", "#d6bc66", "#ece0a0", "#fffbe6"], shadow: ["#1a1420", "#3a2a46", "#5a4466", "#8a6a94", "#b494b8"] };
   const ORBC = new Map();
   /** 눈물 꼴 탄: 둥근 머리 + 날아온 쪽으로 가늘어지는 꼬리. 방향은 16갈래로 미리 그려 둔다(도트는 돌리면 뭉개진다).
    *  머리는 왼쪽 위가 밝고 가운데에 밝은 심(불은 노란 심), 꼬리는 멀수록 짙어지고 가장자리가 칸마다 일렁인다 */

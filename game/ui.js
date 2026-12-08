@@ -149,14 +149,18 @@ function moveStep(dt) {
   if (path.length) {
     const [nx, ny] = path[0], ddx = nx - W.ppos.x, ddy = ny - W.ppos.y, d = Math.hypot(ddx, ddy);
     if (d < 0.12) { path.shift(); if (!path.length && pathThen) { const f = pathThen; pathThen = null; f(); } return true; }
-    const ok = G.move(W, ddx / d, ddy / d, Math.min(dt, d / 4.2), keys.has("run"));
-    if (!ok) { path = []; pathThen = null; }
+    const step = Math.min(dt, d / 4.2), ux = ddx / d, uy = ddy / d;
+    let ok = G.move(W, ux, uy, step, keys.has("run"));
+    if (!ok) for (const a of [0.6, -0.6, 1.2, -1.2]) { const c = Math.cos(a), s2 = Math.sin(a); if (G.move(W, ux * c - uy * s2, ux * s2 + uy * c, step, keys.has("run"))) { ok = true; break; } }   /* 모서리 · 가림막에 걸리면 옆으로 비껴 간다 */
+    if (ok) stuckT = 0; else if ((stuckT += dt) > 0.5) { path = []; pathThen = null; stuckT = 0; }   /* 한 박자 막혔다고 바로 서지 않는다 */
     return ok;
   }
   return false;
 }
+let stuckT = 0;
 function walkTo(x, y, then, quiet) {
-  const p = G.findPath(W, W.ppos.x, W.ppos.y, x, y, 20000);
+  let p = G.findPath(W, W.ppos.x, W.ppos.y, x, y, 20000);
+  if (!p && !then) for (let r = 1; r <= 2 && !p; r++) for (let dy = -r; dy <= r && !p; dy++) for (let dx = -r; dx <= r && !p; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r) p = G.findPath(W, W.ppos.x, W.ppos.y, x + dx, y + dy, 4000);   /* 바위 · 물처럼 설 수 없는 곳을 누르면 그 곁으로 */
   if (!p) { if (!quiet) toast("갈 수 없는 곳이다."); return false; }
   path = p; pathThen = then || null;
   if (!p.length && then) { pathThen = null; then(); }
@@ -225,6 +229,7 @@ document.addEventListener("keydown", (e) => {
   if (mouseMode() && k === " " && G.fight && !G.fight.done && playing() && !win) { e.preventDefault(); if (!e.repeat) rollNow(); return; }   /* 마우스 방식: 싸움 중 Space는 커서 쪽 구르기 (치기는 왼쪽 클릭) */
   if (G.fight && !G.fight.done && playing() && !win && (k === " " || k === "f")) { e.preventDefault(); fightKey("f"); return; }
   if (G.fight && !G.fight.done && playing() && !win && ((k === "e" && !mouseMode()) || k === "enter")) { e.preventDefault(); G.fightRepair(W); return; }   /* 싸움 중 E: 곁의 목책 고치기 */ // 싸움 중: Space 공격 (평소처럼)
+  if (mouseMode() && magicKeyList().includes(k) && playing() && !win && G.myMagic(W).length) { e.preventDefault(); if (e.repeat) return; const P = view.mouse ? view.toWorld(...view.mouse) : null; useSlot(magicKeyList().indexOf(k), P ? { x: P[0], y: P[1] } : null); return; }   /* 마우스 방식: 누르자마자 커서 쪽으로 (롤의 빠른 시전) */
   if (magicKeyList().includes(k) && playing() && !win && G.myMagic(W).length) { e.preventDefault(); if (e.repeat || (aiming && aiming.key === k)) return; if (!aimStart(magicKeyList().indexOf(k), "key", e)) useSlot(magicKeyList().indexOf(k)); return; }   /* 싸움 중엔 누르고 있는 동안 겨누고 떼면 나간다 */ // 장착한 마법 셋 (수첩 '마법' 장)
   const wk = { b: "codex", c: "info", i: "bag", k: "craft", m: "map", r: "rel", j: "story", n: "paperToday", q: "missions", u: "inf", p: "people", t: "towns", h: "help" }[k];
   if (wk) { e.preventDefault(); win === wk ? closeWin() : openWin(wk); return; }
@@ -2699,7 +2704,7 @@ function boot(data) {
   const fresh = !w;
   if (!w) w = freshWorld(1, "탄드렐");
   W = w; G.setup(W);
-  view = new WorldView($("#world"), { onClick: onWorldClick, hasPlayer: playing });
+  view = new WorldView($("#world"), { onClick: onWorldClick, hasPlayer: playing, fast: () => mouseMode() && playing() && !titleOpen });
   if (W.ppos) view.cam = { x: W.ppos.x, y: W.ppos.y };
   autoNote = fresh ? "새 세계를 만들었다. 이 브라우저에 자동으로 저장된다." : `이어서 불러옴 · ${W.date()}`;
   speed = settings.speed;
