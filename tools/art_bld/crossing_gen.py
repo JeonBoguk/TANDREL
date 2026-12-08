@@ -132,6 +132,44 @@ def cut2():
     json.dump(meta, open(os.path.join(OUT, "dev.json"), "w")); print(nm, a.shape)
 
 
+GEN4 = ("Image 1 is a style reference only (palette, outline, pixel handling). Image 2 shows props already in our game: copy their CAMERA (front view seen from slightly above). "
+        "Image 3 is a rough layout sketch made by the designer for a stone bridge in our game: follow its LAYOUT and proportions, but draw it cleanly and properly. "
+        "Draw ONE straight, flat village stone footbridge that spans LEFT TO RIGHT over a small stream, seen from the front and slightly above: "
+        "(1) a wide FLAT walkway of pale grey paving slabs running left to right, about two-fifths as deep as the bridge is long, clearly the lightest part; "
+        "(2) a LOW PARAPET WALL with flat capstones along the BACK edge of the walkway AND an identical low parapet along the FRONT edge, both clearly raised above the walkway with a darker side face, so it obviously has railings on both sides; "
+        "(3) a short square stone post at each of the four corners where the parapets end; "
+        "(4) below the front parapet, the front face of the bridge in darker fitted stone blocks with ONE semicircular arch opening in the middle. "
+        "Perfectly symmetric left to right, all edges straight and level, NO hump, NO diagonal, NO isometric, nothing recedes. "
+        "Draw ONLY the bridge: NO water, NO banks, NO grass, NO shadow; the arch opening is empty background. Pure flat magenta #FF00FF background, no text. Output only the image.")
+GEN4B = (" Image 4 is a stone bridge already in our game: use EXACTLY its stone material, warm grey palette, block sizes, mortar lines, dark outline and pixel size for every part "
+         "(paving slabs on the walkway are small fitted stones with visible joints and gentle light-dark variation, never large blank panels). "
+         "The front parapet is a real low wall: capstones on top and a few courses of blocks below them, the same height as the back parapet.")
+
+
+def gen4():
+    """돌다리 다시 그리기 (사용자 시안 + 지적: 평평한 길, 앞뒤 난간, 네 모서리 기둥, 아치 앞벽)"""
+    from google import genai
+    from google.genai import types
+    client = genai.Client()
+    path = os.path.join(WORK, "raw", os.environ.get("RAWOUT", "cross4.png"))
+    if os.path.exists(path):
+        print("skip"); return
+    style = open(os.path.join(ROOT, "docs", "art-direction", "B_scene.png"), "rb").read()
+    view = open(os.path.join(HERE, "view_ref.png"), "rb").read()
+    sk = os.environ["SKETCH"]; sketch = open(sk, "rb").read(); mt = "image/webp" if sk.endswith(".webp") else "image/png"
+    mat = open(os.path.join(HERE, "src_xbridge3.png"), "rb").read()
+    for _ in range(3):
+        try:
+            r = client.models.generate_content(model="gemini-3.1-flash-image", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=view, mime_type="image/png"),
+                                               types.Part.from_bytes(data=sketch, mime_type=mt), types.Part.from_bytes(data=mat, mime_type="image/png"), GEN4 + GEN4B],
+                                               config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="16:9")))
+            for pt in r.candidates[0].content.parts:
+                if pt.inline_data and pt.inline_data.data:
+                    open(path, "wb").write(pt.inline_data.data); print("ok"); return
+        except Exception as ex:  # noqa: BLE001
+            print("retry", str(ex)[:160])
+
+
 def flat3():
     """돌다리를 평평하고 깊게 (사용자 시안: 윗면이 둑의 두 줄 길과 같은 깊이로 이어지고, 아래는 아치 앞벽).
     src_xbridge3.png(Gemini 돌다리, 그림 자신의 도트 칸 그대로)에서: 1) 칸마다 위를 맞춰 솟은 가운데를 편다 2) 길돌 띠(19~36줄)를 되풀이해 윗면을 64줄(세계 32 = 길 두 줄)로.
@@ -151,10 +189,18 @@ def flat3():
     # 윗면(0줄 ~ 앞 난간 아래)은 원래 평평하던 가운데 토막을 가로로 이어 깐다: 편 비탈의 이음매가 물결처럼 남지 않게. 양 끝 기둥(12칸)은 그대로
     c0, c1, e = int(W * 0.4), int(W * 0.6), 12; top_end = 37 + need + 5; chunk = out[:top_end, c0:c1]
     for x in range(e, W - e): out[:top_end, x] = chunk[:, (x - e) % (c1 - c0)]
+    # 길돌 띠를 통째로 되풀이하면 밝고 어두운 띠 · 앞 턱 줄까지 겹쳐 '다리 셋을 포갠' 것처럼 보인다(검수 지적).
+    # 윗면은 한 장의 판석 길: 밝은 판석 한 줄(19~27줄, 아래 줄눈 포함)만 골라, 줄마다 반 장씩 엇갈려 깐다
+    course = out[19:28].copy(); ch2 = course.shape[0]; stag = (c1 - c0) // 2
+    for k, y in enumerate(range(19, 37 + need, ch2)):
+        n = min(ch2, 37 + need - y); sh = (k % 2) * stag
+        for x in range(e, W - e): out[y:y + n, x] = course[:n, e + ((x - e + sh) % (W - 2 * e))]
+    # 앞쪽(아래) 난간: 뒤 난간(갓돌 + 난간 벽, 0~18줄)과 같은 것을 길 앞 가장자리에 세운다. 난간 없는 쪽이 있으면 다리로 안 읽힌다(검수 지적)
+    par = out[:19].copy(); out = np.concatenate([out[:37 + need], par, out[37 + need:]])
     meta = json.load(open(os.path.join(OUT, "dev.json")))
     Image.fromarray(out, "RGBA").save(os.path.join(OUT, "xbridge3.png")); meta["xbridge3"] = {"w": int(out.shape[1]), "h": int(out.shape[0])}
     json.dump(meta, open(os.path.join(OUT, "dev.json"), "w")); print("xbridge3 flat", out.shape, "T", T)
 
 
 if __name__ == "__main__":
-    {"gen": gen, "cut": cut, "gen2": gen2, "cut2": cut2, "gen3": gen3, "flat3": flat3}[sys.argv[1]]()
+    {"gen": gen, "cut": cut, "gen2": gen2, "cut2": cut2, "gen3": gen3, "flat3": flat3, "gen4": gen4}[sys.argv[1]]()

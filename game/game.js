@@ -294,11 +294,15 @@
       const gx = side > 0 ? cx + TOWN_BOX.x1 : cx + TOWN_BOX.x0;
       const fx = side > 0 ? X + 6 : X - 4;   /* 건너편 둑: 다리 끝(그림이 둑으로 한 칸 반쯤 올라선다) 너머 */
       road(gx, cy, fx, cy, 1);   /* 어귀에서 냇물 건너까지 큰길: 물 칸은 곧은 다리(T.BRIDGE)가 된다 */
-      { /* 건너편 길은 가까운 길(마을 사이 길 등)로 잇는다: 다리 끝에서 길이 끊기지 않게. 없으면 여덟 칸 더 뻗는다 */
-        let tgt = null, bd = 1e9;
-        for (let dy = -14; dy <= 14; dy++) for (let dx = 2; dx <= 16; dx++) { const x = fx + side * dx, y = cy + dy, c = getT(x, y);
-          if (!inb(x, y) || inBox(x, y) || !(c === T.DIRT || c === T.GRAVEL || c === T.PAVE)) continue; const dd = dx + Math.abs(dy) * 1.5; if (dd < bd) { bd = dd; tgt = [x, y]; } }
-        const [tx2, ty2] = tgt || [fx + side * 8, cy]; road(fx, cy, fx + side * 3, cy, 1); road(fx + side * 3, cy, tx2, ty2, 1); }
+      { /* 건너편 길은 가까운 길(마을 사이 길 등)로 잇는다: 다리 끝에서 길이 끊기지 않게. 가는 길에 물(못 · 냇물)이 있으면 그 길은 고르지 않는다(다리가 또 생긴다).
+         *  이을 길이 없으면 곧게 여덟 칸, 물 앞에서 멈춘다 */
+        const wetT = (x, y) => { const c = getT(x, y); return c === T.WATER || c === T.DEEP || c === T.BRIDGE; };
+        const dry = (x0, y0, x1, y1) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1; for (let i = 0; i <= n; i++) { const x = Math.round(x0 + (x1 - x0) * i / n), y = Math.round(y0 + (y1 - y0) * i / n); for (const [ox, oy] of [[0, 0], [1, 0], [0, 1]]) if (wetT(x + ox, y + oy)) return false; } return true; };
+        const sx0 = fx + side * 3; let tgt = null, bd = 1e9;
+        if (dry(fx, cy, sx0, cy)) for (let dy = -14; dy <= 14; dy++) for (let dx = 2; dx <= 16; dx++) { const x = fx + side * dx, y = cy + dy, c = getT(x, y);
+          if (!inb(x, y) || inBox(x, y) || !(c === T.DIRT || c === T.GRAVEL || c === T.PAVE)) continue; const dd = dx + Math.abs(dy) * 1.5; if (dd < bd && dry(sx0, cy, x, y)) { bd = dd; tgt = [x, y]; } }
+        if (tgt) { road(fx, cy, sx0, cy, 1); road(sx0, cy, tgt[0], tgt[1], 1); }
+        else { let ex = fx; while (Math.abs(ex - fx) < 8 && inb(ex + side, cy) && !wetT(ex + side, cy) && !wetT(ex + side, cy + 1)) ex += side; if (ex !== fx) road(fx, cy, ex, cy, 1); } }
       const xs = []; for (let x = X - 2; x <= X + 4; x++) if (getT(x, cy) === T.BRIDGE) xs.push(x);
       if (xs.length) { creeks[town].x0 = Math.min(...xs); creeks[town].x1 = Math.max(...xs); } else { delete creeks[town]; continue; }
       creeks[town].r0 = cy; creeks[town].r1 = cy + 1;   /* 건너는 줄 = 둑의 길 두 줄. 돌다리 윗면도 두 줄 깊이라 그대로 이어진다 */
