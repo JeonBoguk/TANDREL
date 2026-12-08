@@ -167,22 +167,6 @@ def snap_keep(crop, gw, gh):
     return out
 
 
-def pop(a):
-    """마수가 어두운 마계 땅에 묻히지 않게: 몸 색을 조금 밝히고(진한 색 · 용암 · 눈은 그대로), 외곽선 바로 안쪽 왼쪽 위 한 칸을 밝게(테두리 빛)"""
-    a = a.copy(); al = a[..., 3] > 0
-    c = a[..., :3].astype(float); mx, mn = c.max(axis=2), c.min(axis=2); sat = (mx - mn) / np.maximum(1, mx)
-    body = al & ~((sat > 0.5) & (mx > 120))
-    c[body] = np.clip(c[body] * 1.08 + 8, 0, 255)
-    edge = al & ndimage.binary_dilation(~al, structure=[[0, 1, 0], [1, 1, 1], [0, 1, 0]])   # 나중에 먹색이 될 칸
-    sh = np.zeros_like(al); sh[1:] |= edge[:-1]; sh[:, 1:] |= edge[:, :-1]   # 위 · 왼쪽 테두리 바로 안쪽
-    up = np.zeros_like(al); up[1:] = edge[:-1] & ~al[:-1] | edge[:-1]
-    rim = body & ~edge & sh
-    rim &= ~(np.roll(edge, -1, 0) & np.roll(edge, -1, 1))   # 아래 · 오른쪽 테두리 쪽은 빼고
-    c[rim] = np.clip(c[rim] + (255 - c[rim]) * 0.3, 0, 255)
-    a[..., :3] = c.astype(np.uint8)
-    return a
-
-
 def ink(a):
     """바깥 한 칸을 먹색으로 (게임의 다른 그림처럼 굵은 외곽선)"""
     al = a[..., 3] > 0
@@ -201,7 +185,6 @@ def cut(name):
     for fn, crop in zip(FRAMES, ps):
         h = max(4, int(round(crop.shape[0] * k))); w = max(4, int(round(crop.shape[1] * k)))
         a = RG.tidy(clean((snap_keep if kind == "field" else snap)(crop, w, h)), k=ncol)
-        if kind == "army": a = pop(a)
         a = ink(a)
         ys, xs = np.nonzero(a[..., 3] > 0)
         frames.append({"name": fn, "w": int(a.shape[1]), "h": int(a.shape[0]), "ax": int(round(np.median(xs))), "ay": int(a.shape[0])}); imgs.append(a)
