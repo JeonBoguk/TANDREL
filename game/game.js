@@ -893,7 +893,8 @@
     apple: { name: "사과", food: 2, energy: 8, sell: 4 }, berry: { name: "산딸기", food: 1, energy: 6, sell: 3 },
     mushroom: { name: "버섯", food: 2, energy: 5, sell: 5 }, herb: { name: "약초", sell: 6 }, flower: { name: "들꽃", sell: 2 },
     meat: { name: "고기", food: 3, energy: 6, sell: 8 }, hide: { name: "가죽", sell: 12 },
-    rope: { name: "밧줄", tool: true, price: 6, sell: 2, hint: "달아난 가축에게 목줄을 건다" }, wood: { name: "나무", sell: 3 },
+    rope: { name: "밧줄", tool: true, price: 6, sell: 2, hint: "달아난 가축에게 목줄을 건다" },
+    egg: { name: "달걀", food: 1, energy: 5, sell: 3 }, milk: { name: "우유", food: 1, energy: 10, sell: 5 }, wool: { name: "양털", sell: 8 }, wood: { name: "나무", sell: 3 },
     bread: { name: "빵", food: 4, energy: 15, price: 5, sell: 3 }, meal: { name: "고기 스튜", food: 5, energy: 30, sell: 10 },
     potion: { name: "치유 물약", heal: 5, price: 15, sell: 8 },
   };
@@ -1457,7 +1458,7 @@
     return { c, bonus };
   }
   /* 4단계 마왕성 결전 (docs/FIGHT_LAYOUT.md 4-4): 용사만, 병사들과 함께. 세 단계: ① 속성 무늬 ② 졸개를 부르고 바닥이 끓는다 ③ 엮기를 맞아야 휘청인다(그 밖엔 1/4만 들어간다). 지면 용사는 죽는다 */
-  const LORD = { hp: 320, slamR: 3.0, call: 16, guard: 0.25 };   /* 피 320 (사용자: 마왕은 많이 어려워도 괜찮다). 60일 땐 4계층 마법 셋에 몇 초 만에 쓰러졌다 */
+  const LORD = { intro: 2.8, hp: 320, slamR: 3.0, call: 16, guard: 0.25 };   /* 피 320 (사용자: 마왕은 많이 어려워도 괜찮다). 60일 땐 4계층 마법 셋에 몇 초 만에 쓰러졌다 */
   const lordPhase = (f) => (f.hp > f.max * 2 / 3 ? 1 : f.hp > f.max / 3 ? 2 : 3);
   function startLord(w) {
     const p = w.player, ch = ensureChain(w); if (!ch) return { ok: false, text: "전쟁이 없다." };
@@ -1466,7 +1467,7 @@
     const mates = w.alive().filter((n) => n.at_war && n !== p && n.controller !== "player").slice(0, 4), allies = [];
     for (let i = 0; i < 4; i++) allies.push({ x: ax + (i - 1.5) * 1.6, y: ay + 3.3, hp: 4, cd: 1 + Math.random(), melee: true, n: mates[i] || soldierLook(w, (w.towns[p.home] || {}).nation, i + 10, false) });   /* 진지의 참전 주민이 원정대가 된다 */
     fight = { kind: "lord", arena: [ax, ay], foes: [], allies, shots: [], warns: [], fx: [], t: 0, dur: 240, hits: 0, maxHit: 6, spec: 0, fire: 0, wall: 0, slow: 0, root: 0, inv: 0,
-      foeName: A.lordName(w), node: "castle", realm: true, myEls: myMagic(w), done: null, cover: [] };
+      foeName: A.lordName(w), node: "castle", realm: true, myEls: myMagic(w), done: null, cover: [], intro: LORD.intro };   /* 보스 등장 연출(LORD.intro초): 그동안 싸움 시계 · 손이 멈춘다 */
     fSpawn(w, fight, "lord", ax, ay - 1.8, kinds); const L = fight.foes[0]; L.cd = 2.5; L.callT = LORD.call;
     fSpawn(w, fight, "shield", ax - 2.6, ay - 0.6, kinds); fSpawn(w, fight, "shield", ax + 2.6, ay - 0.6, kinds);
     fight.cover.push(...[[-5, -1, "rock"], [5, -1, "rock"], [-4.5, 2.2, "rock"], [4.5, 2.2, "rock"]].map(([ox, oy, k]) => ({ x: ax + ox, y: ay + oy, kind: k, r: 0.6, hp: -1 })).filter((q) => walkable(w, Math.floor(q.x), Math.floor(q.y))));   /* 기둥: 긋기 · 탄을 피해 돌아 든다 */
@@ -1569,7 +1570,7 @@
   const ROLL = { len: 3, time: 0.2, inv: 0.3, cd: 0.8 };
   const FACE_V = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   function fightRoll(w, dx, dy) {
-    const F = fight; if (!F || F.done || (F.rollCd || 0) > 0 || F.root > 0) return false;
+    const F = fight; if (!F || F.done || F.intro > 0 || (F.rollCd || 0) > 0 || F.root > 0) return false;
     if (!dx && !dy) [dx, dy] = F.dir || FACE_V[ext(w).facing] || [0, 1];
     const L = Math.hypot(dx, dy) || 1, v = ROLL.len / ROLL.time;
     F.roll = { vx: dx / L * v, vy: dy / L * v, t: ROLL.time }; F.inv = Math.max(F.inv, ROLL.inv); F.rollCd = ROLL.cd + ROLL.time; F.dir = [dx / L, dy / L];
@@ -1579,6 +1580,7 @@
   }
   /** 싸움 중 카메라: 나와 적들 사이 (나 쪽으로 기울게) */
   function fightCam(w) {
+    if (fight && fight.intro > 0) { const L = fight.foes.find((f) => f.role === "lord"); if (L) return { x: L.x, y: L.y - 2.2 }; }   /* 등장 연출: 마왕을 비춘다 */
     const live = fLive(); if (!fight || fight.done || !live.length || !w.ppos) return null;
     const cx = live.reduce((a, f) => a + f.x, 0) / live.length, cy = live.reduce((a, f) => a + f.y, 0) / live.length;
     const top = Math.min(w.ppos.y - 1.5, ...live.map((f) => f.y - (f.role === "lord" ? 4.8 : f.role === "captain" ? 3.3 : f.role === "flag" ? 2.6 : 1.6))), bot = Math.max(w.ppos.y + 0.6, cy);   /* 가장 위 머리와 내 발밑 사이 */
@@ -1612,7 +1614,7 @@
   const fLv = (w) => { const k = fCur(w); return k ? Math.max(1, A.skillLv(w.player, "magic_" + k)) : 1; };
   /** F/Space: 기본 공격 (무기를 쥐고 있으면 근접 베기 + 마력 반지 시 속성 검기; 주문/지팡이면 계층별 마법탄) */
   function fightAttack(w, aim) {
-    if (!fight || fight.done) return null; if (fight.fire > 0) return null;
+    if (!fight || fight.done || fight.intro > 0) return null; if (fight.fire > 0) return null;
     if (aim) { const dx = aim.x - w.ppos.x, dy = aim.y - w.ppos.y, L = Math.hypot(dx, dy); if (L > 0.1) fight.dir = [dx / L, dy / L]; }   /* 마우스 조작: 누른 쪽의 적을 친다 */
     const e = ext(w), held = (e.hot && e.hot[e.sel]) || "hand", it = ITEMS[held];
     const k = fCur(w), me = w.ppos, useMelee = !!(it && it.weapon) || !k, reach = it && it.weapon ? 2.0 : 1.7;
@@ -1666,7 +1668,7 @@
   }
   /** 특기. si(0~2)를 주면 장착한 마법 그 칸을 쓴다(칸마다 쿨이 따로 돈다). aim(세계 좌표)을 주면 그쪽으로 */
   function fightSpecial(w, si, aim) {
-    if (!fight || fight.done) return null;
+    if (!fight || fight.done || fight.intro > 0) return null;
     const slot = si >= 0 ? spellInfo(spellSlots(w)[si]) : null;
     if (si >= 0 && (!slot || !knowsSpell(w, slot.sp.name) || ((fight.specs || [])[si] || 0) > 0)) return null;
     if (!(si >= 0) && fight.spec > 0) return null;
@@ -1829,6 +1831,7 @@
     if (!fight) return; const F = fight, me = w.ppos, p = w.player;
     if (F.done) { G.meFlash = Math.max(0, G.meFlash - dt); F.doneT -= dt; if (F.doneT <= 0) { fight = null; if (w.player && w.player.at_war && w.player.alive) syncPos(w); } return; } // 전선 복무 중이면 진지로 돌아온다
     if (!p || !p.alive || !me) { fight = null; return; }
+    if (F.intro > 0) { F.intro -= dt; return; }   /* 등장 연출 동안은 아무도 움직이지 않는다 */
     F.t += dt; F.inv = Math.max(0, F.inv - dt); F.spec = Math.max(0, F.spec - dt); if (F.specs) for (let i = 0; i < 3; i++) F.specs[i] = Math.max(0, F.specs[i] - dt); F.fire = Math.max(0, F.fire - dt); F.wall = Math.max(0, F.wall - dt);
     F.rollCd = Math.max(0, (F.rollCd || 0) - dt);
     revealRealm(w);   /* 마계 안에서 싸우면 싸우는 곳 둘레가 열린다 */
@@ -2484,7 +2487,7 @@
   /** 연속 이동. dx, dy는 -1~1. dt는 실제 초. 마을 밖에서는 시간이 더 흐른다. */
   function move(w, dx, dy, dt, running) {
     const p = w.player;
-    if (!p || blockedReason(w)) return false;
+    if (!p || blockedReason(w) || (fight && fight.intro > 0)) return false;
     const e = ext(w);
     if (dx || dy) {
       const len = Math.hypot(dx, dy); dx /= len; dy /= len;
@@ -2591,41 +2594,67 @@
     cow: { name: "소", hp: 8, speed: 0.5, drop: [["meat", 4], ["hide", 2]], town: true, herd: 1, sheet: "l_cow", cap: 0 },
     pig: { name: "돼지", hp: 5, speed: 0.8, drop: [["meat", 6], ["hide", 1]], town: true, herd: 2, sheet: "l_pig", cap: 0 },
   };
-  /** 잡혀서 다시 나지 않는 가축 수 (닭은 예전 저장의 chickenGone 그대로) */
-  const herdGone = (w, town, type) => { const e = ext(w); return type === "chicken" ? (e.chickenGone || {})[town] || 0 : (e.herdGone || {})[town + ":" + type] || 0; };
-  function herdKilled(w, town, type) {
-    const e = ext(w);
-    if (type === "chicken") { e.chickenGone = e.chickenGone || {}; e.chickenGone[town] = (e.chickenGone[town] || 0) + 1; }
-    else { e.herdGone = e.herdGone || {}; e.herdGone[town + ":" + type] = (e.herdGone[town + ":" + type] || 0) + 1; }
+  /* ---------------------------------------------------------------- 공동 우리의 가축 한 마리 한 마리 (docs/RANCH.md 3 · 5): 세계에 적는다
+   *  ext.herds[마을] = [{ k, town, type, name, vari, trust(정 0~5), pet(쓰다듬은 날), hungry(굶은 날 수), ready(쌓인 산물), shorn(털 깎은 날), out({x, y, day} 우리 밖) }]
+   *  ext.trough[마을] = 여물통의 여물 수. 화면의 animals는 이 기록을 보이게 한 것(a.rec). 처음 볼 때 ANIMAL[].herd 수만큼 만든다 */
+  const HERD_NAMES = { chicken: ["꼬꼬", "삐약이", "노랑이", "콩이", "보리", "깃털이"], sheep: ["몽실이", "구름이", "복실이", "솜이"], cow: ["누렁이", "얼룩이", "점박이", "음메"], pig: ["꿀꿀이", "통통이", "분홍이", "도토리"] };
+  const TROUGH_MAX = 20, WOOL_DAYS = 6;
+  const herds = (w) => { const e = ext(w); return (e.herds = e.herds || {}); };
+  const townKey = (town) => [...town].reduce((s, c) => s + c.charCodeAt(0), 0);
+  function newHerd(w, town, type, k) {
+    const e = ext(w), tk = townKey(town), H = herds(w)[town] || [], used = new Set(H.map((r) => r.name)), names = HERD_NAMES[type];
+    let name = null; for (let i = 0; i < names.length && !name; i++) { const n = names[(tk + k + i) % names.length]; if (!used.has(n)) name = n; }
+    for (let i = 2; !name; i++) if (!used.has(`${names[0]} ${i}`)) name = `${names[0]} ${i}`;
+    e.herdSeq = (e.herdSeq || 0) + 1;
+    return { k: e.herdSeq, town, type, name, vari: Math.floor(h2(tk, k, type.length * 13) * 64), trust: 1, pet: -1, hungry: 0, ready: 0, shorn: -99, out: null };
   }
-  /* 우리 밖에 나온 가축 (docs/RANCH.md 4-1): 세계에 적어 두어 멀리 갔다 와도 그 자리에 있다. 밤을 밖에서 나면 늑대가 물어 간다 */
-  const strays = (w) => { const e = ext(w); return (e.strays = e.strays || []); };
+  /** 그 마을 우리의 가축 기록 (처음이면 만든다. 2단계 · 2-1단계 저장의 잡힌 수 · 밖에 나온 것을 옮겨 온다) */
+  function herdOf(w, town) {
+    const H = herds(w); if (H[town]) return H[town];
+    const e = ext(w), list = H[town] = [];
+    for (const [type, def] of Object.entries(ANIMAL)) {
+      if (!def.herd) continue;
+      const gone = type === "chicken" ? (e.chickenGone || {})[town] || 0 : (e.herdGone || {})[town + ":" + type] || 0;
+      for (let k = 0; k < def.herd - gone; k++) list.push(newHerd(w, town, type, k));
+    }
+    for (const s of (e.strays || []).filter((s) => s.town === town)) { const h = list.find((q) => q.type === s.type && !q.out); if (h) h.out = { x: s.x, y: s.y, day: s.day }; }
+    return list;
+  }
+  /** 우리에서 모자란 수 (잡히거나 늑대에게 잃은 것) */
+  const herdGone = (w, town, type) => Math.max(0, ANIMAL[type].herd - herdOf(w, town).filter((r) => r.type === type).length);
+  function herdKilled(w, rec) {
+    const H = herdOf(w, rec.town), k = H.indexOf(rec); if (k >= 0) H.splice(k, 1);
+    const a = animals.find((q) => q.rec === rec); if (a) animals.splice(animals.indexOf(a), 1);
+  }
+  /* 우리 밖에 나온 가축 (docs/RANCH.md 4-1): 기록의 out에 자리를 적어 두어 멀리 갔다 와도 그 자리에 있다. 밤을 밖에서 나면 늑대가 물어 간다 */
+  const strays = (w) => Object.values(herds(w)).flat().filter((r) => r.out);
   const inPenRect = (P, x, y) => x >= P.x0 && x < P.x1 + 1 && y >= P.y0 && y < P.y1 + 1;
+  const sheetOf = (w, rec) => (rec.type === "sheep" && w.day - rec.shorn < WOOL_DAYS ? "l_sheep_shorn" : ANIMAL[rec.type].sheet);
   /** 가축 한 마리의 우리 쪽 움직임. 몸을 직접 옮겼으면(목줄 · 안음) true */
   function herdMove(w, a, def, dt, inPen) {
-    const P = a.pen, me = w.ppos;
+    const P = a.pen, me = w.ppos, R = a.rec;
     if (a.carry || a.lead) {
       if (!me) return false;
-      if (inPenRect(P, a.x, a.y) || (a.carry && inPenRect(P, me.x, me.y))) { bringIn(w, a); if (a.carry) { const at = penSpot(w, P, a.id); if (at) { a.x = at[0]; a.y = at[1]; } } return true; }
-      if (a.carry) { a.x = me.x + 0.15; a.y = me.y + 0.05; a.vx = a.vy = 0; return true; }   // 품에 안긴 닭
+      if (inPenRect(P, a.x, a.y) || (a.carry && inPenRect(P, me.x, me.y))) { const held = a.carry; bringIn(w, a); if (held) { const at = penSpot(w, P, a.id); if (at) { a.x = at[0]; a.y = at[1]; } } return true; }   // 안은 닭은 우리 안 빈 자리에 내려놓는다
+      if (a.carry) { a.x = me.x + 0.15; a.y = me.y + 0.05; a.vx = a.vy = 0; if (R.out) { R.out.x = a.x; R.out.y = a.y; } return true; }   // 품에 안긴 닭
       const d = dist(a.x, a.y, me.x, me.y);   // 목줄: 한 칸 남짓 뒤를 따라온다 (막히면 사람 쪽으로 끌려온다)
       if (d > 1.1) { const sp = Math.min(4.2, d * 2.4); a.vx = (me.x - a.x) / d * sp; a.vy = (me.y - a.y) / d * sp; const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt, ok = (x, y) => walkable(w, Math.floor(x), Math.floor(y));
         if (ok(nx, ny) || d > 3) { a.x = nx; a.y = ny; } else if (ok(nx, a.y)) a.x = nx; else if (ok(a.x, ny)) a.y = ny; }   // 막히면 울타리를 따라 미끄러진다
       else a.vx = a.vy = 0;
-      if (a.stray) { a.stray.x = a.x; a.stray.y = a.y; }
+      if (R.out) { R.out.x = a.x; R.out.y = a.y; }
       return true;
     }
     if (!a.out && !(a.calm > 0) && gateOpen(w, a.town)) {   // 문이 열려 있으면 가끔 문 쪽으로 기웃거리다, 문간에서 머뭇대다 빠져나간다 (한두 분에 한 마리쯤)
       const gx = P.gx + 0.5, gy = P.gy + 0.5;
       if (dist(a.x, a.y, gx, gy) < 1.25 && Math.random() < dt * 0.5) {
-        a.out = true; a.stray = { town: a.town, type: a.type, vari: a.vari, x: a.x, y: a.y, day: w.day }; strays(w).push(a.stray);
         a.x = gx + (a.x - gx) * 0.3; a.y = P.gy + 0.8; a.vx = 0; a.vy = -Math.max(0.6, def.speed); a.t = 1.5;   // 문간으로 한 걸음 (우리 안에 선 채면 곧 '돌아왔다'로 친다)
-        if (!ext(w).strayTold || ext(w).strayTold !== w.day) { ext(w).strayTold = w.day; log(w, `우리 문이 열려 있다. ${jo(def.name, "이/가")} 밖으로 나갔다.`, "warn"); }
+        a.out = true; R.out = { x: a.x, y: a.y, day: w.day }; a.stray = R;
+        if (ext(w).strayTold !== w.day) { ext(w).strayTold = w.day; log(w, `우리 문이 열려 있다. ${jo(R.name, "이/가")} 밖으로 나갔다.`, "warn"); }
         return true;   // 이번 걸음은 문간으로 옮긴 것으로 끝 (앞서 잰 다음 자리로 되돌아가지 않게)
       } else if (Math.random() < dt * 0.04) { const d = dist(a.x, a.y, gx, gy); a.vx = (gx - a.x) / d * def.speed; a.vy = (gy - a.y) / d * def.speed; a.t = 1 + Math.random() * 2; }
     }
     if (a.out) {
-      if (a.stray) { a.stray.x = a.x; a.stray.y = a.y; }
+      if (R.out) { R.out.x = a.x; R.out.y = a.y; }
       if (inPenRect(P, a.x, a.y)) bringIn(w, a);   // 제 발로 돌아왔다
     }
     return false;
@@ -2633,30 +2662,92 @@
   /** 우리로 들였다: 밖에 나왔던 기록을 지운다 */
   function bringIn(w, a) {
     const led = a.lead || a.carry; a.out = false; a.lead = false; a.carry = false; a.calm = 30;   // 막 들어온 것은 한동안 문 쪽으로 가지 않는다
-    if (a.stray) { const s = strays(w), k = s.indexOf(a.stray); if (k >= 0) s.splice(k, 1); a.stray = null; }
-    if (led) log(w, `${jo(ANIMAL[a.type].name, "을/를")} 우리에 들였다.`);
+    if (a.rec) a.rec.out = null; a.stray = null;
+    if (led) log(w, `${jo(a.rec ? a.rec.name : ANIMAL[a.type].name, "을/를")} 우리에 들였다.`);
   }
-  /** 날이 바뀔 때: 전날 밤을 밖에서 난 가축은 늑대가 물어 갔다 */
-  function strayNight(w) {
-    const e = ext(w); if (e.strayDay === w.day) return; e.strayDay = w.day;
-    for (const r of strays(w).filter((r) => r.day < w.day)) {
-      const a = animals.find((q) => q.stray === r); if (a && (a.lead || a.carry)) { r.day = w.day; continue; }   // 데려오는 중이면 봐준다
-      if (a) animals.splice(animals.indexOf(a), 1);
-      strays(w).splice(strays(w).indexOf(r), 1); herdKilled(w, r.town, r.type);
-      const T = w.towns[r.town]; if (!T) continue;
-      w.record("herd_lost", `밤사이 늑대가 ${T.name}의 ${ANIMAL[r.type].name} 한 마리를 물어 갔다`, { town: r.town, imp: 2, sent: -2 });
-      log(w, `밤사이 늑대가 ${T.name} 우리 밖에 있던 ${jo(ANIMAL[r.type].name, "을/를")} 물어 갔다.`, "warn");
-      for (const n of w.residents(r.town)) adjust(n, w.player.id, -3);   // 문을 열어 둔 것은 나다
+  /* ---------------------------------------------------------------- 하루 (docs/RANCH.md 4 · 5): 날이 바뀔 때마다 우리마다 한 번 */
+  const grazeDay = (w) => w.season !== "겨울" && !(w.weather && ["비", "폭풍", "눈"].includes(w.weather.kind));
+  const troughOf = (w, town) => (ext(w).trough || {})[town] || 0;
+  function herdDays(w) {
+    const e = ext(w);
+    if (e.herdDay === undefined) e.herdDay = e.strayDay !== undefined ? Math.min(e.strayDay, w.day) : w.day;   // 2-1단계 저장은 strayDay부터
+    if (w.day - e.herdDay > 30) e.herdDay = w.day - 30;
+    while (e.herdDay < w.day) { e.herdDay++; for (const town of Object.keys(MAP.pens || {})) herdDay(w, town, e.herdDay); }
+  }
+  function herdDay(w, town, day) {
+    const e = ext(w), H = herdOf(w, town), T = w.towns[town], graze = grazeDay(w);
+    e.trough = e.trough || {};
+    for (const r of H.slice()) {
+      if (r.out && r.out.day < day) {   // 밤을 밖에서 났다: 늑대가 물어 갔다 (데려오는 중이면 봐준다)
+        const a = animals.find((q) => q.rec === r); if (a && (a.lead || a.carry)) { r.out.day = day; continue; }
+        herdKilled(w, r); if (!T) continue;
+        w.record("herd_lost", `밤사이 늑대가 ${T.name}의 ${ANIMAL[r.type].name} ${r.name}${jo(r.name, "을/를").slice(-1)} 물어 갔다`, { town, imp: 2, sent: -2 });
+        log(w, `밤사이 늑대가 ${T.name} 우리 밖에 있던 ${jo(r.name, "을/를")} 물어 갔다.`, "warn");
+        for (const n of w.residents(town)) adjust(n, w.player.id, -3);   // 문을 열어 둔 것은 나다
+        continue;
+      }
+      if (r.out) continue;
+      const fed = graze || (e.trough[town] || 0) > 0;
+      if (!graze && fed) e.trough[town]--;
+      if (fed) {
+        r.hungry = 0;
+        if (r.type === "chicken") r.ready = Math.min(3, r.ready + 1);
+        else if (r.type === "cow") r.ready = Math.min(2, r.ready + 1);
+        else if (r.type === "sheep") r.ready = day - r.shorn >= WOOL_DAYS ? 1 : 0;
+      } else { r.hungry++; r.trust = Math.max(0, r.trust - 0.5); }
+      if (r.pet < day - 1) r.trust = Math.max(0, r.trust - 0.1);   // 하루를 거르면 조금씩 멀어진다
     }
+    const a = animals.filter((q) => q.town === town && q.rec); for (const q of a) q.sheet = sheetOf(w, q.rec);
   }
+  /* ---------------------------------------------------------------- 돌보기 (docs/RANCH.md 5 · 6). 공동 우리는 마을 것이라 거둔 것의 반은 마을 곳간에 */
+  /** 정에 따른 산물 수: 기본 수 × 품질 배수 (GRADES, 정 0~5) */
+  const herdYield = (rec, base) => { const g = A.gradeOf(rec.trust / 5); return Math.max(1, Math.floor(base * g.mult + Math.random() * 0.999)); };
+  function shareOut(w, town, id, n, how) {
+    const mine = Math.ceil(n / 2), T = w.towns[town];
+    give(w, id, mine, how, T ? T.name : ""); if (T && n > mine) A.stockAdd(T, id, n - mine);
+    return n > mine ? ` (마을 몫 ${n - mine})` : "";
+  }
+  const TRUST_LINE = [[4.5, "{n}는 나만 보면 달려온다."], [3, "{n}는 나를 잘 따른다."], [1.5, "{n}가 나를 알아본다."], [0, "{n}는 아직 나를 낯설어한다."]];
+  const PET_LINE = { chicken: ["{n}가 꼬꼬댁 하고 고개를 갸웃했다.", "{n}가 손바닥을 콕 쪼았다."], sheep: ["{n}가 매애 하고 운다.", "{n}의 털이 폭신하다."], cow: ["{n}가 꼬리를 흔든다.", "{n}가 느릿하게 눈을 끔벅인다."], pig: ["{n}가 코를 킁킁댄다.", "{n}가 꿀꿀거린다."] };
+  const fillName = (s, n) => s.replace(/\{n\}(는|가|의)/g, (_, j) => j === "의" ? n + "의" : jo(n, j === "는" ? "은/는" : "이/가"));
+  /** 가축 앞에서 할 일 하나: 젖 짜기 · 털 깎기 · 쓰다듬기 */
+  function herdChore(w, a) {
+    const R = a.rec; if (!R) return { label: "쓰다듬기", run: () => "순하다." };
+    if (R.type === "cow" && R.ready > 0) return { label: "젖 짜기", run: () => { const n = herdYield(R, R.ready); R.ready = 0; const s = shareOut(w, a.town, "milk", n, "젖 짜기"); spend(w, 10, 2); return `${R.name}의 젖을 짜 ${jo(`우유 ${n}`, "을/를")} 얻었다${s}.`; } };
+    if (R.type === "sheep" && R.ready > 0 && w.day - R.shorn >= WOOL_DAYS) return { label: "털 깎기", run: () => { const n = herdYield(R, 2); R.ready = 0; R.shorn = w.day; a.sheet = sheetOf(w, R); const s = shareOut(w, a.town, "wool", n, "털 깎기"); spend(w, 15, 3); return `${R.name}의 털을 깎아 ${jo(`양털 ${n}`, "을/를")} 얻었다${s}.`; } };
+    return { label: "쓰다듬기", run: () => {
+      if (R.pet === w.day) return fillName(TRUST_LINE.find(([k]) => R.trust >= k)[1], R.name);
+      R.pet = w.day; R.trust = Math.min(5, R.trust + 0.5);
+      const L = PET_LINE[R.type]; return fillName(L[Math.floor(Math.random() * L.length)], R.name);
+    } };
+  }
+  /** 여물통 앞: 가방의 풀섬유를 채운다 */
+  function feedTrough(w, town) {
+    const e = ext(w); e.trough = e.trough || {};
+    const have = e.inv.fiber || 0, room = TROUGH_MAX - (e.trough[town] || 0);
+    if (room <= 0) return "여물통이 가득하다.";
+    if (!have) return (e.trough[town] || 0) ? `여물이 ${e.trough[town]} 남았다. 풀섬유가 있으면 더 채운다.` : "여물통이 비었다. 덤불에서 풀섬유를 뜯어 오자.";
+    const k = Math.min(have, room); take(w, "fiber", k); e.trough[town] = (e.trough[town] || 0) + k; spend(w, 5, 1);
+    return `여물통에 ${jo(`풀섬유 ${k}`, "을/를")} 넣었다 (${e.trough[town]}/${TROUGH_MAX}).`;
+  }
+  /** 닭장 앞: 쌓인 달걀을 모두 줍는다 */
+  function collectEggs(w, town) {
+    const hens = herdOf(w, town).filter((r) => r.type === "chicken" && !r.out && r.ready > 0);
+    if (!hens.length) return null;
+    let n = 0; for (const r of hens) { n += herdYield(r, r.ready); r.ready = 0; }
+    const s = shareOut(w, town, "egg", n, "달걀 줍기"); spend(w, 5, 1);
+    return `닭장에서 달걀 ${n}개를 주웠다${s}.`;
+  }
+  const penOfObj = (x, y) => Object.values(MAP.pens || {}).find((P) => x >= P.x0 && x <= P.x1 && y >= P.y0 && y <= P.y1) || null;
   /** 밖에 나온 가축에게: 밧줄을 들었으면 목줄을 건다, 닭은 맨손으로 안는다 */
   function leadAnimal(w, a) {
     const e = ext(w), item = e.hot[e.sel] || "hand", def = ANIMAL[a.type];
     if (!a.out) return null;
-    if (a.type === "chicken") { if (animals.some((q) => q.carry)) return "이미 닭을 안고 있다."; a.carry = true; return "닭을 품에 안았다."; }
-    if (item !== "rope") return `${jo(def.name, "을/를")} 데려가려면 밧줄이 있어야 한다.`;
+    const nm = a.rec ? a.rec.name : def.name;
+    if (a.type === "chicken") { if (animals.some((q) => q.carry)) return "이미 닭을 안고 있다."; a.carry = true; return `${jo(nm, "을/를")} 품에 안았다.`; }
+    if (item !== "rope") return `${jo(nm, "을/를")} 데려가려면 밧줄이 있어야 한다.`;
     if (animals.some((q) => q.lead)) return "밧줄은 하나뿐이다.";
-    a.lead = true; return `${def.name}에게 목줄을 걸었다.`;
+    a.lead = true; return `${nm}에게 목줄을 걸었다.`;
   }
   /** 우리 안 빈 칸 하나 (여물통 · 닭장 칸은 뺀다) */
   function penSpot(w, pen, k) {
@@ -2669,7 +2760,7 @@
   const animals = [];
   let animalSeq = 0;
   function updateAnimals(w, dt) {
-    strayNight(w);
+    herdDays(w);
     const p = w.player, px = w.ppos ? w.ppos.x : 75, py = w.ppos ? w.ppos.y : 60;
     // 주변에 짐승을 채운다
     const counts = {};
@@ -2692,22 +2783,14 @@
       if (dist(cx, cy, px, py) > 45) continue;
       const pen = MAP.pens && MAP.pens[town];
       if (pen) {
-        for (const [type, def] of Object.entries(ANIMAL)) {
-          if (!def.herd) continue;
-          const tk = [...town].reduce((s, c) => s + c.charCodeAt(0), 0), total = def.herd - herdGone(w, town, type);
-          let have = animals.filter((a) => a.type === type && a.town === town).length;
-          for (const r of strays(w).filter((r) => r.town === town && r.type === type)) if (have < total && !animals.some((a) => a.stray === r)) {   // 우리 밖에 나와 있는 것은 그 자리에
-            animals.push({ id: ++animalSeq, type, town, pen, sheet: def.sheet, vari: r.vari, out: true, stray: r, x: r.x, y: r.y, hp: def.hp, vx: 0, vy: 0, t: 1, state: "idle", hurt: 0, cd: 0 }); have++;
-          }
-          for (let k = have; k < total; k++) {
-            const at = penSpot(w, pen, tk * 31 + k * 7 + type.length); if (!at) break;
-            animals.push({ id: ++animalSeq, type, town, pen, sheet: def.sheet, vari: Math.floor(h2(tk, k, type.length * 13) * 64), x: at[0], y: at[1], hp: def.hp, vx: 0, vy: 0, t: Math.random() * 3, state: "idle", hurt: 0, cd: 0 });
-          }
+        for (const R of herdOf(w, town)) if (!animals.some((a) => a.rec === R)) {   // 기록마다 한 마리 (밖에 나온 것은 그 자리에)
+          const def = ANIMAL[R.type], at = R.out ? [R.out.x, R.out.y] : penSpot(w, pen, R.k * 7 + 3); if (!at) continue;
+          animals.push({ id: ++animalSeq, type: R.type, town, pen, rec: R, sheet: sheetOf(w, R), vari: R.vari, out: !!R.out, stray: R.out ? R : null, x: at[0], y: at[1], hp: def.hp, vx: 0, vy: 0, t: Math.random() * 3, state: "idle", hurt: 0, cd: 0 });
         }
         continue;
       }
       const n = animals.filter((a) => a.type === "chicken" && a.town === town).length;
-      const killed = herdGone(w, town, "chicken");
+      const killed = (ext(w).chickenGone || {})[town] || 0;
       if (n + killed < 4) { const x = cx + 6 + (n % 3), y = cy + 10 + Math.floor(n / 3); if (walkable(w, x, y)) animals.push({ id: ++animalSeq, type: "chicken", town, x: x + 0.5, y: y + 0.5, hp: 1, vx: 0, vy: 0, t: 0, state: "idle", hurt: 0, cd: 0 }); }
     }
     for (const a of animals) {
@@ -2764,8 +2847,8 @@
     for (const [id, n] of def.drop) { const k = n + (w.player.job === "adventurer" && Math.random() < 0.5 ? 1 : 0); give(w, id, k, `${def.name} 사냥`); got.push(`${ITEMS[id].name} ${k}`); }
     if (root.Story) root.Story.onKill(w, a.type);
     if (def.herd && a.town !== undefined && w.towns[a.town]) {   // 마을 가축: 주인이 있다
-      herdKilled(w, a.town, a.type);
-      crime(w, "livestock", null, 1, `${jo(w.player.name, "이/가")} ${w.towns[a.town].name}의 ${jo(def.name, "을/를")} 잡아 버렸다`);
+      if (a.rec) herdKilled(w, a.rec); else { const e = ext(w); e.chickenGone = e.chickenGone || {}; e.chickenGone[a.town] = (e.chickenGone[a.town] || 0) + 1; }   // 우리 없는 마을의 닭
+      crime(w, "livestock", null, 1, `${jo(w.player.name, "이/가")} ${w.towns[a.town].name}의 ${def.name} ${jo(a.rec ? a.rec.name : def.name, "을/를")} 잡아 버렸다`);
       log(w, `남의 ${jo(def.name, "을/를")} 잡았다. 마을 사람들이 도둑질로 여긴다.`, "warn");
     }
     return `${jo(def.name, "을/를")} 잡았다! (${got.join(", ")})`;
@@ -4945,13 +5028,13 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, fDamage, feel, FEEL, punch, PUNCH, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, strayNight, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, punch, PUNCH, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;

@@ -1232,7 +1232,7 @@
       t.check(G.punch(W, tx, ty) === null && cow.hp === G.ANIMAL.cow.hp, "주먹질은 가축을 치지 않는다");
       const crimes0 = W.events.length;
       cow.hp = 0.1; const r = G.hitAnimal(W, cow, 1);
-      t.check(/잡았다/.test(r) && G.herdGone(W, town, "cow") === 1 && W.events.slice(crimes0).some((e) => /소를 잡아 버렸다/.test(e.text || e[2] || "")), "소를 잡으면 도둑질로 남는다");
+      t.check(/잡았다/.test(r) && G.herdGone(W, town, "cow") === 1 && W.events.slice(crimes0).some((e) => /소 \S+ 잡아 버렸다/.test(e.text || e[2] || "")), "소를 잡으면 도둑질로 남는다");
       G.animals.length = 0; G.updateAnimals(W, 0.1);
       t.check(!G.animals.some((a) => a.town === town && a.type === "cow") && G.animals.some((a) => a.town === town && a.type === "sheep"), "잡힌 소는 다시 나지 않는다");
       G.animals.length = 0; W.ppos = save;
@@ -1279,6 +1279,43 @@
       t.check(left.length === 0 || (G.strays(W).length === 0 && left.every((r, k) => G.herdGone(W, r.town, r.type) > gone0[k]) && W.events.some((ev) => ev && ev.kind === "herd_lost")), `밤을 밖에서 난 ${left.length}마리는 늑대가 물어 가고 소식이 남는다`);
       t.check(left.length === 0 || !n1 || (n1.rel[p.id] || 0) < rel0 || rel0 <= -100, "문을 열어 둔 사람을 마을 사람들이 언짢아한다");
       W.day -= 1; G.animals.length = 0; W.ppos = save;
+    } },
+    { id: "ranchcare", name: "돌보기 (docs/RANCH.md 5 · 6): 가축마다 이름 · 정이 세계에 남고, 풀을 뜯거나 여물통을 먹은 날 산물이 쌓인다. 젖 짜기 · 털 깎기 · 달걀 줍기는 반을 마을 곳간에, 굶으면 정이 떨어지고 산물이 없다", run(t) {
+      const W = t.w, e = t.e(), P = G.MAP.pens || {}, town = P[t.p().town] ? t.p().town : Object.keys(P)[0]; if (!town) { t.check(true, "우리 없음"); return; }
+      t.p().town = town; t.p().outside = false;   // 내 마을 우리에서 (일한 뒤 시간이 흐르면 내 마을 광장으로 옮겨지지 않게)
+      const H = G.herdOf(W, town), T = W.towns[town];
+      t.check(H.length === 9 && new Set(H.map((r) => r.name)).size === 9 && H.every((r) => r.name && r.trust >= 0), `가축 아홉에 이름이 하나씩 (${H.map((r) => r.name).join(" · ")})`);
+      const day = () => { W.day += 1; G.herdDays(W); };
+      const save = { w: W.weather, d: W.day };
+      G.herdDays(W);   // 하루 셈을 오늘부터
+      W.weather = { kind: "비" };   // 비 오는 날은 풀을 못 뜯어 여물통을 먹는다
+      e.inv.fiber = 5; const s0 = G.feedTrough(W, town);
+      t.check(G.troughOf(W, town) === 5 && !(e.inv.fiber > 0) && /5/.test(s0), "풀섬유를 여물통에 넣는다");
+      day();
+      t.check(G.troughOf(W, town) === 0 && H.filter((r) => r.hungry > 0).length === 4, "여물이 다섯뿐이면 넷은 굶는다");
+      const hungryTrust = H.find((r) => r.hungry > 0).trust;
+      W.weather = { kind: "맑음" }; day();   // 맑은 날은 풀을 뜯는다
+      t.check(H.every((r) => r.hungry === 0), "풀을 뜯은 날은 아무도 굶지 않는다");
+      const cow = H.find((r) => r.type === "cow"), sheep = H.find((r) => r.type === "sheep");
+      W.ppos = { x: P[town].gx + 0.5, y: P[town].gy - 0.5 }; G.animals.length = 0; G.updateAnimals(W, 0.05);
+      const ca = G.animals.find((a) => a.rec === cow), sa = G.animals.find((a) => a.rec === sheep);
+      const stock0 = (T.stock || {}).milk || 0, milk0 = e.inv.milk || 0;
+      cow.ready = 2; cow.trust = 3; const c = G.herdChore(W, ca);
+      t.check(c.label === "젖 짜기", `우유가 차면 젖 짜기 (${c.label})`);
+      const ms = c.run();
+      t.check((e.inv.milk || 0) > milk0 && ((T.stock || {}).milk || 0) > stock0 && cow.ready === 0 && /마을 몫/.test(ms), `젖을 짜 반은 마을 곳간에: ${ms}`);
+      t.check(G.herdChore(W, ca).label === "쓰다듬기", "짜고 나면 쓰다듬기");
+      const sc = G.herdChore(W, sa); t.check(sc.label === "털 깎기", "털이 자란 양은 털 깎기");
+      sc.run(); t.check((e.inv.wool || 0) > 0 && sa.sheet === "l_sheep_shorn" && sheep.ready === 0, "털을 깎으면 양털이 생기고 깎은 양 그림이 된다");
+      for (let k = 0; k < 6; k++) day(); G.updateAnimals(W, 0.05);
+      t.check(sheep.ready === 1 && G.animals.find((a) => a.rec === sheep).sheet === "l_sheep", "엿새가 지나면 털이 다시 자란다");
+      const eg = G.collectEggs(W, town);
+      t.check(/달걀/.test(eg || "") && (e.inv.egg || 0) > 0 && !G.collectEggs(W, town), `닭장에서 달걀을 줍는다: ${eg}`);
+      cow.ready = 0; const tr0 = cow.trust; G.herdChore(W, ca).run();
+      t.check(cow.trust === Math.min(5, tr0 + 0.5) && /누렁이|얼룩이|점박이|음메/.test(G.herdChore(W, ca).run()), "쓰다듬으면 정이 오르고, 또 쓰다듬으면 사이를 한 줄로 말한다");
+      cow.trust = 5; const big = Array.from({ length: 20 }, () => G.herdYield(cow, 2)); cow.trust = 0; const small = Array.from({ length: 20 }, () => G.herdYield(cow, 2));
+      t.check(big.reduce((a, b) => a + b) > small.reduce((a, b) => a + b) && hungryTrust < 1, `정이 깊으면 더 많이 낸다 (${big.reduce((a, b) => a + b)} > ${small.reduce((a, b) => a + b)}), 굶으면 정이 떨어진다`);
+      W.weather = save.w; W.day = save.d; G.animals.length = 0;
     } },
     { id: "punch", name: "맨손 주먹질: Space로 앞 칸 야생 짐승을 약하게 친다(토끼는 세 번에 잡힌다). 마을 닭은 치지 않고, 짐승이 없으면 허공에 휘두를 뿐", run(t) {
       const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.energy = 100;

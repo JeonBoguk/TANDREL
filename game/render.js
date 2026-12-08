@@ -920,7 +920,7 @@
             const M = G.LORD_MOVES && G.LORD_MOVES[f.move], pose = f.broken > 0 ? "lord_kneel" : f.dash ? "lord_raise" : f.wind > 0 || (f.seq && f.seq.length) ? (M ? "lord_" + M.pose : "boss_lord") : f.after === "slam" && f.rec > 0 ? "lord_slam" : "boss_lord";   /* 무늬마다 몸짓: 들어 올림 · 내려찍음 · 시전 · 부르기 · 휘청 */
             const lim = realmImg(pose) || realmImg("boss_lord"), lflash = f.hurt > 0 || (f.broken > 0 && Math.floor(this.t * 10) % 2), LA = ANIMT.boss_lord;
             if (LA) {   /* 마왕 움직임 시트: 무릎 · 돌진 베기 · 예고(들어올리기 · 시전 · 부르기) · 치는 순간(내려찍기 · 쏘기 · 부르기 둘째) · 서기 */
-              const P = M ? M.pose : null, n = f.broken > 0 ? "kneel" : f.dash ? "charge" : f.swing > 0 ? (P === "raise" ? "slam" : P === "cast" ? "cast1" : P === "summon" ? "summon1" : "idle0")
+              const P = M ? M.pose : null, IN = G.fight && G.fight.intro > 0 ? G.fight.intro : 0, n = IN ? (IN > 2.2 ? "idle0" : IN > 1.7 ? "summon0" : "summon1") : f.broken > 0 ? "kneel" :   /* 등장 연출: 두 팔을 벌려 어둠을 일으킨다 */ f.dash ? "charge" : f.swing > 0 ? (P === "raise" ? "slam" : P === "cast" ? "cast1" : P === "summon" ? "summon1" : "idle0")
                 : f.wind > 0 ? (P === "raise" ? "raise" : P === "cast" ? "cast0" : P === "summon" ? "summon0" : "idle0") : f.seq && f.seq.length ? "cast1" : f.after === "slam" && f.rec > 0 ? "slam" : animAt(LA.A.idle, this.t);
               drawAnim(b, LA, LA.F[n] || LA.F.idle0, sx, sy + 1, false, lflash, this);   /* 마왕은 앞을 본다: 뒤집지 않는다 */
             } else if (lim) blitFoot(b, lflash && this.whiteFlash ? this.whiteFlash(lim) : lim, sx, sy + 1 - (f.wind > 0 || f.broken > 0 ? 0 : Math.floor(this.t * 2) % 2));   /* 마왕 그림 (tools/art_bld/realm_boss_gen.py): 숨 쉬듯 한 점 들썩 */
@@ -1244,7 +1244,7 @@
         return;
       }
       if ((o >= O.WELL && o <= O.STONEWV) || o === O.TROUGH || o === O.COOP) { const sx0 = cx - 8, sy0 = by - 13;
-        const kind = DEV_OBJ()[o], di = devImg(kind);
+        const tp = o === O.TROUGH ? G.penOfObj(x, y) : null, kind = tp && G.troughOf(w, tp.town) <= 0 ? "trough_empty" : DEV_OBJ()[o], di = devImg(kind);   /* 여물통은 비면 빈 그림 (docs/RANCH.md 4) */
         if ((o === O.PALI || o === O.STONEW || o === O.PALIV || o === O.STONEWV) && this.townWall(b, w, x, y, o, cx, by)) return;
         b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 8, 2.5, 0, 0, Math.PI * 2); b.fill();
         if (di) { const dw = di.width / RES, dh = di.height / RES; b.drawImage(di, Math.round((cx - dw / 2) * RES) / RES, by + 2 - dh, dw, dh); return; }   /* 장식 그림처럼 RES 2 밀도 */
@@ -2113,7 +2113,7 @@
     seed_turnip: ["bag", "#e8e0c8"], seed_potato: ["bag", "#c9a06a"], seed_wheat: ["bag", "#e0c060"], seed_berry: ["bag", "#d05060"], seed_pumpkin: ["bag", "#e08a3a"],
     turnip: ["root", "#efe8f0"], potato: ["round", "#b8915c"], wheat: ["wheat", "#e0c060"], strawberry: ["berry", "#d8404a"], pumpkin: ["round", "#e0842a"],
     apple: ["round", "#d0443a"], berry: ["berries", "#6a4ab0"], mushroom: ["shroom", "#c8483a"], herb: ["leaf", "#5aa84a"], flower: ["flower", "#e8c84a"],
-    rope: ["rope", "#c8a46a"], meat: ["meat", "#c0605a"], roast: ["meat", "#a05a30"], hide: ["hide", "#8a6038"], wood: ["log", "#a07040"], branch: ["stick", "#9a7448"], stone: ["rock", "#9aa0a6"], fiber: ["fiber", "#8ab060"],
+    rope: ["rope", "#c8a46a"], egg: ["egg", "#f2ead8"], milk: ["bottle", "#f4f2ea"], wool: ["wool", "#ece6d6"], meat: ["meat", "#c0605a"], roast: ["meat", "#a05a30"], hide: ["hide", "#8a6038"], wood: ["log", "#a07040"], branch: ["stick", "#9a7448"], stone: ["rock", "#9aa0a6"], fiber: ["fiber", "#8ab060"],
     bread: ["bread", "#d8a860"], meal: ["bowl", "#b8703a"], dish: ["bowl", "#d8903a"], honey_cake: ["cake", "#e8c070"], honey: ["jar", "#e0a830"],
     potion: ["bottle", "#d04a5a"], salve: ["jar", "#9ac08a"], fever_tonic: ["bottle", "#6aa86a"], elixir: ["bottle", "#7cb7e8"],
     old_coin: ["coin", "#d8b84a"], relic: ["urn", "#b08a60"], scroll_medicine: ["scroll", "#e8dcc0"], scroll_rune: ["scroll", "#e8dcc0"], scroll_elixir: ["scroll", "#e8dcc0"], scroll_dragon: ["scroll", "#d8c8a8"],
@@ -2157,6 +2157,8 @@
         case "coin": R(3, 3, 10, 10, col); R(4, 2, 8, 12, col); R(6, 5, 4, 6, d); R(5, 4, 2, 2, l); break;
         case "urn": R(4, 5, 8, 9, col); R(5, 3, 6, 2, col); R(3, 7, 1, 4, d); R(12, 7, 1, 4, d); R(5, 9, 6, 1, d); break;
         case "scroll": R(3, 4, 10, 8, col); R(2, 3, 2, 10, "#a8865a"); R(12, 3, 2, 10, "#a8865a"); R(5, 6, 6, 1, "#7a6a50"); R(5, 8, 5, 1, "#7a6a50"); break;
+        case "egg": R(5, 4, 6, 9, col); R(4, 6, 8, 6, col); R(6, 3, 4, 1, col); R(6, 5, 2, 3, "#ffffff"); R(5, 11, 6, 2, d); break;
+        case "wool": R(3, 6, 10, 6, col); R(4, 4, 4, 3, col); R(8, 4, 4, 3, col); R(2, 8, 2, 3, col); R(12, 8, 2, 3, col); R(5, 5, 2, 1, "#ffffff"); R(4, 11, 8, 2, d); R(6, 8, 1, 1, d); R(9, 9, 1, 1, d); break;
         case "rope": R(4, 3, 8, 2, col); R(3, 5, 2, 6, col); R(11, 5, 2, 6, col); R(4, 11, 8, 2, col); R(6, 6, 4, 1, d); R(6, 9, 4, 1, d); R(5, 5, 6, 1, l); R(11, 12, 3, 2, d); break;
         case "basket": R(2, 7, 12, 7, col); for (let k = 3; k < 14; k += 2) R(k, 7, 1, 7, d); R(4, 3, 8, 1, d); R(3, 4, 1, 3, d); R(12, 4, 1, 3, d); break;
         case "chair": R(4, 2, 8, 6, col); R(4, 8, 8, 2, l); R(4, 10, 2, 5, d); R(10, 10, 2, 5, d); break;
