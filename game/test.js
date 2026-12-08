@@ -1391,7 +1391,8 @@
     { id: "herder", name: "목동 (docs/RANCH.md 7): 우리가 있는 마을마다 목동 하나, 우리에서 '목동 되기', 밤에는 남은 산물을 곳간에 · 여물통을 채우고 · 해 질 녘 문을 닫고 밖에 나온 하나를 찾아 들인다. 돼지는 자라면 목동이 잡는다", run(t) {
       const W = t.w, p = t.p(), e = t.e(), P = G.MAP.pens || {}, towns = Object.keys(P);
       const herders = (town) => W.alive().filter((n) => n.town === town && n.job === "herder" && n !== W.player);
-      t.check(towns.every((x) => herders(x).length >= 1 || !W.residents(x, true).length), `우리 있는 마을마다 목동이 있다 (${towns.map((x) => herders(x).map((n) => n.name).join("")).join(" · ")})`);
+      const free = (x) => W.alive().some((n) => n.town === x && n !== W.player && A.isAdult(n) && !["guard", "priest", "tailor"].includes(n.job) && !n.towerLord);   // 맡을 사람이 있는 마을
+      t.check(towns.every((x) => herders(x).length >= 1 || !free(x)), `우리 있는 마을마다 목동이 있다 (${towns.map((x) => herders(x).map((n) => n.name).join("")).join(" · ")})`);
       t.check(Object.keys(W.towns).filter((x) => G.MAP.buildings.some((b) => b.town === x && b.kind === "tailor") && W.residents(x, true).length > 2).every((x) => W.alive().some((n) => n.town === x && n.job === "tailor")), "목동을 세워도 재봉사는 그대로");
       const town = P[p.town] ? p.town : towns[0], pen = P[town], T = W.towns[town], H = G.herdOf(W, town), pl = G.MAP.places.find((q) => q.town === town && q.kind === "ranch");
       p.town = town; p.outside = false; if (p.job === "herder") Asteria.setJob(p, "farmer"); p.gold = Math.max(p.gold, 50);
@@ -2736,7 +2737,7 @@
       const offered1 = has(s, /^도울 일/); menu(s);
       t.check(!offered0 && !offered1 && !has(s, /^도울 일|^부탁이 있어요/), "필요가 없는 사람에게는 일거리 말이 없다");
       S.endTalk(W, s);
-      d.ill = { id: "cold", since: W.day, until: W.day + 5 }; d.lover = null; S.talksOf(W, d.id).length = 0;   // 사랑 이야기가 걱정보다 먼저라, 고른 사람에게 짝이 있으면 비운다 (세계 흐름에 따라 바뀐다)
+      d.ill = { id: "cold", since: W.day, until: W.day + 5 }; d.lover = null; d.mem = d.mem.filter((m) => !["death", "murder", "fallen"].includes((W.events[m.e] || {}).kind)); S.talksOf(W, d.id).length = 0;   // 사랑 이야기가 걱정보다 먼저라, 고른 사람에게 짝이 있으면 비운다 (세계 흐름에 따라 바뀐다)
       s = S.talk(W, d.id);
       if (!has(s, /^도울 일/)) { o = S.findOpt(s, (x) => x.label === "무슨 걱정 있어요?") || S.findOpt(s, (x) => x.label === "요즘 어때요?"); if (o) o.go(); }
       o = s.options.find((x) => /^도울 일/.test(x.label));
@@ -2857,6 +2858,7 @@
     } },
     { id: "worksteps", name: "일 단계: 행동 목록·대신 미니게임·손맛 둘까지·새 직업 틀과 체계·건넨 도구 돌려받기·세상에서 씨뿌리기·맡기기는 손맛에만", run(t) {
       const W = t.w, p = t.p(), e = t.e(), fields = t.placeOf("fields");
+      W.natWar = null; for (const m of e.missions) if (m.type === "levy") m.done = true;   // 날을 건너뛰는 동안 징집관이 데려가지 않게 (세계 흐름에 따라 나라 전쟁이 있다. 이 시험은 밭일만 본다)
       // 1. 행동마다 기본 장소·도구·몸짓·대신할 미니게임
       const acts = Object.values(A.CONTENT.workActs), bad = acts.filter((a) => a.id !== "craft" && !(a.name && A.CONTENT.workPlaces[a.at] && typeof a.tool === "string" && a.from && a.mo && G.toolReady(a.fb)));
       t.check(acts.length >= 70 && !bad.length && A.CONTENT.workActs.divine && A.CONTENT.workActs.translate, `행동 ${acts.length}개 모두 기본값을 가진다${bad.length ? ` (빠짐: ${bad.map((a) => a.id).join(", ")})` : ""}`);
