@@ -258,7 +258,7 @@
   // ---------------------------------------------------------------- 바닥 재질(32px): game/tex/*.png (Gemini로 생성, 참고 그림 색으로 다시 칠함)
   // 버퍼 실제 픽셀(RES배)로 그린다. 칸마다 그 자리(세계 좌표)의 재질 색을 가져오고, 재질 경계는 예전처럼 잡음 섞인 경계로 가른다.
   // 풀은 명암 번호(R)로 저장해 계절 단계로 칠한다(A 254인 칸은 조약돌 등 원래 색).
-  const TEXN = ["grass", "dirt", "pave", "pave_ctr", "field", "sand", "water", "waste", "bld/w_plank", "bld/w_plaster", "bld/w_stone", "bld/w_log", "bld/w_brick", "bld/r_tile", "bld/r_slate", "bld/r_thatch"], TEX = {};
+  const TEXN = ["grass", "dirt", "pave", "pave_ctr", "field", "sand", "water", "waste", "ash", "bld/w_plank", "bld/w_plaster", "bld/w_stone", "bld/w_log", "bld/w_brick", "bld/r_tile", "bld/r_slate", "bld/r_thatch"], TEX = {};
   let texLoaded = 0;
   if (typeof Image !== "undefined" && typeof document !== "undefined") for (const n of TEXN) {
     const im = new Image();
@@ -359,7 +359,7 @@
         put(i, cw[0], cw[1], cw[2]); continue;
       }
       if (k === 3) { samp("sand", gx, gy, i); continue; }
-      if (k === 4) { samp("waste", gx, gy, i); continue; }
+      if (k === 4) { const nn = (ART.fbm(gx / 23, gy / 23, 41) - 0.5) * 6; samp(root.Game.inRealm && root.Game.inRealm(gx / (TS * R) + nn, gy / (TS * R) + nn) ? "ash" : "waste", gx, gy, i); continue; }   /* 마계 땅은 잿빛(tex/ash, tools/art_map/tex_gen.py), 둘레는 잡음으로 섞는다 */
       if (k === 1 && tile === T.GRAVEL) {   // 자갈길: 흙 위에 잔돌
         samp("dirt", gx, gy, i); const hh = ART.hash(gx >> 1, gy >> 1, 31);
         if (hh < 0.16) { const pc = TEX.pave, o = ((((gy >> 1) * 7) % pc.h) * pc.w + (((gx >> 1) * 5) % pc.w)) * 4; put(i, hh < 0.05 ? 0x8d : 0xc8, hh < 0.05 ? 0x7c : 0xab, hh < 0.05 ? 0x67 : 0x8b); }

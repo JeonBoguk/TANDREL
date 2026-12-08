@@ -10,8 +10,6 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "pilot"))
-import pilot as P  # noqa: E402
 
 N, UP = 128, 8
 TEX = {
@@ -31,6 +29,8 @@ TEX = {
     "sand": ("#d4bc8e", "beach sand seen from above: pale warm sand with subtle ripples, a few tiny shells and pebbles, evenly spread"),
     "water": ("#4a7c9c", "calm lake water seen from above: blue water with small horizontal light ripples and glints, evenly spread, no shore"),
     "waste": ("#8a7062", "dry barren wasteland ground seen from above: cracked reddish-brown earth with small stones and a few dead grass bits, evenly spread"),
+    # 마계 땅바닥 (docs/FIGHT_LAYOUT.md 4-2): 황무지보다 어둡고 잿빛, 갈라진 틈에 식은 용암 빛이 드문드문
+    "ash": ("#4e4048", "dark ashen ground of a demon realm seen from above: a UNIFORM layer of dusty grey-purple ash with many SMALL features spread evenly over the whole image: short thin dark cracks (a few with a faint dull ember-orange line inside), small charred pebbles, tiny pale bone chips. All features small (under 12 pixels). No big patches, no large dark areas, no big crack plates, same brightness everywhere, no plants"),
 }
 
 
@@ -46,7 +46,8 @@ def gen(names):
     from google import genai
     from google.genai import types
     client = genai.Client()
-    style = open(os.path.join(HERE, "..", "B_scene.png"), "rb").read()
+    sp = os.path.join(HERE, "..", "B_scene.png"); sp = sp if os.path.exists(sp) else os.path.join(HERE, "..", "..", "docs", "art-direction", "B_scene.png")   # 기준 그림: 예전 작업 폴더 또는 저장소의 B 시안
+    style = open(sp, "rb").read()
     os.makedirs(os.path.join(HERE, "raw"), exist_ok=True)
     for i, name in enumerate(names):
         path = os.path.join(HERE, "raw", f"{name}.png")
