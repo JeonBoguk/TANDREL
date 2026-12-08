@@ -218,8 +218,13 @@ def deck4():
         k = (y - w0) // ch; sh = (k % 2) * (cw // 3)
         for x in range(W):
             if blank[y, x]: out[y, x, :3] = pav[(y - w0) % ch, (x + sh) % cw]
+    # 얇게 (검수: 너무 높고 두껍다): 뒤 난간은 갓돌만(벽 13~25줄 뺌), 아치 위 앞벽 줄 몇 개 빼고, 아래 다리(물에 잠기는 쪽)를 줄인다. 길 깊이는 그대로
+    cut_back = list(range(13, 26)); fw0 = w1 + add + 8; cut_face = list(range(fw0, fw0 + int(os.environ.get("FACECUT", "3"))))
+    keep = [y for y in range(out.shape[0]) if y not in cut_back and y not in cut_face]
+    out = out[keep][:out.shape[0] - len(cut_back) - len(cut_face) - int(os.environ.get("LEGCUT", "14"))]
+    deck0 = 27 - len(cut_back)
     meta = json.load(open(os.path.join(OUT, "dev.json")))
-    Image.fromarray(out, "RGBA").save(os.path.join(OUT, "xbridge3.png")); meta["xbridge3"] = {"w": int(out.shape[1]), "h": int(out.shape[0]), "deck0": 27}
+    Image.fromarray(out, "RGBA").save(os.path.join(OUT, "xbridge3.png")); meta["xbridge3"] = {"w": int(out.shape[1]), "h": int(out.shape[0]), "deck0": deck0}
     meta.pop("xbridge4src", None); json.dump(meta, open(os.path.join(OUT, "dev.json"), "w")); print("xbridge3 deck4", out.shape)
 
 
