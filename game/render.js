@@ -1687,22 +1687,24 @@
       const at = (dx, dy) => G.objAt(w, x + dx, y + dy), q = (v) => Math.round(v * RES) / RES, t0 = by - 13, P = TS * RES, dh = front.height / RES, INK = "#2a2226";
       const shadow = (ex, ey, rx, ry) => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2); b.fill(); };
       const strip = (yTop) => b.drawImage(top, 2, ((y % 3) + 3) % 3 * P, P, P, cx - 8, yTop, TS, TS);   /* 위에서 본 성벽 통로 한 칸 (양옆 성가퀴) */
+      const edge = (x0, yA, yB) => { b.save(); b.beginPath(); b.rect(x0, yA, 4.5, yB - yA); b.clip(); strip(t0 - 2 * TS); strip(t0 - TS); b.restore(); };   /* 통로 가장자리 성가퀴 한 줄 */
       const vclip = (yA, yB) => { b.save(); b.beginPath(); b.rect(cx - 8, yA, TS, yB - yA); b.clip(); strip(t0 - 2 * TS); strip(t0 - TS); b.restore(); };
       if (o === H) {
         const hW = at(-1, 0) === H, hE = at(1, 0) === H, corner = at(0, -1) === V || at(0, 1) === V, X = 6 + ((hW ? 1 : 0) + (hW && at(-2, 0) === H ? 1 : 0)) * P;
         shadow(cx, by + 1, 8, 2.5);
         if (stone) { const hs = this.wallTopH(top); b.drawImage(hs, ((x % 3) + 3) % 3 * P, 0, P, hs.height, cx - 8, t0 - 24, TS, hs.height / RES); b.fillStyle = INK;   /* 가로 성벽 위 통로 (뒤 성가퀴 · 길): 앞 성가퀴가 아랫단을 가린다 */
-          if (!hW && !corner) b.fillRect(cx - 8, t0 - 24, 0.5, 18); if (!hE && !corner) b.fillRect(cx + 7.5, t0 - 24, 0.5, 18); }
+          if (!hW && !corner) edge(cx - 8, t0 - 24, t0 - 6); if (!hE && !corner) edge(cx + 3.5, t0 - 24, t0 - 6); }   /* 끝 조각: 길 끝을 성가퀴로 막는다 */
         if (corner && stone && at(0, -1) === V) vclip(t0 - 24, t0);   /* 아래 모서리: 남북 통로가 동서 통로를 지나 앞 성가퀴 뒤로 들어간다 */
         b.drawImage(front, X, 0, P, front.height, cx - 8, by + 2 - dh, TS, dh);   /* 가로 세 칸이 그림 한 장을 차례로 나눠 그린다: 이음매가 안 보이게 */
-        if (!hW && !corner) b.drawImage(front, 0, 0, 6, front.height, cx - 11, by + 2 - dh, 3, dh);   /* 열린 끝: 그림의 끝 마무리 */
-        if (!hE && !corner) { const r = front.width - X - P; b.drawImage(front, X + P, 0, r, front.height, cx + 8, by + 2 - dh, r / RES, dh); }
-        if (corner && stone && at(0, -1) !== V) { vclip(t0 - 12, t0); b.save(); b.beginPath(); b.rect(hE ? cx - 8 : cx + 3.5, t0 - 21, 4.5, 9); b.clip(); strip(t0 - TS); b.restore(); }   /* 위 모서리: 동서 통로에서 남북 통로가 꺾여 내려간다 (앞 성가퀴 자리를 덮는다), 바깥 성가퀴는 뒤 성가퀴까지 잇는다 */
+        if (!hW && !corner && !stone) b.drawImage(front, 0, 0, 6, front.height, cx - 11, by + 2 - dh, 3, dh);   /* 열린 끝: 그림의 끝 마무리 (성벽은 통로 끝과 맞춰 칸 끝에서 자른다) */
+        if (stone && !corner) { b.fillStyle = INK; if (!hW) b.fillRect(cx - 8, by + 2 - dh, 0.5, dh); if (!hE) b.fillRect(cx + 7.5, by + 2 - dh, 0.5, dh); }
+        if (!hE && !corner && !stone) { const r = front.width - X - P; b.drawImage(front, X + P, 0, r, front.height, cx + 8, by + 2 - dh, r / RES, dh); }
+        if (corner && stone && at(0, -1) !== V) { vclip(t0 - 12, t0); edge(hE ? cx - 8 : cx + 3.5, t0 - 24, t0 - 12); }   /* 위 모서리 조각: 동서 길이 꺾여 내려가고, 뒤 성가퀴와 바깥 성가퀴가 ㄱ자로 만난다 */
         return true;
       }
       if (stone) {
         b.fillStyle = C.shadow; b.fillRect(cx + 8, t0, 3, TS);   /* 빛은 왼쪽 위: 오른쪽 땅에 그림자 */
-        strip(t0 - TS); b.fillStyle = INK; if (at(0, -1) !== V && at(0, -1) !== H) b.fillRect(cx - 8, t0 - TS, TS, 0.5);
+        strip(t0 - TS); if (at(0, -1) !== V && at(0, -1) !== H) { const hs = this.wallTopH(top); b.save(); b.beginPath(); b.rect(cx - 8, t0 - TS, TS, 4.5); b.clip(); b.drawImage(hs, ((x % 3) + 3) % 3 * P, 0, P, hs.height, cx - 8, t0 - TS, TS, hs.height / RES); b.restore(); }   /* 북쪽 끝 조각: 길 끝을 가로 성가퀴로 막는다 */
         if (at(0, 1) !== V && at(0, 1) !== H) { b.drawImage(front, 38, 0, P, front.height, cx - 8, by + 2 - dh, TS, dh); b.fillStyle = INK; b.fillRect(cx - 8, by + 2 - dh + 5, 0.5, dh - 5); b.fillRect(cx + 7.5, by + 2 - dh + 5, 0.5, dh - 5); }   /* 남쪽 끝은 성가퀴 · 벽면으로 닫는다: 통로 앞에 성가퀴가 솟아 있다 */
         return true;
       }
