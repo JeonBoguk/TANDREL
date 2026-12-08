@@ -1668,7 +1668,8 @@
         const [x, y] = T(s.x, s.y - 0.5), c = s.from === "me" ? col(s.k) : s.from === "ally" ? "#d8d0c0" : { arrow: "#e8e4dc", bullet: "#f0c040", fireball: col("fire"), ember: col("fire"), shard: col("frost"), blade: col("wind"), shade: col("shadow"), seek: "#c8a0f0" }[s.kind] || "#fff";
         b.fillStyle = "#1a1410";
         if (s.kind === "arrow" || s.kind === "blade" || s.kind === "shard") { const a = Math.atan2(s.vy, s.vx), L = s.kind === "blade" ? 6 : 8; b.strokeStyle = "#1a1410"; b.lineWidth = 3; b.beginPath(); b.moveTo(x, y); b.lineTo(x - Math.cos(a) * L, y - Math.sin(a) * L); b.stroke(); b.strokeStyle = c; b.lineWidth = s.kind === "blade" ? 2 : 1; b.stroke(); }
-        else if (s.kind === "shade") { const pb = this.playerBuf, d = pb ? Math.hypot(x - pb[0], y - pb[1]) / TS : 9; /* 그림자 화살은 가까이 와야 보인다 */ b.globalAlpha = Math.max(0.12, Math.min(1, 1 - (d - 2) / 5)); b.fillRect(x - 3, y - 3, 6, 6); b.fillStyle = c; b.fillRect(x - 2, y - 2, 4, 4); b.globalAlpha = 1; }
+        else if (s.kind === "shade") { const pb = this.playerBuf, d = pb ? Math.hypot(x - pb[0], y - pb[1]) / TS : 9; /* 그림자 탄은 가까이 와야 보인다 */ b.globalAlpha = Math.max(0.12, Math.min(1, 1 - (d - 2) / 5)); drawOrb(b, "shade", x, y, s.vx, s.vy, 4, this.t + s.ox); b.globalAlpha = 1; }
+        else if (s.from !== "me" && s.from !== "ally" && (s.kind === "fireball" || s.kind === "seek")) drawOrb(b, s.kind, x, y, s.vx, s.vy, s.kind === "fireball" ? 6 : 4, this.t + s.ox);   /* 마왕 · 간부의 불덩이 · 쫓는 탄 */
         else { const r = s.kind === "fireball" ? 4 : s.kind === "ember" ? 2 : s.kind === "mine" ? 3 : 2; b.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); b.fillStyle = c; b.fillRect(x - r, y - r, r * 2, r * 2); }
       }
       for (const f of F.fx) {
@@ -2271,6 +2272,40 @@
     const im = flash ? view.whiteFlash(AN.im) : AN.im, fw = fr.w / RES, fh = fr.h / RES, ox = fr.ax / RES;
     if (flip) { b.save(); b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); b.drawImage(im, fr.x, fr.y, fr.w, fr.h, -ox, Math.round((fy - fh) * RES) / RES, fw, fh); b.restore(); }
     else b.drawImage(im, fr.x, fr.y, fr.w, fr.h, Math.round((fx - ox) * RES) / RES, Math.round((fy - fh) * RES) / RES, fw, fh);
+  }
+  /* 마왕 · 마수의 탄 (사용자: 마왕이 날리는 투사체): 둥근 덩이 하나에 네 톤(빛은 왼쪽 위) + 먹색 테, 두 칸으로 일렁이고, 날아온 쪽으로 작아지는 꼬리 둘.
+   톤은 마법 효과(spellfx.js TONE)와 같은 램프. 탄은 많이 날아오니(고리 14발) 미리 그려 두고 찍는다. [테, 그늘, 바탕, 밝음, 반짝임] */
+  const ORB = { shade: ["#1a1420", "#3a2a46", "#5a4466", "#8a6a94", "#d8c8f0"], fireball: ["#3a1a10", "#a8462a", "#d8782e", "#f0b050", "#fbe4a8"], seek: ["#1a1420", "#4a2a6a", "#6a4a90", "#9a7ac0", "#e8d8ff"] };
+  const ORBC = new Map();
+  /** 눈물 꼴 탄: 둥근 머리 + 날아온 쪽으로 가늘어지는 꼬리. 방향은 16갈래로 미리 그려 둔다(도트는 돌리면 뭉개진다).
+   *  머리는 왼쪽 위가 밝고 가운데에 밝은 심(불은 노란 심), 꼬리는 멀수록 짙어지고 가장자리가 칸마다 일렁인다 */
+  function orbSpr(kind, r, di, fr) {
+    const key = kind + r + "/" + di + "/" + fr; let c = ORBC.get(key); if (c) return c;
+    const P = ORB[kind] || ORB.shade, tl = r * 2.4, n = Math.ceil((r + tl) * 2) + 3, m = (n - 1) / 2, an = di / 16 * Math.PI * 2, ux = Math.cos(an), uy = Math.sin(an);
+    c = document.createElement("canvas"); c.width = c.height = n; const g = c.getContext("2d");
+    const hash = (x, y) => ((x * 73856093) ^ (y * 19349663) ^ (fr * 83492791)) >>> 0;
+    const at = (x, y) => {   /* 0 밖 · 1 꼬리 · 2 머리 */
+      const dx = x - m, dy = y - m, back = -(dx * ux + dy * uy), side = Math.abs(dx * -uy + dy * ux);
+      if (Math.hypot(dx, dy) <= r + 0.2) return 2;
+      if (back > 0 && back < r + tl && side <= r * (1 - back / (r + tl)) * 0.95) return hash(x, y) % 7 === 0 && side > r * 0.3 ? 0 : 1;
+      return 0;
+    };
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const k = at(x, y);
+      if (k) {
+        const dx = x - m, dy = y - m, back = -(dx * ux + dy * uy);
+        let tone;
+        if (k === 2) { const l = (dx + dy) / (r * 2), core = Math.hypot(dx + r * 0.25, dy + r * 0.25) <= r * 0.42; tone = core ? 4 : l < -0.2 ? 3 : l < 0.25 ? 2 : 1; }
+        else tone = back < r * 1.4 ? (kind === "fireball" ? 3 : 2) : back < r * 2.4 ? 2 : 1;
+        g.fillStyle = P[tone]; g.fillRect(x, y, 1, 1);
+      } else if (at(x + 1, y) || at(x - 1, y) || at(x, y + 1) || at(x, y - 1)) { g.fillStyle = P[0]; g.fillRect(x, y, 1, 1); }
+    }
+    ORBC.set(key, c); return c;
+  }
+  /** 탄 하나를 (x, y)에 머리가 오게. r은 버퍼 실제 픽셀 */
+  function drawOrb(b, kind, x, y, vx, vy, r, t) {
+    const di = ((Math.round(Math.atan2(vy, vx) / (Math.PI * 2) * 16) % 16) + 16) % 16, c = orbSpr(kind, r, di, Math.floor(t * 12) % 2);
+    b.drawImage(c, Math.round(x * RES - c.width / 2) / RES, Math.round(y * RES - c.height / 2) / RES, c.width / RES, c.height / RES);
   }
   /** 움직임 표 [[칸, 초]…]에서 t초 때의 칸 이름 */
   const animAt = (seq, t) => { const T = seq.reduce((s, q) => s + q[1], 0); let u = ((t % T) + T) % T; for (const [n, d] of seq) { if (u < d) return n; u -= d; } return seq[0][0]; };

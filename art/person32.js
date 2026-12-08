@@ -121,6 +121,8 @@ export const HATS32 = {
 };
 
 // ------------------------------------------------------------ 손에 든 것: ax·ay는 쥔 자리 (손 위치에 맞춘다)
+/* 생성 그림보다 코드 그림을 먼저 쓰는 들 것: 생성 책은 거의 검은 갈색 덩이라 몸 옆에 갈색 상자처럼 보였다(사용자 점검). 코드 책은 붉은 표지 · 금 고리 · 흰 책장 */
+export const CODE_PROP = new Set(["book"]);
 export const PROPS32 = {
   hammer: { ax: 3, ay: 9, pal: { 1: "#3a3c44", 2: "#7a7e88", 3: "#b4b8c0", 4: "#6a4630", 5: "#a07448" }, rows: ["1222221", "1233321", "1222221", "1111111", "...54..", "...54..", "...54..", "...54..", "...54..", "...54..", "...54..", "...44.."] },
   staff: { ax: 1, ay: 25, back: true, pal: { 1: "#2a4a6a", 4: "#5a3c28", 5: "#5a9ad0", 6: "#c8ecff", 7: "#8a6440" }, rows: [".55.", "5665", "5615", ".55.", ".77.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".47.", ".44."] },
@@ -227,7 +229,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const set = (x, y, c) => { x += PX + HOX; y += PY + HOY; if (c && x >= 0 && y >= 0 && x < BW && y < BH) B.set(x, y, c); };
   const top = L.top || "shirt", over = L.over || null, bottom = top === "robe" ? "robe" : L.bottom || "pants";
   // 손에 든 것: 생성 그림(PARTS32 "prop:이름", 쥔 자리 ax·ay)이 있으면 그것, 없으면 예전 코드 그림
-  const gp = PT && L.prop && PT["prop:" + L.prop] ? cleanProp(PT["prop:" + L.prop], L.prop) : null, prop = gp ? gpProp(gp, L.prop) : L.prop && PROPS32[L.prop] ? PROPS32[L.prop] : null, hatKey = L.hat32 || L.hat, hooded = hatKey === "hood";
+  const gp = PT && L.prop && !CODE_PROP.has(L.prop) && PT["prop:" + L.prop] ? cleanProp(PT["prop:" + L.prop], L.prop) : null, prop = gp ? gpProp(gp, L.prop) : L.prop && PROPS32[L.prop] ? PROPS32[L.prop] : null, hatKey = L.hat32 || L.hat, hooded = hatKey === "hood";
   const P0 = { s: L.skin[1], S: L.skin[2], k: L.skin[0], h: L.hair[1], H: L.hair[2], j: L.hair[0], g: lighten(L.hair[2], 0.35),
     o: L.hornColor || "#e6dcc0", O: darken(L.hornColor || "#a8987a", L.hornColor ? 0.3 : 0), x: L.markColor || darken(L.skin[0], 0.25), X: lighten(L.markColor || L.skin[1], 0.25) };
   // 예전 머리 틀(14칸 폭, 판 x 13·y 12부터) 기준의 귀·뿔·꼬리·무늬를 새 머리(16칸 폭, 판 x 12~27·y 9~24)로: 왼쪽 반은 한 칸 왼쪽, 오른쪽 반은 한 칸 오른쪽, dy만큼 아래로
