@@ -917,7 +917,7 @@
             else this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0) && !(f.broken > 0), false, { scale: 3, flash: lflash });
             if (ph === 3 && !(f.broken > 0)) { b.strokeStyle = "rgba(180,148,184,0.55)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy - 34, 20, 40, 0, 0, Math.PI * 2); b.stroke(); }
             const top = sy - (lim ? lim.height / RES + 6 : 120);   /* 체력은 화면 아래 긴 막대(ui.js renderBossBar)로 */
-            if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, top - 15, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, top - 14, 4, 6); b.fillRect(sx - 2, top - 6, 4, 2); }
+            if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, top - 12, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, top - 11, 2, 4); b.fillRect(sx - 1, top - 6, 2, 2); }
             return;
           }
           if (f.role === "captain") {   /* 관문의 대장: 두 배 크기, 머리 위 긴 체력 막대 */
@@ -926,7 +926,7 @@
             if (oim) blitFoot(b, f.hurt > 0 && this.whiteFlash ? this.whiteFlash(oim) : oim, sx, sy + 1 - (f.wind > 0 ? 0 : Math.floor(this.t * 2 + 1) % 2));
             else this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0), false, { scale: 2, flash: f.hurt > 0 });
             b.fillStyle = "#1a1410"; b.fillRect(sx - 15, otop, 30, 4); b.fillStyle = "#e0604a"; b.fillRect(sx - 14, otop + 1, Math.round(28 * Math.max(0, f.hp / f.max)), 2);
-            if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, otop - 14, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, otop - 13, 4, 6); b.fillRect(sx - 2, otop - 5, 4, 2); }
+            if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, otop - 11, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, otop - 10, 2, 4); b.fillRect(sx - 1, otop - 5, 2, 2); }
             return;
           }
           if (foe && f.sp && f.sp.startsWith("b_") && BEASTT.meta && BEASTT.meta[f.sp]) {   /* 마수: 0 서기 · 1 움직임 · 2 예고 · 3 덮치기. 나를 바라보고, 박쥐는 떠서 출렁인다 */
@@ -939,12 +939,28 @@
             const d = drawBeast(b, f.sp, fr, sx, sy + 1 - lift, flip, f.hurt > 0 || f.stag > 0.25, 0, this);
             const top = sy - (d ? d.h : 16) - lift - 5, bw = f.sp === "b_golem" ? 20 : 14;
             b.fillStyle = "#1a1410"; b.fillRect(sx - bw / 2, top, bw, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - bw / 2 + 1, top + 1, Math.round((bw - 2) * Math.max(0, f.hp / (f.max || 3))), 1);
-            if (f.wind > 0 && f.role !== "pounce" && f.role !== "bat" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, top - 14, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, top - 13, 4, 6); b.fillRect(sx - 2, top - 5, 4, 2); }
+            if (f.wind > 0 && f.role !== "pounce" && f.role !== "bat" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, top - 11, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, top - 10, 2, 4); b.fillRect(sx - 1, top - 5, 2, 2); }
             if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - hw - 1, top + 4, hw * 2 + 2, sy - top - 2); }
             if (f.rooted > 0) { b.fillStyle = (ELc.verdant || {}).color || "#6cbf5a"; b.fillRect(sx - hw, sy - 1, hw * 2, 3); }
             return;
           }
           const dim = foe && f.sp && f.role !== "captain" && f.role !== "lord" ? realmImg(f.sp) : null;
+          const AN = foe && f.sp && ANIMT[f.sp];
+          if (AN && f.role !== "captain" && f.role !== "lord") {   /* 병사 움직임: 맞음 · 치기(swing · 돌진) · 들이기(예고) · 거두기(빈틈) · 걷기 · 서기. 나를 바라본다 */
+            const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
+            const n = f.hurt > 0 || f.stag > 0.25 ? "hurt" : f.swing > 0 || f.dash ? "atk1" : f.wind > 0 ? "atk0" : f.rec > 0 ? "atk2" : animAt(mv ? AN.A.walk : AN.A.idle, this.t + f.x * 0.37);
+            const fr = AN.F[n] || AN.F.idle0, me = w.ppos, flip = me && me.x < f.x - 0.1, im = f.hurt > 0.05 ? this.whiteFlash(AN.im) : AN.im;
+            const fw = fr.w / RES, fh = fr.h / RES, ox = fr.ax / RES, fy = sy + 1;
+            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 1, 6, 2, 0, 0, Math.PI * 2); b.fill();
+            if (flip) { b.save(); b.translate(Math.round(sx * RES) / RES, 0); b.scale(-1, 1); b.drawImage(im, fr.x, fr.y, fr.w, fr.h, -ox, Math.round((fy - fh) * RES) / RES, fw, fh); b.restore(); }
+            else b.drawImage(im, fr.x, fr.y, fr.w, fr.h, Math.round((sx - ox) * RES) / RES, Math.round((fy - fh) * RES) / RES, fw, fh);
+            const top = sy - AN.F.idle0.h / RES - 5;   /* 막대는 서기 칸 높이에 고정 (몸짓마다 출렁이지 않게) */
+            b.fillStyle = "#1a1410"; b.fillRect(sx - 7, top, 14, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - 6, top + 1, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
+            if (f.wind > 0 && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, top - 11, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, top - 10, 2, 4); b.fillRect(sx - 1, top - 5, 2, 2); }
+            if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - 8, top + 4, 16, sy - top - 2); }
+            if (f.rooted > 0) { b.fillStyle = (ELc.verdant || {}).color || "#6cbf5a"; b.fillRect(sx - 8, sy - 1, 16, 3); }
+            return;
+          }
           if (dim) {   /* 마왕군 · 마수 그림: 예고 · 공격 땐 공격 몸짓, 나를 바라본다. 박쥐는 떠서 출렁인다 */
             const atk = (f.wind > 0 || f.dash || (f.rec > 0 && f.rec > 0.3)) && realmImg(f.sp + "_atk"), im2 = atk || dim, me = w.ppos, flip = me && me.x < f.x - 0.1;
             const lift = f.fly ? 10 + Math.round(Math.sin(this.t * 6 + f.x) * 2) : (f.wind > 0 || f.dash ? 0 : Math.floor(this.t * 2 + f.x) % 2);
@@ -952,7 +968,7 @@
             blitFootFlip(b, f.hurt > 0 || f.stag > 0.25 ? this.whiteFlash(im2) : im2, sx, sy + 1 - lift, flip);
             const top = sy - im2.height / RES - lift - 5;
             b.fillStyle = "#1a1410"; b.fillRect(sx - 7, top, 14, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - 6, top + 1, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
-            if (f.wind > 0 && f.role !== "pounce" && f.role !== "bat" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, top - 14, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, top - 13, 4, 6); b.fillRect(sx - 2, top - 5, 4, 2); }
+            if (f.wind > 0 && f.role !== "pounce" && f.role !== "bat" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, top - 11, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, top - 10, 2, 4); b.fillRect(sx - 1, top - 5, 2, 2); }
             if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - im2.width / RES / 2 - 1, top + 4, im2.width / RES + 2, sy - top - 2); }
             if (f.rooted > 0) { b.fillStyle = (ELc.verdant || {}).color || "#6cbf5a"; b.fillRect(sx - 8, sy - 1, 16, 3); }
             return;
@@ -963,7 +979,7 @@
           b.fillStyle = "#1a1410"; b.fillRect(sx - 7, sy - 44, 14, 3); b.fillStyle = foe ? "#e0604a" : "#8fdc8a"; b.fillRect(sx - 6, sy - 43, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
           if (foe) { const c = ELc[f.kind] ? ELc[f.kind].color : f.kind === "gun" ? "#e8b040" : "#d8d0c0"; b.fillStyle = c; b.fillRect(sx - 5, sy + 2, 10, 2); }
           if (foe && f.wind > 0) {   // 공격 예고: 머리 위 노란 '!' (끝 무렵 깜빡인다) — 이때 치면 공격이 끊긴다
-            if (f.wind > 0.15 || Math.floor(this.t * 20) % 2) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, sy - 58, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, sy - 57, 4, 6); b.fillRect(sx - 2, sy - 49, 4, 2); }
+            if (f.wind > 0.15 || Math.floor(this.t * 20) % 2) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, sy - 55, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, sy - 54, 2, 4); b.fillRect(sx - 1, sy - 49, 2, 2); }
           }
           if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - 8, sy - 36, 16, 38); }
           if (f.rooted > 0) { b.fillStyle = (ELc.verdant || {}).color || "#6cbf5a"; b.fillRect(sx - 8, sy - 1, 16, 3); }
@@ -2236,6 +2252,13 @@
     const ks = []; for (const k in m) for (let v = 0; v < m[k].v; v++) ks.push(v ? `${k}_${v}` : k);
     let n = 0; for (const k of ks) { const im = new Image(); im.onload = () => { BEASTT.img[k] = im; if (++n === ks.length) BEASTT.meta = m; }; im.src = `tex/beast/${k}.png`; }
   }).catch(() => {});
+  /* 마왕군 병사 움직임 시트 (tools/art_bld/unit_anim_gen.py): 칸 열(서기 둘 · 걷기 넷 · 들이기 · 치기 · 거두기 · 맞음)과 움직임 표 */
+  const ANIMT = {};
+  if (typeof fetch !== "undefined" && typeof Image !== "undefined") for (const k of ["s_spear", "s_archer", "s_shield", "s_shaman"]) fetch(`tex/realm/anim/${k}.json`).then((r) => r.json()).then((m) => {
+    const im = new Image(); im.onload = () => { const F = {}; for (const f of m.frames) F[f.name] = f; ANIMT[k] = { im, F, A: m.anims }; }; im.src = `tex/realm/anim/${k}.png`;
+  }).catch(() => {});
+  /** 움직임 표 [[칸, 초]…]에서 t초 때의 칸 이름 */
+  const animAt = (seq, t) => { const T = seq.reduce((s, q) => s + q[1], 0); let u = ((t % T) + T) % T; for (const [n, d] of seq) { if (u < d) return n; u -= d; } return seq[0][0]; };
   /** 짐승 한 칸을 발자리 (fx, fy)에. 그림이 아직 없으면 null */
   function drawBeast(b, name, k, fx, fy, flip, flash, vari, view) {
     const M = BEASTT.meta && BEASTT.meta[name]; if (!M) return null;

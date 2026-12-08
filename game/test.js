@@ -1066,6 +1066,8 @@
         t.check(all.every(has) && tex.s_spear_atk && ["rabbit", "chicken", "deer", "boar", "wolf"].every((k) => beast["f_" + k]), "병사 · 마수 · 간부 · 들판 동물 그림이 다 있다 (공격 몸짓 포함)");
         t.check(typeof require === "undefined" || [["cow", 4], ["sheep", 3], ["sheep_shorn", 3], ["pig", 3]].every(([k, v]) => beast["l_" + k] && beast["l_" + k].f.length === 4 && beast["l_" + k].v === v), "가축 그림(소 · 양 · 털 깎은 양 · 돼지)이 네 칸과 털빛까지 있다 (docs/RANCH.md 10)");
         for (const f of F.foes) f.cd = 99;
+        const sol = F.foes.find((f) => f.role === "shoot" || f.role === "shield");
+        if (sol) { W.ppos = { x: sol.x, y: sol.y + 3 }; sol.aim = { x: sol.x, y: sol.y + 3 }; sol.face = sol.face || [0, 1]; sol.wind = 0.01; G.updateFight(W, 0.02); t.check(sol.swing > 0, `병사는 예고가 끝나는 순간 치는 몸짓(swing)이 된다 (${sol.role}, swing ${sol.swing})`); sol.cd = 99; sol.swing = 0; sol.rec = 0; }
         const wolf = F.foes.find((f) => f.role === "pounce"); W.ppos = { x: wolf.x, y: wolf.y + 2.5 };
         wolf.cd = 0.01; G.updateFight(W, 0.02); for (let i = 0; i < 20 && !wolf.dash; i++) G.updateFight(W, 0.03);
         t.check(!!wolf.dash, "마랑은 예고 뒤 뛰어든다");

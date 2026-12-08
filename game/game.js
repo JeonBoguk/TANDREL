@@ -1804,6 +1804,7 @@
         if (fWalk(w, nx, f.y)) f.x = nx; if (fWalk(w, f.x, ny)) f.y = ny;
         const dmp = Math.max(0, 1 - dt * 9); f.kx *= dmp; f.ky *= dmp; if (Math.hypot(f.kx, f.ky) < 0.05) f.kx = f.ky = 0;
       }
+      if (f.swing > 0) f.swing -= dt;   /* 치는 몸짓(그림 atk1) 남은 시간 */
       if (f.frozen > 0) { f.frozen -= dt; continue; }
       if (f.rooted > 0) { f.rooted -= dt; continue; }
       if (f.stag > 0) { f.stag -= dt; continue; }   // 비틀거림: 움직이지도 쏘지도 못한다
@@ -1830,6 +1831,7 @@
       if (f.wind > 0) {   // 예고: 선 채로 노린다
         f.wind -= dt;
         if (f.wind <= 0) {
+          f.swing = 0.22;
           if (f.role === "pounce" || f.role === "bat") { const a = Math.atan2(f.aim.y - f.y, f.aim.x - f.x), len = Math.min(f.role === "bat" ? 5 : 4.5, Math.hypot(f.aim.x - f.x, f.aim.y - f.y) + 0.8), v = f.role === "bat" ? 9 : 12; f.dash = { vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: len / v }; }   // 마랑은 뛰어들고, 박쥐는 내리꽂는다
           else if (f.role === "golem") { pushFx(F.fx, { x: f.x, y: f.y, t: 0.35, ring: 2, color: "#cc7a66" }); feel("medium"); if (Math.hypot(me.x - f.x, me.y - f.y) < 2) fHitMe(w, "골렘"); for (const a of F.allies) if (a.hp > 0 && Math.hypot(a.x - f.x, a.y - f.y) < 2) a.hp -= 1; f.rec = 1.2; }   // 돌 골렘: 두 주먹 내려찍기
           else if (f.role === "charge") { const a = Math.atan2(f.aim.y - f.y, f.aim.x - f.x), len = Math.min(FOE.dashLen, Math.hypot(f.aim.x - f.x, f.aim.y - f.y) + 1.5); f.dash = { vx: Math.cos(a) * FOE.dashV, vy: Math.sin(a) * FOE.dashV, t: len / FOE.dashV }; }   /* 노린 자리 조금 너머까지만 */
