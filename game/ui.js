@@ -24,6 +24,7 @@ const following = (id) => (G.ext(W).follow || []).includes(id);
 function toggleFollow(id) { const e = G.ext(W); e.follow = e.follow || []; const i = e.follow.indexOf(id); if (i >= 0) e.follow.splice(i, 1); else e.follow.push(id); }
 
 let lastWin = null; /* Tab이 여는 쪽 */
+let sandbox = null;   /* 싸움 시험(테스트 창): 들어가기 전 세계(직렬화). 싸움이 끝나면 그대로 되돌리고, 그동안 저장하지 않는다 */
 let W = null, view = null, letterOn = null, lifeOn = null, tipOn = null; /* 열린 편지 · 삶을 바꾸는 일 판 (U4) */
 let speed = 1, obsRun = false, obsSpeed = 2;
 let session = null, bmenu = null, win = null, winArg = null, epView = null;
@@ -49,7 +50,7 @@ function slotsList() { try { return JSON.parse(store.get(SLOT_INDEX)) || []; } c
 function writeSlots(l) { try { store.set(SLOT_INDEX, JSON.stringify(l)); } catch (e) {} }
 function newSlotId() { return Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
 function autosave() {
-  if (!W) return;
+  if (!W || sandbox) return;   /* 시험 싸움 중엔 저장하지 않는다 */
   if (!slotId) slotId = newSlotId();
   try {
     const data = W.serialize(), p = W.player;
@@ -98,7 +99,7 @@ function frame(now) {
         const whole = Math.floor(carry);
         if (whole >= 1) { carry -= whole; const d0 = W.day; G.tick(W, whole); if (W.day !== d0) onNewDay(); }
         walking = moveStep(dt); if (walking) { didCard("walk"); if (keys.has("run")) didCard("run"); }
-        { const gdt = G.hitStop > 0 ? 0 : dt; G.updateWalkers(W, gdt); G.updateAnimals(W, gdt); G.updateFight(W, gdt); } // 멈춤(hit-stop) 동안 사람·짐승·싸움이 선다. 내 걸음과 화면은 돈다
+        { const gdt = G.hitStop > 0 ? 0 : dt; G.updateWalkers(W, gdt); G.updateAnimals(W, gdt); G.updateFight(W, gdt); sandboxCheck(); } // 멈춤(hit-stop) 동안 사람·짐승·싸움이 선다. 내 걸음과 화면은 돈다
       } else if ((session || bmenu) && speed !== 0 && !document.hidden && !titleOpen && !win) { // 대화·건물 메뉴 중: 시간은 멈추지만 둘레 사람들은 가던 길을 마저 간다 (말 건 상대만 멈춘다)
         W.holdNpc = session ? session.nid : null; G.updateWalkers(W, dt); delete W.holdNpc; /* 찾아오던 이웃은 이 동안 말을 걸지 않는다 (game.js k.seek) */
       }
@@ -2452,6 +2453,20 @@ function setupTouch() {
 
 // ------------------------------------------------------------ 테스트 단계
 let testResults = null, testRunning = false;
+function testFight(kind) {
+  if (sandbox || !W) return;
+  sandbox = W.serialize();
+  const spells = kind === "lord" ? G.testLordFight(W) : null;
+  if (!spells) { W = A.World.deserialize(sandbox); G.setup(W); sandbox = null; toast("시험 싸움을 열지 못했다", "warn"); return; }
+  closeWin(); view.cam = W.ppos ? { x: W.ppos.x, y: W.ppos.y } : view.cam; speed = settings.speed; renderAll();
+  toast(`시험 · 마왕전 (${spells.join(" · ")}). 끝나면 세계가 되돌아간다`, "good");
+}
+function sandboxCheck() {
+  if (!sandbox || G.fight) return;
+  W = A.World.deserialize(sandbox); G.setup(W); sandbox = null;
+  view.cam = W.ppos ? { x: W.ppos.x, y: W.ppos.y } : view.cam; win = null; $("#win").hidden = true; $("#game").classList.remove("winopen");
+  renderAll(); toast("시험 끝: 세계를 싸움 전으로 되돌렸다", "good");
+}
 function runTests() {
   testRunning = true; renderWin();
   setTimeout(() => {
@@ -2472,6 +2487,9 @@ function winTest() {
       h("button", { class: "wbtn gold", type: "button", disabled: testRunning, onclick: runTests }, testRunning ? "점검하는 중…" : testResults ? "다시 점검하기" : "자동 점검 시작"),
       testResults ? h("ul", { class: "list compact", style: "margin-top:8px" }, testResults.map((r) => h("li", null, h("span", { class: "d" }, h("span", { class: "chip " + (r.ok ? "good" : "bad") }, r.ok ? "통과" : "실패"), ` ${r.ms ?? ""}ms`), h("span", { class: "t" }, h("b", null, r.name),
         h("div", { class: "small" }, r.checks.map((c) => h("div", { style: c.ok ? "" : "color:var(--red)" }, `${c.ok ? "통과" : "실패"} · ${c.msg}`)), r.notes.map((n) => h("div", { class: "muted" }, "· " + n)), r.error ? h("pre", { class: "small", style: "color:var(--red);white-space:pre-wrap;margin:4px 0" }, r.error.split("\n").slice(0, 4).join("\n")) : null))))) : null),
+    h("div", { class: "card" }, h("div", { class: "ttl" }, h("span", null, "싸움 시험"), sandbox ? h("span", { class: "chip good" }, "시험 중") : null),
+      h("p", { class: "small muted", style: "margin:4px 0" }, "용사가 되어 마법 셋을 들고 바로 붙어 본다. 끝나면 세계가 싸움 전으로 돌아가고, 저장은 바뀌지 않는다."),
+      h("div", { class: "row" }, h("button", { class: "wbtn gold", type: "button", disabled: !!sandbox, onclick: () => testFight("lord") }, "마왕전"))),
     h("div", { class: "card" }, h("div", { class: "ttl" }, h("span", null, "자동 인생"), h("span", { class: "chip " + (auto.on ? "good" : "") }, auto.on ? "켜짐" : "꺼짐")),
       h("p", { class: "small muted", style: "margin:4px 0" }, "내 캐릭터가 NPC처럼 스스로 행동한다. 실제 세계에서 4배속으로 진행한다. 오류는 아래에 기록된다."),
       h("div", { class: "row" }, h("button", { class: "wbtn " + (auto.on ? "danger" : "gold"), type: "button", disabled: !playing(), onclick: () => { toggleAuto(); closeWin(); } }, auto.on ? "자동 인생 멈추기" : "자동 인생 시작"), !playing() ? h("span", { class: "small muted" }, "먼저 태어나야 한다") : null),

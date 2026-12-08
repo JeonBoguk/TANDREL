@@ -1052,6 +1052,14 @@
         t.check(!p.alive, "마왕에게 지면 용사는 죽는다");
       } finally { Math.random = R0; if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); } }
     } },
+    { id: "testlord", name: "싸움 시험 · 마왕전 (테스트 창): 내가 용사가 되어 마법 셋을 들고 바로 마왕과 붙는다", run(t) {
+      const W = t.w, p = t.p();
+      const sp = G.testLordFight(W), F = G.fight;
+      t.check(Array.isArray(sp) && sp.length === 3 && F && F.kind === "lord" && F.foes.some((f) => f.role === "lord"), `마왕전이 열리고 마법 셋 (${(sp || []).join(" · ")})`);
+      t.check(W.player.role === "hero" && ["fire", "frost", "storm"].every((el) => Asteria.knows(W.player, "magic_" + el)) && G.spellSlots(W).every(Boolean), "나는 용사, 불 · 얼음 · 번개를 익히고 세 칸이 다 찼다");
+      G.endFight(W, "fled"); G.updateFight(W, 3);
+      p.dead = 0;
+    } },
     { id: "leadaim", name: "앞질러 노리기 (docs/FIGHT_LAYOUT.md 9-1): 간부 · 마왕은 내 고른 속도로 내가 갈 곳을 노리고, 한 번 튼 척에는 속지 않는다", run(t) {
       const W = t.w, p = t.p(); p.health = 10;
       if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); }
