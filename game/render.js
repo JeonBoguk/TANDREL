@@ -1133,7 +1133,9 @@
         return;
       }
       if (o >= O.WELL && o <= O.DEVSIGN) { const sx0 = cx - 8, sy0 = by - 13; b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 8, 2.5, 0, 0, Math.PI * 2); b.fill();
-        const di = devImg(DEV_OBJ()[o], this.t); if (di) { b.drawImage(di, Math.round(cx - di.width / 2), by + 2 - di.height); return; }
+        const kind = DEV_OBJ()[o], di = devImg(kind);
+        if (di && (kind === "pali" || kind === "stonew")) { const n = Math.max(1, Math.floor(di.width / (TS * RES))), sx = ((((x + y) % n) + n) % n) * TS * RES, dh = di.height / RES; b.drawImage(di, sx, 0, TS * RES, di.height, cx - 8, by + 2 - dh, TS, dh); return; }   /* 긴 담: 칸마다 한 칸(그림 32픽셀)씩 이어 붙인다 */
+        if (di) { const dw = di.width / RES, dh = di.height / RES; b.drawImage(di, Math.round((cx - dw / 2) * RES) / RES, by + 2 - dh, dw, dh); return; }   /* 장식 그림처럼 RES 2 밀도 */
         devPaint((ox, oy, w2, h2, col) => { b.fillStyle = col; b.fillRect(sx0 + ox, sy0 + oy, w2, h2); }, DEV_OBJ()[o], this.t); return; }   /* 마을 발전 그림 */
       if (o === O.REST || o === O.MONUMENT) { this.restProp(b, w, x, y, o, cx, by, v); return; }
       if (ART && o === O.FENCE) {
@@ -2009,15 +2011,15 @@
     const ks = Object.keys(m); let n = 0;
     for (const k of ks) { const im = new Image(); im.onload = () => { DEVIMG.img[k] = im; if (++n === ks.length) DEVIMG.meta = m; }; im.src = `tex/dev/${k}.png`; }
   }).catch(() => {});
-  const devImg = (kind, t) => { if (!DEVIMG.meta) return null; const k = kind === "fountain" && Math.floor(t * 3) % 2 ? "fountain1" : kind; return DEVIMG.img[k] || null; };
+  const devImg = (kind) => (DEVIMG.meta && DEVIMG.img[kind]) || null;
   const DEV_OBJ = () => ({ [O.WELL]: "well", [O.FOUNTAIN]: "fountain", [O.STALL]: "stall", [O.STALL2]: "stall2", [O.PALI]: "pali", [O.STONEW]: "stonew", [O.SITE]: "site", [O.DEVSIGN]: "devsign" });
   /** 발전표 칸 그림: 시설 · 단계 → 16×24 캔버스 (크게 보여도 도트 그대로) */
   root.drawDevIcon = (fac, st, size = 48) => {
     const kind = { well: ["creek", "well", "fountain"], bridge: ["stones", "bridge2", "bridge3"], market: ["empty", "stall", "stall2"], wall: ["fence", "pali", "stonew"] }[fac][st - 1];
-    const c = document.createElement("canvas"); c.width = 24; c.height = 30; const x = c.getContext("2d"), di = devImg(kind, 0);
-    if (di) x.drawImage(di, Math.round((24 - di.width) / 2), 30 - di.height);
-    else devPaint((ox, oy, w2, h2, col) => { x.fillStyle = col; x.fillRect(ox + 4, oy + 14, w2, h2); }, kind, 0);   /* 빈 광장 · 울타리는 코드 그림 */
-    c.style.width = Math.round(size * 24 / 30) + "px"; c.style.height = size + "px"; c.style.imageRendering = "pixelated"; return c;
+    const c = document.createElement("canvas"); c.width = 64; c.height = 64; const x = c.getContext("2d"), di = devImg(kind);
+    if (di) { const k = Math.max(1, Math.floor(Math.min(64 / di.width, 64 / di.height))); x.imageSmoothingEnabled = false; x.drawImage(di, Math.round((64 - di.width * k) / 2), 64 - di.height * k, di.width * k, di.height * k); }   /* 작은 그림은 두 배로 (정수배만) */
+    else devPaint((ox, oy, w2, h2, col) => { x.fillStyle = col; x.fillRect(ox * 2 + 16, oy * 2 + 32, w2 * 2, h2 * 2); }, kind, 0);   /* 빈 광장 · 울타리는 코드 그림 */
+    c.style.width = size + "px"; c.style.height = size + "px"; c.style.imageRendering = "pixelated"; return c;
   };
   root.drawMap = drawMap; root.mapBase = baseMap;   /* 시계 뒷면 지도: 한 칸 = 한 점 */
 })(typeof window !== "undefined" ? window : globalThis);

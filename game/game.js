@@ -173,12 +173,12 @@
       // 마을 발전: 공사 표지판은 늘, 단계가 오른 시설은 그 그림, 공사 중이면 공사 터 (docs/TOWN_GROWTH.md 7)
       { const DV = (mods["#dev"] || {})[town] || {}, put = (ox, oy, o) => { const x = cx + ox, y = cy + oy; if (inb(x, y) && solid[I(x, y)] < 0 && [O.NONE, O.FLOWER].includes(obj[I(x, y)])) obj[I(x, y)] = o; };
         put(4, -2, O.DEVSIGN);   /* 광장 오른쪽 위 풀밭 (주점 아래) */
-        if ((DV.well || 1) >= 2) put(5, -2, DV.well >= 3 ? O.FOUNTAIN : O.WELL); else if (DV.site === "well") put(5, -2, O.SITE);
+        if ((DV.well || 1) >= 2) put(6, -2, DV.well >= 3 ? O.FOUNTAIN : O.WELL); else if (DV.site === "well") put(6, -2, O.SITE);
         if ((DV.market || 1) >= 2) { const o = DV.market >= 3 ? O.STALL2 : O.STALL; put(2, 2, o); put(-2, 2, o); } else if (DV.site === "market") put(2, 2, O.SITE);
         if ((DV.wall || 1) >= 2) { const o = DV.wall >= 3 ? O.STONEW : O.PALI, X0 = TOWN_BOX.x0, X1 = TOWN_BOX.x1, Y0 = TOWN_BOX.y0, Y1 = TOWN_BOX.y1;
-          for (const [ax, ay, sx, sy] of [[X0, Y0, 1, 1], [X1, Y0, -1, 1], [X0, Y1, 1, -1], [X1, Y1, -1, -1]]) for (let k = 0; k < 3; k++) { put(ax + sx * k, ay, o); put(ax, ay + sy * k, o); } }
+          for (const [ax, ay, sx, sy] of [[X0, Y0, 1, 1], [X1, Y0, -1, 1], [X0, Y1, 1, -1], [X1, Y1, -1, -1]]) for (let k = 0; k < 3; k++) put(ax + sx * k, ay, o); }   /* 정면 그림이라 가로로만 잇는다 (세로로 쌓으면 층층이 올린 담처럼 보인다) */
         else if (DV.site === "wall") put(TOWN_BOX.x0 + 1, TOWN_BOX.y0 + 1, O.SITE);
-        if (DV.site === "bridge") put(5, -2, O.SITE); }
+        if (DV.site === "bridge") put(6, -2, O.SITE); }
     }
     // 전선 진지
     const [gx, gy] = TOWN_POS[FRONT];
