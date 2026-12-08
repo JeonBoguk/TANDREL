@@ -1392,12 +1392,13 @@
   /** 관문의 대장: 깃발 곁을 지키며 내려찍기(차오르는 둘레)와 속성 공격을 번갈아. 반쯤 다치면 졸개 둘을 부른다 */
   function captainStep(w, F, f, dt) {
     const me = w.ppos, d = Math.hypot(me.x - f.x, me.y - f.y), flag = F.foes.find((g) => g.role === "flag" && g.hp > 0), R = SIEGE.assault.slamR;
-    if (f.wind > 0) { f.wind -= dt; if (f.wind <= 0) { if (f.move === "slam") { pushFx(F.fx, { x: f.x, y: f.y, t: 0.35, ring: R, color: "#cc7a66" }); feel("medium"); if (d < R) fHitMe(w, "내려찍기"); } else fightFoeAttack(f, f.aim.x, f.aim.y); f.rec = 0.9; f.cd = 2.6; } return; }
+    if (f.wind > 0 && f.move === "shot" && !f.reaim && f.wind <= LEAD.late) { f.reaim = true; if (Math.random() >= LEAD.plain) f.aim = leadAt(F, me, f.wind + d / 9); }   /* 쏘기 직전에 한 번 더 고쳐 노린다 */
+    if (f.wind > 0) { f.wind -= dt; if (f.wind <= 0) { f.swing = 0.25; if (f.move === "slam") { pushFx(F.fx, { x: f.x, y: f.y, t: 0.35, ring: R, color: "#cc7a66" }); feel("medium"); if (d < R) fHitMe(w, "내려찍기"); } else fightFoeAttack(f, f.aim.x, f.aim.y); f.rec = 0.9; f.cd = 2.6; } return; }
     if (f.rec > 0) { f.rec -= dt; return; }
     if (!f.called && f.hp <= f.max / 2) { f.called = true; const kinds = foeKinds(w, "demon"); fSpawn(w, F, "charge", F.arena[0] - 1.5, F.line - 0.8, kinds); fSpawn(w, F, "charge", F.arena[0] + 1.5, F.line - 0.8, kinds); }
     if (d > 2.0 && (!flag || Math.hypot(f.x - flag.x, f.y - flag.y) < 4.5)) { const nx = f.x + (me.x - f.x) / d * 0.9 * dt, ny = f.y + (me.y - f.y) / d * 0.9 * dt; if (fWalk(w, nx, f.y)) f.x = nx; if (fWalk(w, f.x, ny)) f.y = ny; }
     f.cd -= dt;
-    if (f.cd <= 0) { f.move = d < 3.2 ? "slam" : "shot"; f.aim = { x: me.x, y: me.y }; f.wind = f.move === "slam" ? 1.0 : 0.6; f.cd = 9; if (f.move === "slam") F.warns.push({ type: "slam", f, r: R, t: 1.0, t0: 1.0 }); }
+    if (f.cd <= 0) { f.move = d < 3.2 ? "slam" : "shot"; f.wind = f.move === "slam" ? 1.0 : 0.6; f.aim = aimFor(F, me, f.wind + d / 9); f.reaim = false; f.cd = 9; if (f.move === "slam") F.warns.push({ type: "slam", f, r: R, t: 1.0, t0: 1.0 }); }
   }
   /* 엮기 (docs/MAGIC_COMBOS.md 3장): 먼저 건 상태 위에 다른 속성을 맞히면 터진다. 처음 터지면 ext.combosSeen에 적힌다(도감) */
   const COMBOS = [
@@ -1449,6 +1450,15 @@
     blink:    { ph: 3, wind: 0.5, pose: "summon" },              // 그림자로 사라져 곁에 나타나 바로 내려찍기
   };
   const LORD_CD = { 1: 2.3, 2: 1.8, 3: 1.3 };
+  /* 앞질러 노리기 (간부 · 마왕, 사용자: 내 움직임을 읽고, 방향 유도에 순순히 당하지 않게): 내 속도를 0.35초로 고르게 본 값(F.meV)으로
+     공격이 닿을 때 내가 있을 곳을 노린다. 한 번 튼 척은 고른 속도를 거의 못 움직여 속지 않는다. 늘 앞지르면 멈춰 서서 거꾸로 속일 수 있어 3할은 지금 자리를 노린다 */
+  const LEAD = { tau: 0.35, max: 3.2, plain: 0.3, late: 0.3, pillar: 0.7 };
+  function leadAt(F, me, t) {
+    const v = F.meV || { x: 0, y: 0 }; let dx = v.x * t, dy = v.y * t; const L = Math.hypot(dx, dy);
+    if (L > LEAD.max) { dx *= LEAD.max / L; dy *= LEAD.max / L; }
+    return { x: me.x + dx, y: me.y + dy };
+  }
+  const aimFor = (F, me, t) => (Math.random() < LEAD.plain ? { x: me.x, y: me.y } : leadAt(F, me, t));
   function lordPick(f, d, ph) {
     const pool = Object.keys(LORD_MOVES).filter((k) => LORD_MOVES[k].ph <= ph && k !== f.last && (k !== "slam" || d < LORD.slamR + 0.6) && (k !== "summon" || F_alive() < 6));
     const near = pool.filter((k) => LORD_MOVES[k].near);
@@ -1473,14 +1483,15 @@
     }
     if (f.wind > 0) {
       f.wind -= dt; if (f.wind > 0) return;
-      const m = f.move, a0 = Math.atan2(me.y - f.y, me.x - f.x);
+      f.swing = 0.3;
+      const m = f.move, lt = aimFor(F, me, 0.35), a0 = Math.atan2(lt.y - f.y, lt.x - f.x);   /* 탄은 날아가는 동안 내가 갈 곳으로 */
       if (m === "slam") { fx(F, "대지 분쇄", f.x, f.y); pushFx(F.fx, { x: f.x, y: f.y, t: 0.4, ring: R, color: "#b494b8" }); feel("large"); if (Math.hypot(me.x - f.x, me.y - f.y) < R) fHitMe(w, "내려찍기"); for (const a of F.allies) if (a.hp > 0 && Math.hypot(a.x - f.x, a.y - f.y) < R) a.hp -= 1; f.after = "slam"; f.rec = ph === 3 ? 0.5 : 0.9; }
       else if (m === "volley") { const n = ph === 1 ? 3 : 5; for (let i = 0; i < n; i++) fShoot(f.x, f.y - 1, a0 + (i - (n - 1) / 2) * 0.22, f.kind === "fire" ? "fireball" : "shade", "foe", f.kind === "fire" ? { boom: 1.1 } : {}); if (ph >= 2) f.seq = [{ gap: 0.45, go: () => { const a1 = Math.atan2(w.ppos.y - f.y, w.ppos.x - f.x); for (let i = 0; i < n; i++) fShoot(f.x, f.y - 1, a1 + (i - (n - 1) / 2) * 0.22 + 0.11, "shade", "foe"); } }]; else f.rec = 0.9; }
       else if (m === "charge") { const len = Math.min(9, d + 2.5); f.dash = { vx: Math.cos(f.aimA) * 10, vy: Math.sin(f.aimA) * 10, t: len / 10 }; }
       else if (m === "ring") { const ring = (off) => { for (let i = 0; i < 14; i++) fShoot(f.x, f.y - 1, off + i * Math.PI * 2 / 14, "shade", "foe"); }; fx(F, "심연의 낫", f.x, f.y); ring(0); f.seq = ph >= 3 ? [{ gap: 0.35, go: () => ring(Math.PI / 14) }, { gap: 0.35, go: () => ring(0) }] : [{ gap: 0.4, go: () => ring(Math.PI / 14) }]; }
       else if (m === "summon") { fx(F, "암흑 장막", f.x, f.y); const pick = ph >= 3 ? ["golem", "pounce"] : [Math.random() < 0.5 ? "pounce" : "web", "bat"]; pick.forEach((r, i) => fSpawn(w, F, r, f.x + (i ? 2.2 : -2.2), f.y + 1.2, kinds)); f.rec = 0.8; }   // 마수를 부른다
-      else if (m === "meteor") { const n = ph >= 3 ? 6 : 4; f.seq = Array.from({ length: n }, (_, i) => ({ gap: 0.32, go: () => { const t = w.ppos, x = t.x + (i ? (Math.random() - 0.5) * 2.5 : 0), y = t.y + (i ? (Math.random() - 0.5) * 2 : 0); F.warns.push({ type: "vent", meteor: true, x, y, r: 1.2, t: 0.9, t0: 0.9 }); } })); }
-      else if (m === "sweep") { f.seq = [-0.5, 0, 0.5].map((o, i) => ({ gap: 0.3, go: () => { const a = Math.atan2(w.ppos.y - f.y, w.ppos.x - f.x) + (ph >= 3 ? o * 1.4 : o); F.warns.push({ type: "beam", x0: f.x, y0: f.y - 1, a, t: 0.75 }); } })); }
+      else if (m === "meteor") { const n = ph >= 3 ? 6 : 4; f.seq = Array.from({ length: n }, (_, i) => ({ gap: 0.32, go: () => { const t = i ? w.ppos : leadAt(F, w.ppos, 0.9), x = t.x + (i ? (Math.random() - 0.5) * 2.5 : 0), y = t.y + (i ? (Math.random() - 0.5) * 2 : 0); F.warns.push({ type: "vent", meteor: true, x, y, r: 1.2, t: 0.9, t0: 0.9 }); } })); }
+      else if (m === "sweep") { f.seq = [-0.5, 0, 0.5].map((o, i) => ({ gap: 0.3, go: () => { const t = leadAt(F, w.ppos, 0.4), a = Math.atan2(t.y - f.y, t.x - f.x) + (ph >= 3 ? o * 1.4 : o); F.warns.push({ type: "beam", x0: f.x, y0: f.y - 1, a, t: 0.75 }); } })); }
       else if (m === "blink") { fx(F, "그림자 걸음", f.x, f.y); const a = Math.random() * Math.PI * 2; let nx = me.x + Math.cos(a) * 2.2, ny = me.y + Math.sin(a) * 2.2; if (!fWalk(w, nx, ny)) { nx = me.x; ny = me.y - 2.2; } if (fWalk(w, nx, ny)) { f.x = nx; f.y = ny; } fx(F, "그림자 걸음", f.x, f.y); f.move = "slam"; f.last = "slam"; f.wind = 0.55; F.warns.push({ type: "slam", f, r: R, t: 0.55, t0: 0.55 }); return; }
       f.cd = LORD_CD[ph]; return;
     }
@@ -1488,7 +1499,12 @@
     if (ph >= 2 && (f.callT -= dt) <= 0) { f.callT = LORD.call; f.wind = 0; }
     if (d > 2.6 && Math.hypot(f.x - F.arena[0], f.y - F.arena[1]) < 6) { const v = ph === 3 ? 1.2 : 0.8, nx = f.x + (me.x - f.x) / d * v * dt, ny = f.y + (me.y - f.y) / d * v * dt; if (fWalk(w, nx, f.y)) f.x = nx; if (fWalk(w, f.x, ny)) f.y = ny; }
     f.cd -= dt; if (f.cd > 0) return;
-    const m = lordPick(f, d, ph), M = LORD_MOVES[m]; f.move = m; f.last = m; f.wind = M.wind * (ph === 3 ? 0.8 : 1); f.cd = 9; f.aimA = Math.atan2(me.y - f.y, me.x - f.x);
+    let m = lordPick(f, d, ph);
+    const at = aimFor(F, me, LORD_MOVES[m].wind * 0.8 + 0.3), aA = Math.atan2(at.y - f.y, at.x - f.x);
+    if (m === "charge" && Math.random() < LEAD.pillar) {   /* 돌진 길에 기둥이 있으면 대개 다른 수를 쓴다: 기둥으로 꾀어 휘청이게 하기가 늘 먹히지 않게 */
+      const len = Math.min(9, d + 2.5); for (let s = 1; s <= len; s += 0.5) if (!fWalk(w, f.x + Math.cos(aA) * s, f.y + Math.sin(aA) * s)) { m = f.last === "volley" ? "ring" : "volley"; break; }
+    }
+    const M = LORD_MOVES[m]; f.move = m; f.last = m; f.wind = M.wind * (ph === 3 ? 0.8 : 1); f.cd = 9; f.aimA = aA;
     if (m === "slam") F.warns.push({ type: "slam", f, r: R, t: f.wind, t0: f.wind });
     if (m === "charge") F.warns.push({ type: "lane", f, a: f.aimA, len: Math.min(9, d + 2.5), wide: true, t: f.wind, t0: f.wind });
   }
@@ -1784,6 +1800,7 @@
       if (fWalk(w, nx, me.y)) w.ppos.x = nx; if (fWalk(w, w.ppos.x, ny)) w.ppos.y = ny;
       if ((F.roll.t -= dt) <= 0) F.roll = null;
     }
+    if (dt > 0) { const pv = F.meP || me, k = 1 - Math.exp(-dt / LEAD.tau), v0 = F.meV || { x: 0, y: 0 }; F.meV = { x: v0.x + ((me.x - pv.x) / dt - v0.x) * k, y: v0.y + ((me.y - pv.y) / dt - v0.y) * k }; F.meP = { x: me.x, y: me.y }; }   /* 앞질러 노리기용 내 속도 */
     G.meFlash = Math.max(0, G.meFlash - dt);   // 흔들림은 tickFx가 trauma로 줄인다
     if (F.haste > 0) F.haste -= dt; if (F.armorT > 0 && (F.armorT -= dt) <= 0) F.armor = 0; if (F.ward && (F.ward.t -= dt) <= 0) F.ward = null;
     if (F.regen > 0) { F.regen -= dt; F.regenAcc = (F.regenAcc || 0) + dt; if (F.regenAcc >= 2) { F.regenAcc -= 2; healMe(w, 1); } }
@@ -4766,7 +4783,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

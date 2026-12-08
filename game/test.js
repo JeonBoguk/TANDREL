@@ -1052,6 +1052,16 @@
         t.check(!p.alive, "마왕에게 지면 용사는 죽는다");
       } finally { Math.random = R0; if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); } }
     } },
+    { id: "leadaim", name: "앞질러 노리기 (docs/FIGHT_LAYOUT.md 9-1): 간부 · 마왕은 내 고른 속도로 내가 갈 곳을 노리고, 한 번 튼 척에는 속지 않는다", run(t) {
+      const W = t.w, p = t.p(); p.health = 10;
+      if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); }
+      t.check(Math.abs(G.leadAt({ meV: { x: 3, y: 0 } }, { x: 0, y: 0 }, 0.5).x - 1.5) < 1e-9 && Math.abs(G.leadAt({ meV: { x: 30, y: 0 } }, { x: 0, y: 0 }, 1).x - G.LEAD.max) < 1e-9, "앞지르는 거리 = 고른 속도 × 남은 시간, 너무 멀면 끊는다");
+      W.war.active = true; p.at_war = true; G.startFight(W, "frontline"); const F = G.fight; F.inv = 99; F.maxHit = 99; for (const f of F.foes) f.cd = 99;
+      const x0 = W.ppos.x; for (let i = 0; i < 40; i++) { W.ppos = { x: W.ppos.x + 0.06, y: W.ppos.y }; G.updateFight(W, 0.025); }   /* 1초 동안 오른쪽으로 걷다가 */
+      const vRun = F.meV.x; for (let i = 0; i < 4; i++) { W.ppos = { x: W.ppos.x - 0.06, y: W.ppos.y }; G.updateFight(W, 0.025); }   /* 0.1초 왼쪽으로 튼 척 */
+      t.check(vRun > 1.5 && F.meV.x > 0.4 * vRun, `오른쪽으로 걷던 속도(${vRun.toFixed(2)})가 짧게 튼 척 뒤에도 오른쪽(${F.meV.x.toFixed(2)})`);
+      G.endFight(W, "fled"); G.updateFight(W, 3); W.ppos.x = x0;
+    } },
     { id: "demonroster", name: "마왕군 식구 (docs/FIGHT_LAYOUT.md 9-1): 전선 · 거점 싸움의 적은 마왕군 그림(병사 · 마수 · 속성 간부)을 쓰고, 마랑은 뛰어들고 박쥐는 가림막을 넘어 날며 돌 골렘은 내려찍고 거미줄은 느리게 한다", run(t) {
       const W = t.w, p = t.p(); p.health = 10;
       const R0 = Math.random; Math.random = () => 0.3;

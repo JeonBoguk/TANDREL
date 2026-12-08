@@ -39,6 +39,29 @@ UNITS = {
     "s_shield": ("a demon soldier with a big tower shield and a short sword", 52, None, ("crouching behind the raised tower shield, sword held back", "bashing forward with the tower shield, stepping in hard", "pulling the shield back to guard")),
     "s_shaman": ("a demon shaman holding EXACTLY ONE bone staff in one hand (never a second staff, nothing standing beside him)", 54, None, ("raising the bone staff high, a small purple glow gathering", "thrusting the staff forward, a purple orb flying out of it", "lowering the staff, robe settling")),
 }
+# 간부 다섯: 공격 셋(들이기 · 치기 · 거두기)만 다르다
+UNITS.update({
+    "o_fire": ("a demon officer in black armor with glowing fire-orange cracks and a flaming sword", 92, "a heavy armored march",
+               ("raising the flaming sword high over the shoulder, flames flaring", "a huge diagonal slash downward, a wide arc of fire", "lowering the sword, embers falling")),
+    "o_frost": ("a demon officer in pale blue-grey ice-crusted armor with an icy halberd", 92, "a heavy armored march",
+                ("lifting the icy halberd high with both hands", "slamming the halberd down, ice shards bursting from the ground", "pulling the halberd back up, frost mist")),
+    "o_storm": ("a demon officer in dark armor crackling with yellow lightning, holding a lightning spear", 92, "a heavy armored march",
+                ("pulling the lightning spear back to throw, sparks gathering", "thrusting the spear forward, a bolt of yellow lightning shooting out", "recovering the stance, lightning fading")),
+    "o_shadow": ("a demon officer in a tattered black hooded cloak over armor, with twin curved daggers and purple smoke", 90, "a low stalking walk, cloak trailing",
+                 ("crouching low with both daggers crossed, purple smoke gathering", "lunging forward with a double slash of both daggers, smoke trailing", "rising up, daggers held ready")),
+    "o_wind": ("a lean demon officer in grey-green armor with a long curved scimitar and a flowing scarf", 90, "a light quick stride, scarf flowing",
+               ("drawing the scimitar back for a sweep, scarf whipping", "a wide horizontal spinning sweep of the scimitar, wind streaks", "finishing the spin, blade lowered")),
+})
+LABEL_TOP = {"boss_lord": 0.16}   # 그리지 말라 해도 칸 위에 이름 글자를 써 온 시트: 칸 위쪽을 잘라 낸다
+SKIP = {"o_fire": {7}}   # 불 간부: 들이기를 두 칸 그려 왔다
+WALK_AS_IDLE = {"s_shaman", "o_storm"}   # 걷기 칸에서 지팡이 · 창이 사라지는 유닛
+# 마왕: 칸 열을 따로 (게임의 기술 몸짓에 맞춘다: 들어올리기 · 돌진 베기 · 내려찍기 · 시전 둘 · 부르기 둘 · 무릎)
+LORD_FRAMES = [("idle0", "IDLE: standing tall, both hands resting on the greatsword pommel in front of him"), ("idle1", "IDLE 2: the same, breathing in, cape moving slightly"),
+               ("raise", "WIND-UP: lifting the greatsword high above his head with both hands"), ("charge", "CHARGING SLASH: lunging forward, greatsword swung low and wide"),
+               ("slam", "SLAM: the greatsword smashed down into the ground in front of him, cracks"), ("cast0", "CAST 1: one hand raised, dark purple magic gathering in the palm, sword in the other hand"),
+               ("cast1", "CAST 2: the hand thrust forward releasing a dark purple blast"), ("summon0", "SUMMON 1: both arms spread wide, dark aura rising from the ground"),
+               ("summon1", "SUMMON 2: both arms raised high, dark smoke swirling around him"), ("kneel", "BROKEN: down on one knee, leaning on the planted sword, exhausted")]
+UNITS["boss_lord"] = ("the demon lord: a towering knight in black spiked armor with huge curled horns, a red-lined tattered cape and a giant greatsword", 140, None, None, LORD_FRAMES)
 # 움직임: [칸, 초]. 공격은 들이기를 길게 쥐고(예고) 치기는 짧게
 ANIMS = {"idle": [["idle0", 0.5], ["idle1", 0.5]], "walk": [["walk0", 0.12], ["walk1", 0.12], ["walk2", 0.12], ["walk3", 0.12]],
          "atk": [["atk0", 0.35], ["atk1", 0.15], ["atk2", 0.25]], "hurt": [["hurt", 0.25]]}
@@ -47,8 +70,8 @@ ANIMS = {"idle": [["idle0", 0.5], ["idle1", 0.5]], "walk": [["walk0", 0.12], ["w
 def gen(name):
     from google import genai
     from google.genai import types
-    what, _, walk, atk = UNITS[name]
-    fr = [list(f) for f in FRAMES]
+    what, _, walk, atk = UNITS[name][:4]
+    fr = [list(f) for f in (UNITS[name][4] if len(UNITS[name]) > 4 else FRAMES)]
     if walk: fr[2][1] = f"WALK 1 of {walk}"; fr[3][1] = f"WALK 2 of {walk}"; fr[4][1] = f"WALK 3 of {walk}"; fr[5][1] = f"WALK 4 of {walk}"
     if name == "b_bat": fr[0][1] = "IDLE: hovering, wings up"; fr[1][1] = "IDLE 2: hovering, wings down"
     if atk: fr[6][1] = "ATTACK 1 WIND-UP: " + atk[0]; fr[7][1] = "ATTACK 2 STRIKE: " + atk[1]; fr[8][1] = "ATTACK 3 RECOVER: " + atk[2]
@@ -158,28 +181,47 @@ def pieces_lines(name):
     칸마다 가장 큰 몸 + 그 곁(몸 상자 안팎 20%)의 조각(떨어진 마법 구슬 등). 옆 칸에서 넘어온 지팡이 끝은 몸 상자 밖이라 버린다"""
     im = np.array(Image.open(os.path.join(WORK, "raw", f"{name}.png")).convert("RGB"))
     H, W = im.shape[:2]
-    nb = ~is_bg(im)   # 칸 선은 짙은 자주 · 검정: 바탕이 아니면서 끝에서 끝까지 가는(6칸 이하) 줄
-    def runs(frac, thr):
+    c = im.astype(int); nbg = ~is_bg(im)
+    col = nbg & (c[..., 1] < 30) & (np.abs(c[..., 0] - c[..., 2]) < 45)   # 칸 선 색: 짙은 자주 · 검정 (초록이 거의 없고 빨강 ≈ 파랑)
+    def runs(frac, thr, thin=99):
         out, i = [], 0
         while i < len(frac):
             if frac[i] > thr:
                 j = i
                 while j < len(frac) and frac[j] > thr: j += 1
-                if j - i <= 6: out.append((i + j) // 2)
+                if j - i <= thin: out.append((i + j) // 2)
                 i = j
             else: i += 1
         return out
-    hl = runs(nb.mean(axis=1), 0.8)   # 창끝이 선을 가로질러도
-    ys = sorted(set([0] + hl + [H]))
-    bands = [(ys[i], ys[i + 1]) for i in range(len(ys) - 1) if ys[i + 1] - ys[i] > H * 0.2]
+    def lines(c_frac, n_frac, size, gap):
+        """후보 선(선 색 7할 · 바탕 아님 9할의 가는 줄)에서 칸이 너무 좁아지는 선은 버린다(몸 · 지팡이가 선처럼 보인 것)"""
+        def pick(cand):
+            keep = [0]
+            for x in sorted(set(cand)):
+                if x - keep[-1] >= gap: keep.append(x)
+            if size - keep[-1] < gap and len(keep) > 1: keep.pop()
+            return keep + [size]
+        k = pick(runs(c_frac, 0.7))   # 선 색으로 먼저, 너무 적으면 바탕 아닌 가는 줄을 보탠다(짙은 칼 · 지팡이도 가는 줄이라 뒤로)
+        return k if len(k) - 1 >= 4 or size < 2000 and len(k) - 1 >= size // 400 else pick(runs(c_frac, 0.7) + runs(n_frac, 0.9, 6))
+    ys = lines(col.mean(axis=1), nbg.mean(axis=1), H, H * 0.2)
+    bands = [(ys[i], ys[i + 1]) for i in range(len(ys) - 1)]
+    need = 10 + len(SKIP.get(name, ()))
+    cols_of = {bd: lines(col[bd[0] + 4:bd[1] - 4].mean(axis=0), nbg[bd[0] + 4:bd[1] - 4].mean(axis=0), W, W * 0.11) for bd in bands}
+    while sum(len(v) - 1 for v in cols_of.values()) < need:   # 선이 빠져 두 몸이 한 칸에 들었다: 가장 넓은 칸을 반으로
+        bd, i = max(((bd, i) for bd, v in cols_of.items() for i in range(len(v) - 1)), key=lambda q: cols_of[q[0]][q[1] + 1] - cols_of[q[0]][q[1]])
+        v = cols_of[bd]; v.insert(i + 1, (v[i] + v[i + 1]) // 2)
     out = []
     for y0, y1 in bands:
-        vl = runs(nb[y0 + 4:y1 - 4].mean(axis=0), 0.9)
-        xs = sorted(set([0] + vl + [W]))
+        xs = cols_of[(y0, y1)]
         for i in range(len(xs) - 1):
             x0, x1 = xs[i], xs[i + 1]
             if x1 - x0 < W * 0.06: continue
-            cell = im[y0 + 7:y1 - 7, x0 + 7:x1 - 7]
+            cell = im[y0 + 7:y1 - 7, x0 + 7:x1 - 7].copy()
+            if name in LABEL_TOP:   # 글자(흰 바탕 · 검은 테)만 지운다: 칸 위쪽에서 흰 점과 그 둘레 2칸의 짙은 점
+                band = int(cell.shape[0] * LABEL_TOP[name]); top = cell[:band].astype(int)
+                white = top.min(axis=2) > 170; dark = top.max(axis=2) < 70
+                kill = ndimage.binary_dilation(white, iterations=2) & (white | dark)
+                cell[:band][kill] = [255, 0, 255]
             fg = ~is_bg(cell)   # 칸 선은 안쪽으로 4칸 들여 잘라 이미 빠졌다
             fg = ndimage.binary_opening(fg, iterations=1)
             lab, n = ndimage.label(ndimage.binary_dilation(fg, iterations=1), structure=np.ones((3, 3)))
@@ -199,7 +241,9 @@ def pieces_lines(name):
             crop[~m[yy.min():yy.max() + 1, xx.min():xx.max() + 1]] = [255, 0, 255]
             out.append(crop)
     print(name, "칸", len(out), "줄", len(bands))
-    return [(FRAMES[k][0], c) for k, c in enumerate(out[:10])]
+    FR = UNITS[name][4] if len(UNITS[name]) > 4 else FRAMES
+    if name in SKIP: out = [c for k, c in enumerate(out) if k not in SKIP[name]]   # 칸을 하나 더 그려 온 시트: 남는 칸을 뺀다
+    return [(FR[k][0], c) for k, c in enumerate(out[:10])]
 
 
 def feet(a):
@@ -229,7 +273,8 @@ def cut(name):
     os.makedirs(OUT, exist_ok=True)
     Image.fromarray(sheet, "RGBA").save(os.path.join(OUT, f"{name}.png"))
     anims = dict(ANIMS)
-    if name == "s_shaman": anims["walk"] = [["idle0", 0.25], ["idle1", 0.25]]   # 걷기 칸엔 둘째 지팡이가 없어 깜빡인다: 걸을 때도 서기 칸으로
+    if name in WALK_AS_IDLE: anims["walk"] = [["idle0", 0.25], ["idle1", 0.25]]   # 걷기 칸에서 무기가 사라져 깜빡인다: 걸을 때도 서기 칸으로
+    if name == "boss_lord": anims = {"idle": [["idle0", 0.6], ["idle1", 0.6]]}   # 걷기 칸엔 둘째 지팡이가 없어 깜빡인다: 걸을 때도 서기 칸으로
     json.dump({"frames": frames, "anims": anims}, open(os.path.join(OUT, f"{name}.json"), "w"))
     print(name, [(f["name"], f["w"], f["h"], f["ax"]) for f in frames])
 

@@ -912,18 +912,26 @@
             const ph = G.lordPhase(f);
             b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 16, 4, 0, 0, Math.PI * 2); b.fill();
             const M = G.LORD_MOVES && G.LORD_MOVES[f.move], pose = f.broken > 0 ? "lord_kneel" : f.dash ? "lord_raise" : f.wind > 0 || (f.seq && f.seq.length) ? (M ? "lord_" + M.pose : "boss_lord") : f.after === "slam" && f.rec > 0 ? "lord_slam" : "boss_lord";   /* 무늬마다 몸짓: 들어 올림 · 내려찍음 · 시전 · 부르기 · 휘청 */
-            const lim = realmImg(pose) || realmImg("boss_lord"), lflash = f.hurt > 0 || (f.broken > 0 && Math.floor(this.t * 10) % 2);
-            if (lim) blitFoot(b, lflash && this.whiteFlash ? this.whiteFlash(lim) : lim, sx, sy + 1 - (f.wind > 0 || f.broken > 0 ? 0 : Math.floor(this.t * 2) % 2));   /* 마왕 그림 (tools/art_bld/realm_boss_gen.py): 숨 쉬듯 한 점 들썩 */
+            const lim = realmImg(pose) || realmImg("boss_lord"), lflash = f.hurt > 0 || (f.broken > 0 && Math.floor(this.t * 10) % 2), LA = ANIMT.boss_lord;
+            if (LA) {   /* 마왕 움직임 시트: 무릎 · 돌진 베기 · 예고(들어올리기 · 시전 · 부르기) · 치는 순간(내려찍기 · 쏘기 · 부르기 둘째) · 서기 */
+              const P = M ? M.pose : null, n = f.broken > 0 ? "kneel" : f.dash ? "charge" : f.swing > 0 ? (P === "raise" ? "slam" : P === "cast" ? "cast1" : P === "summon" ? "summon1" : "idle0")
+                : f.wind > 0 ? (P === "raise" ? "raise" : P === "cast" ? "cast0" : P === "summon" ? "summon0" : "idle0") : f.seq && f.seq.length ? "cast1" : f.after === "slam" && f.rec > 0 ? "slam" : animAt(LA.A.idle, this.t);
+              drawAnim(b, LA, LA.F[n] || LA.F.idle0, sx, sy + 1, false, lflash, this);   /* 마왕은 앞을 본다: 뒤집지 않는다 */
+            } else if (lim) blitFoot(b, lflash && this.whiteFlash ? this.whiteFlash(lim) : lim, sx, sy + 1 - (f.wind > 0 || f.broken > 0 ? 0 : Math.floor(this.t * 2) % 2));   /* 마왕 그림 (tools/art_bld/realm_boss_gen.py): 숨 쉬듯 한 점 들썩 */
             else this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0) && !(f.broken > 0), false, { scale: 3, flash: lflash });
             if (ph === 3 && !(f.broken > 0)) { b.strokeStyle = "rgba(180,148,184,0.55)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy - 34, 20, 40, 0, 0, Math.PI * 2); b.stroke(); }
-            const top = sy - (lim ? lim.height / RES + 6 : 120);   /* 체력은 화면 아래 긴 막대(ui.js renderBossBar)로 */
+            const top = sy - (LA ? LA.F.idle0.h / RES + 6 : lim ? lim.height / RES + 6 : 120);   /* 체력은 화면 아래 긴 막대(ui.js renderBossBar)로 */
             if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, top - 12, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, top - 11, 2, 4); b.fillRect(sx - 1, top - 6, 2, 2); }
             return;
           }
           if (f.role === "captain") {   /* 관문의 대장: 두 배 크기, 머리 위 긴 체력 막대 */
             b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 11, 3, 0, 0, Math.PI * 2); b.fill();
-            const oim = realmImg(f.sp || "boss_officer") || realmImg("boss_officer"), otop = oim ? sy - oim.height / RES - 8 : sy - 84;   /* 요새 간부 그림: 요새 속성대로 */
-            if (oim) blitFoot(b, f.hurt > 0 && this.whiteFlash ? this.whiteFlash(oim) : oim, sx, sy + 1 - (f.wind > 0 ? 0 : Math.floor(this.t * 2 + 1) % 2));
+            const OA = ANIMT[f.sp], oim = realmImg(f.sp || "boss_officer") || realmImg("boss_officer"), otop = OA ? sy - OA.F.idle0.h / RES - 8 : oim ? sy - oim.height / RES - 8 : sy - 84;   /* 요새 간부 그림: 요새 속성대로 */
+            if (OA) {   /* 간부 움직임 시트: 맞음 · 치기 · 들이기 · 거두기 · 걷기 · 서기, 나를 바라본다 */
+              const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
+              const n = f.hurt > 0 || f.stag > 0.25 ? "hurt" : f.swing > 0 ? "atk1" : f.wind > 0 ? "atk0" : f.rec > 0 ? "atk2" : animAt(mv ? OA.A.walk : OA.A.idle, this.t + f.x * 0.37);
+              drawAnim(b, OA, OA.F[n] || OA.F.idle0, sx, sy + 1, w.ppos && w.ppos.x < f.x - 0.1, f.hurt > 0.05, this);
+            } else if (oim) blitFoot(b, f.hurt > 0 && this.whiteFlash ? this.whiteFlash(oim) : oim, sx, sy + 1 - (f.wind > 0 ? 0 : Math.floor(this.t * 2 + 1) % 2));
             else this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0), false, { scale: 2, flash: f.hurt > 0 });
             b.fillStyle = "#1a1410"; b.fillRect(sx - 15, otop, 30, 4); b.fillStyle = "#e0604a"; b.fillRect(sx - 14, otop + 1, Math.round(28 * Math.max(0, f.hp / f.max)), 2);
             if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, otop - 11, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, otop - 10, 2, 4); b.fillRect(sx - 1, otop - 5, 2, 2); }
@@ -2254,9 +2262,15 @@
   }).catch(() => {});
   /* 마왕군 병사 움직임 시트 (tools/art_bld/unit_anim_gen.py): 칸 열(서기 둘 · 걷기 넷 · 들이기 · 치기 · 거두기 · 맞음)과 움직임 표 */
   const ANIMT = {};
-  if (typeof fetch !== "undefined" && typeof Image !== "undefined") for (const k of ["s_spear", "s_archer", "s_shield", "s_shaman"]) fetch(`tex/realm/anim/${k}.json`).then((r) => r.json()).then((m) => {
+  if (typeof fetch !== "undefined" && typeof Image !== "undefined") for (const k of ["s_spear", "s_archer", "s_shield", "s_shaman", "o_fire", "o_frost", "o_storm", "o_shadow", "o_wind", "boss_lord"]) fetch(`tex/realm/anim/${k}.json`).then((r) => r.json()).then((m) => {
     const im = new Image(); im.onload = () => { const F = {}; for (const f of m.frames) F[f.name] = f; ANIMT[k] = { im, F, A: m.anims }; }; im.src = `tex/realm/anim/${k}.png`;
   }).catch(() => {});
+  /** 움직임 시트의 칸 하나를 발자리 (fx, fy)에, flip이면 좌우를 뒤집어 */
+  function drawAnim(b, AN, fr, fx, fy, flip, flash, view) {
+    const im = flash ? view.whiteFlash(AN.im) : AN.im, fw = fr.w / RES, fh = fr.h / RES, ox = fr.ax / RES;
+    if (flip) { b.save(); b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); b.drawImage(im, fr.x, fr.y, fr.w, fr.h, -ox, Math.round((fy - fh) * RES) / RES, fw, fh); b.restore(); }
+    else b.drawImage(im, fr.x, fr.y, fr.w, fr.h, Math.round((fx - ox) * RES) / RES, Math.round((fy - fh) * RES) / RES, fw, fh);
+  }
   /** 움직임 표 [[칸, 초]…]에서 t초 때의 칸 이름 */
   const animAt = (seq, t) => { const T = seq.reduce((s, q) => s + q[1], 0); let u = ((t % T) + T) % T; for (const [n, d] of seq) { if (u < d) return n; u -= d; } return seq[0][0]; };
   /** 짐승 한 칸을 발자리 (fx, fy)에. 그림이 아직 없으면 null */
