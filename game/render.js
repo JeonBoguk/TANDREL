@@ -929,20 +929,17 @@
             if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, otop - 14, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, otop - 13, 4, 6); b.fillRect(sx - 2, otop - 5, 4, 2); }
             return;
           }
-          const bt = foe && f.sp && f.sp.startsWith("b_") && root.Spr16 ? "d" + f.sp.slice(2) : null;
-          if (bt) {   /* 마수: 들짐승과 같은 글자 그림. 0 서기 · 1 달리기 · 2 예고 · 3 덮치기 */
+          if (foe && f.sp && f.sp.startsWith("b_") && BEASTT.meta && BEASTT.meta[f.sp]) {   /* 마수: 0 서기 · 1 움직임 · 2 예고 · 3 덮치기. 나를 바라보고, 박쥐는 떠서 출렁인다 */
             const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
-            const fr = f.wind > 0 ? 2 : f.dash || f.rec > 0.3 ? 3 : mv || f.fly ? Math.floor(this.t * 8 + f.x) % 2 : 0;
-            const s = root.Spr16.animal(bt, fr, f.hurt > 0 || f.stag > 0.25), me = w.ppos, flip = me && me.x < f.x - 0.1;
-            const lift = f.fly ? 10 + Math.round(Math.sin(this.t * 6 + f.x) * 2) : 0, big = bt === "dgolem";
-            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, big ? 8 : 6, 2, 0, 0, Math.PI * 2); b.fill();
-            if (flip) { b.save(); b.translate(Math.round(sx), 0); b.scale(-1, 1); b.drawImage(s.c, -s.ax, Math.round(sy - s.ay - lift)); b.restore(); }
-            else b.drawImage(s.c, Math.round(sx - s.ax), Math.round(sy - s.ay - lift));
-            const top = sy - s.ay - lift - 5;
-            b.fillStyle = "#1a1410"; b.fillRect(sx - 7, top, 14, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - 6, top + 1, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
+            const fr = f.wind > 0 ? 2 : f.dash || f.rec > 0.3 ? 3 : mv || f.fly ? Math.floor(this.t * (f.fly ? 8 : 6) + f.x) % 2 : 0, me = w.ppos, flip = me && me.x < f.x - 0.1;
+            const lift = f.fly ? 10 + Math.round(Math.sin(this.t * 6 + f.x) * 2) : 0, M = BEASTT.meta[f.sp].f[fr], hw = M.w / RES / 2;
+            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, Math.max(5, hw * 0.8), f.sp === "b_golem" ? 4 : 2, 0, 0, Math.PI * 2); b.fill();
+            const d = drawBeast(b, f.sp, fr, sx, sy + 1 - lift, flip, f.hurt > 0 || f.stag > 0.25, 0, this);
+            const top = sy - (d ? d.h : 16) - lift - 5, bw = f.sp === "b_golem" ? 20 : 14;
+            b.fillStyle = "#1a1410"; b.fillRect(sx - bw / 2, top, bw, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - bw / 2 + 1, top + 1, Math.round((bw - 2) * Math.max(0, f.hp / (f.max || 3))), 1);
             if (f.wind > 0 && f.role !== "pounce" && f.role !== "bat" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, top - 14, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, top - 13, 4, 6); b.fillRect(sx - 2, top - 5, 4, 2); }
-            if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - s.ax - 1, top + 4, s.c.width + 2, sy - top - 2); }
-            if (f.rooted > 0) { b.fillStyle = (ELc.verdant || {}).color || "#6cbf5a"; b.fillRect(sx - 8, sy - 1, 16, 3); }
+            if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - hw - 1, top + 4, hw * 2 + 2, sy - top - 2); }
+            if (f.rooted > 0) { b.fillStyle = (ELc.verdant || {}).color || "#6cbf5a"; b.fillRect(sx - hw, sy - 1, hw * 2, 3); }
             return;
           }
           const dim = foe && f.sp && f.role !== "captain" && f.role !== "lord" ? realmImg(f.sp) : null;
@@ -1920,6 +1917,14 @@
     }
     animal(b, a, sx, sy) {
       const flip = a.vx < 0 ? -1 : 1, hop = Math.abs(a.vx) + Math.abs(a.vy) > 0.2 ? (Math.floor(this.t * 10 + a.id) % 2) : 0;
+      if (BEASTT.meta && BEASTT.meta["f_" + a.type]) {   /* 들판 동물 시트: 걸으면 서기 · 움직임, 쫓다 문 뒤엔 덮치기, 달아나면 덮치기 칸(뜀) · 놀람, 닭은 가끔 쫀다 */
+        const mv = Math.abs(a.vx) + Math.abs(a.vy) > 0.2, run = a.state === "flee" || a.state === "chase";
+        const fr = a.state === "chase" && a.cd > 0.55 ? 3 : a.state === "flee" ? (Math.floor(this.t * 8 + a.id) % 2 ? 3 : 1) : mv ? Math.floor(this.t * (run ? 10 : 6) + a.id) % 2 : a.type === "chicken" && Math.floor(this.t * 0.7 + a.id) % 3 === 0 ? 2 : 0;
+        const M = BEASTT.meta["f_" + a.type].f[fr];
+        b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, Math.max(3, M.w / RES / 2.4), 2, 0, 0, Math.PI * 2); b.fill();
+        drawBeast(b, "f_" + a.type, fr, sx, sy + 1, flip < 0, a.hurt > 0, a.id, this);
+        return;
+      }
       if (root.Spr16) {
         const s = root.Spr16.animal(a.type, hop, a.hurt > 0), big = a.type === "boar" || a.type === "deer" || a.type === "wolf";
         b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, big ? 7 : 4, 2, 0, 0, Math.PI * 2); b.fill();
@@ -2223,6 +2228,22 @@
     for (const k of ks) { const im = new Image(); im.onload = () => { REALMT.img[k] = im; if (++n === ks.length) REALMT.meta = m; }; im.src = `tex/realm/${k}.png`; }
   }).catch(() => {});
   const realmImg = (k) => (REALMT.meta && REALMT.img[k]) || null;
+  /* 들판 동물 · 마수 시트 (tools/art_bld/beast_gen.py): 칸 넷(0 서기 · 1 움직임 · 2 예고 · 3 덮치기), 털빛 v벌({이름}_1.png …) */
+  const BEASTT = { img: {}, meta: null };
+  if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/beast/beast.json").then((r) => r.json()).then((m) => {
+    const ks = []; for (const k in m) for (let v = 0; v < m[k].v; v++) ks.push(v ? `${k}_${v}` : k);
+    let n = 0; for (const k of ks) { const im = new Image(); im.onload = () => { BEASTT.img[k] = im; if (++n === ks.length) BEASTT.meta = m; }; im.src = `tex/beast/${k}.png`; }
+  }).catch(() => {});
+  /** 짐승 한 칸을 발자리 (fx, fy)에. 그림이 아직 없으면 null */
+  function drawBeast(b, name, k, fx, fy, flip, flash, vari, view) {
+    const M = BEASTT.meta && BEASTT.meta[name]; if (!M) return null;
+    const v = M.v > 1 ? (vari || 0) % M.v : 0, im0 = BEASTT.img[v ? `${name}_${v}` : name]; if (!im0) return null;
+    const f = M.f[k % M.f.length], im = flash && view.whiteFlash ? view.whiteFlash(im0) : im0;
+    const w = f.w / RES, h = f.h / RES, ox = f.ax / RES;
+    if (flip) { b.save(); b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); b.drawImage(im, f.x, f.y, f.w, f.h, -ox, Math.round((fy - h) * RES) / RES, w, h); b.restore(); }
+    else b.drawImage(im, f.x, f.y, f.w, f.h, Math.round((fx - ox) * RES) / RES, Math.round((fy - h) * RES) / RES, w, h);
+    return { w, h };
+  }
   /** 좌우를 뒤집어 그리기 (마왕군 · 마수가 나를 바라보게) */
   const blitFootFlip = (b, im, fx, fy, flip) => { if (!flip) return blitFoot(b, im, fx, fy); b.save(); b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); blitFoot(b, im, 0, fy); b.restore(); };
   /** 그림 한 장을 발끝(가운데 아래)이 (fx, fy)에 오게 (RES 2: 그림 2픽셀 = 세계 1픽셀) */

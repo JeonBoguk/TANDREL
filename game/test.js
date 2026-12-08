@@ -1059,11 +1059,11 @@
         if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); }
         const tex = typeof require !== "undefined" ? JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "tex", "realm", "realm.json"), "utf8")) : new Proxy({}, { get: () => true });   /* 브라우저에서는 그림 목록을 건너뛴다 */
         W.war.active = true; p.at_war = true; G.startFight(W, "frontline"); let F = G.fight; F.inv = 99; F.maxHit = 99;
-        const spr = typeof require !== "undefined" ? require("fs").readFileSync(require("path").join(__dirname, "sprites16.js"), "utf8") : "";   /* 마수는 들짐승과 같은 글자 그림 */
-        const has = (k) => k.startsWith("b_") ? !spr || spr.includes(` d${k.slice(2)}: {`) : !!tex[k];
+        const beast = typeof require !== "undefined" ? JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "tex", "beast", "beast.json"), "utf8")) : new Proxy({}, { get: () => true });   /* 마수 · 들판 동물 시트 */
+        const has = (k) => k.startsWith("b_") ? !!beast[k] : !!tex[k];
         t.check(F.foes.every((f) => f.sp && has(f.sp)) && F.foes.some((f) => f.sp.startsWith("b_")), `전선의 적은 마왕군 그림 (${F.foes.map((f) => f.sp).join(" · ")})`);
         const all = ["s_spear", "s_archer", "s_shield", "s_shaman", "b_wolf", "b_boar", "b_bat", "b_spider", "b_golem", "o_fire", "o_frost", "o_storm", "o_shadow", "o_wind"];
-        t.check(all.every(has) && tex.s_spear_atk, "병사 · 마수 · 간부 그림이 다 있다 (공격 몸짓 포함)");
+        t.check(all.every(has) && tex.s_spear_atk && ["rabbit", "chicken", "deer", "boar", "wolf"].every((k) => beast["f_" + k]), "병사 · 마수 · 간부 · 들판 동물 그림이 다 있다 (공격 몸짓 포함)");
         for (const f of F.foes) f.cd = 99;
         const wolf = F.foes.find((f) => f.role === "pounce"); W.ppos = { x: wolf.x, y: wolf.y + 2.5 };
         wolf.cd = 0.01; G.updateFight(W, 0.02); for (let i = 0; i < 20 && !wolf.dash; i++) G.updateFight(W, 0.03);
