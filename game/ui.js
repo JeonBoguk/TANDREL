@@ -1229,7 +1229,7 @@ function winDev() {
       h("button", { class: "wbtn gold", type: "button", disabled: !p.started || d.worked === W.day, onclick: () => { const r = G.devWork(W, town); toast(r.text, r.ok ? "good" : undefined); renderWin(); renderHud(); } }, "일하기 (2시간)")));
     left.push(h("p", { class: "small muted" }, p.started ? "길드 게시판에서도 공사 일을 받을 수 있어요." : "주민이 날마다 조금씩 모아요."));
   } else left.push(h("p", { class: "faint" }, "모든 시설이 다 지어졌어요."));
-  const right = [h("div", { class: "devgrid" }, ...Object.keys(F).map((f) => h("div", { class: "devfac" }, h("b", null, F[f].name),
+  const right = [h("div", { class: "devgrid" }, ...Object.keys(F).map((f) => h("div", { class: "devfac" + (f === "bridge" && !(G.MAP.creeks || {})[town] ? " none" : "") }, h("b", null, F[f].name, f === "bridge" && !(G.MAP.creeks || {})[town] ? h("small", null, " 냇물 없음") : null),
     ...[1, 2, 3].map((s) => h("div", { class: "devcell" + (d.lv[f] === s ? " on" : d.lv[f] > s ? " past" : " next"), title: F[f].st[s - 1] + (F[f].use[s - 1] ? " · " + F[f].use[s - 1] : "") }, window.drawDevIcon(f, s, 60), h("span", null, F[f].st[s - 1]), F[f].use[s - 1] ? h("small", null, F[f].use[s - 1]) : null)))))];
   return [spread(left, right, "devwin")];
 }

@@ -256,7 +256,7 @@
     /* 마을 곁 냇물 (docs/TOWN_GROWTH.md 13 다리): 이웃 마을 쪽 동 · 서 어귀 밖에 남북으로 흐르는 세 칸 냇물. 길 · 건물을 다 놓은 뒤 파서, 위아래로는 다른 길 · 물을 만나기 전에 멈춘다(다른 길에 다리가 또 생기지 않게).
      *  큰길이 건너는 자리(두 줄)가 다리 터다 */
     const creeks = {}, inBox = (x, y) => Object.values(TOWN_POS).some(([qx, qy]) => x >= qx + TOWN_BOX.x0 - 2 && x <= qx + TOWN_BOX.x1 + 2 && y >= qy + TOWN_BOX.y0 - 2 && y <= qy + TOWN_BOX.y1 + 2);
-    const natural = (x, y) => { const c = getT(x, y); return inb(x, y) && !inBox(x, y) && solid[I(x, y)] < 0 && (c === T.GRASS || c === T.SAND || c === T.FLOOR || c === T.WASTE); };   /* 길 · 물 · 벼랑 · 건물이 아닌 땅 (숲이면 둘레 나무는 아래에서 비운다) */
+    const natural = (x, y) => { const c = getT(x, y); return inb(x, y) && !inBox(x, y) && solid[I(x, y)] < 0 && (c === T.GRASS || c === T.SAND || c === T.FLOOR || c === T.WASTE || c === T.CLIFF); };   /* 벼랑도 판다: 냇물이 바위를 가르고 흐른다 (벼랑에 막혀 냇물이 안 생기던 마을이 있었다) */   /* 길 · 물 · 벼랑 · 건물이 아닌 땅 (숲이면 둘레 나무는 아래에서 비운다) */
     for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
       const rd = ROADS.find(([a, b]) => a === town || b === town), oth = rd ? (rd[0] === town ? rd[1] : rd[0]) : null;
       const pref = oth && TOWN_POS[oth] && TOWN_POS[oth][0] < cx ? -1 : 1;
@@ -278,7 +278,7 @@
         const score = yb - ya + (clean ? 100 : 0);
         if (!best || score > best.score + 3) best = { side, X, ya, yb, ja, jb, score };
       }
-      if (!best || best.yb - best.ya < 8) continue;
+      if (!best || (best.yb - best.ya < 8 && !best.ja && !best.jb)) continue;   /* 못 · 강에 이어지면 짧아도 된다 */
       const { side, X, ya, yb, ja, jb } = best;
       for (let y = ya; y <= yb; y++) { const ea = ja || road2(X, ya - 1), eb = jb || road2(X, yb + 1), dd = Math.min(ea ? 9 : y - ya, eb ? 9 : yb - y), wd = dd === 0 ? 1 : dd === 1 ? 2 : 3;   /* 막힌 끝은 1 · 2칸으로 좁혀 둥글게 닫는다 (물에 이어지거나 길 밑으로 드는 끝은 그대로) */
         for (let k = 0; k < wd; k++) setT(X + wob(y) + k + (wd === 1 ? 1 : 0), y, T.WATER); for (let k = -2; k < 5; k++) if (inb(X + wob(y) + k, y)) { obj[I(X + wob(y) + k, y)] = O.NONE; clear[I(X + wob(y) + k, y)] = 1; } }   /* 물과 둑에는 나무 · 덤불을 두지 않는다 */
@@ -2061,7 +2061,7 @@
   /** 다음 공사: 순서표대로 모두 2단계로 올린 뒤 3단계로 */
   function nextProject(town, d) {
     const ord = DEV_ORDER[town] || DEV_DEFAULT;
-    for (const s of [2, 3]) for (const f of ord) if ((d.lv[f] || 1) === s - 1) { const [need, work] = DEV_FAC[f].cost[s]; return { fac: f, to: s, need, fund: 0, work, got: 0, started: false }; }
+    for (const s of [2, 3]) for (const f of ord) if ((d.lv[f] || 1) === s - 1 && !(f === "bridge" && !(MAP.creeks || {})[town])) {   /* 둘레에 냇물 자리가 없는 마을(빽빽한 새 마을 등)은 다리를 짓지 않는다 */ const [need, work] = DEV_FAC[f].cost[s]; return { fac: f, to: s, need, fund: 0, work, got: 0, started: false }; }
     return null;
   }
   const wallLevelAt = (w, town) => (town !== undefined && town !== null ? (devOf(w, town).lv.wall || 1) : 1);   /* 싸움 쪽이 읽는 고리 */
