@@ -727,8 +727,8 @@
       const F = G.fight;
       t.check(r.fight && F && F.foes.every((f) => f.n && f.kind) && !G.blockedReason(W), `전선 싸움터: ${r.text} · 복무 중에도 움직인다`);
       // 적이 쏜다
-      for (let i = 0; i < 40; i++) G.updateFight(W, 0.1);
-      t.check(F.shots.length + F.warns.length > 0 || F.hits > 0, `적의 공격 ${F.shots.length}발, 경고 ${F.warns.length}`);
+      let seenAtk = 0; for (let i = 0; i < 40; i++) { G.updateFight(W, 0.1); seenAtk = Math.max(seenAtk, F.shots.length + F.warns.length + F.foes.filter((f) => f.dash || f.wind > 0).length); }   /* 4초 동안 한 번이라도 (사수 · 돌격 · 방패 어느 쪽이든) */
+      t.check(seenAtk > 0 || F.hits > 0, `적의 공격 ${seenAtk}번, 맞은 횟수 ${F.hits}`);
       // 내 공격·특기·속성
       const hp0 = F.foes.reduce((a, f) => a + Math.max(0, f.hp), 0);
       t.check(G.fightAttack(W) === "주문을 날렸다", "F: 고른 속성의 마법탄");

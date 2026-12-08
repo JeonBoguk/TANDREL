@@ -312,17 +312,17 @@
     const L = A.lordOf(w) || {}, E = EL(), kinds = foeKinds(w, "demon"), { gx, gy } = REALM;
     const n = clamp(2 + ((L.cunning ?? 0.5) > 0.6 ? 1 : 0) + ((L.greed ?? 0.5) > 0.6 ? 1 : 0) - ((L.pride ?? 0.5) > 0.7 ? 1 : 0), 1, 4);   /* 교활 · 욕심은 요새를 늘리고, 오만은 제가 나선다 */
     const seed = (war.lord_index || 0) * 7 + w.day;
-    const nodes = [{ id: "gate", kind: "gate", name: "마계 관문", x: gx, y: gy - 29 }];
+    const nodes = [{ id: "gate", kind: "gate", name: "마계 관문", x: gx, y: gy - 33 }];   /* 들판 싸움터(진지 너머 10칸)보다 더 너머 */
     const els = [...kinds, ...["fire", "shadow", "storm", "frost", "wind"].filter((k) => !kinds.includes(k))];   /* 요새마다 다른 속성 (마왕 성격의 속성부터) */
-    for (let i = 0; i < n; i++) { const el = els[i % els.length], en = E[el] ? E[el].name : "어둠"; nodes.push({ id: "fort" + i, kind: "fort", el, name: `${en} 요새`, officer: `간부 ${OFFICERS[(seed + i * 3) % OFFICERS.length]}`, x: gx + Math.round((i - (n - 1) / 2) * 16), y: gy - 40 - (i % 2) * 4 }); }
-    war.chain = { at: 0, nodes, castle: { x: gx, y: Math.max(5, gy - 54) }, lord: war.lord_index || 0 };
+    for (let i = 0; i < n; i++) { const el = els[i % els.length], en = E[el] ? E[el].name : "어둠"; nodes.push({ id: "fort" + i, kind: "fort", el, name: `${en} 요새`, officer: `간부 ${OFFICERS[(seed + i * 3) % OFFICERS.length]}`, x: gx + Math.round((i - (n - 1) / 2) * 16), y: gy - 44 - (i % 2) * 4 }); }
+    war.chain = { at: 0, nodes, castle: { x: gx, y: Math.max(5, gy - 58) }, lord: war.lord_index || 0 };
     return war.chain;
   }
   /** 마계는 가 본 곳만 열린다 (4칸 덩어리). 관문 둘레는 진지에서 보인다 */
   const seenKey = (x, y) => `${Math.floor(x / 4)},${Math.floor(y / 4)}`;
   function realmSeen(w, x, y) {
     if (!inRealm(x, y)) return true;
-    if (Math.hypot(x - REALM.gx, y - (REALM.gy - 29)) < 7) return true;
+    if (Math.hypot(x - REALM.gx, y - (REALM.gy - 33)) < 8) return true;
     const e = w && w.ext; return !!(e && e.realmSeen && e.realmSeen[seenKey(x, y)]);
   }
   function revealRealm(w) {
