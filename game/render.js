@@ -1104,7 +1104,7 @@
       for (const [town, c] of Object.entries(MAP.creeks || {})) {   /* 냇물 건너는 자리: 다리 단계 그림 (1 징검돌 · 2 나무다리 · 3 돌다리) */
         if (c.x0 === undefined || c.x1 < x0 - 6 || c.x0 > x1 + 6 || c.y < y0 - 6 || c.y > y1 + 6) continue;
         const lv = G.bridgeLevelAt(w, town), im = devImg(lv >= 3 ? "xbridge3" : lv >= 2 ? "xbridge2" : "xstones"); if (!im) continue;
-        const [sx, sy] = this.toBuf((c.x0 + c.x1 + 1) / 2, c.y), dw = im.width / RES, dh = im.height / RES, mid = sy + TS;   /* 길 두 줄(c.y, c.y + 1)의 가운데 */
+        const [sx] = this.toBuf((c.x0 + c.x1 + 1) / 2, c.y), [, bandT] = this.toBuf(c.x0, c.r0 ?? c.y), [, bandB] = this.toBuf(c.x0, (c.r1 ?? c.y + 1) + 1), dw = im.width / RES, dh = im.height / RES, mid = (bandT + bandB) / 2;   /* 둑의 길 띠(r0~r1)에 맞춘다 */
         if (lv < 2) {   /* 징검돌: 물 칸마다 하나씩, 아랫단은 물에 잠기고 물살 테두리 */
           const SEG = [[0, 37], [44, 38], [89, 39], [135, 38]], sub = 0.58;
           const [bx0] = this.toBuf(c.x0, c.y), span = (c.x1 - c.x0 + 1) * TS, nS = Math.max(2, Math.round(span / 24));   /* 돌 사이로 물이 보이게: 세 칸 냇물에 둘, 엇갈려 */
@@ -1117,7 +1117,7 @@
           }
           continue;
         }
-        const top = Math.round((lv >= 3 ? mid - TS - 1 : mid - dh * 0.45) * RES) / RES,   /* 돌다리는 윗면(뒤 난간)을 길 윗변에 맞춘다: 길이 다리 위로 그대로 이어진다 */ left = Math.round((sx - dw / 2) * RES) / RES;
+        const top = Math.round((lv >= 3 ? bandT - 19 / RES : mid - dh * 0.5) * RES) / RES,   /* 돌다리(flat3): 그림 19줄(뒤 난간 아래 길돌 시작)을 길 윗변에. 윗면 깊이 = 길 두 줄 */   /* 돌다리는 윗면(뒤 난간)을 길 윗변에 맞춘다: 길이 다리 위로 그대로 이어진다 */ left = Math.round((sx - dw / 2) * RES) / RES;
         /* 땅에 닿는 곳: 그림에서 아래까지 내려온 기둥 · 받침을 찾아, 그 밑 칸이 물이면 물살, 땅이면 그림자 (세계마다 둑 모양이 달라도 맞게) */
         const [, syRow] = this.toBuf(c.x0, c.y), [bxRow] = this.toBuf(c.x0, c.y), feet = footOf(im).map(([f0, f1, fy]) => {
           const ex0 = left + f0 / RES, ex1 = left + (f1 + 1) / RES, ey = top + (fy + 1) / RES;
@@ -2193,8 +2193,16 @@
     for (const k of ks) { const im = new Image(); im.onload = () => { DEVIMG.img[k] = im; if (++n === ks.length) DEVIMG.meta = m; }; im.src = `tex/dev/${k}.png`; }
   }).catch(() => {});
   const devImg = (kind) => (DEVIMG.meta && DEVIMG.img[kind]) || null;
-  /* 그림의 '발': 아래쪽(높이의 80% 밑)까지 내려온 세로 줄들을 이어 [x0, x1, 바닥 y] 묶음으로 (다리 기둥 · 받침이 땅이나 물에 닿는 곳) */
-  const FOOT = new WeakMap();
+  /* 그림의 '발': 아래쪽(높이의 80% 밑, 그리고 바닥에서 여섯 줄 안)까지 내려온 세로 줄들을 이어 [x0, x1, 바닥 y] 묶음으로 (다리 기둥 · 받침이 땅이나 물에 닿는 곳) */
+  const FOOT = new WeakMap(), ENDTOP = new WeakMap();
+  /* 그림 양 끝(폭의 6~15%)에서 윗면이 시작하는 줄: 솟은 가운데가 아니라 둑의 길과 닿는 끝을 길에 맞추려고 */
+  function endTopOf(im) {
+    if (ENDTOP.has(im)) return ENDTOP.get(im);
+    const W2 = im.width, H2 = im.height, cv = document.createElement("canvas"); cv.width = W2; cv.height = H2; const g = cv.getContext("2d"); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, W2, H2).data, tops = [];
+    for (const x of [...Array(W2).keys()].filter((x) => (x >= W2 * 0.06 && x <= W2 * 0.15) || (x >= W2 * 0.85 && x <= W2 * 0.94))) { let y = 0; while (y < H2 && d[(y * W2 + x) * 4 + 3] < 128) y++; tops.push(y); }
+    tops.sort((a, b) => a - b); const v = tops[Math.floor(tops.length / 2)] || 0; ENDTOP.set(im, v); return v;
+  }
   function footOf(im) {
     if (FOOT.has(im)) return FOOT.get(im);
     const W2 = im.width, H2 = im.height, cv = document.createElement("canvas"); cv.width = W2; cv.height = H2; const g = cv.getContext("2d"); g.drawImage(im, 0, 0);
@@ -2202,8 +2210,8 @@
     for (let x = 0; x < W2; x++) { let y = H2 - 1; while (y >= 0 && d[(y * W2 + x) * 4 + 3] < 128) y--; bot.push(y); }
     const out = [];
     for (let x = 0; x < W2; x++) {
-      if (bot[x] < H2 * 0.8) continue;
-      let x1 = x, fy = bot[x]; while (x1 + 1 < W2 && bot[x1 + 1] >= H2 * 0.8 && Math.abs(bot[x1 + 1] - bot[x]) <= 2) { x1++; fy = Math.max(fy, bot[x1]); }
+      if (bot[x] < Math.max(H2 * 0.8, H2 - 6)) continue;
+      let x1 = x, fy = bot[x]; while (x1 + 1 < W2 && bot[x1 + 1] >= Math.max(H2 * 0.8, H2 - 6) && Math.abs(bot[x1 + 1] - bot[x]) <= 2) { x1++; fy = Math.max(fy, bot[x1]); }
       out.push([x, x1, fy]); x = x1;
     }
     FOOT.set(im, out); return out;

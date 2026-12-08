@@ -132,5 +132,29 @@ def cut2():
     json.dump(meta, open(os.path.join(OUT, "dev.json"), "w")); print(nm, a.shape)
 
 
+def flat3():
+    """돌다리를 평평하고 깊게 (사용자 시안: 윗면이 둑의 두 줄 길과 같은 깊이로 이어지고, 아래는 아치 앞벽).
+    src_xbridge3.png(Gemini 돌다리, 그림 자신의 도트 칸 그대로)에서: 1) 칸마다 위를 맞춰 솟은 가운데를 편다 2) 길돌 띠(19~36줄)를 되풀이해 윗면을 64줄(세계 32 = 길 두 줄)로.
+    새 그림 없음, 크기 바꾸지 않음(도트 밀도 그대로)"""
+    a = np.array(Image.open(os.path.join(HERE, "src_xbridge3.png")).convert("RGBA")); H, W = a.shape[:2]; al = a[..., 3] > 0
+    top = np.array([np.argmax(al[:, x]) if al[:, x].any() else H for x in range(W)])
+    ends = top[int(W * 0.06):int(W * 0.15)].tolist() + top[int(W * 0.85):int(W * 0.94)].tolist(); T = int(np.median(ends))
+    out = np.zeros((H + T, W, 4), np.uint8)
+    for x in range(W):
+        s0 = max(0, T - top[x]); out[s0:s0 + H, x] = a[:, x]
+    out = out[T:]
+    bot = min(int(np.nonzero(out[:, x, 3])[0].max()) for x in range(W) if out[:, x, 3].any() and (x < W * 0.2 or x > W * 0.8))
+    out = out[:bot + 1]
+    deck = int(os.environ.get("DECK", "64"))   # 윗면(뒤 난간 아래 길돌 띠 시작 19줄부터 앞 난간 37줄까지)을 이만큼으로
+    band = out[19:37]; need = deck - (37 - 19); add = np.concatenate([band] * (need // len(band) + 1))[:need]
+    out = np.concatenate([out[:37], add, out[37:]])
+    # 윗면(0줄 ~ 앞 난간 아래)은 원래 평평하던 가운데 토막을 가로로 이어 깐다: 편 비탈의 이음매가 물결처럼 남지 않게. 양 끝 기둥(12칸)은 그대로
+    c0, c1, e = int(W * 0.4), int(W * 0.6), 12; top_end = 37 + need + 5; chunk = out[:top_end, c0:c1]
+    for x in range(e, W - e): out[:top_end, x] = chunk[:, (x - e) % (c1 - c0)]
+    meta = json.load(open(os.path.join(OUT, "dev.json")))
+    Image.fromarray(out, "RGBA").save(os.path.join(OUT, "xbridge3.png")); meta["xbridge3"] = {"w": int(out.shape[1]), "h": int(out.shape[0])}
+    json.dump(meta, open(os.path.join(OUT, "dev.json"), "w")); print("xbridge3 flat", out.shape, "T", T)
+
+
 if __name__ == "__main__":
-    {"gen": gen, "cut": cut, "gen2": gen2, "cut2": cut2, "gen3": gen3}[sys.argv[1]]()
+    {"gen": gen, "cut": cut, "gen2": gen2, "cut2": cut2, "gen3": gen3, "flat3": flat3}[sys.argv[1]]()

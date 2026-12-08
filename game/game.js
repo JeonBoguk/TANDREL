@@ -273,7 +273,10 @@
         while (yb < cy + 13 && rowOk(yb + 1) && ![0, 1, 2].every((k) => wet(X + wob(yb) + k, yb))) yb++;   /* 물에 닿으면 거기서 이어진 것 */
         const ja = [0, 1, 2].every((k) => wet(X + wob(ya) + k, ya)), jb = [0, 1, 2].every((k) => wet(X + wob(yb) + k, yb));
         if (yb < cy + 5 && !jb && !road2(X, yb + 1)) continue;   /* 다리 밑(아래 다섯 칸)까지 냇물이 흘러야 기둥 · 받침이 물과 둑에 제대로 선다. 위는 한 칸이면 된다(길 밑으로 흘러든다) */
-        if (!best || yb - ya > best.yb - best.ya + 3) best = { side, X, ya, yb, ja, jb };
+        const isRd = (x, y) => { const c = getT(x, y); return c === T.DIRT || c === T.GRAVEL || c === T.PAVE; };
+        const clean = [-3, -2, -1, 3, 4, 5].every((k) => !isRd(X + k, cy - 1) && !isRd(X + k, cy + 2));   /* 다리 양쪽 둑의 길이 깔끔한 두 줄(다른 길이 곁에 붙지 않음)이면 다리가 길 띠에 꼭 맞는다 */
+        const score = yb - ya + (clean ? 100 : 0);
+        if (!best || score > best.score + 3) best = { side, X, ya, yb, ja, jb, score };
       }
       if (!best || best.yb - best.ya < 8) continue;
       const { side, X, ya, yb, ja, jb } = best;
@@ -289,9 +292,16 @@
         if (!n2) break; }   /* 건너는 자리 둘레: 큰 나무가 다리를 가리지 않게 비우고 풀밭으로 */
       creeks[town] = { side, X, y: cy };
       const gx = side > 0 ? cx + TOWN_BOX.x1 : cx + TOWN_BOX.x0;
-      road(gx, cy, X + (side > 0 ? 7 : -5), cy, 1);   /* 어귀에서 냇물 건너까지 큰길: 물 칸은 곧은 다리(T.BRIDGE)가 된다 */
+      const fx = side > 0 ? X + 6 : X - 4;   /* 건너편 둑: 다리 끝(그림이 둑으로 한 칸 반쯤 올라선다) 너머 */
+      road(gx, cy, fx, cy, 1);   /* 어귀에서 냇물 건너까지 큰길: 물 칸은 곧은 다리(T.BRIDGE)가 된다 */
+      { /* 건너편 길은 가까운 길(마을 사이 길 등)로 잇는다: 다리 끝에서 길이 끊기지 않게. 없으면 여덟 칸 더 뻗는다 */
+        let tgt = null, bd = 1e9;
+        for (let dy = -14; dy <= 14; dy++) for (let dx = 2; dx <= 16; dx++) { const x = fx + side * dx, y = cy + dy, c = getT(x, y);
+          if (!inb(x, y) || inBox(x, y) || !(c === T.DIRT || c === T.GRAVEL || c === T.PAVE)) continue; const dd = dx + Math.abs(dy) * 1.5; if (dd < bd) { bd = dd; tgt = [x, y]; } }
+        const [tx2, ty2] = tgt || [fx + side * 8, cy]; road(fx, cy, fx + side * 3, cy, 1); road(fx + side * 3, cy, tx2, ty2, 1); }
       const xs = []; for (let x = X - 2; x <= X + 4; x++) if (getT(x, cy) === T.BRIDGE) xs.push(x);
       if (xs.length) { creeks[town].x0 = Math.min(...xs); creeks[town].x1 = Math.max(...xs); } else { delete creeks[town]; continue; }
+      creeks[town].r0 = cy; creeks[town].r1 = cy + 1;   /* 건너는 줄 = 둑의 길 두 줄. 돌다리 윗면도 두 줄 깊이라 그대로 이어진다 */
       const DV = (mods["#dev"] || {})[town] || {}, ck = creeks[town], sx = side > 0 ? ck.x0 - 2 : ck.x1 + 2;   /* 다리 공사 터: 건너는 자리 곁 둑 */
       if (DV.site === "bridge" && inb(sx, cy - 2) && solid[I(sx, cy - 2)] < 0) obj[I(sx, cy - 2)] = O.SITE;
     }
@@ -2097,7 +2107,7 @@
   /* 장날 노점 (docs/TOWN_GROWTH.md 13): 이레마다(day % 7 === 0) 8시~18시. 2단계는 이 마을 것을 조금 싸게, 3단계 뒤 두 노점은 다른 마을 물건 */
   /* 냇물 건너는 자리 (13절 다리): 1 징검돌은 느리게(0.55), 2 나무다리는 제 빠르기, 3 돌다리는 장날에 다른 마을 장수가 온다 */
   const bridgeLevelAt = (w, town) => (devOf(w, town).lv.bridge || 1);
-  function creekAt(x, y) { for (const [town, c] of Object.entries(MAP.creeks || {})) if (c.x0 !== undefined && x >= c.x0 && x <= c.x1 && (y === c.y || y === c.y + 1)) return town; return null; }
+  function creekAt(x, y) { for (const [town, c] of Object.entries(MAP.creeks || {})) if (c.x0 !== undefined && x >= c.x0 && x <= c.x1 && y >= (c.r0 ?? c.y) && y <= (c.r1 ?? c.y + 1)) return town; return null; }   /* 건너는 줄: r0~r1 (둑의 길 폭) */
   const creekCross = (x, y) => MAP.getT(x, y) === T.BRIDGE && creekAt(x, y) !== null;
   const onStones = (w) => { const x = Math.floor(w.ppos.x), y = Math.floor(w.ppos.y), t = creekCross(x, y) ? creekAt(x, y) : null; return t !== null && bridgeLevelAt(w, t) < 2; };
   const STALL_AT = [[2, 2], [-2, 2], [2, 4], [-2, 4]];
