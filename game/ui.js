@@ -231,6 +231,7 @@ document.addEventListener("keydown", (e) => {
   if (G.fight && G.fight.intro > 0) { if (!e.repeat) G.skipIntro(); e.preventDefault(); return; }   /* 보스 등장 연출: 아무 키나 건너뛴다 */
   const k = e.key.toLowerCase();
   if (k === "tab" && playing() && !titleOpen && (!win || !$("#win").contains(document.activeElement))) { e.preventDefault(); if (win) closeWin(); else openWin(lastWin || "info"); return; }   /* Tab: 수첩 (마지막에 본 쪽) */
+  if (k === "escape" && aiming) { aiming = null; G.aim = null; return; }   /* 겨눔 그만두기 */
   if (k === "escape") { if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (epView) { epView = null; renderTalk(); } return; }
   if (session || epView || blockingEp() || bmenu) {
     if (/^[1-9]$/.test(k)) { const opt = $$(".talk .opt")[+k - 1]; if (opt && !opt.disabled) { e.preventDefault(); opt.click(); } return; }
@@ -246,6 +247,10 @@ document.addEventListener("keydown", (e) => {
   if (mouseMode() && k === " " && G.fight && !G.fight.done && playing() && !win) { e.preventDefault(); if (!e.repeat) rollNow(); return; }   /* 마우스 방식: 싸움 중 Space는 커서 쪽 구르기 (치기는 왼쪽 클릭) */
   if (G.fight && !G.fight.done && playing() && !win && (k === " " || k === "f")) { e.preventDefault(); fightKey("f"); return; }
   if (G.fight && !G.fight.done && playing() && !win && ((k === "e" && !mouseMode()) || k === "enter")) { e.preventDefault(); G.fightRepair(W); return; }   /* 싸움 중 E: 곁의 목책 고치기 */ // 싸움 중: Space 공격 (평소처럼)
+  if (mouseMode() && magicKeyList().includes(k) && playing() && !win && G.myMagic(W).length) {   /* 마우스 방식: 누르면 겨눔이 켜지고(사거리 · 범위), 왼쪽 클릭으로 나간다. 겨누는 동안에도 오른쪽 클릭으로 걷는다. 같은 키 · Esc는 그만두기 (롤의 일반 시전) */
+    e.preventDefault(); if (e.repeat) return; const i = magicKeyList().indexOf(k);
+    if (aiming && aiming.i === i) { aiming = null; G.aim = null; return; }
+    aiming = null; G.aim = null; if (aimStart(i, "key", e)) aiming.sticky = true; else useSlot(i); return; }
   if (magicKeyList().includes(k) && playing() && !win && G.myMagic(W).length) { e.preventDefault(); if (e.repeat || (aiming && aiming.key === k)) return; if (!aimStart(magicKeyList().indexOf(k), "key", e)) useSlot(magicKeyList().indexOf(k)); return; }   /* 싸움 중엔 누르고 있는 동안 겨누고 떼면 나간다 */ // 장착한 마법 셋 (수첩 '마법' 장)
   const wk = { b: "codex", c: "info", i: "bag", k: "craft", m: "map", r: "rel", j: "story", n: "paperToday", q: "missions", u: "inf", p: "people", t: "towns", h: "help" }[k];
   if (wk) { e.preventDefault(); win === wk ? closeWin() : openWin(wk); return; }
@@ -255,7 +260,7 @@ document.addEventListener("keydown", (e) => {
   if (k === " ") { e.preventDefault(); strikeFront(); return; } // Space: 공격·도구 쓰기 (말을 걸거나 건물 메뉴를 열지 않는다)
   if (k === "f") { e.preventDefault(); attackFront(); }
 });
-document.addEventListener("keyup", (e) => { const m = MOVE_WASD[e.key.toLowerCase()]; if (m) keys.delete(m); if (aiming && aiming.key === e.key.toLowerCase()) aimCast(); });
+document.addEventListener("keyup", (e) => { const m = MOVE_WASD[e.key.toLowerCase()]; if (m) keys.delete(m); if (aiming && !aiming.sticky && aiming.key === e.key.toLowerCase()) aimCast(); });
 window.addEventListener("blur", () => { keys.clear(); rHold = false; });
 let rHold = false, rHoldT = 0;   /* 마우스 방식: 오른쪽 버튼을 누르고 있는 동안 */
 document.addEventListener("pointerdown", (e) => { if (e.button === 2 && e.target && e.target.id === "world") { rHold = true; rHoldT = 0.25; } });
@@ -468,7 +473,7 @@ function useTool(tx, ty) {
 }
 function onWorldClick({ wx, wy, tx, ty, hit, right }) {
   if (G.fight && G.fight.intro > 0) { G.skipIntro(); return; }
-  if (aiming) { if (right) { aiming = null; G.aim = null; } else aimCast(); return; }   /* 겨누는 중: 왼쪽 클릭은 바로 시전, 오른쪽 클릭은 그만두기 (롤처럼) */
+  if (aiming && !right) { aimCast(); return; }   /* 겨누는 중 왼쪽 클릭: 그 자리로 시전. 오른쪽 클릭은 겨눔을 둔 채 걷는다 */
   if (!playing()) { if (hit && hit.npc !== undefined) { bioId = hit.npc; openWin("people"); } return; }
   if (busy() || G.blockedReason(W)) return;
   if (G.fight && !G.fight.done) { if (right) walkTo(tx, ty, null, true, { x: wx, y: wy }); else { G.face(W, tx, ty); fightKey("f", { x: wx, y: wy }); } return; }   /* 싸움: 오른쪽 클릭 걷기, 왼쪽 클릭 그쪽 치기 */
