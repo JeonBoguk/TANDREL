@@ -69,8 +69,10 @@ function loadAuto() { // 옛 자동 저장을 저장 칸 하나로 옮긴다
 }
 // ---- 설정 (이 브라우저에만 저장)
 const SETTINGS_KEY = "asteria.settings.v1";
-let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1, keys: 0, stickFixed: 0, clockMap: 0 };   /* keys 0: 방향키로 걷기 + A·S·D 마법, 1: WASD로 걷기 + J·K·L 마법 */
+let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1, keys: 2, ctlV: 2, stickFixed: 0, clockMap: 0 };   /* keys 2: 마우스(오른쪽 클릭 걷기 · 왼쪽 클릭 하기 · Q·W·E 마법, 롤 방식), 0: 방향키 + A·S·D 마법, 1: WASD + J·K·L 마법 */
 try { Object.assign(settings, JSON.parse(store.get(SETTINGS_KEY)) || {}); } catch (e) {}
+if (settings.ctlV !== 2) { settings.keys = 2; settings.ctlV = 2; }   /* 2026-12-08 PC 조작을 마우스 방식으로 (사용자 결정): 예전에 저장한 설정도 한 번 옮긴다. 키보드 방식은 설정에서 다시 고른다 */
+const mouseMode = () => settings.keys === 2;
 function saveSettings() { try { store.set(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} applySettings(); }
 function applySettings() { const tab = touchMode && Math.min(innerWidth, innerHeight) >= 600 ? 1.25 : 1;   /* 태블릿: 손가락으로 누를 만하게 판과 글자를 키운다 */
   document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale * tab)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; G.magicKeys = magicKeyList().map((k) => k.toUpperCase()).join("·"); if (G.placeStick) G.placeStick(); }
@@ -133,6 +135,7 @@ function frame(now) {
     if (miniT <= 0) { miniT = 0.5; renderMini(); }
     if (hereT <= 0) { hereT = 1; renderHere(); tutTick(); greetTick(); }
     sinceSave += dt; if (sinceSave > settings.autosave && !titleOpen) { sinceSave = 0; autosave(); }
+    if (rHold && mouseMode() && playing() && view.mouse && !busy() && !G.blockedReason(W)) { rHoldT -= dt; if (rHoldT <= 0) { rHoldT = 0.15; const [wx, wy] = view.toWorld(...view.mouse); if (Math.hypot(wx - W.ppos.x, wy - W.ppos.y) > 0.6) walkTo(Math.floor(wx), Math.floor(wy), null, true); } }   /* 오른쪽 버튼을 누르고 있으면 커서를 따라 걷는다 */
     if (auto.on && playing() && !titleOpen && !document.hidden) { auto.wait -= dt; if (auto.wait <= 0 && !path.length) { auto.wait = 0.35; try { autoStep(); } catch (e) { autoError(e); } } }
     if (titleOpen && !playing()) { view.cam.x += dt * 0.6; }
   }
@@ -194,8 +197,12 @@ document.addEventListener("pointerdown", () => $("#game").classList.remove("nofo
 const MOVE_ARROWS = { arrowleft: "left", arrowright: "right", arrowup: "up", arrowdown: "down", shift: "run" };
 const MOVE_WASD = { ...MOVE_ARROWS, a: "left", d: "right", w: "up", s: "down" };
 /** 구르기: 누르고 있는 방향(없으면 걷던 쪽)으로 */
-function rollNow() { const dx = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0), dy = (keys.has("down") ? 1 : 0) - (keys.has("up") ? 1 : 0); G.fightRoll(W, dx, dy); }
-function magicKeyList() { return settings.keys === 1 ? ["j", "k", "l"] : ["a", "s", "d"]; }
+function rollNow() {
+  let dx = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0), dy = (keys.has("down") ? 1 : 0) - (keys.has("up") ? 1 : 0);
+  if (mouseMode() && !dx && !dy && view.mouse) { const [wx, wy] = view.toWorld(...view.mouse); dx = wx - W.ppos.x; dy = wy - W.ppos.y; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L; }   /* 마우스 방식: 커서 쪽으로 */
+  G.fightRoll(W, dx, dy);
+}
+function magicKeyList() { return mouseMode() ? ["q", "w", "e"] : settings.keys === 1 ? ["j", "k", "l"] : ["a", "s", "d"]; }
 const keymap = () => (settings.keys === 1 ? MOVE_WASD : MOVE_ARROWS);
 const STICK_AT = [88, 88];   /* 고정 막대 자리: 막대 칸 왼쪽 아래에서 (px) */
 document.addEventListener("keydown", (e) => {
@@ -215,8 +222,9 @@ document.addEventListener("keydown", (e) => {
   }
   if (k === "shift" && G.fight && !G.fight.done && playing() && !win) { e.preventDefault(); if (!e.repeat) rollNow(); return; }   /* 싸움 중 Shift: 구르기 (docs/FIGHT_LAYOUT.md 7) */
   if (keymap()[k] && playing() && !win) { e.preventDefault(); keys.add(keymap()[k]); return; }
+  if (mouseMode() && k === " " && G.fight && !G.fight.done && playing() && !win) { e.preventDefault(); if (!e.repeat) rollNow(); return; }   /* 마우스 방식: 싸움 중 Space는 커서 쪽 구르기 (치기는 왼쪽 클릭) */
   if (G.fight && !G.fight.done && playing() && !win && (k === " " || k === "f")) { e.preventDefault(); fightKey("f"); return; }
-  if (G.fight && !G.fight.done && playing() && !win && (k === "e" || k === "enter")) { e.preventDefault(); G.fightRepair(W); return; }   /* 싸움 중 E: 곁의 목책 고치기 */ // 싸움 중: Space 공격 (평소처럼)
+  if (G.fight && !G.fight.done && playing() && !win && ((k === "e" && !mouseMode()) || k === "enter")) { e.preventDefault(); G.fightRepair(W); return; }   /* 싸움 중 E: 곁의 목책 고치기 */ // 싸움 중: Space 공격 (평소처럼)
   if (magicKeyList().includes(k) && playing() && !win && G.myMagic(W).length) { e.preventDefault(); if (e.repeat || (aiming && aiming.key === k)) return; if (!aimStart(magicKeyList().indexOf(k), "key", e)) useSlot(magicKeyList().indexOf(k)); return; }   /* 싸움 중엔 누르고 있는 동안 겨누고 떼면 나간다 */ // 장착한 마법 셋 (수첩 '마법' 장)
   const wk = { b: "codex", c: "info", i: "bag", k: "craft", m: "map", r: "rel", j: "story", n: "paperToday", q: "missions", u: "inf", p: "people", t: "towns", h: "help" }[k];
   if (wk) { e.preventDefault(); win === wk ? closeWin() : openWin(wk); return; }
@@ -227,7 +235,10 @@ document.addEventListener("keydown", (e) => {
   if (k === "f") { e.preventDefault(); attackFront(); }
 });
 document.addEventListener("keyup", (e) => { const m = MOVE_WASD[e.key.toLowerCase()]; if (m) keys.delete(m); if (aiming && aiming.key === e.key.toLowerCase()) aimCast(); });
-window.addEventListener("blur", () => keys.clear());
+window.addEventListener("blur", () => { keys.clear(); rHold = false; });
+let rHold = false, rHoldT = 0;   /* 마우스 방식: 오른쪽 버튼을 누르고 있는 동안 */
+document.addEventListener("pointerdown", (e) => { if (e.button === 2 && e.target && e.target.id === "world") { rHold = true; rHoldT = 0.25; } });
+document.addEventListener("pointerup", (e) => { if (e.button === 2) rHold = false; });
 
 /* 선택지 키보드 이동: 같은 줄(위치가 같은 것)끼리 칸, 위아래로 줄 */
 let optFocus = -1;
@@ -259,6 +270,10 @@ function actionAt() {
   const gt = G.objAt(W, tx, ty) === G.O.GATE ? G.gateTown(tx, ty) : null;   /* 우리 문 (docs/RANCH.md 4-1) */
   if (gt !== null) return { at: [tx + 0.5, ty + 0.5, 14], label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", run: () => { toast(G.toggleGate(W, gt)); renderHud(); } };
   if (an && an.out && !an.lead && !an.carry) return { at: [an.x, an.y, 16], label: an.type === "chicken" ? "안기" : "목줄 걸기", run: () => toast(G.leadAnimal(W, an)) };
+  const fo = G.objAt(W, tx, ty), fp = fo === G.O.TROUGH || fo === G.O.COOP ? G.penOfObj(tx, ty) : null;   /* 여물통 · 닭장 (docs/RANCH.md 4 · 6) */
+  if (fp && fo === G.O.TROUGH) return { at: [tx + 0.5, ty + 0.5, 14], label: "여물 주기", run: () => { toast(G.feedTrough(W, fp.town)); renderHotbar(true); } };
+  if (fp && fo === G.O.COOP) { const eg = () => { const s = G.collectEggs(W, fp.town); toast(s || "아직 달걀이 없다."); renderHotbar(true); }; return { at: [tx + 0.5, ty + 0.5, 14], label: "달걀 줍기", run: eg }; }
+  if (an && an.rec && !an.out) { const c = G.herdChore(W, an); return { at: [an.x, an.y, 16], label: c.label, run: () => { toast(c.run()); renderHotbar(true); } }; }
   if (an && G.ANIMAL[an.type].herd) return { at: [an.x, an.y, 16], label: "쓰다듬기", run: () => toast(pick1(PET[an.type] || PET.chicken)) }; // 마을 가축은 주인이 있다 (docs/RANCH.md)
   if (an && (it.weapon || it.act === "throw")) return { label: "공격", run: () => useTool(tx, ty) };   // 맨손이면 짐승은 Space(주먹질)로 친다: E는 그대로 줍기
   if (item === "hand" && G.sampleSpot && G.sampleSpot(W, tx, ty)) return { label: "표본 모으기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 14] }; // 마탑 수습
@@ -324,7 +339,7 @@ function aimStart(i, src, ev) {
 }
 function aimPoint() {   /* 지금 겨눈 곳 (세계 좌표) 또는 null */
   const a = aiming; if (!a) return null;
-  if (a.src === "key") { if (!view.mouse || performance.now() - a.t0 < 120) return null; const [wx, wy] = view.toWorld(...view.mouse); return { x: wx, y: wy }; }
+  if (a.src === "key") { if (!view.mouse || (!mouseMode() && performance.now() - a.t0 < 120)) return null; const [wx, wy] = view.toWorld(...view.mouse); return { x: wx, y: wy }; }   /* 마우스 방식은 누르자마자 커서 쪽 */
   return a.moved ? a.aim : null;
 }
 function aimTick() {
@@ -349,7 +364,7 @@ function useSlot(i, aim) {
   e.spell = info.el; const hi = e.hot.indexOf("spell"); if (hi >= 0) e.sel = hi;
   toast(`${E[info.el].name} 주문을 쥐었다. Space로 부린다.`); renderHotbar(true); renderHud();
 }
-function fightKey(k) { const r = k === "f" ? G.fightAttack(W) : k === "g" ? G.fightSpecial(W) : G.fightCycle(W); if (r && k !== "f") toast(r); const E = window.MAGIC_EL || {}, el = G.ext(W).spell, ec = (E[el] && E[el].color) || "#a87ce8"; if (k === "f" && r) { if (r === "주문을 날렸다") { view.castT = 0.36; view.castCol = ec; } else { view.swing = 0.28; view.swingMax = 0.28; view.slashCol = r.includes("검기") ? ec : null; } } if (k === "g" && r) { if (r === "휘둘러 베기!") { view.swing = 0.32; view.swingMax = 0.32; view.slashCol = null; } else { view.castT = 0.45; view.castCol = ec; } } renderHud(); }
+function fightKey(k, aim) { const r = k === "f" ? G.fightAttack(W, aim) : k === "g" ? G.fightSpecial(W) : G.fightCycle(W); if (r && k !== "f") toast(r); const E = window.MAGIC_EL || {}, el = G.ext(W).spell, ec = (E[el] && E[el].color) || "#a87ce8"; if (k === "f" && r) { if (r === "주문을 날렸다") { view.castT = 0.36; view.castCol = ec; } else { view.swing = 0.28; view.swingMax = 0.28; view.slashCol = r.includes("검기") ? ec : null; } } if (k === "g" && r) { if (r === "휘둘러 베기!") { view.swing = 0.32; view.swingMax = 0.32; view.slashCol = null; } else { view.castT = 0.45; view.castCol = ec; } } renderHud(); }
 /** 싸움 띠: 숫자와 칸만 (남은 적 · 버틸 수 있는 횟수 · 남은 시간). 조작 안내 글은 없다 */
 /** 보스 체력 막대 (docs/FIGHT_LAYOUT.md 9-1): 화면 아래 가운데 긴 막대(아이작 · 메이플스토리처럼). 마왕은 단계마다 세 칸, 셋째 단계 막이 서면 보랏빛. 요새 간부는 한 칸 */
 function renderBossBar(F) {
@@ -418,12 +433,14 @@ function useTool(tx, ty) {
   if (r && !(it && it.weapon && !r)) { if (!G.onLog || !W.todayLog.length || W.todayLog[W.todayLog.length - 1].text !== r) toast(r); }
   renderHotbar(true); renderHud();
 }
-function onWorldClick({ tx, ty, hit, right }) {
+function onWorldClick({ wx, wy, tx, ty, hit, right }) {
   if (!playing()) { if (hit && hit.npc !== undefined) { bioId = hit.npc; openWin("people"); } return; }
   if (busy() || G.blockedReason(W)) return;
+  if (G.fight && !G.fight.done) { if (right) walkTo(tx, ty, null, true); else { G.face(W, tx, ty); fightKey("f", { x: wx, y: wy }); } return; }   /* 싸움: 오른쪽 클릭 걷기, 왼쪽 클릭 그쪽 치기 */
   const e = G.ext(W), item = e.hot[e.sel] || "hand", tool = G.ITEMS[item];
   const reach = (x, y) => Math.hypot(x - W.ppos.x, y - W.ppos.y);
   if (right) { walkTo(tx, ty); return; }
+  didCard("act");
   if (tool && tool.act === "throw") { // 던지는 물건은 멀리서도 클릭한 곳으로 던진다
     const tgt = hit && hit.animal ? [hit.animal.x, hit.animal.y] : [tx + 0.5, ty + 0.5];
     const r = G.throwAt(W, tgt[0], tgt[1], item); if (r) toast(r); renderHotbar(true); renderHud(); return;
@@ -954,6 +971,7 @@ function greetTick() {   /* 곁을 지나는 주민이 하루 한 번 인사한�
 /* G.ext(W).tut = { cards: {walk: 날}, tips: {id: 날}, t0: 시작한 날, off: 안내 끄기, last: 마지막 쪽지(게임 분), season } */
 function tut() { const e = G.ext(W); return e.tut || (e.tut = { cards: {}, tips: {}, t0: W.day }); }
 const CARDS = touchMode ? [["walk", "막대", "걷기"], ["tool", "아래 칸", "도구 고르기"], ["act", "큰 단추", "하기"], ["book", "책", "수첩"]]
+  : mouseMode() ? [["walk", "우클릭", "걷기"], ["act", "좌클릭", "하기"], ["run", "Shift", "달리기"], ["book", "Tab", "수첩"]]
   : [["walk", "", "걷기"], ["run", "Shift", "달리기"], ["act", "E", "하기"], ["tool", "Space", "도구"], ["book", "Tab", "수첩"]];
 const cardDone = new Map();   /* 방금 해 본 카드: 줄을 긋고 잠깐 보여 준 뒤 지운다 */
 function didCard(k) {
@@ -972,7 +990,7 @@ function renderCards() {
     const done = !!t.cards[k];
     if (touchMode) return h("div", { class: "tcard" + (done ? " done" : "") }, h("span", { class: "keys" }, h("kbd", null, keyz)), h("b", null, verb));   /* 태블릿: 예전 카드 */
     let keys;
-    if (k === "walk") { const [u, l, d, r] = settings.keys === 1 ? ["W", "A", "S", "D"] : ["↑", "←", "↓", "→"];   /* 글쇠 배치 그대로 */
+    if (k === "walk" && !keyz) { const [u, l, d, r] = settings.keys === 1 ? ["W", "A", "S", "D"] : ["↑", "←", "↓", "→"];   /* 글쇠 배치 그대로 */
       keys = h("span", { class: "kcl" }, h("i"), keycap(u), h("i"), keycap(l), keycap(d), keycap(r)); }
     else keys = h("span", { class: "keys" }, keycap(keyz, keyz.length > 1));
     return h("div", { class: "crow" + (done ? " done" : "") }, keys, h("b", null, verb), done ? h("span", { class: "ok", "aria-label": "해 봄" }) : null);
@@ -983,7 +1001,7 @@ function refreshHint() { hintA = !touchMode && playing() && !busy() && !titleOpe
 function placeHint() {   /* 키 표시: 앞에 할 수 있는 일(사람·건물·짐승·다 자란 작물)이 있으면 그 위에 'E 동사' */
   const b = $("#keyhint");
   if (!hintA || !hintA.at || !W || !W.ppos) { if (!b.hidden) b.hidden = true; return; }
-  const txt = hintA.label; if (b.dataset.t !== txt) { b.dataset.t = txt; b.replaceChildren(h("kbd", null, "E"), txt); }
+  const txt = hintA.label; if (b.dataset.t !== txt) { b.dataset.t = txt; b.replaceChildren(h("kbd", null, mouseMode() ? "클릭" : "E"), txt); }
   const [x, y, dy] = hintA.at, [sx, sy] = view.toBuf(x, y), r = $("#world").getBoundingClientRect(), g = $("#game").getBoundingClientRect();
   b.style.left = `${Math.round(r.left - g.left + sx * view.px)}px`; b.style.top = `${Math.round(r.top - g.top + (sy - dy) * view.px)}px`; b.hidden = false;
 }
@@ -1004,7 +1022,7 @@ const TIPS = {
 const tipQ = [];
 function tipWant(id) { if (!playing()) return; const t = tut(); if (t.off || t.tips[id] || tipQ.includes(id) || tipOn === id) return; tipQ.push(id); }
 function tipCard(id, again) {   /* 쪽지 한 장. again: 수첩 '안내'에서 다시 볼 때 (세상을 멈추지 않는다) */
-  const [title, line, img] = TIPS[id];
+  const [title, line0, img] = TIPS[id], line = mouseMode() ? ({ hunger: "먹을 것을 들고 나를 눌러요", fight: "적을 왼쪽 클릭해 쳐요" }[id] || line0) : line0;   /* 마우스 방식 글 */
   return h("div", { class: "tipcard" + (again ? " again" : "") }, h("i", { class: "seal gold", "aria-hidden": "true" }),
     h("span", { class: "tpic", style: `background-image:url(${img})`, "aria-hidden": "true" }), h("div", null, h("b", null, title), h("p", null, line)));
 }
@@ -1975,12 +1993,12 @@ const KB = [["Tab", "Q", "W", "E", "R"], ["A", "S", "D", "F", "G", "H"], ["Shift
 const KB_WORD = { W: "걷기", E: "하기", Shift: "달리기", Tab: "수첩", H: "안내", F: "덤비기" };
 function winHelp() {   /* 수첩 '안내' 장: 왼쪽 쪽 조작(키보드 그림, 쓰는 키에 한 단어), 오른쪽 쪽 지금까지 본 쪽지 (docs/UI_TUTORIAL.md) */
   const k = (a, b) => [h("span", null, a.split(" ").map((x) => h("kbd", null, x))), h("span", null, b)];
-  const kw = settings.keys === 1 ? KB_WORD : { ...KB_WORD, W: "", A: "마법", S: "마법", D: "마법" }, lit = new Set([...(settings.keys === 1 ? ["W", "A", "S", "D"] : []), ...Object.keys(kw).filter((x) => kw[x])]);
+  const kw = mouseMode() ? { ...KB_WORD, Q: "마법", W: "마법", E: "마법" } : settings.keys === 1 ? KB_WORD : { ...KB_WORD, W: "", A: "마법", S: "마법", D: "마법" }, lit = new Set([...(settings.keys === 1 ? ["W", "A", "S", "D"] : []), ...Object.keys(kw).filter((x) => kw[x])]);
   const left = [pghead("조작"),
     touchMode ? h("div", { class: "lines" }, [["막대", "걷기"], ["큰 버튼", "하기 (글자가 지금 할 일)"], ["작은 버튼", "도구 · 공격"], ["책", "수첩"]].map(([a, b]) => h("div", { class: "line" }, h("span", { class: "d" }, a), h("span", { class: "t" }, b))))
       : [h("div", { class: "kbd" }, KB.map((row, r) => h("div", { class: "kbrow", style: `margin-left:${r * 16}px` }, row.map((x) => h("span", { class: "kb" + (lit.has(x) ? " on" : "") + (x.length > 1 ? " wide" : "") }, h("kbd", null, x), kw[x] ? h("small", null, kw[x]) : null)))),
           h("div", { class: "kbrow" }, h("span", { class: "kb on space" }, h("kbd", null, "Space"), h("small", null, "도구")))),
-        h("p", { class: "faint" }, `${settings.keys === 1 ? "W A S D" : "방향키"} 걷기 · ${magicKeyList().join(" ").toUpperCase()} 마법 · 1 ~ 0 단축바 · 휠 확대`)],
+        h("p", { class: "faint" }, mouseMode() ? "우클릭 걷기 · 좌클릭 하기 · Q W E 마법 · Space 도구 (싸움에선 구르기) · 1 ~ 0 단축바 · 휠 확대" : `${settings.keys === 1 ? "W A S D" : "방향키"} 걷기 · ${magicKeyList().join(" ").toUpperCase()} 마법 · 1 ~ 0 단축바 · 휠 확대`)],
     h("details", { class: "morekeys" }, h("summary", null, "더 보기"), h("div", { class: "keys" }, k(settings.keys === 1 ? "W A S D" : "← ↑ ↓ →", "걷기"), k(magicKeyList().join(" ").toUpperCase(), "장착한 마법 셋"), k("Shift", "달리기 (기력을 쓴다). 싸움 중엔 구르기"), k("E", "상호작용: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기). Enter도 같다"), k("Space", "공격·도구 쓰기: 곁에 덤비는 짐승이 있으면 그쪽을 친다. 맨손이면 주먹질(줍기는 E). 말을 걸거나 건물을 열지 않는다"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
       k("좌클릭", "도구 쓰기 · 걸어가기 · 말 걸기"), k("우클릭", "그냥 걸어가기"), k("휠", "확대 · 축소"), k("C I K R Q", "나: 정보·가방·만들기·관계·미션"), k("N J", "소식: 신문·이야기"), k("P T", "세계: 인물·마을"), k("M B H", "지도 · 도감 · 도움말"), k("Esc", "창 닫기")))];
   const t = playing() ? tut() : { tips: {} }, seen = Object.keys(TIPS).filter((id) => t.tips[id]);
@@ -2666,7 +2684,7 @@ function renderTitle() {
       row("화면 흔들림", sel("shake", [[1, "보통"], [0.5, "약하게"], [0, "끄기"]])),
       row("번쩍임", sel("flash", [[1, "켜기"], [0, "끄기"]])),
       row("소리", sel("sound", [[1, "켜기"], [0, "끄기"]])),
-      row("조작", sel("keys", [[0, "방향키로 걷기 · A S D 마법"], [1, "WASD로 걷기 · J K L 마법"]])),
+      row("조작", sel("keys", [[2, "마우스로 걷기 · Q W E 마법"], [0, "방향키로 걷기 · A S D 마법"], [1, "WASD로 걷기 · J K L 마법"]])),
       row("휴대폰 막대", sel("stickFixed", [[0, "누른 곳에 생기기"], [1, "한 자리에 두기"]])),
       h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."));
   } else body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "종료"), h("p", null, W && W.player ? "지금 세계를 저장했다. 이 탭을 닫으면 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫으면 된다."));

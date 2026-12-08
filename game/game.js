@@ -1611,8 +1611,9 @@
   const fCur = (w) => { const e = ext(w); return fight && fight.myEls.some((m) => m.id === e.spell) ? e.spell : null; };
   const fLv = (w) => { const k = fCur(w); return k ? Math.max(1, A.skillLv(w.player, "magic_" + k)) : 1; };
   /** F/Space: 기본 공격 (무기를 쥐고 있으면 근접 베기 + 마력 반지 시 속성 검기; 주문/지팡이면 계층별 마법탄) */
-  function fightAttack(w) {
+  function fightAttack(w, aim) {
     if (!fight || fight.done) return null; if (fight.fire > 0) return null;
+    if (aim) { const dx = aim.x - w.ppos.x, dy = aim.y - w.ppos.y, L = Math.hypot(dx, dy); if (L > 0.1) fight.dir = [dx / L, dy / L]; }   /* 마우스 조작: 누른 쪽의 적을 친다 */
     const e = ext(w), held = (e.hot && e.hot[e.sel]) || "hand", it = ITEMS[held];
     const k = fCur(w), me = w.ppos, useMelee = !!(it && it.weapon) || !k, reach = it && it.weapon ? 2.0 : 1.7;
     const near = fLive().filter((g) => Math.hypot(g.x - me.x, g.y - me.y) < reach), f = useMelee && near.length ? fAimTarget(w, near) : fAimTarget(w, fLive()); if (!f) return null;
