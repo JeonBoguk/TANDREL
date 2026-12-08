@@ -122,6 +122,8 @@
 
   // ------------------------------------------------------------ 한국어 조사
   function batchim(w) {
+    if (typeof w !== "string") { if (!globalThis.__badName) globalThis.__badName = new Error("이름 빔: " + w); w = String(w == null ? "" : w); }   /* 이름이 빈 것 하나로 게임 전체가 멈췄다(2026-12-08, 옛 저장): 멈추지 말고 어디서 왔는지 남긴다 */
+    if (!w) return 0;
     const c = w.charCodeAt(w.length - 1);
     if (c >= 48 && c <= 57) return [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][c - 48]; // 숫자는 읽는 소리로 (영·일·이·삼…: 6을, 3이)
     return c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 : 0;

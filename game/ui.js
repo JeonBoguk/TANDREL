@@ -2698,7 +2698,7 @@ function renderTitle() {
 }
 function bootErr(e) {   /* 화면에 오류 한 줄: 어디서 멈췄는지 사용자가 보고 알려 줄 수 있게 */
   let el = $("#booterr"); if (!el) { el = h("div", { id: "booterr", onclick: () => el.remove() }); document.body.appendChild(el); }
-  el.textContent = "오류: " + String(e && (e.message || e)).slice(0, 160) + " (" + String(e && e.stack || "").split(String.fromCharCode(10)).slice(1, 2).join("").trim().slice(0, 80) + ")";
+  el.textContent = "오류: " + String(e && (e.message || e)).slice(0, 160) + " (" + String(e && e.stack || "").split(String.fromCharCode(10)).slice(1, 4).map((x) => x.trim().replace(/https?:[^ )]*\//, "")).join(" ← ").slice(0, 240) + ")";
 }
 window.addEventListener("error", (ev) => bootErr(ev.error || ev.message));
 function boot(data) {
@@ -2717,6 +2717,7 @@ function boot(data) {
   speed = settings.speed;
   if (data && data.save) { if (!playing()) openWin("born"); } else openTitle(); // 처음엔 메인 화면
   setupTouch();
+  if (globalThis.__badName) bootErr(globalThis.__badName);
   requestAnimationFrame(frame);
   initShared();
   $("#world").focus();
