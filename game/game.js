@@ -3045,7 +3045,7 @@
       const sp = b && workSpot(w, b, n, slot);
       if (sp) return sp;
     }
-    return spotNear(w, placeOf(t, kind), n.id, 2);
+    return spotNear(w, placeOf(t, kind) || placeOf(t, "square"), n.id, 2);   /* 그 마을에 일터 장소가 없으면(우리 없는 마을의 목동 등) 광장에서 */
   }
   // ================================================================ 마탑의 탑주
   /* 탑마다 마법사 한 사람이 탑주(n.towerLord = 속성)로 탑에 산다. 낮엔 층을 오가며 연구하고 밤엔 꼭대기 방에서 잔다.
