@@ -1690,15 +1690,15 @@
       const edge = (x0, yA, yB) => { b.save(); b.beginPath(); b.rect(x0, yA, 4.5, yB - yA); b.clip(); strip(t0 - 2 * TS); strip(t0 - TS); b.restore(); };   /* 통로 가장자리 성가퀴 한 줄 */
       const vclip = (yA, yB) => { b.save(); b.beginPath(); b.rect(cx - 8, yA, TS, yB - yA); b.clip(); strip(t0 - 2 * TS); strip(t0 - TS); b.restore(); };
       if (o === H) {
-        const hW = at(-1, 0) === H, hE = at(1, 0) === H, corner = at(0, -1) === V || at(0, 1) === V, X = 6 + ((hW ? 1 : 0) + (hW && at(-2, 0) === H ? 1 : 0)) * P;
+        const hW = at(-1, 0) === H, hE = at(1, 0) === H, corner = at(0, -1) === V || at(0, 1) === V, X = (stone ? 6 : 0) + ((hW ? 1 : 0) + (hW && at(-2, 0) === H ? 1 : 0)) * P;   /* 나무 방벽은 0부터: 칸 끝이 통나무 이음매에 와서 모서리 통나무가 반쪽으로 잘리지 않는다 */
         shadow(cx, by + 1, 8, 2.5);
         if (stone) { const hs = this.wallTopH(top); b.drawImage(hs, ((x % 3) + 3) % 3 * P, 0, P, hs.height, cx - 8, t0 - 24, TS, hs.height / RES); b.fillStyle = INK;   /* 가로 성벽 위 통로 (뒤 성가퀴 · 길): 앞 성가퀴가 아랫단을 가린다 */
           if (!hW && !corner) edge(cx - 8, t0 - 24, t0 - 6); if (!hE && !corner) edge(cx + 3.5, t0 - 24, t0 - 6); }   /* 끝 조각: 길 끝을 성가퀴로 막는다 */
         if (corner && stone && at(0, -1) === V) { b.save(); b.beginPath(); b.rect(hE ? cx - 8 : cx - 3.5, t0 - 24, 11.5, 24); b.clip(); strip(t0 - 2 * TS); strip(t0 - TS); b.restore(); }   /* 아래 모서리: 남북 통로가 앞 성가퀴 뒤까지 내려오고, 안쪽 성가퀴는 빼서 동서 통로와 트인다 */
         b.drawImage(front, X, 0, P, front.height, cx - 8, by + 2 - dh, TS, dh);   /* 가로 세 칸이 그림 한 장을 차례로 나눠 그린다: 이음매가 안 보이게 */
-        if (!hW && !corner && !stone) b.drawImage(front, 0, 0, 6, front.height, cx - 11, by + 2 - dh, 3, dh);   /* 열린 끝: 그림의 끝 마무리 (성벽은 통로 끝과 맞춰 칸 끝에서 자른다) */
+        /* 열린 끝: 나무 방벽은 이음매 외곽선만 더하고, 성벽은 통로 끝과 맞춰 칸 끝에서 자른다 */
         if (stone && !corner) { b.fillStyle = INK; if (!hW) b.fillRect(cx - 8, by + 2 - dh, 0.5, dh); if (!hE) b.fillRect(cx + 7.5, by + 2 - dh, 0.5, dh); }
-        if (!hE && !corner && !stone) { const r = front.width - X - P; b.drawImage(front, X + P, 0, r, front.height, cx + 8, by + 2 - dh, r / RES, dh); }
+        if (!hE && !corner && !stone) { const r = 2; b.drawImage(front, X + P, 0, r, front.height, cx + 8, by + 2 - dh, r / RES, dh); }
         if (corner && stone && at(0, -1) !== V) { vclip(t0 - 12, t0); edge(hE ? cx - 8 : cx + 3.5, t0 - 24, t0 - 12); }   /* 위 모서리 조각: 동서 길이 꺾여 내려가고, 뒤 성가퀴와 바깥 성가퀴가 ㄱ자로 만난다 */
         return true;
       }
@@ -1708,10 +1708,9 @@
         if (at(0, 1) !== V && at(0, 1) !== H) { b.drawImage(front, 38, 0, P, front.height, cx - 8, by + 2 - dh, TS, dh); b.fillStyle = INK; b.fillRect(cx - 8, by + 2 - dh + 5, 0.5, dh - 5); b.fillRect(cx + 7.5, by + 2 - dh + 5, 0.5, dh - 5); }   /* 남쪽 끝은 성가퀴 · 벽면으로 닫는다: 통로 앞에 성가퀴가 솟아 있다 */
         return true;
       }
-      const east = [1, 2, -1, -2].some((d) => at(1, d) === H), lx = east ? cx - 8 : cx + 3;   /* 통나무 줄은 가로 방벽의 바깥 끝 통나무와 한 줄로 */
-      const cols = 2;   /* 통나무 두 줄: 한 줄이면 막대처럼 보여 담으로 안 읽힌다 */
-      for (let c = 0; c < cols; c++) for (let i = 0; i < 3; i++) shadow(lx + 3 + (east ? 5 : -5) * c, q(by + 2 - TS + (i + 1) * TS / 3), 3.5, 1.5);
-      for (let c = cols - 1; c >= 0; c--) for (let i = 0; i < 3; i++) b.drawImage(front, 37, 0, 10, front.height, lx + (east ? 5 : -5) * c, q(by + 2 - TS + (i + 1) * TS / 3 - c * 2) - dh, 5, dh);   /* 한 칸에 통나무 셋: 앞(남) 통나무가 뒤 통나무 몸통을 가려 뾰족한 머리만 줄지어 보인다 */
+      const east = [1, 2, -1, -2].some((d) => at(1, d) === H), s0 = east ? 0 : 2 * P, logs = east ? [[9, 10], [0, 10]] : [[79, 10], [87, 10]];   /* 모서리 칸의 바깥 통나무 둘(안쪽 먼저)을 그대로 세로로: 가로 방벽과 한 줄로 이어진다 */
+      for (let i = 0; i < 3; i++) for (const [sx] of logs) shadow(cx - 8 + (sx - s0) / RES + 3, q(by + 2 - TS + (i + 1) * TS / 3), 3, 1.2);
+      for (let i = 0; i < 3; i++) for (const [sx, sw] of logs) b.drawImage(front, sx, 0, sw, front.height, cx - 8 + (sx - s0) / RES, q(by + 2 - TS + (i + 1) * TS / 3) - dh, sw / RES, dh);   /* 한 칸에 셋: 앞(남) 통나무가 뒤 통나무 몸통을 가려 뾰족한 머리가 줄지어 보인다 */
       return true;
     }
     /** 잠든 곳·기념비 (U7): 겨레 풍습마다 모양이 다르다. 도트로 그 자리에서 그린다 (세 톤 + 굵은 테, 빛은 왼쪽 위) */
