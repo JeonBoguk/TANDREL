@@ -38,20 +38,46 @@
   function endLease(w, a, why) {
     const n = w.npcs[a.owner], t = w.towns[a.town];
     if (n) w.record("lease_end", `${why} ${n.name}${jo(n.name, "이/가").slice(n.name.length)} 빌린 ${LEASE_NAME[a.kind]}${jo(LEASE_NAME[a.kind], "을/를").slice(LEASE_NAME[a.kind].length)} ${t ? t.name : "마을"}에 돌려주었다`, { actor: n.id, town: a.town, imp: 2, wr: 0.2, data: { asset: a.id, why } });
-    a.owner = null; a.since = null; a.due = null; a.behind = 0;
+    a.owner = null; a.since = null; a.due = null; a.behind = 0; delete a.pending;
   }
-  /** 날마다: 철마다 세 받기 · 밀리면 돌려주기 · 주인이 죽거나 떠나거나 일을 바꾸면 잇거나 돌려주기 · 주민이 빌릴지 고르기 */
+  /** 일터를 다른 주민에게 넘긴다(양도): 같은 종류 일을 하고 일터가 없는 사람 가운데 돈 많은 사람이 웃돈(세 세 철 몫)을 내고 받는다. 받을 사람이 없으면 false */
+  function passLease(w, a, seller) {
+    const fee = a.rent * 3;
+    const buyer = w.residents(a.town, true).filter((m) => m.alive && m.controller !== "player" && isAdult(m) && m.id !== (seller && seller.id) && ownKind(m.job) === a.kind && !leaseOf(w, m) && (m.gold || 0) >= fee + a.rent).sort((x, y) => y.gold - x.gold)[0];
+    if (!buyer) return false;
+    buyer.gold -= fee; if (seller) seller.gold = (seller.gold || 0) + fee;
+    a.owner = buyer.id; a.since = w.day; a.behind = 0; delete a.pending;
+    w.record("lease_pass", `${jo(buyer.name, "이/가")} ${seller ? seller.name + "에게서 " : ""}${LEASE_NAME[a.kind]}${jo(LEASE_NAME[a.kind], "을/를").slice(LEASE_NAME[a.kind].length)} 금화 ${fee}닢에 넘겨받았다`, { actor: buyer.id, target: seller ? seller.id : null, town: a.town, imp: 2, wr: 0.2, data: { asset: a.id, fee } });
+    return true;
+  }
+  /** 물려받은 사람이 그 일을 하지 않을 때: 열흘 안에 정한다. 그 일을 배우거나(정 · 마음이 깊을수록, 제 일에 아직 서툴수록), 넘기거나(웃돈을 받는다), 돌려준다.
+   *  (일손을 두어 맡기는 길은 고용 지시서에서 더한다) */
+  function decideInherited(w, a) {
+    const h = w.npcs[a.owner], P = a.pending, J = JOBS[P.job]; delete a.pending;
+    const main = (JOBS[h.job] && JOBS[h.job].teaches || [])[0], green = !main || skillLv(h, main) <= 1;
+    if (J && !h.retired && w.rng.next() < (green ? 0.5 : 0.15) + h.traits.kindness * 0.3) {
+      setJob(h, P.job); h.job_cooldown = 120;
+      w.record("lease_learn", `${jo(h.name, "이/가")} ${w.npcs[P.from].name}의 ${LEASE_NAME[a.kind]}${jo(LEASE_NAME[a.kind], "을/를").slice(LEASE_NAME[a.kind].length)} 지키려 ${J.name} 일을 배우기 시작했다`, { actor: h.id, target: P.from, town: a.town, imp: 3, wr: 0.3, data: { asset: a.id, job: P.job } });
+      return;
+    }
+    if (!passLease(w, a, h)) endLease(w, a, "물려받았지만 맡을 사람이 없어");
+  }
+  /** 날마다: 철마다 세 받기 · 밀리면 돌려주기 · 주인이 죽거나 떠나면 잇기(같은 일을 하는 식구 → 그 밖의 식구는 열흘 안에 배우기 · 넘기기 · 돌려주기) · 일을 바꾸면 넘기거나 돌려주기 · 주민이 빌릴지 고르기 */
   function leaseLife(w) {
     for (const a of Object.values(w.assets || {})) {
       if (!a.lessor || a.owner === null || a.owner === undefined) continue;
       const n = w.npcs[a.owner], t = w.towns[a.town];
-      if (!n || !n.alive || n.town !== a.town) {   // 같은 마을에서 같은 일을 하는 배우자 · 자녀가 잇는다
-        const heir = n && [n.spouse, ...(n.children || [])].map((i) => (i !== null && i !== undefined ? w.npcs[i] : null)).find((m) => m && m.alive && m.town === a.town && isAdult(m) && ownKind(m.job) === a.kind && !leaseOf(w, m));
-        if (heir) { a.owner = heir.id; w.record("lease_heir", `${jo(heir.name, "이/가")} ${n.name}의 ${jo(LEASE_NAME[a.kind], "을/를")} 이어받았다`, { actor: heir.id, target: n.id, town: a.town, imp: 2, wr: 0.2, data: { asset: a.id } }); }
-        else endLease(w, a, n && !n.alive ? "주인이 세상을 떠나" : "주인이 마을을 떠나");
+      if (!n || !n.alive || n.town !== a.town) {
+        const fam = n ? [n.spouse, ...(n.children || [])].map((i) => (i !== null && i !== undefined ? w.npcs[i] : null)).filter((m) => m && m.alive && m.town === a.town && isAdult(m) && m.controller !== "player" && !leaseOf(w, m)) : [];
+        const same = fam.find((m) => ownKind(m.job) === a.kind), heir = same || fam[0];
+        if (heir) {
+          a.owner = heir.id; if (!same) a.pending = { from: n.id, job: n.job, by: w.day + 10 };
+          w.record("lease_heir", `${jo(heir.name, "이/가")} ${n.name}의 ${jo(LEASE_NAME[a.kind], "을/를")} 물려받았다`, { actor: heir.id, target: n.id, town: a.town, imp: 2, wr: 0.2, data: { asset: a.id, same: !!same } });
+        } else if (!passLease(w, a, null)) endLease(w, a, n && !n.alive ? "주인이 세상을 떠나" : "주인이 마을을 떠나");
         continue;
       }
-      if (ownKind(n.job) !== a.kind) { endLease(w, a, "다른 일을 하게 되어"); continue; }
+      if (a.pending) { if (w.day >= a.pending.by) decideInherited(w, a); }
+      else if (ownKind(n.job) !== a.kind) { if (!passLease(w, a, n)) endLease(w, a, "다른 일을 하게 되어"); continue; }
       if (w.day < a.due) continue;
       if ((n.gold || 0) >= a.rent) { n.gold -= a.rent; t.treasury = (t.treasury || 0) + a.rent; a.behind = 0; }
       else {
@@ -112,7 +138,7 @@ prosperity, ROAD_NAME,
 ```
 바꾸기:
 ```js
-prosperity, ROAD_NAME, leaseLife, takeLease, endLease, leaseOf, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT,
+prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT,
 ```
 
 ### 6) `game/story.js` — 신문 칸: 일터 소식은 살림·장사
@@ -122,7 +148,20 @@ prosperity, ROAD_NAME, leaseLife, takeLease, endLease, leaseOf, freeLease, ensur
 ```
 바꾸기:
 ```js
-    if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "rent_behind"].includes(kind)) return "살림·장사";
+    if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind"].includes(kind)) return "살림·장사";
+```
+
+### 7) `game/test.js` — 기존 시험 '농법'을 운에 흔들리지 않게 (일터 세로 세계 흐름이 바뀌자 운에 따라 지는 일이 생겼다)
+찾기:
+```js
+      const f0 = T.food; A._.rWork(f, W); const gain = T.food - f0;
+      T.agri.ids = []; const f1 = T.food; A._.rWork(f, W); const base = T.food - f1; T.agri.ids = ["rotation"];
+```
+바꾸기:
+```js
+      W.rng.next = () => 0.5;   // 두 번의 일을 같은 운으로 견준다 (세계 흐름에 따라 흔들리지 않게)
+      const f0 = T.food; A._.rWork(f, W); const gain = T.food - f0;
+      T.agri.ids = []; const f1 = T.food; A._.rWork(f, W); const base = T.food - f1; T.agri.ids = ["rotation"]; W.rng.next = r0;
 ```
 
 ### 시험 더하기: `game/test.js`
@@ -145,7 +184,19 @@ prosperity, ROAD_NAME, leaseLife, takeLease, endLease, leaseOf, freeLease, ensur
       W.day = a.due; A.leaseLife(W);
       t.check(a.owner === null && W.events.some((e) => e && e.kind === "lease_end" && e.data && e.data.asset === a.id), "두 철 밀리면 돌려준다");
       n.gold = 100; A.takeLease(W, n, a); const job0 = n.job; n.job = A.CONTENT.jobs.find((j) => A.ownKind(j.id) && A.ownKind(j.id) !== kind).id; A.leaseLife(W);
-      t.check(a.owner === null, "다른 일을 하게 되면 돌려준다"); n.job = job0;
+      t.check(a.owner !== n.id, "다른 일을 하게 되면 넘기거나 돌려준다"); n.job = job0; if (a.owner !== null) A.endLease(W, a, "시험");
+      // 넘기기: 같은 일을 하는 돈 있는 이웃이 웃돈을 내고 받는다
+      const buyer = W.residents(town, true).find((x) => x !== n && x.controller !== "player" && A.isAdult(x) && A.ownKind(x.job) === kind && !A.leaseOf(W, x));
+      if (buyer) { n.gold = 100; A.takeLease(W, n, a); buyer.gold = 200; const gs = n.gold; t.check(A.passLease(W, a, n) && a.owner !== n.id && n.gold === gs + a.rent * 3, "넘기면 웃돈(세 세 철 몫)이 판 사람에게"); A.endLease(W, a, "시험"); }
+      // 물려받은 식구가 그 일을 하지 않으면: 열흘 안에 배우거나 · 넘기거나 · 돌려준다
+      const kid = W.residents(town, true).find((x) => x !== n && x.town === town && x.controller !== "player" && A.isAdult(x) && A.ownKind(x.job) !== kind && !A.leaseOf(W, x));
+      if (kid) { n.gold = 100; A.takeLease(W, n, a); n.children = [...(n.children || []), kid.id]; const home = n.town; n.town = "__away"; A.leaseLife(W);   // 주인이 마을을 떠난 것으로 (결정이 끝날 때까지)
+        const fam = [n.spouse, ...n.children], h = W.npcs[a.owner];
+        t.check(h && fam.includes(h.id) && (A.ownKind(h.job) === kind ? !a.pending : !!a.pending), `식구가 물려받는다 (${h ? h.name : "-"}: ${a.pending ? "그 일을 안 해 열흘 안에 정함" : "같은 일이라 바로 이음"})`);
+        if (a.pending) { W.day = a.pending.by; A.leaseLife(W);
+          t.check(!a.pending && (a.owner === null || (a.owner === h.id && A.ownKind(h.job) === kind) || (a.owner !== h.id && a.owner !== n.id)), `열흘 뒤 정했다: ${a.owner === null ? "돌려줌" : a.owner === h.id ? "그 일을 배움" : "넘김"}`); }
+        n.town = home;
+        n.children = n.children.filter((c) => c !== kid.id); if (a.owner !== null) A.endLease(W, a, "시험"); }
       for (const x of W.alive()) if (A.isAdult(x) && x.controller !== "player") { x.gold = 300; x.job_cooldown = 0; }
       for (let k = 0; k < 20; k++) { W.day += 10 - ((W.day - 3) % 10 + 10) % 10 || 10; A.leaseLife(W); }
       const leased = Object.values(W.assets).filter((x) => x.lessor && x.owner !== null && x.owner !== undefined).length;
@@ -156,7 +207,10 @@ prosperity, ROAD_NAME, leaseLife, takeLease, endLease, leaseOf, freeLease, ensur
 ## 하지 말 것
 - 위에 적은 곳 말고 고치지 않는다. 다른 수치(품삯·물가·확률)를 바꾸지 않는다.
 - 화면(ui.js·render.js)은 건드리지 않는다. 플레이어 메뉴는 다음 지시서다.
-- `찾기` 글이 파일에 없거나 두 번 이상 나오면 고치지 말고 `## 결과`에 적고 멈춘다.
+- `찾기` 글이 파일에 없거나 두 번 이상 나오면 고치지 말고 `### 알고 있는 실패 하나 (이 지시서 탓이 아니다)
+- 시드 2에서 `시설의 쓸모` 시험의 `f2: 건너는 자리 … 걸을 수 있다`가 진다. 일터 세로 세계 흐름이 바뀌어 새 마을 f2가 서는데, 그 마을 곁 냇물의 건너는 자리가 걸을 수 없게 그려지는 지도 문제다(마을 발전 쪽 일). 이것만 지면 고치지 말고 `## 결과`에 그렇게 적는다. 다른 시험이 지면 멈춘다.
+
+## 결과`에 적고 멈춘다.
 
 ## 다 됐는지 보는 법
 - `node tools/runtests.js` 모두 통과 (새 시나리오 `lease` 포함).
