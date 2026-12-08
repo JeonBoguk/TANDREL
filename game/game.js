@@ -1457,7 +1457,7 @@
     return { c, bonus };
   }
   /* 4단계 마왕성 결전 (docs/FIGHT_LAYOUT.md 4-4): 용사만, 병사들과 함께. 세 단계: ① 속성 무늬 ② 졸개를 부르고 바닥이 끓는다 ③ 엮기를 맞아야 휘청인다(그 밖엔 1/4만 들어간다). 지면 용사는 죽는다 */
-  const LORD = { hp: 60, slamR: 3.0, call: 16, guard: 0.25 };
+  const LORD = { hp: 320, slamR: 3.0, call: 16, guard: 0.25 };   /* 피 320 (사용자: 마왕은 많이 어려워도 괜찮다). 60일 땐 4계층 마법 셋에 몇 초 만에 쓰러졌다 */
   const lordPhase = (f) => (f.hp > f.max * 2 / 3 ? 1 : f.hp > f.max / 3 ? 2 : 3);
   function startLord(w) {
     const p = w.player, ch = ensureChain(w); if (!ch) return { ok: false, text: "전쟁이 없다." };
@@ -2277,7 +2277,7 @@
     p.role = "hero"; w.war.hero = p.id; w.war.active = true; p.at_war = true; p.jail = 0; w.autoDays = 0;
     p.health = Math.max(p.health, 10); p.energy = 100; p.hunger = 0;
     for (const el of TEST_ELS) if (EL()[el]) A.learn(p, "magic_" + el);
-    const e = ext(w); give(w, "staff_gem", 1, "시험");
+    const e = ext(w); give(w, "staff_silver", 1, "시험");   /* 은심 지팡이(3계층): 마왕까지 간 용사쯤 */
     ensureSpell(w);
     e.spellSlots = TEST_ELS.map((el) => (spellOf(w, el) || {}).name || null);
     startFight(w, "lord");
