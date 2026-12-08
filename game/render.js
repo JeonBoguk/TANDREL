@@ -1102,6 +1102,10 @@
       const [sx, sy] = this.toBuf(x, y), cx = sx + 8, by = sy + 14, v = hash(x, y);
       const sh = (r) => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by, r, r * 0.35, 0, 0, Math.PI * 2); b.fill(); };
       const blob = (c, ox, oy, r) => { b.fillStyle = c; b.beginPath(); b.arc(cx + ox, by + oy, r, 0, Math.PI * 2); b.fill(); };
+      if ((o === O.ROCK || o === O.RUIN) && G.inRealm && G.inRealm(x + 0.5, y + 0.5)) {   /* 마계 땅: 들판 바위 · 유적 대신 마계 바위 · 장식 (tools/art_bld/realm_deco_gen.py) */
+        const pick = o === O.ROCK ? ["r_rock1", "r_rock2", "r_spire", "r_crystal", "r_rock2"] : ["r_tree", "r_totem", "r_skulls", "r_vent"], im = realmImg(pick[Math.floor(v * pick.length) % pick.length]);
+        if (im) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx + 1, by, Math.max(4, im.width / RES / 2), 2, 0, 0, Math.PI * 2); b.fill(); blitFoot(b, im, cx, by + 1); return; }
+      }
       const ready = G.forageReady(w, x, y);
       if (ART && (o === O.OAK || o === O.APPLE || o === O.PINE || o === O.BUSH || o === O.ROCK || o === O.STUMP)) {
         const s = propSprite(o, 1 + Math.floor(v * 5), w.season, o === O.BUSH ? G.berryReady(w, x, y) : ready);

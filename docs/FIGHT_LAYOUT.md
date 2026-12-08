@@ -259,7 +259,9 @@
 - 그림: Gemini 기준 그림 길(`tools/art_bld/realm_gen.py`)로 관문 · 요새 · 마왕성 · 깃발 둘 · 부러진 말뚝 · 뼈를 만들었다(`game/tex/realm`). 서 있는 말뚝은 마을 방벽 그림(`tex/dev/pali`)을 말뚝 폭으로 잘라 잇는다.
 - 마계 땅바닥: 잿빛 땅 재질(`game/tex/ash.png`, `tools/art_map/tex_gen.py ash`). 큰 얼룩 없이 작은 틈 · 그을린 돌 · 뼛조각이 고르게 퍼져 이음매가 안 보인다. 마계 둘레는 잡음으로 황무지 · 풀과 섞인다.
 
-![마계 땅바닥](fight/built3_ground.jpg)
+- 마계 바위 · 장식: 마계 땅의 바위 칸엔 그을린 바위 · 검은 바위 가시 · 붉은 수정을, 유적 칸엔 죽은 나무 · 뼈 토템 · 해골 무더기 · 불씨 틈을 그린다(`tools/art_bld/realm_deco_gen.py`, 들판의 이끼 낀 바위 · 비석 대신).
+
+![마계 땅바닥과 장식](fight/built3_ground.jpg)
 
 - 남은 것: 마왕성 결전(4단계).
 

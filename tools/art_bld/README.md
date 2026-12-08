@@ -15,3 +15,5 @@ game/tex/bld/kind/*.png (집 둘·여관·주점·대장간·신전·길드·시
 ## 마계 그림
 `ART_WORK=<작업 폴더> python realm_gen.py gen` → `ORDER=…(덩어리 차례대로 이름, 남는 것은 skip) python realm_gen.py cut` → `python refine.py <작업>/snap <작업>/refined realm` → `KEEP_SNAP=gate,fort,castle,banner_foe,banner_ours,stake_broken,bones python realm_gen.py final`. 결과는 game/tex/realm/.
 격자 다듬기 결과가 아래 · 오른쪽으로 밀려 나와 그 자리에서 떼면 성 가장자리가 잘렸다: 이번엔 모두 다듬기 전 그림(KEEP_SNAP)을 썼다. 보랏빛 깃발이 지워지지 않게 마젠타는 r·b > 190, g < 90만 바탕으로 보고, 가장자리에 남은 마젠타 섞인 테는 먹색(#2a2226)으로 바꿨다.
+
+마계 바위 · 장식은 `realm_deco_gen.py`(같은 길, 작업 폴더만 다름). `final`이 game/tex/realm/realm.json에 r_* 이름으로 더한다. 이번에도 KEEP_SNAP으로 다듬기 전 그림을 썼다.
