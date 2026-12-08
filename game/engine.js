@@ -344,7 +344,7 @@
   const SAVE_VERSION = 10;
   /* 플레이어로 살며 생기는 상태가 어디에 사는가 (game.js의 ext()가 이 표대로 나눠 담는다)
    *  land: 세계에 남는 흔적 · session: 화면·조작 · 나머지: 그 인물의 것(n.ext). 인물이 바뀌어도 인물의 것은 그 인물에게 남는다 */
-  const EXT_STORE = { closet: "land", designs: "land", racks: "land", townDev: "land", /* 옷장은 세계에 묶인다 (사람이 바뀌어도 이 세계에 남고, 다른 세계로는 가지 않는다) */ farm: "land", picked: "land", removed: "land", looted: "land", mw: "land", respread: "land", board: "land", chickenGone: "land", v: "land",
+  const EXT_STORE = { closet: "land", designs: "land", racks: "land", townDev: "land", /* 옷장은 세계에 묶인다 (사람이 바뀌어도 이 세계에 남고, 다른 세계로는 가지 않는다) */ farm: "land", picked: "land", removed: "land", looted: "land", mw: "land", respread: "land", board: "land", chickenGone: "land", penGate: "land", strays: "land", strayDay: "land", herdGone: "land", v: "land",
     facing: "session", trail: "session", round: "session",
     talks: "char", rep: "char" /* 대화 기록·마을별 평판은 그 인물의 것 (docs/TALK_CHOICES.md 11) */ };
   const extStore = (k) => EXT_STORE[k] || "char";

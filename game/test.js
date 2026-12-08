@@ -1214,7 +1214,8 @@
       for (const town of towns) {
         const pen = P[town], X0 = pen.x0 - 1, X1 = pen.x1 + 1, Y0 = pen.y0 - 1, Y1 = pen.y1 + 1;
         let fence = 0, ring = 0; for (let x = X0; x <= X1; x++) for (const y of [Y0, Y1]) { ring++; fence += at(x, y) === O.FENCE; } for (let y = Y0 + 1; y < Y1; y++) for (const x of [X0, X1]) { ring++; fence += at(x, y) === O.FENCE; }
-        t.check(fence === ring - 1 && at(pen.gx, pen.gy) !== O.FENCE && G.walkable(W, pen.gx, pen.gy) && G.walkable(W, pen.gx, pen.gy - 1), `${town}: 울타리에 문이 하나, 문과 문 앞을 밟을 수 있다`);
+        const shut = !G.walkable(W, pen.gx, pen.gy); G.toggleGate(W, town); const open = G.walkable(W, pen.gx, pen.gy); G.toggleGate(W, town);
+        t.check(fence === ring - 1 && at(pen.gx, pen.gy) === O.GATE && shut && open && G.walkable(W, pen.gx, pen.gy - 1), `${town}: 울타리에 문이 하나, 닫혀 있다가 열면 지나간다, 문 앞을 밟을 수 있다`);
         let tr = 0, co = 0; for (let y = pen.y0; y <= pen.y1; y++) for (let x = pen.x0; x <= pen.x1; x++) { tr += at(x, y) === O.TROUGH; co += at(x, y) === O.COOP; }
         t.check(tr === 1 && co === 1 && G.townAt(pen.gx + 0.5, pen.y1 + 0.5) === town && G.MAP.places.some((q) => q.town === town && q.kind === "ranch"), `${town}: 여물통 · 닭장, 우리는 그 마을 땅`);
       }
@@ -1235,6 +1236,49 @@
       G.animals.length = 0; G.updateAnimals(W, 0.1);
       t.check(!G.animals.some((a) => a.town === town && a.type === "cow") && G.animals.some((a) => a.town === town && a.type === "sheep"), "잡힌 소는 다시 나지 않는다");
       G.animals.length = 0; W.ppos = save;
+    } },
+    { id: "pengate", name: "우리 문 (docs/RANCH.md 4-1): 열어 두면 가축이 빠져나가 세계에 남고, 밤을 밖에서 나면 늑대가 물어 간다. 밧줄로 목줄을 걸어 데려오고 닭은 안아서 들인다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), P = G.MAP.pens || {}, town = Object.keys(P)[0], pen = P[town], save = W.ppos;
+      if (!pen) { t.check(true, "우리 없음"); return; }
+      W.ppos = { x: pen.gx + 0.5, y: pen.gy - 3.5 }; G.animals.length = 0; G.updateAnimals(W, 0.1);
+      t.check(!G.gateOpen(W, town), "문은 처음에 닫혀 있다");
+      for (let i = 0; i < 600; i++) G.updateAnimals(W, 0.05);
+      t.check(G.strays(W).length === 0, "닫혀 있으면 아무도 나가지 않는다");
+      G.toggleGate(W, town);
+      let i = 0; for (; i < 4000 && G.strays(W).length < 2; i++) G.updateAnimals(W, 0.05);
+      const out = G.animals.filter((a) => a.out);
+      t.check(G.strays(W).length >= 2 && out.length >= 2, `열어 두면 빠져나간다 (${(i * 0.05).toFixed(0)}초에 ${G.strays(W).length}마리)`);
+      G.toggleGate(W, town);
+      for (let k = 0; k < 400; k++) G.updateAnimals(W, 0.05);
+      t.check(G.animals.filter((a) => a.out).every((a) => G.townAt(a.x, a.y) === town), "밖에 나온 가축은 그 마을 땅 안에 있다");
+      const n0 = G.strays(W).length; G.animals.length = 0; G.updateAnimals(W, 0.1);
+      t.check(G.animals.filter((a) => a.out).length === n0, "멀리 갔다 와도 밖에 나온 그 자리에 있다 (세계에 적혀 있다)");
+      const big = G.animals.find((a) => a.out && a.type !== "chicken"), hen = G.animals.find((a) => a.out && a.type === "chicken");
+      if (big) {
+        e.hot[e.sel] = "hand";
+        t.check(/밧줄/.test(G.leadAnimal(W, big)) && !big.lead, "밧줄이 없으면 목줄을 못 건다");
+        e.inv.rope = 1; e.hot[e.sel] = "rope";
+        G.leadAnimal(W, big); t.check(big.lead, "밧줄로 목줄을 건다");
+        W.ppos = { x: big.x + 0.5, y: big.y }; for (let k = 0; k < 40; k++) G.updateAnimals(W, 0.05);
+        const walkTo = (x, y) => { for (let k = 0; k < 200; k++) { const d = Math.hypot(x - W.ppos.x, y - W.ppos.y); if (d < 0.1) break; const s = Math.min(0.12, d); W.ppos = { x: W.ppos.x + (x - W.ppos.x) / d * s, y: W.ppos.y + (y - W.ppos.y) / d * s }; G.updateAnimals(W, 0.05); } };
+        G.toggleGate(W, town); walkTo(pen.gx + 0.5, pen.gy - 1.5); walkTo(pen.gx + 0.5, pen.gy + 0.5); walkTo(pen.gx + 0.5, pen.y1 + 0.5); for (let k = 0; k < 30; k++) G.updateAnimals(W, 0.05);
+        t.check(!big.lead && !big.out && !G.strays(W).includes(big.stray), "목줄을 끌고 우리에 들어가면 들어온다");
+        G.toggleGate(W, town); if (G.gateOpen(W, town)) G.toggleGate(W, town);
+      }
+      const hen2 = G.animals.find((a) => a.out && a.type === "chicken") || G.animals.find((a) => a.type === "chicken" && a.town === town);
+      if (hen2) {
+        if (!hen2.out) { hen2.out = true; hen2.x = pen.gx + 0.5; hen2.y = pen.gy - 1.5; }
+        W.ppos = { x: hen2.x, y: hen2.y + 0.6 }; e.hot[e.sel] = "hand"; G.leadAnimal(W, hen2); t.check(hen2.carry, "닭은 맨손으로 안는다");
+        if (!G.gateOpen(W, town)) G.toggleGate(W, town); W.ppos = { x: pen.gx + 0.5, y: pen.y1 + 0.5 }; G.updateAnimals(W, 0.05);
+        t.check(!hen2.carry && !hen2.out, "안은 닭을 우리 안에 데려가면 내려놓는다"); G.toggleGate(W, town);
+      }
+      G.animals.forEach((a) => { a.carry = false; a.lead = false; });
+      const left = G.strays(W).slice(), gone0 = left.map((r) => G.herdGone(W, r.town, r.type));
+      const n1 = W.residents(town)[0], rel0 = n1 ? (n1.rel[p.id] || 0) : 0;
+      W.day += 1; G.updateAnimals(W, 0.05);
+      t.check(left.length === 0 || (G.strays(W).length === 0 && left.every((r, k) => G.herdGone(W, r.town, r.type) > gone0[k]) && W.events.some((ev) => ev && ev.kind === "herd_lost")), `밤을 밖에서 난 ${left.length}마리는 늑대가 물어 가고 소식이 남는다`);
+      t.check(left.length === 0 || !n1 || (n1.rel[p.id] || 0) < rel0 || rel0 <= -100, "문을 열어 둔 사람을 마을 사람들이 언짢아한다");
+      W.day -= 1; G.animals.length = 0; W.ppos = save;
     } },
     { id: "punch", name: "맨손 주먹질: Space로 앞 칸 야생 짐승을 약하게 친다(토끼는 세 번에 잡힌다). 마을 닭은 치지 않고, 짐승이 없으면 허공에 휘두를 뿐", run(t) {
       const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.energy = 100;

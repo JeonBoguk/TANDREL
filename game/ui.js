@@ -256,6 +256,9 @@ function actionAt() {
   if (n) { const k = G.walkers.get(n.id); if (it.weapon && k && (k.fight || k.chase)) return { label: "공격", run: () => useTool(tx, ty) }; return { label: "말 걸기", run: () => openTalk(n.id), at: k ? [k.x, k.y, 40] : null }; }
   const an = G.animals.find((a) => Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1);
   const PET = { chicken: ["닭이 꼬꼬댁 하고 고개를 갸웃했다.", "닭이 손바닥을 콕 쪼았다.", "마을 사람이 기르는 닭이다. 순하다."], sheep: ["양이 매애 하고 운다.", "털이 폭신하다."], cow: ["소가 꼬리를 흔든다.", "소가 느릿하게 눈을 끔벅인다."], pig: ["돼지가 코를 킁킁댄다.", "돼지가 꿀꿀거린다."] };
+  const gt = G.objAt(W, tx, ty) === G.O.GATE ? G.gateTown(tx, ty) : null;   /* 우리 문 (docs/RANCH.md 4-1) */
+  if (gt !== null) return { at: [tx + 0.5, ty + 0.5, 14], label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", run: () => { toast(G.toggleGate(W, gt)); renderHud(); } };
+  if (an && an.out && !an.lead && !an.carry) return { at: [an.x, an.y, 16], label: an.type === "chicken" ? "안기" : "목줄 걸기", run: () => toast(G.leadAnimal(W, an)) };
   if (an && G.ANIMAL[an.type].herd) return { at: [an.x, an.y, 16], label: "쓰다듬기", run: () => toast(pick1(PET[an.type] || PET.chicken)) }; // 마을 가축은 주인이 있다 (docs/RANCH.md)
   if (an && (it.weapon || it.act === "throw")) return { label: "공격", run: () => useTool(tx, ty) };   // 맨손이면 짐승은 Space(주먹질)로 친다: E는 그대로 줍기
   if (item === "hand" && G.sampleSpot && G.sampleSpot(W, tx, ty)) return { label: "표본 모으기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 14] }; // 마탑 수습

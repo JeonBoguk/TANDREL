@@ -888,7 +888,7 @@
         if (a.x < x0 - 1 || a.x > x1 + 1 || a.y < y0 - 1 || a.y > y1 + 2) continue;
         const [sx, sy] = this.toBuf(a.x, a.y);
         this.ents.push({ x: sx, y: sy, animal: a });
-        items.push({ d: a.y, f: () => this.animal(b, a, sx, sy) });
+        items.push({ d: a.y, f: () => this.animal(b, a, sx, sy, w) });
       }
       // 지도 위 싸움: 적과 아군 (사람 그림으로), 머리 위에 체력, 발밑에 속성 빛깔
       const FG = G.fight, ELc = window.MAGIC_EL || {};
@@ -1244,9 +1244,18 @@
         if (di) { const dw = di.width / RES, dh = di.height / RES; b.drawImage(di, Math.round((cx - dw / 2) * RES) / RES, by + 2 - dh, dw, dh); return; }   /* 장식 그림처럼 RES 2 밀도 */
         devPaint((ox, oy, w2, h2, col) => { b.fillStyle = col; b.fillRect(sx0 + ox, sy0 + oy, w2, h2); }, DEV_OBJ()[o], this.t); return; }   /* 마을 발전 그림 */
       if (o === O.REST || o === O.MONUMENT) { this.restProp(b, w, x, y, o, cx, by, v); return; }
+      if (ART && o === O.GATE) {   /* 우리 문 (docs/RANCH.md 4-1): 닫히면 널문, 열리면 문짝이 안쪽으로 젖혀진다 */
+        const Wd = ART.RAMP.wood, R = (ox, oy, w2, h2, c) => { b.fillStyle = c; b.fillRect(sx + ox, by + oy, w2, h2); };
+        if (!G.gateOpen(w, G.gateTown(x, y))) {
+          R(0, -11, TS, 9, "#2a2226"); R(1, -10, TS - 2, 7, Wd[3]); R(1, -10, TS - 2, 1, Wd[5]);   /* 널 두 장 + 사선 버팀대 하나 */
+          R(8, -10, 1, 7, "#2a2226");
+          for (let k = 0; k < 7; k++) R(1 + k * 2, -4 - Math.floor(k * 5 / 6), 2, 1, Wd[1]);
+        } else { R(0, -11, 3, 14, "#2a2226"); R(1, -10, 1, 12, Wd[3]); R(1, -10, 1, 12, Wd[5]); R(0, -3, 3, 1, "#2a2226"); }   /* 왼쪽 기둥에 붙여 젖힌 문짝 (위에서 본 가는 판) */
+        return;
+      }
       if (ART && o === O.FENCE) {
         const Wd = ART.RAMP.wood, R = (ox, oy, w2, h2, c) => { b.fillStyle = c; b.fillRect(sx + ox, by + oy, w2, h2); };
-        const F = (dx, dy) => G.objAt(w, x + dx, y + dy) === O.FENCE, up = F(0, -1), dn = F(0, 1), lf = F(-1, 0), rt = F(1, 0), lone = !up && !dn && !lf && !rt;
+        const F = (dx, dy) => [O.FENCE, O.GATE].includes(G.objAt(w, x + dx, y + dy)), up = F(0, -1), dn = F(0, 1), lf = F(-1, 0), rt = F(1, 0), lone = !up && !dn && !lf && !rt;
         const rail = (x0, w2) => { R(x0, -10, w2, 3, "#2a2226"); R(x0, -5, w2, 3, "#2a2226"); R(x0, -9, w2, 1, Wd[5]); R(x0, -4, w2, 1, Wd[5]); };
         if (lf || lone) rail(0, 8); if (rt || lone) rail(8, 8);   /* 가로대는 이웃 울타리 쪽으로만: 모서리 · 문 옆에서 삐져나오지 않게 */
         if (dn) { R(7, -9, 2, TS, "#2a2226"); R(7.5, -9, 1, TS, Wd[4]); }   /* 남북으로 이어진 칸: 위에서 본 가는 가로대가 다음 기둥까지 (기둥보다 가늘게) */
@@ -1942,7 +1951,13 @@
         if (state.wanted) { b.fillStyle = "#ff5a4a"; const top = sy - ht - 4; for (let i = 0; i < state.wanted; i++) b.fillRect(sx - 5 + i * 4, top, 3, 3); }
       }
     }
-    animal(b, a, sx, sy) {
+    animal(b, a, sx, sy, w) {
+      const me = w && w.ppos;
+      if (a.lead && me) {   /* 목줄: 내 손에서 가축 목까지 한 점 굵기 밧줄 (docs/RANCH.md 4-1) */
+        const [mx, my] = this.toBuf(me.x, me.y), x0 = Math.round(mx), y0 = Math.round(my - 14), x1 = Math.round(sx + (a.vx < 0 ? -5 : 5)), y1 = Math.round(sy - 9);
+        const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1; b.fillStyle = "#8a6a3a";
+        for (let i = 0; i <= n; i++) { const s = i / n; b.fillRect(Math.round(x0 + (x1 - x0) * s), Math.round(y0 + (y1 - y0) * s + Math.sin(s * Math.PI) * 2), 1, 1); }
+      }
       const flip = a.vx < 0 ? -1 : 1, hop = Math.abs(a.vx) + Math.abs(a.vy) > 0.2 ? (Math.floor(this.t * 10 + a.id) % 2) : 0;
       const sn = a.sheet || "f_" + a.type;   /* 가축은 l_* 시트 (docs/RANCH.md 10) */
       if (BEASTT.meta && BEASTT.meta[sn]) {   /* 들판 동물 시트: 걸으면 서기 · 움직임, 쫓다 문 뒤엔 덮치기, 달아나면 덮치기 칸(뜀) · 놀람, 닭은 가끔 쫀다. 가축은 서 있을 때 가끔 풀을 뜯고(2) 맞으면 놀란다(3) */
@@ -2091,7 +2106,7 @@
     seed_turnip: ["bag", "#e8e0c8"], seed_potato: ["bag", "#c9a06a"], seed_wheat: ["bag", "#e0c060"], seed_berry: ["bag", "#d05060"], seed_pumpkin: ["bag", "#e08a3a"],
     turnip: ["root", "#efe8f0"], potato: ["round", "#b8915c"], wheat: ["wheat", "#e0c060"], strawberry: ["berry", "#d8404a"], pumpkin: ["round", "#e0842a"],
     apple: ["round", "#d0443a"], berry: ["berries", "#6a4ab0"], mushroom: ["shroom", "#c8483a"], herb: ["leaf", "#5aa84a"], flower: ["flower", "#e8c84a"],
-    meat: ["meat", "#c0605a"], roast: ["meat", "#a05a30"], hide: ["hide", "#8a6038"], wood: ["log", "#a07040"], branch: ["stick", "#9a7448"], stone: ["rock", "#9aa0a6"], fiber: ["fiber", "#8ab060"],
+    rope: ["rope", "#c8a46a"], meat: ["meat", "#c0605a"], roast: ["meat", "#a05a30"], hide: ["hide", "#8a6038"], wood: ["log", "#a07040"], branch: ["stick", "#9a7448"], stone: ["rock", "#9aa0a6"], fiber: ["fiber", "#8ab060"],
     bread: ["bread", "#d8a860"], meal: ["bowl", "#b8703a"], dish: ["bowl", "#d8903a"], honey_cake: ["cake", "#e8c070"], honey: ["jar", "#e0a830"],
     potion: ["bottle", "#d04a5a"], salve: ["jar", "#9ac08a"], fever_tonic: ["bottle", "#6aa86a"], elixir: ["bottle", "#7cb7e8"],
     old_coin: ["coin", "#d8b84a"], relic: ["urn", "#b08a60"], scroll_medicine: ["scroll", "#e8dcc0"], scroll_rune: ["scroll", "#e8dcc0"], scroll_elixir: ["scroll", "#e8dcc0"], scroll_dragon: ["scroll", "#d8c8a8"],
@@ -2135,6 +2150,7 @@
         case "coin": R(3, 3, 10, 10, col); R(4, 2, 8, 12, col); R(6, 5, 4, 6, d); R(5, 4, 2, 2, l); break;
         case "urn": R(4, 5, 8, 9, col); R(5, 3, 6, 2, col); R(3, 7, 1, 4, d); R(12, 7, 1, 4, d); R(5, 9, 6, 1, d); break;
         case "scroll": R(3, 4, 10, 8, col); R(2, 3, 2, 10, "#a8865a"); R(12, 3, 2, 10, "#a8865a"); R(5, 6, 6, 1, "#7a6a50"); R(5, 8, 5, 1, "#7a6a50"); break;
+        case "rope": R(4, 3, 8, 2, col); R(3, 5, 2, 6, col); R(11, 5, 2, 6, col); R(4, 11, 8, 2, col); R(6, 6, 4, 1, d); R(6, 9, 4, 1, d); R(5, 5, 6, 1, l); R(11, 12, 3, 2, d); break;
         case "basket": R(2, 7, 12, 7, col); for (let k = 3; k < 14; k += 2) R(k, 7, 1, 7, d); R(4, 3, 8, 1, d); R(3, 4, 1, 3, d); R(12, 4, 1, 3, d); break;
         case "chair": R(4, 2, 8, 6, col); R(4, 8, 8, 2, l); R(4, 10, 2, 5, d); R(10, 10, 2, 5, d); break;
         case "table": R(2, 5, 12, 3, l); R(2, 8, 12, 1, d); R(3, 9, 2, 6, d); R(11, 9, 2, 6, d); break;
