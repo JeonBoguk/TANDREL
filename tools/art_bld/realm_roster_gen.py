@@ -30,14 +30,7 @@ SHEETS = {
         ("s_spear_atk", "the same spear demon lunging forward with the spear thrust out", 50), ("s_archer_atk", "the same demon archer drawing the bow, arrow ready", 50),
         ("s_shield_atk", "the same shield demon bashing forward with the tower shield", 52), ("s_shaman_atk", "the same demon shaman raising the staff with a glowing purple orb", 56)],
         "Top row: four demon soldiers standing. Bottom row: the SAME four soldiers in an attack pose, each directly under its standing pose. All have dark reddish-grey skin, small horns and dark rusty armor like the officer in the second image, glowing red eyes."),
-    "beasts": (5, 2, "21:9", [
-        ("b_wolf", "a demon wolf with dark fur, red eyes and bony spikes on its back, standing", 34), ("b_boar", "a big demon boar with curved tusks, dark bristles and red eyes, standing", 38),
-        ("b_bat", "a demon bat with leathery purple wings spread, flying", 26), ("b_spider", "a large dark demon spider with red eyes, standing", 30),
-        ("b_golem", "a heavy demon stone golem made of dark rock with glowing ember cracks, standing", 66),
-        ("b_wolf_atk", "the same demon wolf leaping forward with jaws open", 34), ("b_boar_atk", "the same demon boar charging head down", 36),
-        ("b_bat_atk", "the same demon bat diving with claws out and wings folded back", 26), ("b_spider_atk", "the same demon spider rearing up and spitting a web", 34),
-        ("b_golem_atk", "the same stone golem raising both huge fists to smash", 70)],
-        "Top row: five demon beasts. Bottom row: the SAME five beasts in an attack pose, each directly under its first pose. Beasts face the viewer at a three-quarter angle, slightly turned to the right."),
+    # 마수는 그림 생성을 쓰지 않는다: 들짐승과 같은 글자 그림(game/sprites16.js의 dwolf · dboar · dbat · dspider · dgolem)
     "officers": (5, 1, "21:9", [
         ("o_fire", "a demon officer in black armor with glowing fire-orange cracks and a flaming sword", 92), ("o_frost", "a demon officer in pale blue-grey ice-crusted armor with an icy halberd", 92),
         ("o_storm", "a demon officer in dark armor crackling with yellow lightning, holding a lightning spear", 92), ("o_shadow", "a demon officer in a tattered black hooded cloak over armor, with twin curved daggers and purple smoke", 90),

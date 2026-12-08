@@ -18,4 +18,4 @@ game/tex/bld/kind/*.png (집 둘·여관·주점·대장간·신전·길드·시
 
 마계 바위 · 장식은 `realm_deco_gen.py`(같은 길, 작업 폴더만 다름). `final`이 game/tex/realm/realm.json에 r_* 이름으로 더한다. 이번에도 KEEP_SNAP으로 다듬기 전 그림을 썼다.
 
-마왕군 식구는 `realm_roster_gen.py gen|cut soldiers|beasts|officers`. 시트를 줄로 고르게 나누고 줄 안에서는 덩어리를 왼쪽부터 뗀다(Gemini가 칸을 늘 지키지 않고, 그리지 말라 해도 격자선을 그린다: 끝에서 끝까지 짙은 줄만 격자선으로 본다. 망토처럼 짙은 몸을 격자선으로 오해하지 않게).
+마왕군 식구는 `realm_roster_gen.py gen|cut soldiers|officers`. 마수는 여기서 만들지 않는다: 들짐승과 맞추려고 `game/sprites16.js`에 글자 그림으로 그린다. 시트를 줄로 고르게 나누고 줄 안에서는 덩어리를 왼쪽부터 뗀다(Gemini가 칸을 늘 지키지 않고, 그리지 말라 해도 격자선을 그린다: 끝에서 끝까지 짙은 줄만 격자선으로 본다. 망토처럼 짙은 몸을 격자선으로 오해하지 않게).

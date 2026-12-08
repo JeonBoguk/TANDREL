@@ -929,6 +929,22 @@
             if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, otop - 14, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, otop - 13, 4, 6); b.fillRect(sx - 2, otop - 5, 4, 2); }
             return;
           }
+          const bt = foe && f.sp && f.sp.startsWith("b_") && root.Spr16 ? "d" + f.sp.slice(2) : null;
+          if (bt) {   /* 마수: 들짐승과 같은 글자 그림. 0 서기 · 1 달리기 · 2 예고 · 3 덮치기 */
+            const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
+            const fr = f.wind > 0 ? 2 : f.dash || f.rec > 0.3 ? 3 : mv || f.fly ? Math.floor(this.t * 8 + f.x) % 2 : 0;
+            const s = root.Spr16.animal(bt, fr, f.hurt > 0 || f.stag > 0.25), me = w.ppos, flip = me && me.x < f.x - 0.1;
+            const lift = f.fly ? 10 + Math.round(Math.sin(this.t * 6 + f.x) * 2) : 0, big = bt === "dgolem";
+            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, big ? 8 : 6, 2, 0, 0, Math.PI * 2); b.fill();
+            if (flip) { b.save(); b.translate(Math.round(sx), 0); b.scale(-1, 1); b.drawImage(s.c, -s.ax, Math.round(sy - s.ay - lift)); b.restore(); }
+            else b.drawImage(s.c, Math.round(sx - s.ax), Math.round(sy - s.ay - lift));
+            const top = sy - s.ay - lift - 5;
+            b.fillStyle = "#1a1410"; b.fillRect(sx - 7, top, 14, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - 6, top + 1, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
+            if (f.wind > 0 && f.role !== "pounce" && f.role !== "bat" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, top - 14, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, top - 13, 4, 6); b.fillRect(sx - 2, top - 5, 4, 2); }
+            if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - s.ax - 1, top + 4, s.c.width + 2, sy - top - 2); }
+            if (f.rooted > 0) { b.fillStyle = (ELc.verdant || {}).color || "#6cbf5a"; b.fillRect(sx - 8, sy - 1, 16, 3); }
+            return;
+          }
           const dim = foe && f.sp && f.role !== "captain" && f.role !== "lord" ? realmImg(f.sp) : null;
           if (dim) {   /* 마왕군 · 마수 그림: 예고 · 공격 땐 공격 몸짓, 나를 바라본다. 박쥐는 떠서 출렁인다 */
             const atk = (f.wind > 0 || f.dash || (f.rec > 0 && f.rec > 0.3)) && realmImg(f.sp + "_atk"), im2 = atk || dim, me = w.ppos, flip = me && me.x < f.x - 0.1;

@@ -64,9 +64,39 @@
       f: [["...........g.g..", "..........ggg...", "gg........gegG..", ".ggggggggggggn..", "..gGGGGgggggw...", "..gggggggggg....", "..g.g....g.g....", "..d.d....d.d...."],
           ["...........g.g..", "..........ggg...", "gg........gegG..", ".ggggggggggggn..", "..gGGGGgggggw...", "..gggggggggg....", ".g...g..g...g...", ".d...d..d...d..."]] },
   };
+  /* 마수 (docs/FIGHT_LAYOUT.md 9-1): 들짐승과 같은 글자 틀 · 외곽선 그림체로. 칸: 0 서기 · 1 달리기 · 2 들이기 · 3 치기.
+   * 마계 털빛(검보라 세 톤) · 붉은 눈 · 뼈 가시. 사용자: Gemini로 그린 마수는 들짐승 그림체와 너무 달라 다시 그렸다 */
+  const DEMON = { d: "#4a3650", b: "#6e5476", B: "#9a7ea0", r: "#e0403a", s: "#e8dcc4", k: "#1e1820", n: INK, o: "#f09a30" };
+  Object.assign(ANIM, {
+    dwolf: { pal: DEMON,
+      f: [["............b.b..", "....s.s.s..bbb...", "bb..sssss..brbB..", ".bbbbbbbbbbbbbbn.", "..bBBBBbbbbbbbs..", "..bbbbbbbbbbbs...", "..b.b.....b.b....", "..k.k.....k.k...."],
+          ["............b.b..", "....s.s.s..bbb...", "bb..sssss..brbB..", ".bbbbbbbbbbbbbbn.", "..bBBBBbbbbbbbs..", "..bbbbbbbbbbbs...", ".b...b....b...b..", ".k...k....k...k.."],
+          ["...................", ".............b.b...", "....s.s.s....bbb..", "bb..sssss...bbrbB.", ".bbbbbbbbbbbbbbbbn", ".dbBBBBbbbbbbbbs..", "..ddbbbbbbbbbbs...", "..k.k.......k.k..."],
+          ["..............b.b", ".....s.s.s...bbb.", "bb...sssss..bbrbB", ".bbbbbbbbbbbbbbbs", "...bBBBBbbbbbbb.s", "..b.........bb...", ".b............b..", "k..............k."]] },
+    dboar: { pal: DEMON,
+      f: [["...s.s.s.s.......", "...ddddddd.......", "..dbbbbbbbbd.....", ".dbbBBBbbbbbbbs...", ".dbbbbbbbbbrbbns..", ".dbbbbbbbbbbbbbs..", "..bbbbbbbbbbbb....", "..bb.bb..bb.bb....", "..kk.kk..kk.kk...."],
+          ["...s.s.s.s.......", "...ddddddd.......", "..dbbbbbbbbd.....", ".dbbBBBbbbbbbbs...", ".dbbbbbbbbbrbbns..", ".dbbbbbbbbbbbbbs..", "..bbbbbbbbbbbb....", ".bb..bb.bb...bb...", ".kk..kk.kk...kk..."],
+          ["...s.s.s.s.......", "...ddddddd.......", "..dbbbbbbbbd.....", ".dbbBBBbbbbbbb....", ".dbbbbbbbbbbbbs...", ".dbbbbbbbbbbrbns..", "..bbbbbbbbbbbbbs..", "..bb.bb..bb.bb....", "..kk.kk..kk.kk...."],
+          ["....s.s.s.s......", "....ddddddd......", "...dbbbbbbbbd....", "..dbbBBBbbbbbbb...", "..dbbbbbbbbbbbbbs.", ".dbbbbbbbbbbbrbns.", "bb.bbbbbbbbbbbbs..", "kk...........bb...", ".............kk..."]] },
+    dbat: { pal: DEMON,
+      f: [["b...........b", "bb.........bb", "bBb..d.d..bBb", ".bBb.ddd.bBb.", "..bBbdrdbBb..", "...bbdddbb...", ".....k.k....."],
+          [".....d.d.....", ".....ddd.....", "...bbdrdbb...", "..bBbdddbBb..", ".bBb.k.k.bBb.", "bBb.......bBb", "bb.........bb"],
+          ["b............", "bBb..........", ".bBb..d.d....", "..bBbbddd....", "...bBbdrds...", ".....ddd.....", ".....k.k....."],
+          ["bb...........", ".bBb.........", "..bBbb.d.d...", "...bBbddddd..", ".....bdrdds..", "......dddd...", "......k..k..."]] },
+    dspider: { pal: DEMON,
+      f: [["......dddd......", ".k...dBBBBd...k.", "..k.dBdrrdBd.k..", "k..kdBBBBBBdk..k", ".k.k.dddddd.k.k.", "..k.k......k.k..", ".k...k....k...k."],
+          ["......dddd......", ".k...dBBBBd...k.", "..k.dBdrrdBd.k..", "k..kdBBBBBBdk..k", "..kk.dddddd.kk..", ".k..k......k..k.", "k....k....k....k"],
+          [".k............k.", "..k...dddd...k..", "...kkdBBBBdkk...", "....dBdrrdBd....", "...kdBBBBBBdk...", "..k.kddddddk.k..", ".k..k......k..k."],
+          ["................", "......dddd......", ".k...dBBBBd.....", "..k.dBdrrdBdsss.", "k..kdBBBBBBdk..s", ".k.k.dddddd.k.k.", ".k...k....k...k."]] },
+    dgolem: { pal: { ...DEMON, d: "#4e4448", b: "#72666a", B: "#9a8c8e" },
+      f: [[".....dddd.......", "....dBBBBd......", "....dBoBod......", ".....dddd.......", "..dddbBBbddd....", ".dBBdbBoBbdBBd..", ".dBBdbBBobdBBd..", ".dBBdboBBbdBBd..", ".dBd.bbbbb.dBd..", ".dbd.bBbBb.dbd..", ".dBd.bB.bB.dBd..", ".....bB.bB......", ".....bb.bb......", "....kkk.kkk....."],
+          [".....dddd.......", "....dBBBBd......", "....dBoBod......", ".....dddd.......", "..dddbBBbddd....", ".dBBdbBoBbdBBd..", ".dBBdbBBobdBBd..", ".dBBdboBBbdBBd..", ".dBd.bbbbb.dBd..", ".dbd.bBbBb.dbd..", ".dBd.bB..bB.dBd.", "....bB....bB....", "....bb....bb....", "...kkk....kkk..."],
+          [".dBd.......dBd..", ".dBBd.....dBBd..", "..dBd.dddddBd...", "...ddBBBBBdd....", "....dBoBod......", ".....dddd.......", "...dbBBbBbd.....", "...dbBoBBbd.....", "....bBBoBb......", "....bbbbbb......", "....bBbbBb......", "....bB..bB......", "....bb..bb......", "...kkk..kkk....."],
+          ["................", "................", ".....dddd.......", "....dBBBBd......", "....dBoBod......", "..dddddddddd....", ".dBBbBBoBBbBBd..", ".dBBbBBBoBbBBd..", "..dbbbbbbbbbd...", "..bBbBbbBbBb....", ".dBBdbB.bBdBBd..", ".dBBd.bB.bdBBd..", "o.dd..bb.bb.dd.o", "okkkokkk.kkkokko"]] },
+  });
   function animal(type, frame, hurt) {
     return get(`a${type}${frame}${hurt ? 1 : 0}`, () => {
-      const A = ANIM[type] || ANIM.rabbit, c = make(A.f[frame % 2], A.pal, { white: hurt });
+      const A = ANIM[type] || ANIM.rabbit, c = make(A.f[frame % A.f.length], A.pal, { white: hurt });
       return { c, ax: Math.round(c.width / 2), ay: c.height - 2 };
     });
   }
