@@ -907,11 +907,25 @@
         items.push({ d: f.y, f: () => {
           if (f.role === "flag") { this.flagPost(b, f, sx, sy); return; }
           if (f.hp <= 0) { b.fillStyle = "rgba(20,12,10,0.5)"; b.fillRect(sx - 6, sy - 2, 12, 3); return; }
+          if (f.role === "lord") {   /* 마왕: 세 배 크기, 세 칸으로 나뉜 긴 체력 막대. 셋째 단계엔 둘레에 막 (엮기를 맞으면 걷힌다) */
+            const ph = G.lordPhase(f);
+            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 16, 4, 0, 0, Math.PI * 2); b.fill();
+            const lim = realmImg("boss_lord"), lflash = f.hurt > 0 || (f.broken > 0 && Math.floor(this.t * 10) % 2);
+            if (lim) blitFoot(b, lflash && this.whiteFlash ? this.whiteFlash(lim) : lim, sx, sy + 1 - (f.wind > 0 || f.broken > 0 ? 0 : Math.floor(this.t * 2) % 2));   /* 마왕 그림 (tools/art_bld/realm_boss_gen.py): 숨 쉬듯 한 점 들썩 */
+            else this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0) && !(f.broken > 0), false, { scale: 3, flash: lflash });
+            if (ph === 3 && !(f.broken > 0)) { b.strokeStyle = "rgba(180,148,184,0.55)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy - 34, 20, 40, 0, 0, Math.PI * 2); b.stroke(); }
+            const bw = 46, top = sy - (lim ? lim.height / RES + 10 : 120); b.fillStyle = "#1a1410"; b.fillRect(sx - bw / 2 - 1, top, bw + 2, 5); b.fillStyle = "#b45a4a"; b.fillRect(sx - bw / 2, top + 1, Math.round(bw * Math.max(0, f.hp / f.max)), 3);
+            b.fillStyle = "#1a1410"; b.fillRect(Math.round(sx - bw / 2 + bw / 3), top, 1, 5); b.fillRect(Math.round(sx - bw / 2 + bw * 2 / 3), top, 1, 5);
+            if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, top - 15, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, top - 14, 4, 6); b.fillRect(sx - 2, top - 6, 4, 2); }
+            return;
+          }
           if (f.role === "captain") {   /* 관문의 대장: 두 배 크기, 머리 위 긴 체력 막대 */
             b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 11, 3, 0, 0, Math.PI * 2); b.fill();
-            this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0), false, { scale: 2, flash: f.hurt > 0 });
-            b.fillStyle = "#1a1410"; b.fillRect(sx - 15, sy - 84, 30, 4); b.fillStyle = "#e0604a"; b.fillRect(sx - 14, sy - 83, Math.round(28 * Math.max(0, f.hp / f.max)), 2);
-            if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, sy - 98, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, sy - 97, 4, 6); b.fillRect(sx - 2, sy - 89, 4, 2); }
+            const oim = realmImg("boss_officer"), otop = oim ? sy - oim.height / RES - 8 : sy - 84;   /* 요새 간부 그림 */
+            if (oim) blitFoot(b, f.hurt > 0 && this.whiteFlash ? this.whiteFlash(oim) : oim, sx, sy + 1 - (f.wind > 0 ? 0 : Math.floor(this.t * 2 + 1) % 2));
+            else this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0), false, { scale: 2, flash: f.hurt > 0 });
+            b.fillStyle = "#1a1410"; b.fillRect(sx - 15, otop, 30, 4); b.fillStyle = "#e0604a"; b.fillRect(sx - 14, otop + 1, Math.round(28 * Math.max(0, f.hp / f.max)), 2);
+            if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, otop - 14, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, otop - 13, 4, 6); b.fillRect(sx - 2, otop - 5, 4, 2); }
             return;
           }
           if (f.role === "shield" && f.face && f.face[1] < -0.3) this.shieldPlate(b, f, sx, sy);   /* 등을 보이면 방패가 몸 뒤로 */
@@ -1478,6 +1492,7 @@
         return;
       }
       const seed = 1 + (Math.floor(c.x * 7 + c.y * 13) % 5);
+      if (c.kind === "rock" && G.inRealm && G.inRealm(c.x, c.y)) { const im = realmImg(seed % 2 ? "r_spire" : "r_rock1"); if (im) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 2, 7, 2, 0, 0, Math.PI * 2); b.fill(); blitFoot(b, im, sx, sy + 3); return; } }   /* 마계 싸움터의 가림 바위 */
       if (c.kind === "rock" || c.kind === "bush") {
         const s = ART && propSprite(c.kind === "rock" ? O.ROCK : O.BUSH, seed, w.season, false);
         if (s) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 2, s.sh ? s.sh.rx : 7, 2, 0, 0, Math.PI * 2); b.fill(); if (s.hi) b.drawImage(s.c, sx - s.ax, sy + 3 - s.ay, s.c.width / RES, s.c.height / RES); else b.drawImage(s.c, sx - s.ax, sy + 3 - s.ay); return; }
@@ -1545,9 +1560,9 @@
     fightLayer(b, F, EL) {
       const col = (k) => (EL[k] ? EL[k].color : k === "gun" ? "#e8b040" : "#e8e4dc"), T = (x, y) => this.toBuf(x, y);
       for (const A2 of F.warns) {
-        if (A2.type === "slam") {   /* 대장의 내려찍기: 발밑 둘레가 안쪽부터 차오른다 */
-          if (A2.f.hp <= 0) continue;
-          const [x, y] = T(A2.f.x, A2.f.y), k = 1 - Math.max(0, A2.t) / (A2.t0 || 1), r = A2.r * TS;
+        if (A2.type === "slam" || A2.type === "vent") {   /* 대장 · 마왕의 내려찍기, 마계 불씨 틈: 둘레가 안쪽부터 차오른다 */
+          if (A2.f && A2.f.hp <= 0) continue;
+          const [x, y] = A2.f ? T(A2.f.x, A2.f.y) : T(A2.x, A2.y), k = 1 - Math.max(0, A2.t) / (A2.t0 || 1), r = A2.r * TS;
           b.fillStyle = "rgba(224,96,74,0.10)"; b.beginPath(); b.ellipse(x, y, r, r * 0.55, 0, 0, Math.PI * 2); b.fill();
           b.fillStyle = "rgba(224,96,74,0.22)"; b.beginPath(); b.ellipse(x, y, r * k, r * k * 0.55, 0, 0, Math.PI * 2); b.fill();
           b.strokeStyle = "rgba(224,96,74,0.5)"; b.lineWidth = 1; b.beginPath(); b.ellipse(x, y, r, r * 0.55, 0, 0, Math.PI * 2); b.stroke();

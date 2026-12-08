@@ -986,6 +986,35 @@
         W.rng.gauss = g0;
       } finally { e.realmSeen = seen0; Object.assign(W.war, war0, { refused: new Set(war0.refused) }); W.events.length = 0; W.events.push(...ev0); if (mon0) W.land.monuments = mon0; for (const [id, f, fd] of JSON.parse(towns0)) Object.assign(W.towns[id], { fallen: f, food: fd }); }
     } },
+    { id: "lordfight", name: "싸움 4단계 (docs/FIGHT_LAYOUT.md 4-4 · MAGIC_COMBOS 3장): 엮기가 터지고(얼음 깨기 · 불길), 거점을 다 빼앗으면 용사만 마왕성으로 간다. 마왕은 셋째 단계에서 엮기를 맞아야 제대로 다치고, 이기면 전쟁이 끝나고 지면 용사는 죽는다. 병사는 앞에서 싸운다", run(t) {
+      const W = t.w, p = t.p(); p.health = 10;
+      const R0 = Math.random; Math.random = () => 0.3;
+      try {
+        if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); }
+        // 엮기
+        G.startFight(W, "bandit"); let F = G.fight; F.inv = 99; F.maxHit = 99; for (const g of F.foes) g.cd = 99;
+        const a = F.foes[0], b = F.foes[1]; b.x = a.x + 1; b.y = a.y; a.frozen = 2; a.hp = 9; a.max = 9;
+        G.fDamage(a, 1, "storm"); t.check(a.hp <= 5 && !(a.frozen > 0) && G.ext(W).combosSeen && G.ext(W).combosSeen.shatter, `얼음 위에 번개: 얼음 깨기 (체력 9 → ${a.hp.toFixed(1)})`);
+        a.burn = 2; b.burn = 0; b.hp = 5; G.fDamage(a, 1, "wind"); t.check(b.burn > 0, "탄 적에 바람: 불길이 곁으로 옮겨붙는다");
+        G.endFight(W, "fled"); G.updateFight(W, 3);
+        // 마왕성은 용사만, 거점을 다 빼앗은 뒤
+        W.war.active = true; W.war.chain = null; p.at_war = true; const ch = G.ensureChain(W); for (const nd of ch.nodes) nd.taken = true; ch.at = ch.nodes.length;
+        const camp = G.MAP.places.find((q) => q.kind === "camp");
+        p.role = null; t.check(!G.buildingMenu(W, camp).some((x) => x.id === "lord"), "용사가 아니면 마왕성 메뉴가 없다");
+        p.role = "hero"; W.war.hero = p.id; t.check(G.buildingMenu(W, camp).some((x) => x.id === "lord"), "용사면 '마왕성으로'");
+        G.startFight(W, "lord"); F = G.fight; F.inv = 99; F.maxHit = 99;
+        const L = F.foes.find((f) => f.role === "lord");
+        t.check(L && L.max === G.LORD.hp && F.allies.length === 4 && F.allies.every((x) => x.melee), "마왕 · 원정대 병사 넷");
+        L.hp = 10; L.broken = 0; G.fDamage(L, 4, null); t.check(Math.abs(L.hp - 9) < 0.01, `셋째 단계: 엮기 없이는 1/4만 (${L.hp})`);
+        L.frozen = 1; G.fDamage(L, 1, "storm"); t.check(L.broken > 0 && L.hp < 5.5, `엮기를 맞으면 휘청이고 제대로 다친다 (${L.hp.toFixed(1)})`);
+        L.hp = 0; G.updateFight(W, 0.05); t.check(F.done === "won", "마왕을 쓰러뜨리면 이긴다");
+        G.updateFight(W, 3); t.check(!W.war.active && W.events.some((e) => e && e.kind === "victory"), "이기면 전쟁이 끝나고 연대기에 남는다");
+        // 지면 용사는 죽는다
+        W.war.active = true; W.war.chain = null; W.war.needLord = false; p.at_war = true; p.alive = true; const ch2 = G.ensureChain(W); for (const nd of ch2.nodes) nd.taken = true; ch2.at = ch2.nodes.length; W.war.hero = p.id; p.role = "hero";
+        G.startFight(W, "lord"); G.endFight(W, "down"); G.updateFight(W, 3);
+        t.check(!p.alive, "마왕에게 지면 용사는 죽는다");
+      } finally { Math.random = R0; if (G.fight) { G.endFight(W, "fled"); G.updateFight(W, 3); } }
+    } },
     { id: "hungerwarn", name: "굶주림 경고: 밥값이 없어 배가 고프거나 굶주려 몸이 상하면 하루 한 번 알린다 (조용히 굶어 죽지 않게)", run(t) {
       const W = t.w, p = t.p(), e = t.e(); const logs = []; const L0 = G.onLog; G.onLog = (x, tone) => logs.push([x, tone]);
       const g0 = p.gold, h0 = p.hunger, hp0 = p.health; delete e.hungerDay;
