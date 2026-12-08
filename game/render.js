@@ -1237,7 +1237,7 @@
         if (o === O.MOUND && Math.floor(this.t * 2 + y) % 3 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 2, by - 7, 1, 1); }
         return;
       }
-      if (o >= O.WELL && o <= O.STONEWV) { const sx0 = cx - 8, sy0 = by - 13;
+      if ((o >= O.WELL && o <= O.STONEWV) || o === O.TROUGH || o === O.COOP) { const sx0 = cx - 8, sy0 = by - 13;
         const kind = DEV_OBJ()[o], di = devImg(kind);
         if ((o === O.PALI || o === O.STONEW || o === O.PALIV || o === O.STONEWV) && this.townWall(b, w, x, y, o, cx, by)) return;
         b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 8, 2.5, 0, 0, Math.PI * 2); b.fill();
@@ -1943,12 +1943,13 @@
     }
     animal(b, a, sx, sy) {
       const flip = a.vx < 0 ? -1 : 1, hop = Math.abs(a.vx) + Math.abs(a.vy) > 0.2 ? (Math.floor(this.t * 10 + a.id) % 2) : 0;
-      if (BEASTT.meta && BEASTT.meta["f_" + a.type]) {   /* 들판 동물 시트: 걸으면 서기 · 움직임, 쫓다 문 뒤엔 덮치기, 달아나면 덮치기 칸(뜀) · 놀람, 닭은 가끔 쫀다 */
-        const mv = Math.abs(a.vx) + Math.abs(a.vy) > 0.2, run = a.state === "flee" || a.state === "chase";
-        const fr = a.state === "chase" && a.cd > 0.55 ? 3 : a.state === "flee" ? (Math.floor(this.t * 8 + a.id) % 2 ? 3 : 1) : mv ? Math.floor(this.t * (run ? 10 : 6) + a.id) % 2 : a.type === "chicken" && Math.floor(this.t * 0.7 + a.id) % 3 === 0 ? 2 : 0;
-        const M = BEASTT.meta["f_" + a.type].f[fr];
+      const sn = a.sheet || "f_" + a.type;   /* 가축은 l_* 시트 (docs/RANCH.md 10) */
+      if (BEASTT.meta && BEASTT.meta[sn]) {   /* 들판 동물 시트: 걸으면 서기 · 움직임, 쫓다 문 뒤엔 덮치기, 달아나면 덮치기 칸(뜀) · 놀람, 닭은 가끔 쫀다. 가축은 서 있을 때 가끔 풀을 뜯고(2) 맞으면 놀란다(3) */
+        const mv = Math.abs(a.vx) + Math.abs(a.vy) > 0.2, run = a.state === "flee" || a.state === "chase", vr = a.vari ?? a.id;
+        const fr = a.sheet && a.hurt > 0 ? 3 : a.state === "chase" && a.cd > 0.55 ? 3 : a.state === "flee" ? (Math.floor(this.t * 8 + a.id) % 2 ? 3 : 1) : mv ? Math.floor(this.t * (run ? 10 : a.sheet ? 4 : 6) + a.id) % 2 : (a.type === "chicken" || a.sheet) && Math.floor(this.t * (a.sheet ? 0.25 : 0.7) + vr) % 3 === 0 ? 2 : 0;
+        const M = BEASTT.meta[sn].f[fr];
         b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, Math.max(3, M.w / RES / 2.4), 2, 0, 0, Math.PI * 2); b.fill();
-        drawBeast(b, "f_" + a.type, fr, sx, sy + 1, flip < 0, a.hurt > 0, a.id, this);
+        drawBeast(b, sn, fr, sx, sy + 1, flip < 0, a.hurt > 0, vr, this);
         return;
       }
       if (root.Spr16) {
@@ -2287,7 +2288,7 @@
   const blitFootFlip = (b, im, fx, fy, flip) => { if (!flip) return blitFoot(b, im, fx, fy); b.save(); b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); blitFoot(b, im, 0, fy); b.restore(); };
   /** 그림 한 장을 발끝(가운데 아래)이 (fx, fy)에 오게 (RES 2: 그림 2픽셀 = 세계 1픽셀) */
   const blitFoot = (b, im, fx, fy, sx0 = 0, sw = im.width) => b.drawImage(im, sx0, 0, sw, im.height, Math.round((fx - sw / RES / 2) * RES) / RES, Math.round((fy - im.height / RES) * RES) / RES, sw / RES, im.height / RES);
-  const DEV_OBJ = () => ({ [O.PALIV]: "paliv", [O.STONEWV]: "stonewv", [O.WELL]: "well", [O.FOUNTAIN]: "fountain", [O.STALL]: "stall", [O.STALL2]: "stall2", [O.PALI]: "pali", [O.STONEW]: "stonew", [O.SITE]: "site", [O.DEVSIGN]: "devsign" });
+  const DEV_OBJ = () => ({ [O.TROUGH]: "trough", [O.COOP]: "coop", [O.PALIV]: "paliv", [O.STONEWV]: "stonewv", [O.WELL]: "well", [O.FOUNTAIN]: "fountain", [O.STALL]: "stall", [O.STALL2]: "stall2", [O.PALI]: "pali", [O.STONEW]: "stonew", [O.SITE]: "site", [O.DEVSIGN]: "devsign" });
   /** 발전표 칸 그림: 시설 · 단계 → 16×24 캔버스 (크게 보여도 도트 그대로) */
   root.drawDevIcon = (fac, st, size = 48) => {
     const kind = { well: ["creek", "well", "fountain"], bridge: ["stones", "bridge2", "bridge3"], market: ["empty", "stall", "stall2"], wall: ["fence", "pali", "stonew"] }[fac][st - 1];

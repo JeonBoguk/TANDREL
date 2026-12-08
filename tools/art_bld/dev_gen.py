@@ -33,6 +33,10 @@ ITEMS = [("well", "a round stone village well with a small red-tiled wooden roof
          ("stones", "flat stepping stones crossing a small stream", 32),
          ("bridge2", "a short wooden plank footbridge over a small stream", 36),
          ("bridge3", "a short arched grey stone bridge over a small stream", 40)]
+# 공동 우리 (docs/RANCH.md 4): SET=ranch 로 이 몇 개만 한 줄에 그린다. 결과 이름이 달라 dev.json에 보태진다
+if os.environ.get("SET") == "ranch":
+    ITEMS = [("trough", "a long low wooden feed trough on short legs, filled with yellow hay", 22),
+             ("coop", "a small wooden chicken coop on short stilts with a sloped plank roof, a small round door and a little ramp", 50)]
 
 
 def gen():
@@ -43,11 +47,12 @@ def gen():
     view = open(os.path.join(HERE, "view_ref.png"), "rb").read()   # 게임에 이미 있는 장식 그림: 시점 기준 (정면, 조금 위에서)
     os.makedirs(os.path.join(WORK, "raw"), exist_ok=True)
     path = os.path.join(WORK, "raw", "dev.png")
+    grid = "in a 4x3 grid (four per row, three rows)" if len(ITEMS) > 4 else "in ONE row"
     if os.path.exists(path):
         print("skip"); return
     lst = "; ".join(f"{k + 1}) {d}" for k, (_, d, _) in enumerate(ITEMS))
     prompt = ("The first image is a style reference only (colors and pixel handling). The second image shows props that are already in the game: copy their CAMERA ANGLE exactly. "
-              f"Draw twelve village objects in a 4x3 grid (four per row, three rows), each centered in its own cell with empty space around it, in this order (left to right, top row first): {lst}. "
+              f"Draw {len(ITEMS)} village objects {grid}, each centered in its own cell with empty space around it, in this order (left to right, top row first): {lst}. "
               "CAMERA: a flat straight-on front elevation seen only slightly from above, exactly like the second image: the front face looks straight at the viewer, NO side faces visible, "
               "NO isometric, NO three-quarter or diagonal view, no vanishing perspective. Symmetric objects are drawn left-right symmetric. Round things (the well, the fountain) show their straight front "
               "with only a thin flat top rim. Creeks and bridges run horizontally from left to right across the cell. "

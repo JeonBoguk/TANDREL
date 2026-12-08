@@ -15,8 +15,8 @@
   const FRONT = (A.CONTENT.towns.find((t) => t.border) || A.CONTENT.towns[0]).id; // 마왕군과 맞닿은 국경 마을
   const MW = Math.max(300, ...A.CONTENT.towns.map((t) => t.pos[0] + 22)), MH = Math.max(200, ...A.CONTENT.towns.map((t) => t.pos[1] + 22));
   const T = { GRASS: 0, DIRT: 1, SAND: 2, WATER: 3, DEEP: 4, CLIFF: 5, FLOOR: 6, PAVE: 7, FIELD: 8, WASTE: 9, BRIDGE: 10, GRAVEL: 11 };
-  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14, DECOR: 15, REST: 16, MONUMENT: 17, WELL: 18, FOUNTAIN: 19, STALL: 20, STALL2: 21, PALI: 22, STONEW: 23, SITE: 24, DEVSIGN: 25, PALIV: 26, STONEWV: 27 };   /* 18~25: 마을 발전 (docs/TOWN_GROWTH.md) */   /* REST·MONUMENT: 잠든 곳·기념비 (U7) */
-  const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN, O.DECOR, O.WELL, O.FOUNTAIN, O.STALL, O.STALL2, O.PALI, O.STONEW, O.SITE, O.DEVSIGN, O.PALIV, O.STONEWV]);
+  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14, DECOR: 15, REST: 16, MONUMENT: 17, WELL: 18, FOUNTAIN: 19, STALL: 20, STALL2: 21, PALI: 22, STONEW: 23, SITE: 24, DEVSIGN: 25, PALIV: 26, STONEWV: 27, TROUGH: 28, COOP: 29 };   /* 18~25: 마을 발전 (docs/TOWN_GROWTH.md) */   /* REST·MONUMENT: 잠든 곳·기념비 (U7) */
+  const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN, O.DECOR, O.WELL, O.FOUNTAIN, O.STALL, O.STALL2, O.PALI, O.STONEW, O.SITE, O.DEVSIGN, O.PALIV, O.STONEWV, O.TROUGH, O.COOP]);
   const TOWN_BOX = { x0: -17, x1: 16, y0: -11, y1: 16 };
   const BUILD_DEF = [
     { kind: "tavern", name: "주점", x: 4, y: -8, w: 7, h: 5 },
@@ -33,6 +33,9 @@
     { kind: "house", name: "", x: -17, y: 4, w: 4, h: 3, hid: 5 },
   ];
   const FIELD_BOX = { x0: -4, x1: 4, y0: 11, y1: 15 };
+  /* 공동 우리 자리 (docs/RANCH.md 4): 울타리 테두리(마을 가운데에서). 앞에서부터 지형 · 건물 · 길 · 새 집 터와 겹치지 않는 첫 자리.
+   *  밭 아래 큰길 서쪽(5×3) → 동쪽(4×3) → 밭 왼쪽 여관 아래(3×3). 문은 윗줄 가운데 */
+  const PEN_SITES = [{ x0: -8, x1: -2, y0: 18, y1: 22 }, { x0: 2, x1: 7, y0: 18, y1: 22 }, { x0: -10, x1: -6, y0: 12, y1: 16 }];
   /* 사람이 늘면 새로 짓는 집 자리 (hid 6부터). 앞의 셋은 마을 안 빈터, 뒤(wide)는 울타리 밖으로 마을을 넓혀 짓는 자리.
    * 지형(물·절벽·밭)이나 다른 건물과 겹치는 자리는 그 마을에선 쓰지 않는다 (houseSlots) */
   const EXTRA_HOUSES = [
@@ -113,6 +116,7 @@
     }
     /** 길 긋기. 등급(grade) 0 흙길 · 1 자갈길 · 2 돌길 · 3 세 칸 폭 마찻길 */
     const isWet = (x, y) => { const c = getT(x, y); return c === T.WATER || c === T.DEEP || c === T.BRIDGE; };
+    const onRoad = new Uint8Array(MW * MH);
     const road = (x0, y0, x1, y1, grade = 0, depth = 0) => {
       const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
       const fill = grade === 1 ? T.GRAVEL : grade >= 2 ? T.PAVE : T.DIRT, foot = grade >= 3 ? [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1]] : [[0, 0], [1, 0], [0, 1]];
@@ -129,6 +133,7 @@
           const c = getT(x0 + ox, y0 + oy);
           if (c === T.WATER || c === T.DEEP || c === T.BRIDGE) { if (depth >= 8) setT(x0 + ox, y0 + oy, T.BRIDGE); } // 길 가장자리 칸이 물이면 그대로 둔다 (다리는 위의 곧은 건너기만)
           else if (c !== T.PAVE && c !== T.FIELD && !(fill === T.DIRT && c === T.GRAVEL)) setT(x0 + ox, y0 + oy, fill);
+          if (inb(x0 + ox, y0 + oy)) onRoad[I(x0 + ox, y0 + oy)] = 1;   /* 우리 자리가 길을 끊지 않게 (흙길과 맨땅은 같은 흙이라 따로 적는다) */
         }
         if (x0 === x1 && y0 === y1) break;
         const e2 = 2 * err;
@@ -309,6 +314,23 @@
       const DV = (mods["#dev"] || {})[town] || {}, ck = creeks[town], sx = side > 0 ? ck.x0 - 2 : ck.x1 + 2;   /* 다리 공사 터: 건너는 자리 곁 둑 */
       if (DV.site === "bridge" && inb(sx, cy - 2) && solid[I(sx, cy - 2)] < 0) obj[I(sx, cy - 2)] = O.SITE;
     }
+    // 공동 우리 (docs/RANCH.md 4): 울타리 · 여물통 · 닭장. 들어갈 자리가 없는 마을은 우리가 없다(닭은 예전처럼 마을을 돌아다닌다)
+    const pens = {};
+    for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
+      const hold = (x, y) => EXTRA_HOUSES.some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);   /* 아직 안 지은 새 집 터 */
+      const door = (x, y) => buildings.some((o) => o.door[0] === x && o.door[1] === y);
+      const site = PEN_SITES.find((s) => { for (let y = cy + s.y0 - 1; y <= cy + s.y1; y++) for (let x = cx + s.x0; x <= cx + s.x1; x++) {
+        const c = getT(x, y), edge = y < cy + s.y0;   /* 윗줄 바깥 한 줄은 문 앞이라 밟을 수 있기만 하면 된다 */
+        if (!inb(x, y) || solid[I(x, y)] >= 0 || (!edge && door(x, y)) || (edge ? [T.WATER, T.DEEP, T.CLIFF, T.FIELD].includes(c) || BLOCK_OBJ.has(obj[I(x, y)]) && obj[I(x, y)] !== O.FENCE : ![T.GRASS, T.FLOOR, T.SAND, T.DIRT].includes(c) || onRoad[I(x, y)] || hold(x, y))) return false; }
+        return true; });
+      if (!site) continue;
+      const X0 = cx + site.x0, X1 = cx + site.x1, Y0 = cy + site.y0, Y1 = cy + site.y1, gx = Math.floor((X0 + X1) / 2);
+      for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = I(x, y); clear[i] = 1; setT(x, y, T.GRASS); obj[i] = (y === Y0 || y === Y1 || x === X0 || x === X1) && !(y === Y0 && x === gx) ? O.FENCE : 0; }
+      for (let y = Y0 - 1; y <= Y1 + 2; y++) for (let x = X0 - 2; x <= X1 + 2; x++) if (inb(x, y)) clear[I(x, y)] = 1;   /* 둘레 두 칸엔 들의 나무를 두지 않는다 (나무 갓이 울타리를 가린다) */
+      obj[I(X0 + 1, Y0 + 1)] = O.TROUGH; obj[I(X1 - 1, Y0 + 1)] = O.COOP;
+      pens[town] = { x0: X0 + 1, x1: X1 - 1, y0: Y0 + 1, y1: Y1 - 1, gx, gy: Y0 };
+      places.push({ town, kind: "ranch", name: "공동 우리", x: gx, y: Y0 - 1 });
+    }
     // 건물 곁 살림살이(통·상자·장작·화분…): 앞쪽 양 모서리 바로 옆 풀밭에 한 칸씩. 무엇인지는 화면이 옆 건물 종류로 고른다.
     // 문 앞길·다른 건물·길과 겹치지 않는 칸에만, 자리마다 정해진 운으로(모든 건물에 다 놓지는 않는다)
     for (const bd of buildings) {
@@ -355,7 +377,7 @@
       else if (t === T.WASTE) obj[i] = r < 0.03 ? O.ROCK : 0;
       else if (t === T.SAND) obj[i] = r < 0.01 ? O.ROCK : 0;
     }
-    return { tile, obj, solid, buildings, places, I, getT, inb, creeks, sig: defs.map((t) => t.id).join(",") };
+    return { tile, obj, solid, buildings, places, I, getT, inb, creeks, pens, sig: defs.map((t) => t.id).join(",") };
   }
   const REALM = { gx: 0, gy: 0, y1: -1 };   /* 마계 땅의 자리 (buildMap이 채운다) */
   const MAP = buildMap(A.CONTENT.towns);
@@ -810,6 +832,7 @@
       if (x >= cx + TOWN_BOX.x0 - 1 && x <= cx + TOWN_BOX.x1 + 2 && y >= cy + TOWN_BOX.y0 - 1 && y <= cy + TOWN_BOX.y1 + 2) return id;
     // 울타리 밖으로 넓힌 마을: 새로 지은 집과 그 앞마당까지 그 마을이다
     for (const b of MAP.buildings) if (b.hid >= 9 && x >= b.x - 2 && x <= b.x + b.w + 2 && y >= b.y - 2 && y <= b.y + b.h + 3) return b.town;
+    for (const [id, P] of Object.entries(MAP.pens || {})) if (x >= P.x0 - 2 && x <= P.x1 + 3 && y >= P.y0 - 2 && y <= P.y1 + 3) return id;   // 공동 우리와 그 둘레도 그 마을이다 (docs/RANCH.md 4)
     return null;
   }
   const placeOf = (town, kind) => MAP.places.find((p) => p.town === town && p.kind === kind);
@@ -2531,8 +2554,27 @@
     deer: { name: "사슴", hp: 4, speed: 1.8, flee: 7, fleeSpeed: 5.2, drop: [["meat", 2], ["hide", 1]], zone: [T.GRASS, T.FLOOR], cap: 10 },
     boar: { name: "멧돼지", hp: 7, speed: 1.6, chase: 4.3, dmg: 1.5, aggro: 3, drop: [["meat", 3], ["hide", 1]], zone: [T.FLOOR], cap: 8 },
     wolf: { name: "늑대", hp: 5, speed: 2.4, chase: 4.8, dmg: 1.2, aggro: 6, drop: [["hide", 2]], zone: [T.WASTE, T.FLOOR], cap: 6, night: true },
-    chicken: { name: "닭", hp: 1, speed: 1.2, flee: 2.5, fleeSpeed: 3, drop: [["meat", 1]], town: true, cap: 0 },
+    chicken: { name: "닭", hp: 1, speed: 1.2, flee: 2.5, fleeSpeed: 3, drop: [["meat", 1]], town: true, herd: 4, cap: 0 },
+    /* 가축 (docs/RANCH.md 3): 공동 우리 안에서만 걷고 달아나거나 덤비지 않는다. herd는 우리 하나에 두는 수. 그림은 game/tex/beast/l_* */
+    sheep: { name: "양", hp: 4, speed: 0.7, drop: [["meat", 2]], town: true, herd: 2, sheet: "l_sheep", cap: 0 },
+    cow: { name: "소", hp: 8, speed: 0.5, drop: [["meat", 4], ["hide", 2]], town: true, herd: 1, sheet: "l_cow", cap: 0 },
+    pig: { name: "돼지", hp: 5, speed: 0.8, drop: [["meat", 6], ["hide", 1]], town: true, herd: 2, sheet: "l_pig", cap: 0 },
   };
+  /** 잡혀서 다시 나지 않는 가축 수 (닭은 예전 저장의 chickenGone 그대로) */
+  const herdGone = (w, town, type) => { const e = ext(w); return type === "chicken" ? (e.chickenGone || {})[town] || 0 : (e.herdGone || {})[town + ":" + type] || 0; };
+  function herdKilled(w, town, type) {
+    const e = ext(w);
+    if (type === "chicken") { e.chickenGone = e.chickenGone || {}; e.chickenGone[town] = (e.chickenGone[town] || 0) + 1; }
+    else { e.herdGone = e.herdGone || {}; e.herdGone[town + ":" + type] = (e.herdGone[town + ":" + type] || 0) + 1; }
+  }
+  /** 우리 안 빈 칸 하나 (여물통 · 닭장 칸은 뺀다) */
+  function penSpot(w, pen, k) {
+    for (let tries = 0; tries < 12; tries++) {
+      const x = pen.x0 + Math.floor(h2(k, tries, 77) * (pen.x1 - pen.x0 + 1)), y = pen.y0 + Math.floor(h2(k, tries, 78) * (pen.y1 - pen.y0 + 1));
+      if (walkable(w, x, y)) return [x + 0.5, y + 0.6];
+    }
+    return null;
+  }
   const animals = [];
   let animalSeq = 0;
   function updateAnimals(w, dt) {
@@ -2553,11 +2595,23 @@
         break;
       }
     }
-    // 마을 닭
+    // 공동 우리의 가축 (docs/RANCH.md 4). 털빛(vari)은 마을 · 종류 · 차례로 정해 다시 나도 같다. 우리가 없는 마을은 닭만 예전처럼 마을을 돈다
     for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
       if (dist(cx, cy, px, py) > 45) continue;
+      const pen = MAP.pens && MAP.pens[town];
+      if (pen) {
+        for (const [type, def] of Object.entries(ANIMAL)) {
+          if (!def.herd) continue;
+          const have = animals.filter((a) => a.type === type && a.town === town).length, tk = [...town].reduce((s, c) => s + c.charCodeAt(0), 0);
+          for (let k = have; k < def.herd - herdGone(w, town, type); k++) {
+            const at = penSpot(w, pen, tk * 31 + k * 7 + type.length); if (!at) break;
+            animals.push({ id: ++animalSeq, type, town, pen, sheet: def.sheet, vari: Math.floor(h2(tk, k, type.length * 13) * 64), x: at[0], y: at[1], hp: def.hp, vx: 0, vy: 0, t: Math.random() * 3, state: "idle", hurt: 0, cd: 0 });
+          }
+        }
+        continue;
+      }
       const n = animals.filter((a) => a.type === "chicken" && a.town === town).length;
-      const killed = (ext(w).chickenGone || {})[town] || 0;
+      const killed = herdGone(w, town, "chicken");
       if (n + killed < 4) { const x = cx + 6 + (n % 3), y = cy + 10 + Math.floor(n / 3); if (walkable(w, x, y)) animals.push({ id: ++animalSeq, type: "chicken", town, x: x + 0.5, y: y + 0.5, hp: 1, vx: 0, vy: 0, t: 0, state: "idle", hurt: 0, cd: 0 }); }
     }
     for (const a of animals) {
@@ -2578,7 +2632,8 @@
         if (Math.random() < 0.6) { const ang = Math.random() * Math.PI * 2; a.vx = Math.cos(ang) * def.speed; a.vy = Math.sin(ang) * def.speed; } else { a.vx = a.vy = 0; }
       }
       const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
-      const okA = (x, y) => walkable(w, Math.floor(x), Math.floor(y)) && MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] < 0 && (def.town || !townAt(x, y) || a.state === "chase") && (!def.town || townAt(x, y) === a.town); // 짐승은 건물(마탑 포함) 안으로 들어오지 않는다
+      const inPen = (x, y) => x >= a.pen.x0 + 0.2 && x <= a.pen.x1 + 0.8 && y >= a.pen.y0 + 0.35 && y <= a.pen.y1 + 0.9;   /* 가축은 우리 안에서만 */
+      const okA = (x, y) => walkable(w, Math.floor(x), Math.floor(y)) && MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] < 0 && (a.pen ? inPen(x, y) : (def.town || !townAt(x, y) || a.state === "chase") && (!def.town || townAt(x, y) === a.town)); // 짐승은 건물(마탑 포함) 안으로 들어오지 않는다
       if (okA(nx, a.y)) a.x = nx; else a.vx = -a.vx;
       if (okA(a.x, ny)) a.y = ny; else a.vy = -a.vy;
     }
@@ -2589,7 +2644,7 @@
     const p = w.player;
     p.energy = Math.max(0, p.energy - 1);
     G.onSwing && G.onSwing();
-    const a = animals.find((x) => x.type !== "chicken" && dist(x.x, x.y, tx + 0.5, ty + 0.5) < 1.1);
+    const a = animals.find((x) => !ANIMAL[x.type].herd && dist(x.x, x.y, tx + 0.5, ty + 0.5) < 1.1);
     if (!a) return null;
     const t = hitAnimal(w, a, PUNCH, "주먹으로 쳤다");
     log(w, t); return t;
@@ -2603,10 +2658,10 @@
     const got = [];
     for (const [id, n] of def.drop) { const k = n + (w.player.job === "adventurer" && Math.random() < 0.5 ? 1 : 0); give(w, id, k, `${def.name} 사냥`); got.push(`${ITEMS[id].name} ${k}`); }
     if (root.Story) root.Story.onKill(w, a.type);
-    if (a.type === "chicken") {
-      const e = ext(w); e.chickenGone = e.chickenGone || {}; e.chickenGone[a.town] = (e.chickenGone[a.town] || 0) + 1;
-      crime(w, "livestock", null, 1, `${jo(w.player.name, "이/가")} ${w.towns[a.town].name}의 닭을 잡아 버렸다`);
-      log(w, "남의 닭을 잡았다. 마을 사람들이 도둑질로 여긴다.", "warn");
+    if (def.herd && a.town !== undefined && w.towns[a.town]) {   // 마을 가축: 주인이 있다
+      herdKilled(w, a.town, a.type);
+      crime(w, "livestock", null, 1, `${jo(w.player.name, "이/가")} ${w.towns[a.town].name}의 ${jo(def.name, "을/를")} 잡아 버렸다`);
+      log(w, `남의 ${jo(def.name, "을/를")} 잡았다. 마을 사람들이 도둑질로 여긴다.`, "warn");
     }
     return `${jo(def.name, "을/를")} 잡았다! (${got.join(", ")})`;
   }
@@ -3472,6 +3527,7 @@
     p.energy = Math.max(0, p.energy - 1);
     let hit = null, hd = R;
     for (const a of animals) {
+      if (ANIMAL[a.type].herd) continue;   // 돌멩이는 가축을 노리지 않는다 (docs/RANCH.md 3)
       const t = (a.x - sx) * ux + (a.y - 0.3 - sy) * uy;
       if (t < 0 || t > R) continue;
       const off = Math.abs((a.x - sx) * uy - (a.y - 0.3 - sy) * ux);
@@ -4765,7 +4821,7 @@
     flower: "들판의 들꽃을 딴다 (겨울 제외)", branch: "나무 밑에서 줍는다 (맨손, 같은 나무는 2일 뒤 다시)", stone: "바위 둘레에서 줍는다 (맨손, 다음 날 다시)",
     fiber: "마을 밖 풀밭이나 덤불에서 뜯는다 (맨손)", wood: "도끼로 나무를 벤다",
   };
-  const ANIMAL_ZONE = { rabbit: "들판", deer: "들판·숲", boar: "숲", wolf: "북쪽 황무지·숲, 밤", chicken: "마을 (잡으면 범죄)" };
+  const ANIMAL_ZONE = { rabbit: "들판", deer: "들판·숲", boar: "숲", wolf: "북쪽 황무지·숲, 밤", chicken: "공동 우리 (잡으면 범죄)", sheep: "공동 우리 (잡으면 범죄)", cow: "공동 우리 (잡으면 범죄)", pig: "공동 우리 (잡으면 범죄)" };
   const SKILL_SRC = { bread: "빵집 주인 기술: 밀 2개로 빵 3개", honey: "양봉가 기술: 하루 한 번", dish: "요리사 기술: 먹을거리 2개로" };
   function sourcesOf(w, id) {
     const it = ITEMS[id] || {}, out = [...(it.source || [])];
@@ -4789,7 +4845,7 @@
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, fDamage, feel, FEEL, punch, PUNCH, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, punch, PUNCH, hitAnimal, herdGone, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;

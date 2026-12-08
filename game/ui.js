@@ -254,7 +254,8 @@ function actionAt() {
   if (wa) return { label: wa.label, at: wa.at, run: () => wsRun(wa) };
   if (n) { const k = G.walkers.get(n.id); if (it.weapon && k && (k.fight || k.chase)) return { label: "공격", run: () => useTool(tx, ty) }; return { label: "말 걸기", run: () => openTalk(n.id), at: k ? [k.x, k.y, 40] : null }; }
   const an = G.animals.find((a) => Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1);
-  if (an && an.type === "chicken") return { at: [an.x, an.y, 16], label: "쓰다듬기", run: () => toast(pick1(["닭이 꼬꼬댁 하고 고개를 갸웃했다.", "닭이 손바닥을 콕 쪼았다.", "마을 사람이 기르는 닭이다. 순하다."])) }; // 마을 닭은 주인이 있다
+  const PET = { chicken: ["닭이 꼬꼬댁 하고 고개를 갸웃했다.", "닭이 손바닥을 콕 쪼았다.", "마을 사람이 기르는 닭이다. 순하다."], sheep: ["양이 매애 하고 운다.", "털이 폭신하다."], cow: ["소가 꼬리를 흔든다.", "소가 느릿하게 눈을 끔벅인다."], pig: ["돼지가 코를 킁킁댄다.", "돼지가 꿀꿀거린다."] };
+  if (an && G.ANIMAL[an.type].herd) return { at: [an.x, an.y, 16], label: "쓰다듬기", run: () => toast(pick1(PET[an.type] || PET.chicken)) }; // 마을 가축은 주인이 있다 (docs/RANCH.md)
   if (an && (it.weapon || it.act === "throw")) return { label: "공격", run: () => useTool(tx, ty) };   // 맨손이면 짐승은 Space(주먹질)로 친다: E는 그대로 줍기
   if (item === "hand" && G.sampleSpot && G.sampleSpot(W, tx, ty)) return { label: "표본 모으기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 14] }; // 마탑 수습
   const inB = G.insideBuilding(W), myHome = inB && G.MAP.buildings.find((b) => b.town === W.player.home && b.kind === "inn");
@@ -282,7 +283,7 @@ function padAction() {
   if (G.fight && !G.fight.done) return G.fightRepair(W, true) ? { label: "고치기", run: () => G.fightRepair(W) } : { label: "공격", run: () => fightKey("f") };
   const a = actionAt(); if (a.at) return a;
   const P = W.ppos, near = (x, y) => Math.hypot(x - P.x, y - P.y) < 1.6;
-  if (G.animals.some((x) => x.type !== "chicken" && near(x.x, x.y)) || G.visibleNPCs(W).some(({ k }) => (k.fight || k.chase) && near(k.x, k.y))) return { label: "공격", run: strikeFront };
+  if (G.animals.some((x) => !G.ANIMAL[x.type].herd && near(x.x, x.y)) || G.visibleNPCs(W).some(({ k }) => (k.fight || k.chase) && near(k.x, k.y))) return { label: "공격", run: strikeFront };
   return a;
 }
 /** 세상 행동 한 번: 몸짓을 보이고, 일이 끝났으면 결과를 알린다 */
@@ -296,7 +297,7 @@ function wsRun(wa) {
 function strikeFront() {
   didCard("tool");
   const P = W.ppos, near = (x, y) => Math.hypot(x - P.x, y - P.y);
-  const an = G.animals.filter((a) => a.type !== "chicken" && near(a.x, a.y) < 1.6).sort((a, b) => near(a.x, a.y) - near(b.x, b.y))[0];
+  const an = G.animals.filter((a) => !G.ANIMAL[a.type].herd && near(a.x, a.y) < 1.6).sort((a, b) => near(a.x, a.y) - near(b.x, b.y))[0];
   const foe = an ? null : G.visibleNPCs(W).filter(({ k }) => (k.fight || k.chase) && near(k.x, k.y) < 1.6).sort((a, b) => near(a.k.x, a.k.y) - near(b.k.x, b.k.y))[0];
   const t = an || (foe && foe.k);
   if (t) G.face(W, Math.floor(t.x), Math.floor(t.y));
@@ -376,8 +377,8 @@ function attackFront() {
   const e = G.ext(W), it = G.ITEMS[e.hot[e.sel]] || {};
   if (!it.weapon) { toast("공격하려면 먼저 무기를 손에 들어야 한다."); return; }
   const [tx, ty] = G.facingTile(W);
-  const ch = G.animals.find((a) => a.type === "chicken" && Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1);
-  if (ch && performance.now() - chickWarn > 4000) { chickWarn = performance.now(); toast("마을 사람이 기르는 닭이다. 잡으면 도둑질이 되어 수배된다. 그래도 잡으려면 F를 한 번 더.", "warn"); return; }
+  const ch = G.animals.find((a) => G.ANIMAL[a.type].herd && Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1);
+  if (ch && performance.now() - chickWarn > 4000) { chickWarn = performance.now(); toast(`마을 사람이 기르는 ${jo(G.ANIMAL[ch.type].name, "이다/다")}. 잡으면 도둑질이 되어 수배된다. 그래도 잡으려면 F를 한 번 더.`, "warn"); return; }
   const n = G.npcAtTile(W, tx, ty);
   if (n && performance.now() - chickWarn > 4000) { const k = G.walkers.get(n.id); if (!(k && (k.fight || k.chase))) { chickWarn = performance.now(); toast(`${n.name}에게 덤비면 폭행이 되어 수배된다. 그래도 하려면 F를 한 번 더.`, "warn"); return; } }
   useTool(tx, ty);
@@ -397,7 +398,7 @@ function nearPlace() {
     const fp = G.MAP.places.find((p) => p.kind === "fields" && p.town === ft);
     if (fp) return fp;
   }
-  return G.MAP.places.filter((p) => (p.town === t || p.kind === "camp" || p.kind === "tower") && p.kind !== "square").find((p) => {
+  return G.MAP.places.filter((p) => (p.town === t || p.kind === "camp" || p.kind === "tower") && p.kind !== "square" && p.kind !== "ranch").find((p) => {
     if (p.kind === "camp") return Math.abs(px - (p.x + 0.5)) <= 6.5 && py >= p.y - 5.5 && py <= p.y + 1.8;
     const bd = p.b !== undefined ? G.MAP.buildings[p.b] : null;
     const cx = bd ? bd.x + bd.w / 2 : p.x + 0.5;

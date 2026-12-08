@@ -1199,6 +1199,35 @@
         if (placed === null) t.note("이 자리에서는 마을 경계를 넘지 않아 장소 띠는 확인하지 못했다");
       } finally { G.onLog = L0; G.onPlace = P0; G.onGain = N0; }
     } },
+    { id: "ranchpen", name: "공동 우리 (docs/RANCH.md 4): 울타리 · 문 · 여물통 · 닭장, 가축은 우리 안에만 있고 주먹 · 돌멩이에 맞지 않으며, 잡으면 도둑질이 되고 다시 나지 않는다", run(t) {
+      const W = t.w, O = G.O, P = G.MAP.pens || {}, at = (x, y) => G.MAP.obj[G.MAP.I(x, y)];
+      const towns = Object.keys(P);
+      t.check(towns.length >= 3, `우리가 선 마을 ${towns.length}곳 (${towns.join(" · ")})`);
+      for (const town of towns) {
+        const pen = P[town], X0 = pen.x0 - 1, X1 = pen.x1 + 1, Y0 = pen.y0 - 1, Y1 = pen.y1 + 1;
+        let fence = 0, ring = 0; for (let x = X0; x <= X1; x++) for (const y of [Y0, Y1]) { ring++; fence += at(x, y) === O.FENCE; } for (let y = Y0 + 1; y < Y1; y++) for (const x of [X0, X1]) { ring++; fence += at(x, y) === O.FENCE; }
+        t.check(fence === ring - 1 && at(pen.gx, pen.gy) !== O.FENCE && G.walkable(W, pen.gx, pen.gy) && G.walkable(W, pen.gx, pen.gy - 1), `${town}: 울타리에 문이 하나, 문과 문 앞을 밟을 수 있다`);
+        let tr = 0, co = 0; for (let y = pen.y0; y <= pen.y1; y++) for (let x = pen.x0; x <= pen.x1; x++) { tr += at(x, y) === O.TROUGH; co += at(x, y) === O.COOP; }
+        t.check(tr === 1 && co === 1 && G.townAt(pen.gx + 0.5, pen.y1 + 0.5) === town && G.MAP.places.some((q) => q.town === town && q.kind === "ranch"), `${town}: 여물통 · 닭장, 우리는 그 마을 땅`);
+      }
+      const town = towns[0], pen = P[town], save = W.ppos;
+      W.ppos = { x: pen.gx + 0.5, y: pen.gy - 0.5 }; G.animals.length = 0;
+      G.updateAnimals(W, 0.1);
+      const herd = G.animals.filter((a) => a.town === town);
+      t.check(["chicken", "sheep", "cow", "pig"].every((k) => herd.some((a) => a.type === k && a.sheet === G.ANIMAL[k].sheet)), `가축 넷이 다 우리에 (${herd.map((a) => a.type).join(" ")})`);
+      for (let i = 0; i < 400; i++) G.updateAnimals(W, 0.05);
+      const inside = (a) => a.x >= pen.x0 && a.x <= pen.x1 + 1 && a.y >= pen.y0 && a.y <= pen.y1 + 1;
+      t.check(G.animals.filter((a) => a.town === town).every(inside), "스무 초를 걸어 다녀도 우리 밖으로 나가지 않는다");
+      const cow = G.animals.find((a) => a.town === town && a.type === "cow"), tx = Math.floor(cow.x), ty = Math.floor(cow.y);
+      G.animals.splice(0, G.animals.length, cow);
+      t.check(G.punch(W, tx, ty) === null && cow.hp === G.ANIMAL.cow.hp, "주먹질은 가축을 치지 않는다");
+      const crimes0 = W.events.length;
+      cow.hp = 0.1; const r = G.hitAnimal(W, cow, 1);
+      t.check(/잡았다/.test(r) && G.herdGone(W, town, "cow") === 1 && W.events.slice(crimes0).some((e) => /소를 잡아 버렸다/.test(e.text || e[2] || "")), "소를 잡으면 도둑질로 남는다");
+      G.animals.length = 0; G.updateAnimals(W, 0.1);
+      t.check(!G.animals.some((a) => a.town === town && a.type === "cow") && G.animals.some((a) => a.town === town && a.type === "sheep"), "잡힌 소는 다시 나지 않는다");
+      G.animals.length = 0; W.ppos = save;
+    } },
     { id: "punch", name: "맨손 주먹질: Space로 앞 칸 야생 짐승을 약하게 친다(토끼는 세 번에 잡힌다). 마을 닭은 치지 않고, 짐승이 없으면 허공에 휘두를 뿐", run(t) {
       const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.energy = 100;
       const tx = Math.floor(W.ppos.x) + 1, ty = Math.floor(W.ppos.y);
