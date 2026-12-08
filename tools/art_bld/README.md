@@ -11,3 +11,7 @@ game/tex/bld/kind/*.png (집 둘·여관·주점·대장간·신전·길드·시
 
 ## 건물 둘레 장식
 `python decor_gen.py gen` → `cut`(칸마다 떼어 목표 높이로, 4×3 한 장에 모은다) → `python refine.py snap refined decor`(격자 다듬기, 가로 한 줄로 늘어놓으면 빈칸이 커져 실패했다) → `final`. 결과는 game/tex/decor/. 지도(game.js buildMap)가 건물 앞 양 모서리 옆 풀밭에 O.DECOR 칸을 두고(사람이 비켜 간다), 화면은 옆 건물 종류에 어울리는 것을 그림자와 함께 그린다. 겨울엔 꽃을 뺀다. (처음엔 건물 앞면 위에 겹쳐 그렸는데 벽에 붙어 떠 보여 바꿨다)
+
+## 마계 그림
+`ART_WORK=<작업 폴더> python realm_gen.py gen` → `ORDER=…(덩어리 차례대로 이름, 남는 것은 skip) python realm_gen.py cut` → `python refine.py <작업>/snap <작업>/refined realm` → `KEEP_SNAP=gate,fort,castle,banner_foe,banner_ours,stake_broken,bones python realm_gen.py final`. 결과는 game/tex/realm/.
+격자 다듬기 결과가 아래 · 오른쪽으로 밀려 나와 그 자리에서 떼면 성 가장자리가 잘렸다: 이번엔 모두 다듬기 전 그림(KEEP_SNAP)을 썼다. 보랏빛 깃발이 지워지지 않게 마젠타는 r·b > 190, g < 90만 바탕으로 보고, 가장자리에 남은 마젠타 섞인 테는 먹색(#2a2226)으로 바꿨다.

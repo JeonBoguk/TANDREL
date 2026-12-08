@@ -1460,7 +1460,12 @@
     /** 싸움의 탄·경고·효과 (단색, 그라데이션 없이) */
     /** 가림막 그림: 바위 · 풀숲은 들판 그림 그대로, 상자 · 통은 살림살이 그림. 발치에 그림자 */
     coverProp(b, w, c, sx, sy) {
-      if (c.kind === "stake") {   /* 목책 말뚝: 나무 세 톤 + 짙은 테, 뾰족한 머리. 무너지면 그루터기 */
+      if (c.kind === "stake") {   /* 목책: 서 있으면 마을 방벽 그림(tex/dev/pali)에서 말뚝 한 칸 폭을 잘라 이어 붙이고, 무너지면 부러진 그루터기 */
+        const pali = devImg("pali"), stump = realmImg("stake_broken");
+        if (c.hp === 0 && stump) { blitFoot(b, stump, sx, sy + 2); return; }
+        if (c.hp !== 0 && pali) { const sw = 29, x0 = Math.abs(Math.floor(c.x * 16 * RES)) % (pali.width - sw); blitFoot(b, pali, sx, sy + 3, x0, sw);
+          if (c.hp > 0 && c.hp < c.max / 2) { b.fillStyle = "#2a2226"; b.fillRect(sx - 2, sy - 14, 1, 5); b.fillRect(sx - 1, sy - 10, 2, 1); }
+          return; }
         const h2 = c.hp === 0 ? 4 : 13;
         b.fillStyle = C.shadow; b.fillRect(sx - 2, sy + 1, 7, 2);
         b.fillStyle = "#2a2226"; b.fillRect(sx - 3, sy + 1 - h2, 6, h2 + 1); if (c.hp !== 0) b.fillRect(sx - 2, sy - h2 - 1, 4, 2);
@@ -1479,17 +1484,27 @@
       else { b.fillStyle = "#2a2226"; b.fillRect(sx - 6, sy - 9, 12, 11); b.fillStyle = "#7f5c45"; b.fillRect(sx - 5, sy - 8, 10, 9); }
       if (c.hp > 0 && c.hp < 3) { b.fillStyle = "#2a2226"; b.fillRect(sx - 3, sy - 6, 1, 4); b.fillRect(sx - 2, sy - 3, 3, 1); if (c.hp < 2) b.fillRect(sx + 2, sy - 8, 1, 5); }   /* 금이 간다 */
     }
-    /** 가 보지 않은 마계: 짙은 안개 칸 (두 톤 바둑, 가끔 옅은 결) */
+    /** 가 보지 않은 마계: 짙은 안개. 본 곳과 맞닿은 칸은 한 점 걸러 찍어(바둑 디더) 가장자리가 부드럽게 */
     realmFog(b, w, x0, x1, y0, y1) {
+      const seen = (x, y) => !G.inRealm(x + 0.5, y + 0.5) || G.realmSeen(w, x + 0.5, y + 0.5);
       for (let y = Math.max(0, y0); y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        const jx = ((x * 73 + y * 19) % 3) - 1, jy = ((x * 31 + y * 57) % 3) - 1;   /* 덩어리 가장자리를 칸마다 흔들어 들쭉날쭉하게 */
-        if (!G.inRealm(x + 0.5, y + 0.5) || G.realmSeen(w, x + 0.5 + jx, y + 0.5 + jy)) continue;
-        const [sx, sy] = this.toBuf(x, y); b.fillStyle = (x + y) % 2 ? "#2f262c" : "#352a31"; b.fillRect(sx, sy, TS, TS);
-        if ((x * 5 + y * 3) % 7 === 0) { b.fillStyle = "#4a3e48"; b.fillRect(sx + 3, sy + 6, 6, 1); }
+        if (seen(x, y)) continue;
+        const [sx, sy] = this.toBuf(x, y), edge = seen(x - 1, y) || seen(x + 1, y) || seen(x, y - 1) || seen(x, y + 1);
+        b.fillStyle = "#2b2329";
+        if (!edge) { b.fillRect(sx, sy, TS, TS); if ((x * 5 + y * 3) % 9 === 0) { b.fillStyle = "#3a2f37"; b.fillRect(sx + 4, sy + 7, 7, 1); b.fillRect(sx + 6, sy + 8, 4, 1); } continue; }
+        for (let py = 0; py < TS; py += 2) for (let px = (py / 2) % 2 ? 2 : 0; px < TS; px += 4) b.fillRect(sx + px, sy + py, 2, 2);   /* 2×2 바둑: 반쯤 가린 가장자리 */
       }
     }
     /** 마계 거점 건물: 관문(돌빛 아치) · 요새(검붉은 돌, 성가퀴) · 마왕성(보랏빛, 탑 셋). 빼앗은 곳엔 우리 깃발 */
     realmNode(b, nd, sx, sy) {
+      const im = realmImg(nd.kind);
+      if (im) {
+        b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 2, sy + 1, im.width / RES / 2 + 2, 3, 0, 0, Math.PI * 2); b.fill();
+        blitFoot(b, im, sx, sy + 2);
+        const bo = realmImg("bones"); if (bo && nd.kind !== "gate") { blitFoot(b, bo, sx - im.width / RES / 2 - 8, sy + 3); blitFoot(b, bo, sx + im.width / RES / 2 + 6, sy + 1); }
+        const bn = realmImg(nd.taken ? "banner_ours" : "banner_foe"); if (bn && (nd.taken || nd.kind === "gate")) blitFoot(b, bn, sx + im.width / RES / 2 - 6, sy + 3);   /* 빼앗은 곳엔 우리 깃발 */
+        return;
+      }
       const K = nd.kind === "castle" ? ["#2a2030", "#4a3a5a", "#6a5a7a"] : nd.kind === "fort" ? ["#3a2a30", "#6a4a52", "#8a6a72"] : ["#3a3a42", "#55565e", "#868890"];
       const hw = nd.kind === "castle" ? 38 : 22, h = nd.kind === "castle" ? 40 : 26, x = Math.round(sx - hw), y = Math.round(sy - h);
       b.fillStyle = C.shadow; b.fillRect(x + 3, sy - 1, hw * 2, 4);
@@ -1505,6 +1520,12 @@
     /** 관문의 깃발: 장대와 보랏빛 천. 맞을수록 천이 찢겨 짧아지고, 꺾이면 쓰러진 장대 */
     flagPost(b, f, sx, sy) {
       b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 1, 6, 2, 0, 0, Math.PI * 2); b.fill();
+      const fim = realmImg(f.hp > 0 ? "banner_foe" : "stake_broken");
+      if (fim) {   /* 그림 깃발: 맞으면 하얗게 번쩍, 꺾이면 부러진 장대 */
+        blitFoot(b, f.hurt > 0 && f.hp > 0 && this.whiteFlash ? this.whiteFlash(fim) : fim, sx, sy + 1);
+        if (f.hp > 0) { const top = sy - fim.height / RES - 6; b.fillStyle = "#1a1410"; b.fillRect(sx - 9, top, 18, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - 8, top + 1, Math.round(16 * f.hp / f.max), 1); }
+        return;
+      }
       if (f.hp <= 0) { b.fillStyle = "#2a2226"; b.fillRect(sx - 10, sy - 2, 20, 3); b.fillStyle = "#7f5c45"; b.fillRect(sx - 9, sy - 1, 18, 1); return; }
       b.fillStyle = "#2a2226"; b.fillRect(sx - 2, sy - 34, 4, 35); b.fillStyle = "#7f5c45"; b.fillRect(sx - 1, sy - 33, 2, 33); b.fillStyle = "#ad8a68"; b.fillRect(sx - 1, sy - 33, 1, 33);
       const L = Math.max(4, Math.round(16 * f.hp / f.max)), wv = Math.floor(this.t * 4) % 2;
@@ -1919,9 +1940,9 @@
     ctx.fillStyle = "#2a6cb0"; ctx.fillRect(0, 0, r.width, r.height);
     ctx.drawImage(base, ox, oy, MW * s, MH * s);
     const pt = (x, y) => [ox + x * s, oy + y * s];
-    if (G.REALM && G.REALM.y1 > 0) {   /* 마계: 가 본 곳만 (4칸 덩어리) */
-      for (let y = 0; y <= G.REALM.y1 + 1; y += 4) for (let x = Math.floor((G.REALM.gx - 48) / 4) * 4; x <= G.REALM.gx + 48; x += 4) {
-        if (!G.inRealm(x + 2, y + 2) || G.realmSeen(w, x + 2, y + 2)) continue; const [a, c] = pt(x, y); ctx.fillStyle = "#2f262c"; ctx.fillRect(a, c, 4 * s + 0.5, 4 * s + 0.5);
+    if (G.REALM && G.REALM.y1 > 0) {   /* 마계: 가 본 곳만 (2칸 덩어리) */
+      for (let y = 0; y <= G.REALM.y1 + 1; y += 2) for (let x = Math.floor((G.REALM.gx - 48) / 2) * 2; x <= G.REALM.gx + 48; x += 2) {
+        if (!G.inRealm(x + 1, y + 1) || G.realmSeen(w, x + 1, y + 1)) continue; const [a, c] = pt(x, y); ctx.fillStyle = "#2b2329"; ctx.fillRect(a, c, 2 * s + 0.5, 2 * s + 0.5);
       }
       const ch = w.war && w.war.active && G.ensureChain && G.ensureChain(w);
       if (ch) for (const nd of [...ch.nodes, { ...ch.castle, kind: "castle" }]) { if (!G.realmSeen(w, nd.x, nd.y - 1)) continue; const [a, c] = pt(nd.x, nd.y - 1), r = full ? 5 : 3; ctx.fillStyle = "#2a2226"; ctx.fillRect(a - r - 1, c - r - 1, r * 2 + 2, r * 2 + 2); ctx.fillStyle = nd.taken ? "#526a80" : "#8a6a94"; ctx.fillRect(a - r, c - r, r * 2, r * 2); }
@@ -2091,6 +2112,15 @@
     for (const k of ks) { const im = new Image(); im.onload = () => { DEVIMG.img[k] = im; if (++n === ks.length) DEVIMG.meta = m; }; im.src = `tex/dev/${k}.png`; }
   }).catch(() => {});
   const devImg = (kind) => (DEVIMG.meta && DEVIMG.img[kind]) || null;
+  /* 마계 그림 (tools/art_bld/realm_gen.py → game/tex/realm): 관문 · 요새 · 마왕성 · 깃발 · 부러진 말뚝 · 뼈 */
+  const REALMT = { meta: null, img: {} };
+  if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/realm/realm.json").then((r) => r.json()).then((m) => {
+    const ks = Object.keys(m); let n = 0;
+    for (const k of ks) { const im = new Image(); im.onload = () => { REALMT.img[k] = im; if (++n === ks.length) REALMT.meta = m; }; im.src = `tex/realm/${k}.png`; }
+  }).catch(() => {});
+  const realmImg = (k) => (REALMT.meta && REALMT.img[k]) || null;
+  /** 그림 한 장을 발끝(가운데 아래)이 (fx, fy)에 오게 (RES 2: 그림 2픽셀 = 세계 1픽셀) */
+  const blitFoot = (b, im, fx, fy, sx0 = 0, sw = im.width) => b.drawImage(im, sx0, 0, sw, im.height, Math.round((fx - sw / RES / 2) * RES) / RES, Math.round((fy - im.height / RES) * RES) / RES, sw / RES, im.height / RES);
   const DEV_OBJ = () => ({ [O.PALIV]: "paliv", [O.STONEWV]: "stonewv", [O.WELL]: "well", [O.FOUNTAIN]: "fountain", [O.STALL]: "stall", [O.STALL2]: "stall2", [O.PALI]: "pali", [O.STONEW]: "stonew", [O.SITE]: "site", [O.DEVSIGN]: "devsign" });
   /** 발전표 칸 그림: 시설 · 단계 → 16×24 캔버스 (크게 보여도 도트 그대로) */
   root.drawDevIcon = (fac, st, size = 48) => {

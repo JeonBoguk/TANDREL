@@ -312,27 +312,28 @@
     const L = A.lordOf(w) || {}, E = EL(), kinds = foeKinds(w, "demon"), { gx, gy } = REALM;
     const n = clamp(2 + ((L.cunning ?? 0.5) > 0.6 ? 1 : 0) + ((L.greed ?? 0.5) > 0.6 ? 1 : 0) - ((L.pride ?? 0.5) > 0.7 ? 1 : 0), 1, 4);   /* 교활 · 욕심은 요새를 늘리고, 오만은 제가 나선다 */
     const seed = (war.lord_index || 0) * 7 + w.day;
-    const nodes = [{ id: "gate", kind: "gate", name: "마계 관문", x: gx, y: gy - 33 }];   /* 들판 싸움터(진지 너머 10칸)보다 더 너머 */
+    const gateY = gy - 33, castleY = Math.max(12, gy - 58), fy = Math.min(gateY - 4, castleY + 4);   /* 관문은 들판 싸움터(진지 너머 10칸)보다 더 너머, 마왕성은 지도 위 끝에서 10칸 안쪽(카메라가 닿게), 요새는 그 사이 */
+    const nodes = [{ id: "gate", kind: "gate", name: "마계 관문", x: gx, y: gateY }];
     const els = [...kinds, ...["fire", "shadow", "storm", "frost", "wind"].filter((k) => !kinds.includes(k))];   /* 요새마다 다른 속성 (마왕 성격의 속성부터) */
-    for (let i = 0; i < n; i++) { const el = els[i % els.length], en = E[el] ? E[el].name : "어둠"; nodes.push({ id: "fort" + i, kind: "fort", el, name: `${en} 요새`, officer: `간부 ${OFFICERS[(seed + i * 3) % OFFICERS.length]}`, x: gx + Math.round((i - (n - 1) / 2) * 16), y: gy - 44 - (i % 2) * 4 }); }
-    war.chain = { at: 0, nodes, castle: { x: gx, y: Math.max(5, gy - 58) }, lord: war.lord_index || 0 };
+    for (let i = 0; i < n; i++) { const el = els[i % els.length], en = E[el] ? E[el].name : "어둠"; nodes.push({ id: "fort" + i, kind: "fort", el, name: `${en} 요새`, officer: `간부 ${OFFICERS[(seed + i * 3) % OFFICERS.length]}`, x: gx + [-12, 12, -26, 26][i], y: fy + (i % 2) * 3 }); }   /* 마왕성 바로 밑은 비우고 양옆으로 */
+    war.chain = { at: 0, nodes, castle: { x: gx, y: castleY }, lord: war.lord_index || 0 };
     return war.chain;
   }
-  /** 마계는 가 본 곳만 열린다 (4칸 덩어리). 관문 둘레는 진지에서 보인다 */
-  const seenKey = (x, y) => `${Math.floor(x / 4)},${Math.floor(y / 4)}`;
+  /** 마계는 가 본 곳만 열린다 (2칸 덩어리). 관문 둘레는 진지에서 보인다 */
+  const seenKey = (x, y) => `${Math.floor(x / 2)},${Math.floor(y / 2)}`;   /* 2칸 덩어리 */
   function realmSeen(w, x, y) {
     if (!inRealm(x, y)) return true;
-    if (Math.hypot(x - REALM.gx, y - (REALM.gy - 33)) < 8) return true;
+    if (Math.hypot(x - REALM.gx, y - (REALM.gy - 33)) < 5) return true;
     const e = w && w.ext; return !!(e && e.realmSeen && e.realmSeen[seenKey(x, y)]);
   }
   function revealRealm(w) {
     const p = w.ppos; if (!p || !inRealm(p.x, p.y)) return; const e = ext(w); e.realmSeen = e.realmSeen || {};
-    for (let dy = -7; dy <= 7; dy += 2) for (let dx = -7; dx <= 7; dx += 2) if (dx * dx + dy * dy <= 52) e.realmSeen[seenKey(p.x + dx, p.y + dy)] = 1;
+    for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) if (dx * dx + dy * dy <= 50) e.realmSeen[seenKey(p.x + dx, p.y + dy)] = 1;
   }
   /** 거점 건물 자리 (걸어 들어가지 못한다): 관문 3×2, 요새 3×2, 마왕성 5×3 */
   function nodeAt(w, x, y) {
     const ch = w && w.war && w.war.chain; if (!ch || !ch.nodes) return null;
-    for (const nd of [...ch.nodes, { ...ch.castle, kind: "castle" }]) { const hw = nd.kind === "castle" ? 2.5 : 1.5, hh = nd.kind === "castle" ? 3 : 2; if (x > nd.x - hw && x < nd.x + hw && y > nd.y - hh && y < nd.y) return nd; }
+    for (const nd of [...ch.nodes, { ...ch.castle, kind: "castle" }]) { const hw = nd.kind === "fort" ? 1.1 : 2.3, hh = 1.3; if (x > nd.x - hw && x < nd.x + hw && y > nd.y - hh && y < nd.y + 0.1) return nd; }   /* 그림 앞면 너비 (관문 · 마왕성 4.7칸, 요새 2.3칸) */
     return null;
   }
   // ================================================================ 집 공사
@@ -1199,8 +1200,8 @@
     const p = w.player;
     if (kind === "frontline") { const c = placeOf(FRONT, "camp"); return openGround(w, c.x, c.y - 10); }
     const ch = ensureChain(w);
-    if (kind === "assault") { const nd = ch && ch.nodes[ch.at]; if (nd) return openGround(w, nd.x, nd.y + 4); const c = placeOf(FRONT, "camp"); return openGround(w, c.x, c.y - 12); }   /* 치러 갈 다음 거점 앞 */
-    if (kind === "defend") { const nd = ch && ch.at > 0 && ch.nodes[ch.at - 1]; if (nd) return openGround(w, nd.x, nd.y + 4); const T = TOWN_POS[FRONT]; return openGround(w, T[0], T[1] - 8); }   /* 지킬 곳: 마지막에 얻은 거점, 없으면 국경 마을 목책 앞 */
+    if (kind === "assault") { const nd = ch && ch.nodes[ch.at]; if (nd) return walkable(w, Math.floor(nd.x), Math.floor(nd.y + 4)) ? [nd.x + 0.5, nd.y + 4] : openGround(w, nd.x, nd.y + 4); const c = placeOf(FRONT, "camp"); return openGround(w, c.x, c.y - 12); }   /* 치러 갈 다음 거점 앞 */
+    if (kind === "defend") { const nd = ch && ch.at > 0 && ch.nodes[ch.at - 1]; if (nd) return walkable(w, Math.floor(nd.x), Math.floor(nd.y - 5)) ? [nd.x + 0.5, nd.y - 5] : openGround(w, nd.x, nd.y - 5);   /* 우리 거점의 마계 쪽(북쪽): 적은 더 깊은 마계에서 온다 */ const T = TOWN_POS[FRONT]; return openGround(w, T[0], T[1] - 8); }   /* 지킬 곳: 마지막에 얻은 거점, 없으면 국경 마을 목책 앞 */
     const N = w.natWar, T = TOWN_POS[N.town], foeNat = natSide(w) === N.a ? N.b : N.a;
     const ft = Object.values(w.towns).filter((t) => t.nation === foeNat && TOWN_POS[t.id]).map((t) => TOWN_POS[t.id]);
     const [fx0, fy0] = ft.length ? ft.reduce((a, b) => (Math.hypot(b[0] - T[0], b[1] - T[1]) < Math.hypot(a[0] - T[0], a[1] - T[1]) ? b : a)) : [T[0], T[1] - 40];
