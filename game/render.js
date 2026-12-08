@@ -1694,7 +1694,7 @@
         shadow(cx, by + 1, 8, 2.5);
         if (stone) { const hs = this.wallTopH(top); b.drawImage(hs, ((x % 3) + 3) % 3 * P, 0, P, hs.height, cx - 8, t0 - 24, TS, hs.height / RES); b.fillStyle = INK;   /* 가로 성벽 위 통로 (뒤 성가퀴 · 길): 앞 성가퀴가 아랫단을 가린다 */
           if (!hW && !corner) edge(cx - 8, t0 - 24, t0 - 6); if (!hE && !corner) edge(cx + 3.5, t0 - 24, t0 - 6); }   /* 끝 조각: 길 끝을 성가퀴로 막는다 */
-        if (corner && stone && at(0, -1) === V) vclip(t0 - 24, t0);   /* 아래 모서리: 남북 통로가 동서 통로를 지나 앞 성가퀴 뒤로 들어간다 */
+        if (corner && stone && at(0, -1) === V) { b.save(); b.beginPath(); b.rect(hE ? cx - 8 : cx - 3.5, t0 - 24, 11.5, 24); b.clip(); strip(t0 - 2 * TS); strip(t0 - TS); b.restore(); }   /* 아래 모서리: 남북 통로가 앞 성가퀴 뒤까지 내려오고, 안쪽 성가퀴는 빼서 동서 통로와 트인다 */
         b.drawImage(front, X, 0, P, front.height, cx - 8, by + 2 - dh, TS, dh);   /* 가로 세 칸이 그림 한 장을 차례로 나눠 그린다: 이음매가 안 보이게 */
         if (!hW && !corner && !stone) b.drawImage(front, 0, 0, 6, front.height, cx - 11, by + 2 - dh, 3, dh);   /* 열린 끝: 그림의 끝 마무리 (성벽은 통로 끝과 맞춰 칸 끝에서 자른다) */
         if (stone && !corner) { b.fillStyle = INK; if (!hW) b.fillRect(cx - 8, by + 2 - dh, 0.5, dh); if (!hE) b.fillRect(cx + 7.5, by + 2 - dh, 0.5, dh); }
