@@ -1132,6 +1132,9 @@
         if (o === O.MOUND && Math.floor(this.t * 2 + y) % 3 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 2, by - 7, 1, 1); }
         return;
       }
+      if (o >= O.WELL && o <= O.DEVSIGN) { const sx0 = cx - 8, sy0 = by - 13; b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 8, 2.5, 0, 0, Math.PI * 2); b.fill();
+        const di = devImg(DEV_OBJ()[o], this.t); if (di) { b.drawImage(di, Math.round(cx - di.width / 2), by + 2 - di.height); return; }
+        devPaint((ox, oy, w2, h2, col) => { b.fillStyle = col; b.fillRect(sx0 + ox, sy0 + oy, w2, h2); }, DEV_OBJ()[o], this.t); return; }   /* 마을 발전 그림 */
       if (o === O.REST || o === O.MONUMENT) { this.restProp(b, w, x, y, o, cx, by, v); return; }
       if (ART && o === O.FENCE) {
         const Wd = ART.RAMP.wood, R = (ox, oy, w2, h2, c) => { b.fillStyle = c; b.fillRect(sx + ox, by + oy, w2, h2); };
@@ -1976,5 +1979,45 @@
     const [sx, sy, sw, sh] = big && src.width >= 88 ? [24, 18, 40, 62] : [0, 0, src.width, src.height];   /* 32×48 그림 둘레의 빈 칸을 잘라 사람만 */
     c.width = sw; c.height = sh; c.getContext("2d").drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh); c.style.width = sw * (scale || 1) + "px"; c.style.height = sh * (scale || 1) + "px"; c.style.imageRendering = "pixelated"; return c; };
   root.drawPortrait = (n, size, isPlayer) => { const src = portrait(n, isPlayer), c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); c.style.width = size + "px"; c.style.height = size + "px"; c.style.imageRendering = "pixelated"; return c; };
+  /* 마을 발전 그림 (docs/TOWN_GROWTH.md 7): 16px 칸 하나, 빛은 왼쪽 위, 굵은 외곽선. R(x, y, w, h, 색)은 칸 왼쪽 위 기준 */
+  function devPaint(R, kind, t) {
+    const INKc = "#26180f";
+    switch (kind) {
+      case "well": R(1, 6, 14, 9, INKc); R(2, 7, 12, 7, "#8f877b"); R(2, 7, 12, 2, "#b8b0a2"); R(4, 9, 8, 3, "#2a3a5a"); R(1, -6, 2, 13, INKc); R(13, -6, 2, 13, INKc); R(2, -5, 1, 11, "#a8743f"); R(13, -5, 1, 11, "#7a5230");
+        R(0, -9, 16, 4, INKc); R(1, -8, 14, 2, "#c04a4a"); R(1, -6, 14, 1, "#93362c"); R(7, -4, 2, 6, "#d8d0c0"); break;
+      case "fountain": R(0, 6, 16, 9, INKc); R(1, 7, 14, 7, "#9aa0a8"); R(1, 7, 14, 1, "#c8ced6"); R(2, 9, 12, 3, "#4a7ac0"); R(3, 9, 10, 1, "#8ac0e8"); R(5, 0, 6, 8, INKc); R(6, 1, 4, 6, "#b8bec6"); R(6, 1, 4, 1, "#dfe4ea");
+        R(4, -3, 8, 4, INKc); R(5, -2, 6, 2, "#8ac0e8"); { const k = Math.floor(t * 4) % 2; R(4 - k, -5, 1, 4, "#8ac0e8"); R(11 + k, -5, 1, 4, "#8ac0e8"); } break;
+      case "stall": case "stall2": { const st = kind === "stall2"; R(1, -7, 2, 20, INKc); R(13, -7, 2, 20, INKc); R(2, -6, 1, 18, "#a8743f"); R(13, -6, 1, 18, "#7a5230");
+        R(0, -9, 16, 5, INKc); for (let i = 1; i < 15; i += 2) R(i, -8, 2, 3, st ? (i % 4 === 1 ? "#e0c060" : "#f4f0e6") : (i % 4 === 1 ? "#c04a4a" : "#f4f0e6"));
+        R(1, 6, 14, 7, INKc); R(2, 7, 12, 5, st ? "#9aa0a8" : "#b07a44"); R(2, 7, 12, 1, st ? "#c8ced6" : "#d29a5c"); R(3, 4, 3, 3, "#d0803a"); R(7, 4, 3, 3, "#6f8f33"); R(11, 4, 2, 3, "#c04a4a"); break; }
+      case "pali": for (let i = 0; i < 16; i += 4) { R(i, -6, 4, 21, INKc); R(i + 1, -5, 2, 19, "#a8743f"); R(i + 1, -5, 1, 19, "#c99a62"); R(i + 1, -7, 2, 2, INKc); } R(0, 6, 16, 2, "#5a3a20"); break;
+      case "stonew": R(0, -6, 16, 21, INKc); R(1, -5, 14, 19, "#8f877b"); R(1, -5, 14, 2, "#b8b0a2"); for (const [x, y] of [[1, 0], [8, 0], [4, 5], [11, 5], [1, 10], [8, 10]]) R(x, y, 6, 1, "#6a6458");
+        R(1, -9, 4, 4, INKc); R(2, -8, 2, 3, "#b8b0a2"); R(11, -9, 4, 4, INKc); R(12, -8, 2, 3, "#b8b0a2"); break;
+      case "site": R(0, 9, 16, 1, "#c8b070"); R(1, 2, 1, 9, INKc); R(14, 2, 1, 9, INKc); R(1, 3, 14, 1, "#e0d0a0"); R(4, 7, 8, 6, INKc); R(5, 8, 6, 4, "#9aa0a8"); R(5, 8, 6, 1, "#c8ced6"); R(7, 5, 4, 3, INKc); R(8, 6, 2, 1, "#a8743f"); break;
+      case "devsign": R(7, 0, 2, 14, INKc); R(7, 1, 1, 12, "#a8743f"); R(1, -7, 14, 9, INKc); R(2, -6, 12, 7, "#e8d6a6"); R(2, -6, 12, 1, "#f6ead0"); R(4, -4, 5, 1, "#6b4528"); R(4, -2, 7, 1, "#6b4528"); R(11, -5, 2, 3, "#c04a4a"); break;
+      case "creek": R(0, 5, 16, 6, "#4a7ac0"); R(0, 5, 16, 1, "#8ac0e8"); R(10, 1, 4, 4, INKc); R(11, 2, 2, 2, "#a8743f"); break;
+      case "stones": R(0, 3, 16, 10, "#4a7ac0"); for (const x of [1, 6, 11]) { R(x, 6, 4, 4, INKc); R(x + 1, 7, 2, 2, "#b8b0a2"); } break;
+      case "bridge2": R(0, 3, 16, 10, "#4a7ac0"); R(0, 5, 16, 6, INKc); R(0, 6, 16, 4, "#a8743f"); for (let x = 2; x < 16; x += 4) R(x, 6, 1, 4, "#7a5230"); break;
+      case "bridge3": R(0, 3, 16, 10, "#4a7ac0"); R(0, 4, 16, 7, INKc); R(0, 5, 16, 5, "#9aa0a8"); R(0, 5, 16, 1, "#c8ced6"); R(3, 9, 3, 3, "#4a7ac0"); R(10, 9, 3, 3, "#4a7ac0"); break;
+      case "empty": R(1, 9, 14, 4, "#c8b070"); break;
+      case "fence": R(0, 4, 16, 2, INKc); R(0, 8, 16, 2, INKc); R(0, 4, 16, 1, "#a8743f"); R(0, 8, 16, 1, "#a8743f"); for (const x of [1, 7, 13]) { R(x, 1, 2, 12, INKc); R(x, 2, 1, 10, "#a8743f"); } break;
+    }
+  }
+  /* 구운 그림 (tools/art_dev/bake_dev.py → game/tex/dev): 있으면 그것, 없으면 위의 코드 그림 */
+  const DEVIMG = { meta: null, img: {} };
+  if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/dev/dev.json").then((r) => r.json()).then((m) => {
+    const ks = Object.keys(m); let n = 0;
+    for (const k of ks) { const im = new Image(); im.onload = () => { DEVIMG.img[k] = im; if (++n === ks.length) DEVIMG.meta = m; }; im.src = `tex/dev/${k}.png`; }
+  }).catch(() => {});
+  const devImg = (kind, t) => { if (!DEVIMG.meta) return null; const k = kind === "fountain" && Math.floor(t * 3) % 2 ? "fountain1" : kind; return DEVIMG.img[k] || null; };
+  const DEV_OBJ = () => ({ [O.WELL]: "well", [O.FOUNTAIN]: "fountain", [O.STALL]: "stall", [O.STALL2]: "stall2", [O.PALI]: "pali", [O.STONEW]: "stonew", [O.SITE]: "site", [O.DEVSIGN]: "devsign" });
+  /** 발전표 칸 그림: 시설 · 단계 → 16×24 캔버스 (크게 보여도 도트 그대로) */
+  root.drawDevIcon = (fac, st, size = 48) => {
+    const kind = { well: ["creek", "well", "fountain"], bridge: ["stones", "bridge2", "bridge3"], market: ["empty", "stall", "stall2"], wall: ["fence", "pali", "stonew"] }[fac][st - 1];
+    const c = document.createElement("canvas"); c.width = 24; c.height = 30; const x = c.getContext("2d"), di = devImg(kind, 0);
+    if (di) x.drawImage(di, Math.round((24 - di.width) / 2), 30 - di.height);
+    else devPaint((ox, oy, w2, h2, col) => { x.fillStyle = col; x.fillRect(ox + 4, oy + 14, w2, h2); }, kind, 0);   /* 빈 광장 · 울타리는 코드 그림 */
+    c.style.width = Math.round(size * 24 / 30) + "px"; c.style.height = size + "px"; c.style.imageRendering = "pixelated"; return c;
+  };
   root.drawMap = drawMap; root.mapBase = baseMap;   /* 시계 뒷면 지도: 한 칸 = 한 점 */
 })(typeof window !== "undefined" ? window : globalThis);

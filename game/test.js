@@ -637,6 +637,22 @@
       const down = G.unhangStale(W); t.check(!T.shelf.includes(ds[0].id) && T.shelf.includes(ds[1].id) && down.length >= 1, `이레 동안 안 팔린 것만 내린다 (${down.join(", ")})`);
       t.check(G.myDesigns(W).some((d) => d.id === ds[0].id), "내린 도안은 옷장에 남는다");
     } },
+    { id: "towndev", name: "마을 발전: 순서표대로 공사가 서고, 모금이 차면 공사 일, 다 지으면 단계가 오르고 지도에 그림이 선다 (docs/TOWN_GROWTH.md)", run(t) {
+      const W = t.w, p = t.p(), town = p.town, d = G.devOf(W, town), order = G.DEV_ORDER[town] || ["well", "market", "wall", "bridge"];
+      t.check(d.proj && d.proj.fac === order[0] && d.proj.to === 2, `첫 공사: ${d.proj && G.devName(d.proj)}`);
+      const [cx, cy] = G.TOWN_POS[town]; t.check(G.devSignAt(W, cx + 4, cy - 2) === town, "광장 곁에 공사 표지판");
+      t.check(!G.devWork(W, town).ok, "모금 전엔 공사 일이 없다");
+      p.gold = 1000; let n = 0; while (!d.proj.started && n++ < 100) G.devDonate(W, town, 10);
+      t.check(d.proj.started && d.proj.fund === d.proj.need, `보태서 모금이 찼다 (${d.proj.need}닢)`);
+      p.energy = 100; const r = G.devWork(W, town); t.check(r.ok && d.proj.got === 1, r.text);
+      t.check(!G.devWork(W, town).ok, "공사 일은 하루 한 번");
+      const fac = d.proj.fac; for (let k = 0; k < 30 && d.lv[fac] < 2; k++) G.devDawn(W);
+      t.check(d.lv[fac] === 2 && d.proj && d.proj.fac === order[1], `다 지으면 ${fac} 2단계, 다음은 ${d.proj && G.devName(d.proj)}`);
+      t.check(W.events.some((e) => e && e.kind === "town_dev" && e.town === town), "소식이 남는다");
+      const want = { well: G.O.WELL, market: G.O.STALL, wall: G.O.PALI }[fac];
+      if (want) { let found = false; for (let y = cy - 12; y <= cy + 17 && !found; y++) for (let x = cx - 18; x <= cx + 17; x++) if (G.objAt(W, x, y) === want) { found = true; break; } t.check(found, `지도에 ${fac} 그림`); }
+      const w2 = A.World.deserialize(W.serialize()); G.setup(w2); t.check(G.devOf(w2, town).lv[fac] === 2, "저장했다 불러와도 단계가 남는다"); G.setup(W);
+    } },
     { id: "hudmap", name: "시계 뒷면 지도: 내 둘레와 갈 곳·식구 자리가 지도 안에서 잡힌다 (docs/UI_HUD_V2.md 4)", run(t) {
       const W = t.w, e = t.e(), inMap = (x, y) => x >= 0 && y >= 0 && x < G.MW && y < G.MH;
       t.check(inMap(Math.floor(W.ppos.x), Math.floor(W.ppos.y)), "내 자리는 지도 안");

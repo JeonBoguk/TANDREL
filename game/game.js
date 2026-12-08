@@ -15,8 +15,8 @@
   const FRONT = (A.CONTENT.towns.find((t) => t.border) || A.CONTENT.towns[0]).id; // 마왕군과 맞닿은 국경 마을
   const MW = Math.max(300, ...A.CONTENT.towns.map((t) => t.pos[0] + 22)), MH = Math.max(200, ...A.CONTENT.towns.map((t) => t.pos[1] + 22));
   const T = { GRASS: 0, DIRT: 1, SAND: 2, WATER: 3, DEEP: 4, CLIFF: 5, FLOOR: 6, PAVE: 7, FIELD: 8, WASTE: 9, BRIDGE: 10, GRAVEL: 11 };
-  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14, DECOR: 15, REST: 16, MONUMENT: 17 };   /* REST·MONUMENT: 잠든 곳·기념비 (U7) */
-  const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN, O.DECOR]);
+  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14, DECOR: 15, REST: 16, MONUMENT: 17, WELL: 18, FOUNTAIN: 19, STALL: 20, STALL2: 21, PALI: 22, STONEW: 23, SITE: 24, DEVSIGN: 25 };   /* 18~25: 마을 발전 (docs/TOWN_GROWTH.md) */   /* REST·MONUMENT: 잠든 곳·기념비 (U7) */
+  const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN, O.DECOR, O.WELL, O.FOUNTAIN, O.STALL, O.STALL2, O.PALI, O.STONEW, O.SITE, O.DEVSIGN]);
   const TOWN_BOX = { x0: -17, x1: 16, y0: -11, y1: 16 };
   const BUILD_DEF = [
     { kind: "tavern", name: "주점", x: 4, y: -8, w: 7, h: 5 },
@@ -170,6 +170,15 @@
       // 마을 안 과일나무와 꽃
       for (const [ox, oy] of [[14, 10], [-15, 11], [11, -10], [-6, -2]]) obj[I(cx + ox, cy + oy)] = O.APPLE;
       for (let k = 0; k < 18; k++) { const x = cx + Math.floor(h2(k, cx, 7) * 32) - 16, y = cy + Math.floor(h2(k, cy, 8) * 26) - 10; if (getT(x, y) === T.GRASS && solid[I(x, y)] < 0 && !obj[I(x, y)]) obj[I(x, y)] = O.FLOWER; }
+      // 마을 발전: 공사 표지판은 늘, 단계가 오른 시설은 그 그림, 공사 중이면 공사 터 (docs/TOWN_GROWTH.md 7)
+      { const DV = (mods["#dev"] || {})[town] || {}, put = (ox, oy, o) => { const x = cx + ox, y = cy + oy; if (inb(x, y) && solid[I(x, y)] < 0 && [O.NONE, O.FLOWER].includes(obj[I(x, y)])) obj[I(x, y)] = o; };
+        put(4, -2, O.DEVSIGN);   /* 광장 오른쪽 위 풀밭 (주점 아래) */
+        if ((DV.well || 1) >= 2) put(5, -2, DV.well >= 3 ? O.FOUNTAIN : O.WELL); else if (DV.site === "well") put(5, -2, O.SITE);
+        if ((DV.market || 1) >= 2) { const o = DV.market >= 3 ? O.STALL2 : O.STALL; put(2, 2, o); put(-2, 2, o); } else if (DV.site === "market") put(2, 2, O.SITE);
+        if ((DV.wall || 1) >= 2) { const o = DV.wall >= 3 ? O.STONEW : O.PALI, X0 = TOWN_BOX.x0, X1 = TOWN_BOX.x1, Y0 = TOWN_BOX.y0, Y1 = TOWN_BOX.y1;
+          for (const [ax, ay, sx, sy] of [[X0, Y0, 1, 1], [X1, Y0, -1, 1], [X0, Y1, 1, -1], [X1, Y1, -1, -1]]) for (let k = 0; k < 3; k++) { put(ax + sx * k, ay, o); put(ax, ay + sy * k, o); } }
+        else if (DV.site === "wall") put(TOWN_BOX.x0 + 1, TOWN_BOX.y0 + 1, O.SITE);
+        if (DV.site === "bridge") put(5, -2, O.SITE); }
     }
     // 전선 진지
     const [gx, gy] = TOWN_POS[FRONT];
@@ -292,6 +301,7 @@
     for (const a of Object.values((w && w.assets) || {})) { const h = a.mods || {}; if (a.kind === "house" && (h.dx || h.dw || h.dh)) out[`${a.town}:${a.hid}`] = { dx: h.dx || 0, dw: h.dw || 0, dh: h.dh || 0 }; }
     const extra = {}; for (const t of Object.values((w && w.towns) || {})) if (t.extra && t.extra.length) extra[t.id] = [...t.extra];
     if (Object.keys(extra).length) out["#houses"] = extra;
+    const td = w && w.land && w.land.townDev; if (td) { const dv = {}; for (const [t, d] of Object.entries(td)) dv[t] = { ...d.lv, site: d.proj && d.proj.started ? d.proj.fac : null }; out["#dev"] = dv; }   // 마을 발전 단계
     const rd = w && w.roads; if (rd && (Object.keys(rd.t || {}).length || Object.keys(rd.l || {}).length)) out["#roads"] = { t: { ...rd.t }, l: { ...rd.l } };   // 길 등급 (엔진 roadLife)
     for (const [town, h] of Object.entries((w && w.innMods) || {})) { const o = out[town] = out[town] || { dx: 0, dw: 0, dh: 0 }; o.dx += h.dx || 0; o.dw += h.dw || 0; o.dh += h.dh || 0; }
     return out;
@@ -1783,6 +1793,66 @@
       A.setJob(n, "tailor");
     }
   }
+  /* ================================================================ 마을 발전 (docs/TOWN_GROWTH.md): 공사 표지판 · 모금 · 공사 일 · 시설 넷 × 단계 셋 */
+  const DEV_FAC = {
+    well: { name: "우물", st: ["개울에서 긷기", "우물", "분수"], cost: { 2: [200, 6], 3: [500, 12] } },
+    bridge: { name: "다리", st: ["징검다리", "나무다리", "돌다리"], cost: { 2: [260, 8], 3: [600, 14] } },
+    market: { name: "광장", st: ["빈 광장", "천막 노점", "돌 노점"], cost: { 2: [180, 5], 3: [450, 10] } },
+    wall: { name: "방벽", st: ["울타리", "나무 방벽", "돌 성벽"], cost: { 2: [300, 8], 3: [800, 16] } },
+  };
+  const DEV_ORDER = { lumen: ["market", "wall", "well", "bridge"], millbrook: ["well", "bridge", "market", "wall"], greytower: ["wall", "well", "market", "bridge"], granok: ["bridge", "wall", "well", "market"], silvaren: ["well", "market", "bridge", "wall"] };
+  const DEV_DEFAULT = ["well", "market", "wall", "bridge"];
+  const devAll = (w) => { const e = ext(w); if (!e.townDev) e.townDev = {}; return e.townDev; };
+  /** 다음 공사: 순서표대로 모두 2단계로 올린 뒤 3단계로 */
+  function nextProject(town, d) {
+    const ord = DEV_ORDER[town] || DEV_DEFAULT;
+    for (const s of [2, 3]) for (const f of ord) if ((d.lv[f] || 1) === s - 1) { const [need, work] = DEV_FAC[f].cost[s]; return { fac: f, to: s, need, fund: 0, work, got: 0, started: false }; }
+    return null;
+  }
+  function devOf(w, town) {
+    const all = devAll(w); let d = all[town];
+    if (!d) d = all[town] = { lv: { well: 1, bridge: 1, market: 1, wall: 1 }, proj: null, done: [], worked: -1 };
+    if (!d.proj && !d.fin) { d.proj = nextProject(town, d); if (!d.proj) d.fin = true; }
+    return d;
+  }
+  const devName = (p) => `${DEV_FAC[p.fac].name} · ${DEV_FAC[p.fac].st[p.to - 1]}`;
+  /** 공사가 끝났다: 단계를 올리고, 소식을 남기고, 지도를 다시 그린다 */
+  function devFinish(w, town, d) {
+    const p = d.proj; d.lv[p.fac] = p.to; d.done.push({ fac: p.fac, to: p.to, day: w.day }); d.proj = null; devOf(w, town);
+    w.record("town_dev", `${w.towns[town].name}에 ${jo(DEV_FAC[p.fac].st[p.to - 1], "이/가")} 섰다`, { town, imp: 3, sent: 3, wr: 0.5 });
+    if (w.onMapChange) w.onMapChange(true); else rebuildMap(w);
+  }
+  /** 아침마다: 주민이 모금함에 보태고(넉넉할수록 많이), 공사가 시작됐으면 일손이 거든다 */
+  function devDawn(w) {
+    for (const t of Object.values(w.towns)) {
+      if (t.fallen || !MAP.buildings.some((b) => b.town === t.id)) continue;
+      const d = devOf(w, t.id), p = d.proj; if (!p) continue;
+      const pr = A.prosperity(w, t);
+      if (!p.started) { p.fund = Math.min(p.need, p.fund + Math.round(4 + pr * 0.5)); if (p.fund >= p.need) p.started = true; continue; }
+      p.got += pr >= 20 ? 2 : 1;
+      if (p.got >= p.work) devFinish(w, t.id, d);
+    }
+  }
+  /** 플레이어가 보탠다 */
+  function devDonate(w, town, n = 10) {
+    const pl = w.player, d = devOf(w, town), p = d.proj;
+    if (!p || p.started) return { text: "지금은 모금하지 않는다." };
+    n = Math.min(n, p.need - p.fund); if (pl.gold < n) return { text: `금화 ${n}닢이 필요하다.` };
+    pl.gold -= n; p.fund += n; if (p.fund >= p.need) p.started = true;
+    return { ok: true, text: p.started ? `${devName(p)} 모금이 다 찼다. 공사가 시작된다.` : `${n}닢을 보탰다.` };
+  }
+  /** 공사 일: 두 시간, 품삯 15닢, 하루 한 번. 일한 날 수 하나 */
+  function devWork(w, town) {
+    const d = devOf(w, town), p = d.proj, pl = w.player;
+    if (!p || !p.started) return { text: "아직 공사가 시작되지 않았다." };
+    if (d.worked === w.day) return { text: "오늘은 이미 거들었다." };
+    if (pl.energy < 15) return { text: "기력이 모자라다." };
+    spend(w, 120, 15); pl.gold += 15; d.worked = w.day; p.got += 1;
+    const fin = p.got >= p.work; if (fin) devFinish(w, town, d);
+    return { ok: true, text: fin ? `${devName(p)} 공사가 끝났다. 품삯 15닢.` : `${DEV_FAC[p.fac].name} 공사를 거들었다. 품삯 15닢.` };
+  }
+  /** 공사 표지판 칸이면 그 마을 */
+  const devSignAt = (w, x, y) => (objAt(w, x, y) === O.DEVSIGN ? townAt(x + 0.5, y + 0.5) : null);
   function setup(w) {
     ext(w); fight = null; curW = w; // 싸움은 저장하지 않는다
     A.syncContent(w); // 저장된 세계에 새로 더해진 마을·인물을 들인다
@@ -3965,6 +4035,8 @@
       if (!inv && !bi && !inside) add({ id: "steal:breakin", label: "몰래 들어가기 (10분)", min: 0, e: 3, hint: isNight(w) ? "밤이라 거리엔 사람이 적다. 들키면 수배된다" : "대낮이다. 지나가는 사람이 볼 수 있다" });
       if (!ms.length && !inv && !bi) add({ id: "locked", label: "남의 집이다", ok: false, why: p.job === "builder" ? "집주인에게 ‘고칠 데 없어요?’라고 물어 일을 받아 보자" : "문이 잠겨 있다" });
     }
+    if (pl.kind === "guild") { const dv = devOf(w, pl.town), pj = dv.proj;   /* 마을 발전: 게시판의 공사 구인 (docs/TOWN_GROWTH.md 5) */
+      if (pj && pj.started) add({ id: "dev:work", label: `공사 일 · ${DEV_FAC[pj.fac].name} (2시간 · 품삯 15)`, min: 120, e: 15, hint: `${devName(pj)} 공사 ${pj.got}/${pj.work}일치`, ok: dv.worked !== w.day, why: "오늘은 이미 거들었다" }); }
     if (pl.kind === "tailor") {   /* 재봉 가게 (docs/TAILOR.md 6): 재봉사가 아니면 제작 의뢰 */
       const t = tailorOf(w, pl.town), o = ordersOf(w).find((x) => x.town === pl.town);
       if (p.job !== "tailor") add({ id: "tailor:order", label: t ? `옷 맞추기 (금화 ${tailorPrice(t)})` : "옷 맞추기", min: 0, e: 0, hint: "틀 · 무늬 · 색을 골라 맡긴다. 이틀 뒤에 찾는다", ok: !!t && !o, why: !t ? "재봉사가 없다" : "맡긴 옷을 먼저 찾아야 한다" });
@@ -4063,6 +4135,7 @@
     if (id === "work") { const m = buildingMenu(w, pl).find((a) => a.work && a.work.sim === "shift"); if (m) id = m.id; } // 예전 이름 (자동 진행)
     const def = buildingMenu(w, pl).find((a) => a.id === id);
     if (id === "closet") return { win: "closet" };
+    if (id === "dev:work" && def && def.ok) return { text: devWork(w, pl.town).text };
     if (id === "tailor:order" && def && def.ok) return { win: "order" };
     if (id === "tailor:job" && def) { const sold = shelfDay(w), down = unhangStale(w); return { win: "tjob", text: [sold.length ? `진열대에서 ${sold.length}벌이 팔렸다.` : "", down.length ? `안 팔린 ${down.length}벌을 내렸다.` : ""].filter(Boolean).join(" ") || null }; }
     if (id === "tailor:racks" && def && def.ok) return { text: orderRacks(w, pl.town).text };
@@ -4384,7 +4457,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

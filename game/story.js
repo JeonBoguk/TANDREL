@@ -35,6 +35,7 @@
   function onDawn(w) {
     G.farmDawn(w);
     G.renoDawn(w);
+    if (G.devDawn) G.devDawn(w);   /* 마을 발전: 모금 · 공사 (docs/TOWN_GROWTH.md) */
     for (const ep of w.episodes.slice()) if (ep.expires < w.day && !ep.block) resolve(w, ep.id, ep.def, true);
     refreshBoard(w);
     const p = w.player;

@@ -262,6 +262,8 @@ function actionAt() {
   const fm = item === "hand" && (e.farm || {})[tx + "," + ty];
   if (fm && fm.crop && (fm.crop.dead || (G.CROPS[fm.crop.type] && fm.crop.g >= G.CROPS[fm.crop.type].days)))
     return { label: fm.crop.dead ? "뽑기" : "거두기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 16] };
+  const dvT = G.devSignAt(W, tx, ty);   /* 공사 표지판: 읽기 (docs/TOWN_GROWTH.md 4) */
+  if (dvT) return { label: "읽기", run: () => { devTown = dvT; openWin("dev"); }, at: [tx + 0.5, ty + 0.5, 24] };
   const mon = G.monumentAt(W, tx, ty), rest = G.restAt(W, tx, ty);   /* 기념비·잠든 곳: E로 읽기 (U7) */
   if (mon) return { label: "읽기", run: () => showStone(mon.title, [mon.line, `${mon.when}${mon.names.length ? " · " + mon.names.join(" · ") : ""}`]), at: [tx + 0.5, ty + 0.5, 34] };
   if (rest.length) return { label: "읽기", run: () => readRest(rest), at: [tx + 0.5, ty + 0.5, rest[0].kind === "pole" ? 34 : 20] };
@@ -1016,7 +1018,7 @@ const GROUPS = {
   me: { title: "나", tabs: [["info", "정보", "C"], ["magic", "마법"], ["rel", "관계", "R"], ["missions", "미션", "Q"], ["inf", "영향력", "U"]] },
   bag: { title: "가방", tabs: [["bag", "가방", "I"], ["craft", "만들기", "K"]] },
   news: { title: "소식", tabs: [["paperToday", "신문", "N"], ["story", "이야기", "J"], ["news", "답을 기다리는 일"], ["mail", "편지"]] },
-  world: { title: "세계", tabs: [["people", "인물", "P"], ["towns", "마을", "T"], ["nations", "나라"], ["chron", "연대기"]] },
+  world: { title: "세계", tabs: [["people", "인물", "P"], ["towns", "마을", "T"], ["dev", "발전"], ["nations", "나라"], ["chron", "연대기"]] },
   map: { title: "지도", tabs: [["map", "탄드렐 전도", "M"]] },
   codex: { title: "도감", tabs: [["codex", "도감", "B"]] },
 };
@@ -1037,7 +1039,7 @@ function openWin(id, arg) {
   if (playing() && GROUP_OF[id]) { lastWin = id; didCard("book"); tipWant("book"); }
   win = id; winArg = arg; path = []; keys.clear(); if ((id === "paper" || id === "paperToday") && arg) arg.unread = false; renderWin(); renderMenubar();
 }
-function closeWin() { win = null; $("#win").hidden = true; $("#game").classList.remove("winopen"); renderAll(); refocus(); }
+function closeWin() { win = null; devTown = null; $("#win").hidden = true; $("#game").classList.remove("winopen"); renderAll(); refocus(); }
 function tabStrip() {
   const g = GROUPS[groupOf(win)];
   if (!g || g.tabs.length < 2) return null;
@@ -1051,7 +1053,7 @@ function renderWin() {
   if (!win) { box.hidden = true; return; }
   if (win === "jobmake" && window.Sims && Sims.running() && $("#win .simwrap")) return; // 시험 중에는 다시 그리지 않는다
   const titles = { order: "재봉 가게", closet: "옷장", design: "도안 판", tjob: "재봉사 일", jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "안내", born: "", test: "테스트 단계", jobpick: "내 일 정하기" };
-  const fn = { order: winOrder, closet: winCloset, design: winDesign, tjob: winTailorJob, jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, magic: winMagic, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
+  const fn = { dev: winDev, order: winOrder, closet: winCloset, design: winDesign, tjob: winTailorJob, jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, magic: winMagic, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
   const g = GROUPS[groupOf(win)];
   box.hidden = false;
   const scroll = box.querySelector(".body") && box.dataset.win === win ? box.querySelector(".body").scrollTop : 0;
@@ -1195,6 +1197,25 @@ function winTailorJob() {
     ...Array.from({ length: Math.max(0, G.racksOf(W, W.player.town) - hung.length) }, () => h("div", { class: "dcard empty" }, h("span", { class: "small muted" }, "빈 걸이")))),
     rest.length && hung.length < G.racksOf(W, W.player.town) ? h("div", { class: "tjrest" }, h("span", { class: "small" }, "걸 수 있는 도안"), ...rest.map((d) => h("button", { type: "button", class: "chip", onclick: () => { G.hangDesign(W, d.id); renderWin(); } }, d.name))) : null];
   return [spread(left, right, "tailorwin")];
+}
+/* ---- 마을 발전 (docs/TOWN_GROWTH.md): 공사 표지판 · 발전표 */
+let devTown = null;
+function devBar(cur, max, col) { return h("span", { class: "devbar" }, h("span", { style: `width:${Math.round(Math.min(1, max ? cur / max : 0) * 100)}%;background:${col}` })); }
+function winDev() {
+  const town = devTown || W.player.town, d = G.devOf(W, town), p = d.proj, F = G.DEV_FAC, tw = W.towns[town] || {};
+  const left = [];   /* 제목 없이: 이 마을의 지금 공사 (수첩 '세계' 장의 '발전' 탭) */
+  if (p) {
+    left.push(h("div", { class: "devrow" }, window.drawDevIcon(p.fac, p.to, 72), h("div", { class: "devinfo" }, h("b", { class: "devname" }, `${tw.name} · ${G.devName(p)}`),
+      h("div", { class: "devline" }, h("b", null, "모인 돈"), devBar(p.fund, p.need, p.started ? "#4f7a3a" : "#c99a3a"), h("span", null, p.started ? "다 모임" : `${p.fund} / ${p.need}닢`)),
+      h("div", { class: "devline" }, h("b", null, "공사"), devBar(p.got, p.work, "#6a8ac0"), h("span", null, p.started ? `${p.got} / ${p.work}일치` : "모금 뒤에")))));
+    left.push(h("div", { class: "mgbtns" },
+      h("button", { class: "wbtn", type: "button", disabled: p.started || W.player.gold < 1, onclick: () => { const r = G.devDonate(W, town, 10); toast(r.text, r.ok ? "good" : undefined); renderWin(); renderHud(); } }, "보태기 (10닢)"),
+      h("button", { class: "wbtn gold", type: "button", disabled: !p.started || d.worked === W.day, onclick: () => { const r = G.devWork(W, town); toast(r.text, r.ok ? "good" : undefined); renderWin(); renderHud(); } }, "일하기 (2시간)")));
+    left.push(h("p", { class: "small muted" }, p.started ? "길드 게시판에서도 공사 일을 받을 수 있어요." : "주민이 날마다 조금씩 모아요."));
+  } else left.push(h("p", { class: "faint" }, "모든 시설이 다 지어졌어요."));
+  const right = [h("div", { class: "devgrid" }, ...Object.keys(F).map((f) => h("div", { class: "devfac" }, h("b", null, F[f].name),
+    ...[1, 2, 3].map((s) => h("div", { class: "devcell" + (d.lv[f] === s ? " on" : d.lv[f] > s ? " past" : " next"), title: F[f].st[s - 1] }, window.drawDevIcon(f, s, 60), h("span", null, F[f].st[s - 1]))))))];
+  return [spread(left, right, "devwin")];
 }
 function spread(left, right, cls) { return h("div", { class: "spread" + (cls ? " " + cls : "") }, h("section", { class: "page l" }, left), h("span", { class: "gutter", "aria-hidden": "true" }), h("section", { class: "page r" }, right)); }
 const pghead = (text, extra) => h("div", { class: "pghead" + (String(text).length > 14 ? " long" : "") }, h("span", null, text), extra || null);   /* 긴 제목은 본문 크기로 */
