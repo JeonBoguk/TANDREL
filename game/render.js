@@ -933,7 +933,9 @@
             const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
             const fr = f.wind > 0 ? 2 : f.dash || f.rec > 0.3 ? 3 : mv || f.fly ? Math.floor(this.t * (f.fly ? 8 : 6) + f.x) % 2 : 0, me = w.ppos, flip = me && me.x < f.x - 0.1;
             const lift = f.fly ? 10 + Math.round(Math.sin(this.t * 6 + f.x) * 2) : 0, M = BEASTT.meta[f.sp].f[fr], hw = M.w / RES / 2;
-            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, Math.max(5, hw * 0.8), f.sp === "b_golem" ? 4 : 2, 0, 0, Math.PI * 2); b.fill();
+            const rx = Math.max(6, hw * 0.8), ry = f.sp === "b_golem" ? 4 : 3;
+            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, rx, ry - 1, 0, 0, Math.PI * 2); b.fill();
+            b.strokeStyle = "rgba(224,72,58,0.85)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy, rx + 2, ry, 0, 0, Math.PI * 2); b.stroke();   /* 적 발밑 붉은 고리 (내 발밑 노란 고리와 짝): 어두운 마계 땅에서 마수가 묻히지 않게 */
             const d = drawBeast(b, f.sp, fr, sx, sy + 1 - lift, flip, f.hurt > 0 || f.stag > 0.25, 0, this);
             const top = sy - (d ? d.h : 16) - lift - 5, bw = f.sp === "b_golem" ? 20 : 14;
             b.fillStyle = "#1a1410"; b.fillRect(sx - bw / 2, top, bw, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - bw / 2 + 1, top + 1, Math.round((bw - 2) * Math.max(0, f.hp / (f.max || 3))), 1);
