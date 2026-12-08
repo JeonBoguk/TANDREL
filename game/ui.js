@@ -2453,19 +2453,37 @@ function setupTouch() {
 
 // ------------------------------------------------------------ 테스트 단계
 let testResults = null, testRunning = false;
+let lastTest = null;   /* 마지막 싸움 시험 (재도전용) */
 function testFight(kind) {
   if (sandbox || !W) return;
-  sandbox = W.serialize();
+  lastTest = kind; sandbox = W.serialize();
   const spells = kind === "lord" ? G.testLordFight(W) : null;
   if (!spells) { W = A.World.deserialize(sandbox); G.setup(W); sandbox = null; toast("시험 싸움을 열지 못했다", "warn"); return; }
   closeWin(); view.cam = W.ppos ? { x: W.ppos.x, y: W.ppos.y } : view.cam; speed = settings.speed; renderAll();
   toast(`시험 · 마왕전 (${spells.join(" · ")}). 끝나면 세계가 되돌아간다`, "good");
+  renderTestPanel("on");
+}
+/** 처음부터 다시: 싸움 중이면 싸움 전 세계로 되돌린 뒤 같은 시험을 다시 연다 */
+function retryTest() {
+  if (!lastTest) return;
+  if (sandbox) { W = A.World.deserialize(sandbox); G.setup(W); sandbox = null; }
+  testFight(lastTest);
+}
+/** 시험 판 (자동 인생 판과 같은 자리): 싸우는 동안은 '처음부터', 끝나면 '재도전' · '닫기' */
+function renderTestPanel(state) {
+  let el = $("#testPanel");
+  if (!state) { if (el) el.remove(); return; }
+  if (!el) { el = h("div", { class: "frame autopanel", id: "testPanel" }); $(".tl").append(el); }
+  const name = lastTest === "lord" ? "마왕전" : "싸움";
+  el.replaceChildren(h("div", { class: "title" }, h("span", null, state === "on" ? `시험 · ${name}` : `시험 끝 · ${name}`),
+      h("button", { class: "toggle", type: "button", onclick: () => renderTestPanel(null) }, "닫기")),
+    h("div", { class: "body" }, h("div", { class: "row" }, h("button", { class: "wbtn gold", type: "button", onclick: retryTest }, state === "on" ? "처음부터" : "재도전"))));
 }
 function sandboxCheck() {
   if (!sandbox || G.fight) return;
   W = A.World.deserialize(sandbox); G.setup(W); sandbox = null;
   view.cam = W.ppos ? { x: W.ppos.x, y: W.ppos.y } : view.cam; win = null; $("#win").hidden = true; $("#game").classList.remove("winopen");
-  renderAll(); toast("시험 끝: 세계를 싸움 전으로 되돌렸다", "good");
+  renderAll(); toast("시험 끝: 세계를 싸움 전으로 되돌렸다", "good"); renderTestPanel("end");
 }
 function runTests() {
   testRunning = true; renderWin();
