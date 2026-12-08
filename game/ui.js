@@ -128,6 +128,7 @@ function frame(now) {
     if (e.nav && !navM) e.nav = null; // 끝난 미션의 길 안내는 멈춘다
     const rGoal = playing() ? G.roundGoal(W) || G.wsGoal(W) : null;
     view.draw(W, { dt, follow: playing(), showPlayer: playing(), walking, running: walking && keys.has("run"), item: e.hot[e.sel], marks, wanted: e.wanted.level, target: aimTile(), wsTiles: playing() ? G.wsTiles(W) : null, nav: rGoal || (navM ? S.missionGoal(W, navM) : null) });
+    if (G.fight && (G.fight.intro > 0 || $("#bossIntro"))) renderIntro(G.fight);   /* 등장 연출은 매 장면 */
     hudT -= dt; miniT -= dt; hereT -= dt;
     if (hudT <= 0) { hudT = 0.25; renderHud(); renderHotbar(); renderMail(); refreshHint(); }
     placeThink(dt); placeHint();
@@ -135,7 +136,7 @@ function frame(now) {
     if (miniT <= 0) { miniT = 0.5; renderMini(); }
     if (hereT <= 0) { hereT = 1; renderHere(); tutTick(); greetTick(); }
     sinceSave += dt; if (sinceSave > settings.autosave && !titleOpen) { sinceSave = 0; autosave(); }
-    if (rHold && mouseMode() && playing() && view.mouse && !busy() && !G.blockedReason(W)) { rHoldT -= dt; if (rHoldT <= 0) { rHoldT = 0.15; const [wx, wy] = view.toWorld(...view.mouse); if (Math.hypot(wx - W.ppos.x, wy - W.ppos.y) > 0.6) walkTo(Math.floor(wx), Math.floor(wy), null, true); } }   /* 오른쪽 버튼을 누르고 있으면 커서를 따라 걷는다 */
+    if (rHold && mouseMode() && playing() && view.mouse && !busy() && !G.blockedReason(W)) { rHoldT -= dt; if (rHoldT <= 0) { rHoldT = 0.15; const [wx, wy] = view.toWorld(...view.mouse); if (Math.hypot(wx - W.ppos.x, wy - W.ppos.y) > 0.6) walkTo(Math.floor(wx), Math.floor(wy), null, true, { x: wx, y: wy }); } }   /* 오른쪽 버튼을 누르고 있으면 커서를 따라 걷는다 */
     if (auto.on && playing() && !titleOpen && !document.hidden) { auto.wait -= dt; if (auto.wait <= 0 && !path.length) { auto.wait = 0.35; try { autoStep(); } catch (e) { autoError(e); } } }
     if (titleOpen && !playing()) { view.cam.x += dt * 0.6; }
   }
@@ -147,6 +148,7 @@ function moveStep(dt) {
   if (keys.has("left")) dx -= 1; if (keys.has("right")) dx += 1; if (keys.has("up")) dy -= 1; if (keys.has("down")) dy += 1;
   if (dx || dy) { path = []; pathThen = null; return G.move(W, dx, dy, dt, keys.has("run")); }
   if (path.length) {
+    while (path.length > 1 && clearLine(W.ppos.x, W.ppos.y, path[1][0], path[1][1])) path.shift();   /* 줄 당기기: 곧장 갈 수 있는 데까지 사이 칸을 건너뛴다 (대각선으로 곧게, ㄱ자로 꺾지 않게) */
     const [nx, ny] = path[0], ddx = nx - W.ppos.x, ddy = ny - W.ppos.y, d = Math.hypot(ddx, ddy);
     if (d < 0.12) { path.shift(); if (!path.length && pathThen) { const f = pathThen; pathThen = null; f(); } return true; }
     const step = Math.min(dt, d / 4.2), ux = ddx / d, uy = ddy / d;
@@ -158,10 +160,24 @@ function moveStep(dt) {
   return false;
 }
 let stuckT = 0;
-function walkTo(x, y, then, quiet) {
+/** (x0, y0) → (x1, y1)을 곧게 걸을 수 있나: 몸 폭(양옆 0.3칸)으로 0.2칸마다 걸을 칸인지, 칸을 넘을 때 벽을 넘지 않는지, 싸움이면 가림막이 없는지 */
+function clearLine(x0, y0, x1, y1) {
+  const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(L / 0.2)), px = -(y1 - y0) / (L || 1), py = (x1 - x0) / (L || 1);
+  for (const o of [0, -0.3, 0.3]) {
+    let cx = Math.floor(x0 + px * o), cy = Math.floor(y0 + py * o);
+    for (let i = 1; i <= n; i++) {
+      const x = x0 + (x1 - x0) * i / n + px * o, y = y0 + (y1 - y0) * i / n + py * o, tx = Math.floor(x), ty = Math.floor(y);
+      if (tx !== cx || ty !== cy) { if (!G.walkable(W, tx, ty) || !G.crossOK(cx, cy, tx, ty) || (tx !== cx && ty !== cy && (!G.walkable(W, tx, cy) || !G.walkable(W, cx, ty)))) return false; cx = tx; cy = ty; }
+      if (G.fight && !G.fight.done && G.coverAt(x, y, 0.25)) return false;
+    }
+  }
+  return true;
+}
+function walkTo(x, y, then, quiet, exact) {
   let p = G.findPath(W, W.ppos.x, W.ppos.y, x, y, 20000);
   if (!p && !then) for (let r = 1; r <= 2 && !p; r++) for (let dy = -r; dy <= r && !p; dy++) for (let dx = -r; dx <= r && !p; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r) p = G.findPath(W, W.ppos.x, W.ppos.y, x + dx, y + dy, 4000);   /* 바위 · 물처럼 설 수 없는 곳을 누르면 그 곁으로 */
   if (!p) { if (!quiet) toast("갈 수 없는 곳이다."); return false; }
+  if (p && exact && G.walkable(W, Math.floor(exact.x), Math.floor(exact.y))) { if (p.length) p[p.length - 1] = [exact.x, exact.y]; else if (Math.hypot(exact.x - W.ppos.x, exact.y - W.ppos.y) > 0.15) p.push([exact.x, exact.y]); }   /* 누른 바로 그 자리까지 (칸 가운데가 아니라) */
   path = p; pathThen = then || null;
   if (!p.length && then) { pathThen = null; then(); }
 }
@@ -212,6 +228,7 @@ const STICK_AT = [88, 88];   /* 고정 막대 자리: 막대 칸 왼쪽 아래�
 document.addEventListener("keydown", (e) => {
   if (!W || (e.target.closest && e.target.closest("input,select,textarea"))) return;
   if (lifeOn || letterOn) return;   /* 편지·삶의 일 판이 열린 동안 놀이 키는 쉰다 */
+  if (G.fight && G.fight.intro > 0) { if (!e.repeat) G.skipIntro(); e.preventDefault(); return; }   /* 보스 등장 연출: 아무 키나 건너뛴다 */
   const k = e.key.toLowerCase();
   if (k === "tab" && playing() && !titleOpen && (!win || !$("#win").contains(document.activeElement))) { e.preventDefault(); if (win) closeWin(); else openWin(lastWin || "info"); return; }   /* Tab: 수첩 (마지막에 본 쪽) */
   if (k === "escape") { if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (epView) { epView = null; renderTalk(); } return; }
@@ -374,7 +391,7 @@ function fightKey(k, aim) { const r = k === "f" ? G.fightAttack(W, aim) : k === 
 /** 보스 체력 막대 (docs/FIGHT_LAYOUT.md 9-1): 화면 아래 가운데 긴 막대(아이작 · 메이플스토리처럼). 마왕은 단계마다 세 칸, 셋째 단계 막이 서면 보랏빛. 요새 간부는 한 칸 */
 function renderBossBar(F) {
   let bar = $("#bossBar");
-  const boss = F && !F.done && playing() ? F.foes.find((f) => (f.role === "lord" || f.role === "captain") && f.hp > 0) : null;
+  const boss = F && !F.done && !(F.intro > 0) && playing() ? F.foes.find((f) => (f.role === "lord" || f.role === "captain") && f.hp > 0) : null;
   if (!boss) { if (bar) bar.hidden = true; return; }
   if (!bar) { bar = h("div", { id: "bossBar", class: "bossbar" }, h("b"), h("div", { class: "track" }, h("i", { class: "fill" }), h("i", { class: "tick t1" }), h("i", { class: "tick t2" }))); $("#game").appendChild(bar); }
   bar.hidden = false;
@@ -383,8 +400,20 @@ function renderBossBar(F) {
   bar.classList.toggle("lord", boss.role === "lord");
   bar.classList.toggle("guard", boss.role === "lord" && G.lordPhase(boss) === 3 && !(boss.broken > 0));
 }
+/* 보스 등장 연출 (참고: 엔터 더 건전 보스 카드 · 할로우 나이트 이름 자막 · 아이작 VS 화면): 위아래 검은 띠가 들어오고, 카메라가 마왕을 비추고,
+   화면 아래쪽에 작은 칭호와 큰 이름이 떠오른다. 말풍선 · 설명 글은 없다. 아무 키 · 클릭이나 건너뛴다 */
+function renderIntro(F) {
+  let el = $("#bossIntro"); const T = F && !F.done && F.intro > 0 && playing() ? F.intro : 0;
+  if (!T) { if (el && !el.hidden) { el.classList.remove("on", "card"); setTimeout(() => { if (!(G.fight && G.fight.intro > 0)) el.hidden = true; }, 450); } return; }
+  if (!el) { el = h("div", { id: "bossIntro", class: "bossintro", "aria-live": "polite" }, h("i", { class: "bar top" }), h("i", { class: "bar bot" }), h("div", { class: "bcard" }, h("small"), h("b"), h("i", { class: "rule" }))); $("#game").appendChild(el); }
+  const title = F.kind === "lord" ? "마왕" : "", nm = (F.foeName || "마왕").replace(/^마왕\s*/, "") || "마왕";   /* 이름에 붙은 칭호는 위 작은 줄로 */
+  if (el.querySelector("b").textContent !== nm) { el.querySelector("b").textContent = nm; el.querySelector("small").textContent = title; }
+  el.hidden = false; void el.offsetWidth;
+  el.classList.toggle("on", T > 0.45); el.classList.toggle("card", T < 2.1 && T > 0.6);
+}
 function renderFight() {
   const F = G.fight, box = $("#fightHud");
+  renderIntro(F);
   renderBossBar(F);
   $("#game").classList.toggle("fighting", !!(F && !F.done && playing()));   /* 싸움 중엔 이야기 띠를 접는다 */
   if (!F || !playing()) { if (!box.hidden) box.hidden = true; return; }
@@ -439,12 +468,13 @@ function useTool(tx, ty) {
   renderHotbar(true); renderHud();
 }
 function onWorldClick({ wx, wy, tx, ty, hit, right }) {
+  if (G.fight && G.fight.intro > 0) { G.skipIntro(); return; }
   if (!playing()) { if (hit && hit.npc !== undefined) { bioId = hit.npc; openWin("people"); } return; }
   if (busy() || G.blockedReason(W)) return;
-  if (G.fight && !G.fight.done) { if (right) walkTo(tx, ty, null, true); else { G.face(W, tx, ty); fightKey("f", { x: wx, y: wy }); } return; }   /* 싸움: 오른쪽 클릭 걷기, 왼쪽 클릭 그쪽 치기 */
+  if (G.fight && !G.fight.done) { if (right) walkTo(tx, ty, null, true, { x: wx, y: wy }); else { G.face(W, tx, ty); fightKey("f", { x: wx, y: wy }); } return; }   /* 싸움: 오른쪽 클릭 걷기, 왼쪽 클릭 그쪽 치기 */
   const e = G.ext(W), item = e.hot[e.sel] || "hand", tool = G.ITEMS[item];
   const reach = (x, y) => Math.hypot(x - W.ppos.x, y - W.ppos.y);
-  if (right) { walkTo(tx, ty); return; }
+  if (right) { walkTo(tx, ty, null, mouseMode(), { x: wx, y: wy }); return; }
   didCard("act");
   if (tool && tool.act === "throw") { // 던지는 물건은 멀리서도 클릭한 곳으로 던진다
     const tgt = hit && hit.animal ? [hit.animal.x, hit.animal.y] : [tx + 0.5, ty + 0.5];
@@ -2486,8 +2516,7 @@ function testFight(kind) {
   const spells = kind === "lord" ? G.testLordFight(W) : null;
   if (!spells) { W = A.World.deserialize(sandbox); G.setup(W); sandbox = null; toast("시험 싸움을 열지 못했다", "warn"); return; }
   closeWin(); view.cam = W.ppos ? { x: W.ppos.x, y: W.ppos.y } : view.cam; speed = settings.speed; renderAll();
-  toast(`시험 · 마왕전 (${spells.join(" · ")}). 끝나면 세계가 되돌아간다`, "good");
-  renderTestPanel("on");
+  renderTestPanel("on");   /* 알림 말풍선은 띄우지 않는다: 보스 등장 연출이 시작을 알린다 */
 }
 /** 처음부터 다시: 싸움 중이면 싸움 전 세계로 되돌린 뒤 같은 시험을 다시 연다 */
 function retryTest() {
@@ -2509,7 +2538,7 @@ function sandboxCheck() {
   if (!sandbox || G.fight) return;
   W = A.World.deserialize(sandbox); G.setup(W); sandbox = null;
   view.cam = W.ppos ? { x: W.ppos.x, y: W.ppos.y } : view.cam; win = null; $("#win").hidden = true; $("#game").classList.remove("winopen");
-  renderAll(); toast("시험 끝: 세계를 싸움 전으로 되돌렸다", "good"); renderTestPanel("end");
+  renderAll(); renderTestPanel("end");
 }
 function runTests() {
   testRunning = true; renderWin();

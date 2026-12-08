@@ -1042,7 +1042,19 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .bossbar .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #1a1410; display: none; }
 .bossbar.lord .tick { display: block; } .bossbar .t1 { left: 33.33%; } .bossbar .t2 { left: 66.66%; }
 .bossbar.guard .fill { background: #8a6a94; border-top-color: #b494b8; }
-.touch .bossbar { top: 46px; bottom: auto; width: min(440px, 52vw); }   /* 휴대폰: 위가 잘 보인다 (아래는 엄지 · 단추 자리) */
+.touch .bossbar { top: 46px; bottom: auto; width: min(440px, 52vw); }
+/* 보스 등장 연출: 위아래 검은 띠 + 칭호 · 이름 (ui.js renderIntro) */
+.bossintro { position: absolute; inset: 0; z-index: 9; pointer-events: none; }
+.bossintro .bar { position: absolute; left: 0; right: 0; height: 13%; background: #0b0810; transition: transform .35s steps(6); }
+.bossintro .bar.top { top: 0; transform: translateY(-100%); }
+.bossintro .bar.bot { bottom: 0; transform: translateY(100%); }
+.bossintro.on .bar { transform: translateY(0); }
+.bossintro .bcard { position: absolute; left: 0; right: 0; bottom: 22%; text-align: center; opacity: 0; transform: translateY(10px); transition: opacity .25s steps(4), transform .25s steps(4); }
+.bossintro.card .bcard { opacity: 1; transform: translateY(0); }
+.bossintro .bcard small { display: block; font-size: 15px; letter-spacing: .5em; color: #d8b4b0; text-shadow: 2px 2px 0 #0b0810; }
+.bossintro .bcard b { display: block; font-size: 44px; line-height: 1.15; color: #f4e6cc; text-shadow: 3px 3px 0 #0b0810, -1px -1px 0 #0b0810, 1px -1px 0 #0b0810, -1px 1px 0 #0b0810; letter-spacing: .08em; }
+.bossintro .bcard .rule { display: block; width: min(360px, 60vw); height: 3px; margin: 8px auto 0; background: #a8323a; box-shadow: 0 2px 0 #0b0810; }
+.touch .bossintro .bcard b { font-size: 30px; }   /* 휴대폰: 위가 잘 보인다 (아래는 엄지 · 단추 자리) */
 .game.winopen .keyhint, .game.winopen .tell, .game.fighting .tell, .game.fighting .keyhint, .game.fighting .cards { display: none; }
 .tell { position: absolute; left: 50%; bottom: calc(26px + 48px * var(--dot) + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 4; max-width: min(560px, calc(100% - 24px)); padding: 4px 14px; border: 9px solid transparent; border-image: url(ui/plaque.png) 6 fill / 9px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 12px; line-height: 1.5; color: #3a2416; text-align: center; pointer-events: none; animation: thinkin 0.3s ease-out; }
 .tipbox { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 10; }
