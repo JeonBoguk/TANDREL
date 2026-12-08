@@ -202,5 +202,26 @@ def flat3():
     json.dump(meta, open(os.path.join(OUT, "dev.json"), "w")); print("xbridge3 flat", out.shape, "T", T)
 
 
+def deck4():
+    """새 돌다리(gen4, src_xbridge4.png: 앞뒤 난간 · 네 모서리 기둥 · 아치 앞벽)의 길을 둑의 길 두 줄(그림 64줄) 깊이로 늘리고,
+    Gemini가 비워 둔 길에 판석을 깐다: 뒤 난간 벽돌(13~25줄)을 길 밝기로 올려 줄마다 반 장씩 엇갈려 (새 그림 · 크기 바꿈 없음)"""
+    a = np.array(Image.open(os.path.join(HERE, "src_xbridge4.png")).convert("RGBA")); H, W = a.shape[:2]
+    w0, w1, deck = 31, 60, int(os.environ.get("DECK", "64"))   # 빈 길 줄(그늘 27~30 다음부터 앞 난간 갓돌 전까지)
+    add = deck - (w1 - 27); mid = (w0 + w1) // 2
+    out = np.concatenate([a[:mid], np.repeat(a[mid:mid + 1], add, axis=0), a[mid:]])
+    lum = out[..., :3].astype(int).sum(-1); blank = np.zeros(out.shape[:2], bool); blank[w0:w1 + add] = (lum[w0:w1 + add] > 560) & (out[w0:w1 + add, :, 3] > 0)
+    # 판석: 같은 그림의 난간 갓돌(6~12줄, 맨 윗줄 외곽선은 줄눈으로)을 그대로 깐다. 벽돌을 밝히면 푸르고 지저분해진다(해 봄)
+    cap = a[6:13, 20:W - 20].copy(); c3 = cap[..., :3].astype(int); dark = c3.sum(-1) < 120
+    base = c3[~dark].mean(0); cap[..., :3][dark] = np.clip(base * 0.62, 0, 255).astype(np.uint8)   # 검은 외곽선 줄은 부드러운 줄눈 색으로
+    pav = cap[..., :3]; ch, cw = pav.shape[:2]
+    for y in range(w0, w1 + add):
+        k = (y - w0) // ch; sh = (k % 2) * (cw // 3)
+        for x in range(W):
+            if blank[y, x]: out[y, x, :3] = pav[(y - w0) % ch, (x + sh) % cw]
+    meta = json.load(open(os.path.join(OUT, "dev.json")))
+    Image.fromarray(out, "RGBA").save(os.path.join(OUT, "xbridge3.png")); meta["xbridge3"] = {"w": int(out.shape[1]), "h": int(out.shape[0]), "deck0": 27}
+    meta.pop("xbridge4src", None); json.dump(meta, open(os.path.join(OUT, "dev.json"), "w")); print("xbridge3 deck4", out.shape)
+
+
 if __name__ == "__main__":
-    {"gen": gen, "cut": cut, "gen2": gen2, "cut2": cut2, "gen3": gen3, "flat3": flat3, "gen4": gen4}[sys.argv[1]]()
+    {"gen": gen, "cut": cut, "gen2": gen2, "cut2": cut2, "gen3": gen3, "flat3": flat3, "gen4": gen4, "deck4": deck4}[sys.argv[1]]()

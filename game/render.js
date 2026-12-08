@@ -1117,7 +1117,7 @@
           }
           continue;
         }
-        const top = Math.round((lv >= 3 ? bandT - 19 / RES : mid - dh * 0.5) * RES) / RES,   /* 돌다리(flat3): 그림 19줄(뒤 난간 아래 길돌 시작)을 길 윗변에. 윗면 깊이 = 길 두 줄 */   /* 돌다리는 윗면(뒤 난간)을 길 윗변에 맞춘다: 길이 다리 위로 그대로 이어진다 */ left = Math.round((sx - dw / 2) * RES) / RES;
+        const top = Math.round((lv >= 3 ? bandT - ((DEVIMG.meta.xbridge3 || {}).deck0 || 19) / RES : mid - dh * 0.5) * RES) / RES,   /* 돌다리: 그림의 길 첫 줄(dev.json deck0, 뒤 난간 바로 아래)을 둑의 길 윗변에. 길 깊이 = 길 두 줄 */   /* 돌다리는 윗면(뒤 난간)을 길 윗변에 맞춘다: 길이 다리 위로 그대로 이어진다 */ left = Math.round((sx - dw / 2) * RES) / RES;
         /* 땅에 닿는 곳: 그림에서 아래까지 내려온 기둥 · 받침을 찾아, 그 밑 칸이 물이면 물살, 땅이면 그림자 (세계마다 둑 모양이 달라도 맞게) */
         const [, syRow] = this.toBuf(c.x0, c.y), [bxRow] = this.toBuf(c.x0, c.y), feet = footOf(im).map(([f0, f1, fy]) => {
           const ex0 = left + f0 / RES, ex1 = left + (f1 + 1) / RES, ey = top + (fy + 1) / RES;
