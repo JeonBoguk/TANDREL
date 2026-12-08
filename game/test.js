@@ -579,7 +579,7 @@
       const shops = towns.map((k) => G.MAP.buildings.find((b) => b.town === k && b.kind === "tailor"));
       t.check(shops.every(Boolean), `마을마다 재봉 가게 (${shops.filter(Boolean).length}/${towns.length})`);
       t.check(shops.every((b) => b && G.canEnter(W, b)), "재봉 가게는 들어갈 수 있다");
-      t.check(towns.every((k) => W.alive().some((n) => n.town === k && n.job === "tailor")), "마을마다 재봉사 한 명");
+      t.check(towns.filter((k) => W.residents(k, true).length > 0).every((k) => W.alive().some((n) => n.town === k && n.job === "tailor")), "마을마다 재봉사 한 명");
       const bd = shops[0], f = G.furnitureIn ? G.furnitureIn(W, bd) : [];
       t.check(!f.length || ["loom", "mirror", "dress"].every((k) => f.some((x) => x.type === k)), "안에 베틀 · 거울 · 마네킹");
       const ids = new Set(); let over = 0; for (const b of G.MAP.buildings) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) { const k = x + "," + y; if (ids.has(k)) over++; ids.add(k); }
@@ -746,6 +746,73 @@
       F.shots.push({ from: "foe", kind: "shard", x: W.ppos.x, y: W.ppos.y, vx: 0, vy: 0, life: 1, t: 0 }); G.updateFight(W, 0.01);
       t.check(a0 === 3 && F.armor === 2 && F.hits === h0, `돌 피부: 세 번 중 한 번 막음 (${a0} → ${F.armor}, 맞은 횟수 ${F.hits})`);
       G.endFight(W, "fled"); G.updateFight(W, 3); p.at_war = false; W.war.active = false;
+    } },
+    { id: "lease", name: "빌리는 일터: 세를 먼저 내고 빌리고, 철마다 금고에 세가 들고, 두 철 밀리면 돌려주며, 일을 바꾸거나 떠나면 끝나고, 주민도 스스로 빌린다", run(t) {
+      const W = t.w, town = t.p().town, T = W.towns[town];
+      A.ensureLeases(W, town);
+      const n = W.residents(town, true).find((x) => x.controller !== "player" && A.isAdult(x) && x.town === town && A.ownKind(x.job) && !A.leaseOf(W, x) && A.freeLease(W, town, A.ownKind(x.job)));   // 세계를 400일 돌린 뒤라 이미 찬 자리도 있다
+      if (!n) { t.check(true, "알맞은 주민이 없어 건너뜀"); return; }
+      const kind = A.ownKind(n.job), a = A.freeLease(W, town, kind);
+      t.check(!!a && a.rent === A.LEASE_RENT[kind], `${n.name}(${A.JOBS[n.job].name})의 일터 종류 ${kind}, 빈자리 있음`);
+      n.gold = 100; const tr0 = T.treasury || 0;
+      t.check(A.takeLease(W, n, a) && a.owner === n.id && n.gold === 100 - a.rent && T.treasury === tr0 + a.rent, "빌리면 첫 세가 금고로");
+      t.check(!A.takeLease(W, n, A.freeLease(W, town, kind)), "한 사람은 일터 하나만");
+      const due0 = a.due, g0 = n.gold; W.day = a.due; A.leaseLife(W);
+      t.check(a.owner === n.id && a.behind === 0 && n.gold === g0 - a.rent && a.due === due0 + 30, "철이 바뀌면 세를 또 낸다");
+      n.gold = 0; W.day = a.due; A.leaseLife(W);
+      t.check(a.owner === n.id && a.behind === 1, "못 내면 한 철 밀림");
+      W.day = a.due; A.leaseLife(W);
+      t.check(a.owner === null && W.events.some((e) => e && e.kind === "lease_end" && e.data && e.data.asset === a.id), "두 철 밀리면 돌려준다");
+      n.gold = 100; A.takeLease(W, n, a); const job0 = n.job; n.job = A.CONTENT.jobs.find((j) => A.ownKind(j.id) && A.ownKind(j.id) !== kind).id; A.leaseLife(W);
+      t.check(a.owner !== n.id, "다른 일을 하게 되면 넘기거나 돌려준다"); n.job = job0; if (a.owner !== null) A.endLease(W, a, "시험");
+      // 넘기기: 같은 일을 하는 돈 있는 이웃이 웃돈을 내고 받는다
+      const buyer = W.residents(town, true).find((x) => x !== n && x.controller !== "player" && A.isAdult(x) && A.ownKind(x.job) === kind && !A.leaseOf(W, x));
+      if (buyer) { n.gold = 100; A.takeLease(W, n, a); buyer.gold = 200; const gs = n.gold; t.check(A.passLease(W, a, n) && a.owner !== n.id && n.gold === gs + a.rent * 3, "넘기면 웃돈(세 세 철 몫)이 판 사람에게"); A.endLease(W, a, "시험"); }
+      // 물려받은 식구가 그 일을 하지 않으면: 열흘 안에 배우거나 · 넘기거나 · 돌려준다
+      const kid = W.residents(town, true).find((x) => x !== n && x.town === town && x.controller !== "player" && A.isAdult(x) && A.ownKind(x.job) !== kind && !A.leaseOf(W, x));
+      if (kid) { n.gold = 100; A.takeLease(W, n, a); n.children = [...(n.children || []), kid.id]; const home = n.town; n.town = "__away"; A.leaseLife(W);   // 주인이 마을을 떠난 것으로 (결정이 끝날 때까지)
+        const fam = [n.spouse, ...n.children], h = W.npcs[a.owner];
+        t.check(h && fam.includes(h.id) && (A.ownKind(h.job) === kind ? !a.pending : !!a.pending), `식구가 물려받는다 (${h ? h.name : "-"}: ${a.pending ? "그 일을 안 해 열흘 안에 정함" : "같은 일이라 바로 이음"})`);
+        if (a.pending) { W.day = a.pending.by; A.leaseLife(W);
+          t.check(!a.pending && (a.owner === null || (a.owner === h.id && A.ownKind(h.job) === kind) || (a.owner !== h.id && a.owner !== n.id)), `열흘 뒤 정했다: ${a.owner === null ? "돌려줌" : a.owner === h.id ? "그 일을 배움" : "넘김"}`); }
+        n.town = home;
+        n.children = n.children.filter((c) => c !== kid.id); if (a.owner !== null) A.endLease(W, a, "시험"); }
+      for (const x of W.alive()) if (A.isAdult(x) && x.controller !== "player") { x.gold = 300; x.job_cooldown = 0; }
+      for (let k = 0; k < 20; k++) { W.day += 10 - ((W.day - 3) % 10 + 10) % 10 || 10; A.leaseLife(W); }
+      const leased = Object.values(W.assets).filter((x) => x.lessor && x.owner !== null && x.owner !== undefined).length;
+      t.check(leased > 0, `돈 있는 주민들이 스스로 빌렸다: ${leased}곳`);
+    } },
+    { id: "mapkeep", name: "새 마을 지도: 마계 칠하기가 다리 · 길을 지우지 않고, 공동 우리가 옆 마을 땅에 걸치지 않는다", run: (t) => {
+      const M = G.MAP, T = G.T;
+      let bad = 0; for (const c of Object.values(M.creeks || {})) for (let y = c.r0; y <= c.r1; y++) for (let x = c.x0; x <= c.x1; x++) bad += M.tile[M.I(x, y)] === T.WASTE;
+      t.check(bad === 0, `냇물 건너는 줄이 재(마계 땅)로 덮이지 않았다: ${bad}칸`);
+      const P = M.pens || {}, odd = Object.keys(P).filter((town) => G.townAt(P[town].gx + 0.5, P[town].y1 + 0.5) !== town);
+      t.check(odd.length === 0, `우리가 제 마을 땅에 있다 ${odd.join(" · ")}`);
+    } },
+    { id: "townsite", name: "새 마을 자리: 다른 마을과 가로·세로 37 이상 떨어지고, 마계 땅과 그 앞을 피한다", run: (t) => {
+      const W = t.w, R = G.REALM;
+      const built = Object.values(W.towns).filter((tw) => !tw.fallen && tw.founded && tw.pos);
+      const pts = built.length ? built.map((tw) => [tw.id, tw.pos[0], tw.pos[1]]) : (() => { const s = G.findSite(W, G.TOWN_POS.lumen); return s ? [["probe", s[0], s[1]]] : []; })();
+      t.check(pts.length > 0, `검사할 새 마을 자리 ${pts.length}곳`);
+      let nearBad = 0, realmBad = 0;
+      for (const [id, x, y] of pts) {
+        for (const [oid, [tx, ty]] of Object.entries(G.TOWN_POS)) {
+          if (oid === id) continue;
+          if (Math.abs(tx - x) < 37 && Math.abs(ty - y) < 37) nearBad++;
+        }
+        if (y - 11 <= R.y1 + 6 && Math.abs(x - R.gx) <= 64) realmBad++;
+      }
+      t.check(nearBad === 0, `다른 마을과 37칸 이상 떨어져 있다 (겹침 ${nearBad})`);
+      t.check(realmBad === 0, `마계 상자 밖이다 (침범 ${realmBad})`);
+    } },
+    { id: "freshworld", name: "새 세계 초기화: 앞 세계를 돌리고 버려도 같은 시드의 새 세계 첫날 상태가 완전히 같다", run: (t) => {
+      const save = t.w.serialize();
+      const wa = A.newWorld(99, "a"); for (let i = 0; i < 60; i++) A.step(wa);
+      const wb = A.newWorld(77, "same"), wc = A.newWorld(77, "same");
+      const sb = JSON.parse(wb.serialize()), sc = JSON.parse(wc.serialize());
+      sb.worldId = sc.worldId = "cmp";
+      t.check(JSON.stringify(sb) === JSON.stringify(sc), "앞 세계(60일) 뒤 연달아 만든 같은 시드 세계 B·C의 첫날 상태가 같다");
+      A.World.deserialize(save);   // 현재 시험 세계의 defs 복원
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
@@ -1602,7 +1669,7 @@
       const W = t.w, town = t.town();
       // 이 세계에 저절로 생겨 있었다면 걷어 내고 시작한다
       W.defs.jobs = W.defs.jobs.filter((j) => j.id !== "w_dragon_tongue"); W.defs.works = W.defs.works.filter((x) => x.job !== "w_dragon_tongue"); A.applyDefs(W);
-      for (const n of W.npcs) if (n.job === "w_dragon_tongue") { n.job = "farmer"; n.pioneer = null; }
+      for (const n of W.npcs) { if (n.job === "w_dragon_tongue") n.job = "farmer"; if (n.pioneer === "w_dragon_tongue") n.pioneer = null; }
       t.check(!A.JOBS.w_dragon_tongue, "처음엔 그런 직업이 없다");
       for (const n of W.alive()) if (n.race === "dragonkin") n.health = 0; W.npcs.forEach((n) => { if (n.race === "dragonkin") n.alive = false; }); // 이 시험에선 용족이 처음 온다
       const sage0 = W.spawn(town, { race: "human", job: "merchant", ageYears: 40 }); sage0.traits.ambition = 0.99; A.learn(sage0, "dragon_tongue");
@@ -1749,8 +1816,9 @@
       W.record("food_worry", "시험: 겨울 걱정", { town: T.id, imp: 1 }); W.record("granary_open", "시험: 곳간", { town: T.id, imp: 1 });
       const m0 = A.farmMult(T); W.day = W.day - (W.day % 30) + 23; W.rng.next = () => 0.01; A.agriLife(W); W.rng.next = r0;
       t.check(T.agri.ids.includes("rotation") && A.farmMult(T) > m0, W.events.filter((e) => e && e.kind === "farm_new").pop().text + ` (수확 ×${A.farmMult(T).toFixed(2)})`);
+      W.rng.next = () => 0.5;   // 두 번의 일을 같은 운으로 견준다 (세계 흐름에 따라 흔들리지 않게)
       const f0 = T.food; A._.rWork(f, W); const gain = T.food - f0;
-      T.agri.ids = []; const f1 = T.food; A._.rWork(f, W); const base = T.food - f1; T.agri.ids = ["rotation"];
+      T.agri.ids = []; const f1 = T.food; A._.rWork(f, W); const base = T.food - f1; T.agri.ids = ["rotation"]; W.rng.next = r0;
       t.check(W.harvestMult() === 0 || gain > base, `농법이 있으면 더 거둔다 (${gain.toFixed(2)} > ${base.toFixed(2)})`);
       // 가까운 마을로 퍼진다
       const near = Object.values(W.towns).find((u) => u !== T && !u.fallen && Math.hypot(u.x - T.x, u.y - T.y) <= 60);
@@ -2622,7 +2690,7 @@
       t.check(rep.some((r) => r.title === "남을 돕는 사람" && r.from === `${f.name}에게서 퍼짐` && !/\d/.test(r.spread)), `평판(말로만): ${rep.map((r) => `${r.title} · ${r.from} · ${r.spread}`).join(" / ")}`);
       t.check(S.repGroups(W, c.town).every((g) => !/\d/.test(g.word)), "무리마다 한 줄도 숫자 없이");
       // 6) 일거리는 진짜 필요에 대꾸할 때만
-      const d = ns[1]; calm(d); A.setJob(d, "merchant"); W.towns[d.town].short = {};
+      const d = ns.find((x) => x !== ns[0] && x.lover === null && !x.goal) || ns[1]; calm(d); d.lover = null; d.goal = null; A.setJob(d, "merchant"); W.towns[d.town].short = {};
       s = S.talk(W, d.id);
       const offered0 = has(s, /^도울 일/);
       o = S.findOpt(s, (x) => x.label === "요즘 어때요?"); if (o) o.go();
@@ -2631,7 +2699,7 @@
       S.endTalk(W, s);
       d.ill = { id: "cold", since: W.day, until: W.day + 5 }; S.talksOf(W, d.id).length = 0;
       s = S.talk(W, d.id);
-      if (!has(s, /^도울 일/)) { o = S.findOpt(s, (x) => x.label === "무슨 걱정 있어요?" || x.label === "요즘 어때요?"); if (o) o.go(); }
+      if (!has(s, /^도울 일/)) { o = S.findOpt(s, (x) => x.label === "무슨 걱정 있어요?") || S.findOpt(s, (x) => x.label === "요즘 어때요?"); if (o) o.go(); }
       o = s.options.find((x) => /^도울 일/.test(x.label));
       t.check(!!o, "앓는 사람의 걱정에 대꾸할 때 '도울 일 있어요?'가 나온다");
       if (o) { o.go(); const acc = s.options.find((x) => /^맡겨/.test(x.label)); if (acc) acc.go(); }

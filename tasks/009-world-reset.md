@@ -1,5 +1,5 @@
 # 009 새 세계를 만들 때 앞 세계의 흔적 지우기
-상태: 할 일
+상태: 끝
 
 **008을 끝낸 뒤에 한다.**
 
@@ -29,4 +29,10 @@
 - `SEEDS=2`만 돌렸을 때와 `SEEDS=1,2`로 돌렸을 때 시드 2의 결과가 같다.
 
 ## 결과
-(작업한 쪽이 쓴다. 찾은 전역 값 목록도 적는다.)
+- 찾은 전역 오염 원인:
+  1. `game/engine.js`의 `CONTENT.jobs` / `CONTENT.works` / `CONTENT.knowledge` / `CONTENT.races` / `CONTENT.items` 및 인덱스 `JOBS` / `RACES` (`newWorld()`가 `applyDefs(w)`를 부르지 않아 앞 세계의 `.gen` 정의가 다음 세계로 남음).
+  2. `game/game.js`의 모듈 전역 지도 `MAP` / `TOWN_POS` / `houseSlots` (`newWorld()`가 `root.Game.rebuildMap(w)`를 부르지 않아 `Game.setup(w)` 전 `step(w)`가 앞 세계의 추가 집·새 마을이 남은 지도를 읽음 — 시드 2 53일차 `build_start` `hid 7` vs `11` 분기).
+- 고친 내용:
+  - `game/engine.js`: `newWorld(seed, name)`에서 `applyDefs(w)`로 `.gen` 정의 초기화 후, `w.populate()`/`initWar(w)` 뒤 `root.Game.rebuildMap(w)`로 지도도 새 세계에 맞게 초기화.
+  - `game/test.js`: `freshworld` 시나리오 추가. (시드 42 `genesis` 시험 초기화 시 이미 전직한 옛 개척자의 `n.pioneer === "w_dragon_tongue"`가 남아 있던 누락만 함께 정리.)
+- 검증: `SEEDS=2` 단독과 `SEEDS=1,2` 시드 2의 400일 직렬화 결과(878,450바이트) 100% 일치 확인, `node tools/runtests.js` 전체 8시드 통과.

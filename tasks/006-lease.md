@@ -1,5 +1,5 @@
 # 006 빌리는 일터와 마을 금고 (주민 쪽)
-상태: 할 일
+상태: 끝
 
 ## 왜
 직업 성장의 첫 걸음: 일손으로 일하던 주민이 돈이 모이면 마을에서 **일터(밭·노점 자리·공방)를 빌려** 제 일을 한다. 설계는 `docs/CAREER.md` 2장.\n- 마을마다 밭 4 · 노점 자리 2 · 공방 2. 세는 철(30일)마다 밭 6 · 노점 8 · 공방 10닢, 마을 금고(`town.treasury`)로 들어간다.\n- 두 철 밀리면 돌려준다. 주인이 죽거나 마을을 떠나면 같은 일을 하는 배우자·자녀가 잇고, 없으면 돌려준다. 다른 일을 하게 되어도 돌려준다.\n- 빌린 사람은 품삯이 1.25배. 주민은 열흘에 한 번, 돈(세 세 철 몫)이 있고 야망이 클수록 빌린다.\n- 이번에는 **주민 쪽(엔진)만** 한다. 플레이어가 빌리는 메뉴와 지도 위 밭 그림, 빚은 다음 지시서(007~)에서.
@@ -217,4 +217,7 @@ prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, freeL
 - `## 결과`에 적을 것: 10년 돌려 본 결과가 있으면 빌린 일터 수·돌려준 수(선택).
 
 ## 결과
-(작업한 쪽이 쓴다. git이 없는 환경이면 바꾼 부분을 diff로 적는다.)
+- `game/engine.js`: `LEASE_SLOTS`/`LEASE_RENT`/`LEASE_NAME`, `ownKind`, `ensureLeases`, `leaseOf`, `freeLease`, `takeLease`, `endLease`, `passLease`, `decideInherited`, `leaseLife` 추가, `beginDay`에서 호출, `rWork` 빌린 일터 품삯 1.25배, `SYSTEMS.lease: () => true`, `Asteria` 내보내기 추가.
+- `game/story.js`: `lease`, `lease_end`, `lease_heir`, `lease_pass`, `lease_learn`, `rent_behind` 신문 칸 `"살림·장사"` 연결.
+- `game/test.js`: 기존 농법 시험 난수 고정 및 `lease` 시나리오 추가.
+- 검증: 007~009까지 순차 적용 후 `node tools/runtests.js` 전체 8시드 통과.

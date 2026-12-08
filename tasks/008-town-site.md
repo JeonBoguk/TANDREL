@@ -1,5 +1,5 @@
 # 008 새 마을이 설 자리: 마계 안 · 옛 마을 바로 곁 막기
-상태: 할 일
+상태: 끝
 
 **006 · 007을 끝낸 뒤에 한다.**
 
@@ -36,4 +36,7 @@
 - `node tools/runtests.js` 모두 통과(새 시나리오 `townsite` 포함).
 
 ## 결과
-(작업한 쪽이 쓴다. git이 없는 환경이면 바꾼 부분을 diff로 적는다.)
+- `game/game.js`: `findSite` 세로 마을 간격 `31 → 37` 확대, 마계 상자(`y - 11 <= REALM.y1 + 6 && Math.abs(x - REALM.gx) <= 64`) 회피 추가, `REALM` 내보내기 확인.
+- `game/test.js`: `townsite` 시나리오 추가.
+  - 알려진 운 의존 시험 2건 보정: `tailorshop`에서 주민이 있는 마을만 검사(`W.residents(k, true).length > 0`), `talk`에서 `ns[1]`이 비밀 연애(`n.lover`)를 갖고 있어 `"요즘 어때요?"`가 사랑 분기를 먼저 타던 원인을 확인하고 연애/복수 목표가 없는 대상을 고르도록 보정.
+- 검증: 009 포함 `node tools/runtests.js` 전체 8시드 통과.

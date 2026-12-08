@@ -319,7 +319,8 @@
     for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
       const hold = (x, y) => EXTRA_HOUSES.some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);   /* 아직 안 지은 새 집 터 */
       const door = (x, y) => buildings.some((o) => o.door[0] === x && o.door[1] === y);
-      const site = PEN_SITES.find((s) => { for (let y = cy + s.y0 - 1; y <= cy + s.y1; y++) for (let x = cx + s.x0; x <= cx + s.x1; x++) {
+      const site = PEN_SITES.find((s) => { const gx = cx + Math.floor((s.x0 + s.x1) / 2), gy = cy + s.y1; if (Object.entries(TOWN_POS).some(([id, [ox, oy]]) => id !== town && gx >= ox + TOWN_BOX.x0 - 1 && gx <= ox + TOWN_BOX.x1 + 2 && gy >= oy + TOWN_BOX.y0 - 1 && gy <= oy + TOWN_BOX.y1 + 2)) return false;   /* 옆 마을 땅에 걸치는 자리는 안 된다 (가까이 선 새 마을) */
+        for (let y = cy + s.y0 - 1; y <= cy + s.y1; y++) for (let x = cx + s.x0; x <= cx + s.x1; x++) {
         const c = getT(x, y), edge = y < cy + s.y0;   /* 윗줄 바깥 한 줄은 문 앞이라 밟을 수 있기만 하면 된다 */
         if (!inb(x, y) || solid[I(x, y)] >= 0 || (!edge && door(x, y)) || (edge ? [T.WATER, T.DEEP, T.CLIFF, T.FIELD].includes(c) || BLOCK_OBJ.has(obj[I(x, y)]) && obj[I(x, y)] !== O.FENCE : ![T.GRASS, T.FLOOR, T.SAND, T.DIRT].includes(c) || onRoad[I(x, y)] || hold(x, y))) return false; }
         return true; });
@@ -360,7 +361,7 @@
     for (let y = 0; y <= REALM.y1; y++) for (let x = gx - 46; x <= gx + 46; x++) {
       if (!inb(x, y) || Math.abs(x - gx) > 38 + vnoise(x, y, 6, 51) * 8 || y > REALM.y1 - vnoise(x, y, 5, 52) * 3) continue;
       const t = getT(x, y), i = I(x, y);
-      if (t === T.WATER || t === T.DEEP || solid[i] >= 0 || inTown(x, y)) continue;
+      if (t === T.WATER || t === T.DEEP || t === T.BRIDGE || t === T.DIRT || t === T.GRAVEL || t === T.PAVE || solid[i] >= 0 || inTown(x, y)) continue;   /* 다리 · 길은 남긴다: 마계 가까이 선 마을의 냇물 다리 · 길이 재로 덮여 끊기던 것 */
       tile[i] = T.WASTE; if (obj[i] !== O.TENT) obj[i] = 0;
     }
     for (let y = REALM.y1 - 4; y <= gy - 22; y++) setT(gx, y, T.DIRT);   // 진지에서 관문으로 가는 길
@@ -582,7 +583,8 @@
     const towns = A.allTownDefs(w).map((t) => t.pos);
     let best = null, bs = -1e9;
     for (let y = 24; y <= MH - 20; y += 6) for (let x = 22; x <= MW - 20; x += 6) {
-      if (towns.some(([tx, ty]) => Math.abs(tx - x) < 37 && Math.abs(ty - y) < 31)) continue;
+      if (towns.some(([tx, ty]) => Math.abs(tx - x) < 37 && Math.abs(ty - y) < 37)) continue;   /* 세로로는 위 마을의 공동 우리(가운데에서 +22)까지 띄운다 */
+      if (y - 11 <= REALM.y1 + 6 && Math.abs(x - REALM.gx) <= 47 + 17) continue;   /* 마계 땅과 그 바로 앞에는 마을을 세우지 않는다 */
       // 넓힌 집처럼 마을 틀 밖으로 나온 건물과도 겹치지 않게 (새 마을 건물은 가운데에서 ±17·±10, 넓힐 자리까지 넉넉히)
       if (MAP.buildings.some((b) => b.x < x + 24 && b.x + b.w > x - 24 && b.y < y + 14 && b.y + b.h > y - 14)) continue;
       let bad = 0, n = 0;
@@ -5029,7 +5031,7 @@
 
   const G = { boardCoach, rideFare, lifeState,
     CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
-    MAP, T, O, MW, MH, TOWN_POS, FRONT, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
+    MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
