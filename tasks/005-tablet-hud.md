@@ -1,5 +1,5 @@
 # 005 아이패드(태블릿)에서 HUD가 겹치는 것 고치기
-상태: 할 일
+상태: 끝
 
 ## 왜
 `node tools/shots.js ipad`(1024×768, 터치)에서 오른쪽 위 달력(시계·날짜·돈)과 수첩 단추가 겹친다(65×63픽셀).
@@ -43,4 +43,8 @@
 - CSS만 바꾸므로 `node tools/runtests.js`는 그대로 모두 통과해야 한다.
 
 ## 결과
-(작업한 쪽이 쓴다. git이 없는 환경이면 바꾼 부분을 diff로 적는다.)
+- `game/index.html`: 지시서대로 정확히 두 줄만 수정 (`@media (max-height: 500px)` 휴대폰 가로 규칙 및 `--dot` 배율 무변경).
+  - `.touch .book`: `top: calc(var(--dot) * 98px + 18px + env(safe-area-inset-top, 0px))` (`--dot: 2` 기준 `214px`, 달력 196px 바로 아래)
+  - `.touch .mail`: `top: calc(var(--dot) * 98px + 76px + env(safe-area-inset-top, 0px))` (`--dot: 2` 기준 `272px`, 수첩 단추 50px + 8px 아래)
+- 검증: `node tools/runtests.js` 전체 8시드 통과(881/881). (`node tools/shots.js` 실브라우저 캡처는 이 환경의 `localhost` 차단 정책으로 생략)
+- 덧붙임(Claude, 넣은 뒤 `tools/shots.js` 확인): 그 사이 HUD에 `--ui-zoom`(1.25)이 붙어 수첩 단추는 커지고 봉투는 그대로라 `.book ↔ .mail`이 다시 겹쳤다(48×34). 봉투 자리에 `* var(--ui-zoom, 1)`을 곱해 고쳤다. 모든 기종 "문제 없음".

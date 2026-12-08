@@ -1205,7 +1205,7 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .touch .slot .n { font-size: 11px; bottom: -10px; right: -8px; }
 .touch .slot.more { font-family: var(--pix); font-size: 18px; font-weight: 700; color: #6b4528; line-height: 1; }
 .touch.fighting .hotbar { display: none; }
-.touch .book { top: calc(100px + env(safe-area-inset-top, 0px)); bottom: auto; right: max(10px, env(safe-area-inset-right, 0px)); width: 52px; height: 50px; }
+.touch .book { top: calc(var(--dot) * 98px + 18px + env(safe-area-inset-top, 0px)); bottom: auto; right: max(10px, env(safe-area-inset-right, 0px)); width: 52px; height: 50px; }
 .rotate { display: none; }
 @media (orientation: portrait) {
   .touch .rotate { display: flex; position: absolute; inset: 0; z-index: 60; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #1e1510; color: #f4e6c4; font-family: var(--pix); font-size: 18px; }
@@ -1237,7 +1237,7 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
   .titlescreen .tbtn { min-height: 40px; }
 }
 
-.touch .mail { bottom: auto; top: calc(260px + env(safe-area-inset-top, 0px)); }   /* 태블릿: 봉투는 달력 아래로 (오른쪽 아래는 큰 단추 자리) */
+.touch .mail { bottom: auto; top: calc((var(--dot) * 98px + 76px) * var(--ui-zoom, 1) + env(safe-area-inset-top, 0px)); }   /* 수첩 단추는 --ui-zoom으로 커지고 봉투는 아니다: 그만큼 곱한다 */   /* 태블릿: 봉투는 달력 아래로 (오른쪽 아래는 큰 단추 자리) */
 /* 휴대폰 손보기 (2026-12-04): 두 번 눌러 확대 막기, 선배의 한 줄은 누르면 닫힘, 시계 숫자, 수첩 버튼은 날짜판 왼쪽·메뉴는 그 아래 화면 안에 */
 html, body, .game { touch-action: manipulation; }
 .tell { pointer-events: auto; cursor: pointer; }
