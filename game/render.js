@@ -1138,15 +1138,18 @@
         if (o === O.MOUND && Math.floor(this.t * 2 + y) % 3 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 2, by - 7, 1, 1); }
         return;
       }
-      if (o >= O.WELL && o <= O.DEVSIGN) { const sx0 = cx - 8, sy0 = by - 13; b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 8, 2.5, 0, 0, Math.PI * 2); b.fill();
+      if (o >= O.WELL && o <= O.STONEWV) { const sx0 = cx - 8, sy0 = by - 13; if (o < O.PALIV) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 8, 2.5, 0, 0, Math.PI * 2); b.fill(); }
         const kind = DEV_OBJ()[o], di = devImg(kind);
+        if (di && (kind === "paliv" || kind === "stonewv")) { const n = Math.max(1, Math.floor(di.height / (TS * RES))), syy = ((y % n) + n) % n * TS * RES, dw = di.width / RES; b.drawImage(di, 0, syy, di.width, TS * RES, Math.round((cx - dw / 2) * RES) / RES, by - 13, dw, TS); return; }   /* 세로 담: 위에서 본 줄을 칸마다 한 토막씩 */
         if (di && (kind === "pali" || kind === "stonew")) { const n = Math.max(1, Math.floor(di.width / (TS * RES))), sx = ((((x + y) % n) + n) % n) * TS * RES, dh = di.height / RES; b.drawImage(di, sx, 0, TS * RES, di.height, cx - 8, by + 2 - dh, TS, dh); return; }   /* 긴 담: 칸마다 한 칸(그림 32픽셀)씩 이어 붙인다 */
         if (di) { const dw = di.width / RES, dh = di.height / RES; b.drawImage(di, Math.round((cx - dw / 2) * RES) / RES, by + 2 - dh, dw, dh); return; }   /* 장식 그림처럼 RES 2 밀도 */
         devPaint((ox, oy, w2, h2, col) => { b.fillStyle = col; b.fillRect(sx0 + ox, sy0 + oy, w2, h2); }, DEV_OBJ()[o], this.t); return; }   /* 마을 발전 그림 */
       if (o === O.REST || o === O.MONUMENT) { this.restProp(b, w, x, y, o, cx, by, v); return; }
       if (ART && o === O.FENCE) {
         const Wd = ART.RAMP.wood, R = (ox, oy, w2, h2, c) => { b.fillStyle = c; b.fillRect(sx + ox, by + oy, w2, h2); };
-        R(0, -10, TS, 3, "#2a2226"); R(0, -5, TS, 3, "#2a2226"); R(0, -9, TS, 1, Wd[5]); R(0, -4, TS, 1, Wd[5]);
+        const F = (dx, dy) => G.objAt(w, x + dx, y + dy) === O.FENCE, side = !F(-1, 0) && !F(1, 0) && (F(0, -1) || F(0, 1));
+        if (side) { R(6, -10, 4, TS, "#2a2226"); R(7, -10, 2, TS, Wd[3]); R(7, -10, 1, TS, Wd[5]); }   /* 세로로 이어진 울타리: 위에서 본 가는 가로대 하나 (탑다운 울타리 세트의 세로 조각) */
+        else { R(0, -10, TS, 3, "#2a2226"); R(0, -5, TS, 3, "#2a2226"); R(0, -9, TS, 1, Wd[5]); R(0, -4, TS, 1, Wd[5]); }
         R(6, -13, 4, 14, "#2a2226"); R(7, -12, 2, 12, Wd[3]); R(7, -12, 1, 12, Wd[5]);
         return;
       }
@@ -2048,7 +2051,7 @@
     for (const k of ks) { const im = new Image(); im.onload = () => { DEVIMG.img[k] = im; if (++n === ks.length) DEVIMG.meta = m; }; im.src = `tex/dev/${k}.png`; }
   }).catch(() => {});
   const devImg = (kind) => (DEVIMG.meta && DEVIMG.img[kind]) || null;
-  const DEV_OBJ = () => ({ [O.WELL]: "well", [O.FOUNTAIN]: "fountain", [O.STALL]: "stall", [O.STALL2]: "stall2", [O.PALI]: "pali", [O.STONEW]: "stonew", [O.SITE]: "site", [O.DEVSIGN]: "devsign" });
+  const DEV_OBJ = () => ({ [O.PALIV]: "paliv", [O.STONEWV]: "stonewv", [O.WELL]: "well", [O.FOUNTAIN]: "fountain", [O.STALL]: "stall", [O.STALL2]: "stall2", [O.PALI]: "pali", [O.STONEW]: "stonew", [O.SITE]: "site", [O.DEVSIGN]: "devsign" });
   /** 발전표 칸 그림: 시설 · 단계 → 16×24 캔버스 (크게 보여도 도트 그대로) */
   root.drawDevIcon = (fac, st, size = 48) => {
     const kind = { well: ["creek", "well", "fountain"], bridge: ["stones", "bridge2", "bridge3"], market: ["empty", "stall", "stall2"], wall: ["fence", "pali", "stonew"] }[fac][st - 1];
