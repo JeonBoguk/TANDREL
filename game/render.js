@@ -910,12 +910,12 @@
           if (f.role === "lord") {   /* 마왕: 세 배 크기, 세 칸으로 나뉜 긴 체력 막대. 셋째 단계엔 둘레에 막 (엮기를 맞으면 걷힌다) */
             const ph = G.lordPhase(f);
             b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 16, 4, 0, 0, Math.PI * 2); b.fill();
-            const lim = realmImg("boss_lord"), lflash = f.hurt > 0 || (f.broken > 0 && Math.floor(this.t * 10) % 2);
+            const M = G.LORD_MOVES && G.LORD_MOVES[f.move], pose = f.broken > 0 ? "lord_kneel" : f.dash ? "lord_raise" : f.wind > 0 || (f.seq && f.seq.length) ? (M ? "lord_" + M.pose : "boss_lord") : f.after === "slam" && f.rec > 0 ? "lord_slam" : "boss_lord";   /* 무늬마다 몸짓: 들어 올림 · 내려찍음 · 시전 · 부르기 · 휘청 */
+            const lim = realmImg(pose) || realmImg("boss_lord"), lflash = f.hurt > 0 || (f.broken > 0 && Math.floor(this.t * 10) % 2);
             if (lim) blitFoot(b, lflash && this.whiteFlash ? this.whiteFlash(lim) : lim, sx, sy + 1 - (f.wind > 0 || f.broken > 0 ? 0 : Math.floor(this.t * 2) % 2));   /* 마왕 그림 (tools/art_bld/realm_boss_gen.py): 숨 쉬듯 한 점 들썩 */
             else this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0) && !(f.broken > 0), false, { scale: 3, flash: lflash });
             if (ph === 3 && !(f.broken > 0)) { b.strokeStyle = "rgba(180,148,184,0.55)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy - 34, 20, 40, 0, 0, Math.PI * 2); b.stroke(); }
-            const bw = 46, top = sy - (lim ? lim.height / RES + 10 : 120); b.fillStyle = "#1a1410"; b.fillRect(sx - bw / 2 - 1, top, bw + 2, 5); b.fillStyle = "#b45a4a"; b.fillRect(sx - bw / 2, top + 1, Math.round(bw * Math.max(0, f.hp / f.max)), 3);
-            b.fillStyle = "#1a1410"; b.fillRect(Math.round(sx - bw / 2 + bw / 3), top, 1, 5); b.fillRect(Math.round(sx - bw / 2 + bw * 2 / 3), top, 1, 5);
+            const top = sy - (lim ? lim.height / RES + 6 : 120);   /* 체력은 화면 아래 긴 막대(ui.js renderBossBar)로 */
             if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 3, top - 15, 6, 12); b.fillStyle = "#ffd84a"; b.fillRect(sx - 2, top - 14, 4, 6); b.fillRect(sx - 2, top - 6, 4, 2); }
             return;
           }
@@ -1570,7 +1570,7 @@
         }
         if (A2.type === "lane") {   /* 돌진 예고: 달려올 띠. 안쪽이 적 쪽부터 차오르고, 다 차면 달린다 */
           if (A2.f.hp <= 0) continue;
-          const [x0, y0] = T(A2.f.x, A2.f.y), L = A2.len * TS, hw = 3, k = 1 - Math.max(0, A2.t) / (A2.t0 || 0.75);   /* 가늘고 옅게: 몸 너비 남짓 */
+          const [x0, y0] = T(A2.f.x, A2.f.y), L = A2.len * TS, hw = A2.wide ? 9 : 3, k = 1 - Math.max(0, A2.t) / (A2.t0 || 0.75);   /* 마왕 돌진은 넓은 띠 */   /* 가늘고 옅게: 몸 너비 남짓 */
           b.save(); b.translate(x0, y0); b.rotate(A2.a);
           b.fillStyle = "rgba(224,96,74,0.10)"; b.fillRect(0, -hw, L, hw * 2);
           b.fillStyle = "rgba(224,96,74,0.22)"; b.fillRect(0, -hw, Math.round(L * k), hw * 2);

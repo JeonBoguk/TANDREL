@@ -1027,6 +1027,16 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .cards:not(.ctl) .tcard.done { opacity: 0.55; text-decoration: line-through; text-decoration-color: #4f7a3a; text-decoration-thickness: 2px; transition: opacity 1s; }
 .cards kbd, .keyhint kbd, .kbd kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin-right: 2px; border: 2px solid #3a2416; border-bottom-width: 3px; border-radius: 3px; background: #faf4e2; font-family: var(--pix); font-size: 11px; line-height: 16px; text-align: center; color: #3a2416; }
 .keyhint { position: absolute; transform: translate(-50%, -100%); z-index: 4; display: flex; align-items: center; gap: 4px; padding: 2px 8px 2px 3px; border: 6px solid transparent; border-image: url(ui/letter.png) 8 fill / 6px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 12px; color: #3a2416; white-space: nowrap; pointer-events: none; }
+/* 보스 체력 막대: 아래 가운데 긴 막대 (불투명 판, 짙은 테) */
+.bossbar { position: absolute; left: 50%; bottom: 108px; transform: translateX(-50%); width: min(560px, 62vw); z-index: 6; pointer-events: none; text-align: center; }
+.bossbar[hidden] { display: none; }
+.bossbar b { display: inline-block; font-size: 12px; line-height: 1; color: #e8dcc6; background: #2a2226; padding: 4px 10px 3px; border: 2px solid #1a1410; border-bottom: 0; }
+.bossbar .track { position: relative; height: 12px; background: #3a1a1e; border: 2px solid #1a1410; }
+.bossbar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #b45a4a; border-top: 2px solid #cc7a66; transition: width 0.15s steps(4); }
+.bossbar .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #1a1410; display: none; }
+.bossbar.lord .tick { display: block; } .bossbar .t1 { left: 33.33%; } .bossbar .t2 { left: 66.66%; }
+.bossbar.guard .fill { background: #8a6a94; border-top-color: #b494b8; }
+.touch .bossbar { bottom: 8px; width: min(420px, 50vw); }
 .game.winopen .keyhint, .game.winopen .tell, .game.fighting .tell, .game.fighting .keyhint, .game.fighting .cards { display: none; }
 .tell { position: absolute; left: 50%; bottom: calc(26px + 48px * var(--dot) + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 4; max-width: min(560px, calc(100% - 24px)); padding: 4px 14px; border: 9px solid transparent; border-image: url(ui/plaque.png) 6 fill / 9px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 12px; line-height: 1.5; color: #3a2416; text-align: center; pointer-events: none; animation: thinkin 0.3s ease-out; }
 .tipbox { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 10; }

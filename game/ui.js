@@ -343,8 +343,21 @@ function useSlot(i, aim) {
 }
 function fightKey(k) { const r = k === "f" ? G.fightAttack(W) : k === "g" ? G.fightSpecial(W) : G.fightCycle(W); if (r && k !== "f") toast(r); const E = window.MAGIC_EL || {}, el = G.ext(W).spell, ec = (E[el] && E[el].color) || "#a87ce8"; if (k === "f" && r) { if (r === "주문을 날렸다") { view.castT = 0.36; view.castCol = ec; } else { view.swing = 0.28; view.swingMax = 0.28; view.slashCol = r.includes("검기") ? ec : null; } } if (k === "g" && r) { if (r === "휘둘러 베기!") { view.swing = 0.32; view.swingMax = 0.32; view.slashCol = null; } else { view.castT = 0.45; view.castCol = ec; } } renderHud(); }
 /** 싸움 띠: 숫자와 칸만 (남은 적 · 버틸 수 있는 횟수 · 남은 시간). 조작 안내 글은 없다 */
+/** 보스 체력 막대 (docs/FIGHT_LAYOUT.md 9-1): 화면 아래 가운데 긴 막대(아이작 · 메이플스토리처럼). 마왕은 단계마다 세 칸, 셋째 단계 막이 서면 보랏빛. 요새 간부는 한 칸 */
+function renderBossBar(F) {
+  let bar = $("#bossBar");
+  const boss = F && !F.done && playing() ? F.foes.find((f) => (f.role === "lord" || f.role === "captain") && f.hp > 0) : null;
+  if (!boss) { if (bar) bar.hidden = true; return; }
+  if (!bar) { bar = h("div", { id: "bossBar", class: "bossbar" }, h("b"), h("div", { class: "track" }, h("i", { class: "fill" }), h("i", { class: "tick t1" }), h("i", { class: "tick t2" }))); $("#game").appendChild(bar); }
+  bar.hidden = false;
+  const nm = F.foeName || "간부"; if (bar.firstChild.textContent !== nm) bar.firstChild.textContent = nm;
+  bar.querySelector(".fill").style.width = `${Math.max(0, boss.hp / boss.max) * 100}%`;
+  bar.classList.toggle("lord", boss.role === "lord");
+  bar.classList.toggle("guard", boss.role === "lord" && G.lordPhase(boss) === 3 && !(boss.broken > 0));
+}
 function renderFight() {
   const F = G.fight, box = $("#fightHud");
+  renderBossBar(F);
   $("#game").classList.toggle("fighting", !!(F && !F.done && playing()));   /* 싸움 중엔 이야기 띠를 접는다 */
   if (!F || !playing()) { if (!box.hidden) box.hidden = true; return; }
   const live = F.foes.filter((f) => f.hp > 0 && f.role !== "flag").length, left = Math.max(0, Math.ceil(F.dur - F.t)), hp = Math.max(0, F.maxHit - F.hits);

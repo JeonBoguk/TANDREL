@@ -1005,6 +1005,14 @@
         G.startFight(W, "lord"); F = G.fight; F.inv = 99; F.maxHit = 99;
         const L = F.foes.find((f) => f.role === "lord");
         t.check(L && L.max === G.LORD.hp && F.allies.length === 4 && F.allies.every((x) => x.melee), "마왕 · 원정대 병사 넷");
+        // 무늬: 단계마다 늘고, 같은 무늬를 잇달아 쓰지 않는다. 돌진이 기둥에 부딪히면 휘청인다
+        Math.random = R0; const seen = new Set(); let rep = false, prev = null;
+        for (let i = 0; i < 400; i++) { L.cd = 0; L.wind = 0; L.rec = 0; L.seq = null; L.dash = null; L.broken = 0; L.hp = i < 200 ? L.max : L.max * 0.2; G.updateFight(W, 0.01); if (L.move) { seen.add(L.move); if (L.move === prev && L.move !== "slam") rep = true; prev = L.move; } F.warns.length = 0; F.shots.length = 0; F.foes = F.foes.filter((g) => g === L || g.role === "shield"); }
+        Math.random = () => 0.3;
+        t.check(seen.size >= 6 && !rep, `마왕 무늬 ${seen.size}가지 (${[...seen].join(" · ")}), 잇달아 같은 무늬 없음`);
+        L.seq = null; L.wind = 0; L.rec = 0; L.cd = 99; L.hp = L.max; F.cover = [{ x: L.x, y: L.y + 1.2, kind: "rock", r: 0.6, hp: -1 }]; L.dash = { vx: 0, vy: 10, t: 0.5 }; G.updateFight(W, 0.05); G.updateFight(W, 0.05);
+        t.check(L.broken > 0 && !L.dash, "돌진 베기가 기둥에 부딪히면 휘청인다 (틈)");
+        F.cover = [];
         L.hp = 10; L.broken = 0; G.fDamage(L, 4, null); t.check(Math.abs(L.hp - 9) < 0.01, `셋째 단계: 엮기 없이는 1/4만 (${L.hp})`);
         L.frozen = 1; G.fDamage(L, 1, "storm"); t.check(L.broken > 0 && L.hp < 5.5, `엮기를 맞으면 휘청이고 제대로 다친다 (${L.hp.toFixed(1)})`);
         L.hp = 0; G.updateFight(W, 0.05); t.check(F.done === "won", "마왕을 쓰러뜨리면 이긴다");
