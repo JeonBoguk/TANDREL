@@ -183,7 +183,12 @@
       { const DV = (mods["#dev"] || {})[town] || {}, put = (ox, oy, o) => { const x = cx + ox, y = cy + oy; if (inb(x, y) && solid[I(x, y)] < 0 && [O.NONE, O.FLOWER].includes(obj[I(x, y)])) obj[I(x, y)] = o; };
         put(4, -2, O.DEVSIGN);   /* 광장 오른쪽 위 풀밭 (주점 아래) */
         if ((DV.well || 1) >= 2) put(6, -2, DV.well >= 3 ? O.FOUNTAIN : O.WELL); else if (DV.site === "well") put(6, -2, O.SITE);
-        if ((DV.market || 1) >= 2) { const o = DV.market >= 3 ? O.STALL2 : O.STALL; put(2, 2, o); put(-2, 2, o); if (DV.market >= 3) { put(2, 4, o); put(-2, 4, o); } }   /* 돌 노점은 넷 (장날 노점, 13절) */ else if (DV.site === "market") put(2, 2, O.SITE);
+        if ((DV.market || 1) >= 2) {   /* 장날 노점: 광장 윗변에 줄지어(가운데 · 큰길은 비운다), 장수는 그 뒤(광장 바깥)에 선다. 수는 마을 크기대로 (2026-12-09) */
+          const o = DV.market >= 3 ? O.STALL2 : O.STALL, want = DV.stalls || (DV.market >= 3 ? 4 : 2); let n = 0;
+          for (const [ox, oy] of STALL_AT) { if (n >= want) break; const x = cx + ox, y = cy + oy, bi = I(x, y - 1);
+            if (!inb(x, y) || solid[I(x, y)] >= 0 || ![O.NONE, O.FLOWER].includes(obj[I(x, y)]) || solid[bi] >= 0 || ![O.NONE, O.FLOWER].includes(obj[bi]) || [T.WATER, T.DEEP, T.CLIFF].includes(getT(x, y - 1))) continue;
+            obj[I(x, y)] = o; obj[bi] = 0; clear[bi] = 1; n++; } }
+        else if (DV.site === "market") put(-3, -3, O.SITE);
         if ((DV.wall || 1) >= 2) { const o = DV.wall >= 3 ? O.STONEW : O.PALI, X0 = TOWN_BOX.x0, X1 = TOWN_BOX.x1, Y0 = TOWN_BOX.y0, Y1 = TOWN_BOX.y1;
           for (const [ax, ay, sx, sy] of [[X0, Y0, 1, 1], [X1, Y0, -1, 1], [X0, Y1, 1, -1], [X1, Y1, -1, -1]]) { for (let k = 0; k < 3; k++) put(ax + sx * k, ay, o); for (let k = 1; k < 3; k++) put(ax, ay + sy * k, DV.wall >= 3 ? O.STONEWV : O.PALIV); } }   /* 가로는 정면 그림, 세로는 위에서 본 얇은 줄 (탑다운 울타리 · 옆벽 레퍼런스) */
         else if (DV.site === "wall") put(TOWN_BOX.x0 + 1, TOWN_BOX.y0 + 1, O.SITE);
@@ -379,7 +384,7 @@
       for (const [x, y, p] of [[bd.x - 1, bd.y + bd.h - 1, 0.85], [bd.x + bd.w, bd.y + bd.h - 1, 0.85], [bd.x - 1, bd.y + bd.h - 2, 0.45], [bd.x + bd.w, bd.y + bd.h - 2, 0.45]]) {   // 앞 모서리 옆, 그 한 줄 위(옆면)
         if (!inb(x, y) || h2(x, y, 91) > p) continue;
         const i = I(x, y);
-        if (obj[i] || solid[i] >= 0 || getT(x, y) !== T.GRASS || getT(x, y + 1) === T.PAVE && x === bd.door[0]) continue;
+        if (obj[i] || clear[i] || solid[i] >= 0 || getT(x, y) !== T.GRASS || getT(x, y + 1) === T.PAVE && x === bd.door[0]) continue;
         const doorFront = (o, ax, ay) => o.door[1] === ay && (o.door[0] === ax || (o.w % 2 === 0 && o.door[0] - 1 === ax));
         if (buildings.some((o) => o !== bd && doorFront(o, x, y))) continue;
         const shut = (ax, ay) => !inb(ax, ay) || solid[I(ax, ay)] >= 0 || BLOCK_OBJ.has(obj[I(ax, ay)]) || [T.WATER, T.DEEP, T.CLIFF].includes(getT(ax, ay)) || buildings.some((o) => doorFront(o, ax, ay));
@@ -463,7 +468,7 @@
     for (const a of Object.values((w && w.assets) || {})) { const h = a.mods || {}; if (a.kind === "house" && (h.dx || h.dw || h.dh)) out[`${a.town}:${a.hid}`] = { dx: h.dx || 0, dw: h.dw || 0, dh: h.dh || 0 }; }
     const extra = {}; for (const t of Object.values((w && w.towns) || {})) if (t.extra && t.extra.length) extra[t.id] = [...t.extra];
     if (Object.keys(extra).length) out["#houses"] = extra;
-    const td = w && w.land && w.land.townDev; if (td) { const dv = {}; for (const [t, d] of Object.entries(td)) dv[t] = { ...d.lv, site: d.proj && d.proj.started ? d.proj.fac : null }; out["#dev"] = dv; }   // 마을 발전 단계
+    const td = w && w.land && w.land.townDev; if (td) { const dv = {}; for (const [t, d] of Object.entries(td)) dv[t] = { ...d.lv, site: d.proj && d.proj.started ? d.proj.fac : null, stalls: stallWant(w, t) }; out["#dev"] = dv; }   // 마을 발전 단계
     const rd = w && w.roads; if (rd && (Object.keys(rd.t || {}).length || Object.keys(rd.l || {}).length)) out["#roads"] = { t: { ...rd.t }, l: { ...rd.l } };   // 길 등급 (엔진 roadLife)
     if (w && w.land && w.land.plotSites) out["#plotSites"] = w.land.plotSites;
     for (const a of Object.values((w && w.assets) || {})) if (a.kind === "plot" && a.pen && a.owner !== null && a.owner !== undefined) ((out["#plotPens"] = out["#plotPens"] || {})[a.town] = (out["#plotPens"] || {})[a.town] || {})[a.slot] = 1;   // 우리로 고친 빌린 밭
@@ -2259,7 +2264,7 @@
   function creekAt(x, y) { for (const [town, c] of Object.entries(MAP.creeks || {})) if (c.x0 !== undefined && x >= c.x0 && x <= c.x1 && y >= (c.r0 ?? c.y) && y <= (c.r1 ?? c.y + 1)) return town; return null; }   /* 건너는 줄: r0~r1 (둑의 길 폭) */
   const creekCross = (x, y) => MAP.getT(x, y) === T.BRIDGE && creekAt(x, y) !== null;
   const onStones = (w) => { const x = Math.floor(w.ppos.x), y = Math.floor(w.ppos.y), t = creekCross(x, y) ? creekAt(x, y) : null; return t !== null && bridgeLevelAt(w, t) < 2; };
-  const STALL_AT = [[2, 2], [-2, 2], [2, 4], [-2, 4]];
+  const STALL_AT = [[-3, -3], [3, -3], [-2, -3], [2, -3], [-4, -3], [4, -3]];   /* 광장(7×7) 윗변 → 그 바깥. 앞에서부터 놓을 수 있는 자리에 */
   /* 장날은 마을마다: 그 마을을 세운 겨레의 장 주기(RACES market, 사람은 오일장). 가게는 날마다 연다 */
   const isMarketDay = (w, town) => A.marketDay(w, town);
   const stallOpen = (w, town) => isMarketDay(w, town) && w.clock >= 120 && w.clock < 720;
@@ -2279,7 +2284,9 @@
     return out;
   }
   /** 노점 장수: 같은 마을 노점은 그 마을 어른 하나(노점마다 다른 사람, 날마다 바뀜), 먼 마을 장수 노점은 그 마을 사람 { n, far } */
-  const stallCount = (w, town) => ((devOf(w, town).lv.market || 1) >= 3 ? 4 : (devOf(w, town).lv.market || 1) >= 2 ? 2 : 0);
+  const stallCount = (w, town) => ((devOf(w, town).lv.market || 1) >= 2 ? STALL_AT.length : 0);   // 후보 수 (실제로 놓였는지는 지도로 본다)
+  /** 놓을 노점 수: 2단계 둘, 3단계는 마을 사람 수대로 셋 · 넷 · 여섯 */
+  const stallWant = (w, t) => { const lv = (w.land && w.land.townDev && w.land.townDev[t] && w.land.townDev[t].lv.market) || 1, pop = w.residents ? w.residents(t, true).length : 0; return lv >= 3 ? (pop >= 16 ? 6 : pop >= 9 ? 4 : 3) : lv >= 2 ? 2 : 0; };
   function stallVendor(w, town, i) {
     if (i >= stallCount(w, town) || !TOWN_POS[town]) return null;
     { const [cx, cy] = TOWN_POS[town], [dx, dy] = STALL_AT[i], o = MAP.obj[MAP.I(cx + dx, cy + dy)]; if (o !== O.STALL && o !== O.STALL2) return null; }   // 노점이 실제로 놓인 자리만 (집에 막혀 못 놓인 자리도 있다)

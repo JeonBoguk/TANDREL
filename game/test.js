@@ -669,12 +669,15 @@
       t.check(e.farm[k2].watered === W.day && e.farm[k2].soak === W.day + 1, "분수 물은 땅을 이틀 적신다");
       /* 장날 노점 */
       d.lv.market = 2; W.onMapChange(true); const mN = A.marketEvery(W, town); W.day = Math.ceil(W.day / mN) * mN; W.clock = 240;
-      const st = G.stallAt(W, cx + 2, cy + 2); t.check(st && st.i === 0 && G.stallOpen(W, town), "장날 낮엔 노점이 연다");
-      const pl = { kind: "stall", town, i: 0, name: "노점" }, menu = G.buildingMenu(W, pl), buy = menu.find((a) => a.id.startsWith("stall:") && a.ok);
+      const placed = () => G.STALL_AT.map(([dx, dy], i) => ({ i, x: cx + dx, y: cy + dy })).filter((q) => [G.O.STALL, G.O.STALL2].includes(G.MAP.obj[G.MAP.I(q.x, q.y)]));
+      const p0 = placed()[0], st = p0 && G.stallAt(W, p0.x, p0.y); t.check(st && st.i === p0.i && G.stallOpen(W, town), "장날 낮엔 노점이 연다");
+      t.check(placed().every((q) => q.y === cy - 3 && Math.abs(q.x - cx) >= 2) && placed().length === 2, `2단계 노점 둘은 광장 윗변, 가운데 길은 빈다 (${placed().map((q) => q.x - cx).join(",")})`);
+      const pl = { kind: "stall", town, i: p0 ? p0.i : 0, name: "노점" }, menu = G.buildingMenu(W, pl), buy = menu.find((a) => a.id.startsWith("stall:") && a.ok);
       if (buy) { const g0 = p.gold = 500, it = buy.id.slice(6), n0 = e.inv[it] || 0; const res = G.doBuilding(W, pl, buy.id); t.check(p.gold < g0 && (e.inv[it] || 0) === n0 + 1, res.text); }
       else t.note(`이 마을 재고가 비어 살 것이 없다 (${menu.length})`);
       W.day += 1; t.check(!G.stallOpen(W, town) && G.buildingMenu(W, pl)[0].id === "stall:closed", "장날이 아니면 닫혀 있다");
-      d.lv.market = 3; W.onMapChange(true); t.check(G.stallAt(W, cx + 2, cy + 4) && G.stallAt(W, cx + 2, cy + 4).i === 2, "돌 노점은 넷");
+      d.lv.market = 3; W.onMapChange(true); const want = W.residents(town, true).length >= 16 ? 6 : W.residents(town, true).length >= 9 ? 4 : 3;
+      t.check(placed().length >= Math.min(3, want) && placed().length <= want, `돌 노점은 마을 크기대로 (${placed().length}/${want}, 사람 ${W.residents(town, true).length})`);
       /* 냇물 건너는 자리 */
       const cks = Object.keys(G.MAP.creeks); t.check(cks.length >= Math.min(4, Object.keys(G.TOWN_POS).length - 1), `마을 곁 냇물 ${cks.length}곳 (${cks.join(", ")})`);
       for (const tw of cks) { const c = G.MAP.creeks[tw]; t.check(c.x1 >= c.x0 && [c.y, c.y + 1].every((y) => G.creekCross(c.x0, y) && G.walkable(W, c.x1, y)), `${tw}: 건너는 자리 ${c.x1 - c.x0 + 1}칸 · 걸을 수 있다`); }
