@@ -1635,6 +1635,8 @@
     const lead = [], quest = [], jobL = [], tierL = [], g = { ask: [], give: [], heart: [], rough: [] };
     // 1) 그 사람이 꺼낼 말: 지난번 그 일 · 걱정 · 소식
     const fu = openItem(w, n);
+    { const ask = (w.loanAsks || []).find((q) => q.from === n.id && w.day - q.day < 10);   /* 018: 주민이 나에게 돈을 빌리려 한다 */
+      if (ask) lead.push(O(`(${n.name}이 금화 ${ask.gold}닢을 빌려 달라고 한다)`, ask.why || "", () => lendAsk(w, s, ask), "quest")); }
     if (fu && !saidToday(w, n.id, "follow") && tr !== "hostile") lead.push(O("지난번에 말한 그 일 어떻게 됐어요?", "", () => followUp(w, s, fu), "quest"));
     else if (tr !== "hostile") { const tp = topTopic(w, s, n, (t) => t.hook && t.score >= 2); if (tp) lead.push(O(tp.hook, "", () => openTopic(w, s, tp), "quest")); }
     // 2) 미션 · 약속
@@ -1688,7 +1690,10 @@
     // 주고받기
     const items = Object.keys(e.inv).filter((id) => G.ITEMS[id] && !G.ITEMS[id].tool && e.inv[id] > 0);
     if (items.length && (e.gifted || {})[n.id] !== w.day) g.give.push(O("선물을 건넨다", "가방에서 고른다", () => giftMenu(w, s)));
-    if (adult && near && op >= 25 && !saidToday(w, n.id, "borrow")) g.give.push(O("돈 좀 빌려줄 수 있어요?", "", () => { logTalk(w, n.id, "borrow"); borrow(w, s); }));
+    { const mine = A.debtTo(w, p, n);   /* 018 빚: 빌리기 · 고리대금업자 · 갚기 */
+      if (mine) g.give.unshift(O(`빌린 돈 갚을게요 (남은 ${mine.left}닢)`, `갚을 날 ${mine.due}일`, () => payBack(w, s, mine), "quest"));
+      else if (adult && n.controller !== "player" && A.isUsurer(n) && !saidToday(w, n.id, "borrow")) g.give.push(O("돈을 빌리고 싶어요", "20닢 · 철마다 이자 15%", () => { logTalk(w, n.id, "borrow"); borrow(w, s, true); }));
+      else if (adult && near && op >= 30 && !saidToday(w, n.id, "borrow")) g.give.push(O("금화 좀 빌려줄 수 있어요?", "20닢 · 네 철 뒤 갚기", () => { logTalk(w, n.id, "borrow"); borrow(w, s); })); }
     // 마음
     if (praise && !tierL.includes(praise)) g.heart.push(praise);
     if (appt && !tierL.includes(appt)) g.heart.push(appt);
@@ -2284,16 +2289,36 @@
     s.say("npc", "…알겠어요.");
     toMenu(w, s);
   }
-  function borrow(w, s) {
+  /* ---- 018 사람끼리 빌리기 (빚은 engine w.debts, 임자가 사람) */
+  function borrow(w, s, usurer) {
+    tick5(s);
+    const p = w.player, n = w.npcs[s.nid], amt = 20;
+    s.say("me", usurer ? "돈을 좀 빌리고 싶어요." : "저기… 금화 좀 빌려줄 수 있어요?");
+    if ((n.gold || 0) < amt * 3) { s.say("npc", "저도 형편이 어려워서요…"); toMenu(w, s); return; }
+    if (A.debtsOf(w, p).length >= 3) { s.say("npc", "빚이 벌써 여러 군데라면서요. 그건 좀…"); toMenu(w, s); return; }
+    const yes = usurer || w.rng.next() < 0.3 + n.traits.kindness * 0.4 + opinion(n, p.id) / 200;
+    const rate = usurer ? 0.15 : 0.03 + n.traits.greed * 0.07;
+    const d = yes ? A.lendFrom(w, n, p, amt, "", rate) : null;
+    if (d) s.say("npc", usurer ? `${amt}닢이오. 철마다 이자가 붙으니 늦지 마시오.` : rate >= 0.07 ? `…${amt}닢. 이자는 조금 받을게요. 꼭 갚아요.` : `여기 ${amt}닢이요. 급할 땐 서로 돕는 거죠.`);
+    else s.say("npc", tone(n) === "greedy" ? "돈 얘기는 친한 사이끼리도 하는 거 아니에요." : "미안하지만 그건 좀 곤란해요.");
+    toMenu(w, s);
+  }
+  function payBack(w, s, d) {
+    tick5(s);
+    const p = w.player, n = w.npcs[s.nid], pay = Math.min(d.left, Math.floor(p.gold || 0));
+    s.say("me", "빌린 돈 갚을게요.");
+    if (pay <= 0) { s.say("npc", "…가진 게 없잖아요. 다음에 줘요."); toMenu(w, s); return; }
+    A.repay(w, d, pay);
+    s.say("npc", d.left <= 0 ? "다 갚았네요. 고마워요." : `${pay}닢 받았어요. 남은 건 ${d.left}닢이에요.`);
+    toMenu(w, s);
+  }
+  function lendAsk(w, s, ask) {
     tick5(s);
     const p = w.player, n = w.npcs[s.nid];
-    s.say("me", "저기… 돈을 좀 빌려줄 수 있어요?");
-    if (opinion(n, p.id) >= 25 && n.gold > 15) {
-      const amt = Math.round(Math.min(15, n.gold * 0.2)); n.gold -= amt; p.gold += amt; adjust(n, p.id, -3);
-      w.record("lend", `${jo(n.name, "이/가")} ${p.name}에게 금화 ${amt}닢을 빌려주었다`, { actor: n.id, target: p.id, town: n.town, imp: 2, wr: 0.1 });
-      s.say("npc", tone(n) === "greedy" ? `…${amt}닢. 이자는 친구니까 봐줄게요. 꼭 갚아요.` : `여기 ${amt}닢이요. 급할 땐 서로 돕는 거죠.`);
-    } else s.say("npc", n.gold <= 15 ? "저도 형편이 어려워서요…" : tone(n) === "greedy" ? "돈 얘기는 친한 사이끼리도 하는 거 아니에요." : "미안하지만 그건 좀 곤란해요.");
-    toMenu(w, s);
+    s.say("npc", `${ask.why ? ask.why.replace(/려$/, "려고") + " 그러는데, " : ""}금화 ${ask.gold}닢만 빌려줄 수 있어요?`);
+    s.options = [
+      O("빌려준다", `${ask.gold}닢 · 네 철 뒤 받기`, () => { w.loanAsks = (w.loanAsks || []).filter((q) => q !== ask); const d = A.lendFrom(w, p, n, ask.gold, ask.why, 0.03); if (d) { adjust(n, p.id, 8); s.say("npc", "정말 고마워요. 꼭 갚을게요."); } else s.say("sys", "빌려줄 수 없다."); toMenu(w, s); }, "quest"),
+      O("거절한다", "", () => { w.loanAsks = (w.loanAsks || []).filter((q) => q !== ask); adjust(n, p.id, -5); s.say("npc", "…그래요. 알겠어요."); toMenu(w, s); })];
   }
   /** 이 마을에서 이 물건을 구할 길이 있는가: 들에서 주울 수 있거나, 마을 창고에 있거나, 만드는 사람이 있거나, 내가 만들 줄 알거나 */
   const GATHER = new Set(["herb", "mushroom", "hide", "wood", "apple", "berry", "branch", "stone", "fiber", "flower", "meat", "wheat"]);

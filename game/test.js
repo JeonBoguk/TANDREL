@@ -757,8 +757,10 @@
       n.gold = 100; const tr0 = T.treasury || 0;
       t.check(A.takeLease(W, n, a) && a.owner === n.id && n.gold === 100 - a.rent && T.treasury === tr0 + a.rent, "빌리면 첫 세가 금고로");
       t.check(!A.takeLease(W, n, A.freeLease(W, town, kind)), "한 사람은 일터 하나만");
-      const due0 = a.due, g0 = n.gold; W.day = a.due; A.leaseLife(W);
-      t.check(a.owner === n.id && a.behind === 0 && n.gold === g0 - a.rent && a.due === due0 + 30, "철이 바뀌면 세를 또 낸다");
+      for (const x of Object.values(W.assets)) if (x.lessor === n.id) { x.lessor = null; x.owner = n.id === x.owner ? x.owner : x.owner; x.lessor = "town"; }   /* 017: 이 주민이 세 놓은 땅이 있으면 세를 받아 금화가 섞이니 마을 것으로 */
+      const due0 = a.due, lent0 = A.lentBy(W, n).reduce((x, d) => x + d.gold, 0); W.day = a.due; const g0 = n.gold; A.leaseLife(W);
+      const lentNow = A.lentBy(W, n).reduce((x, d) => x + d.gold, 0) - lent0;   /* 018: 같은 날 이웃에게 세 낼 돈을 빌려줄 수 있다 */
+      t.check(a.owner === n.id && a.behind === 0 && n.gold === g0 - a.rent - lentNow && a.due === due0 + 30, `철이 바뀌면 세를 또 낸다 (임자 ${a.owner}/${n.id} · 밀림 ${a.behind} · 금화 ${g0}→${n.gold} · 세 ${a.rent} · ${due0}→${a.due} · 빌려준 빚 ${A.lentBy(W, n).length} · ${a.lessor})`);
       const tmpD = { id: "tmp_lease_test", from: "town", town, to: n.id, gold: 1, left: 1, interest: 0, due: W.day + 999, since: W.day, late: 0 }; W.debts = W.debts || []; W.debts.push(tmpD); n.gold = 0; W.day = a.due; A.leaseLife(W);
       t.check(a.owner === n.id && a.behind === 1, "못 내면 한 철 밀림");
       W.day = a.due; A.leaseLife(W);
@@ -996,12 +998,13 @@
         t.check(o1.gold === g1, "가진 땅은 세가 나가지 않는다");
         A.setJob(o2, "farmer"); o2.gold = 100; const og = o1.gold;
         t.check(A.rentOut(W, a, o2) && a.lessor === o1.id && a.owner === o2.id && o1.gold === og + a.rent, "세 놓기: 첫 세가 임자에게");
-        const og2 = o1.gold; W.day = a.due; A.leaseLife(W);
-        t.check(o1.gold === og2 + a.rent, `한 철 뒤 세가 임자 금화로 (+${o1.gold - og2})`);
-        o2.gold = 0; o2.relations = o2.relations || {}; const dd = A.debtOf(W, o2); if (dd) W.debts.splice(W.debts.indexOf(dd), 1); W.debts = W.debts || []; W.debts.push({ id: "x", from: "town", town, to: o2.id, gold: 1, left: 1, interest: 0, due: W.day + 999, since: W.day, late: 0, nextInt: W.day + 999, nextLate: W.day + 999 });
+        const lent0 = A.lentBy(W, o1).reduce((x, d) => x + d.gold, 0); W.day = a.due; const og2 = o1.gold; A.leaseLife(W);
+        const lentNow = A.lentBy(W, o1).reduce((x, d) => x + d.gold, 0) - lent0;   /* 018: 같은 날 이웃에게 빌려줄 수 있다 */
+        t.check(o1.gold === og2 + a.rent - lentNow, `한 철 뒤 세가 임자 금화로 (+${o1.gold - og2}, 빌려준 ${lentNow})`);
+        o2.gold = 0; o2.relations = o2.relations || {}; const dd = A.debtOf(W, o2); if (dd) W.debts.splice(W.debts.indexOf(dd), 1); W.debts = W.debts || []; for (const id of ["x", "x2", "x3"]) W.debts.push({ id, from: id === "x" ? "town" : -1 - id.length, town, to: o2.id, gold: 1, left: 1, interest: 0, due: W.day + 999, since: W.day, late: 0, nextInt: W.day + 999, nextLate: W.day + 999 });   /* 빚 셋: 더 빌리지 못하게 (018) */
         for (let k = 0; k < 2; k++) { W.day = a.due; o2.gold = 0; A.leaseLife(W); }
         t.check(a.lessor === null && a.owner === o1.id, "세 든 사람이 두 철 밀리면 임자에게 돌아간다");
-        W.debts = W.debts.filter((d) => d.id !== "x");
+        W.debts = W.debts.filter((d) => !["x", "x2", "x3"].includes(d.id));
         /* 상속: 자녀 둘 (맏이가 받고 동생에게 몫) */
         const kids = ppl.slice(2, 4); o1.spouse = null; o1.children = kids.map((k) => k.id); kids[0].age_days = (kids[1].age_days || 0) + 400; kids.forEach((k) => { k.parents = [o1.id]; A.setJob(k, "farmer"); });
         kids[0].gold = 500; const y0 = kids[1].gold || 0;
@@ -1024,9 +1027,10 @@
           t.check(b.lessor === "town" && b.owner === null, "360일 넘게 묵히면 마을 것"); }
         /* 플레이어 */
         A.setJob(p, "farmer"); p.gold = 2000; const gpl = G.MAP.places.find((x) => x.kind === "guild" && x.town === town);
+        if (!A.freeLease(W, town, "plot")) { const fp = Object.values(W.assets).find((q) => q.kind === "plot" && q.town === town); for (const x of (W.hires || []).filter((q) => q.asset === fp.id)) A.unhire(W, x, null); fp.lessor = "town"; fp.owner = null; delete fp.pending; delete fp.fallowing; }   /* 살 자리 하나 비우기 */
         const m1 = G.buildingMenu(W, gpl); t.check(m1.some((x) => x.id === "land:buy" && x.ok), "길드 메뉴: 이 자리 사기");
         G.doBuilding(W, gpl, "land:buy"); const mine = A.landsOf(W, p)[0];
-        t.check(!!mine && mine.lessor === null && mine.owner === p.id, "플레이어가 샀다");
+        t.check(!!mine && mine.lessor === null && mine.owner === p.id, "플레이어가 샀다"); if (!mine) return;
         const tn = ppl.find((m) => !A.leaseOf(W, m) && !A.landsOf(W, m).length); if (tn) { A.setJob(tn, "farmer"); tn.gold = 100; }
         const m2 = G.buildingMenu(W, gpl); t.check(m2.some((x) => x.id === "land:rent") && m2.some((x) => x.id === "land:sell") && !m2.some((x) => x.id === "lease:end"), "가진 뒤: 세 놓기 · 팔기, 돌려주기는 없다");
         if (tn) { G.doBuilding(W, gpl, "land:rent"); t.check(mine.lessor === p.id && mine.owner !== p.id && mine.owner !== null, "플레이어가 세 놓았다"); }
@@ -1034,6 +1038,59 @@
         const w2 = A.World.deserialize(W.serialize()), x2 = w2.assets[a.id];
         t.check(x2 && x2.lessor === a.lessor && (x2.price || 0) === (a.price || 0) && (x2.fallow || 0) === (a.fallow || 0), "저장 · 불러오기 뒤 lessor · price · fallow 그대로");
       } finally { W.rng.next = r0; }
+    } },
+    { id: "loans", name: "사람끼리 빌리기: 흉년에 사이 좋은 이웃에게(loan), 사이가 나쁘면 금고로, 못 갚으면 사이가 틀어짐, 죽으면 남긴 재산 안에서 갚고 나머지는 사라짐, 빌려주는 일이 잦으면 고리대금업자, 플레이어 빌리고 갚기, 저장", run(t) {
+      const W = t.w, p = t.p(), town = p.town, T = W.towns[town];
+      const r0 = W.rng.next; W.rng.next = () => 0.1;
+      try {
+        W.debts = []; T.treasury = 5000; W.loanAsks = [];
+        const ppl = W.residents(town, true).filter((m) => m.alive && m.controller !== "player" && A.isAdult(m) && !m.trip && !m.away && !m.at_war);
+        const [rich, poor, other] = ppl;
+        for (const m of ppl) { m.gold = 0; m.loanAsk = undefined; }
+        rich.gold = 300; A._.adjust(rich, poor.id, 60 - A.opinion(rich, poor.id)); for (const m of ppl) if (m !== rich) A._.adjust(m, poor.id, -A.opinion(m, poor.id));
+        A._.adjust(p, poor.id, -A.opinion(p, poor.id));
+        W.droughtUntil = W.day + 30; const rg = rich.gold; A.debtLife(W);
+        const d = A.debtTo(W, poor, rich);
+        t.check(!!d && d.from === rich.id && W.events.some((e) => e && e.kind === "loan" && e.target === poor.id), "흉년: 사이 좋은 이웃에게 빌렸다 (loan)");
+        t.check(d && rich.gold === rg - A.lentBy(W, rich).reduce((a, x) => a + x.gold, 0) && poor.gold >= d.gold, `두 사람 금화가 그만큼 (${rg} → ${rich.gold})`);
+        /* 사이가 나쁘면 금고로 */
+        W.debts = W.debts.filter((x) => x.to !== other.id); other.gold = 0; other.loanAsk = undefined; A._.adjust(rich, other.id, -50 - A.opinion(rich, other.id)); for (const m of ppl) if (m !== rich) A._.adjust(m, other.id, -A.opinion(m, other.id));
+        A.debtLife(W);
+        t.check(!A.debtTo(W, other, rich) && !!A.debtOf(W, other), "사이가 나쁘면 빌려주지 않고 금고로 간다");
+        /* 못 갚고 두 철 */
+        poor.gold = 0; const op0 = A.opinion(rich, poor.id); W.droughtUntil = -1;
+        for (let k = 0; k < 2; k++) { W.day = d.nextLate; poor.gold = 0; A.debtLife(W); }
+        t.check(d.late >= 2 && A.opinion(rich, poor.id) <= op0 - 40 && W.events.some((e) => e && e.kind === "debt_default" && e.actor === poor.id), `못 갚으면 사이가 틀어진다 (${op0} → ${A.opinion(rich, poor.id)})`);
+        /* 빌린 사람이 죽으면 */
+        poor.gold = 5; const left = d.left, rg2 = rich.gold; poor.alive = false; A.debtLife(W); poor.alive = true;
+        t.check(!A.debtTo(W, poor, rich) && rich.gold === rg2 + 5 && W.events.some((e) => e && e.kind === "debt_forgiven" && e.actor === poor.id), `죽으면 남긴 5닢만 갚고 나머지(${left - 5})는 사라진다`);
+        /* 고리대금업자 */
+        const S = (A.CONTENT.subjects || []).find((x) => x.id === "coin");
+        t.check(!!S, "바탕 '돈'이 있다");
+        if (S) {
+          W.defs.jobs = W.defs.jobs.filter((j) => !/고리대금/.test(j.name)); A.applyDefs(W);
+          const K = A.makeKnowledge(W, "social", S); W.defs.knowledge = (W.defs.knowledge || []).filter((k) => k.id !== K.id); W.defs.knowledge.push(K); A.applyDefs(W);
+          t.check((K.needs || []).includes("debt"), "돈 앎은 빚 체계를 기댄다");
+          A.learn(rich, K.id); rich.traits.ambition = 0.99; rich.job_cooldown = 0; if ((A.JOBS[rich.job] || {}).food) A.setJob(rich, "merchant");   /* 먹을 것 만드는 사람은 곳간 사정에 막힌다 */
+          for (let k = 0; k < 6; k++) W.record("loan", "시험 빌림", { actor: rich.id, town, imp: 1 });
+          const sys = A.SYSTEMS.debt, defs0 = JSON.stringify(W.defs.jobs); A.SYSTEMS.debt = () => false; for (let k = 0; k < 8; k++) { W.lastGenesis = -999; A.genesis(W, true); } A.SYSTEMS.debt = sys;
+          t.check(!A.CONTENT.jobs.some((j) => j.gen && /고리대금/.test(j.name)), "빚 체계가 없는 세계에서는 생기지 않는다");
+          W.defs.jobs = JSON.parse(defs0); A.applyDefs(W); for (const m of W.npcs) if (!A.JOBS[m.job]) A.setJob(m, "merchant");   /* 다른 직업이 생겨 사람을 데려갔으면 되돌린다 */
+          let U = null; for (let k = 0; k < 8 && !U; k++) { W.lastGenesis = -999; A.genesis(W, true); U = A.CONTENT.jobs.find((j) => j.gen && /고리대금/.test(j.name)); }   /* 한 번에 하나씩 생기니 몇 번 */
+          t.check(!!U, `고리대금업자가 생긴다 (${U ? U.name : "없음"} · 직업 ${rich.job} · 앎 ${A.knows(rich, K.id)} · 수요 ${A.demandMet(W, K.demand)} · 생긴 직업 ${A.CONTENT.jobs.filter((j) => j.gen).map((j) => j.name).join("/")})`);
+          const usr = W.npcs.find((n) => U && n.job === U.id);
+          if (usr) { t.check(A.isUsurer(usr), "고리대금업자로 알아본다"); usr.gold = 500; const vic = ppl[3] || other; vic.gold = 0; W.debts = W.debts.filter((x) => x.to !== vic.id); A._.adjust(usr, vic.id, -80 - A.opinion(usr, vic.id)); for (const m of ppl) if (m !== usr) A._.adjust(m, vic.id, -A.opinion(m, vic.id));
+            const dv = A.needLoan(W, vic, 20, "시험"); t.check(dv && dv.from === usr.id && dv.interest === 0.15, "친한 이가 없으면 고리대금업자가 사이와 상관없이 15%로"); }
+        }
+        /* 플레이어 */
+        const fr = ppl.find((m) => m !== rich && m !== poor); A._.adjust(fr, p.id, 40 - A.opinion(fr, p.id)); fr.gold = 200; W.debts = W.debts.filter((x) => x.to !== p.id); const pg = p.gold;
+        const s1 = root.Story.talk(W, fr.id), o1 = root.Story.findOpt(s1, (x) => x.label === "금화 좀 빌려줄 수 있어요?");
+        t.check(!!o1, "사이 30 이상이면 '금화 좀 빌려줄 수 있어요?'"); if (o1) o1.go(); root.Story.endTalk(W, s1);
+        const pd = A.debtTo(W, p, fr); t.check(!!pd && p.gold === pg + 20, "플레이어가 20닢을 빌렸다");
+        if (pd) { p.gold = 100; const s2 = root.Story.talk(W, fr.id), o2 = root.Story.findOpt(s2, (x) => /^빌린 돈 갚을게요/.test(x.label)); t.check(!!o2, "'빌린 돈 갚을게요'"); if (o2) o2.go(); root.Story.endTalk(W, s2); t.check(!A.debtTo(W, p, fr), "다 갚았다"); }
+        W.debts = W.debts.filter((x) => x.to !== other.id); rich.gold = Math.max(rich.gold, 50); const L2 = A.lendFrom(W, rich, other, 10, "시험", 0.05); const w2 = A.World.deserialize(W.serialize());
+        t.check(L2 && (w2.debts || []).some((x) => x.from === rich.id && x.to === other.id && x.left === 10), "저장 · 불러오기 뒤 사람 빚 그대로");
+      } finally { W.rng.next = r0; W.droughtUntil = -1; }
     } },
     { id: "walkdev", name: "시설 3단계 · 밭을 다 빌려도 몸이 걸려 못 가는 칸이 없다(벽 · 다리 · 울타리 · 노점 둘레), 냇물 양쪽이 이어진다", run(t) {
       const W = t.w, M = G.MAP, town = t.p().town, [cx, cy] = G.TOWN_POS[town], key = (x, y) => x + "," + y;
@@ -1172,7 +1229,7 @@
     } },
     { id: "dailyintent", name: "주민 일일 의도(intent) 화면 위치와 활동 글자 반영", run(t) {
       const W = t.w;
-      const n = W.alive().find((x) => x.controller !== "player" && A.isAdult(x) && !x.at_war && !x.trip && !x.away && !(x.jail > 0) && !x.towerLord && !x.towerApprentice && G.TOWN_POS[x.town]);
+      const n = W.alive().find((x) => x.controller !== "player" && A.isAdult(x) && !x.at_war && !x.trip && !x.going && !x.away && !(x.jail > 0) && !x.towerLord && !x.towerApprentice && G.TOWN_POS[x.town]);   /* 마차를 기다리는 사람은 빼고 */
       t.check(!!n, "대상 주민 확보");
       if (!n) return;
       const [hStart] = G.dailyIntentWindow(W, n);

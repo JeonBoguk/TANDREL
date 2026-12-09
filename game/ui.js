@@ -1342,11 +1342,15 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
       h("div", { class: "idtext" }, h("div", { class: "idname" }, p.name), h("div", { class: "bioline gold" }, W.jobName(p) + (p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : "")),
         h("div", { class: "bioline" }, `${A.RACES[p.race].name} · ${A.age(p)}세 · ${p.home ? `${W.towns[p.home].name}의 집` : "집 없음"}`),
         h("div", { class: "idnums" }, h("span", null, icI("coin"), `${Math.floor(p.gold)}닢`)),
-        (() => { const L = A.leaseOf && A.leaseOf(W, p); return L ? h("div", { class: "bioline" }, `제 ${A.LEASE_NAME[L.kind]} · 세 ${L.rent}닢 · 다음 ${L.due}일`) : null; })(),
+        (() => { const L = A.leaseOf && A.leaseOf(W, p); return L ? h("div", { class: "bioline" }, L.lessor === null ? `가진 ${A.LEASE_NAME[L.kind]}` : `제 ${A.LEASE_NAME[L.kind]} · 세 ${L.rent}닢 · 다음 ${L.due}일`) : null; })(),
+        (() => { const R = A.landsOf ? A.landsOf(W, p).filter((a) => typeof a.lessor === "number") : []; return R.length ? h("div", { class: "bioline" }, `세 놓은 ${A.LEASE_NAME[R[0].kind]} · 철마다 ${R.reduce((t, a) => t + a.rent, 0)}닢`) : null; })(),
         (() => { const H = A.hireOfHand && A.hireOfHand(W, p.id), M = A.hiresOf ? A.hiresOf(W, p.id) : [];   /* 고용 (지시서 016) */
           if (H) { const b = W.npcs[H.boss], a = W.assets[H.asset]; return h("div", { class: "bioline" }, `${b ? b.name : "남"}네 ${a ? A.LEASE_NAME[a.kind] : "일터"} 일손 · 하루 ${H.wage}닢`); }
           return M.length ? h("div", { class: "bioline" }, `일손 ${["", "하나", "둘", "셋"][M.length] || M.length} · 하루 ${M.reduce((t, x) => t + x.wage, 0)}닢`) : null; })(),
-        (() => { const D = A.debtOf && A.debtOf(W, p); return D ? h("div", { class: "bioline" }, `빚 ${D.left}닢 · 갚을 날 ${D.due}일`) : null; })(),
+        (() => { const Ds = A.debtsOf ? A.debtsOf(W, p) : []; if (!Ds.length) return null;   /* 018: 빚은 합쳐서, 자세한 건 title에 */
+          const tip = Ds.map((d) => `${A.fromName(W, d)} ${d.left}닢 · ${d.due}일`).join(" / ");
+          return h("div", { class: "bioline", title: tip }, Ds.length === 1 ? `빚 ${Ds[0].left}닢 · ${A.fromName(W, Ds[0])} · 갚을 날 ${Ds[0].due}일` : `빚 ${Ds.length}곳 · 합 ${Ds.reduce((t, d) => t + d.left, 0)}닢`); })(),
+        (() => { const Ls = A.lentBy ? A.lentBy(W, p) : []; return Ls.length ? h("div", { class: "bioline", title: Ls.map((d) => `${(W.npcs[d.to] || {}).name} ${d.left}닢 · ${d.due}일`).join(" / ") }, `빌려준 돈 ${Ls.length}곳 · 합 ${Ls.reduce((t, d) => t + d.left, 0)}닢`) : null; })(),
         p.job === "hand" ? h("button", { class: "linkbtn", type: "button", onclick: () => openWin("jobpick") }, "내 일 정하기") : null),
       e.wanted.level ? h("div", { class: "stamp" }, `수배 ${"★".repeat(e.wanted.level)}`, h("small", null, W.towns[e.wanted.town].name)) : null),
     h("h3", null, "가족"),

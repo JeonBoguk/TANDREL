@@ -21,6 +21,8 @@ for (const seed of seeds) {
   const handOut = ev.filter((e) => e.kind === 'hand_out').length;
   const work = Object.values(w.assets || {}).filter((a) => ['plot', 'stall', 'workshop'].includes(a.kind));   // 017 땅
   const ownedNow = work.filter((a) => a.lessor === null || typeof a.lessor === 'number').length, rentedOut = work.filter((a) => typeof a.lessor === 'number').length, fallowNow = work.filter((a) => a.fallowing).length;
+  const loans = ev.filter((e) => e.kind === 'loan').length, loanBad = ev.filter((e) => e.kind === 'debt_default' && e.data && typeof (w.debts || []).find(() => false) === 'undefined' && /에게 진/.test(e.text)).length, forgiven = ev.filter((e) => e.kind === 'debt_forgiven').length;   // 018
+  const usurer = (w.defs.jobs || []).find((j) => /고리대금/.test(j.name)), usurerYear = usurer ? Math.floor(usurer.born / A.DPY) + 1 : null;
   const landBuy = ev.filter((e) => e.kind === 'land_buy').length, landSell = ev.filter((e) => e.kind === 'land_sell').length, landRent = ev.filter((e) => e.kind === 'land_rent').length, landFallow = ev.filter((e) => e.kind === 'land_fallow').length;
   const alive = w.alive().filter((n) => A.isAdult(n));
   const golds = alive.map((n) => Math.max(0, n.gold || 0)).sort((a, b) => b - a);
@@ -35,6 +37,7 @@ for (const seed of seeds) {
     leasedNow, leaseEnd,
     debtNew, debtPaid, debtDef,
     hireNew, handOut,
+    loans, loanBad, forgiven, usurerYear,
     ownedNow, rentedOut, fallowNow, landBuy, landSell, landRent, landFallow,
     top10Pct: Number(top10.toFixed(1)),
     avgCareerPerNpc: Number(avgCareer.toFixed(2)),
