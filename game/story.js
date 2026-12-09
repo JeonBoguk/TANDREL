@@ -1289,7 +1289,7 @@
   }
   /** 일 이야기: 그 직업의 한마디에, 오늘 그 사람의 일·날씨·마을 사정을 섞는다 (농부들이 똑같은 말만 하지 않게). { text, cue }를 돌려줘 이어지는 '도울 일 있어요?'에 잇는다 */
   function jobTalk(w, n) {
-    const jt = JOBTALK[n.job], base = fill(typeof jt === "string" ? jt : jt[w.season] || Object.values(jt)[0], { price: w.foodPrice(w.towns[n.town]) });
+    const jt = JOBTALK[n.job], base = fill(typeof jt === "string" ? jt : jt[w.season] || Object.values(jt)[0], { price: A.stockPrice(w, w.towns[n.town], "wheat") });
     const J = JOBS[n.job] || {}, t = w.towns[n.town], wk = (w.weather || {}).kind, c = [];
     if (n.lastWork && n.lastWork.day === w.day && n.lastWork.q >= 0.8) c.push({ text: `오늘은 손이 잘 풀려서 ${jo((A.worksOf(n.job).find((x) => x.id === n.lastWork.id) || {}).name || "일", "이/가")} 아주 잘됐어요.`, cue: null });
     if (J.seasonal && t.field) {

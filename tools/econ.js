@@ -15,6 +15,7 @@ if (!seeds.length) seeds.push(1, 2, 3, 42);
 const q = (a, p) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
 const r2 = (v) => (v === null || v === undefined || Number.isNaN(v) ? null : Math.round(v * 100) / 100);
 const asks = {}, jobs = {}, prices = {}, granary = [], hire = { active: 0, samples: 0, lens: [] }, worlds = [];
+const mealN = [0, 0, 0, 0]; let oneMeal3 = 0;   // 하루 끼니 0~3 (지시서 022) · 사흘 넘게 한 끼 이하인 어른
 let hungry3 = 0, adultDays = 0;   // 사흘 넘게 배고픈 어른 (끼니 체계가 생기기 전에는 hunger ≥ 2가 사흘 넘게)
 const t0 = Date.now();
 for (const seed of seeds) {
@@ -43,6 +44,7 @@ for (const seed of seeds) {
         a.days++; a.net += (n.gold || 0) - b.g; a.gold += n.gold || 0; a.hungry += n.hunger > b.h ? 1 : 0;
       }
       const s = n.hunger >= 2 ? (streak.get(id) || 0) + 1 : 0; streak.set(id, s); adultDays++; if (s > 3) hungry3++;
+      if (n.meals && n.meals.length) { const k = Math.min(3, n.meals[n.meals.length - 1]); mealN[k]++; if (n.meals.length >= 4 && n.meals.slice(-4).every((x) => x <= 1)) oneMeal3++; }
     }
     const hs = w.hires || []; hire.active += hs.length; hire.samples++;
     const now = new Set(hs.map((h) => `${h.boss}:${h.hand}:${h.since}`));
@@ -72,6 +74,7 @@ const out = {
   granaryDays: { p10: r2(q(granary, 0.1)), p50: r2(q(granary, 0.5)), p90: r2(q(granary, 0.9)) },
   hires: { perWorld: r2(hire.active / Math.max(1, hire.samples)), ended: lens.length, lenMedian: q(lens, 0.5), lenMean: r2(lens.reduce((a, b) => a + b, 0) / Math.max(1, lens.length)) },
   longHungryPct: r2(hungry3 / Math.max(1, adultDays) * 100),
+  mealPct: mealN.map((v) => r2(v / Math.max(1, mealN.reduce((a, b) => a + b, 0)) * 100)), oneMealPct: r2(oneMeal3 / Math.max(1, adultDays) * 100),
   asks: askTable, askJumpPct: jumpPct, askFloorPct: floorPct,
 };
 /* 4-8 건강 검사: 아직 없는 체계는 '-' (끼니 수 · 물건 값 · 바깥 문) */
@@ -79,7 +82,8 @@ const mx = (k) => Math.max(...worlds.map((x) => x[k])), mn = (k) => Math.min(...
 const nets = jobRows.filter((r) => !r.job.includes('(')).map((r) => r.net);
 out.health = [
   ['오래 굶는 어른 (사흘 넘게 배고픔) < 5%', `${out.longHungryPct}%`, out.longHungryPct < 5],
-  ['끼니 1 · 2 · 3이 고루', '-', null],
+  ['사흘 넘게 하루 한 끼 이하인 어른 < 5%', `${out.oneMealPct}%`, out.oneMealPct < 5],
+  ['끼니 1 · 2 · 3이 고루', `0끼 ${out.mealPct[0]}% · 1끼 ${out.mealPct[1]}% · 2끼 ${out.mealPct[2]}% · 3끼 ${out.mealPct[3]}%`, out.mealPct[1] > 0 && out.mealPct[2] > 0 && out.mealPct[3] > 0],
   ['물건 값이 열 배 넘게 뛰거나 바닥에 붙지 않음 (뛴 것 0% · 바닥 < 30%)', jumpPct === null ? '-' : `열 배 ${jumpPct}% · 바닥 ${floorPct}%`, jumpPct === null ? null : jumpPct === 0 && floorPct < 30],
   ['위 10%가 쥔 돈 < 60%', `${mn('top10Pct')}~${mx('top10Pct')}%`, mx('top10Pct') < 60],
   ['한 직업이 쥔 돈 < 25%', `${mn('topJobPct')}~${mx('topJobPct')}%`, mx('topJobPct') < 25],
