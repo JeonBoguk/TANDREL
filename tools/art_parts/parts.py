@@ -20,7 +20,7 @@ sys.path.insert(0, HERE)  # pilot.py(떼기·격자·외곽선)는 같은 폴더
 import pilot as P  # noqa: E402
 
 GAME = os.path.join(HERE, "..", "..", "game")
-MODEL = "gemini-3.1-flash-image"
+MODEL = "gemini-nano-banana-3"
 VIEWS = ["down", "right", "up"]
 VIEW_WORD = {"down": "facing the viewer (front view)", "right": "facing right (strict side profile)", "up": "seen from behind (back view)"}
 CW, CH, COLS, ROWS = 50, 56, 3, 2

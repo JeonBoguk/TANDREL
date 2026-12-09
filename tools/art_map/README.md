@@ -2,7 +2,7 @@
 
 game/tex/*.png (풀·흙·돌길·밭·모래·물·황무지)를 만든 스크립트. 작업 폴더(artboard/map)에서 돌렸던 것을 그대로 옮겨 두었다.
 
-1. `python tex_gen.py gen [이름…]`: 단색 기준 그림(128×128칸, 8배)을 주고 Gemini(gemini-3.1-flash-image)가 이음매 없는 재질로 다시 칠한다. 참고 그림은 docs/art-direction/B_scene.png.
+1. `python tex_gen.py gen [이름…]`: 단색 기준 그림(128×128칸, 8배)을 주고 Gemini(gemini-nano-banana-3)가 이음매 없는 재질로 다시 칠한다. 참고 그림은 docs/art-direction/B_scene.png.
 2. `python tex_gen.py cut [이름…]`: 실제 칸 크기(4 또는 8px)를 재서 떼어 내고(128 또는 256칸), 가장자리를 반 칸 밀어 둔 그림과 디더로 섞어 이음매를 없앤다.
 3. `python recolor.py`: 참고 그림(B 시안) 색으로 차분하게 다시 칠한다. 재질마다 네 색(아주 어두움·그늘·바탕·밝음)만 쓰고, 가운데 밝기를 바탕으로 삼아 크게 다른 색만 그늘·밝음으로 (참고 그림의 풀은 거의 한 색). 돌길은 색 무리를 밝기 순서대로 틈·그늘·바탕·바탕·밝음. 풀은 단계 번호(0~3)로 저장해 게임이 계절 색(render.js GRASS32)으로 칠한다.
 

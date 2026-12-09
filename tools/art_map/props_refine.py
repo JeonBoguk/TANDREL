@@ -89,7 +89,7 @@ def refine_fine(src, dst, what, ref_rgba):
               "Light from the upper left, no anti-aliasing, no gradients, no blur. Keep the background pure flat magenta #FF00FF. Output only the redrawn first image.")
     for attempt in range(3):
         try:
-            resp = client.models.generate_content(model="gemini-3.1-flash-image", contents=[types.Part.from_bytes(data=open(bp, "rb").read(), mime_type="image/png"),
+            resp = client.models.generate_content(model="gemini-nano-banana-3", contents=[types.Part.from_bytes(data=open(bp, "rb").read(), mime_type="image/png"),
                                                   types.Part.from_bytes(data=open(rp, "rb").read(), mime_type="image/png"), prompt],
                                                   config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio=ar)))
             for pt in resp.candidates[0].content.parts:

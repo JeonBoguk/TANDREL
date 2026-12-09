@@ -54,7 +54,7 @@ def gen(names):
         for attempt in range(3):
             try:
                 parts = [types.Part.from_bytes(data=style, mime_type="image/png")] + [types.Part.from_bytes(data=trees, mime_type="image/png")]
-                r = client.models.generate_content(model="gemini-3.1-flash-image", contents=parts + [prompt],
+                r = client.models.generate_content(model="gemini-nano-banana-3", contents=parts + [prompt],
                                                    config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio=ar)))
                 ok = False
                 for pt in r.candidates[0].content.parts:

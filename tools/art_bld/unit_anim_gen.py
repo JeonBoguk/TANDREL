@@ -96,7 +96,7 @@ def gen(name):
               "Pure flat magenta #FF00FF background everywhere. ABSOLUTELY NO TEXT, NO LABELS, NO LETTERS, NO NUMBERS, no grid lines, no ground, no shadow. Output only the image.")
     for attempt in range(3):
         try:
-            r = client.models.generate_content(model="gemini-3.1-flash-image", contents=[*refs, prompt],
+            r = client.models.generate_content(model="gemini-nano-banana-3", contents=[*refs, prompt],
                                                config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="16:9")))
             for pt in r.candidates[0].content.parts:
                 if pt.inline_data and pt.inline_data.data:

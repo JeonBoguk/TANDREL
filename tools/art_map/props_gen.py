@@ -43,7 +43,7 @@ def gen(names):
         t0, ok = time.time(), False
         for attempt in range(3):
             try:
-                r = client.models.generate_content(model="gemini-3.1-flash-image", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), "The image above is a style reference only. " + prompt],
+                r = client.models.generate_content(model="gemini-nano-banana-3", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), "The image above is a style reference only. " + prompt],
                                                    config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="4:3")))
                 for pt in r.candidates[0].content.parts:
                     if pt.inline_data and pt.inline_data.data:

@@ -44,7 +44,7 @@ def gen():
               "solid clusters, no speckled noise. Pure flat magenta #FF00FF background everywhere, no text. Output only the image.")
     for _ in range(3):
         try:
-            r = client.models.generate_content(model="gemini-3.1-flash-image", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=view, mime_type="image/png"), prompt],
+            r = client.models.generate_content(model="gemini-nano-banana-3", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=view, mime_type="image/png"), prompt],
                                                config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="21:9")))
             for pt in r.candidates[0].content.parts:
                 if pt.inline_data and pt.inline_data.data:
@@ -101,7 +101,7 @@ def gen2(name="cross2.png", prompt=GEN2):
     ref = open(os.path.join(WORK, "raw", "cross.png"), "rb").read()
     for _ in range(3):
         try:
-            r = client.models.generate_content(model="gemini-3.1-flash-image", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=ref, mime_type="image/png"), prompt],
+            r = client.models.generate_content(model="gemini-nano-banana-3", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=ref, mime_type="image/png"), prompt],
                                                config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="16:9")))
             for pt in r.candidates[0].content.parts:
                 if pt.inline_data and pt.inline_data.data:
@@ -160,7 +160,7 @@ def gen4():
     mat = open(os.path.join(HERE, "src_xbridge3.png"), "rb").read()
     for _ in range(3):
         try:
-            r = client.models.generate_content(model="gemini-3.1-flash-image", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=view, mime_type="image/png"),
+            r = client.models.generate_content(model="gemini-nano-banana-3", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=view, mime_type="image/png"),
                                                types.Part.from_bytes(data=sketch, mime_type=mt), types.Part.from_bytes(data=mat, mime_type="image/png"), GEN4 + GEN4B],
                                                config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="16:9")))
             for pt in r.candidates[0].content.parts:

@@ -68,7 +68,7 @@ def gen(names):
         for attempt in range(3):
             try:
                 r = client.models.generate_content(
-                    model="gemini-3-pro-image",
+                    model="gemini-nano-banana-3",
                     contents=[types.Part.from_bytes(data=base, mime_type="image/png"), types.Part.from_bytes(data=style, mime_type="image/png"), prompt],
                     config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="3:4")),
                 )

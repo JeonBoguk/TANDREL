@@ -48,7 +48,7 @@ def gen():
               "with solid clusters (no speckled noise texture). Pure flat magenta #FF00FF background everywhere, no ground, no grass, no shadow, no grid lines, no text. Output only the image.")
     for attempt in range(3):
         try:
-            r = client.models.generate_content(model="gemini-3.1-flash-image", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=view, mime_type="image/png"), prompt],
+            r = client.models.generate_content(model="gemini-nano-banana-3", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=view, mime_type="image/png"), prompt],
                                                config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="21:9")))
             for pt in r.candidates[0].content.parts:
                 if pt.inline_data and pt.inline_data.data:

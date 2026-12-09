@@ -112,7 +112,7 @@ def restyle(name, char_ref, tree_ref):
     client = genai.Client()
     for attempt in range(3):
         try:
-            r = client.models.generate_content(model="gemini-3.1-flash-image", contents=[types.Part.from_bytes(data=open(f, "rb").read(), mime_type="image/png") for f in files] + [prompt],
+            r = client.models.generate_content(model="gemini-nano-banana-3", contents=[types.Part.from_bytes(data=open(f, "rb").read(), mime_type="image/png") for f in files] + [prompt],
                                                config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio=ar)))
             for pt in r.candidates[0].content.parts:
                 if pt.inline_data and pt.inline_data.data:

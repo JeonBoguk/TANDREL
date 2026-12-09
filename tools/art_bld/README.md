@@ -2,6 +2,8 @@
 
 game/tex/bld/kind/*.png (집 둘·여관·주점·대장간·신전·길드·시장)를 만든 스크립트. 작업 폴더(artboard/bld)에서 돌렸던 것을 옮겨 두었다.
 
+그림 생성 모델은 모든 스크립트가 `gemini-nano-banana-3`을 쓴다(2026-12-09, 사용자 지정. 전에는 gemini-3.1-flash-image).
+
 1. `python bld_gen.py gen`: 종류마다 Gemini로 한 채씩. 참고 그림(docs/art-direction/B_scene.png)은 색·그림체만, 시점은 정면으로 나온 길드 그림을 두 번째로 준다(참고 그림이 비스듬해서 처음엔 대부분 아이소메트릭으로 나왔다). 지붕 색은 게임의 종류별 지붕 색으로.
 2. `python bld_cut.py`: 바닥 폭(타일 수 × 32 + 처마 16)에 맞춰 칸을 나눠 떼고 snap/에 둔다.
 3. `python refine.py snap refined`: 격자 다듬기. 줄인 그림을 정확한 격자로 키워 Gemini가 같은 격자 그대로 또렷하게 다시 그리게 한다(처음부터 그리면 칸 크기를 제멋대로 정한다). 한 칸 = 한 픽셀.
