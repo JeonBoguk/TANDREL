@@ -183,11 +183,12 @@
       { const DV = (mods["#dev"] || {})[town] || {}, put = (ox, oy, o) => { const x = cx + ox, y = cy + oy; if (inb(x, y) && solid[I(x, y)] < 0 && [O.NONE, O.FLOWER].includes(obj[I(x, y)])) obj[I(x, y)] = o; };
         put(4, -2, O.DEVSIGN);   /* 광장 오른쪽 위 풀밭 (주점 아래) */
         if ((DV.well || 1) >= 2) put(6, -2, DV.well >= 3 ? O.FOUNTAIN : O.WELL); else if (DV.site === "well") put(6, -2, O.SITE);
-        if ((DV.market || 1) >= 2) {   /* 장날 노점: 광장 윗변에 줄지어(가운데 · 큰길은 비운다), 장수는 그 뒤(광장 바깥)에 선다. 수는 마을 크기대로 (2026-12-09) */
+        if ((DV.market || 1) >= 2) {   /* 장날 노점: 광장 윗변에 줄지어(가운데 · 큰길은 비운다), 장수는 그 앞(광장 쪽)에 선다. 수는 마을 크기대로 (2026-12-09) */
           const o = DV.market >= 3 ? O.STALL2 : O.STALL, want = DV.stalls || (DV.market >= 3 ? 4 : 2); let n = 0;
           for (const [ox, oy] of STALL_AT) { if (n >= want) break; const x = cx + ox, y = cy + oy, bi = I(x, y - 1);
-            if (!inb(x, y) || solid[I(x, y)] >= 0 || ![O.NONE, O.FLOWER].includes(obj[I(x, y)]) || solid[bi] >= 0 || ![O.NONE, O.FLOWER].includes(obj[bi]) || [T.WATER, T.DEEP, T.CLIFF].includes(getT(x, y - 1))) continue;
-            obj[I(x, y)] = o; obj[bi] = 0; clear[bi] = 1; n++; } }
+            const fi = I(x, y + 1);   // 장수는 노점 앞(광장 쪽)에 선다
+            if (!inb(x, y) || solid[I(x, y)] >= 0 || ![O.NONE, O.FLOWER].includes(obj[I(x, y)]) || solid[fi] >= 0 || ![O.NONE, O.FLOWER].includes(obj[fi]) || [T.WATER, T.DEEP, T.CLIFF].includes(getT(x, y + 1))) continue;
+            obj[I(x, y)] = o; obj[fi] = 0; n++; } }
         else if (DV.site === "market") put(-3, -3, O.SITE);
         if ((DV.wall || 1) >= 2) { const o = DV.wall >= 3 ? O.STONEW : O.PALI, X0 = TOWN_BOX.x0, X1 = TOWN_BOX.x1, Y0 = TOWN_BOX.y0, Y1 = TOWN_BOX.y1;
           for (const [ax, ay, sx, sy] of [[X0, Y0, 1, 1], [X1, Y0, -1, 1], [X0, Y1, 1, -1], [X1, Y1, -1, -1]]) { for (let k = 0; k < 3; k++) put(ax + sx * k, ay, o); for (let k = 1; k < 3; k++) put(ax, ay + sy * k, DV.wall >= 3 ? O.STONEWV : O.PALIV); } }   /* 가로는 정면 그림, 세로는 위에서 본 얇은 줄 (탑다운 울타리 · 옆벽 레퍼런스) */
@@ -3094,7 +3095,7 @@
     const hh = houseOfNpc(n);
     const houseOf = () => { const b = MAP.buildings.find((q) => q.town === hh.town && q.kind === "house" && q.hid === hh.hid); if (b) return [b.door[0], b.door[1], true]; const pl = placeOf(t, myInn(w, t) ? "tavern" : "inn"); return [pl.x, pl.y, true]; }; // 집이 없으면 여관(내 방이면 주점)에서
     if (n.jail > 0) { const g = placeOf(t, "guild"); return [g.x, g.y, true]; }
-    { const si = sellingAt(w, n); if (si >= 0) { const [dx, dy] = STALL_AT[si]; return [cx + dx, cy + dy - 1]; } }   // 장날: 제 노점 뒤에 선다
+    { const si = sellingAt(w, n); if (si >= 0) { const [dx, dy] = STALL_AT[si]; return [cx + dx, cy + dy + 1]; } }   // 장날: 제 노점 앞(광장 쪽)에 선다
     // 손님을 초대한 날: 약속 시간에는 집 안에서 기다린다
     // 집주인은 가운데, 같은 집 식구들은 저마다 빈자리에서 손님을 맞는다
     const vm = w.ext && (w.ext.missions || []).find((m) => !m.done && m.type === "visit" && m.town === hh.town && m.hid === hh.hid && m.day === w.day && h >= m.start - 0.5 && h < m.until);

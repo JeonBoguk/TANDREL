@@ -1140,7 +1140,7 @@
         t.check(!W.unions.includes(U) && W.events.some((e) => e && e.kind === "union_end"), "조합원이 둘 아래면 흩어진다");
       } finally { W.rng.next = r0; }
     } },
-    { id: "stallvendor", name: "장날 노점 장수: 놓인 노점마다 장수(같은 마을은 서로 다른 주민), 장날 낮엔 그 주민이 제 노점 뒤에 서고 활동 글이 바뀌며, 장날이 아니면 서지 않는다", run(t) {
+    { id: "stallvendor", name: "장날 노점 장수: 놓인 노점마다 장수(같은 마을은 서로 다른 주민), 장날 낮엔 그 주민이 제 노점 앞에 서고 활동 글이 바뀌며, 장날이 아니면 서지 않는다", run(t) {
       const W = t.w, town = t.p().town, [cx, cy] = G.TOWN_POS[town];
       W.land.townDev = W.land.townDev || {}; const d = W.land.townDev[town] = W.land.townDev[town] || { lv: {} }; const lv0 = { ...d.lv }; d.lv = { ...d.lv, market: 3 }; d.proj = null; G.rebuildMap(W);
       let k = 0; while (!G.isMarketDay(W, town) && k++ < 60) W.day++;
@@ -1151,7 +1151,7 @@
       const own = vs.filter((x) => x.v && !x.v.far);
       t.check(new Set(own.map((x) => x.v.n.id)).size === own.length, "같은 마을 장수는 서로 다른 사람");
       if (own.length) { const { i, v } = own[0], sp = G.scheduleSpot(W, v.n);
-        t.check(sp && sp[0] === cx + G.STALL_AT[i][0] && sp[1] === cy + G.STALL_AT[i][1] - 1, `장수는 제 노점 뒤에 선다 (${sp && sp.slice(0, 2)})`);
+        t.check(sp && sp[0] === cx + G.STALL_AT[i][0] && sp[1] === cy + G.STALL_AT[i][1] + 1, `장수는 제 노점 앞에 선다 (${sp && sp.slice(0, 2)})`);
         t.check(G.activity(W, v.n) === "장날 노점을 보는 중", `활동 글: ${G.activity(W, v.n)}`);
         t.check(G.stallSeller(W, town, i) === v.n.name, "노점 이름표가 그 주민"); }
       W.day++; while (G.isMarketDay(W, town)) W.day++;
