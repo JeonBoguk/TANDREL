@@ -1415,6 +1415,33 @@
       const w2 = A.World.deserialize(JSON.parse(W.serialize()));
       t.check(w2.towns[town].tLog && w2.towns[town].worksPot === T.worksPot, "금고 들고 남 · 마을 일 주머니가 저장된다");
     } },
+    { id: "myprice", name: "내 가게 값 부르기: 비싸게 부르면 주민이 덜 사고, 싸게 부르면 빨리 팔린다 · 가게는 금고 돈으로 산다 (지시서 027)", run(t) {
+      const W = t.w, p = t.p(), town = p.town, T = W.towns[town], m = t.placeOf("market"); t.standAt(m.x, m.y);
+      const ex = A.leaseOf(W, p); if (ex) A.endLease(W, ex, "시험");
+      A.ensureLeases(W, town); let a = A.freeLease(W, town, "stall");
+      if (!a) { a = Object.values(W.assets).find((x) => x.town === town && x.kind === "stall"); a.lessor = "town"; A.endLease(W, a, "시험"); }
+      p.gold = 200; A.takeLease(W, p, a);
+      t.check(!!G.myShopHere(W, town), "노점을 빌리면 내 가게가 생긴다");
+      const sell = (price) => {
+        G.give(W, "apple", 20); G.ext(W).made = { apple: 99 }; G.doBuilding(W, m, "myshop:put:apple");
+        const ms = G.myShopHere(W, town); ms.items.apple.price = price;
+        for (const n of W.residents(town, true)) { n.gold = Math.max(n.gold || 0, 50); n.willPay = { ...(n.willPay || {}), apple: 6 }; }
+        let sold = 0; const r0 = W.rng.next; let k = 0; W.rng.next = () => ((k++ * 0.37) % 1);
+        for (let d = 0; d < 5; d++) sold += G.myShopDay(W);
+        W.rng.next = r0; if (ms.items.apple) G.doBuilding(W, m, "myshop:take:apple"); return sold;
+      };
+      const g0 = p.gold, cheap = sell(3), g1 = p.gold, dear = sell(40);
+      t.check(cheap > dear && g1 > g0, `싸게(3닢) ${cheap}개 · 비싸게(40닢) ${dear}개 팔렸다, 번 돈 ${Math.round(g1 - g0)}닢`);
+      G.doBuilding(W, m, "myshop:put:apple"); const ms = G.myShopHere(W, town), p0 = ms.items.apple.price;
+      G.doBuilding(W, m, "myshop:up:apple"); t.check(ms.items.apple.price === p0 + 1, "값 부르기 +1");
+      G.doBuilding(W, m, "myshop:down:apple"); G.doBuilding(W, m, "myshop:take:apple");
+      // 가게에 팔면 그 값은 마을 금고에서 나온다
+      G.give(W, "apple", 3); T.treasury = 1000; const tr = T.treasury, pg = p.gold;
+      G.doBuilding(W, m, "sell:apple"); t.check(Math.abs((p.gold - pg) - (tr - T.treasury)) < 1e-6 && p.gold > pg, `가게에 판 값 ${Math.round(p.gold - pg)}닢은 금고에서`);
+      T.treasury = 0; for (const x of W.residents(town, true)) if (x.job === "merchant") x.gold = 0; G.give(W, "apple", 3); const o0 = A.outsideOf(W).gold, pg2 = p.gold; G.doBuilding(W, m, "sell:apple");
+      t.check(p.gold > pg2 && Math.abs(o0 - A.outsideOf(W).gold - (p.gold - pg2)) < 1e-6, "금고도 상인도 비면 떠돌이 장사꾼(바깥)이 산다");
+      A.endLease(W, a, "시험");
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
@@ -2355,6 +2382,7 @@
     { id: "houses", name: "집은 사는 사람과 주인이 있는 자산이다", run(t) {
       const W = t.w, people = W.alive().filter((n) => n.controller !== "player" && !n.at_war);
       t.check(people.every((n) => n.house && W.assets[n.house] && W.assets[n.house].town === n.town), "모든 주민이 자기 마을의 집에 산다");
+      A._.kidsHome(W);   // 하루 끝에 맞추는 것: 앞 시험들이 부모만 옮겼을 수 있다
       const kids = people.filter((n) => !A.isAdult(n) && n.parents.some((p) => W.npcs[p].alive && W.npcs[p].town === n.town && !W.npcs[p].at_war));
       t.check(kids.every((c) => c.parents.some((p) => W.npcs[p].house === c.house)), `아이 ${kids.length}명은 부모와 같은 집에서 자란다`);
       const bd = G.MAP.buildings.find((b) => b.town === t.town() && b.kind === "house" && G.residentsOf(W, b).length);

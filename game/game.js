@@ -4226,8 +4226,36 @@
     return { gold: 0, text: `${where}에서 일했지만 ${boss.name}${jo(boss.name, "이/가").slice(boss.name.length)} 오늘 품삯을 못 줬다.` };
   }
   /** 아침: 일손 · 주인인 플레이어에게 알린다 (지시서 016) */
+  /* 027 내 가게: 빌린(가진) 노점 · 공방이 있는 마을이면 물건을 내놓고 값을 부른다. ext.myShop[마을] = { kind, items: { id: { n, price } } } */
+  function myShopHere(w, town) {
+    const p = w.player, L = p && A.leaseOf(w, p); if (!L || L.town !== town || !["stall", "workshop"].includes(L.kind)) return null;
+    const e = ext(w); e.myShop = e.myShop || {}; const ms = (e.myShop[town] = e.myShop[town] || { items: {} }); ms.kind = L.kind; return ms;
+  }
+  /** 아침: 지난날 내 가게에 들른 주민 손님. 낼 마음(willPay, 없으면 그 마을 값) 아래면 하나씩 산다. 먹을 것이 아니면 그날 쓸 돈 안에서 (021 · 025 규칙) */
+  function myShopDay(w) {
+    const p = w.player, e = ext(w); if (!p || !e.myShop) return 0;
+    let got = 0, k = 0;
+    for (const [town, ms] of Object.entries(e.myShop)) {
+      const t = w.towns[town]; if (!t || !myShopHere(w, town)) continue;
+      const ppl = w.residents(town, true).filter((m) => m.controller !== "player");
+      for (const [id, g] of Object.entries(ms.items)) {
+        for (const m of ppl) {
+          if (!(g.n > 0)) break;
+          if (w.rng.next() > 0.15) continue;   // 그날 들른 손님
+          const will = (m.willPay && m.willPay[id]) ?? A.stockPrice(w, t, id), it = ITEMS[id] || {};
+          if (g.price > will || (m.gold || 0) < g.price || (!it.food && A.spareOf(w, m) < g.price)) continue;
+          m.gold -= g.price; A.gotPaid(w, p, g.price); g.n--; got += g.price; k++;
+        }
+        if (!(g.n > 0)) delete ms.items[id];
+      }
+    }
+    if (k) log(w, `내 가게에서 물건 ${k}개가 팔려 금화 ${got}닢이 들어왔다.`);
+    return k;
+  }
   function hireDawn(w) {
     const p = w.player; if (!p || !p.alive) return;
+    myShopDay(w);
+    { const e = ext(w), t = w.towns[p.town]; if (t) { e.askLog = e.askLog || {}; const o = e.askLog[p.town]; e.askLog[p.town] = { day: w.day, ask: Object.fromEntries(Object.keys(t.stock || {}).filter((id) => ITEMS[id] && STOCKED(id)).map((id) => [id, A.stockPrice(w, t, id)])), prev: o && o.day < w.day ? o.ask : (o && o.prev) || {} }; } }   // 수첩 '요즘 값'
     const mine = A.hiresOf(w, p.id);
     if (mine.length) {
       const got = mine.filter((h) => h.shareDay !== undefined && h.shareDay >= w.day - 1 && h.toldShare !== h.shareDay);
@@ -4858,6 +4886,15 @@
       if (!e.inv.rope) add({ id: "buy:rope", label: `밧줄 사기 (금화 ${ITEMS.rope.price})`, min: 0, e: 0, hint: ITEMS.rope.hint, ok: p.gold >= ITEMS.rope.price, why: "금화가 모자라다" });
       for (const id of seedsOnSale(w)) add({ id: "buy:" + id, label: `${ITEMS[id].name} 사기 (금화 ${ITEMS[id].price})`, min: 0, e: 0, hint: id.startsWith("seed") ? `${CROPS[ITEMS[id].seed].days}일이면 자란다` : "기력을 채워 준다", ok: p.gold >= ITEMS[id].price, why: "금화가 모자라다" });
       const sell = Object.keys(e.inv).filter((id) => ITEMS[id] && ITEMS[id].sell && (!ITEMS[id].tool || sellCount(w, id) > 0));
+      const ms = myShopHere(w, pl.town);   /* 내 노점 · 공방: 내가 값을 부른다 (지시서 027) */
+      if (ms) {
+        for (const [id, g] of Object.entries(ms.items)) if (ITEMS[id]) {
+          add({ id: "myshop:up:" + id, label: `${ITEMS[id].name} ${g.n}개 · 값 부르기 ${g.price}→${g.price + 1}`, min: 0, e: 0, hint: `이 마을 값 ${buyPrice(w, w.towns[pl.town], id)}` });
+          add({ id: "myshop:down:" + id, label: `${ITEMS[id].name} 값 부르기 ${g.price}→${Math.max(1, g.price - 1)}`, min: 0, e: 0, hint: "싸면 빨리 팔린다", ok: g.price > 1, why: "더 내릴 수 없다" });
+          add({ id: "myshop:take:" + id, label: `${ITEMS[id].name} 거두기`, min: 0, e: 0, hint: "가방으로" });
+        }
+        for (const id of sell.filter((x) => !ms.items[x])) add({ id: "myshop:put:" + id, label: `${ITEMS[id].name} ×${sellCount(w, id)} 내 ${A.LEASE_NAME[ms.kind]}에 내놓기`, min: 0, e: 0, hint: `처음 값은 이 마을 값 ${buyPrice(w, w.towns[pl.town], id)}` });
+      }
       for (const id of sell) add({ id: "sell:" + id, label: `${ITEMS[id].name} 팔기 ×${sellCount(w, id)} (개당 ${sellPrice(w, id)})`, min: 0, e: 0, hint: ITEMS[id].tool ? "내가 만든 것만 판다" : "전부 판다" });
     }
     if (pl.kind === "forge") {
@@ -5082,9 +5119,24 @@
       p.gold -= pr; give(w, it, 1, "사기", `${town.name} ${pl.name}`); text = `${jo(ITEMS[it].name, "을/를")} 금화 ${pr}닢에 샀다.`;
       e.tally = e.tally || {}; e.tally.bought = (e.tally.bought || 0) + 1; e.tally.buyGold = (e.tally.buyGold || 0) + pr;
       return finish(w, text, 0, 0);
+    } else if (id.startsWith("myshop:")) {
+      const [, how, it] = id.split(":"), ms = myShopHere(w, pl.town); if (!ms || !ITEMS[it]) return { text: "내 가게가 아니다." };
+      const g = ms.items[it];
+      if (how === "put") { const k = sellCount(w, it); if (!(k > 0)) return { text: "내놓을 것이 없다." }; take(w, it, k); ms.items[it] = { n: k, price: Math.max(1, Math.round(buyPrice(w, town, it))) }; return { text: `${ITEMS[it].name} ${k}개를 내놓았다. 값은 ${ms.items[it].price}닢.` }; }
+      if (!g) return { text: "내놓은 것이 없다." };
+      if (how === "up") { g.price += 1; return { text: `${ITEMS[it].name} 값을 ${g.price}닢으로 불렀다.` }; }
+      if (how === "down") { g.price = Math.max(1, g.price - 1); return { text: `${ITEMS[it].name} 값을 ${g.price}닢으로 불렀다.` }; }
+      if (how === "take") { give(w, it, g.n, "내 가게에서 거둠", town.name); delete ms.items[it]; return { text: `${ITEMS[it].name} ${g.n}개를 거두었다.` }; }
+      return { text: "" };
     } else if (id.startsWith("sell:")) {
-      const it = id.split(":")[1], n = sellCount(w, it), v = sellPrice(w, it) * n;
-      if (!(n > 0)) return { text: "팔 것이 없다." };
+      /* 가게(마을 금고)가 가진 돈만큼만 산다. 금고가 모자라면 그 마을 상인이 제 돈으로 사 간다 (돈은 생겨나지 않는다, 지시서 023 · 027) */
+      const it = id.split(":")[1], pr1 = sellPrice(w, it), have = sellCount(w, it);
+      const mer = w.residents(town.id, true).filter((m) => m.job === "merchant" && m.controller !== "player").sort((a, b) => (b.gold || 0) - (a.gold || 0))[0];
+      const O = A.outsideOf(w), fromT = (town.treasury || 0) >= pr1, payer = fromT ? null : mer && mer.gold >= pr1 ? mer : null;   // 둘 다 없으면 떠돌이 장사꾼(바깥 주머니)
+      const n = Math.min(have, Math.floor((fromT ? town.treasury : payer ? payer.gold : O.gold) / pr1)), v = pr1 * n;
+      if (!(have > 0)) return { text: "팔 것이 없다." };
+      if (!(n > 0)) return { text: "물건 살 돈이 있는 사람이 없다고 한다." };
+      if (fromT) town.treasury -= v; else if (payer) payer.gold -= v; else O.gold -= v;
       e.tally = e.tally || {}; e.tally.sold = (e.tally.sold || 0) + 1;
       const mine = Math.min(n, (e.made || {})[it] || 0); if (mine > 0) { e.tally.soldMade = (e.tally.soldMade || 0) + 1; e.made[it] -= mine; } // 받은 빵이 아니라 내가 기르거나 만든 것
       e.tally.sellGold = (e.tally.sellGold || 0) + v; if (pl.town !== p.home) e.tally.soldAway = (e.tally.soldAway || 0) + 1;
@@ -5373,7 +5425,7 @@
     MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
-    updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn,
+    updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
     fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,

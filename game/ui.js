@@ -1455,6 +1455,11 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
           return M.length ? h("div", { class: "bioline" }, `일손 ${["", "하나", "둘", "셋"][M.length] || M.length} · 하루 ${M.reduce((t, x) => t + x.wage, 0)}닢`) : null; })(),
         p.job === "hand" ? h("button", { class: "linkbtn", type: "button", onclick: () => openWin("jobpick") }, "내 일 정하기") : null),
       e.wanted.level ? h("div", { class: "stamp" }, `수배 ${"★".repeat(e.wanted.level)}`, h("small", null, W.towns[e.wanted.town].name)) : null),
+    ...(() => { const t = W.towns[p.town], L = (G.ext(W).askLog || {})[p.town]; if (!t || !L) return [];   /* 요즘 값 (지시서 027): 오늘 아침 값과 지난번 값 */
+      const ids = Object.keys(L.ask).filter((id) => G.ITEMS[id] && (t.stock || {})[id] > 0).sort((a, b) => (t.stock[b] || 0) - (t.stock[a] || 0)).slice(0, 6);
+      if (!ids.length) return [];
+      return [h("h3", null, `요즘 값 · ${t.name}`), h("div", { class: "pricelist" }, ids.map((id) => { const v = Math.round(L.ask[id]), o = L.prev[id] !== undefined ? Math.round(L.prev[id]) : v;
+        return h("div", { class: "bioline" }, `${G.ITEMS[id].name} ${v}닢`, v !== o ? h("span", { class: v > o ? "up" : "down", style: `color:var(${v > o ? "--red" : "--green"})` }, v > o ? " ▲" : " ▼") : null); }))]; })(),
     h("h3", null, "가족"),
     fam.length ? h("div", { class: "faces" }, fam.map((f) => faceBtn(f.x, f.rel + (f.x.alive ? "" : " (잠듦)")))) : h("p", { class: "faint" }, "아직 가족이 없다."),
     ...repSection(p),
