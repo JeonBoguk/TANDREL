@@ -1056,6 +1056,10 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .bossintro .bcard .rule { display: block; width: min(360px, 60vw); height: 3px; margin: 8px auto 0; background: #a8323a; box-shadow: 0 2px 0 #0b0810; }
 .touch .bossintro .bcard b { font-size: 30px; }   /* 휴대폰: 위가 잘 보인다 (아래는 엄지 · 단추 자리) */
 .game.winopen .keyhint, .game.winopen .tell, .game.fighting .tell, .game.fighting .keyhint, .game.fighting .cards { display: none; }
+/* 마우스 방식: 가리킨 곳의 할 일 [오른쪽 클릭 그림] 동사 (ui.js placeClickHint). 싸움 중에도 적 위에 '공격'이 뜬다 */
+.game.fighting .keyhint.click:not([hidden]) { display: flex; }
+.keyhint.click { pointer-events: none; z-index: 11; }
+.keyhint .mico { width: 14px; height: 18px; image-rendering: pixelated; margin: 0 2px 0 3px; }
 .tell { position: absolute; left: 50%; bottom: calc(26px + 48px * var(--dot) + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 4; max-width: min(560px, calc(100% - 24px)); padding: 4px 14px; border: 9px solid transparent; border-image: url(ui/plaque.png) 6 fill / 9px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 12px; line-height: 1.5; color: #3a2416; text-align: center; pointer-events: none; animation: thinkin 0.3s ease-out; }
 .tipbox { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 10; }
 .tipwrap { width: 300px; padding: 22px 14px 10px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; color: #3a2416; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.35); animation: envin 0.3s ease-out; position: relative; }
@@ -1336,7 +1340,7 @@ html, body, .game { touch-action: manipulation; }
 </style>
 
 <div class="game" id="game">
-  <canvas id="world" tabindex="0" aria-label="탄드렐 세계. 오른쪽 클릭이나 방향키로 걷고, 왼쪽 클릭으로 말을 걸거나 들어가거나 도구를 쓴다. Q·W·E는 마법"></canvas>
+  <canvas id="world" tabindex="0" aria-label="탄드렐 세계. 땅을 오른쪽 클릭하면 걷고, 사람이나 물건을 오른쪽 클릭하면 말을 걸거나 들어가거나 쓴다. 적을 오른쪽 클릭하면 공격. Q·W·E는 마법, 왼쪽 클릭으로 쏜다"></canvas>
   <div class="tl">
     <div class="bl" id="bl"></div>
     <div class="frame quests"><div class="title"><span>미션</span><button class="toggle" type="button" data-open="missions">전체</button></div><div class="body" id="questBody"></div></div>
