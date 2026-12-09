@@ -846,7 +846,7 @@
     // 단계가 있는 업무를 하는 직업은 플레이어와 같은 단계를 거친다 (점수는 솜씨·성격으로 계산). 품질이 벌이와 이름을 정한다
     // 부업이 있으면 네 번에 한 번쯤은 부업의 일을 한다
     const doing = n.side && JOBS[n.side] && w.rng.next() < 0.25 ? n.side : n.job;
-    const crafts = n.controller === "player" ? [] : worksOf(doing).filter((x) => x.steps && workOpen(w, x) && workAutoReady(x) && (!x.client || workClient(w, n, x)));
+    const crafts = n.controller === "player" ? [] : worksOf(doing).filter((x) => x.steps && workOpen(w, x) && workAutoReady(x) && (!x.client || workClient(w, n, x)) && stockHasRanch(town, x));
     if (crafts.length) {
       const served = crafts.filter((x) => x.client); // 기다리는 손님이 있으면 손님부터
       const pool = served.length ? served : crafts, sh = (town && town.short) || {};
@@ -855,6 +855,7 @@
       if (wk.effects) applyEffects(w, n, wk, q, workClient(w, n, wk));
       if (wk.skill) addXp(n, wk.skill, 1);
       n.lastWork = { id: wk.id, q: Math.round(q * 100) / 100, day: w.day };
+      for (const [id, k] of Object.entries(wk.needs || {})) if (RANCH_GOODS.has(id)) stockTake(town, id, k);   // 목축 산물은 마을 재고에서 꺼내 쓴다
       if (g.id === "master" && w.rng.next() < 0.15) {
         n.fame += 1;
         w.record("masterwork", `${jo(n.name, "이/가")} ${wk.name}에서 걸작을 내놓았다. 솜씨가 소문났다`, { actor: n.id, town: n.town, imp: 3, wr: 0.2, data: { work: wk.id, q: Math.round(q * 100) / 100 } });
@@ -2593,6 +2594,9 @@
   const PERISH = new Set(["bread", "meat", "meal", "dish", "fish"]);
   function stockAdd(t, id, k) { if (!t || !k || !itemOf(id)) return; t.stock = t.stock || {}; t.stock[id] = (t.stock[id] || 0) + k; }
   /** 만든 물건을 재고로: 어른 수만큼이 한도, 넘치면 버려진다 (짐꾼이 다른 마을로 실어 가야 한다) */
+  /* 목축 산물이 드는 일(우유 스튜 · 치즈 · 달걀빵 …, docs/RANCH.md 6)은 그 마을 재고에 그 산물이 있을 때만 주민이 고른다 (다른 재료는 예전처럼 따지지 않는다) */
+  const RANCH_GOODS = new Set(["egg", "milk", "wool", "yarn"]);
+  const stockHasRanch = (t, x) => Object.entries(x.needs || {}).every(([id, k]) => !RANCH_GOODS.has(id) || ((t && t.stock) || {})[id] >= k);
   function stockSupply(w, t, id, k) {
     if (!t || !k) return;
     const cap = Math.max(4, w.residents(t.id, true).length);

@@ -74,7 +74,7 @@
         likes: "fiber", ask: ["fiber", 6, "여물로 쓸 풀섬유가 모자라요."], talk: "누렁이는 아침마다 제 발소리를 먼저 알아요. 문만 잘 닫아 주세요.", teaches: ["husbandry"] },
       { id: "tailor", name: "재봉사", income: [1.8, 4], food: 1.2, entry_cost: 40, weight: 0, start_text: "재봉 가게를 열었다", color: "#9a7ac0", icon: "🧵", workplace: "tailor",
         look: { apron: "#8a6aa8" }, skill: { name: "도안 그리기", hint: "재봉 가게 베틀 앞에서 흰 옷 틀에 무늬를 찍는다" },
-        likes: "fiber", ask: ["fiber", 6, "천 짤 풀섬유가 모자라요."], talk: "바늘 끝만 보다 보니 눈이 침침해요. 그래도 새 무늬가 떠오르면 잠이 안 와요.", teaches: ["weaving"] },
+        likes: "yarn", ask: ["yarn", 2, "털실이 모자라요. 겨울 옷을 지어야 해요."], talk: "바늘 끝만 보다 보니 눈이 침침해요. 그래도 새 무늬가 떠오르면 잠이 안 와요.", teaches: ["weaving"] },
       { id: "cook", name: "요리사", income: [1.8, 4.5], food: 1.2, entry_cost: 30, weight: 0.8, start_text: "작은 식당을 차렸다",
         color: "#d9534f", icon: "🍳", workplace: "tavern",
         skill: { name: "솜씨 좋은 요리", hint: "먹을거리 2개로 특선 요리를 만든다. 사람에게 쓰면 대접한다",
@@ -95,7 +95,7 @@
             give("dish", 1);
             return out(`${jo([...new Set(used)].join("·"), "으로/로")} 김이 모락모락 나는 특선 요리를 만들었다.`, 40, 6);
           } },
-        likes: "dish", ask: ["mushroom", 4, "오늘 특선 요리에 쓸 버섯이 모자라요."],
+        likes: "dish", ask: ["milk", 2, "우유가 떨어졌어요. 스튜에 넣어야 하는데."],   /* 목축 (docs/RANCH.md 6): 예전엔 버섯 4 */
         talk: { 봄: "봄나물이 올라오면 국물이 달라져요. 손님들이 금방 알아채요.", 여름: "더울 땐 시원한 걸 찾죠. 딸기를 얹은 디저트가 잘 나가요.", 가을: "가을은 요리사의 계절이에요. 호박 수프 냄새 맡아 봤어요?", 겨울: "추운 날엔 다들 스튜를 찾아요. 고기가 늘 모자라요." } },
       // 옛 직업이 가르칠 수 있는 지식 (같은 id면 기존 정의에 덧붙는다)
       { id: "farmer", teaches: ["farming", "farming_tools", "weaving"] }, { id: "blacksmith", teaches: ["farming_tools", "woodwork", "smithing"] },
@@ -200,6 +200,19 @@
         steps: [{ do: "carry", name: "재료 나르기", at: "pot" },
           { do: "craft", name: "불 조절", mg: "gauge", p: { zone: [0.45, 0.65], secs: 6, label: "불 세기" }, w: 1.5 },
           { do: "craft", name: "간 맞추기", mg: "measure", p: { target: 0.45, speed: 0.4, label: "소금" } }] },
+      /* 목축 산물로 하는 일 (docs/RANCH.md 6) */
+      { id: "milk_stew", job: "cook", name: "우유 스튜 끓이기", mins: 80, energy: 6, needs: { milk: 1, potato: 2 }, gives: { milk_stew: 2 }, skill: "cooking", hint: "우유와 감자로 뭉근하게 끓인다",
+        steps: [{ do: "carry", name: "재료 나르기", at: "pot" },
+          { do: "craft", name: "불 조절", mg: "gauge", p: { zone: [0.4, 0.6], secs: 6, label: "불 세기" }, w: 1.5 },
+          { do: "craft", name: "간 맞추기", mg: "measure", p: { target: 0.5, speed: 0.4, label: "소금" } }] },
+      { id: "cheese", job: "cook", name: "치즈 빚기", specName: "치즈 장인", mins: 100, energy: 6, needs: { milk: 3 }, gives: { cheese: 1 }, skill: "cooking", hint: "우유를 데워 굳히고 눌러 짠다",
+        steps: [{ do: "craft", name: "데우기", mg: "gauge", p: { zone: [0.3, 0.48], secs: 6, label: "불 세기" }, w: 1.5 },
+          { do: "craft", name: "눌러 짜기", mg: "timing", p: { zone: [0.55, 0.7], speed: 0.9, label: "누를 때" } }] },
+      { id: "fried_egg", job: "cook", name: "달걀부침", mins: 30, energy: 2, needs: { egg: 2 }, gives: { fried_egg: 2 }, skill: "cooking", hint: "달걀을 노릇하게 부친다",
+        steps: [{ do: "craft", name: "뒤집기", mg: "timing", p: { zone: [0.6, 0.76], speed: 1, label: "뒤집을 때" } }] },
+      { id: "egg_bread", job: "baker", name: "달걀빵 굽기", mins: 120, energy: 8, needs: { wheat: 2, egg: 1 }, gives: { egg_bread: 4 }, skill: "baking", hint: "밀 반죽에 달걀을 넣어 굽는다",
+        steps: [{ do: "craft", name: "반죽", mg: "rhythm", p: { beats: 8, bpm: 84 } },
+          { do: "craft", name: "꺼내기", mg: "timing", p: { zone: [0.6, 0.74], speed: 0.8, label: "꺼낼 때" }, w: 1.5 }] },
       /* 봉사하는 일: 손님(client)에게 하고, 결과(effects)는 물건이 아니라 체력·마음·금화·소식 */
       { id: "treat", job: "doctor", name: "진료하기", specName: "진료 의원", mins: 90, energy: 8, client: "sick", skill: "medicine", hint: "아픈 사람을 살피고 약을 건넨다",
         steps: [{ do: "talk", at: "client" }, { do: "craft", name: "증상 가리기", mg: "observe", p: { rounds: 3 }, w: 1.5 }, { do: "give", name: "약 건네기", at: "client", tool: { item: "potion", from: "given", n: 1 } }],
@@ -228,6 +241,8 @@
       { id: "basket", out: "basket", station: "workbench", know: "weaving", needs: { fiber: 8 }, mins: 30, energy: 3, hint: "금화 14닢에 팔린다" },
       { id: "chair", out: "chair", station: "workbench", know: "woodwork", needs: { wood: 5, branch: 2 }, mins: 60, energy: 6, hint: "집에 놓거나 판다" },
       { id: "table", out: "table", station: "workbench", know: "woodwork", needs: { wood: 7 }, mins: 80, energy: 8, hint: "집에 놓거나 판다" },
+      { id: "yarn", out: "yarn", station: "workbench", know: "weaving", needs: { wool: 2 }, mins: 30, energy: 3, hint: "양털을 자아 털실로. 재봉사가 털옷을 짓는다" },
+      { id: "fried_egg_home", out: "fried_egg", needs: { egg: 2 }, mins: 10, energy: 1, hint: "달걀을 부친다" },
       { id: "rug", out: "rug", station: "workbench", know: "weaving", needs: { fiber: 10, flower: 1 }, mins: 50, energy: 4, hint: "집 바닥에 깐다" },
       { id: "rope", out: "rope", needs: { fiber: 4 }, mins: 15, energy: 1, hint: "달아난 가축에게 목줄을 건다" },
       { id: "flowerpot", out: "flowerpot", needs: { stone: 3, flower: 2 }, mins: 20, energy: 2, hint: "집 안에 놓는다" },

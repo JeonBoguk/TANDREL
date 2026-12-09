@@ -942,7 +942,9 @@
     mushroom: { name: "버섯", food: 2, energy: 5, sell: 5 }, herb: { name: "약초", sell: 6 }, flower: { name: "들꽃", sell: 2 },
     meat: { name: "고기", food: 3, energy: 6, sell: 8 }, hide: { name: "가죽", sell: 12 },
     rope: { name: "밧줄", tool: true, price: 6, sell: 2, hint: "달아난 가축에게 목줄을 건다" },
-    egg: { name: "달걀", food: 1, energy: 5, sell: 3 }, milk: { name: "우유", food: 1, energy: 10, sell: 5 }, wool: { name: "양털", sell: 8 }, wood: { name: "나무", sell: 3 },
+    egg: { name: "달걀", food: 1, energy: 5, sell: 3 }, milk: { name: "우유", food: 1, energy: 10, sell: 5 }, wool: { name: "양털", sell: 8 },
+    yarn: { name: "털실", sell: 20, hint: "재봉사가 털옷 · 털모자를 짓는다" }, fried_egg: { name: "달걀부침", food: 2, energy: 14, sell: 6 }, cheese: { name: "치즈", food: 2, energy: 18, sell: 16 },
+    milk_stew: { name: "우유 스튜", food: 4, energy: 26, sell: 12 }, egg_bread: { name: "달걀빵", food: 3, energy: 18, sell: 5 }, wood: { name: "나무", sell: 3 },
     bread: { name: "빵", food: 4, energy: 15, price: 5, sell: 3 }, meal: { name: "고기 스튜", food: 5, energy: 30, sell: 10 },
     potion: { name: "치유 물약", heal: 5, price: 15, sell: 8 },
   };
@@ -1025,7 +1027,9 @@
     if (!t) return { text: "이 마을엔 재봉사가 없다." };
     if (ordersOf(w).some((o) => o.town === town)) return { text: "맡긴 옷을 먼저 찾아야 한다." };
     const price = tailorPrice(t); if (p.gold < price) return { text: `금화 ${price}닢이 필요하다.` };
-    const d = makeDesign(w, { ...spec, by: t.name, seed: t.id }); if (!d) return { text: "그런 옷은 지을 수 없다." };
+    if (spec.wool && !has(w, "yarn", 2)) return { text: "털실 2가 필요하다." };   // 털옷 (docs/RANCH.md 6 · 7-1)
+    const d = makeDesign(w, { ...spec, by: t.name, seed: t.id, name: spec.wool ? "털 " + DESIGN_BASE_NAME[spec.base] : undefined }); if (!d) return { text: "그런 옷은 지을 수 없다." };
+    if (spec.wool) { take(w, "yarn", 2); d.wool = true; }
     d.pending = true; p.gold -= price; t.gold = (t.gold || 0) + price;
     ordersOf(w).push({ did: d.id, town, ready: w.day + 2, tid: t.id });
     return { ok: true, text: `${t.name}에게 ${jo(d.name, "을/를")} 맡겼다. 이틀 뒤에 찾는다.` };
@@ -1047,6 +1051,19 @@
     if (!lk.dz[d.slot]) lk.dzPrev[d.slot] = lk[d.slot] === undefined ? null : lk[d.slot];
     lk.dz[d.slot] = d.id; lk[d.slot] = d.base; if (d.base === "robe") lk.bottom = lk.bottom || "pants";
     return true;
+  }
+  /* ---- 추위 (docs/RANCH.md 7-1): 겨울에 밖에 있으면 기력이 더 든다. 털옷(털실로 지은 도안)이나 털모자를 입으면 막는다 */
+  const isWarm = (w) => { const p = w.player, lk = (p && p.look) || {}; return Object.values(lk.dz || {}).some((id) => { const d = designOf(id, w); return d && d.wool; }) || (lk.hat === "beanie" && !!ext(w).woolHat); };
+  const coldK = (w) => (w.season !== "겨울" || !w.player || insideBuilding(w) || isWarm(w) ? 1 : w.weather && w.weather.kind === "눈" ? 1.5 : 1.3);
+  /** 털모자 맞추기: 털실 하나와 금화로, 그 자리에서 씌워 준다 */
+  function woolHat(w, town) {
+    const p = w.player, t = tailorOf(w, town), price = 8;
+    if (!t) return { text: "이 마을엔 재봉사가 없다." };
+    if (!has(w, "yarn", 1)) return { text: "털실 1이 필요하다." };
+    if (p.gold < price) return { text: `금화 ${price}닢이 필요하다.` };
+    take(w, "yarn", 1); p.gold -= price; t.gold = (t.gold || 0) + price;
+    const lk = p.look || (p.look = {}); lk.hat = "beanie"; ext(w).woolHat = true; grantOutfit(w, "hat", "beanie", "재봉사 " + t.name);
+    return { ok: true, text: `${jo(t.name, "이/가")} 털모자를 떠서 씌워 주었다.` };
   }
   /* 진열대 걸이 (docs/TAILOR.md 11): 처음 여섯. 목수에게 맡기면 아홉 · 열둘로 는다 (가게 안 옷걸이도 늘어난다) */
   const RACK_STEPS = { 6: { to: 9, gold: 60, wood: 6 }, 9: { to: 12, gold: 120, wood: 10 } };
@@ -2447,7 +2464,9 @@
   function spend(w, mins, energy) {
     const p = w.player;
     if (mins) A.advance(w, mins);
-    p.energy = clamp(p.energy - (energy || 0), 0, 100);
+    const ck = energy > 0 ? coldK(w) : 1;   // 겨울 바깥일은 기력이 더 든다 (털옷 · 털모자 · 건물 안이면 그대로)
+    if (ck > 1 && ext(w).coldTold !== Math.floor(w.day / A.DPY)) { ext(w).coldTold = Math.floor(w.day / A.DPY); log(w, "손끝이 시리다."); }
+    p.energy = clamp(p.energy - (energy || 0) * ck, 0, 100);
     if (afterMidnight(w)) p.energy = Math.max(0, p.energy - mins * 0.12);
     syncPos(w);
     if (p.alive && p.energy <= 0 && !p.at_war && p.jail === 0) faint(w, "기력이 다해 쓰러졌다.");
@@ -4722,6 +4741,7 @@
         if (ro && ro.town === pl.town) add({ id: "tailor:racks", label: `걸이 늘리기 (공사 중)`, ok: false, why: `${ro.until - w.day}일 뒤에 끝난다` });
         else if (st) add({ id: "tailor:racks", label: `걸이 늘리기 ${cur}→${st.to} (금화 ${st.gold} · 나무 ${st.wood})`, min: 0, e: 0, hint: bld ? `목수 ${bld.name}에게 맡긴다. 이틀 걸린다` : "", ok: !!bld && !ro && p.gold >= st.gold && has(w, "wood", st.wood), why: !bld ? "맡길 목수가 없다" : ro ? "다른 공사가 진행 중이다" : p.gold < st.gold ? "금화가 모자라다" : "나무가 모자라다" }); }
       if (p.job === "tailor") add({ id: "tailor:job", label: "재봉사 일 (주문 · 진열대)", min: 0, e: 0, hint: "주문을 받아 도안을 그리고, 진열대에 걸어 판다" }, { id: "tailor:draw", label: "도안 그리기", min: 0, e: 0, hint: "흰 옷 틀에 무늬를 찍는다" });
+      if (p.job !== "tailor" && t) add({ id: "tailor:woolhat", label: "털모자 맞추기 (털실 1 · 금화 8)", min: 0, e: 0, hint: "겨울 추위를 막는다", ok: has(w, "yarn", 1) && p.gold >= 8, why: has(w, "yarn", 1) ? "금화가 모자라다" : "털실이 없다" });
       if (o) add({ id: "tailor:pickup", label: "맞춘 옷 찾기", min: 0, e: 0, hint: "맡긴 옷을 받는다", ok: w.day >= o.ready, why: `${o.ready - w.day}일 뒤에 다 된다` });
     }
     if (pl.kind === "stall") {   /* 장날 노점 */
@@ -4846,6 +4866,7 @@
     if (id === "tailor:order" && def && def.ok) return { win: "order" };
     if (id === "tailor:job" && def) { const sold = shelfDay(w), down = unhangStale(w); return { win: "tjob", text: [sold.length ? `진열대에서 ${sold.length}벌이 팔렸다.` : "", down.length ? `안 팔린 ${down.length}벌을 내렸다.` : ""].filter(Boolean).join(" ") || null }; }
     if (id === "tailor:racks" && def && def.ok) return { text: orderRacks(w, pl.town).text };
+    if (id === "tailor:woolhat" && def && def.ok) return { text: woolHat(w, pl.town).text };
     if (id === "tailor:draw" && def) return { win: "design" };
     if (id === "tailor:pickup" && def && def.ok) { const d = pickupOutfit(w, pl.town); return d ? { text: `${jo(d.name, "을/를")} 받았다.`, win: "closet" } : { text: "아직 다 짓지 못했다." }; }
     if (id.startsWith("craft:") && def && def.ok) return { text: craft(w, id.slice(6)) };
@@ -5198,7 +5219,7 @@
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, fDamage, feel, FEEL, punch, PUNCH, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, ensureHerders, PIG_DAYS, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, ensureHerders, PIG_DAYS, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;

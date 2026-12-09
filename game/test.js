@@ -1667,6 +1667,50 @@
       t.check(Asteria.JOBS.herder.food > 0 && !Asteria.JOBS.herder.seasonal, "목동 일은 마을 곳간을 채우고 철을 타지 않는다");
       W.clock = clock0; G.animals.length = 0;
     } },
+    { id: "ranchuse", name: "목축 산물 쓰기 (docs/RANCH.md 6 · 7-1): 털실 · 달걀부침을 만들고, 털옷 · 털모자는 겨울 추위를 막으며, 주민 빵집 · 요리사는 마을 재고에 달걀 · 우유가 있을 때만 그것으로 일한다", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      // 털실: 작업대에서 양털 2 (짜기 지식)
+      G.give(W, "branch", 10); G.give(W, "stone", 6); G.give(W, "fiber", 4);
+      const inn = G.MAP.buildings.find((b) => b.town === t.town() && b.kind === "inn"); t.standAt(inn.door[0], inn.door[1] + 1); G.craft(W, "workbench");
+      A.learn(p, "weaving"); G.give(W, "wool", 4);
+      const r1 = G.craft(W, "yarn"); t.check((e.inv.yarn || 0) === 1 && (e.inv.wool || 0) === 2, `양털 2로 털실: ${r1}`);
+      G.give(W, "egg", 2); G.craft(W, "fried_egg_home"); t.check((e.inv.fried_egg || 0) === 1 && !(e.inv.egg > 0), "달걀 2로 달걀부침");
+      // 추위: 겨울 바깥에서는 기력이 더 든다
+      const day0 = W.day, wx = W.weather; W.day = Math.floor(W.day / A.DPY) * A.DPY + 3 * A.DPS + 2; W.weather = { kind: "맑음" };
+      t.check(W.season === "겨울", `겨울로 (${W.season})`);
+      t.standAt(inn.door[0], inn.door[1] + 2);
+      if (p.look) { p.look.dz = {}; if (p.look.hat === "beanie") p.look.hat = null; } e.woolHat = false;
+      t.check(G.coldK(W) === 1.3, "겨울 밖에서 털옷이 없으면 기력이 1.3배");
+      p.energy = 100; G.spend(W, 0, 10); t.check(Math.abs(p.energy - 87) < 0.01, `10 드는 일에 13이 든다 (${100 - p.energy})`);
+      W.weather = { kind: "눈" }; t.check(G.coldK(W) === 1.5, "눈 오는 날은 1.5배"); W.weather = { kind: "맑음" };
+      // 털모자: 재봉 가게에서 털실 1
+      const tl = G.MAP.places.find((q) => q.town === t.town() && q.kind === "tailor"), tn = tl && G.tailorOf(W, t.town());
+      if (tl && tn) {
+        p.gold = Math.max(p.gold, 80); G.give(W, "yarn", 3);
+        const hat = G.buildingMenu(W, tl).find((o) => o.id === "tailor:woolhat");
+        t.check(!!hat && hat.ok !== false, `재봉 가게에 '${hat && hat.label}'`);
+        G.doBuilding(W, tl, "tailor:woolhat");
+        t.check(p.look.hat === "beanie" && G.isWarm(W) && G.coldK(W) === 1, "털모자를 쓰면 추위가 막힌다");
+        p.look.hat = null; e.woolHat = false;
+        const y0 = e.inv.yarn || 0, r = G.orderOutfit(W, t.town(), { base: "tunic", pat: "plain", c1: "#c04a4a", c2: "#f4f0e6", wool: true });
+        t.check(r.ok && (e.inv.yarn || 0) === y0 - 2, `털실 2로 털옷을 맡긴다: ${r.text}`);
+        W.day += 2; const d = G.pickupOutfit(W, t.town()); G.wearDesign(W, d.id);
+        t.check(d && d.wool && /털/.test(d.name) && G.isWarm(W) && G.coldK(W) === 1, `털옷(${d && d.name})을 입으면 추위가 막힌다`);
+        delete e.inv.yarn; p.gold = Math.max(p.gold, 80); const r2 = G.orderOutfit(W, t.town(), { base: "shirt", pat: "plain", c1: "#c04a4a", c2: "#f4f0e6", wool: true });
+        t.check(!r2.ok && /털실/.test(r2.text), "털실이 없으면 털옷은 못 맡긴다");
+      } else t.note("재봉 가게 없음");
+      W.day = day0; W.weather = wx;
+      // 주민: 마을 재고의 달걀이 있을 때만 달걀빵
+      const T = W.towns[t.town()], baker = W.alive().find((n) => n.town === T.id && n.job === "baker" && n !== p) || (() => { const n = W.residents(T.id, true).find((x) => x !== p && A.isAdult(x)); A.setJob(n, "baker"); return n; })();
+      T.stock = T.stock || {}; delete T.stock.egg;
+      const done = (k) => { const ids = []; for (let i = 0; i < k; i++) { baker.lastWork = null; A._.rWork(baker, W, 1); if (baker.lastWork) ids.push(baker.lastWork.id); } return ids; };
+      const noEgg = done(30);
+      t.check(noEgg.length > 0 && !noEgg.includes("egg_bread"), `재고에 달걀이 없으면 달걀빵을 굽지 않는다 (${[...new Set(noEgg)].join(" · ")})`);
+      T.stock.egg = 40; const withEgg = done(40);
+      t.check(withEgg.includes("egg_bread") && (T.stock.egg || 0) < 40, `달걀이 있으면 달걀빵도 굽고 그만큼 재고에서 꺼낸다 (남은 달걀 ${T.stock.egg || 0})`);
+      delete T.stock.egg;
+      t.check(A.JOBS.tailor.ask[0] === "yarn" && A.JOBS.cook.ask[0] === "milk", "재봉사는 털실, 요리사는 우유를 부탁한다");
+    } },
     { id: "punch", name: "맨손 주먹질: Space로 앞 칸 야생 짐승을 약하게 친다(토끼는 세 번에 잡힌다). 마을 닭은 치지 않고, 짐승이 없으면 허공에 휘두를 뿐", run(t) {
       const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.energy = 100;
       const tx = Math.floor(W.ppos.x) + 1, ty = Math.floor(W.ppos.y);

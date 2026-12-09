@@ -1149,7 +1149,7 @@ function renderWin() {
 /** 펼친 두 쪽(U3, docs/UI_U3_PAGES.md): 왼쪽 쪽은 고르는 곳, 오른쪽 쪽은 고른 것의 자세한 쪽. 가운데에 고리 줄 */
 /* ---- 재봉 가게 (docs/TAILOR.md): 의뢰서와 옷장 */
 const ORD_COLS = ["#f4f0e6", "#c04a4a", "#6f8f33", "#4a6aa8", "#e0c060", "#6a4a8a", "#7a5230", "#3a3a42"];
-let ord = { base: "shirt", pat: "flower", c1: 3, c2: 0, town: null };
+let ord = { base: "shirt", pat: "flower", c1: 3, c2: 0, town: null, wool: false };
 /** 도안을 입힌 나 (그림만, 저장하지 않는다) */
 function personIn(designs, dir, scale) {
   const p = W.player, lk = { ...(p.look || {}), dz: { ...((p.look || {}).dz || {}) } };
@@ -1169,14 +1169,15 @@ function winOrder() {
     h("div", { class: "ordrow" }, h("b", null, "틀"), h("div", { class: "chips" }, Object.keys(B).map((k) => h("button", { type: "button", class: "chip" + (ord.base === k ? " on" : ""), "aria-pressed": String(ord.base === k), onclick: pick("base", k) }, B[k])))),
     h("div", { class: "ordrow" }, h("b", null, "무늬"), h("div", { class: "pats" }, Object.keys(P).map((k) => h("button", { type: "button", class: "pat" + (ord.pat === k ? " on" : ""), "aria-pressed": String(ord.pat === k), onclick: pick("pat", k) }, patSwatch(k, ORD_COLS[ord.c1], ORD_COLS[ord.c2]), h("span", null, P[k]))))),
     ...[["c1", "바탕 색"], ["c2", "무늬 색"]].map(([k, lab]) => h("div", { class: "ordrow" }, h("b", null, lab), h("div", { class: "sws" }, ORD_COLS.map((c, i) => h("button", { type: "button", class: "sw" + (ord[k] === i ? " on" : ""), style: `background:${c}`, "aria-label": `${lab} ${i + 1}`, onclick: pick(k, i) })))))];
-  const spec = { base: ord.base, pat: ord.pat, c1: ORD_COLS[ord.c1], c2: ORD_COLS[ord.c2] };
+  left.push(h("div", { class: "ordrow" }, h("b", null, "감"), h("div", { class: "chips" }, [[false, "천"], [true, "털실 2"]].map(([v, lab]) => h("button", { type: "button", class: "chip" + (ord.wool === v ? " on" : ""), "aria-pressed": String(ord.wool === v), onclick: pick("wool", v) }, lab)))));   /* 털옷은 겨울 추위를 막는다 (docs/RANCH.md 7-1) */
+  const spec = { base: ord.base, pat: ord.pat, c1: ORD_COLS[ord.c1], c2: ORD_COLS[ord.c2], wool: ord.wool };
   const pv = G.makeDesign(W, { ...spec, seed: t ? t.id : 1 }, false);
   const price = t ? G.tailorPrice(t) : 0;
   const right = [pghead("입혀 보기"),
     h("div", { class: "ordpv" }, personIn([pv], "down", 4), personIn([pv], "up", 4)),
     h("div", { class: "ordinfo" }, h("b", null, pv.name), t ? h("span", null, `${t.name} · 솜씨 ${"★".repeat(G.tailorStars(t))}${"☆".repeat(3 - G.tailorStars(t))}`) : null, h("span", null, `금화 ${price} · 이틀`)),
     h("div", { class: "mgbtns" }, h("button", { class: "wbtn", type: "button", onclick: closeWin }, "그만두기"),
-      h("button", { class: "wbtn gold", type: "button", disabled: !t || W.player.gold < price, onclick: () => { const r = G.orderOutfit(W, ord.town, spec); toast(r.text, r.ok ? "good" : undefined); if (r.ok) { closeWin(); renderHud(); } } }, "맡기기"))];
+      h("button", { class: "wbtn gold", type: "button", disabled: !t || W.player.gold < price || (ord.wool && !((G.ext(W).inv || {}).yarn >= 2)), onclick: () => { const r = G.orderOutfit(W, ord.town, spec); toast(r.text, r.ok ? "good" : undefined); if (r.ok) { closeWin(); renderHud(); } } }, "맡기기"))];
   return [spread(left, right, "tailorwin")];
 }
 function winCloset() {

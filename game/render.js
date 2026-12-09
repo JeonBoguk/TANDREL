@@ -2120,7 +2120,7 @@
     seed_turnip: ["bag", "#e8e0c8"], seed_potato: ["bag", "#c9a06a"], seed_wheat: ["bag", "#e0c060"], seed_berry: ["bag", "#d05060"], seed_pumpkin: ["bag", "#e08a3a"],
     turnip: ["root", "#efe8f0"], potato: ["round", "#b8915c"], wheat: ["wheat", "#e0c060"], strawberry: ["berry", "#d8404a"], pumpkin: ["round", "#e0842a"],
     apple: ["round", "#d0443a"], berry: ["berries", "#6a4ab0"], mushroom: ["shroom", "#c8483a"], herb: ["leaf", "#5aa84a"], flower: ["flower", "#e8c84a"],
-    rope: ["rope", "#c8a46a"], egg: ["egg", "#f2ead8"], milk: ["bottle", "#f4f2ea"], wool: ["wool", "#ece6d6"], meat: ["meat", "#c0605a"], roast: ["meat", "#a05a30"], hide: ["hide", "#8a6038"], wood: ["log", "#a07040"], branch: ["stick", "#9a7448"], stone: ["rock", "#9aa0a6"], fiber: ["fiber", "#8ab060"],
+    rope: ["rope", "#c8a46a"], yarn: ["yarn", "#c8705a"], fried_egg: ["friedegg", "#f4f0e6"], cheese: ["cheese", "#e8c050"], milk_stew: ["bowl", "#e8dcc4"], egg_bread: ["eggbread", "#e8c070"], egg: ["egg", "#f2ead8"], milk: ["bottle", "#f4f2ea"], wool: ["wool", "#ece6d6"], meat: ["meat", "#c0605a"], roast: ["meat", "#a05a30"], hide: ["hide", "#8a6038"], wood: ["log", "#a07040"], branch: ["stick", "#9a7448"], stone: ["rock", "#9aa0a6"], fiber: ["fiber", "#8ab060"],
     bread: ["bread", "#d8a860"], meal: ["bowl", "#b8703a"], dish: ["bowl", "#d8903a"], honey_cake: ["cake", "#e8c070"], honey: ["jar", "#e0a830"],
     potion: ["bottle", "#d04a5a"], salve: ["jar", "#9ac08a"], fever_tonic: ["bottle", "#6aa86a"], elixir: ["bottle", "#7cb7e8"],
     old_coin: ["coin", "#d8b84a"], relic: ["urn", "#b08a60"], scroll_medicine: ["scroll", "#e8dcc0"], scroll_rune: ["scroll", "#e8dcc0"], scroll_elixir: ["scroll", "#e8dcc0"], scroll_dragon: ["scroll", "#d8c8a8"],
@@ -2166,6 +2166,10 @@
         case "scroll": R(3, 4, 10, 8, col); R(2, 3, 2, 10, "#a8865a"); R(12, 3, 2, 10, "#a8865a"); R(5, 6, 6, 1, "#7a6a50"); R(5, 8, 5, 1, "#7a6a50"); break;
         case "egg": R(5, 4, 6, 9, col); R(4, 6, 8, 6, col); R(6, 3, 4, 1, col); R(6, 5, 2, 3, "#ffffff"); R(5, 11, 6, 2, d); break;
         case "wool": R(3, 6, 10, 6, col); R(4, 4, 4, 3, col); R(8, 4, 4, 3, col); R(2, 8, 2, 3, col); R(12, 8, 2, 3, col); R(5, 5, 2, 1, "#ffffff"); R(4, 11, 8, 2, d); R(6, 8, 1, 1, d); R(9, 9, 1, 1, d); break;
+        case "yarn": R(5, 3, 6, 10, col); R(3, 5, 10, 6, col); R(4, 4, 8, 8, col); R(4, 6, 1, 4, d); R(6, 4, 1, 8, d); R(8, 4, 1, 8, d); R(10, 5, 1, 6, d); R(5, 4, 1, 2, l); R(12, 11, 2, 1, col); R(13, 12, 2, 1, col); R(14, 13, 1, 1, d); break;
+        case "eggbread": R(2, 7, 12, 6, col); R(3, 6, 10, 1, col); R(3, 6, 10, 1, l); R(6, 8, 4, 3, "#f0c030"); R(7, 8, 2, 1, "#ffe080"); R(2, 12, 12, 1, d); break;
+        case "friedegg": R(2, 6, 12, 6, col); R(3, 5, 10, 8, col); R(6, 7, 4, 4, "#e8b020"); R(7, 7, 2, 1, "#ffe080"); R(3, 12, 10, 1, d); break;
+        case "cheese": R(3, 7, 10, 6, col); R(5, 5, 8, 2, col); R(9, 3, 4, 2, col); R(3, 7, 10, 1, l); R(6, 9, 2, 2, d); R(10, 10, 1, 1, d); R(3, 12, 10, 1, d); break;
         case "rope": R(4, 3, 8, 2, col); R(3, 5, 2, 6, col); R(11, 5, 2, 6, col); R(4, 11, 8, 2, col); R(6, 6, 4, 1, d); R(6, 9, 4, 1, d); R(5, 5, 6, 1, l); R(11, 12, 3, 2, d); break;
         case "basket": R(2, 7, 12, 7, col); for (let k = 3; k < 14; k += 2) R(k, 7, 1, 7, d); R(4, 3, 8, 1, d); R(3, 4, 1, 3, d); R(12, 4, 1, 3, d); break;
         case "chair": R(4, 2, 8, 6, col); R(4, 8, 8, 2, l); R(4, 10, 2, 5, d); R(10, 10, 2, 5, d); break;
