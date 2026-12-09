@@ -912,6 +912,23 @@
       G.setup(W);
       t.check(!diff.length, `저장 · 불러오기 뒤, 길이 넓어져도 같은 자리 (다른 마을: ${diff.join(",") || "없음"})`);
     } },
+    { id: "walkdev", name: "시설 3단계 · 밭을 다 빌려도 몸이 걸려 못 가는 칸이 없다(벽 · 다리 · 울타리 · 노점 둘레), 냇물 양쪽이 이어진다", run(t) {
+      const W = t.w, M = G.MAP, town = t.p().town, [cx, cy] = G.TOWN_POS[town], key = (x, y) => x + "," + y;
+      const keep = JSON.stringify({ dev: W.land.townDev || null, own: Object.values(W.assets).filter((a) => a.kind === "plot").map((a) => [a.id, a.owner]) });
+      const td = W.land.townDev = W.land.townDev || {}; const d = td[town] = td[town] || { lv: {} }; const lv0 = d.lv, pj = d.proj; d.lv = { well: 3, bridge: 3, market: 3, wall: 3 }; d.proj = null;
+      A.ensureLeases(W, town); const ppl = W.residents(town, true).filter((m) => m.alive && A.isAdult(m));
+      Object.values(W.assets).filter((a) => a.kind === "plot" && a.town === town).forEach((a, i) => { if (ppl[i] && a.owner === null) a.owner = ppl[i].id; });
+      G.rebuildMap(W);
+      const X0 = cx - 32, X1 = cx + 32, Y0 = cy - 26, Y1 = cy + 34, sq = M.places.find((q) => q.town === town && q.kind === "square");
+      const move = (x, y, nx, ny) => { for (let k = 1; k <= 10; k++) if (!G.bodyFits(W, x + 0.5 + (nx - x) * k / 10, y + 0.5 + (ny - y) * k / 10)) return false; return true; };
+      const bfs = (ok, step) => { const seen = new Set([key(sq.x, sq.y)]), q = [[sq.x, sq.y]]; while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < X0 || nx > X1 || ny < Y0 || ny > Y1 || seen.has(key(nx, ny)) || !ok(nx, ny) || !step(x, y, nx, ny)) continue; seen.add(key(nx, ny)); q.push([nx, ny]); } } return seen; };
+      const tile = bfs((x, y) => G.walkable(W, x, y) && M.solid[M.I(x, y)] < 0, () => true), body = bfs((x, y) => M.solid[M.I(x, y)] < 0 && G.bodyFits(W, x + 0.5, y + 0.5), move);
+      const lost = [...tile].filter((k) => !body.has(k));
+      t.check(!lost.length, `몸이 걸리는 칸 없음 (${lost.slice(0, 5).join(" ") || "없음"})`);
+      const ck = (M.creeks || {})[town];
+      if (ck) t.check([ck.x0 - 1, ck.x1 + 1].every((x) => [ck.r0, ck.r1].some((y) => body.has(key(x, y)))), "돌다리로 냇물 양쪽이 이어진다");
+      const k0 = JSON.parse(keep); d.lv = lv0; d.proj = pj; if (!k0.dev) delete W.land.townDev; for (const [id, o] of k0.own) W.assets[id].owner = o; G.rebuildMap(W);
+    } },
     { id: "hires", name: "고용: 일손 두기·품삯·밀림 종료·120일 독립·상속 일손 유지·저장 보존", run(t) {
       const W = t.w, town = t.p().town;
       A.ensureLeases(W, town);
