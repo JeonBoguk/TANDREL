@@ -668,12 +668,12 @@
       d.lv.well = 3; W.onMapChange(true); G.useAt(W, cx + 6, cy - 2); G.useAt(W, cx + 2, cy + 12);
       t.check(e.farm[k2].watered === W.day && e.farm[k2].soak === W.day + 1, "분수 물은 땅을 이틀 적신다");
       /* 장날 노점 */
-      d.lv.market = 2; W.onMapChange(true); W.day = Math.ceil(W.day / 7) * 7; W.clock = 240;
-      const st = G.stallAt(W, cx + 2, cy + 2); t.check(st && st.i === 0 && G.stallOpen(W), "장날 낮엔 노점이 연다");
+      d.lv.market = 2; W.onMapChange(true); const mN = A.marketEvery(W, town); W.day = Math.ceil(W.day / mN) * mN; W.clock = 240;
+      const st = G.stallAt(W, cx + 2, cy + 2); t.check(st && st.i === 0 && G.stallOpen(W, town), "장날 낮엔 노점이 연다");
       const pl = { kind: "stall", town, i: 0, name: "노점" }, menu = G.buildingMenu(W, pl), buy = menu.find((a) => a.id.startsWith("stall:") && a.ok);
       if (buy) { const g0 = p.gold = 500, it = buy.id.slice(6), n0 = e.inv[it] || 0; const res = G.doBuilding(W, pl, buy.id); t.check(p.gold < g0 && (e.inv[it] || 0) === n0 + 1, res.text); }
       else t.note(`이 마을 재고가 비어 살 것이 없다 (${menu.length})`);
-      W.day += 1; t.check(!G.stallOpen(W) && G.buildingMenu(W, pl)[0].id === "stall:closed", "장날이 아니면 닫혀 있다");
+      W.day += 1; t.check(!G.stallOpen(W, town) && G.buildingMenu(W, pl)[0].id === "stall:closed", "장날이 아니면 닫혀 있다");
       d.lv.market = 3; W.onMapChange(true); t.check(G.stallAt(W, cx + 2, cy + 4) && G.stallAt(W, cx + 2, cy + 4).i === 2, "돌 노점은 넷");
       /* 냇물 건너는 자리 */
       const cks = Object.keys(G.MAP.creeks); t.check(cks.length >= Math.min(4, Object.keys(G.TOWN_POS).length - 1), `마을 곁 냇물 ${cks.length}곳 (${cks.join(", ")})`);
@@ -1002,6 +1002,7 @@
         const lentNow = A.lentBy(W, o1).reduce((x, d) => x + d.gold, 0) - lent0;   /* 018: 같은 날 이웃에게 빌려줄 수 있다 */
         t.check(o1.gold === og2 + a.rent - lentNow, `한 철 뒤 세가 임자 금화로 (+${o1.gold - og2}, 빌려준 ${lentNow})`);
         o2.gold = 0; o2.relations = o2.relations || {}; const dd = A.debtOf(W, o2); if (dd) W.debts.splice(W.debts.indexOf(dd), 1); W.debts = W.debts || []; for (const id of ["x", "x2", "x3"]) W.debts.push({ id, from: id === "x" ? "town" : -1 - id.length, town, to: o2.id, gold: 1, left: 1, interest: 0, due: W.day + 999, since: W.day, late: 0, nextInt: W.day + 999, nextLate: W.day + 999 });   /* 빚 셋: 더 빌리지 못하게 (018) */
+        { const U = A.unionOf(W, o2); if (U) A.leaveUnion(W, U, o2.id); }   /* 019: 조합 금고가 대신 내지 않게 */
         for (let k = 0; k < 2; k++) { W.day = a.due; o2.gold = 0; A.leaseLife(W); }
         t.check(a.lessor === null && a.owner === o1.id, "세 든 사람이 두 철 밀리면 임자에게 돌아간다");
         W.debts = W.debts.filter((d) => !["x", "x2", "x3"].includes(d.id));
@@ -2488,6 +2489,44 @@
       t.check((T.stock.salve || 0) === before + 3, "플레이어가 판 물건은 마을 재고가 된다");
       const w2 = A.World.deserialize(JSON.parse(W.serialize())); t.check(w2.towns[T.id].stock.salve === T.stock.salve, "재고가 저장된다");
     } },
+    { id: "marketprice", name: "값은 파는 사람이 부른다: 다 팔리면 오르고, 쌓이면 내리고, 만드는 값 아래로는 안 간다 · 낼 마음", run(t) {
+      const W = t.w, T = W.towns[t.town()], id = "bread";
+      T.stock = {}; T.ask = {}; T.sold = {}; T.missed = {};
+      const p0 = A.stockPrice(W, T, id);
+      for (let d = 0; d < 6; d++) { T.stock[id] = 0; T.sold = { [id]: 3 }; A.priceDay(W); }
+      const p1 = A.stockPrice(W, T, id);
+      t.check(p1 > p0, `계속 다 팔리면 오른다 (${p0} → ${p1}닢)`);
+      const adults = W.residents(T.id, true).filter((n) => A.isAdult(n)).length;
+      for (let d = 0; d < 80; d++) { T.stock[id] = adults + 5; T.sold = {}; T.missed = {}; A.priceDay(W); }
+      const p2 = T.ask[id], fl = A.priceFloor(id);
+      t.check(p2 < p1 && p2 >= fl, `안 팔리고 쌓이면 내리되 만드는 값(${fl.toFixed(2)}) 아래로는 안 간다 (${p1} → ${p2.toFixed(2)})`);
+      t.check(A.stockPrice(W, T, id) >= 1, "바닥은 1닢");
+      /* 낼 마음: 부르는 값이 낼 마음보다 높으면 배부른 사람은 안 사고, 다음엔 조금 더 낸다. 배고프면 산다 */
+      T.stock = { [id]: 5 }; T.ask = { [id]: 6 };
+      const b = W.spawn(T.id, { race: "human", job: "merchant", ageYears: 30 }); b.gold = 100; b.inv = {}; b.hunger = 0; b.health = 10; b.willPay = { [id]: 3 };
+      t.check(A.shopFor(W, b) !== id && b.willPay[id] > 3, `비싸면 안 산다, 낼 마음 3 → ${b.willPay[id]}`);
+      b.hunger = 2; b.willPay[id] = 4.5; t.check(A.shopFor(W, b) === id && T.sold[id] === 1 && b.willPay[id] === 4.5, "배고프면 낼 마음의 1.5배까지는 산다 (팔린 것으로 적힌다)");
+      const w2 = A.World.deserialize(JSON.parse(W.serialize())); t.check(w2.towns[T.id].ask[id] === T.ask[id], "부르는 값이 저장된다");
+    } },
+    { id: "marketday", name: "장날은 겨레마다 다르고, 가게는 늘 연다(빵 · 고약)", run(t) {
+      const W = t.w, ids = Object.keys(W.towns).filter((k) => !W.towns[k].fallen);
+      const per = ids.map((k) => [k, A.marketEvery(W, k), A.townRace(W, k)]);
+      const a = per.find((x) => x[1] !== per[0][1]) ? per[0] : null, b = a && per.find((x) => x[1] !== a[1]);
+      t.check(new Set(Object.values(A.RACES).map((r) => r.market)).size >= 4, "겨레마다 장 주기가 다르다");
+      if (a && b) {
+        let d = W.day; while (d < W.day + 90 && (d % a[1] === 0) === (d % b[1] === 0)) d++;
+        const W0 = W.day; W.day = d; const da = A.marketDay(W, a[0]), db = A.marketDay(W, b[0]); W.day = W0;
+        t.check(da !== db, `${W.towns[a[0]].name}(${a[2]}, ${a[1]}일장)와 ${W.towns[b[0]].name}(${b[2]}, ${b[1]}일장)의 장날이 다르다 (${d}일)`);
+      } else t.note(`마을 겨레가 모두 같다: ${per.map((x) => x[2]).join(",")}`);
+      const T = W.towns[t.town()], N = A.marketEvery(W, T.id);
+      if (A.marketDay(W, T.id)) W.day++;
+      t.check(!G.isMarketDay(W, T.id) && N >= 4 && N <= 9, `장날이 아닌 날 (${N}일장)`);
+      T.stock = {}; A.priceDay(W);
+      t.check(T.stock.bread > 0 && T.stock.salve > 0, `기본 물건은 동나면 들여온다 (빵 ${T.stock.bread} · 고약 ${T.stock.salve})`);
+      const market = t.placeOf("market"), p = t.p(); t.standAt(market.x, market.y); p.gold = 500;
+      t.check(G.buildingMenu(W, market).some((v) => v.id === "buy:bread" && v.ok), "장날이 아니어도 가게에서 빵을 산다");
+      const g0 = p.gold; G.doBuilding(W, market, "buy:bread"); t.check(p.gold < g0, "산 값만큼 금화가 준다");
+    } },
     { id: "haul", name: "짐꾼과 마부: 모자란 마을로 물건을 싣고 가고, 사람을 태워 나른다", run(t) {
       const W = t.w, p = t.p(), T = W.towns[t.town()];
       const B = Object.values(W.towns).filter((u) => u !== T && !u.fallen && A.routeOf(W, T.id, u.id)).sort((a, b) => A.routeOf(W, T.id, a.id).len - A.routeOf(W, T.id, b.id).len)[0];
@@ -2871,6 +2910,7 @@
       const near = Object.keys(G.TOWN_POS).filter((x) => x !== home && W.towns[x] && !W.towns[x].fallen && !W.towns[x].border)
         .sort((a, b) => Math.hypot(G.TOWN_POS[a][0] - G.TOWN_POS[home][0], G.TOWN_POS[a][1] - G.TOWN_POS[home][1]) - Math.hypot(G.TOWN_POS[b][0] - G.TOWN_POS[home][0], G.TOWN_POS[b][1] - G.TOWN_POS[home][1]));
       for (const x of Object.keys(W.towns)) W.towns[x].stock = x === home ? { salve: 40 } : {};
+      for (const x of Object.keys(W.towns)) W.towns[x].ask = x === home ? { salve: 3 } : { salve: 12 };   /* 값은 파는 사람이 부른다(021): 넘치는 마을은 싸게, 없는 마을은 비싸게 부른다 */
       const r = G.doBuilding(W, pl(home, "tavern"), "prices"); S.storyTick(W);
       t.check(m.step === 1 && /길손/.test(r.text) && /연고/.test(r.text), `주점: ${r.text}`);
       const title = S.missionTitle(W, m), d = m.deal;

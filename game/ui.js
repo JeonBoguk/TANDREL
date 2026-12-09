@@ -313,7 +313,7 @@ function actionAt() {
   const dvT = G.devSignAt(W, tx, ty);   /* 공사 표지판: 읽기 (docs/TOWN_GROWTH.md 4) */
   if (dvT) return { label: "읽기", run: () => { devTown = dvT; openWin("dev"); }, at: [tx + 0.5, ty + 0.5, 24] };
   const stl = G.stallAt(W, tx, ty);   /* 장날 노점 (docs/TOWN_GROWTH.md 13) */
-  if (stl) return { label: G.stallOpen(W) ? "장 보기" : "노점", run: () => openMenu({ kind: "stall", town: stl.town, i: stl.i, name: G.stallOpen(W) ? `${G.stallSeller(W, stl.town, stl.i)}의 노점` : "장날 노점" }), at: [tx + 0.5, ty + 0.5, 24] };
+  if (stl) return { label: G.stallOpen(W, stl.town) ? "장 보기" : "노점", run: () => openMenu({ kind: "stall", town: stl.town, i: stl.i, name: G.stallOpen(W, stl.town) ? `${G.stallSeller(W, stl.town, stl.i)}의 노점` : "장날 노점" }), at: [tx + 0.5, ty + 0.5, 24] };
   const mon = G.monumentAt(W, tx, ty), rest = G.restAt(W, tx, ty);   /* 기념비·잠든 곳: E로 읽기 (U7) */
   if (mon) return { label: "읽기", run: () => showStone(mon.title, [mon.line, `${mon.when}${mon.names.length ? " · " + mon.names.join(" · ") : ""}`]), at: [tx + 0.5, ty + 0.5, 34] };
   if (rest.length) return { label: "읽기", run: () => readRest(rest), at: [tx + 0.5, ty + 0.5, rest[0].kind === "pole" ? 34 : 20] };

@@ -2259,8 +2259,9 @@
   const creekCross = (x, y) => MAP.getT(x, y) === T.BRIDGE && creekAt(x, y) !== null;
   const onStones = (w) => { const x = Math.floor(w.ppos.x), y = Math.floor(w.ppos.y), t = creekCross(x, y) ? creekAt(x, y) : null; return t !== null && bridgeLevelAt(w, t) < 2; };
   const STALL_AT = [[2, 2], [-2, 2], [2, 4], [-2, 4]];
-  const isMarketDay = (w) => w.day % 7 === 0;
-  const stallOpen = (w) => isMarketDay(w) && w.clock >= 120 && w.clock < 720;
+  /* 장날은 마을마다: 그 마을을 세운 겨레의 장 주기(RACES market, 사람은 오일장). 가게는 날마다 연다 */
+  const isMarketDay = (w, town) => A.marketDay(w, town);
+  const stallOpen = (w, town) => isMarketDay(w, town) && w.clock >= 120 && w.clock < 720;
   function stallAt(w, x, y) {
     const o = objAt(w, x, y); if (o !== O.STALL && o !== O.STALL2) return null;
     const t = townAt(x + 0.5, y + 0.5); if (t === null || t === undefined || !TOWN_POS[t]) return null; const [cx, cy] = TOWN_POS[t];
@@ -4812,7 +4813,7 @@
       if (o) add({ id: "tailor:pickup", label: "맞춘 옷 찾기", min: 0, e: 0, hint: "맡긴 옷을 받는다", ok: w.day >= o.ready, why: `${o.ready - w.day}일 뒤에 다 된다` });
     }
     if (pl.kind === "stall") {   /* 장날 노점 */
-      if (!stallOpen(w)) { add({ id: "stall:closed", label: "닫힌 노점", ok: false, why: isMarketDay(w) ? "8시~18시에 열어요" : `장날은 ${7 - (w.day % 7)}일 뒤예요` }); return v; }
+      if (!stallOpen(w, pl.town)) { const N = A.marketEvery(w, pl.town); add({ id: "stall:closed", label: "닫힌 노점", ok: false, why: isMarketDay(w, pl.town) ? "8시~18시에 열어요" : `장날은 ${N - (w.day % N)}일 뒤예요` }); return v; }
       for (const g of stallGoods(w, pl.town, pl.i)) add({ id: `stall:${g.id}`, label: `${ITEMS[g.id].name} 사기 (금화 ${g.price})`, min: 0, e: 0, hint: String(g.src) === String(pl.town) ? "장날 값" : `${w.towns[g.src].name}에서 온 물건`, ok: p.gold >= g.price, why: "금화가 모자라다" });
       return v;
     }
@@ -5044,6 +5045,7 @@
     } else if (id.startsWith("buy:")) {
       const it = id.split(":")[1], pr = buyPrice(w, town, it);
       if (STOCKED(it) && !A.stockTake(town, it)) return { text: "방금 다 팔렸다." };
+      if (STOCKED(it)) A.stockSold(town, it);
       p.gold -= pr; give(w, it, 1, "사기", `${town.name} ${pl.name}`); text = `${jo(ITEMS[it].name, "을/를")} 금화 ${pr}닢에 샀다.`;
       e.tally = e.tally || {}; e.tally.bought = (e.tally.bought || 0) + 1; e.tally.buyGold = (e.tally.buyGold || 0) + pr;
       return finish(w, text, 0, 0);
@@ -5182,7 +5184,7 @@
     const e = ext(w), [hx, hy] = TOWN_POS[here] || [0, 0]; e.stockSeen = e.stockSeen || {};
     const all = Object.values(w.towns).filter((t) => t.id !== here && !t.fallen && !t.border && TOWN_POS[t.id]).sort((a, b) => Math.hypot(TOWN_POS[a.id][0] - hx, TOWN_POS[a.id][1] - hy) - Math.hypot(TOWN_POS[b.id][0] - hx, TOWN_POS[b.id][1] - hy));
     if (!all.length) return "길손이 없다. 주점이 한산하다.";
-    const note = (t) => { e.stockSeen[t.id] = { day: w.day, stock: { ...(t.stock || {}) }, short: Object.keys(t.short || {}).filter((id) => t.short[id] >= 2), how: "주점 길손" }; };
+    const note = (t) => { e.stockSeen[t.id] = { day: w.day, stock: { ...(t.stock || {}) }, ask: { ...(t.ask || {}) }, short: Object.keys(t.short || {}).filter((id) => t.short[id] >= 2), how: "주점 길손" }; };
     // 길손은 가까운 마을부터, 그중에서도 값 좋은 물건이 있는 마을 얘기를 먼저 한다 (없으면 가까운 두 마을)
     const old = { ...e.stockSeen }; all.forEach(note);
     const good = all.filter((t) => bestDeal(w, here, t.id, w.player ? w.player.gold : Infinity));
@@ -5202,7 +5204,7 @@
     let best = null;
     for (const id of Object.keys(home.stock || {})) {
       if (!ITEMS[id] || !STOCKED(id) || !(home.stock[id] > 0) || ITEMS[id].tool) continue;
-      const buy = buyPrice(w, home, id), sell = Math.round(A.stockSellPrice(w, { id: to, stock: seen.stock || {} }, id) * merch);
+      const buy = buyPrice(w, home, id), sell = Math.round(A.stockSellPrice(w, { id: to, stock: seen.stock || {}, ask: { ...(seen.ask || {}) } }, id) * merch);
       const n = Math.min(3, home.stock[id], Math.floor(budget / buy)); // 가진 돈으로 살 수 있는 만큼 (많아야 셋)
       if (n < 1 || sell - buy <= 0) continue;
       if (!best || (sell - buy) * n > best.gain * best.n) best = { id, to, buy, sell, gain: sell - buy, n };

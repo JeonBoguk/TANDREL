@@ -637,7 +637,7 @@
     const p = w.player; if (!p || !p.alive || p.outside || p.trip || !w.towns[p.town]) return;
     const e = EX(w); e.stockSeen = e.stockSeen || {};
     const t = w.towns[p.town], old = e.stockSeen[t.id];
-    if (!old || old.day !== w.day || w.rng.next() < 0.05) e.stockSeen[t.id] = { day: w.day, stock: { ...(t.stock || {}) }, short: Object.keys(t.short || {}).filter((id) => t.short[id] >= 2), how: "seen" };
+    if (!old || old.day !== w.day || w.rng.next() < 0.05) e.stockSeen[t.id] = { day: w.day, stock: { ...(t.stock || {}) }, ask: { ...(t.ask || {}) }, short: Object.keys(t.short || {}).filter((id) => t.short[id] >= 2), how: "seen" };
   }
   /** 짐꾼·마부가 들려주는 다른 마을 사정 */
   function hearTrade(w, s) {
@@ -649,7 +649,7 @@
     const lines = [];
     for (const [tid, h] of got.slice(0, 2)) {
       const mine = e.stockSeen[tid];
-      if (!mine || mine.day < h.day) e.stockSeen[tid] = { day: h.day, stock: { ...h.stock }, short: [], how: n.name };
+      if (!mine || mine.day < h.day) e.stockSeen[tid] = { day: h.day, stock: { ...h.stock }, ask: { ...(h.ask || {}) }, short: [], how: n.name };
       const items = Object.entries(h.stock).filter(([id]) => G.ITEMS[id]).sort((a, b) => b[1] - a[1]);
       const lots = items.slice(0, 2).map(([id]) => G.ITEMS[id].name), want = ["bread", "hoe", "salve", "wheat", "meat", "axe"].filter((id) => G.ITEMS[id] && !h.stock[id]).slice(0, 2).map((id) => G.ITEMS[id].name);
       const ago = w.day - h.day === 0 ? "오늘" : `${w.day - h.day}일 전`;

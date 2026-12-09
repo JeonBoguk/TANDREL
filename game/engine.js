@@ -9,13 +9,13 @@
   // ------------------------------------------------------------ 콘텐츠 (데이터로 확장)
   const CONTENT = {
     races: [
-      { id: "human", name: "인간", lifespan: [60, 80], adultAge: 16, magic: 0.3, traits: { ambition: 0.1 }, look: { skin: ["#f6d3b3", "#eec09a", "#d9a47c", "#b97f57"] },
+      { id: "human", name: "인간", lifespan: [60, 80], adultAge: 16, market: 5, magic: 0.3, traits: { ambition: 0.1 }, look: { skin: ["#f6d3b3", "#eec09a", "#d9a47c", "#b97f57"] },
         names: ["아론","베아","카일","델리아","에반","그레타","한스","이리스","요한","카린","레오","마리","노엘","오스카","피아","루카스","세라","토마","유나","벤","클라라","다니엘","엠마","펠릭스","한나","올가","리나","마틴","소피","빌헬름"] },
-      { id: "elf", name: "엘프", lifespan: [250, 350], adultAge: 30, magic: 0.8, traits: { kindness: 0.1, bravery: -0.05, ambition: -0.1 }, look: { skin: ["#f8e2cf", "#f1d6c0"], ears: "long", hair: ["#f0e2a8", "#e8e8e0", "#c9b27a", "#9fc7a8", "#d7b9e8"] },
+      { id: "elf", name: "엘프", lifespan: [250, 350], adultAge: 30, market: 9, magic: 0.8, traits: { kindness: 0.1, bravery: -0.05, ambition: -0.1 }, look: { skin: ["#f8e2cf", "#f1d6c0"], ears: "long", hair: ["#f0e2a8", "#e8e8e0", "#c9b27a", "#9fc7a8", "#d7b9e8"] },
         names: ["엘라린","실바","테리안","아엘","리아나","파엘","나엘","이실","로웬","셀린","엘로스","미리엘","타랄","니무엘","시안","아르웬디"] },
-      { id: "dwarf", name: "드워프", lifespan: [130, 170], adultAge: 24, magic: 0.2, traits: { bravery: 0.15, greed: 0.1 }, look: { skin: ["#e8b48e", "#d99f7a"], beard: true, short: true, hair: ["#a8452c", "#6b3a20", "#3a2a20", "#c9c3b8", "#d99a3a"] },
+      { id: "dwarf", name: "드워프", lifespan: [130, 170], adultAge: 24, market: 6, magic: 0.2, traits: { bravery: 0.15, greed: 0.1 }, look: { skin: ["#e8b48e", "#d99f7a"], beard: true, short: true, hair: ["#a8452c", "#6b3a20", "#3a2a20", "#c9c3b8", "#d99a3a"] },
         names: ["브롬","돌가","투린","하르가","김리크","보라","둔","케일다","모르겐","그렘","발린","도르","헬가","트로그","부르딘","아스크"] },
-      { id: "beastkin", name: "수인", lifespan: [50, 70], adultAge: 14, magic: 0.3, traits: { bravery: 0.2, kindness: -0.05 }, look: { skin: ["#e9c49a", "#d8ab80"], ears: "animal", tail: true, hair: ["#c8823a", "#6b4a32", "#e8e0d0", "#3a3a3a", "#a86a3a"] },
+      { id: "beastkin", name: "수인", lifespan: [50, 70], adultAge: 14, market: 4, magic: 0.3, traits: { bravery: 0.2, kindness: -0.05 }, look: { skin: ["#e9c49a", "#d8ab80"], ears: "animal", tail: true, hair: ["#c8823a", "#6b4a32", "#e8e0d0", "#3a3a3a", "#a86a3a"] },
         names: ["라칸","미르","카야","토가","루루","바쿠","시엔","오르카","제나","파오","코르","냐린","울프란","티카","가로","세바"] },
     ],
     /* 직업 하나는 이 한 줄에 모든 것을 담는다: 경제(income·food·entry_cost), 화면(color·icon), 일터(workplace),
@@ -441,7 +441,7 @@
       if (!uses || CONTENT.towns.some((t) => t.id === "acorn")) return { ...d, version: 10 };
       const defs = { jobs: [], works: [], knowledge: [], items: {}, races: [], ...(d.defs || {}) };
       const add = (key, x) => { if (!defs[key].some((y) => y.id === x.id)) defs[key].push(x); };
-      add("races", { id: "halfling", name: "하플링", lifespan: [90, 120], adultAge: 20, magic: 0.25, traits: { kindness: 0.15, ambition: -0.1, bravery: -0.05 },
+      add("races", { id: "halfling", name: "하플링", lifespan: [90, 120], adultAge: 20, market: 7, magic: 0.25, traits: { kindness: 0.15, ambition: -0.1, bravery: -0.05 },
         look: { skin: ["#f6d1ad", "#eab98f"], short: true, curly: true, hair: ["#7a4a26", "#b8742e", "#d9a85a", "#4a3020"] },
         names: ["포피", "밀로", "로지", "빌보", "데이지", "토비", "페린", "머틀", "올리", "클로버", "호브", "피핀", "메리골드", "탐"], born: 0 });
       add("knowledge", { id: "beekeeping", name: "벌 치기", domain: ["nature", "craft"], desc: "벌통을 돌보고 꿀을 거둔다" });
@@ -755,7 +755,7 @@
         mem: n.mem.map((m) => [m.e, m.s, m.f ? 1 : 0, m.v]),
         known: [...n.known].filter((id) => memIds.has(id)), flags: [...n.flags] }));
       const towns = Object.fromEntries(Object.entries(this.towns).map(([k, t]) => [k, { food: t.food, stock: t.stock || {}, agri: t.agri || null, store: t.store || 0, worry: !!t.worry, storeOpen: !!t.storeOpen, aidDay: t.aidDay ?? null, fallen: t.fallen, seeded: true, nation: t.nation, indep: t.indep || null,
-        short: t.short || {}, missed: t.missed || {}, field: t.field || null, extra: t.extra || [], build: t.build || null, lastBuild: t.lastBuild ?? null, chief: t.chief ?? null }]));
+        short: t.short || {}, missed: t.missed || {}, ask: t.ask || {}, sold: t.sold || {}, field: t.field || null, extra: t.extra || [], build: t.build || null, lastBuild: t.lastBuild ?? null, chief: t.chief ?? null }]));
       return JSON.stringify({
         format: "asteria-world", version: SAVE_VERSION, worldId: this.worldId,
         clock: this.clock, dayOpen: this.dayOpen, queue: this.queue, qi: this.qi, ppos: this.ppos, trail: this.trail, journal: this.journal, episodes: this.episodes, epSeq: this.epSeq,
@@ -1409,6 +1409,7 @@
     lifeUntil(w, 1440);
     settleWork(w);
     fieldDay(w);
+    priceDay(w);
     stockDecay(w);
     shortDay(w);
     riteDay(w);
@@ -2863,11 +2864,63 @@
     t.glut = t.glut || {}; t.glut[id] = (t.glut[id] || 0) + rest; // 넘친 것은 팔리지 않아 버려진다 (실어 갈 사람이 있으면 다른 마을로 간다)
   }
   function stockTake(t, id, k = 1) { if (!t || !t.stock || (t.stock[id] || 0) < k) return false; t.stock[id] -= k; if (!t.stock[id]) delete t.stock[id]; return true; }
-  /** 이 마을에서 이 물건 한 개의 값 (사는 값). 재고가 넉넉하면 싸고, 모자라면 비싸다 */
-  function stockPrice(w, t, id) {
+  /* 값은 파는 사람이 부른다 (docs/ECONOMY.md 4-2, 지시서 021). 마을마다 물건마다 부르는 값 t.ask[물건].
+   * 처음 값은 재고로 셈한 값(firstAsk). 하루 끝(priceDay)에 다 팔렸거나 사러 왔다 못 산 사람이 있으면 오르고, 어른 수만큼 쌓여 안 팔렸으면 내린다.
+   * 만드는 데 드는 값(priceFloor) 아래로는 내리지 않는다. 사는 사람은 저마다 낼 마음(n.willPay)이 있어 그 이하일 때만 산다. 플레이어도 같은 값. */
+  const PRICE_STEP = 0.08;
+  function firstAsk(w, t, id) {
     const s = (t && t.stock && t.stock[id]) || 0, want = Math.max(3, (t ? w.residents(t.id, true).length : 8) / 3);
-    return Math.max(1, Math.round(itemVal(id) * 1.5 * clamp(1.6 - (s / want) * 0.6, 0.6, 1.8)));
+    return itemVal(id) * 1.5 * clamp(1.6 - (s / want) * 0.6, 0.6, 1.8);
   }
+  /** 만드는 데 드는 값: 재료값 합(만든 개수로 나눔), 재료 없이 만드는 것은 itemVal의 절반. 바닥은 1닢 */
+  function priceFloor(id) {
+    let best = null;
+    for (const x of CONTENT.works) {
+      if (!x.gives || !(x.gives[id] > 0)) continue;
+      const needs = Object.entries(x.needs || {}).filter(([nid]) => itemOf(nid));
+      const c = needs.length ? needs.reduce((s, [nid, k]) => s + itemVal(nid) * k, 0) / x.gives[id] : itemVal(id) / 2;
+      if (best === null || c < best) best = c;
+    }
+    return Math.max(1, best === null ? itemVal(id) / 2 : best);
+  }
+  function askOf(w, t, id) { if (!t) return firstAsk(w, t, id); t.ask = t.ask || {}; if (t.ask[id] == null) t.ask[id] = Math.max(priceFloor(id), firstAsk(w, t, id)); return t.ask[id]; }
+  /** 이 마을에서 이 물건 한 개의 값 (사는 값) = 부르는 값 */
+  function stockPrice(w, t, id) { return Math.max(1, Math.round(askOf(w, t, id))); }
+  function movePrice(w, t, id, dir) { const a = askOf(w, t, id) * (1 + dir * PRICE_STEP); t.ask[id] = Math.max(priceFloor(id), a); }
+  /** 팔린 것을 적는다 (주민·플레이어 모두): 하루 끝에 값을 고칠 때 본다 */
+  function stockSold(t, id, k = 1) { if (!t) return; t.sold = t.sold || {}; t.sold[id] = (t.sold[id] || 0) + k; }
+  /* 장날은 겨레마다 (RACES의 market: 날 수). 마을의 겨레는 그 마을을 세운 겨레(정의의 races 중 가장 큰 몫), 없으면 사람 */
+  function townRace(w, town) {
+    const d = allTownDefs(w).find((x) => String(x.id) === String(town)), r = d && (d.races || (d.race ? { [d.race]: 1 } : null));
+    const top = r ? Object.entries(r).sort((a, b) => b[1] - a[1])[0] : null;
+    return top && RACES[top[0]] ? top[0] : "human";
+  }
+  const marketEvery = (w, town) => (RACES[townRace(w, town)] || {}).market || 5;
+  const marketDay = (w, town) => w.day % marketEvery(w, town) === 0;
+  /* 가게는 늘: 기본 물건은 동나면 다음 날 짐꾼·상인이 한두 개 들여온다 */
+  const BASIC_STOCK = ["grain", "bread", "salve", "hoe", "axe"];
+  /** 하루 끝: 부르는 값 고치기 (장날엔 사고파는 사람이 많아 한 번 더), 기본 물건 들여오기 */
+  function priceDay(w) {
+    for (const t of Object.values(w.towns)) {
+      if (t.fallen) continue;
+      const st = t.stock || {}, sold = t.sold || {}, missed = t.missed || {};
+      const adults = w.residents(t.id, true).filter((n) => isAdult(n)).length;
+      const reps = marketDay(w, t.id) ? 2 : 1;
+      for (const id of new Set([...Object.keys(st), ...Object.keys(sold), ...Object.keys(missed)])) {
+        if (!itemOf(id)) continue;
+        const s = st[id] || 0;
+        /* 못 산 사람만 있고 판 것이 없으면(아무도 안 판다) 처음 값의 두 배까지만 오른다: 들여올 사람에게 알리는 값 */
+        const up = (sold[id] > 0 && s <= 0) || (missed[id] > 0 && askOf(w, t, id) < itemVal(id) * 3);
+        const down = !up && !(sold[id] > 0) && s >= Math.max(1, adults);
+        for (let r = 0; r < reps; r++) if (up) movePrice(w, t, id, 1); else if (down) movePrice(w, t, id, -1);
+      }
+      /* 비싸게 부를수록 더 들여온다 (평소 값의 몇 배인지만큼 더) */
+      for (const id of BASIC_STOCK) if (itemOf(id) && !(st[id] > 0)) stockAdd(t, id, 1 + ((w.day + id.length + String(t.id).length) % 2) + Math.max(0, Math.floor(askOf(w, t, id) / (itemVal(id) * 1.5)) - 1));
+      t.sold = {};
+    }
+  }
+  /* 낼 마음: 사람마다 물건별 n.willPay[물건] (없으면 들은 값 = 그 마을 부르는 값). 최근 다섯 물건만 남긴다 */
+  function setWill(n, id, v) { n.willPay = n.willPay || {}; delete n.willPay[id]; n.willPay[id] = Math.round(v * 100) / 100; const ks = Object.keys(n.willPay); if (ks.length > 5) delete n.willPay[ks[0]]; }
   /** 파는 값: 그 물건이 이미 넘치면 덜 쳐준다 */
   function stockSellPrice(w, t, id) { return Math.max(1, Math.round(stockPrice(w, t, id) * 0.6)); }
   function stockDecay(w) { for (const t of Object.values(w.towns)) for (const id of Object.keys(t.stock || {})) if (PERISH.has(id)) { t.stock[id] = Math.floor(t.stock[id] * 0.85); if (!t.stock[id]) delete t.stock[id]; } }
@@ -2893,7 +2946,12 @@
     for (const id of wantList(w, n)) {
       if (!(t.stock[id] > 0)) { if (ask++ < 3 && itemOf(id) && !itemOf(id).gen) { t.missed = t.missed || {}; t.missed[id] = (t.missed[id] || 0) + 1; } continue; } // 사러 왔는데 없었다
       const price = stockPrice(w, t, id); if (n.gold < price) continue;
-      stockTake(t, id); invAdd(n, id); n.gold -= price;
+      /* 배고프거나 많이 아프면 낼 마음의 1.5배까지는 낸다 (그렇게 산 날은 낼 마음을 바꾸지 않는다) */
+      const need = ((itemOf(id) || {}).food && n.hunger >= 2) || (n.health < 4 && ["salve", "fever_tonic", "potion"].includes(id));
+      const will = (n.willPay && n.willPay[id]) ?? price;
+      if (price > will * (need ? 1.5 : 1)) { setWill(n, id, Math.min(n.gold, will * (1 + PRICE_STEP))); continue; }   // 비싸서 안 샀다: 다음엔 조금 더 낼 마음
+      stockTake(t, id); invAdd(n, id); n.gold -= price; stockSold(t, id);
+      if (price <= will) setWill(n, id, Math.max(1, will * (1 - PRICE_STEP / 2)));
       const makers = w.residents(t.id, true).filter((m) => m !== n && worksOf(m.job).some((x) => x.gives && x.gives[id]));
       const sellers = makers.length ? makers : w.residents(t.id, true).filter((m) => m !== n && m.job === "merchant");
       if (sellers.length) w.rng.choice(sellers).gold += price * 0.9;
@@ -3040,7 +3098,7 @@
       return;
     }
     if (!n || !n.alive || !to || to.fallen) return;
-    n.heard = n.heard || {}; if (from) n.heard[from.id] = { day: w.day, stock: { ...(from.stock || {}) } }; // 떠나온 마을 소식을 갖고 온다
+    n.heard = n.heard || {}; if (from) n.heard[from.id] = { day: w.day, stock: { ...(from.stock || {}) }, ask: { ...(from.ask || {}) } }; // 떠나온 마을 소식을 갖고 온다
     if (tr.kind === "goods" && Object.keys(tr.cargo).length) {
       let got = 0;
       for (const [id, k] of Object.entries(tr.cargo)) { got += stockPrice(w, to, id) * 0.5 * k; stockAdd(to, id, k); if (to.short && to.short[id]) to.short[id] = Math.max(0, to.short[id] - k); }
@@ -4240,6 +4298,6 @@
   }
 
   const _ = { RNG, maxBy, clamp, adjust, power, related, rWork, rJob, uJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent };
-  root.Asteria = { neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  root.Asteria = { neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, resolveFinal, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);
