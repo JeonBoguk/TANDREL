@@ -152,6 +152,7 @@
       rune_spear: { name: "룬 돌창", icon: "🔱", tool: true, weapon: 4, sell: 40, hint: "룬이 빛나는 창" },
       sickle: { name: "낫", tool: true, act: "reap", price: 18, sell: 8, art: ["hoe", "#b8bec6"], hint: "여문 곡식을 벤다" },
       letter: { name: "편지", sell: 0, art: ["scroll", "#f0e6cc"], hint: "받을 사람에게 전한다" },
+      love_letter: { name: "마음 편지", sell: 0, art: ["envelope", "#dcdcd6"], hint: "다리 놓기: 받을 사람에게 전한다" },
       elixir: { name: "비약", icon: "⚗️", heal: 10, energy: 100, sell: 60 },
       old_coin: { name: "옛 금화", icon: "🪙", sell: 15 }, relic: { name: "낡은 유물", icon: "🏺", sell: 40, hint: "누가 만든 걸까" },
       scroll_medicine: { name: "의술 두루마리", icon: "📜", teaches: "medicine", sell: 30 },

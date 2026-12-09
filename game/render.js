@@ -725,6 +725,23 @@
     spriteCache.set(key, c);
     return c;
   }
+  /** 032 생각 거품 A: 둥근 흰 거품(B 톤 white, INK 테, 빛은 왼쪽 위) 안에 상대 얼굴을 원래 도트 크기로, 생각 점 둘 */
+  const bubbleCache = new Map();
+  function thoughtBubble(z) {
+    const L = lookOf(z, z.controller === "player");
+    let c = bubbleCache.get(L.key); if (c) return c;
+    const Wd = 34, Ht = 34, RW = ["#b0b4b8", "#dcdcd6", "#f0eee6"], INK = "#2a2226";
+    c = document.createElement("canvas"); c.width = Wd; c.height = Ht;
+    const x = c.getContext("2d"); x.imageSmoothingEnabled = false;
+    const blob = (cx, cy, rx, ry) => (i, j) => ((i - cx) / rx) ** 2 + ((j - cy) / ry) ** 2 <= 1;
+    const paint = (inside) => { for (let j = 0; j < Ht; j++) for (let i = 0; i < Wd; i++) { if (!inside(i, j)) continue;
+      const edge = !inside(i + 1, j) || !inside(i - 1, j) || !inside(i, j + 1) || !inside(i, j - 1);
+      x.fillStyle = edge ? INK : !inside(i + 2, j + 2) ? RW[0] : !inside(i - 2, j - 2) ? RW[2] : RW[1]; x.fillRect(i, j, 1, 1); } };
+    paint(blob(16.5, 12, 16, 12)); paint(blob(9, 27, 2.6, 2.6)); paint(blob(5, 31, 1.6, 1.6));
+    const face = portrait(z, z.controller === "player");   // 56×56 = 머리 28×28의 두 배: 반으로 그리면 원래 도트
+    x.save(); x.beginPath(); x.ellipse(16.5, 12, 12.5, 8.8, 0, 0, Math.PI * 2); x.clip(); x.drawImage(face, 0, 0, 56, 56, 3, -6, 28, 28); x.restore();
+    bubbleCache.set(L.key, c); return c;
+  }
   const portraitCache = new Map();
   /** 대화창·수첩용 초상화 (40×40 픽셀) */
   function portrait(n, isPlayer) {
@@ -2038,6 +2055,7 @@
         const near = pp && Math.hypot(e.x - pp[0], e.y - pp[1]) < 40;
         const hov = this.hover && this.hover.npc === e.npc;
         if (e.mark) { const k = Math.sin(this.t * 5) * 2; outline("!", sx, sy - 14 + k, 20, "#ffd75a"); }
+        else if (e.k.gazeEnd > Date.now() && e.k.gazeAt !== undefined && w.npcs[e.k.gazeAt]) { const b = thoughtBubble(w.npcs[e.k.gazeAt]), q = Math.max(1, Math.round(this.px / 2)); ctx.imageSmoothingEnabled = false; ctx.drawImage(b, Math.round(sx - 10 * q), Math.round(sy - 2 - b.height * q), b.width * q, b.height * q); }   /* 032 눈치: 마음에 둔 사람 얼굴 */
         if (e.k.chase) outline("★", sx, sy - 14, 14, "#ff6a5a");
         if (near || hov) outline(e.n.name, sx, sy, 13, "#ffffff");
         if (e.k.sayT > 0 && e.k.say) {
@@ -2182,6 +2200,7 @@
         case "bottle": R(4, 7, 8, 7, col); R(6, 3, 4, 4, "#c8d8e0"); R(6, 2, 4, 1, "#8a6238"); R(5, 8, 2, 3, l); break;
         case "coin": R(3, 3, 10, 10, col); R(4, 2, 8, 12, col); R(6, 5, 4, 6, d); R(5, 4, 2, 2, l); break;
         case "urn": R(4, 5, 8, 9, col); R(5, 3, 6, 2, col); R(3, 7, 1, 4, d); R(12, 7, 1, 4, d); R(5, 9, 6, 1, d); break;
+        case "envelope": R(1, 4, 14, 9, "#dcdcd6"); R(1, 4, 14, 1, "#f0eee6"); R(1, 12, 14, 1, "#b0b4b8"); for (let k = 0; k < 4; k++) { R(2 + k, 5 + (k >> 1), 1, 1, "#b0b4b8"); R(13 - k, 5 + (k >> 1), 1, 1, "#b0b4b8"); } R(6, 8, 4, 2, "#94403a"); R(7, 7, 2, 4, "#94403a"); R(7, 7, 1, 1, "#cc7a66"); R(8, 10, 1, 1, "#6a2a2c"); R(9, 9, 1, 1, "#6a2a2c"); break;   /* 032 편지 A: 흰 봉투 + 붉은 봉랍 */
         case "scroll": R(3, 4, 10, 8, col); R(2, 3, 2, 10, "#a8865a"); R(12, 3, 2, 10, "#a8865a"); R(5, 6, 6, 1, "#7a6a50"); R(5, 8, 5, 1, "#7a6a50"); break;
         case "egg": R(5, 4, 6, 9, col); R(4, 6, 8, 6, col); R(6, 3, 4, 1, col); R(6, 5, 2, 3, "#ffffff"); R(5, 11, 6, 2, d); break;
         case "wool": R(3, 6, 10, 6, col); R(4, 4, 4, 3, col); R(8, 4, 4, 3, col); R(2, 8, 2, 3, col); R(12, 8, 2, 3, col); R(5, 5, 2, 1, "#ffffff"); R(4, 11, 8, 2, d); R(6, 8, 1, 1, d); R(9, 9, 1, 1, d); break;

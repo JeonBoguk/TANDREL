@@ -1539,6 +1539,10 @@
       for (const k of kinds) { W.day++; m.steps.letter = false; t.talkPick(a, ["다리 놓기", `${b.name}에게 전할`]); t.talkPick(b, ["다리 놓기", `${a.name}의 편지`, { read: "몰래", rewrite: "고쳐", steal: "제가 쓴" }[k]]); }
       const got = (m.lies || []).map((x) => x.kind);
       t.check(["praise", ...kinds].every((k) => got.includes(k)), `거짓말 기록: ${got.join(", ")}`);
+      W.day++; m.steps.letter = false; t.talkPick(a, ["다리 놓기", `${b.name}에게 전할`]);
+      t.check(G.has(W, "love_letter", 1) && G.ITEMS.love_letter.art[0] === "envelope", "맡은 편지가 가방에 '마음 편지'(봉투 그림)로 들어온다 (032)");
+      t.talkPick(b, ["다리 놓기", `${a.name}의 편지`, "그대로"]);
+      t.check(!G.has(W, "love_letter", 1), "전하면 가방에서 빠진다");
       m.done = true;
     } },
     { id: "love_breakup", name: "헤어짐: 연인 사이가 20 밑이면 며칠 사이에 다툼 끝에 헤어진다 (지시서 030)", run(t) {
@@ -1651,6 +1655,15 @@
       for (let i = 0; i < 3; i++) { const s = S.talk(W, b.id); S.matchMeet(W, s, m); S.endTalk(W, s); W.day++; }
       W.day--; const r = t.talkPick(l, ["요즘 어때요?"]);
       t.check(r.ok && r.s.lines.some((x) => /누구 만나/.test(x.text)), `연인이 묻는다: ${r.s.lines.filter((x) => x.who === "npc").map((x) => x.text).pop()}`);
+    } },
+    { id: "confess_pose", name: "고백 몸짓: 가까이 있으면 마주 보고, 거절이면 받는 쪽이 돌아선다 (지시서 032)", run(t) {
+      const W = t.w, town = t.town();
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      const ka = { x: 10, y: 10, dir: "down" }, kb = { x: 12, y: 10, dir: "down" }; G.walkers.set(a.id, ka); G.walkers.set(b.id, kb);
+      try {
+        G.confessPose(W, a, b, true); t.check(ka.dir === "right" && kb.dir === "left", `받으면 마주 본다 (${ka.dir} · ${kb.dir})`);
+        G.confessPose(W, a, b, false); t.check(ka.dir === "right" && kb.dir === "right", `거절이면 돌아선다 (${ka.dir} · ${kb.dir})`);
+      } finally { G.walkers.delete(a.id); G.walkers.delete(b.id); }
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();

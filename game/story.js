@@ -2597,7 +2597,7 @@
     }
     if (n === a) {
       if (m.bLikes !== null && m.bLikes !== undefined && m.bLikes >= 0 && m.bLikes !== a.id && !m.crossed && w.npcs[m.bLikes]) opts.push(O(`${b.name} 마음을 알아봤어요`, "엇갈림", () => crossMenu(w, s, m)));
-      if (!m.letter && !st.letter) opts.push(O(`${b.name}에게 전할 것 있어요?`, "편지를 맡는다", () => { tick5(s); m.letter = { line: { shy: "…요즘 자꾸 생각나요. 시간 되면 차 한잔 해요.", bold: "너 좋아해. 이번 장날 같이 가자.", proud: "그대 웃음이 내 하루를 밝혀 줘요.", greedy: "그대 웃음이 내 하루를 밝혀 줘요." }[tone(a)] || "같이 있으면 마음이 편해요. 또 봐요.", day: w.day }; s.say("npc", `이거… ${b.name}한테 좀 전해 줄래요?`); s.say("sys", `${a.name}의 편지를 맡았다.`); toMenu(w, s); }));
+      if (!m.letter && !st.letter) opts.push(O(`${b.name}에게 전할 것 있어요?`, "편지를 맡는다", () => { tick5(s); G.give(w, "love_letter", 1); m.letter = { line: { shy: "…요즘 자꾸 생각나요. 시간 되면 차 한잔 해요.", bold: "너 좋아해. 이번 장날 같이 가자.", proud: "그대 웃음이 내 하루를 밝혀 줘요.", greedy: "그대 웃음이 내 하루를 밝혀 줘요." }[tone(a)] || "같이 있으면 마음이 편해요. 또 봐요.", day: w.day }; s.say("npc", `이거… ${b.name}한테 좀 전해 줄래요?`); s.say("sys", `${a.name}의 편지를 맡았다.`); toMenu(w, s); }));
       if (!m.plan && !m.maybe) opts.push(O("고백하러 가요", "고백 돕기: 자리 · 말 고르기", () => ok ? matchPlan(w, s, m) : tired(), "heart"));
     }
     if (!st.meet && !(m.meet && m.meet.day === w.day && m.meet[n === a ? "a" : "b"])) opts.push(O(`오늘 저녁 ${n === a ? b.name : a.name}랑 셋이 밥 먹어요`, "자리 만들기 · 19~22시 주점", () => {
@@ -2664,7 +2664,7 @@
   }
   function matchLetter(w, s, m) {
     const p = w.player, a = w.npcs[m.a], b = w.npcs[m.b], L = m.letter;
-    const give = (d, line, lie) => { tick5(s); stepUse(w, m, b.id, "letter"); if (lie) (m.lies = m.lies || []).push({ kind: lie, day: w.day }); if (d) adjust(b, a.id, d); s.say("npc", line); m.letter = null; toMenu(w, s); };
+    const give = (d, line, lie) => { tick5(s); if (G.has(w, "love_letter", 1)) G.take(w, "love_letter", 1); stepUse(w, m, b.id, "letter"); if (lie) (m.lies = m.lies || []).push({ kind: lie, day: w.day }); if (d) adjust(b, a.id, d); s.say("npc", line); m.letter = null; toMenu(w, s); };
     s.options = [
       O("그대로 전하기", "", () => { s.say("me", `${a.name}가 전해 달래요.`); give(8, "…편지요? 나중에 혼자 읽어 볼게요."); }),
       O("몰래 읽기", "내용을 안다", () => { s.say("sys", `편지: “${L.line}”`); s.say("me", `${a.name}가 전해 달래요.`); give(8, "…편지요? 나중에 혼자 읽어 볼게요.", "read"); }),
@@ -2686,6 +2686,7 @@
   /** 고백 판정: b→a 사이, 문턱 45(자리 · 말이 맞으면 38). 문턱 −15 안쪽은 "생각해 볼게요"(3~5일 뒤 답) */
   function matchResolve(w, m, second) {
     const a = w.npcs[m.a], b = w.npcs[m.b], th = m.plan && m.plan.fit ? 38 : 45, op = opinion(b, a.id);
+    if (G.confessPose) G.confessPose(w, a, b, op >= th);   // 032 마주 보기 · 돌아서기
     if (op >= th) {
       a.lover = b.id; b.lover = a.id; adjust(a, b.id, 10); adjust(b, a.id, 10);
       w.record("lovers", `${jo(w.player.name, "이/가")} 거들어 준 덕에 ${jo(a.name, "과/와")} ${jo(b.name, "이/가")} 연인이 되었다`, { actor: a.id, target: b.id, town: a.town, imp: 3, sent: 3, wr: 0.3, notify: [w.player.id], data: { by: w.player.id } });
@@ -2699,6 +2700,7 @@
   function matchEnd(w, m, won, line) {
     const p = w.player, a = w.npcs[m.a];
     if (line) G.log(w, line, won ? "good" : "quiet");
+    if (m.letter && G.has(w, "love_letter", 1)) G.take(w, "love_letter", 1);   // 못 전한 편지는 돌려준다
     completeMission(w, m, won ? "다리 놓기를 마쳤다." : "다리 놓기가 끝났다.");
     const b = w.npcs[m.b];
     if (won && a && b) {   // 031 이어 준 기록 · 소문

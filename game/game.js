@@ -3618,11 +3618,18 @@
     if (Math.random() > dt * 0.25) return false;
     const c = root.Story.crushOf(w, n), z = c && c[0], kz = z && walkers.get(z.id);
     if (!kz || !!kz.inside !== !!k.inside || dist(k.x, k.y, kz.x, kz.y) > 8) return false;
-    k.dir = faceOf(kz.x - k.x, kz.y - k.y, k.dir); k.gazeT = 2.5;
+    k.dir = faceOf(kz.x - k.x, kz.y - k.y, k.dir); k.gazeT = 2.5; k.gazeAt = z.id; k.gazeEnd = Date.now() + 2500;
     const e = ext(w), G0 = (e.glance = e.glance || {}), g = G0[n.id] && G0[n.id].to === z.id ? G0[n.id] : (G0[n.id] = { to: z.id, c: 0, at: -1e9 });
     const now = w.day * 1440 + (w.clock || 0);
     if (now - g.at >= 20) { g.c++; g.at = now; if (g.c === 2) { const cs = root.Story.crushSeen(w, n.id); if (!cs || !cs.sure) { root.Story.noteCrush(w, n.id, z.id, "saw", false); log(w, `${jo(n.name, "이/가")} 자꾸 ${z.name} 쪽을 본다.`); } } }
     return true;
+  }
+  /** 032 고백 몸짓: 둘이 가까이 있으면 마주 보고, 거절이면 받는 쪽이 돌아선다 (새 그림 없이 얼굴 방향만) */
+  function confessPose(w, a, b, yes) {
+    const ka = walkers.get(a.id), kb = walkers.get(b.id);
+    if (!ka || !kb || !!ka.inside !== !!kb.inside || dist(ka.x, ka.y, kb.x, kb.y) > 4) return false;
+    ka.dir = faceOf(kb.x - ka.x, kb.y - ka.y, ka.dir); kb.dir = faceOf(yes ? ka.x - kb.x : kb.x - ka.x, yes ? ka.y - kb.y : kb.y - ka.y, kb.dir);
+    ka.gazeT = kb.gazeT = 4; return true;
   }
   function updateWalkers(w, dt) {
     if (lordDay !== w.day) { lordDay = w.day; ensureTowerLords(w); towerWorldDay(w); } // 하루에 한 번: 빈 탑이 있으면 탑주를 들이고, 탑 사이·학회
@@ -5441,7 +5448,7 @@
     MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
-    updateAnimals, updateWalkers, crushGlance, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,
+    updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
     fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
