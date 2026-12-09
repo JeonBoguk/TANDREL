@@ -19,6 +19,9 @@ for (const seed of seeds) {
   const debtDef = ev.filter((e) => e.kind === 'debt_default').length;
   const hireNew = ev.filter((e) => e.kind === 'hire').length;
   const handOut = ev.filter((e) => e.kind === 'hand_out').length;
+  const work = Object.values(w.assets || {}).filter((a) => ['plot', 'stall', 'workshop'].includes(a.kind));   // 017 땅
+  const ownedNow = work.filter((a) => a.lessor === null || typeof a.lessor === 'number').length, rentedOut = work.filter((a) => typeof a.lessor === 'number').length, fallowNow = work.filter((a) => a.fallowing).length;
+  const landBuy = ev.filter((e) => e.kind === 'land_buy').length, landSell = ev.filter((e) => e.kind === 'land_sell').length, landRent = ev.filter((e) => e.kind === 'land_rent').length, landFallow = ev.filter((e) => e.kind === 'land_fallow').length;
   const alive = w.alive().filter((n) => A.isAdult(n));
   const golds = alive.map((n) => Math.max(0, n.gold || 0)).sort((a, b) => b - a);
   const totG = golds.reduce((a, b) => a + b, 0) || 1;
@@ -32,6 +35,7 @@ for (const seed of seeds) {
     leasedNow, leaseEnd,
     debtNew, debtPaid, debtDef,
     hireNew, handOut,
+    ownedNow, rentedOut, fallowNow, landBuy, landSell, landRent, landFallow,
     top10Pct: Number(top10.toFixed(1)),
     avgCareerPerNpc: Number(avgCareer.toFixed(2)),
     saveKB: Number(saveKB),

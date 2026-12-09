@@ -4197,6 +4197,7 @@
       if (got.length) { const sum = got.reduce((a, h) => a + (h.share || 0), 0); got.forEach((h) => (h.toldShare = h.shareDay)); log(w, `일손 몫 ${sum}닢이 들어왔다.`); }
       for (const h of mine) if (h.behind > 0 && h.toldBehind !== w.day) { h.toldBehind = w.day; const n = w.npcs[h.hand]; log(w, `${n ? n.name : "일손"}에게 품삯을 못 줬다 (${h.behind}일째, 사흘이면 그만둔다).`, "warn"); }
     }
+    for (const a of A.landsOf(w, p)) if (typeof a.lessor === "number" && a.paidDay !== undefined && a.paidDay >= w.day - 1 && a.toldPaid !== a.paidDay) { a.toldPaid = a.paidDay; const tn = w.npcs[a.owner]; log(w, `${tn ? tn.name + "에게서 " : ""}${A.LEASE_NAME[a.kind]} 세 ${a.rent}닢이 들어왔다.`); }   // 017 세 받기
     const h = A.hireOfHand(w, p.id);
     if (h && !h.toldOut) {
       const a = w.assets[h.asset];
@@ -4871,7 +4872,16 @@
           const fl = A.freeLease(w, pl.town, kind);
           if (fl) add({ id: "lease:take", label: `${A.LEASE_NAME[kind]} 빌리기 (철마다 ${fl.rent}닢)`, min: 20, e: 0, hint: `첫 세 ${fl.rent}닢 · 품삯 1.25배`, ok: (p.gold || 0) >= fl.rent, why: `첫 세 ${fl.rent}닢이 모자란다` });
         }
-        if (myL) add({ id: "lease:end", label: `빌린 ${A.LEASE_NAME[myL.kind]} 돌려주기`, min: 20, e: 0, hint: `세 ${myL.rent}닢 · 다음 ${myL.due}일${myL.kind === "plot" ? " · 심은 것은 두고 간다" : ""}` });
+        {   /* 017 땅 사기 · 팔기 · 세 놓기 */
+          const buyA = myL ? (myL.lessor === "town" ? myL : null) : kind ? A.freeLease(w, pl.town, kind) : null;
+          if (buyA) { const pr = A.landPrice(w, buyA), g = Math.floor(p.gold || 0), short = Math.max(0, pr - g), viaDebt = short > 0 && short <= pr / 2 && !A.debtOf(w, p) && tr >= short;
+            add({ id: "land:buy", label: `이 자리 사기 (${pr}닢)`, min: 30, e: 0, hint: short > 0 ? (viaDebt ? `모자란 ${short}닢은 빚으로` : `${short}닢 모자란다`) : "세를 더 내지 않는다", ok: short === 0 || viaDebt, why: `금화가 모자란다 (${g}/${pr}닢, 절반까지만 빚으로)` }); }
+          const mine = A.landsOf(w, p)[0];
+          if (mine) { const pr = A.landPrice(w, mine), by = A.landBuyer(w, mine, p.id), town = w.towns[mine.town];
+            add({ id: "land:sell", label: `${A.LEASE_NAME[mine.kind]} 팔기 (${by ? pr : Math.round(pr * 0.7)}닢)`, min: 30, e: 0, hint: by ? `${by.name}이 산다` : "마을이 값의 0.7배로 산다", ok: !!by || ((town && town.treasury) || 0) >= Math.round(pr * 0.7), why: "마을 금고가 모자란다" });
+            if (mine.lessor === null) { const tn = A.landTenant(w, mine, p.id); add({ id: "land:rent", label: `${A.LEASE_NAME[mine.kind]} 세 놓기 (철마다 ${A.LEASE_RENT[mine.kind]}닢)`, min: 20, e: 0, hint: tn ? `${tn.name}이 세 든다` : "", ok: !!tn, why: "세 들 사람이 없다" }); } }
+        }
+        if (myL && myL.lessor !== null) add({ id: "lease:end", label: `빌린 ${A.LEASE_NAME[myL.kind]} 돌려주기`, min: 20, e: 0, hint: `세 ${myL.rent}닢 · 다음 ${myL.due}일${myL.kind === "plot" ? " · 심은 것은 두고 간다" : ""}` });
         const myD = A.debtOf(w, p);
         if (!myD) {
           const amt = kind ? A.LEASE_RENT[kind] * 3 : 20;
@@ -5117,6 +5127,21 @@
         if (hh) { A.unhire(w, hh, null); w.record("hand_out", `${boss0 ? boss0.name : "남"}의 일터에서 일하던 ${jo(p.name, "이/가")} 제 ${jo(A.LEASE_NAME[kind], "을/를")} 얻었다`, { actor: p.id, target: boss0 ? boss0.id : null, town: pl.town, imp: 3, wr: 0.3, cause: hh.ev ?? null, data: { asset: fl.id, from: hh.asset } }); text += " 일손 일은 그만두었다."; }
       }
       else text = "일터를 빌릴 수 없다.";
+    }
+    else if (id === "land:buy") {
+      const myL = A.leaseOf(w, p), kind = A.ownKind(p.job), a = myL ? (myL.lessor === "town" ? myL : null) : kind ? A.freeLease(w, pl.town, kind) : null, pr = a ? A.landPrice(w, a) : 0;
+      if (a && A.buyFromTown(w, p, a)) { text = `${w.towns[a.town].name}의 ${jo(A.LEASE_NAME[a.kind], "을/를")} 금화 ${pr}닢에 샀다. 이제 세를 내지 않는다.`; const hh = A.hireOfHand(w, p.id); if (hh) A.unhire(w, hh, null); }
+      else text = "살 수 없다.";
+    }
+    else if (id === "land:sell") {
+      const a = A.landsOf(w, p)[0], by = a && A.landBuyer(w, a, p.id), g0 = p.gold;
+      if (a && A.sellLand(w, a)) text = `${jo(A.LEASE_NAME[a.kind], "을/를")} ${by ? by.name + "에게" : "마을에"} 팔고 금화 ${Math.round(p.gold - g0)}닢을 받았다.`;
+      else text = "팔 수 없다.";
+    }
+    else if (id === "land:rent") {
+      const a = A.landsOf(w, p).find((x) => x.lessor === null), tn = a && A.landTenant(w, a, p.id);
+      if (a && tn && A.rentOut(w, a, tn)) text = `${jo(A.LEASE_NAME[a.kind], "을/를")} ${tn.name}에게 세 놓았다. 철마다 ${a.rent}닢이 들어온다.`;
+      else text = "세 들 사람이 없다.";
     }
     else if (id === "lease:end") {
       const myL = A.leaseOf(w, p);
