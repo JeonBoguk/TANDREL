@@ -2010,7 +2010,7 @@
       if (a.pending) { if (w.day >= a.pending.by) decideInherited(w, a); }
       else if (ownKind(n.job) !== a.kind && !hiresOf(w, n.id).some((x) => x.asset === a.id)) { if (!passLease(w, a, n)) endLease(w, a, "다른 일을 하게 되어"); continue; }
       if (w.day < a.due) continue;
-      if ((n.gold || 0) < a.rent && n.controller !== "player") needLoan(w, n, a.rent, "일터 세를 내려");   // 018: 사이 좋은 사람 → 고리대금업자 → 금고   // 011: 빚이 없으면 세 한 철 몫을 빌려 낸다
+      // 세를 빌려서 내지 않는다 (2026-12-09 사용자: 세를 못 낼 형편이면 일터를 돌려주고 공동 밭 일로 돌아가 나눠 받는다. 빚은 내 일터 마련처럼 앞으로 벌기 위해 낸다)   // 011: 빚이 없으면 세 한 철 몫을 빌려 낸다
       if ((n.gold || 0) >= a.rent) { payRent(w, a, n); a.behind = 0; }
       else {
         a.behind += 1;

@@ -994,8 +994,9 @@
         A.setJob(o1, "farmer"); o1.gold = 50; const a = A.freeLease(W, town, "plot") || (() => { const x = Object.values(W.assets).find((q) => q.kind === "plot" && q.town === town && q.lessor === "town"); A.endLease(W, x, "시험"); return x; })();
         t.check(A.takeLease(W, o1, a), "빌렸다"); o1.gold = 2000; const price = A.landPrice(W, a), tr0 = T.treasury;   /* 값은 마을 번영(금화)을 따라가니 금화를 먼저 준다 */
         t.check(A.buyFromTown(W, o1, a) && a.lessor === null && a.owner === o1.id && T.treasury === tr0 + price, `산다: 가진 것, 금고 +${price}`);
-        const g1 = o1.gold; W.day = (a.due || W.day) + A.DPS + 1; A.leaseLife(W);
-        t.check(o1.gold === g1, "가진 땅은 세가 나가지 않는다");
+        const l1 = A.lentBy(W, o1).reduce((x, d) => x + d.gold, 0); W.day = (a.due || W.day) + A.DPS + 1; const g1 = o1.gold; A.leaseLife(W);
+        const lentNow1 = A.lentBy(W, o1).reduce((x, d) => x + d.gold, 0) - l1;   /* 018: 같은 날 이웃에게 빌려줄 수 있다 */
+        t.check(o1.gold + lentNow1 >= g1, `가진 땅은 세가 나가지 않는다 (${g1} → ${o1.gold}, 빌려준 ${lentNow1})`);
         A.setJob(o2, "farmer"); o2.gold = 100; const og = o1.gold;
         t.check(A.rentOut(W, a, o2) && a.lessor === o1.id && a.owner === o2.id && o1.gold === og + a.rent, "세 놓기: 첫 세가 임자에게");
         const lent0 = A.lentBy(W, o1).reduce((x, d) => x + d.gold, 0); W.day = a.due; const og2 = o1.gold; A.leaseLife(W);
@@ -1947,6 +1948,7 @@
       // 공동 우리: 봄이면 목동이 황소를 데려온다
       const TH = G.herdOf(W, town); for (let i = TH.length - 1; i >= 0; i--) if (TH[i].type === "cow" && TH[i].sex === "m") TH.splice(i, 1);
       if (!TH.some((r) => r.type === "cow")) TH.push({ ...TH[0], type: "cow", sex: "f", name: "얼룩이", k: 8888, young: false });
+      for (let i = TH.length - 1; i >= 0 && TH.length > 4; i--) if (!(TH[i].type === "cow" && TH[i].sex === "f" && !TH[i].young)) TH.splice(i, 1);   /* 우리가 가득 차면 황소가 오지 않으니 자리를 비운다 */
       W.day = Math.floor(W.day / A.DPY) * A.DPY + A.DPY + 1; G.herdDays(W); W.weather = { kind: "맑음" };
       let d = 0; for (; d < 40 && !TH.some((r) => r.type === "cow" && r.sex === "m"); d++) { W.day++; G.herdDays(W); }
       t.check(TH.some((r) => r.type === "cow" && r.sex === "m"), `봄에 ${d}일 만에 목동이 황소를 데려왔다`);
@@ -2417,8 +2419,9 @@
       while (W.clock !== 0) G.tick(W, Math.min(60, 1440 - W.clock));
       const tw = t.town(), fest = W.festivalToday && W.festivalToday[tw];
       G.tick(W, 9 * 60 + 30); // 15:30
-      const at = W.residents(tw, true).filter((n) => n.controller !== "player"), feasting = at.filter((n) => n.life && n.life.feast).length;
-      t.check(fest && feasting >= at.length * 0.3, `${W.holiday && W.holiday.name}: 오후 3시 반, 광장에서 잔치 중 ${feasting}/${at.length}명`);
+      const tw2 = Object.keys(W.festivalToday || {}).filter((x) => W.festivalToday[x]).sort((a, b) => W.residents(b, true).length - W.residents(a, true).length)[0] || tw;   /* 그 시각 사람이 가장 많은 잔치 마을 (길 떠난 사람이 많으면 한두 명만 남는다) */
+      const at = W.residents(tw2, true).filter((n) => n.controller !== "player"), feasting = at.filter((n) => n.life && n.life.feast).length;
+      t.check((fest || W.festivalToday[tw2]) && feasting >= at.length * 0.3, `${W.holiday && W.holiday.name}: 오후 3시 반, 광장에서 잔치 중 ${feasting}/${at.length}명`);
       // 화면 자리는 지금 하는 일을 따른다
       const worker = W.alive().find((n) => n.life && n.life.act === "work" && ["market", "forge", "temple", "tavern"].includes((A.JOBS[n.job] || {}).workplace));
       if (worker) { const sp = G.scheduleSpot ? G.scheduleSpot(W, worker) : null; t.check(!sp || sp[2] === true || sp.length === 2, `${worker.name}: ${A.LIFE_LABEL.work}`); }
@@ -3304,11 +3307,11 @@
       const offered1 = has(s, /^도울 일/); menu(s);
       t.check(!offered0 && !offered1 && !has(s, /^도울 일|^부탁이 있어요/), "필요가 없는 사람에게는 일거리 말이 없다");
       S.endTalk(W, s);
-      d.ill = { id: "cold", since: W.day, until: W.day + 5 }; d.lover = null; d.mem = d.mem.filter((m) => !["death", "murder", "fallen"].includes((W.events[m.e] || {}).kind)); S.talksOf(W, d.id).length = 0;   // 사랑 이야기가 걱정보다 먼저라, 고른 사람에게 짝이 있으면 비운다 (세계 흐름에 따라 바뀐다)
+      d.ill = { id: "cold", since: W.day, until: W.day + 5 }; d.lover = null; for (const k of Object.keys(d.rel)) if (d.rel[k] >= 50) d.rel[k] = 40;   /* 짝사랑 이야기가 걱정보다 먼저 나오지 않게 */ d.mem = d.mem.filter((m) => !["death", "murder", "fallen"].includes((W.events[m.e] || {}).kind)); S.talksOf(W, d.id).length = 0;   // 사랑 이야기가 걱정보다 먼저라, 고른 사람에게 짝이 있으면 비운다 (세계 흐름에 따라 바뀐다)
       s = S.talk(W, d.id);
       if (!has(s, /^도울 일/)) { o = S.findOpt(s, (x) => x.label === "무슨 걱정 있어요?") || S.findOpt(s, (x) => x.label === "요즘 어때요?"); if (o) o.go(); }
       o = s.options.find((x) => /^도울 일/.test(x.label));
-      t.check(!!o, "앓는 사람의 걱정에 대꾸할 때 '도울 일 있어요?'가 나온다");
+      t.check(!!o, `앓는 사람의 걱정에 대꾸할 때 '도울 일 있어요?'가 나온다 (${s.lines.slice(-2).map((l) => l.text).join(" / ")} · ${s.options.map((x) => x.label).join(",")})`);
       if (o) { o.go(); const acc = s.options.find((x) => /^맡겨/.test(x.label)); if (acc) acc.go(); }
       S.endTalk(W, s);
       const mi = e.missions.find((m) => !m.done && m.from === d.id);
