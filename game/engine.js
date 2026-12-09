@@ -1201,6 +1201,7 @@
   }
   /** 혼례를 올린다: 부부가 되고 한 집에 산다 */
   function wed(w, n, m) {
+    if (n.controller === "player" || m.controller === "player") { n.spouse = m.id; m.spouse = n.id; n.lover = m.lover = null; n.engaged = m.engaged = null; adjust(n, m.id, 15); adjust(m, n.id, 15); return; }   // 031 플레이어 혼례: 집 · 마을은 그대로(예전 결혼과 같다)
     if (m.town !== n.town && n.town !== locOf(n) && m.town === locOf(m)) [n, m] = [m, n]; // 혼례를 올리는 마을에 사는 쪽의 집으로
     if (m.town !== n.town) { m.away = null; m.going = null; w.move(m, n.town, true); } // 다른 마을에 살던 짝은 이사 온다
     n.spouse = m.id; m.spouse = n.id; n.lover = m.lover = null; n.engaged = m.engaged = null; adjust(n, m.id, 15); adjust(m, n.id, 15);
@@ -1265,7 +1266,8 @@
         for (const g of guests) { adjust(g, a.id, 3); adjust(g, b.id, 3); g.mood = Math.min(1, (g.mood ?? 0.6) + 0.2); }
         if (T) T.food = Math.max(0, T.food - guests.length * 0.3);
         const way = R.text2 ? `${RACES[a.race].name}의 풍습대로 ${R.text.replace(/다$/, "고")}, ${RACES[R.race2].name}의 풍습대로 ${R.text2}` : R.text;
-        w.record("marriage", `${jo(a.name, "과/와")} ${jo(b.name, "이/가")} ${T.name}에서 혼례를 올렸다. ${way}. 하객 ${guests.length}명이 함께했다`, { actor: a.id, target: b.id, town: R.town, imp: 5, sent: 5, wr: 0.6, notify: guests.map((g) => g.id), data: { rite: R.id, guests: guests.length } });
+        const by = R.by !== undefined && R.by !== null && w.npcs[R.by] ? ` ${w.npcs[R.by].name}${jo(w.npcs[R.by].name, "이/가").slice(w.npcs[R.by].name.length)} 이어 준 짝이다` : "";   // 031
+        w.record("marriage", `${jo(a.name, "과/와")} ${jo(b.name, "이/가")} ${T.name}에서 혼례를 올렸다. ${way}. 하객 ${guests.length}명이 함께했다${by && "." + by}`, { actor: a.id, target: b.id, town: R.town, imp: 5, sent: 5, wr: 0.6, notify: guests.map((g) => g.id), data: { rite: R.id, guests: guests.length, ...(by ? { by: R.by } : {}) } });
       } else {
         const d = w.npcs[R.a], guests = riteGuests(w, R);
         for (const g of guests) { if (g.grief && g.grief.of === d.id) g.grief.until = Math.max(w.day + 3, g.grief.until - 8); for (const k of family(d)) if (w.npcs[k] && w.npcs[k].alive && k !== g.id) adjust(w.npcs[k], g.id, 2); }

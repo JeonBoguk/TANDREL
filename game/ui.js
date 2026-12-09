@@ -1460,6 +1460,8 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
       if (!ids.length) return [];
       return [h("h3", null, `요즘 값 · ${t.name}`), h("div", { class: "pricelist" }, ids.map((id) => { const v = Math.round(L.ask[id]), o = L.prev[id] !== undefined ? Math.round(L.prev[id]) : v;
         return h("div", { class: "bioline" }, `${G.ITEMS[id].name} ${v}닢`, v !== o ? h("span", { class: v > o ? "up" : "down", style: `color:var(${v > o ? "--red" : "--green"})` }, v > o ? " ▲" : " ▼") : null); }))]; })(),
+    ...(() => { const L = S.matchedLines(W); if (!L.length) return [];   /* 이어 준 사람들 (지시서 031) */
+      return [h("h3", null, "이어 준 사람들"), ...L.map((x) => { const d = W.day - x.day; return h("div", { class: "bioline" }, `${x.text} · ${d === 0 ? "오늘" : d === 1 ? "어제" : d + "일 전"} · ${x.word}`); })]; })(),
     h("h3", null, "가족"),
     fam.length ? h("div", { class: "faces" }, fam.map((f) => faceBtn(f.x, f.rel + (f.x.alive ? "" : " (잠듦)")))) : h("p", { class: "faint" }, "아직 가족이 없다."),
     ...repSection(p),
