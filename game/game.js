@@ -4035,7 +4035,9 @@
   const SIMS = {
     shift(w, wk, { town }) {
       const p = w.player, g0 = p.gold, f0 = town.food;
-      rWork(p, w); // 경험·솜씨·곳간은 주민과 같이 쌓인다
+      rWork(p, w); // 경험·솜씨·곳간은 주민과 같이 쌓인다 (일손이면 솜씨가 두 배로)
+      const hp = handPay(w, town);
+      if (hp) { p.gold = g0 + hp.gold; return `${hp.text}${town.food > f0 + 0.5 ? ` 곳간에 식량 ${jo(String(Math.round(town.food - f0)), "을/를")} 보탰다.` : ""}`; }
       const pay = shiftPay(w, p, town);
       p.gold = g0 + pay.gold;
       return `열심히 일해 금화 ${pay.gold}닢을 벌었다.${pay.why ? ` ${pay.why}` : ""}${town.food > f0 + 0.5 ? ` 곳간에 식량 ${jo(String(Math.round(town.food - f0)), "을/를")} 보탰다.` : ""}`;
@@ -4090,6 +4092,35 @@
       return { text: " " + o.text, mins: o.mins || 0, kind: k };
     }
     return { text: "", mins: 0 };
+  }
+  /* 플레이어가 남의 일손일 때 (지시서 016): 그 일터 마을에서 그 직업 일을 하면 playerWage 대신 품삯을 받는다.
+   *  품삯은 그날 첫 일을 마칠 때 한 번, 주인 금화에서. 주인이 사흘 못 주면 끝난다. 일손이 아니거나 다른 곳 · 다른 일이면 null */
+  function handPay(w, town) {
+    const p = w.player, h = A.hireOfHand(w, p.id); if (!h) return null;
+    const a = w.assets[h.asset], boss = w.npcs[h.boss];
+    if (!a || !boss || !town || a.town !== town.id || p.job !== boss.job) return null;
+    const where = `${boss.name}네 ${A.LEASE_NAME[a.kind]}`;
+    if (h.paid === w.day) return { gold: 0, text: `${where}에서 일했다. 오늘 품삯은 이미 받았다.` };
+    h.paid = w.day;
+    if ((boss.gold || 0) >= h.wage) { boss.gold -= h.wage; p.gold += h.wage; h.behind = 0; return { gold: h.wage, text: `${where}에서 일하고 품삯 ${h.wage}닢을 받았다.` }; }
+    h.behind = (h.behind || 0) + 1;
+    if (h.behind >= 3) { A.unhire(w, h, "품삯이 밀려"); return { gold: 0, text: `${boss.name}${jo(boss.name, "이/가").slice(boss.name.length)} 사흘째 품삯을 못 줘서 일손을 그만두었다.` }; }
+    return { gold: 0, text: `${where}에서 일했지만 ${boss.name}${jo(boss.name, "이/가").slice(boss.name.length)} 오늘 품삯을 못 줬다.` };
+  }
+  /** 아침: 일손 · 주인인 플레이어에게 알린다 (지시서 016) */
+  function hireDawn(w) {
+    const p = w.player; if (!p || !p.alive) return;
+    const mine = A.hiresOf(w, p.id);
+    if (mine.length) {
+      const got = mine.filter((h) => h.shareDay !== undefined && h.shareDay >= w.day - 1 && h.toldShare !== h.shareDay);
+      if (got.length) { const sum = got.reduce((a, h) => a + (h.share || 0), 0); got.forEach((h) => (h.toldShare = h.shareDay)); log(w, `일손 몫 ${sum}닢이 들어왔다.`); }
+      for (const h of mine) if (h.behind > 0 && h.toldBehind !== w.day) { h.toldBehind = w.day; const n = w.npcs[h.hand]; log(w, `${n ? n.name : "일손"}에게 품삯을 못 줬다 (${h.behind}일째, 사흘이면 그만둔다).`, "warn"); }
+    }
+    const h = A.hireOfHand(w, p.id);
+    if (h && !h.toldOut) {
+      const a = w.assets[h.asset];
+      if (a && w.day - h.since > 120 && (p.gold || 0) >= a.rent * 3 && A.freeLease(w, a.town, a.kind)) { h.toldOut = true; log(w, `이제 제 ${jo(A.LEASE_NAME[a.kind], "을/를")} 빌릴 수 있다. 길드에서 빌린다.`); }
+    }
   }
   /** 플레이어의 반나절 품삯 (계산은 engine의 playerWage) */
   function shiftPay(w, p, town) {
@@ -4444,12 +4475,15 @@
     for (const [id, n] of Object.entries(wk.needs || {})) take(w, id, n);
     const got = [];
     for (const [id, n] of Object.entries(wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${ITEMS[id].name} ${k}개`); }
-    const fx = wk.effects ? A.applyEffects(w, p, wk, q, client) : [];
+    const gB = p.gold, hp = handPay(w, town);
+    const fx0 = wk.effects ? A.applyEffects(w, p, wk, q, client) : [];
+    const fx = hp ? fx0.filter((t) => !/^금화 \d+닢$/.test(t)) : fx0;
+    if (hp) { p.gold = gB + hp.gold; fx.push(hp.text.replace(/\.$/, "")); }   // 일손은 제 벌이 대신 품삯
     if ((A.JOBS[p.job] || {}).needKnow === "statecraft" || wk.skill === "statecraft") { // 외교관의 일: 내 나라와 가장 사이가 나쁜 나라 사이가 조금 누그러진다
       const my = (w.towns[p.town] || {}).nation, o = my && A.liveNations(w).filter((x) => x !== my).sort((a, b) => A.tieOf(w, my, a) - A.tieOf(w, my, b))[0];
       if (o) { A.adjustTie(w, my, o, 1 + q * 3); fx.push(`${A.jo(A.nationName(w, o), "과/와")}의 사이가 조금 누그러졌다`); }
     }
-    if (wk.skill) A.addXp(p, wk.skill, 2 + Math.round(q * 4));
+    if (wk.skill) A.addXp(p, wk.skill, (2 + Math.round(q * 4)) * (hp ? 2 : 1));   // 일손은 곁에서 배워 솜씨가 두 배로
     e.works = e.works || {}; const rec = e.works[wk.id] || (e.works[wk.id] = { n: 0, best: 0 }); rec.n++; rec.best = Math.max(rec.best, Math.round(q * 100) / 100);
     if (wk.place === "fields") addFieldWork(w, town, wk.mins);
     if (root.Story && root.Story.onWork) root.Story.onWork(w, wk.id, town && town.id);
@@ -4965,7 +4999,11 @@
     else if (id === "report") return { text: null, report: true };
     else if (id === "lease:take") {
       const kind = A.ownKind(p.job), fl = kind && A.freeLease(w, pl.town, kind);
-      if (fl && A.takeLease(w, p, fl)) text = `${w.towns[pl.town].name}에서 ${jo(A.LEASE_NAME[kind], "을/를")} 빌렸다. 첫 세 ${fl.rent}닢을 금고에 냈다.`;
+      const hh = A.hireOfHand(w, p.id), boss0 = hh && w.npcs[hh.boss];
+      if (fl && A.takeLease(w, p, fl)) {
+        text = `${w.towns[pl.town].name}에서 ${jo(A.LEASE_NAME[kind], "을/를")} 빌렸다. 첫 세 ${fl.rent}닢을 금고에 냈다.`;
+        if (hh) { A.unhire(w, hh, null); w.record("hand_out", `${boss0 ? boss0.name : "남"}의 일터에서 일하던 ${jo(p.name, "이/가")} 제 ${jo(A.LEASE_NAME[kind], "을/를")} 얻었다`, { actor: p.id, target: boss0 ? boss0.id : null, town: pl.town, imp: 3, wr: 0.3, cause: hh.ev ?? null, data: { asset: fl.id, from: hh.asset } }); text += " 일손 일은 그만두었다."; }
+      }
       else text = "일터를 빌릴 수 없다.";
     }
     else if (id === "lease:end") {
@@ -5158,7 +5196,7 @@
     MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
-    updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,
+    updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
     fHitMe, fDamage, feel, FEEL, punch, PUNCH, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, ensureHerders, PIG_DAYS, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,

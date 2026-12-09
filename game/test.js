@@ -912,6 +912,73 @@
       G.setup(W);
       t.check(!diff.length, `저장 · 불러오기 뒤, 길이 넓어져도 같은 자리 (다른 마을: ${diff.join(",") || "없음"})`);
     } },
+    { id: "playerhire", name: "플레이어 고용: 대화로 남의 일손 되기(직업 바뀜) · 일한 날만 품삯 · 그만두기, 내 밭에 일손 두기 · 아침 몫과 품삯 · 금화 0 사흘이면 끝", run(t) {
+      const W = t.w, p = t.p(), town = p.town, T = W.towns[town];
+      const r0 = W.rng.next; W.rng.next = () => 0.5;
+      try {
+        const old = A.leaseOf(W, p); if (old) A.endLease(W, old, "시험"); const oh = A.hireOfHand(W, p.id); if (oh) A.unhire(W, oh, null);
+        for (const h of A.hiresOf(W, p.id)) A.unhire(W, h, null);
+        A.ensureLeases(W, town);
+        const adults = W.residents(town, true).filter((m) => m.alive && m.controller !== "player" && A.isAdult(m) && !m.trip && !m.away && !m.at_war);
+        const boss = adults.find((m) => !A.hireOfHand(W, m.id) && !A.hiresOf(W, m.id).length && !m.apprentice);
+        t.check(!!boss, "주인 될 주민"); if (!boss) return;
+        let bl = A.leaseOf(W, boss); if (!bl) { if (!A.ownKind(boss.job)) A.setJob(boss, "farmer"); const fa = A.freeLease(W, town, A.ownKind(boss.job)) || Object.values(W.assets).find((a) => a.town === town && a.kind === A.ownKind(boss.job)); if (fa && fa.owner !== null) A.endLease(W, fa, "시험"); boss.gold = 500; A.takeLease(W, boss, fa); bl = A.leaseOf(W, boss); }
+        boss.gold = 500; boss.relations = boss.relations || {}; A._.adjust(boss, p.id, 10 - A.opinion(boss, p.id));
+        A.setJob(p, boss.job === "farmer" ? "guard" : "farmer"); p.gold = 0;
+        boss.mem = []; boss.lover = null; boss.goal = null; delete boss.grief; if (A.illOf(boss)) boss.ill = null;
+        const s0 = S.talk(W, boss.id); t.check(!S.findOpt(s0, (x) => /일손/.test(x.label)), "처음부터 일손 말은 없다"); S.endTalk(W, s0);
+        let d0 = W.day; while (!A.seeksHand(W, boss) && W.day < d0 + 200) W.day += 10;
+        t.check(A.seeksHand(W, boss), `일손을 구하는 때가 온다 (${W.day - d0}일 뒤)`);
+        W.day++; while (!A.seeksHand(W, boss)) W.day++;   /* 같은 열흘 안 다른 날 (말한 기록이 겹치지 않게) */
+        const s1 = S.talk(W, boss.id), how = S.findOpt(s1, (x) => x.label === "요즘 어때요?");
+        t.check(!!how, '"요즘 어때요?"'); if (!how) return;
+        how.go();
+        t.check(s1.lines.some((l) => l.who === "npc" && /일손/.test(l.text)), "주인이 일손을 구한다고 말한다");
+        const o1 = S.findOpt(s1, (x) => x.label === "제가 해 볼게요");
+        t.check(!!o1 && /일을 하게 된다/.test(o1.hint), `"제가 해 볼게요"와 직업 힌트 (${o1 ? o1.hint : "없음"})`); if (!o1) return;
+        o1.go(); S.endTalk(W, s1);
+        const quiet = adults.find((m) => m.id !== boss.id && A.leaseOf(W, m) && !A.seeksHand(W, m));
+        if (quiet) { const sq = S.talk(W, quiet.id); t.check(!S.findOpt(sq, (x) => /일손/.test(x.label)), "일손을 구하지 않는 사람과는 일손 말이 없다"); S.endTalk(W, sq); }
+        const h = A.hireOfHand(W, p.id);
+        t.check(!!h && h.boss === boss.id && p.job === boss.job, "일손이 되고 직업이 주인 직업으로");
+        if (!h) return;
+        const work = () => G.SIMS.shift(W, null, { town: T });   // 반나절 일하기 (모든 직업)
+        const g0 = p.gold, b0 = boss.gold;
+        work();
+        t.check(p.gold - g0 === h.wage && b0 - boss.gold === h.wage, `일한 날 품삯 +${h.wage} (플레이어 ${p.gold - g0}, 주인 ${b0 - boss.gold})`);
+        const g1 = p.gold; work();
+        t.check(p.gold === g1, "같은 날 두 번째 일엔 품삯이 또 나가지 않는다");
+        const fw = A.worksOf(p.job).find((x) => x.sim !== "shift" && !Object.keys(x.needs || {}).length && !x.client);
+        if (fw) { W.day++; const ow = S.onWork; S.onWork = () => {}; const gf = p.gold, bf = boss.gold; G.finishWork(W, null, fw, null, "plain", T); S.onWork = ow;
+          t.check(p.gold - gf === h.wage && bf - boss.gold === h.wage, `단계 있는 일(${fw.name})도 품삯만 (+${p.gold - gf})`); }
+        const g2 = p.gold, b2 = boss.gold; W.day++; A.hireLife(W);
+        t.check(p.gold === g2 && boss.gold === b2 && A.hireOfHand(W, p.id), "일하지 않은 날은 그대로(엔진이 품삯을 주지 않는다)");
+        const s2 = S.talk(W, boss.id), o2 = S.findOpt(s2, (x) => x.label === "일을 그만두겠어요");
+        t.check(!!o2, '"일을 그만두겠어요"'); if (o2) { o2.go(); S.endTalk(W, s2); }
+        t.check(!A.hireOfHand(W, p.id), "그만두면 고용이 끝난다");
+        /* 내 밭에 일손 두기 */
+        A.setJob(p, "farmer"); p.gold = 300;
+        const gpl = G.MAP.places.find((x) => x.kind === "guild" && x.town === town);
+        for (const a of Object.values(W.assets)) if (a.kind === "plot" && a.town === town && a.owner !== null && a.owner !== boss.id) A.endLease(W, a, "시험");
+        G.doBuilding(W, gpl, "lease:take"); const myL = A.leaseOf(W, p);
+        t.check(!!myL, "밭을 빌렸다"); if (!myL) return;
+        const hand = adults.find((m) => m.id !== boss.id && !A.leaseOf(W, m) && !A.hireOfHand(W, m.id) && !m.apprentice && !m.towerLord && !m.towerApprentice);
+        t.check(!!hand, "일손 될 주민"); if (!hand) return;
+        A.setJob(hand, "farmer"); A._.adjust(hand, p.id, 10 - A.opinion(hand, p.id));
+        const s3 = S.talk(W, hand.id), o3 = S.findOpt(s3, (x) => /^제 밭에서 일해 볼래요/.test(x.label));
+        t.check(!!o3, `"제 밭에서 일해 볼래요?" (${o3 ? o3.hint : "없음"})`); if (!o3) return;
+        o3.go(); S.endTalk(W, s3);
+        const mh = A.hiresOf(W, p.id).find((x) => x.hand === hand.id);
+        t.check(!!mh, "내 일손이 되었다"); if (!mh) return;
+        const inc = A.JOBS.farmer.income, share = Math.round((inc[0] + inc[1]) / 2 * 0.6), pg = p.gold;
+        W.day++; A.hireLife(W);
+        t.check(p.gold - pg === share - mh.wage, `다음 날 아침 금화 ${share} - ${mh.wage} (${p.gold - pg})`);
+        G.hireDawn(W); t.check(W.todayLog.some((l) => /일손 몫/.test(l.text)), "아침 알림: 일손 몫");
+        for (let d = 0; d < 3 && A.hiresOf(W, p.id).length; d++) { p.gold = 0; W.day++; A.hireLife(W); }
+        t.check(!A.hiresOf(W, p.id).some((x) => x.hand === hand.id), "금화 0으로 사흘이면 끝난다");
+        A.endLease(W, myL, "시험");
+      } finally { W.rng.next = r0; }
+    } },
     { id: "walkdev", name: "시설 3단계 · 밭을 다 빌려도 몸이 걸려 못 가는 칸이 없다(벽 · 다리 · 울타리 · 노점 둘레), 냇물 양쪽이 이어진다", run(t) {
       const W = t.w, M = G.MAP, town = t.p().town, [cx, cy] = G.TOWN_POS[town], key = (x, y) => x + "," + y;
       const keep = JSON.stringify({ dev: W.land.townDev || null, own: Object.values(W.assets).filter((a) => a.kind === "plot").map((a) => [a.id, a.owner]) });

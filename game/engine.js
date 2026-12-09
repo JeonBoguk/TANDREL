@@ -1978,8 +1978,8 @@
   const HIRE_MAX = { plot: 2, stall: 1, workshop: 2 };
   const hiresOf = (w, bossId) => (w.hires || []).filter((h) => h.boss === bossId);
   const hireOfHand = (w, handId) => (w.hires || []).find((h) => h.hand === handId) || null;
-  function hire(w, boss, hand) {
-    if (!boss || !hand || !boss.alive || !hand.alive || boss.id === hand.id || hand.controller === "player") return null;
+  function hire(w, boss, hand, ask) {   /* ask: 플레이어가 스스로 청할 때만 플레이어도 일손이 된다 (지시서 016) */
+    if (!boss || !hand || !boss.alive || !hand.alive || boss.id === hand.id || (hand.controller === "player" && !ask)) return null;
     const a = leaseOf(w, boss); if (!a || a.town !== hand.town) return null;
     if (hireOfHand(w, hand.id) || leaseOf(w, hand) || hand.apprentice || towered(hand)) return null;
     if (hiresOf(w, boss.id).length >= (HIRE_MAX[a.kind] || 1)) return null;
@@ -1991,6 +1991,16 @@
     const h = { id: `hire:${w.day}:${boss.id}:${hand.id}`, boss: boss.id, hand: hand.id, wage, since: w.day, asset: a.id, behind: 0, ev: ev ? ev.id : null };
     w.hires.push(h);
     return h;
+  }
+  /** 일손을 구하는 중인가 (지시서 016 · 사용자 2026-12-09): 제 일터(직업과 같은 종류)에 자리가 남고 품삯 서른 날 몫이 있으며,
+   *  열흘마다 바뀌는 마음(야망이 클수록 자주)이 일손을 원할 때. 이런 주민만 '요즘 어때요?'에 일손 얘기를 꺼낸다 */
+  function seeksHand(w, boss) {
+    if (!boss || !boss.alive || boss.controller === "player" || !isAdult(boss) || boss.at_war || boss.trip || boss.away || boss.retired) return false;
+    const a = leaseOf(w, boss); if (!a || a.pending || ownKind(boss.job) !== a.kind || hiresOf(w, boss.id).length >= (HIRE_MAX[a.kind] || 1)) return false;
+    const inc = (JOBS[boss.job] && JOBS[boss.job].income) || [1, 2], wage = Math.max(1, Math.round(inc[0]));
+    if ((boss.gold || 0) < wage * 30) return false;
+    const k = Math.floor(w.day / 10), r = (((boss.id * 2654435761) ^ (k * 40503)) >>> 0) % 1000 / 1000;
+    return r < 0.2 + (boss.traits.ambition || 0) * 0.6 + (boss.dream && boss.dream.id === "take_hand" ? 0.3 : 0);
   }
   function unhire(w, h, why) {
     if (!h || !w.hires) return false;
@@ -2008,11 +2018,16 @@
         unhire(w, h, !a || a.owner !== (boss && boss.id) ? "일터가 없어져" : "사정이 생겨"); continue;
       }
       if (ownKind(hand.job) !== a.kind) { unhire(w, h, "다른 일을 하게 되어"); continue; }
+      if (hand.controller === "player") continue;   // 플레이어 일손: 품삯은 일한 날 첫 일을 마칠 때(game.js handPay), 독립은 아침 알림만
       // 품삯 지급 (사흘 연속 못 주면 종료)
       if ((boss.gold || 0) >= h.wage) { boss.gold -= h.wage; hand.gold = (hand.gold || 0) + h.wage; h.behind = 0; }
       else {
         h.behind = (h.behind || 0) + 1;
         if (h.behind >= 3) { unhire(w, h, "품삯이 밀려"); continue; }
+      }
+      if (boss.controller === "player") {   // 플레이어 주인 몫: 일손 한 명당 (직업 수입 평균 × 0.6)을 날마다 아침에 (지시서 016)
+        const inc = (JOBS[boss.job] && JOBS[boss.job].income) || [1, 2], share = Math.round((inc[0] + inc[1]) / 2 * 0.6);
+        boss.gold = (boss.gold || 0) + share; h.share = share; h.shareDay = w.day;
       }
       // 독립: 120일 넘게 일했고 세 세 철 몫 이상 모였으며 빈 일터가 있으면 독립
       if (w.day - h.since > 120 && (hand.gold || 0) >= a.rent * 3) {
@@ -3963,6 +3978,6 @@
   }
 
   const _ = { RNG, maxBy, clamp, adjust, power, related, rWork, rJob, uJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent };
-  root.Asteria = { neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  root.Asteria = { neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, playerWage, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, resolveFinal, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

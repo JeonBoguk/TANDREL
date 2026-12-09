@@ -36,6 +36,7 @@
     G.farmDawn(w);
     G.renoDawn(w);
     if (G.devDawn) G.devDawn(w);   /* 마을 발전: 모금 · 공사 (docs/TOWN_GROWTH.md) */
+    if (G.hireDawn) G.hireDawn(w);   /* 일손 · 주인 알림 (지시서 016) */
     for (const ep of w.episodes.slice()) if (ep.expires < w.day && !ep.block) resolve(w, ep.id, ep.def, true);
     refreshBoard(w);
     const p = w.player;
@@ -1658,6 +1659,14 @@
     if (haul && !n.trip && !saidToday(w, n.id, "trade")) jobL.push(["ask", O("다른 마을 사정은 어때요?", "다녀온 마을의 재고를 듣는다", () => { logTalk(w, n.id, "trade"); hearTrade(w, s); })]);
     if (haul === "people" && !n.trip && !G.isNight(w)) jobL.push(["give", O("마차 타고 갈래요", "삯을 내고 다른 마을로", () => coachMenu(w, s), "quest")]);
     { const med = mediateTarget(w, n); if (med) jobL.push(["ask", O(`${jo(A.nationName(w, med.other), "과/와")}의 사이를 중재하고 싶습니다`, med.war ? "전쟁을 멈추자고 청한다 · 두 나라에서의 영향력" : `지금 ${A.tieBand(med.v)} · 두 나라에서의 영향력`, () => mediate(w, s, med), "quest")]); }
+    { /* 016 일손: 남의 일손 되기 · 그만두기 · 내 일손 두기 · 내보내기 */
+      const myH = A.hireOfHand(w, p.id), myL = A.leaseOf(w, p), nL = A.leaseOf(w, n), npc = n.controller !== "player" && n.id !== p.id;
+      if (npc && canAskHand(w, n) && (e.handHeard || {})[n.id] === w.day) jobL.push(["give", O("제가 일손이 돼 볼게요", `${(JOBS[n.job] || {}).name || "그"} 일을 하게 된다`, () => askHand(w, s), "quest")]);   /* 일손을 구한다는 말을 오늘 들었을 때만 */
+      if (npc && myH && myH.boss === n.id) jobL.push(["give", O("일을 그만두겠어요", "일손을 그만둔다", () => quitHand(w, s))]);
+      const mineN = A.hiresOf(w, p.id).find((h) => h.hand === n.id);
+      if (npc && mineN) jobL.push(["give", O("이제 그만 나와도 돼요", "일손을 내보낸다", () => dismissHand(w, s, mineN), "harm")]);
+      else if (npc && adult && myL && n.town === myL.town && !nL && !A.hireOfHand(w, n.id) && A.hiresOf(w, p.id).length < (A.HIRE_MAX[myL.kind] || 1)) jobL.push(["give", O(`제 ${A.LEASE_NAME[myL.kind]}에서 일해 볼래요?`, `하루 ${handWage(p)}닢`, () => offerHand(w, s), "quest")]);
+    }
     if (n.job === "builder" && adult && p.home) jobL.push(["give", O("집을 고치고 싶어요", e.reno ? (e.reno.builder === n.id ? `공사 중 · ${Math.max(0, e.reno.until - w.day)}일 남음` : "다른 목수가 공사 중") : "넓히기·지붕·벽·바닥", () => renoMenu(w, s), "quest")]);
     if (p.job === "builder" && adult && n.id !== p.id && n.gold >= 40 && canHelp(w, n) && op >= -10 && A.buildJob(w, n)) jobL.push(["give", O("집에 고칠 데 없어요?", "목수로서 일감을 얻는다", () => askBuild(w, s), "quest")]);
     if (adult && canLearn.length && (acq || storyStep)) jobL.push(["give", O("무언가 가르쳐 줄 수 있어요?", `${canLearn.map((k) => A.KNOW(k).name).join(", ")}`, () => learnMenu(w, s, canLearn), "quest")]);
@@ -2089,9 +2098,20 @@
     if (away) { s.say("npc", `${jo(away.name, "이/가")} 전선에 나가 있어요. 매일 밤 무사하길 빌어요.`); s.options = [O("무사히 돌아올 거예요", "", () => { adjust(n, p.id, 5); s.say("npc", "…그렇겠죠. 고마워요."); toMenu(w, s); }), back(w, s)]; return; }
     // 6) 일 이야기
     const jt = jobTalk(w, n);
+    const real = jt.cue && jt.cue.kind !== "job" && canHelp(w, n); /* 일거리는 진짜 필요(밭·품귀·지침·제철 부탁)가 있을 때만 */
+    // 일손을 구한다 (지시서 016): 정말 구하는 사람만, 급한 부탁이 없을 때 말을 꺼낸다
+    if (!real && A.seeksHand(w, n)) {
+      const L = A.leaseOf(w, n), wage = handWage(n), e = EX(w);
+      s.say("npc", pick(w, [`요즘 ${A.LEASE_NAME[L.kind]} 일이 많아서 일손을 구하고 있어요. 하루 ${wage}닢 줄 수 있는데.`, `일손이 하나 있으면 좋겠어요. 하루 ${wage}닢이면 될까 싶은데, 마땅한 사람이 없네요.`]));
+      if (canAskHand(w, n)) {
+        e.handHeard = e.handHeard || {}; e.handHeard[n.id] = w.day;
+        s.options = [O("제가 해 볼게요", `${(JOBS[n.job] || {}).name || "그"} 일을 하게 된다`, () => askHand(w, s), "quest"), O("좋은 사람 있으면 알려 줄게요", "", () => { s.say("npc", "고마워요."); toMenu(w, s); }), back(w, s)];
+        return;
+      }
+      toMenu(w, s); return;
+    }
     s.jobCue = jt.cue || null;
     s.say("npc", jt.text);
-    const real = jt.cue && jt.cue.kind !== "job" && canHelp(w, n); /* 일거리는 진짜 필요(밭·품귀·지침·제철 부탁)가 있을 때만 */
     s.options = [...(real ? [O("도울 일 있어요?", "부탁을 들어준다", () => offerJob(w, s), "quest")] : [O("수고 많아요", "", () => { s.say("me", "수고 많아요."); adjust(n, p.id, 1); s.say("npc", react(n, "thanks")); toMenu(w, s); })]), O("그렇군요", "", () => toMenu(w, s))];
   }
   function revengeOptions(w, s, n, t) {
@@ -2215,6 +2235,49 @@
     toMenu(w, s);
   }
   // ---- 부탁
+  /* ---- 016 일손 (engine 013의 hire · unhire를 쓴다) */
+  /** 플레이어가 이 사람의 일손이 될 수 있는가: 그 사람이 일손을 구하는 중이고, 나는 같은 마을에 일터 · 고용이 없다 */
+  const canAskHand = (w, n) => { const p = w.player, L = A.leaseOf(w, n); return !!L && L.town === p.town && A.seeksHand(w, n) && !A.hireOfHand(w, p.id) && !A.leaseOf(w, p); };
+  const handWage = (boss) => Math.max(1, Math.round(((JOBS[boss.job] && JOBS[boss.job].income) || [1, 2])[0]));
+  function askHand(w, s) {
+    tick5(s);
+    const p = w.player, n = w.npcs[s.nid], wage = handWage(n), J = JOBS[n.job] || {};
+    s.say("me", "제가 일손이 돼 볼게요.");
+    if ((n.gold || 0) < wage * 30) s.say("npc", "지금은 품삯 줄 형편이 안 돼요.");
+    else if (opinion(n, p.id) < 0) s.say("npc", "아직 당신을 잘 몰라서요.");
+    else {
+      const h = A.hire(w, n, p, true);
+      if (h) { s.say("npc", `좋아요. 하루 ${h.wage}닢 드릴게요. 내일부터 나와요.`); s.say("sys", `${J.name || "그"} 일을 하게 되었다. 이 마을에서 일하면 품삯을 받는다.`); }
+      else s.say("npc", "지금은 일손을 더 둘 수 없어요.");
+    }
+    toMenu(w, s);
+  }
+  function quitHand(w, s) {
+    tick5(s);
+    const p = w.player, n = w.npcs[s.nid], h = A.hireOfHand(w, p.id);
+    s.say("me", "일을 그만두겠어요.");
+    if (h && h.boss === n.id) { A.unhire(w, h, "스스로 그만두어"); s.say("npc", "그래요. 그동안 고마웠어요."); }
+    toMenu(w, s);
+  }
+  function offerHand(w, s) {
+    tick5(s);
+    const p = w.player, n = w.npcs[s.nid], L = A.leaseOf(w, p), wage = handWage(p);
+    s.say("me", `제 ${A.LEASE_NAME[L.kind]}에서 일해 볼래요? 하루 ${wage}닢 드릴게요.`);
+    const inc = (j) => { const I = JOBS[j] && JOBS[j].income; return I ? (I[0] + I[1]) / 2 : 0; };
+    const fits = n.job === p.job || inc(n.job) < inc(p.job);
+    if (opinion(n, p.id) < 0) s.say("npc", "당신 밑에서는 좀…");
+    else if (!fits || n.apprentice || n.towerLord || n.towerApprentice) s.say("npc", "지금 하는 일이 있어서요.");
+    else { const h = A.hire(w, p, n); if (h) s.say("npc", "좋아요. 내일부터 나갈게요."); else s.say("npc", "지금은 어렵겠어요."); }
+    toMenu(w, s);
+  }
+  function dismissHand(w, s, h) {
+    tick5(s);
+    const p = w.player, n = w.npcs[s.nid];
+    s.say("me", "이제 그만 나와도 돼요.");
+    A.unhire(w, h, "주인이 내보내"); adjust(n, p.id, -5);
+    s.say("npc", "…알겠어요.");
+    toMenu(w, s);
+  }
   function borrow(w, s) {
     tick5(s);
     const p = w.player, n = w.npcs[s.nid];
