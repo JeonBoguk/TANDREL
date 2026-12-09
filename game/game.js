@@ -35,6 +35,9 @@
   const FIELD_BOX = { x0: -4, x1: 4, y0: 11, y1: 15 };
   /* 공동 우리 자리 (docs/RANCH.md 4): 울타리 테두리(마을 가운데에서). 앞에서부터 지형 · 건물 · 길 · 새 집 터와 겹치지 않는 첫 자리.
    *  밭 아래 큰길 서쪽(5×3) → 동쪽(4×3) → 밭 왼쪽 여관 아래(3×3). 문은 윗줄 가운데 */
+  /* 빌리는 밭(지시서 015, docs/CAREER.md 2): 마을 틀 바깥 양옆 · 아래의 작은 울타리 밭 후보. 울타리 포함 6×5, 안쪽 4×3. 앞에서부터 쓸 수 있는 자리를 마을마다 넷까지 */
+  const PLOT_SITES = [{ x0: -24, x1: -19, y0: 10, y1: 14 }, { x0: 19, x1: 24, y0: 10, y1: 14 }, { x0: -6, x1: -1, y0: 24, y1: 28 }, { x0: 2, x1: 7, y0: 24, y1: 28 },
+    { x0: -24, x1: -19, y0: -11, y1: -7 }, { x0: 19, x1: 24, y0: -11, y1: -7 }, { x0: -14, x1: -9, y0: 24, y1: 28 }, { x0: 10, x1: 15, y0: 24, y1: 28 }, { x0: -24, x1: -19, y0: 16, y1: 20 }, { x0: 19, x1: 24, y0: 16, y1: 20 }];
   const PEN_SITES = [{ x0: -8, x1: -2, y0: 18, y1: 22 }, { x0: 2, x1: 7, y0: 18, y1: 22 }, { x0: -10, x1: -6, y0: 12, y1: 16 }];
   /* 사람이 늘면 새로 짓는 집 자리 (hid 6부터). 앞의 셋은 마을 안 빈터, 뒤(wide)는 울타리 밖으로 마을을 넓혀 짓는 자리.
    * 지형(물·절벽·밭)이나 다른 건물과 겹치는 자리는 그 마을에선 쓰지 않는다 (houseSlots) */
@@ -332,6 +335,34 @@
       pens[town] = { town, x0: X0 + 1, x1: X1 - 1, y0: Y0 + 1, y1: Y1 - 1, gx, gy: Y0 };
       places.push({ town, kind: "ranch", name: "공동 우리", x: X1, y: Y0 - 1 });   /* 목동 일터: 문에서 비켜 오른쪽 모서리 위 (문 앞에서는 문 열기가 먼저) */
     }
+    /* 빌리는 밭 자리: 빌렸든 안 빌렸든 지도 모양으로만 정한다(언제나 같은 곳). 빌린 자리(mods["#plots"])만 울타리와 밭을 그린다 */
+    const plots = {}, PL = mods["#plots"] || {}, taken = new Uint8Array(MW * MH);
+    for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
+      const hold = (x, y) => EXTRA_HOUSES.some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);
+      const door = (x, y) => buildings.some((o) => o.door[0] === x && o.door[1] === y);
+      const other = (x, y) => Object.entries(TOWN_POS).some(([id, [ox, oy]]) => id !== town && x >= ox + TOWN_BOX.x0 - 3 && x <= ox + TOWN_BOX.x1 + 4 && y >= oy + TOWN_BOX.y0 - 3 && y <= oy + TOWN_BOX.y1 + 4);   /* 옆 마을 땅(과 그 둘레 두 칸)에 걸치지 않는다 */
+      const ok = (s) => { const gx = cx + Math.floor((s.x0 + s.x1) / 2);
+        for (let y = cy + s.y0 - 1; y <= cy + s.y1 + 1; y++) for (let x = cx + s.x0 - 1; x <= cx + s.x1 + 1; x++) {
+          if (!inb(x, y) || other(x, y) || taken[I(x, y)]) return false;
+          const c = getT(x, y), o = obj[I(x, y)], rim = y < cy + s.y0 || y > cy + s.y1 || x < cx + s.x0 || x > cx + s.x1;   /* 둘레 한 칸: 다른 밭 · 우리와 붙지 않게, 문 앞은 밟을 수 있게 */
+          if (rim) { if (taken[I(x, y)] || solid[I(x, y)] >= 0 || o === O.FENCE || o === O.GATE || (y === cy + s.y0 - 1 && x === gx && ([T.WATER, T.DEEP, T.CLIFF, T.FIELD].includes(c) || solid[I(x, y)] >= 0 || BLOCK_OBJ.has(o)))) return false; continue; }
+          if (solid[I(x, y)] >= 0 || door(x, y) || (o && o !== O.FLOWER) || ![T.GRASS, T.FLOOR, T.SAND, T.DIRT].includes(c) || onRoad[I(x, y)] || hold(x, y)) return false;
+        }
+        return true; };
+      const list = [], fixed = (mods["#plotSites"] || {})[town];   /* 한 번 고른 자리는 세계에 적어 두고 그대로 쓴다: 길이 넓어지거나 집이 서도 빌린 밭이 옮겨 가지 않게 */
+      for (const s of fixed ? fixed.map(([x0, y0]) => ({ x0, y0, x1: x0 + 5, y1: y0 + 4 })) : PLOT_SITES) { if (list.length >= 4) break; if (!fixed && !ok(s)) continue;
+        const X0 = cx + s.x0, X1 = cx + s.x1, Y0 = cy + s.y0, Y1 = cy + s.y1, gx = Math.floor((X0 + X1) / 2), slot = list.length + 1;
+        for (let y = Y0 - 1; y <= Y1 + 1; y++) for (let x = X0 - 1; x <= X1 + 1; x++) taken[I(x, y)] = 1;
+        for (let y = Y0 - 1; y <= Y1 + 4; y++) for (let x = X0 - 3; x <= X1 + 3; x++) if (inb(x, y)) clear[I(x, y)] = 1;   /* 들의 나무를 두지 않는다: 빌리면 그 자리에 밭이 선다. 아래는 넉넉히(나무 갓이 울타리를 가린다) */
+        const owner = (PL[town] || {})[slot];
+        if (owner !== undefined) {
+          for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = I(x, y), edge = y === Y0 || y === Y1 || x === X0 || x === X1; if (!edge) setT(x, y, T.FIELD);   /* 울타리 밑은 둘레 땅 그대로 */ obj[i] = edge && !(y === Y0 && x === gx) ? O.FENCE : 0; }
+          if (owner) places.push({ town, kind: "plot", slot, name: `${owner}네 밭`, x: gx, y: Y0 - 1 });
+        }
+        list.push({ slot, x0: X0 + 1, x1: X1 - 1, y0: Y0 + 1, y1: Y1 - 1, gx, gy: Y0, rel: [s.x0, s.y0] });   /* x0~y1은 밭 안쪽(심는 칸) */
+      }
+      if (list.length) plots[town] = list;
+    }
     // 건물 곁 살림살이(통·상자·장작·화분…): 앞쪽 양 모서리 바로 옆 풀밭에 한 칸씩. 무엇인지는 화면이 옆 건물 종류로 고른다.
     // 문 앞길·다른 건물·길과 겹치지 않는 칸에만, 자리마다 정해진 운으로(모든 건물에 다 놓지는 않는다)
     for (const bd of buildings) {
@@ -378,7 +409,7 @@
       else if (t === T.WASTE) obj[i] = r < 0.03 ? O.ROCK : 0;
       else if (t === T.SAND) obj[i] = r < 0.01 ? O.ROCK : 0;
     }
-    return { tile, obj, solid, buildings, places, I, getT, inb, creeks, pens, sig: defs.map((t) => t.id).join(",") };
+    return { tile, obj, solid, buildings, places, I, getT, inb, creeks, pens, plots, sig: defs.map((t) => t.id).join(",") };
   }
   const REALM = { gx: 0, gy: 0, y1: -1 };   /* 마계 땅의 자리 (buildMap이 채운다) */
   const MAP = buildMap(A.CONTENT.towns);
@@ -425,6 +456,8 @@
     if (Object.keys(extra).length) out["#houses"] = extra;
     const td = w && w.land && w.land.townDev; if (td) { const dv = {}; for (const [t, d] of Object.entries(td)) dv[t] = { ...d.lv, site: d.proj && d.proj.started ? d.proj.fac : null }; out["#dev"] = dv; }   // 마을 발전 단계
     const rd = w && w.roads; if (rd && (Object.keys(rd.t || {}).length || Object.keys(rd.l || {}).length)) out["#roads"] = { t: { ...rd.t }, l: { ...rd.l } };   // 길 등급 (엔진 roadLife)
+    if (w && w.land && w.land.plotSites) out["#plotSites"] = w.land.plotSites;
+    for (const a of Object.values((w && w.assets) || {})) if (a.kind === "plot" && a.owner !== null && a.owner !== undefined) { const n = w.npcs[a.owner]; (out["#plots"] = out["#plots"] || {})[a.town] = { ...(out["#plots"] || {})[a.town], [a.slot]: n ? n.name : "" }; }   // 빌린 밭 (지시서 015)
     for (const [town, h] of Object.entries((w && w.innMods) || {})) { const o = out[town] = out[town] || { dx: 0, dw: 0, dh: 0 }; o.dx += h.dx || 0; o.dw += h.dw || 0; o.dh += h.dh || 0; }
     return out;
   }
@@ -603,6 +636,12 @@
     MAP.sig = sig;
     MAP.ver = (MAP.ver || 0) + 1;
     walkers.clear(); if (w.land) stampRests(w);
+    if (w.land) { const ps = w.land.plotSites = w.land.plotSites || {}; let add = false;
+      for (const [town, list] of Object.entries(MAP.plots || {})) if (!ps[town]) { ps[town] = list.map((q) => q.rel); add = true; }
+      if (add) MAP.sig = defs.map((t) => t.id).join(",") + JSON.stringify(homeMods(w)); }   /* 그림은 같다: 서명만 새로 */
+    { const farm = w.ext && w.ext.farm; if (farm) for (const [town, list] of Object.entries(MAP.plots || {})) for (const pl of list) {   /* 돌려주거나 넘긴 밭: 심어 둔 것은 두고 간다 */
+      const a = (w.assets || {})[`plot:${town}:${pl.slot}`], own = a ? a.owner : null;
+      for (let y = pl.y0; y <= pl.y1; y++) for (let x = pl.x0; x <= pl.x1; x++) { const f = farm[fkey(x, y)]; if (f && (own === null || own === undefined || f.owner !== own)) delete farm[fkey(x, y)]; } } }
     return true;
   }
   function objAt(w, x, y) {
@@ -841,9 +880,16 @@
     const cur = insideBuilding(w);
     return !!cur && cur.id === bd.id;
   }
+  /** 빌리는 밭 자리: 그 칸이 든 밭 { town, slot, ... }. rim이면 울타리 칸까지 */
+  function plotAt(x, y, rim) {
+    const d = rim ? 1 : 0;
+    for (const [town, list] of Object.entries(MAP.plots || {})) for (const pl of list) if (x >= pl.x0 - d && x <= pl.x1 + d && y >= pl.y0 - d && y <= pl.y1 + d) return { town, ...pl };
+    return null;
+  }
   function townAt(x, y) {
     for (const [id, [cx, cy]] of Object.entries(TOWN_POS))
       if (x >= cx + TOWN_BOX.x0 - 1 && x <= cx + TOWN_BOX.x1 + 2 && y >= cy + TOWN_BOX.y0 - 1 && y <= cy + TOWN_BOX.y1 + 2) return id;
+    { const pl = plotAt(x, y, true); if (pl) return pl.town; }   // 빌리는 밭 자리(울타리까지)도 그 마을 땅이다
     // 울타리 밖으로 넓힌 마을: 새로 지은 집과 그 앞마당까지 그 마을이다
     for (const b of MAP.buildings) if (b.hid >= 9 && x >= b.x - 2 && x <= b.x + b.w + 2 && y >= b.y - 2 && y <= b.y + b.h + 3) return b.town;
     for (const [id, P] of Object.entries(MAP.pens || {})) if (x >= P.x0 - 2 && x <= P.x1 + 3 && y >= P.y0 - 2 && y <= P.y1 + 3) return id;   // 공동 우리와 그 둘레도 그 마을이다 (docs/RANCH.md 4)
@@ -2575,6 +2621,7 @@
     const p = w.player, t = MAP.getT(x, y);
     if (objAt(w, x, y) && objAt(w, x, y) !== O.FLOWER) return false;
     if (MAP.solid[MAP.I(x, y)] >= 0) return false;
+    if (t === T.FIELD) { const pl = plotAt(x, y); if (pl) { const a = (w.assets || {})[`plot:${pl.town}:${pl.slot}`]; return !!a && a.owner === p.id; } }   // 빌린 밭은 빌린 사람만
     if (t === T.FIELD) return townAt(x, y) === p.town; // 공동 밭은 그 마을 사람만
     if (t === T.GRASS && p.home) {
       const h = homeBuilding(w);
@@ -3067,7 +3114,7 @@
     if (fieldCache.has(bd)) return fieldCache.get(bd);
     const LL = lordLandOf(bd.el), want = new Set(LL.tiles), out = [], cx = bd.x + 2, cy = bd.y + 2;
     for (let y = cy - 13; y <= cy + 13; y++) for (let x = cx - 13; x <= cx + 13; x++) {
-      if (!MAP.inb(x, y) || x < 6 || y < 8 || x > MW - 7 || y > MH - 6 || dist(x, y, cx, cy) < 4 || dist(x, y, cx, cy) > 13 || MAP.solid[MAP.I(x, y)] >= 0 || !walkable(w, x, y)) continue;
+      if (!MAP.inb(x, y) || x < 6 || y < 8 || x > MW - 7 || y > MH - 6 || dist(x, y, cx, cy) < 4 || dist(x, y, cx, cy) > 13 || MAP.solid[MAP.I(x, y)] >= 0 || !walkable(w, x, y) || plotAt(x, y)) continue;
       const on = want.has(MAP.getT(x, y)), by = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => want.has(MAP.getT(x + dx, y + dy)));
       if (LL.edge ? by : on) out.push([x, y]);
     }
@@ -4131,7 +4178,7 @@
     const fp = placeOf(town, "fields"); if (!fp) return [];
     const e = ext(w), out = [];
     for (let y = fp.y - 14; y <= fp.y + 14; y++) for (let x = fp.x - 14; x <= fp.x + 14; x++) {
-      if (MAP.getT(x, y) !== T.FIELD || townAt(x, y) !== town || MAP.solid[MAP.I(x, y)] >= 0) continue;
+      if (MAP.getT(x, y) !== T.FIELD || townAt(x, y) !== town || MAP.solid[MAP.I(x, y)] >= 0 || plotAt(x, y)) continue;   // 빌린 밭은 공동 밭 일에 넣지 않는다
       const f = e.farm[fkey(x, y)];
       const ok = kind === "till" ? !f && canTill(w, x, y) : kind === "plant" ? f && !f.crop : kind === "water" ? f && f.crop && !f.crop.dead && f.watered !== w.day
         : kind === "reap" ? (f && f.crop && !f.crop.dead && CROPS[f.crop.type] && f.crop.g >= CROPS[f.crop.type].days) || (!f && !objAt(w, x, y)) : false;
@@ -4690,7 +4737,7 @@
           const fl = A.freeLease(w, pl.town, kind);
           if (fl) add({ id: "lease:take", label: `${A.LEASE_NAME[kind]} 빌리기 (철마다 ${fl.rent}닢)`, min: 20, e: 0, hint: `첫 세 ${fl.rent}닢 · 품삯 1.25배`, ok: (p.gold || 0) >= fl.rent, why: `첫 세 ${fl.rent}닢이 모자란다` });
         }
-        if (myL) add({ id: "lease:end", label: `빌린 ${A.LEASE_NAME[myL.kind]} 돌려주기`, min: 20, e: 0, hint: `세 ${myL.rent}닢 · 다음 ${myL.due}일` });
+        if (myL) add({ id: "lease:end", label: `빌린 ${A.LEASE_NAME[myL.kind]} 돌려주기`, min: 20, e: 0, hint: `세 ${myL.rent}닢 · 다음 ${myL.due}일${myL.kind === "plot" ? " · 심은 것은 두고 간다" : ""}` });
         const myD = A.debtOf(w, p);
         if (!myD) {
           const amt = kind ? A.LEASE_RENT[kind] * 3 : 20;
@@ -5108,7 +5155,7 @@
 
   const G = { boardCoach, rideFare, lifeState,
     CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
-    MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
+    MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding,

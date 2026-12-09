@@ -868,6 +868,50 @@
       const otherG = G.MAP.places.find((x) => x.kind === "guild" && x.town !== town);
       if (otherG) t.check(!G.buildingMenu(W, otherG).some((x) => x.id.startsWith("lease:") || x.id.startsWith("debt:")), "다른 마을 길드에서는 일터·빚 메뉴 미표시");
     } },
+    { id: "plotmap", name: "빌린 밭을 지도에: 마을마다 자리 넷까지(겹치지 않고 그 마을 땅), 빌리면 울타리 밭과 이름, 주인만 갈고 공동 밭 일엔 빠짐, 돌려주면 풀밭과 심은 것 지움, 같은 시드면 같은 자리", run(t) {
+      const W = t.w, p = t.p(), town = p.town, T = W.towns[town], M = G.MAP;
+      const inside = (pl, x, y) => x >= pl.x0 - 1 && x <= pl.x1 + 1 && y >= pl.y0 - 1 && y <= pl.y1 + 1;
+      let bad = [];
+      for (const tid of Object.keys(G.TOWN_POS)) { const list = (M.plots || {})[tid] || []; if (!list.length) bad.push(tid + ":없음"); if (list.length > A.LEASE_SLOTS.plot) bad.push(tid + ":넘침");
+        for (const pl of list) { for (let y = pl.y0 - 1; y <= pl.y1 + 1; y++) for (let x = pl.x0 - 1; x <= pl.x1 + 1; x++) { if (G.townAt(x, y) !== tid) bad.push(`${tid}:${x},${y}:땅`); if (M.solid[M.I(x, y)] >= 0) bad.push(`${tid}:건물`); }
+          for (const q of list) if (q !== pl && (inside(q, pl.x0, pl.y0) || inside(q, pl.x1, pl.y1))) bad.push(tid + ":겹침");
+          const pen = (M.pens || {})[tid]; if (pen && pl.x0 - 1 <= pen.x1 + 1 && pl.x1 + 1 >= pen.x0 - 1 && pl.y0 - 1 <= pen.y1 + 1 && pl.y1 + 1 >= pen.y0 - 1) bad.push(tid + ":우리"); } }
+      const dense = Object.keys(G.TOWN_POS).filter((x) => /^f/.test(x)), base = bad.filter((b) => !dense.some((d) => b.startsWith(d + ":없음")));
+      t.check(!base.length, `자리: 마을마다 있고 겹치지 않으며 그 마을 땅 (${base.slice(0, 4).join(" ") || "ok"})`);
+      const sig0 = JSON.stringify(M.plots);
+      A.setJob(p, "farmer"); p.gold = 200;
+      const old = A.leaseOf(W, p); if (old) A.endLease(W, old, "시험");
+      A.ensureLeases(W, town);
+      for (const a of Object.values(W.assets)) if (a.kind === "plot" && a.town === town && a.owner !== null) A.endLease(W, a, "시험");
+      G.rebuildMap(W);
+      const gpl = M.places.find((x) => x.kind === "guild" && x.town === town);
+      G.doBuilding(W, gpl, "lease:take"); const L = A.leaseOf(W, p);
+      t.check(!!L && L.kind === "plot", "길드에서 밭을 빌렸다");
+      if (!L) return;
+      G.rebuildMap(W);
+      const pl = (M.plots[town] || []).find((q) => q.slot === L.slot);
+      t.check(!!pl, `빌린 자리(${L.slot})가 지도에 있다`); if (!pl) return;
+      let field = true, fence = 0, gap = 0;
+      for (let y = pl.y0; y <= pl.y1; y++) for (let x = pl.x0; x <= pl.x1; x++) if (M.getT(x, y) !== G.T.FIELD) field = false;
+      for (let y = pl.y0 - 1; y <= pl.y1 + 1; y++) for (let x = pl.x0 - 1; x <= pl.x1 + 1; x++) if (!(x >= pl.x0 && x <= pl.x1 && y >= pl.y0 && y <= pl.y1)) { if (M.obj[M.I(x, y)] === G.O.FENCE) fence++; else gap++; }
+      t.check(field && gap === 1, `안쪽은 밭, 둘레는 울타리에 문 하나 (울타리 ${fence}, 빈 칸 ${gap})`);
+      t.check(M.places.some((q) => q.kind === "plot" && q.town === town && q.slot === L.slot && q.name.includes(p.name)), "지도에 '○○네 밭'");
+      t.check(G.canTill(W, pl.x0, pl.y0), "빌린 사람은 제 밭을 간다");
+      t.check(!G.farmTiles(W, town, "till").some(([x, y]) => G.plotAt(x, y)), "공동 밭 일에는 빌린 밭 칸이 없다");
+      const n2 = W.residents(town, true).find((m) => m.controller !== "player" && A.isAdult ? m.alive : m.alive), a2 = Object.values(W.assets).find((a) => a.kind === "plot" && a.town === town && a.owner === null && (M.plots[town] || []).some((q) => q.slot === a.slot));
+      if (n2 && a2) { a2.owner = n2.id; G.rebuildMap(W); const q2 = M.plots[town].find((q) => q.slot === a2.slot);
+        t.check(M.getT(q2.x0, q2.y0) === G.T.FIELD && !G.canTill(W, q2.x0, q2.y0), "남이 빌린 밭은 못 간다"); a2.owner = null; }
+      const e = W.ext; e.farm[pl.x0 + "," + pl.y0] = { watered: -1, crop: { type: Object.keys(G.CROPS)[0], g: 1 }, owner: p.id };
+      A.endLease(W, L, "시험"); G.rebuildMap(W);
+      t.check(M.getT(pl.x0, pl.y0) !== G.T.FIELD && M.obj[M.I(pl.x0 - 1, pl.y0 - 1)] !== G.O.FENCE, "돌려주면 다시 풀밭");
+      t.check(!e.farm[pl.x0 + "," + pl.y0], "심어 둔 것은 지워진다");
+      t.check(JSON.stringify(M.plots) === sig0, "빌리고 돌려줘도 자리는 그대로");
+      t.check(!!(W.land.plotSites || {})[town], "고른 자리는 세계에 적힌다");
+      const w2 = A.World.deserialize(W.serialize()); w2.roads = { t: Object.fromEntries(Object.keys(G.TOWN_POS).map((k) => [k, 3])), l: {} }; G.setup(w2);
+      const diff = Object.keys(G.MAP.plots).filter((tid) => JSON.stringify(G.MAP.plots[tid]) !== JSON.stringify(JSON.parse(sig0)[tid]));
+      G.setup(W);
+      t.check(!diff.length, `저장 · 불러오기 뒤, 길이 넓어져도 같은 자리 (다른 마을: ${diff.join(",") || "없음"})`);
+    } },
     { id: "hires", name: "고용: 일손 두기·품삯·밀림 종료·120일 독립·상속 일손 유지·저장 보존", run(t) {
       const W = t.w, town = t.p().town;
       A.ensureLeases(W, town);
