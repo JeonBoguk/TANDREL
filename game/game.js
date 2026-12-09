@@ -5146,8 +5146,10 @@
       /* 가게(마을 금고)가 가진 돈만큼만 산다. 금고가 모자라면 그 마을 상인이 제 돈으로 사 간다 (돈은 생겨나지 않는다, 지시서 023 · 027) */
       const it = id.split(":")[1], pr1 = sellPrice(w, it), have = sellCount(w, it);
       const mer = w.residents(town.id, true).filter((m) => m.job === "merchant" && m.controller !== "player").sort((a, b) => (b.gold || 0) - (a.gold || 0))[0];
-      const O = A.outsideOf(w), fromT = (town.treasury || 0) >= pr1, payer = fromT ? null : mer && mer.gold >= pr1 ? mer : null;   // 둘 다 없으면 떠돌이 장사꾼(바깥 주머니)
-      const n = Math.min(have, Math.floor((fromT ? town.treasury : payer ? payer.gold : O.gold) / pr1)), v = pr1 * n;
+      const O = A.outsideOf(w), cap = (g) => Math.min(have, Math.floor((g || 0) / pr1));   // 금고 → 상인 → 떠돌이 장사꾼(바깥 주머니) 차례로, 다 살 수 있는 쪽, 없으면 가장 많이 사는 쪽
+      const who = [["t", cap(town.treasury)], ["m", mer ? cap(mer.gold) : 0], ["o", cap(O.gold)]].reduce((b, x) => (b[1] >= have || x[1] <= b[1] ? b : x));
+      const fromT = who[0] === "t", payer = who[0] === "m" ? mer : null;
+      const n = who[1], v = pr1 * n;
       if (!(have > 0)) return { text: "팔 것이 없다." };
       if (!(n > 0)) return { text: "물건 살 돈이 있는 사람이 없다고 한다." };
       if (fromT) town.treasury -= v; else if (payer) payer.gold -= v; else O.gold -= v;

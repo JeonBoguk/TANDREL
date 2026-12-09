@@ -127,7 +127,7 @@
     if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind", "land_buy", "land_sell", "land_rent", "land_heir", "land_fallow", "union_found", "union_end", "union_head", "union_help", "debt", "debt_paid", "debt_late", "debt_default", "hire", "hire_end", "hand_out"].includes(kind)) return "살림·장사";
     return "사람들";
   }
-  function afterTick(w) { matchTick(w); checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); dreamTick(w); levyTick(w); farmChores(w); choreTick(w); earlyVisits(w); }
+  function afterTick(w) { matchTick(w); loveTick(w); checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); dreamTick(w); levyTick(w); farmChores(w); choreTick(w); earlyVisits(w); }
   /* ---------------------------------------------------------------- 첫 사흘: 사람이 먼저 찾아온다
    *  첫날 낮: 마음씨 좋은 이웃이 먹을 것을 들고 인사하러 온다 · 이튿날 아침: 선배(없으면 촌장)가 어떻게 지내는지 들여다본다 ·
    *  이튿날~사흘째 오후: 이웃이 작은 부탁을 한다. ext.early = { day, done: {welcome, checkin, favor} }. 다가올 사람은 걸어와서 말을 건다(walker.seek) */
@@ -1427,12 +1427,12 @@
     C[a] = { to, day: w.day, how, sure: !!sure }; return C[a];
   }
   /** 짝사랑을 털어놓았을 때 세 갈래 (요즘 어때요 · 속 깊은 이야기 · 확인 말이 같이 쓴다) */
-  function crushOptions(w, s, n, z, done = () => toMenu(w, s)) {
+  function crushOptions(w, s, n, z, done = () => toMenu(w, s), again = false) {
     const p = w.player;
     noteCrush(w, n.id, z.id, "told", true);
     return [
       O("응원할게요", "", () => { adjust(n, p.id, 4); s.say("npc", "고마워요… 용기 내 볼게요."); done(); }),
-      O("내가 다리를 놓아 줄게요", "미션이 생긴다", () => { s.say("me", `내가 ${z.name}에게 슬쩍 말해 볼게요.`); s.say("npc", "정말요?! 부탁해요!"); addMission(w, { type: "match", a: n.id, b: z.id, from: n.id, reward: 0 }); done(); }, "quest"),
+      O("내가 다리를 놓아 줄게요", "미션이 생긴다", () => { s.say("me", `내가 ${z.name}에게 슬쩍 말해 볼게요.`); s.say("npc", "정말요?! 부탁해요!"); addMission(w, { type: "match", a: n.id, b: z.id, from: n.id, reward: 0, ...(again ? { again: true } : {}) }); done(); }, "quest"),
       O("그 사람은 별로인데요", "", () => {
         s.say("me", `${jo(z.name, "은/는")} 좀 별로인데요.`); s.say("npc", "…그래요? 왜요?");
         const bad = [...p.known].map((id) => w.events[id]).filter((e) => e && e.actor === z.id && WRONG.has(e.kind)).sort((a, b) => b.day - a.day)[0];
@@ -1457,6 +1457,11 @@
     const I = A.illOf(n); if (I) out.push({ key: "ill", score: (0.6 + (I.hurt ? 0.1 : 0) + Math.max(0, 6 - n.health) * 0.1) * worry });
     const good = n.mem.map((m) => w.events[m.e]).filter((e) => e && w.day - e.day < 20 && ((["marriage", "birth"].includes(e.kind) && (e.actor === n.id || e.target === n.id)) || (["build_done", "apprentice_done"].includes(e.kind) && (e.actor === n.id || e.target === n.id)))).sort((a, b) => b.day - a.day)[0];
     if (good) out.push({ key: "good", good, score: 0.9 });
+    const recent = (k) => w.events.filter((x) => x && x.kind === k && (x.actor === n.id || x.target === n.id) && w.day - x.day < 30).sort((a, b) => b.day - a.day)[0];
+    const br = recent("breakup"), exId = br && (br.actor === n.id ? br.target : br.actor), ex = exId !== undefined && exId !== null ? w.npcs[exId] : null;
+    if (ex && ex.alive && ex.id !== p.id && n.lover === null && ex.lover === null && opinion(n, ex.id) >= 40 && opinion(n, p.id) >= 20) out.push({ key: "ex", z: ex, score: 0.75 });   // 030 화해시키기
+    const rj = recent("rejected");
+    if (rj && rj.actor === n.id && w.day - rj.day < 7 && (n.mood ?? 0.6) < 0.5 && w.npcs[rj.target] && opinion(n, p.id) >= 10) out.push({ key: "turned", z: w.npcs[rj.target], score: 0.7 });
     if (n.retired) out.push({ key: "retired", score: 0.3 });
     if (n.apprentice && w.npcs[n.apprentice.master]) out.push({ key: "apprentice", score: 0.35 });
     if (n.gold < 5 || n.hunger >= 2) out.push({ key: "poor", score: (0.4 + n.hunger * 0.25 + (n.gold < 2 ? 0.2 : 0)) * worry });
@@ -1651,7 +1656,7 @@
   }
 
   // ---- 평판 (§10): 내가 한 일이 소문을 타고 퍼진 것. 마을마다, 말로만
-  const REP_TITLE = { help: "남을 돕는", gift: "인심 좋은", quest: "부탁을 잘 들어주는", learn: "가르쳐 주는", deed: "큰일을 해낸", hero: "큰일을 해낸", masterwork: "솜씨 좋은", duel: "주먹이 센", insult: "말이 거친", theft: "손버릇 나쁜", pickpocket: "손버릇 나쁜", burglary: "손버릇 나쁜", extort: "남을 겁주는", assault: "주먹을 휘두르는", murder: "무서운", marriage: "혼례를 올린", bandits_beaten: "산적을 물리친", follow_founder: "새 나라를 꿈꾸는", forgive: "너그러운" };
+  const REP_TITLE = { help: "남을 돕는", gift: "인심 좋은", quest: "부탁을 잘 들어주는", learn: "가르쳐 주는", deed: "큰일을 해낸", hero: "큰일을 해낸", masterwork: "솜씨 좋은", duel: "주먹이 센", insult: "말이 거친", theft: "손버릇 나쁜", pickpocket: "손버릇 나쁜", burglary: "손버릇 나쁜", extort: "남을 겁주는", assault: "주먹을 휘두르는", murder: "무서운", marriage: "혼례를 올린", bandits_beaten: "산적을 물리친", follow_founder: "새 나라를 꿈꾸는", forgive: "너그러운", cheat: "바람피운", lie_found: "남의 마음을 가지고 노는" };
   const STEAL = new Set(["theft", "pickpocket", "burglary", "extort"]);
   function titleFor(e, viewer) {
     if (viewer && STEAL.has(e.kind)) { const v = valueOf(viewer); if (v === "wealth") return "약삭빠른"; if (v === "harmony") return "못 믿을"; }
@@ -1766,6 +1771,7 @@
     if (praise && !tierL.includes(praise)) g.heart.push(praise);
     if (appt && !tierL.includes(appt)) g.heart.push(appt);
     { const cs = crushSeen(w, n.id), cz = cs && w.npcs[cs.to];   /* 028 확인 말: 소문 · 눈치로만 안 짝사랑 */
+      for (const o of cheatOpts(w, s, n)) g.heart.push(o);
       if (cs && !cs.sure && cz && op >= 10 && !saidToday(w, n.id, "crushask")) g.heart.push(O(`혹시 ${jo(cz.name, "을/를")} 좋아해요?`, "소문을 확인한다", () => { logTalk(w, n.id, "crushask"); crushAsk(w, s, n, cz); }, "heart")); }
     if (adult && !related(p, n) && op >= 25 && !e.missions.some((m) => !m.done && m.type === "visit" && m.to === n.id) && !saidToday(w, n.id, "visit")) g.heart.push(O("집에 놀러 가도 돼요?", "친한 사이라면 초대해 준다", () => { logTalk(w, n.id, "visit"); askVisit(w, s); }, "heart"));
     if (adult && !related(p, n) && near) g.heart.push(...heartOpts(w, s));
@@ -2129,6 +2135,15 @@
     const top = howTopics(w, n)[0];
     if (top) logTalk(w, n.id, "told", top.key);
     if (top && top.key === "lover") { s.say("npc", pick(w, [`요즘 ${jo(w.npcs[n.lover].name, "이랑/랑")} 잘 지내요. 헤헤.`, `사실 ${jo(w.npcs[n.lover].name, "이랑/랑")} 사귀고 있어요. 비밀이에요!`])); s.options = [O("잘 어울려요!", "", () => { adjust(n, p.id, 4); s.say("npc", "정말요? 고마워요!"); toMenu(w, s); }), O("오래가길 바라요", "", () => { s.say("npc", "그러게요."); toMenu(w, s); }), back(w, s)]; return; }
+    if (top && top.key === "ex") {
+      s.say("npc", pick(w, [`${jo(top.z.name, "이랑/랑")} 헤어졌는데… 아직 자꾸 생각나요.`, `${top.z.name} 말이에요… 그때 제가 너무했나 봐요.`]));
+      s.options = crushOptions(w, s, n, top.z, undefined, true); return;
+    }
+    if (top && top.key === "turned") {
+      s.say("npc", pick(w, [`${top.z.name}에게 마음을 말했는데… 안 됐어요.`, "고백했다가 차였어요. 바보 같죠."]));
+      const cheer = (line) => () => { n.mood = Math.min(1, (n.mood ?? 0.6) + 0.25); adjust(n, p.id, 3); s.say("npc", line); toMenu(w, s); };
+      s.options = [O("괜찮아질 거예요", "위로한다", cheer("…고마워요. 조금 나아졌어요.")), O("용기 낸 게 대단해요", "", cheer("그렇게 말해 주니 덜 부끄럽네요.")), back(w, s)]; return;
+    }
     if (top && top.key === "crush") {
       const z = top.z;
       s.say("npc", pick(w, [`사실… ${jo(z.name, "을/를")} 좋아하는 것 같아요. 아무한테도 말하지 마요!`, `${z.name} 있잖아요… 요즘 자꾸 생각나요.`]));
@@ -2497,7 +2512,7 @@
     s.mins += 60;
     s.say("sys", `${jo(n.name, "과/와")} 주점 구석 자리에 마주 앉았다.`);
     s.say("npc", pick(w, ["와 줘서 고마워요. 사실 좀 떨렸어요.", "이런 데서 보니까 새롭네요.", "오늘 하루 어땠어요?"]));
-    const end = (d, line) => { adjust(n, p.id, d); adjust(p, n.id, d / 2); s.say("npc", line); w.record("date", `${jo(p.name, "과/와")} ${jo(n.name, "이/가")} 주점에서 함께 저녁을 보냈다`, { actor: p.id, target: n.id, town: n.town, imp: 3, sent: 2, wr: 0.4 }); toMenu(w, s); };
+    const end = (d, line) => { adjust(n, p.id, d); adjust(p, n.id, d / 2); s.say("npc", line); w.record("date", `${jo(p.name, "과/와")} ${jo(n.name, "이/가")} 주점에서 함께 저녁을 보냈다`, { actor: p.id, target: n.id, town: n.town, imp: 3, sent: 2, wr: 0.4 }); playerCheat(w, n); toMenu(w, s); };
     s.options = [
       O("내 어린 시절 이야기를 들려준다", "", () => { s.say("me", "어릴 땐 말이죠…"); end(10 + n.traits.kindness * 8, "후후, 귀여웠겠네요."); }),
       O(`${JOBS[n.job].name} 일에 대해 묻는다`, "", () => { s.say("me", "일은 어때요? 힘들지 않아요?"); end(10 + n.traits.ambition * 8, "그걸 물어봐 준 사람은 당신이 처음이에요."); }),
@@ -2539,6 +2554,7 @@
       if (m.letter && !st.letter) opts.push(O(`${a.name}의 편지를 건넨다`, "선물 · 편지 전하기", () => ok ? matchLetter(w, s, m) : tired()));
     }
     if (n === a) {
+      if (m.bLikes !== null && m.bLikes !== undefined && m.bLikes >= 0 && m.bLikes !== a.id && !m.crossed && w.npcs[m.bLikes]) opts.push(O(`${b.name} 마음을 알아봤어요`, "엇갈림", () => crossMenu(w, s, m)));
       if (!m.letter && !st.letter) opts.push(O(`${b.name}에게 전할 것 있어요?`, "편지를 맡는다", () => { tick5(s); m.letter = { line: { shy: "…요즘 자꾸 생각나요. 시간 되면 차 한잔 해요.", bold: "너 좋아해. 이번 장날 같이 가자.", proud: "그대 웃음이 내 하루를 밝혀 줘요.", greedy: "그대 웃음이 내 하루를 밝혀 줘요." }[tone(a)] || "같이 있으면 마음이 편해요. 또 봐요.", day: w.day }; s.say("npc", `이거… ${b.name}한테 좀 전해 줄래요?`); s.say("sys", `${a.name}의 편지를 맡았다.`); toMenu(w, s); }));
       if (!m.plan && !m.maybe) opts.push(O("고백하러 가요", "고백 돕기: 자리 · 말 고르기", () => ok ? matchPlan(w, s, m) : tired(), "heart"));
     }
@@ -2585,6 +2601,7 @@
   function matchMeet(w, s, m) {
     const p = w.player, a = w.npcs[m.a], b = w.npcs[m.b]; s.mins += 60; stepUse(w, m, a.id, "meet"); stepUse(w, m, b.id);
     s.say("sys", "주점 구석에 셋이 앉았다.");
+    w.record("match_meet", `${jo(a.name, "과/와")} ${jo(b.name, "이/가")} ${p.name}의 자리에서 함께 저녁을 먹었다`, { actor: a.id, target: b.id, town: a.town, imp: 2, sent: 1, wr: 0.3 });
     const both = Object.keys(a.rel).map(Number).filter((id) => id !== p.id && b.rel[id] !== undefined && w.npcs[id] && w.npcs[id].alive)[0];
     const topic = (d, line) => { adjust(a, b.id, d); adjust(b, a.id, d); s.say("npc", line);
       s.options = [O("잠깐 다녀올게요", "둘만 남긴다", () => { adjust(a, b.id, 10); adjust(b, a.id, 10); s.say("sys", `자리를 비웠다 돌아오니 ${jo(a.name, "과/와")} ${jo(b.name, "이/가")} 웃고 있다.`); toMenu(w, s); }),
@@ -2637,6 +2654,79 @@
     return won ? "lovers" : "no";
   }
   /** 매 틱: 고백 시간이 되었나, "생각해 볼게요"의 답이 왔나, 엔진이 먼저 움직였나 */
+  /** 030 엇갈림: b가 다른 c를 좋아한다는 걸 알았을 때 a에게 할 말 넷 */
+  function crossMenu(w, s, m) {
+    const p = w.player, a = w.npcs[m.a], b = w.npcs[m.b], c = w.npcs[m.bLikes];
+    const d = Object.entries(a.rel).map(([k]) => w.npcs[+k]).filter((x) => x && x.alive && x.id !== b.id && x.id !== p.id && x.controller !== "player" && isAdult(x) && x.spouse === null && x.lover === null && opinion(x, a.id) >= 45 && !related(a, x)).sort((x, y) => opinion(y, a.id) - opinion(x, a.id))[0];
+    s.say("npc", `${b.name}요? 뭐래요?`);
+    s.options = [
+      O("사실대로 말한다", `${jo(b.name, "은/는")} ${jo(c.name, "을/를")} 좋아한대요`, () => { tick5(s); m.crossed = "truth"; s.say("me", `${jo(b.name, "은/는")} ${jo(c.name, "을/를")} 좋아한대요.`); a.mood = Math.min(a.mood ?? 0.6, 0.35); adjust(a, p.id, 6); matchEnd(w, m, false, null); s.say("npc", "…그렇구나. 말해 줘서 고마워요."); toMenu(w, s); }),
+      O("숨기고 계속 돕는다", "", () => { tick5(s); m.crossed = "hid"; (m.lies = m.lies || []).push({ kind: "hide", day: w.day }); s.say("me", "아직 잘 모르겠어요. 조금 더 알아볼게요."); s.say("npc", "그래요, 부탁해요."); toMenu(w, s); }),
+      O(`${jo(b.name, "과/와")} ${c.name}를 이어 준다`, "새 다리 놓기", () => { tick5(s); m.crossed = "swap"; s.say("me", "…생각해 볼게요."); s.say("npc", "네? 무슨 말이에요?"); m.done = true; const nm = addMission(w, { type: "match", a: b.id, b: c.id, from: b.id, reward: 0, over: a.id }); if (nm) nm.over = a.id; toMenu(w, s); }),
+      O(d ? `${d.name}는 어때요?` : "다른 사람도 있잖아요", "다른 사람 찾아 주기", () => { tick5(s); m.crossed = "other";
+        if (d) { s.say("me", `${jo(d.name, "이/가")} 당신 얘기를 자주 해요.`); adjust(a, d.id, 8); s.say("npc", `${d.name}요? …생각도 못 했네요.`); Object.assign(m, { b: d.id, steps: {}, bLikes: d.id, crossed: null, plan: null, maybe: null, meet: null, letter: null }); }
+        else { s.say("me", "세상에 사람이 한 명뿐인 건 아니잖아요."); a.mood = Math.min(a.mood ?? 0.6, 0.4); matchEnd(w, m, false, null); s.say("npc", "…그래요, 천천히 생각해 볼게요."); }
+        toMenu(w, s); }),
+      back(w, s)];
+  }
+  /** 남의 바람을 알 때: 당한 사람에게 알려 주기 · 바람피운 사람을 덮어 주거나 따지기 */
+  function cheatOpts(w, s, n) {
+    const p = w.player, e = EX(w), seen = (e.cheatSeen = e.cheatSeen || {}), out = [];
+    const ev = [...p.known].map((id) => w.events[id]).filter((x) => x && x.kind === "cheat" && x.actor !== p.id && !seen[x.id] && w.day - x.day < 30 && (x.target === n.id || x.actor === n.id)).sort((a, b) => b.day - a.day)[0];
+    if (!ev) return out;
+    const cheater = w.npcs[ev.actor], other = w.npcs[(ev.data || {}).with], hurt = w.npcs[ev.target];
+    if (!cheater || !hurt) return out;
+    if (n === hurt) out.push(O(`${cheater.name} 일로 할 말이 있어요`, "연인에게 알려 주기", () => { tick5(s); seen[ev.id] = "told";
+      s.say("me", `${jo(cheater.name, "이/가")} ${other ? other.name + "랑 " : ""}몰래 만나는 걸 봤대요.`);
+      if (!n.known.has(ev.id)) w.remember(n, ev, false, p.id);
+      adjust(n, p.id, 6); adjust(n, cheater.id, -30); s.say("npc", pick(w, ["…설마 했는데. 알려 줘서 고마워요.", "뭐라고요? …직접 물어볼게요."])); toMenu(w, s); }, "heart"));
+    if (n === cheater) out.push(
+      O(`${hurt.name}에게는 말 안 할게요`, "덮어 주기", () => { tick5(s); seen[ev.id] = "cover"; (e.covered = e.covered || {})[ev.id] = { day: w.day, hurt: hurt.id }; adjust(n, p.id, 8); s.say("npc", "…고마워요. 정리할게요."); toMenu(w, s); }, "heart"),
+      O(`${hurt.name} 몰래 그러면 안 돼요`, "따진다", () => { tick5(s); seen[ev.id] = "blame"; adjust(n, p.id, -6);
+        if (other) adjust(n, other.id, -10);
+        s.say("npc", tone(n) === "warm" || tone(n) === "shy" ? "…알아요. 저도 제가 싫어요." : "당신이 무슨 상관이에요?"); toMenu(w, s); }, "heart"));
+    return out;
+  }
+  /** 내 바람: 연인 · 짝이 있는데 다른 사람과 데이트하면 본 사람이 있을 수 있다 */
+  function playerCheat(w, n) {
+    const p = w.player, tied = p.lover !== null && p.lover !== undefined ? p.lover : p.spouse;
+    if (tied === null || tied === undefined || tied === n.id || !w.npcs[tied]) return null;
+    const eyes = w.residents(n.town, true).filter((x) => x.id !== n.id && x.id !== p.id && x.alive && isAdult(x) && x.controller !== "player");
+    if (!eyes.length || w.rng.next() > 0.35) return null;
+    const by = w.rng.choice(eyes);
+    return w.record("cheat", `${jo(p.name, "이/가")} ${w.npcs[tied].name} 몰래 ${jo(n.name, "과/와")} 만나는 것을 ${by.name}이 보았다`, { actor: p.id, target: tied, town: n.town, imp: 3, sent: -4, wr: 0.45, notify: [by.id], data: { with: n.id, by: by.id } });
+  }
+  /** 날마다: 거짓말이 들키나, 삼각관계가 드러나나, 덮어 준 바람이 드러나나 (막지 않고 확률로만) */
+  function loveTick(w) {
+    const e = EX(w); if (e.loveDay === w.day) return; e.loveDay = w.day;
+    const p = w.player; if (!p) return;
+    const ms = (e.missions || []).filter((m) => m.type === "match");
+    for (const m of ms) {
+      const a = w.npcs[m.a], b = w.npcs[m.b]; if (!a || !b || !a.alive || !b.alive) continue;
+      for (const l of m.lies || []) {
+        if (l.found || w.day - l.day > 90) continue;
+        const talk = Math.max(0, Math.min(opinion(a, b.id), opinion(b, a.id))) / 100, big = { praise: 0.02, read: 0.01, rewrite: 0.03, steal: 0.03, hide: 0.02 }[l.kind] || 0.02;
+        if (w.rng.next() < 0.01 + big + talk * 0.05) lieFound(w, m, l);
+      }
+      if (m.over !== undefined && !m.overSeen && m.done && w.npcs[m.over] && a.lover === b.id) { m.overSeen = true; adjust(w.npcs[m.over], p.id, -25); }   // 내 짝사랑 상대를 남과 이어 줬다
+    }
+    const open = ms.filter((m) => !m.done);
+    for (const m of open) for (const k of open) {
+      if (m === k || m.b !== k.b || m.a === k.a || m.tri || k.tri) continue;
+      const a1 = w.npcs[m.a], a2 = w.npcs[k.a]; if (!a1 || !a2) continue;
+      if (w.rng.next() < 0.05 + (opinion(a1, a2.id) >= 20 ? 0.1 : 0)) { m.tri = k.tri = true; adjust(a1, p.id, -15); adjust(a2, p.id, -15); G.log(w, `${jo(a1.name, "과/와")} ${jo(a2.name, "이/가")} 내가 둘 다 돕고 있었다는 걸 알았다.`, "bad"); }
+    }
+    for (const [id, c] of Object.entries(e.covered || {})) {
+      const hurt = w.npcs[c.hurt]; if (!hurt || c.found) continue;
+      if (hurt.known.has(+id)) { c.found = w.day; adjust(hurt, p.id, -10); }
+    }
+  }
+  function lieFound(w, m, l) {
+    const p = w.player, a = w.npcs[m.a], b = w.npcs[m.b]; l.found = w.day;
+    adjust(a, p.id, -12); adjust(b, p.id, -12);
+    const what = { praise: "부풀려 말한", read: "편지를 몰래 읽은", rewrite: "편지를 고쳐 쓴", steal: "편지를 가로챈", hide: "마음을 숨긴" }[l.kind] || "거짓말을 한";
+    return w.record("lie_found", `${jo(p.name, "이/가")} ${jo(a.name, "과/와")} ${b.name} 사이에서 ${what} 것이 들통났다`, { actor: p.id, target: a.id, town: a.town, imp: 3, sent: -3, wr: 0.4, notify: [a.id, b.id], data: { b: b.id, kind: l.kind } });
+  }
   function matchTick(w) {
     const e = EX(w); if (!e.missions) return;
     for (const m of e.missions) {
@@ -2775,7 +2865,7 @@
     return out.sort((a, b) => b.e.imp - a.e.imp || b.e.day - a.e.day).slice(0, n);
   }
 
-  const Story = { crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, earlyVisits, storyTick, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
+  const Story = { REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, earlyVisits, storyTick, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
     onKill, onItem, onWork, onHitNPC, onArrest, onEnterTown, talk, toMenu, findOpt, talksOf, topicsOf, talky, valueOf, repOf, repGroups, endTalk, tone, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
     onEpisode: null, onOpenTalk: null, onMission: null };
   root.Story = Story;

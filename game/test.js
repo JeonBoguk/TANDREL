@@ -1541,6 +1541,64 @@
       t.check(["praise", ...kinds].every((k) => got.includes(k)), `거짓말 기록: ${got.join(", ")}`);
       m.done = true;
     } },
+    { id: "love_breakup", name: "헤어짐: 연인 사이가 20 밑이면 며칠 사이에 다툼 끝에 헤어진다 (지시서 030)", run(t) {
+      const W = t.w, town = t.town();
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), x = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 });
+      for (const y of [a, b]) { y.parents = []; y.spouse = null; } a.lover = b.id; b.lover = a.id; a.rel[b.id] = 15; b.rel[a.id] = 15;
+      for (let i = 0; i < 80 && a.lover !== null; i++) A.loveTrouble(W, a, x);
+      const ev = W.events.find((e) => e && e.kind === "breakup" && e.actor === a.id);
+      t.check(!!ev && a.lover === null && b.lover === null, `${ev ? ev.text : "헤어지지 않았다"}`);
+      t.check((a.mood ?? 1) <= 0.3 && (b.mood ?? 1) <= 0.3, "둘 다 기분이 가라앉는다");
+    } },
+    { id: "love_cheat", name: "바람: 연인 있는 주민이 몰래 만나는 걸 본 사람이 있으면 cheat가 남고, 연인이 알면 연인을 덜 좋아하고 다툰다 (지시서 030)", run(t) {
+      const W = t.w, town = t.town();
+      const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), l = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), m = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const y of [n, l, m]) { y.parents = []; y.spouse = null; y.lover = null; } n.lover = l.id; l.lover = n.id;
+      n.rel[l.id] = 50; l.rel[n.id] = 70; n.rel[m.id] = 80; m.rel[n.id] = 60; l.rel[m.id] = 0; l.traits.bravery = 0.9;
+      const r0 = W.rng.next; W.rng.next = () => 0.01; let ev;
+      try { ev = A.cheatMeet(W, n, m); } finally { W.rng.next = r0; }
+      t.check(!!ev && ev.kind === "cheat" && ev.target === l.id && W.npcs[ev.data.by].known.has(ev.id), `본 사람이 있다: ${ev && ev.text}`);
+      if (!ev) return;
+      W.remember(l, ev, false, ev.data.by); const o0 = A.opinion(l, n.id);
+      W.rng.next = () => 0.01; try { A.jealousy(W, l, W.npcs[ev.data.by]); } finally { W.rng.next = r0; }
+      t.check(A.opinion(l, n.id) <= o0 - 30, `연인 ${l.name}이 ${n.name}을 덜 좋아한다 (${Math.round(o0)} → ${Math.round(A.opinion(l, n.id))})`);
+      t.check(W.events.some((e) => e && e.kind === "quarrel" && e.actor === l.id && e.target === n.id), `${l.name}이 ${n.name}과 다퉜다`);
+      t.check(S.REP_TITLE.cheat === "바람피운", "평판 이름: 바람피운");
+    } },
+    { id: "love_jealous", name: "질투: 짝사랑 상대가 다른 사람과 데이트한 걸 들은 주민은 그 사람을 덜 좋아한다 (지시서 030)", run(t) {
+      const W = t.w, town = t.town();
+      const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), z = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), x = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), y = W.spawn(town, { race: "human", job: "farmer", ageYears: 40 });
+      for (const q of [n, z, x]) { q.parents = []; q.spouse = null; q.lover = null; } n.rel[z.id] = 80; n.rel[x.id] = 10; n.traits.kindness = 0.3; n.traits.bravery = 0.2;
+      const ev = W.record("date", `${z.name} · ${x.name} 저녁`, { actor: z.id, target: x.id, town, imp: 3, sent: 0, wr: 0.4 });
+      W.remember(n, ev, false, y.id); const o0 = A.opinion(n, x.id); A.jealousy(W, n, y);
+      t.check(A.opinion(n, x.id) < o0 - 4, `${n.name}이 ${x.name}을 덜 좋아한다 (${Math.round(o0)} → ${Math.round(A.opinion(n, x.id))})`);
+      const o1 = A.opinion(n, x.id); A.jealousy(W, n, y);
+      t.check(A.opinion(n, x.id) === o1, "같은 일로 두 번 질투하지 않는다");
+    } },
+    { id: "match_crossed", name: "엇갈림: b가 c를 좋아하면 a에게 할 말 넷(사실대로 · 숨기기 · b와 c 잇기 · 다른 사람) (지시서 030)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), c = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of [a, b, c]) { x.parents = []; x.spouse = null; x.lover = null; x.rel[p.id] = 40; } a.rel[b.id] = 80;
+      const m = S.addMission(W, { type: "match", a: a.id, b: b.id, from: a.id, reward: 0 }); m.bLikes = c.id;
+      const r = t.talkPick(a, ["다리 놓기", `${b.name} 마음을 알아봤어요`]);
+      const ls = r.s.options.map((o) => o.label);
+      t.check(r.ok && ls.length === 5 && ls[0] === "사실대로 말한다" && ls[1] === "숨기고 계속 돕는다" && /이어 준다$/.test(ls[2]) && /어때요\?$|다른 사람도/.test(ls[3]), `넷 + 돌아가기: ${ls.join(" / ")}`);
+      const s = S.talk(W, a.id); S.crossMenu(W, s, m); S.findOpt(s, (o) => /이어 준다$/.test(o.label)).go(); S.endTalk(W, s);
+      const nm = G.ext(W).missions.find((x) => x.type === "match" && x.a === b.id && x.b === c.id && !x.done);
+      t.check(m.done && !!nm && nm.over === a.id, "b와 c를 잇는 새 다리 놓기가 생기고 a의 미션은 접힌다");
+    } },
+    { id: "lie_found", name: "들키는 거짓말: 부풀린 칭찬이 들키면 a · b 둘 다 나를 덜 좋아하고 소문이 난다 (지시서 030)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of [a, b]) { x.parents = []; x.spouse = null; x.lover = null; x.rel[p.id] = 30; } a.rel[b.id] = 60; b.rel[a.id] = 60;
+      const m = S.addMission(W, { type: "match", a: a.id, b: b.id, from: a.id, reward: 0 }); m.lies = [{ kind: "praise", day: W.day }];
+      const r0 = W.rng.next; W.rng.next = () => 0; G.ext(W).loveDay = -1;
+      try { S.loveTick(W); } finally { W.rng.next = r0; }
+      const ev = W.events.find((e) => e && e.kind === "lie_found" && e.target === a.id);
+      t.check(!!ev && m.lies[0].found === W.day, `들켰다: ${ev && ev.text}`);
+      t.check(A.opinion(a, p.id) <= 18 && A.opinion(b, p.id) <= 18, `둘 다 나를 덜 좋아한다 (${Math.round(A.opinion(a, p.id))} · ${Math.round(A.opinion(b, p.id))})`);
+      t.check(S.REP_TITLE.lie_found === "남의 마음을 가지고 노는", "평판 이름");
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
@@ -3259,7 +3317,7 @@
     } },
     { id: "samepay", name: "같은 일 · 같은 시간 · 같은 솜씨면 플레이어와 주민의 벌이가 같다 (지시서 023), 반나절 일 말", run(t) {
       const W = t.w, p = t.p(), T = W.towns[p.town];
-      const n = W.residents(p.town, true).find((m) => m !== p && A.isAdult(m) && m.controller !== "player" && !A.hireOfHand(W, m.id));
+      const n = W.residents(p.town, true).find((m) => m !== p && A.isAdult(m) && m.controller !== "player" && !A.hireOfHand(W, m.id) && !A.leaseOf(W, m)) || W.spawn(p.town, { race: "human", job: "guard", ageYears: 30 });   /* 일터 · 땅이 있으면 제 몫이 크다 */
       for (const x of [p, n]) { A.setJob(x, "guard"); x.skills = {}; x.apprentice = null; x.known = new Set([...x.known].filter((k) => k !== "letters")); }
       const L = A.leaseOf(W, p); if (L) A.endLease(W, L, "시험"); const Ln = A.leaseOf(W, n); if (Ln) A.endLease(W, Ln, "시험");
       T.treasury = 1000; p.today = null;
