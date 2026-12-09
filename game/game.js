@@ -3611,6 +3611,19 @@
     return false;
   };
   let lordDay = -1;
+  /** 028 눈치: 플레이어가 가까이 있을 때 짝사랑하는 주민이 가끔 그 사람 쪽을 본다(얼굴 방향만). 따로 두 번 보면 '눈치챘다' */
+  function crushGlance(w, n, k, px, py, dt) {
+    if (!root.Story || !root.Story.crushOf || dist(k.x, k.y, px, py) > 7) return false;
+    if (k.gazeT > 0) { k.gazeT -= dt; return k.gazeT > 0; }
+    if (Math.random() > dt * 0.25) return false;
+    const c = root.Story.crushOf(w, n), z = c && c[0], kz = z && walkers.get(z.id);
+    if (!kz || !!kz.inside !== !!k.inside || dist(k.x, k.y, kz.x, kz.y) > 8) return false;
+    k.dir = faceOf(kz.x - k.x, kz.y - k.y, k.dir); k.gazeT = 2.5;
+    const e = ext(w), G0 = (e.glance = e.glance || {}), g = G0[n.id] && G0[n.id].to === z.id ? G0[n.id] : (G0[n.id] = { to: z.id, c: 0, at: -1e9 });
+    const now = w.day * 1440 + (w.clock || 0);
+    if (now - g.at >= 20) { g.c++; g.at = now; if (g.c === 2) { const cs = root.Story.crushSeen(w, n.id); if (!cs || !cs.sure) { root.Story.noteCrush(w, n.id, z.id, "saw", false); log(w, `${jo(n.name, "이/가")} 자꾸 ${z.name} 쪽을 본다.`); } } }
+    return true;
+  }
   function updateWalkers(w, dt) {
     if (lordDay !== w.day) { lordDay = w.day; ensureTowerLords(w); towerWorldDay(w); } // 하루에 한 번: 빈 탑이 있으면 탑주를 들이고, 탑 사이·학회
     if (w.player && w.player.trip) rideTick(w, dt);
@@ -3654,7 +3667,7 @@
         const d = dist(k.x, k.y, gx, gy), sp = 1.6 * dt;
         if (d > 0.05) { k.dir = faceOf(gx - k.x, gy - k.y, k.dir); if (d <= sp) { k.x = gx; k.y = gy; } else { k.x += (gx - k.x) / d * sp; k.y += (gy - k.y) / d * sp; } }
         else if (workingNow(w, n)) { if (!wasWork) k.dir = sideDir(n); k.work = true; }   // 일터 안 자리에 닿으면 일한다
-        else { if (Math.random() < dt * 0.2) k.dir = ["down", "left", "right", "down"][Math.floor(Math.random() * 4)]; }
+        else if (!crushGlance(w, n, k, px, py, dt) && Math.random() < dt * 0.2) k.dir = ["down", "left", "right", "down"][Math.floor(Math.random() * 4)];
         continue;
       }
       // 건물 안에서 다른 곳으로 가야 하면: 위층이면 계단으로 내려와 문간까지 걸어 나간 뒤, 문 밖에서 길을 찾는다 (가까이 있을 때만. 멀면 아래에서 바로 옮겨진다)
@@ -3714,7 +3727,8 @@
         } else {
           // 경비는 일하는 시간에 자리 둘레를 천천히 순찰하고 자주 좌우를 둘러본다 (다른 사람은 가끔 둘러보거나 한두 걸음)
           const patrol = n.job === "guard" && workingNow(w, n), rate = patrol ? 0.35 : 0.12, R = patrol ? 5 : 1.6;
-          if (Math.random() < dt * rate) {
+          if (!patrol && crushGlance(w, n, k, px, py, dt)) {}
+          else if (Math.random() < dt * rate) {
             if (Math.random() < (patrol ? 0.45 : 0.6)) k.dir = patrol ? ["left", "right", "down"][Math.floor(Math.random() * 3)] : ["down", "left", "right", "down", "up"][Math.floor(Math.random() * 5)];
             else { const gx = tx + (Math.random() - 0.5) * R, gy = ty + (Math.random() - 0.5) * R * 0.7; if (walkable(w, Math.floor(gx), Math.floor(gy)) && dist(k.x, k.y, gx, gy) > 0.4) k.amble = [gx, gy]; }
           }
@@ -5425,7 +5439,7 @@
     MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
-    updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,
+    updateAnimals, updateWalkers, crushGlance, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
     fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,

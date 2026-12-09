@@ -4,6 +4,13 @@
 (function (root) {
   "use strict";
   const A = root.Asteria, G = root.Game, S = root.Story;
+  /** 빈 마을 밭 하나: 세계 흐름에 따라 밭이 다 빌려졌거나 팔렸을 수 있다(017) — 그러면 하나를 마을 것으로 비운다 */
+  function freePlot(W, town, not = []) {
+    const f = A.freeLease(W, town, "plot"); if (f) return f;
+    const a = Object.values(W.assets).find((x) => x.town === town && x.kind === "plot" && !not.includes(x) && !not.includes(x.owner));
+    for (const h of (W.hires || []).filter((q) => q.asset === a.id)) A.unhire(W, h, null);
+    Object.assign(a, { owner: null, lessor: "town", since: null, due: null, behind: 0 }); delete a.pending; delete a.fallowing; return a;
+  }
   const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
   const jo = (w, pair) => A.jo(w, pair);
 
@@ -853,7 +860,7 @@
       const existing = A.leaseOf(W, p); if (existing) A.endLease(W, existing, "시험");
       const existingD = A.debtOf(W, p); if (existingD) A.repay(W, existingD, existingD.left);
       A.ensureLeases(W, town);
-      if (!A.freeLease(W, town, "plot")) { const any = Object.values(W.assets).find((x) => x.lessor && x.town === town && x.kind === "plot"); if (any) A.endLease(W, any, "시험"); }
+      freePlot(W, town);
       const gpl = G.MAP.places.find((x) => x.kind === "guild" && x.town === town);
       const r0 = W.rng.next; W.rng.next = () => 0.5;
       const hm = W.harvestMult, wx = W.weather; W.harvestMult = () => 1; W.weather = null;
@@ -970,6 +977,7 @@
         A.setJob(p, "farmer"); p.gold = 300;
         const gpl = G.MAP.places.find((x) => x.kind === "guild" && x.town === town);
         for (const a of Object.values(W.assets)) if (a.kind === "plot" && a.town === town && a.owner !== null && a.owner !== boss.id) A.endLease(W, a, "시험");
+        freePlot(W, town, [boss.id]);
         G.doBuilding(W, gpl, "lease:take"); const myL = A.leaseOf(W, p);
         t.check(!!myL, "밭을 빌렸다"); if (!myL) return;
         const hand = adults.find((m) => m.id !== boss.id && !A.leaseOf(W, m) && !A.hireOfHand(W, m.id) && !m.apprentice && !m.towerLord && !m.towerApprentice);
@@ -999,7 +1007,7 @@
         const ppl = W.residents(town, true).filter((m) => m.alive && m.controller !== "player" && A.isAdult(m) && !m.trip && !m.away && !m.at_war);
         const clear = (m) => { for (const x of Object.values(W.assets)) if (A.isWork(x) && (x.owner === m.id || x.lessor === m.id)) { x.lessor = "town"; x.owner = null; delete x.pending; delete x.fallowing; } const d = A.debtOf(W, m); if (d) W.debts.splice(W.debts.indexOf(d), 1); const h = A.hireOfHand(W, m.id); if (h) A.unhire(W, h, null); };
         const [o1, o2] = ppl; ppl.slice(0, 4).forEach(clear); clear(p);
-        A.setJob(o1, "farmer"); o1.gold = 50; const a = A.freeLease(W, town, "plot") || (() => { const x = Object.values(W.assets).find((q) => q.kind === "plot" && q.town === town && q.lessor === "town"); A.endLease(W, x, "시험"); return x; })();
+        A.setJob(o1, "farmer"); o1.gold = 50; const a = freePlot(W, town);
         t.check(A.takeLease(W, o1, a), "빌렸다"); o1.gold = 2000; const price = A.landPrice(W, a), tr0 = T.treasury;   /* 값은 마을 번영(금화)을 따라가니 금화를 먼저 준다 */
         t.check(A.buyFromTown(W, o1, a) && a.lessor === null && a.owner === o1.id && T.treasury === tr0 + price, `산다: 가진 것, 금고 +${price}`);
         const l1 = A.lentBy(W, o1).reduce((x, d) => x + d.gold, 0); W.day = (a.due || W.day) + A.DPS + 1; const g1 = o1.gold; A.leaseLife(W);
@@ -1187,8 +1195,7 @@
       if (cand.length < 3) { t.check(true, "후보 부족으로 건너뜀"); return; }
       const boss = cand[0], hand = cand[1], heir = cand[2];
       A.setJob(boss, "farmer"); boss.gold = 100;
-      let a = A.freeLease(W, town, "plot");
-      if (!a) { a = Object.values(W.assets).find((x) => x.lessor && x.town === town && x.kind === "plot") || Object.values(W.assets).find((x) => x.town === town && x.kind === "plot"); a.lessor = a.lessor || "town"; A.endLease(W, a, "시험"); }
+      let a = freePlot(W, town);
       A.takeLease(W, boss, a);
       const h = A.hire(W, boss, hand);
       t.check(!!h && hand.job === boss.job && A.hiresOf(W, boss.id).length === 1, "고용 시 w.hires 추가 및 일손 직업 일치");
@@ -1222,8 +1229,7 @@
       t.check(A.careerOf(W, n).place === "hand", "일터 없으면 place: hand");
       const r0 = W.rng.next; W.rng.next = () => 0.5;
       const u0 = A._.uJob ? A._.uJob(n, W) : null;
-      let a = A.freeLease(W, town, "plot");
-      if (!a) { a = Object.values(W.assets).find((x) => x.lessor && x.town === town && x.kind === "plot") || Object.values(W.assets).find((x) => x.town === town && x.kind === "plot"); a.lessor = a.lessor || "town"; A.endLease(W, a, "시험"); }
+      let a = freePlot(W, town);
       A.takeLease(W, n, a);
       t.check(A.careerOf(W, n).place === "lease" && A.careerName(W, n) === "제 밭 농부", `빌리면 제 밭 농부 (${A.careerName(W, n)})`);
       const u1 = A._.uJob ? A._.uJob(n, W) : null; W.rng.next = r0;
@@ -1236,8 +1242,7 @@
       const newcomer = W.spawn(town, { race: "human", job: "farmer", ageYears: 22 }); newcomer.traits.ambition = 0.8;
       t.check(dOwn && dOwn.weight(newcomer, W) > 0, "일터 없는 어른에게 own_place 꿈 가중치 > 0");
       const boss2 = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }); boss2.traits.ambition = 0.8; boss2.gold = 100;
-      let a2 = A.freeLease(W, town, "plot");
-      if (!a2) { a2 = Object.values(W.assets).find((x) => x.lessor === "town" && x.town === town && x.kind === "plot" && x !== a) || Object.values(W.assets).find((x) => x.town === town && x.kind === "plot" && x !== a); a2.lessor = "town"; A.endLease(W, a2, "시험"); }
+      const a2 = freePlot(W, town, [a]);
       A.takeLease(W, boss2, a2);
       t.check(dHand && dHand.weight(boss2, W) > 0, "일터 있는 어른에게 take_hand 꿈 가중치 > 0");
       t.check(dOwn.progress(boss2, W, dOwn.init(boss2, W)) === 1 && dHand.progress(n, W, dHand.init(n, W)) === 1, "조건 달성 시 새 꿈 progress = 1");
@@ -1313,7 +1318,7 @@
     { id: "wagemarket", name: "품삯은 주인이 부른다: 일손을 못 구하면 올리고, 올 사람이 여럿이면 내린다 (지시서 024)", run(t) {
       const W = t.w, town = t.town(), T = W.towns[town];
       const boss = W.spawn(town, { race: "human", job: "farmer", ageYears: 35 }); boss.traits.ambition = 1; boss.gold = 500; boss.dream = null;
-      let a = A.freeLease(W, town, "plot"); if (!a) { a = Object.values(W.assets).find((x) => x.lessor === "town" && x.town === town && x.kind === "plot"); A.endLease(W, a, "시험"); }
+      const a = freePlot(W, town);
       A.takeLease(W, boss, a); boss.gold = 500;
       const hs0 = W.hires; W.hires = [];
       const pay0 = T.pay; T.pay = {}; for (const id of Object.keys(A.JOBS)) T.pay[id] = 100;   // 모두 혼자 벌이가 훨씬 낫다
@@ -1323,7 +1328,7 @@
         W.day = Math.floor(W.day / 10) * 10 + 13; A.hireLife(W); W.day += 10; A.hireLife(W); W.day += 10; A.hireLife(W);
         t.check(!A.hiresOf(W, boss.id).length && boss.wageAsk > w0, `아무도 안 오면 품삯을 올린다 (${w0} → ${boss.wageAsk.toFixed(2)})`);
         for (const id of Object.keys(A.JOBS)) T.pay[id] = 0.1;   // 이제 다들 오겠다
-        const w1 = boss.wageAsk; W.day += 10; A.hireLife(W);
+        const w1 = boss.wageAsk; for (let i = 0; i < 2; i++) { const c = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }); c.dream = null; } W.day += 10; A.hireLife(W);
         const h = A.hiresOf(W, boss.id)[0];
         t.check(!!h && h.wage === Math.max(1, Math.round(w1)) && boss.wageAsk < w1, `올 사람이 여럿이면 들이고 다음엔 덜 부른다 (품삯 ${h && h.wage}, 다음 ${boss.wageAsk.toFixed(2)})`);
       } finally { W.rng.next = r0; T.pay = pay0; W.hires = [...hs0, ...W.hires.filter((x) => !hs0.includes(x))]; }
@@ -1385,10 +1390,11 @@
       const W = t.w, town = t.town(), p = t.p();
       const tl = W.spawn(town, { race: "human", job: "tailor", ageYears: 35 }), sm = W.spawn(town, { race: "human", job: "blacksmith", ageYears: 35 });
       const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }); n.gold = 100; n.wear = 2.99; n.inv = { hoe: 1 }; n.toolWear = A.TOOL_LIFE; p.wear = 0;
-      const tg = tl.gold, sg = sm.gold, ng = n.gold;
+      const smiths = () => W.residents(town, true).filter((m) => m.job === "blacksmith").reduce((a, m) => a + (m.fixSold || 0), 0);   /* 번 돈은 같은 날 제 옷값으로 나갈 수 있어 판 수로 본다 */
+      const tg = tl.gold, sg = smiths(), ng = n.gold;
       for (let i = 0; i < 3; i++) A.wearDay(W);
       t.check(n.wear < 1 && n.gold < ng && W.residents(town, true).filter((m) => m.job === "tailor").reduce((a, m) => a + m.gold, 0) > 0, `${n.name}의 해진 옷: 재봉사 ${tl.name}에게 새로 맞췄다 (${A.clothAsk(tl)}닢)`);
-      t.check(n.toolWear === 0 && sm.gold > sg && n.gold < ng, `무딘 괭이: 대장장이 ${sm.name}이 벼려 주었다`);
+      t.check(n.toolWear === 0 && smiths() > sg && n.gold < ng, `무딘 괭이: 대장장이가 벼려 주었다 (${n.toolWear})`);
       t.check(p.wear > 0, `플레이어 옷도 닳는다 (${p.wear.toFixed(2)})`);
       const h = Object.values(W.assets).find((x) => x.kind === "house" && x.town === town && x.owner !== null && W.npcs[x.owner] && W.npcs[x.owner].alive && W.npcs[x.owner].controller !== "player" && W.npcs[x.owner].town === town);
       if (!h) { t.note("주인 있는 집이 없다"); return; }
@@ -1441,6 +1447,99 @@
       T.treasury = 0; for (const x of W.residents(town, true)) if (x.job === "merchant") x.gold = 0; G.give(W, "apple", 3); const o0 = A.outsideOf(W).gold, pg2 = p.gold; G.doBuilding(W, m, "sell:apple");
       t.check(p.gold > pg2 && Math.abs(o0 - A.outsideOf(W).gold - (p.gold - pg2)) < 1e-6, "금고도 상인도 비면 떠돌이 장사꾼(바깥)이 산다");
       A.endLease(W, a, "시험");
+    } },
+    { id: "crush_weight", name: "무엇을 먼저 털어놓나: 가볍게 앓는 주민은 짝사랑을, 굶는 주민은 끼니 걱정을 먼저 (지시서 028)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), z = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      n.parents = []; z.parents = []; n.spouse = z.spouse = null; n.lover = z.lover = null; n.rel[z.id] = 90; n.rel[p.id] = 40; n.gold = 50; n.hunger = 0; n.health = 9;
+      const ill = Object.keys(A.ILLS).find((k) => !A.ILLS[k].hurt); A.fallIll(W, n, ill); n.health = 9;
+      const first = (k) => { let c = 0; for (let i = 0; i < 40; i++) if ((S.howTopics(W, n)[0] || {}).key === k) c++; return c; };
+      const a = first("crush"); t.check(a >= 28, `가볍게 앓는 ${n.name}: 40번 중 ${a}번 짝사랑을 먼저`);
+      n.ill = null; n.hunger = 3; n.gold = 0;
+      const b = first("poor"); t.check(b >= 28, `굶는 ${n.name}: 40번 중 ${b}번 끼니 걱정을 먼저`);
+      n.hunger = 0; n.gold = 50;
+    } },
+    { id: "crush_lover", name: "연인이 있는 주민도 다른 사람에게 사이 50 이상이면 짝사랑으로 털어놓는다 (지시서 028)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), L = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), z = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of [n, L, z]) { x.parents = []; x.spouse = null; } n.lover = L.id; L.lover = n.id; n.rel[L.id] = 95; n.rel[z.id] = 70; n.rel[p.id] = 40;
+      const c = S.crushOf(W, n); t.check(c && c[0] === z, `연인 ${L.name}이 있는 ${n.name}의 짝사랑: ${c ? c[0].name : "없음"}`);
+      t.check(S.howTopics(W, n).some((x) => x.key === "crush"), "요즘 어때요에서 털어놓을 수 있다");
+    } },
+    { id: "crush_rumor", name: "짝사랑 소문: 수다쟁이가 흘린 말을 들으면 '마음이 있는 듯'(sure: false), 확인 말로 '좋아한대요'(sure: true) (지시서 028)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const [g, a, b, m] = [0, 1, 2, 3].map(() => W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }));
+      for (const x of [g, a, b, m]) { x.parents = []; x.spouse = null; x.lover = null; }
+      g.rel = { [a.id]: 60 }; a.rel = { [b.id]: 80, [p.id]: 30 }; m.rel = { [p.id]: 40 }; m.mem = []; m.known = new Set();
+      const ev = A.crushRumor(W, g, m);
+      t.check(ev && ev.kind === "crush_rumor" && m.mem.some((x) => x.e === ev.id), ev ? `${g.name}이 ${m.name}에게: ${ev.text}` : "소문이 안 났다");
+      const r = t.talkPick(m, ["무슨 소식"]); const cs = S.crushSeen(W, a.id);
+      t.check(r.ok && cs && cs.how === "rumor" && cs.sure === false, `소문으로 들었다: ${r.s.lines.filter((l) => l.who === "npc").map((l) => l.text).pop()}`);
+      t.check(S.familyList(W, a).some((f) => f.rel === "마음이 있는 듯"), "수첩: 마음이 있는 듯");
+      const to = W.npcs[cs.to], r2 = t.talkPick(a, ["혹시"]);
+      const cs2 = S.crushSeen(W, a.id);
+      t.check(r2.ok && (to === b ? cs2 && cs2.sure === true : !cs2), to === b ? `확인 말: ${a.name}이 맞다고 했다` : `틀린 소문(${to.name})은 지워졌다`);
+    } },
+    { id: "match_reward", name: "다리 놓기는 금화 사례가 없다: 대답이 나오면 끝나고 고마움은 사이 · 명성으로 (지시서 028)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of [a, b]) { x.parents = []; x.spouse = null; x.lover = null; } a.rel[b.id] = 80; b.rel[a.id] = 20;
+      S.addMission(W, { type: "match", a: a.id, b: b.id, from: a.id, reward: 0 }); const m = G.ext(W).missions.filter((x) => x.type === "match" && x.a === a.id).pop();
+      const g0 = p.gold, op0 = A.opinion(a, p.id), f0 = p.fame;
+      b.rel[a.id] = 80; m.plan = { day: W.day, hour: 0, place: "work", words: "honest", fit: true }; S.matchTick(W);
+      t.check(p.gold === g0 && m.done && A.opinion(a, p.id) > op0 && p.fame > f0, `이어 줘도 금화는 그대로(${g0}), ${a.name}의 사이 ${Math.round(op0)} → ${Math.round(A.opinion(a, p.id))}`);
+    } },
+    { id: "match_steps", name: "다리 놓기 다섯 단계: 떠보기 → 좋은 말 → 자리 → 고백 돕기를 하면 연인이 되고 미션은 그때 끝난다 (지시서 029)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of [a, b]) { x.parents = []; x.spouse = null; x.lover = null; x.rel[p.id] = 40; } a.rel[b.id] = 80; b.rel[a.id] = 30; b.traits.kindness = 0.3;
+      const m = S.addMission(W, { type: "match", a: a.id, b: b.id, from: a.id, reward: 0 });
+      t.check(/다리 놓기/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
+      const pick = (n, labels) => t.talkPick(n, labels);
+      let r = pick(b, ["다리 놓기", "요즘 마음에 둔"]); t.check(r.ok && m.steps.probe && m.bLikes !== null && m.bLikes !== undefined, `떠보기: ${r.s.lines.filter((l) => l.who === "npc").map((l) => l.text).pop()}`);
+      W.day++; const o1 = A.opinion(b, a.id); r = pick(b, ["다리 놓기", `${a.name} 이야기`, `${a.name}는`]); t.check(r.ok && m.steps.praise && A.opinion(b, a.id) > o1, `좋은 말: 사이 ${Math.round(o1)} → ${Math.round(A.opinion(b, a.id))}`);
+      W.day++; pick(a, ["다리 놓기", "오늘 저녁"]); pick(b, ["다리 놓기", "오늘 저녁"]); W.clock = 20 * 60 - 360;
+      const o2 = A.opinion(b, a.id); r = pick(b, ["다리 놓기", "(자리)", "", "잠깐 다녀올게요"]);
+      if (!r.ok) { const s2 = S.talk(W, b.id); S.matchMeet(W, s2, m); s2.options[0].go(); S.findOpt(s2, (o) => o.label.startsWith("잠깐")).go(); S.endTalk(W, s2); }
+      t.check(m.steps.meet && A.opinion(b, a.id) > o2, `자리: 사이 ${Math.round(o2)} → ${Math.round(A.opinion(b, a.id))}`);
+      W.day++; W.clock = 10 * 60 - 360; r = pick(a, ["다리 놓기", "고백하러 가요", "일터 앞", "솔직하게"]);
+      t.check(r.ok && m.plan && !m.done, `고백 돕기: ${m.plan && m.plan.place} · ${m.plan && m.plan.words}`);
+      b.rel[a.id] = 60; W.day++; S.matchTick(W);
+      t.check(a.lover === b.id && m.done, `${a.name}과 ${b.name}이 연인이 되었고 미션이 끝났다`);
+    } },
+    { id: "match_maybe", name: "고백이 문턱 바로 밑이면 \"생각해 볼게요\", 며칠 뒤 답이 온다 (지시서 029)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of [a, b]) { x.parents = []; x.spouse = null; x.lover = null; } a.rel[b.id] = 80; b.rel[a.id] = 40;
+      const m = S.addMission(W, { type: "match", a: a.id, b: b.id, from: a.id, reward: 0 });
+      m.plan = { day: W.day, hour: 0, place: "tavern", words: "grand", fit: false }; S.matchTick(W);
+      t.check(m.maybe && !m.done && a.lover !== b.id, `사이 40 (문턱 45): 생각해 보겠대요 (${m.maybe && m.maybe.due - W.day}일 뒤)`);
+      b.rel[a.id] = 50; W.day = m.maybe.due; S.matchTick(W);
+      t.check(m.done && a.lover === b.id, "며칠 뒤 답: 연인이 되었다");
+    } },
+    { id: "match_engine", name: "다리 놓기 중 엔진 고백이 일어나면 미션이 그 결과로 끝난다 (지시서 029)", run(t) {
+      const W = t.w, town = t.town();
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of [a, b]) { x.parents = []; x.spouse = null; x.lover = null; }
+      const m = S.addMission(W, { type: "match", a: a.id, b: b.id, from: a.id, reward: 0 });
+      a.lover = b.id; b.lover = a.id; S.matchTick(W);
+      t.check(m.done && W.todayLog.some((l) => /기다리다 못해/.test(l.text)), "a가 먼저 고백해 버렸다: 미션이 끝난다");
+      a.lover = b.id === a.lover ? null : a.lover; b.lover = null;
+      const m2 = S.addMission(W, { type: "match", a: a.id, b: b.id, from: a.id, reward: 0 });
+      W.record("rejected", `${a.name}이 ${b.name}에게 고백했지만 거절당했다`, { actor: a.id, target: b.id, town, imp: 3, wr: 0 }); S.matchTick(W);
+      t.check(m2.done, "엔진 고백이 거절되면 미션이 끝난다");
+    } },
+    { id: "match_lie", name: "부풀리기 · 몰래 읽기 · 고쳐 쓰기 · 가로채기가 lies에 남는다 (지시서 029)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of [a, b]) { x.parents = []; x.spouse = null; x.lover = null; x.rel[p.id] = 40; } a.rel[b.id] = 80;
+      const m = S.addMission(W, { type: "match", a: a.id, b: b.id, from: a.id, reward: 0 });
+      t.talkPick(b, ["다리 놓기", `${a.name} 이야기`, "부풀려"]);
+      const kinds = ["read", "rewrite", "steal"];
+      for (const k of kinds) { W.day++; m.steps.letter = false; t.talkPick(a, ["다리 놓기", `${b.name}에게 전할`]); t.talkPick(b, ["다리 놓기", `${a.name}의 편지`, { read: "몰래", rewrite: "고쳐", steal: "제가 쓴" }[k]]); }
+      const got = (m.lies || []).map((x) => x.kind);
+      t.check(["praise", ...kinds].every((k) => got.includes(k)), `거짓말 기록: ${got.join(", ")}`);
+      m.done = true;
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
@@ -2142,7 +2241,7 @@
       A.setJob(p, "farmer"); p.gold = 600;
       const ex = A.leaseOf(W, p); if (ex) A.endLease(W, ex, "시험");
       A.ensureLeases(W, town);
-      if (!A.freeLease(W, town, "plot")) { const any = Object.values(W.assets).find((x) => x.lessor && x.town === town && x.kind === "plot"); if (any) A.endLease(W, any, "시험"); }
+      freePlot(W, town);
       const gpl = G.MAP.places.find((x) => x.kind === "guild" && x.town === town); G.doBuilding(W, gpl, "lease:take");
       const L = A.leaseOf(W, p); t.check(!!L && L.kind === "plot", "밭을 빌렸다"); if (!L) return;
       G.rebuildMap(W); const ppl = () => G.MAP.places.find((x) => x.kind === "plot" && x.town === town && x.slot === L.slot), rpl = G.MAP.places.find((x) => x.kind === "ranch" && x.town === town);
@@ -3536,7 +3635,7 @@
       const offered1 = has(s, /^도울 일/); menu(s);
       t.check(!offered0 && !offered1 && !has(s, /^도울 일|^부탁이 있어요/), "필요가 없는 사람에게는 일거리 말이 없다");
       S.endTalk(W, s);
-      d.ill = { id: "cold", since: W.day, until: W.day + 5 }; d.lover = null; for (const k of Object.keys(d.rel)) if (d.rel[k] >= 50) d.rel[k] = 40;   /* 짝사랑 이야기가 걱정보다 먼저 나오지 않게 */ d.mem = d.mem.filter((m) => !["death", "murder", "fallen"].includes((W.events[m.e] || {}).kind)); S.talksOf(W, d.id).length = 0;   // 사랑 이야기가 걱정보다 먼저라, 고른 사람에게 짝이 있으면 비운다 (세계 흐름에 따라 바뀐다)
+      d.ill = { id: "cold", since: W.day, until: W.day + 5 }; d.lover = null; for (const k of Object.keys(d.rel)) if (d.rel[k] >= 50) d.rel[k] = 40;   /* 짝사랑 이야기가 걱정보다 먼저 나오지 않게 */ d.mem = d.mem.filter((m) => !["death", "murder", "fallen", "marriage", "birth", "build_done", "apprentice_done"].includes((W.events[m.e] || {}).kind)); S.talksOf(W, d.id).length = 0;   // 사랑 이야기가 걱정보다 먼저라, 고른 사람에게 짝이 있으면 비운다 (세계 흐름에 따라 바뀐다)
       s = S.talk(W, d.id);
       if (!has(s, /^도울 일/)) { o = S.findOpt(s, (x) => x.label === "무슨 걱정 있어요?") || S.findOpt(s, (x) => x.label === "요즘 어때요?"); if (o) o.go(); }
       o = s.options.find((x) => /^도울 일/.test(x.label));
