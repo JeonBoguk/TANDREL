@@ -925,9 +925,10 @@
         for (const h of A.hiresOf(W, p.id)) A.unhire(W, h, null);
         A.ensureLeases(W, town);
         const adults = W.residents(town, true).filter((m) => m.alive && m.controller !== "player" && A.isAdult(m) && !m.trip && !m.away && !m.at_war);
-        const bossOk = (m) => !A.hireOfHand(W, m.id) && !A.hiresOf(W, m.id).length && !m.apprentice, fit = (m) => bossOk(m) && A.ownKind(m.job) && (!A.leaseOf(W, m) || A.leaseOf(W, m).kind === A.ownKind(m.job)), boss = adults.find(fit) || adults.find(bossOk);   /* 일터가 있는 직업, 빌린 일터가 그 직업 것(이나 없음)인 사람 먼저 (목동처럼 일터 종류가 없거나 다른 일터를 빌렸으면 일손을 구하지 않는다) */
+        const bossOk = (m) => !A.hireOfHand(W, m.id) && !A.hiresOf(W, m.id).length && !m.apprentice, fit = (m) => bossOk(m) && A.ownKind(m.job) && (!A.leaseOf(W, m) || (A.leaseOf(W, m).kind === A.ownKind(m.job) && A.leaseOf(W, m).town === town)), boss = adults.find(fit) || adults.find(bossOk);   /* 일터가 있는 직업, 빌린 일터가 그 직업 것(이나 없음)인 사람 먼저 (목동처럼 일터 종류가 없거나 다른 일터를 빌렸으면 일손을 구하지 않는다) */
         t.check(!!boss, "주인 될 주민"); if (!boss) return;
-        let bl = A.leaseOf(W, boss); if (!bl) { if (!A.ownKind(boss.job)) A.setJob(boss, "farmer"); const fa = A.freeLease(W, town, A.ownKind(boss.job)) || Object.values(W.assets).find((a) => a.town === town && a.kind === A.ownKind(boss.job)); if (fa) { for (const x of (W.hires || []).filter((q) => q.asset === fa.id)) A.unhire(W, x, null); fa.lessor = "town"; fa.owner = null; delete fa.pending; delete fa.fallowing; }   /* 017: 누가 가진 자리여도 마을 자리로 되돌린다 */ boss.gold = 500; A.takeLease(W, boss, fa); bl = A.leaseOf(W, boss); }
+        let bl = A.leaseOf(W, boss); if (bl && bl.town !== town) { bl.lessor = "town"; bl.owner = null; bl = null; }   /* 017: 다른 마을에 물려받은 땅이면 내려놓고 이 마을에서 */
+        if (!bl) { if (!A.ownKind(boss.job)) A.setJob(boss, "farmer"); const fa = A.freeLease(W, town, A.ownKind(boss.job)) || Object.values(W.assets).find((a) => a.town === town && a.kind === A.ownKind(boss.job)); if (fa) { for (const x of (W.hires || []).filter((q) => q.asset === fa.id)) A.unhire(W, x, null); fa.lessor = "town"; fa.owner = null; delete fa.pending; delete fa.fallowing; }   /* 017: 누가 가진 자리여도 마을 자리로 되돌린다 */ boss.gold = 500; A.takeLease(W, boss, fa); bl = A.leaseOf(W, boss); }
         if (bl && A.ownKind(boss.job) !== bl.kind) A.setJob(boss, { plot: "farmer", stall: "baker", workshop: "blacksmith" }[bl.kind]);   /* 일터와 직업을 맞춘다 (017: 산 땅 · 고를 일 없게) */
         if (bl) { delete bl.pending; delete bl.fallowing; }
         boss.gold = 500; boss.relations = boss.relations || {}; A._.adjust(boss, p.id, 10 - A.opinion(boss, p.id));
@@ -942,7 +943,7 @@
         how.go();
         t.check(s1.lines.some((l) => l.who === "npc" && /일손/.test(l.text)), "주인이 일손을 구한다고 말한다");
         const o1 = S.findOpt(s1, (x) => x.label === "제가 해 볼게요");
-        t.check(!!o1 && /일을 하게 된다/.test(o1.hint), `"제가 해 볼게요"와 직업 힌트 (${o1 ? o1.hint : "없음"})`); if (!o1) return;
+        t.check(!!o1 && /일을 하게 된다/.test(o1.hint), `"제가 해 볼게요"와 직업 힌트 (${o1 ? o1.hint : "없음"} · 주인 일터 ${(A.leaseOf(W, boss) || {}).town}/${p.town} · 구함 ${A.seeksHand(W, boss)})`); if (!o1) return;
         o1.go(); S.endTalk(W, s1);
         const quiet = adults.find((m) => m.id !== boss.id && A.leaseOf(W, m) && !A.seeksHand(W, m));
         if (quiet) { const sq = S.talk(W, quiet.id); t.check(!S.findOpt(sq, (x) => /일손/.test(x.label)), "일손을 구하지 않는 사람과는 일손 말이 없다"); S.endTalk(W, sq); }

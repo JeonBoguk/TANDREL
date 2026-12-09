@@ -2025,9 +2025,10 @@
     if (w.day % 10 !== 3) return;   // 주민이 빌릴지: 열흘에 한 번
     for (const n of w.alive()) {   // 017: 빌린 일터를 살지 (금화가 값 이상, 절반 이상이면 빚으로)
       if (n.controller === "player" || !isAdult(n) || n.at_war || n.trip || n.away || n.retired) continue;
-      const a = leaseOf(w, n); if (!a || a.lessor !== "town" || ownKind(n.job) !== a.kind || w.day - (a.since || 0) < DPS * 2) continue;   // 빌린 지 두 철은 지나야 산다
+      const a = leaseOf(w, n); if (!a || a.lessor !== "town" || ownKind(n.job) !== a.kind) continue;
       const price = landPrice(w, a), g = n.gold || 0; if (g < price * (debtOf(w, n) ? 1 : 0.5)) continue;
-      const want = 0.03 + n.traits.ambition * 0.15 + (n.dream && ["wealth", "own_place"].includes(n.dream.id) ? 0.1 : 0);
+      const held = Math.min(1, (w.day - (a.since || 0)) / (DPS * 4));   // 빌려 써 본 지 오래될수록 살 마음이 커진다 (막지는 않는다)
+      const want = (0.03 + n.traits.ambition * 0.15 + (n.dream && ["wealth", "own_place"].includes(n.dream.id) ? 0.1 : 0)) * (0.2 + 0.8 * held);
       if (w.rng.next() < want) buyFromTown(w, n, a);
     }
     for (const n of w.alive()) {
@@ -2068,7 +2069,7 @@
   /** 018 사람끼리 빌리기: L이 n에게 빌려준다. 이자는 철마다 rate. 같은 임자 빚은 하나, 진 빚은 합쳐 셋까지 */
   function lendFrom(w, L, n, gold, why, rate) {
     gold = Math.round(gold);
-    if (!L || !n || !L.alive || !n.alive || L.id === n.id || gold <= 0 || (L.gold || 0) < gold || debtTo(w, n, L) || debtsOf(w, n).length >= 3) return null;
+    if (!L || !n || !L.alive || !n.alive || L.id === n.id || gold <= 0 || (L.gold || 0) < gold || debtTo(w, n, L)) return null;   // 같은 사람에게 진 빚은 하나 (더 빌리려면 먼저 갚는다)
     w.debts = w.debts || [];
     L.gold -= gold; n.gold = (n.gold || 0) + gold;
     const d = { id: `debt:${w.day}:${n.id}:${w.debts.length}:${L.id}`, from: L.id, town: n.town, to: n.id, gold, left: gold, interest: rate, due: w.day + DPS * 4, since: w.day, late: 0, nextInt: w.day + DPS, nextLate: w.day + DPS * 4 };
@@ -2090,11 +2091,13 @@
   }
   /** 주민이 돈이 급할 때: 사이 좋은 사람 → 고리대금업자 → 금고. 플레이어가 고른 사람이면 청만 남긴다(대화로 정한다) */
   function needLoan(w, n, gold, why, townOk = true) {
-    if (!n || n.controller === "player" || debtsOf(w, n).length) return null;   // 주민이 저절로 빌리는 건 빚이 없을 때만 (011과 같게, 빚이 빚을 부르지 않게)
+    if (!n || n.controller === "player") return null;
+    const Ds = debtsOf(w, n), late = Ds.some((d) => d.late > 0);   // 빚이 있어도 또 빌릴 수 있다: 빚이 많을수록 · 밀렸으면 마음이 준다, 야망이 크면 덜 준다 (2026-12-09 사용자: 막는 조건 말고 성격으로)
+    if (Ds.length && w.rng.next() >= (1 / (1 + Ds.length * (1.3 - (n.traits.ambition || 0)))) * (late ? 0.2 : 1)) return null;
     const c = lenderFor(w, n, gold);
     if (c && !c.usurer && c.L.controller === "player") { w.loanAsks = (w.loanAsks || []).filter((q) => q.from !== n.id); w.loanAsks.push({ from: n.id, gold: Math.round(gold), why, day: w.day }); c.L = null; }
     if (c && c.L) {
-      const L = c.L, yes = c.usurer || w.rng.next() < 0.3 + L.traits.kindness * 0.4 + opinion(L, n.id) / 200;
+      const L = c.L, bad = debtsOf(w, n).some((d) => d.late > 0), yes = c.usurer || w.rng.next() < (0.3 + L.traits.kindness * 0.4 + opinion(L, n.id) / 200) * (bad ? 0.3 : 1);   // 빚이 밀린 사람에게는 잘 안 빌려준다
       if (yes) { const d = lendFrom(w, L, n, gold, why, c.usurer ? 0.15 : (0.03 + L.traits.greed * 0.07) * (c.mate ? 0.5 : 1)); if (d) return d; }
     }
     return townOk && !debtOf(w, n) ? borrow(w, n, gold, why) : null;

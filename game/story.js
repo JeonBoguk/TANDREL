@@ -2311,8 +2311,9 @@
     const p = w.player, n = w.npcs[s.nid], amt = 20;
     s.say("me", usurer ? "돈을 좀 빌리고 싶어요." : "저기… 금화 좀 빌려줄 수 있어요?");
     if ((n.gold || 0) < amt * 3) { s.say("npc", "저도 형편이 어려워서요…"); toMenu(w, s); return; }
-    if (A.debtsOf(w, p).length >= 3) { s.say("npc", "빚이 벌써 여러 군데라면서요. 그건 좀…"); toMenu(w, s); return; }
-    const yes = usurer || w.rng.next() < 0.3 + n.traits.kindness * 0.4 + opinion(n, p.id) / 200;
+    const Ds = A.debtsOf(w, p), bad = Ds.some((d) => d.late > 0);   /* 빚이 많거나 밀렸으면 잘 안 빌려준다 (막지는 않는다) */
+    const yes = usurer || w.rng.next() < (0.3 + n.traits.kindness * 0.4 + opinion(n, p.id) / 200) * (bad ? 0.3 : 1) / (1 + Ds.length * 0.3);
+    if (!yes && Ds.length) { s.say("npc", bad ? "밀린 빚부터 갚고 와요." : "빚이 벌써 여러 군데라면서요. 그건 좀…"); toMenu(w, s); return; }
     const rate = usurer ? 0.15 : 0.03 + n.traits.greed * 0.07;
     const d = yes ? A.lendFrom(w, n, p, amt, "", rate) : null;
     if (d) s.say("npc", usurer ? `${amt}닢이오. 철마다 이자가 붙으니 늦지 마시오.` : rate >= 0.07 ? `…${amt}닢. 이자는 조금 받을게요. 꼭 갚아요.` : `여기 ${amt}닢이요. 급할 땐 서로 돕는 거죠.`);
