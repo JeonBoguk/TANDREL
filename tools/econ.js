@@ -21,7 +21,7 @@ const t0 = Date.now();
 for (const seed of seeds) {
   const w = A.newWorld(seed, 'econ');
   for (let i = 0; i < warm; i++) A.step(w);
-  const money = () => w.npcs.filter((n) => n.alive).reduce((s, n) => s + (n.gold || 0), 0);
+  const money = () => (A.worldMoney ? A.worldMoney(w) : w.npcs.filter((n) => n.alive).reduce((s, n) => s + (n.gold || 0), 0));   // 세계 돈 = 소지 + 금고 (+ 곳간 · 공사 · 조합 주머니)
   const treasury = () => Object.values(w.towns).reduce((s, t) => s + (t.treasury || 0), 0);
   const m0 = money(), tr0 = treasury(), since = new Map(), streak = new Map();
   for (let d = 0; d < days; d++) {

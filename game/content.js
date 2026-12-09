@@ -130,6 +130,10 @@
     ],
     items: {
       dish: { name: "특선 요리", icon: "🥘", food: 6, energy: 35, sell: 18 },
+      // 바깥 상단이 들여오는 것 (지시서 023)
+      iron_bar: { name: "쇠막대", sell: 8, art: ["blade", "#8a8f98"], hint: "바깥 상단이 들여온다" },
+      salt: { name: "소금", sell: 4, art: ["bag", "#ecebe4"], hint: "바깥 상단이 들여온다" },
+      spice: { name: "향신료", sell: 10, art: ["bag", "#c0602a"], hint: "바깥 상단이 들여온다" },
       // 맨손으로 모으는 것
       branch: { name: "나뭇가지", icon: "🥢", sell: 1, hint: "나무 밑에서 줍는다" },
       stone: { name: "돌멩이", icon: "🪨", act: "throw", dmg: 2, sell: 1, hint: "던져서 작은 짐승을 잡는다" },

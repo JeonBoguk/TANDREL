@@ -4147,13 +4147,17 @@
    * 화면이 따로 필요한 일(미니게임 등)도 여기 등록하고, 함수 안에서 창을 열면 된다. */
   const SIMS = {
     shift(w, wk, { town }) {
-      const p = w.player, g0 = p.gold, f0 = town.food;
-      rWork(p, w); // 경험·솜씨·곳간은 주민과 같이 쌓인다 (일손이면 솜씨가 두 배로)
+      /* 주민과 같은 rWork (지시서 023): 일한 분 / 420만큼, 하루 합 1.3까지. 돈은 주민과 같은 길로만 들어온다
+       * (마을 일은 금고가 바로, 곡식은 저녁에 곳간 주머니에서 일한 만큼, 만든 것은 팔릴 때) */
+      const p = w.player, g0 = p.gold, f0 = town.food, d = A.dayOf(p, w), mins = (wk && wk.mins) || 240;
+      const sc = Math.max(0, Math.min(1.3 - (d.scaled || 0), mins / 420)); d.scaled = (d.scaled || 0) + sc; d.worked = (d.worked || 0) + mins / 60;
+      rWork(p, w, sc); // 경험·솜씨·곳간은 주민과 같이 쌓인다 (일손이면 솜씨가 두 배로)
+      const food = town.food > f0 + 0.5 ? ` 곳간에 식량 ${jo(String(Math.round(town.food - f0)), "을/를")} 보탰다.` : "";
       const hp = handPay(w, town);
-      if (hp) { p.gold = g0 + hp.gold; return `${hp.text}${town.food > f0 + 0.5 ? ` 곳간에 식량 ${jo(String(Math.round(town.food - f0)), "을/를")} 보탰다.` : ""}`; }
-      const pay = shiftPay(w, p, town);
-      p.gold = g0 + pay.gold;
-      return `열심히 일해 금화 ${pay.gold}닢을 벌었다.${pay.why ? ` ${pay.why}` : ""}${town.food > f0 + 0.5 ? ` 곳간에 식량 ${jo(String(Math.round(town.food - f0)), "을/를")} 보탰다.` : ""}`;
+      if (hp) return `${hp.text}${food}`;
+      const got = Math.round((p.gold - g0) * 10) / 10, J = JOBS[p.job] || {};
+      const later = J.food ? " 곡식 판 돈은 저녁에 일한 만큼 나눠 받는다." : sc <= 0 ? " 오늘 몫은 다 했다." : got > 0 ? "" : A.TOWN_PAID(J) ? " 금고가 비어 품삯을 못 받았다." : " 만든 것이 팔리면 값이 들어온다.";
+      return `${got > 0 ? `일해서 금화 ${got}닢을 받았다.` : "일을 마쳤다."}${later}${food}`;
     },
     make(w, wk, { town }) { return finishWork(w, null, wk, null, "plain", town).text; },
     // 단계가 있는 업무: 화면에서 조작한다. 여기서는 시작만 알리고, 끝나면 finishWork가 결과를 낸다
@@ -4226,7 +4230,9 @@
     const mine = A.hiresOf(w, p.id);
     if (mine.length) {
       const got = mine.filter((h) => h.shareDay !== undefined && h.shareDay >= w.day - 1 && h.toldShare !== h.shareDay);
-      if (got.length) { const sum = got.reduce((a, h) => a + (h.share || 0), 0); got.forEach((h) => (h.toldShare = h.shareDay)); log(w, `일손 몫 ${sum}닢이 들어왔다.`); }
+      if (got.length) { const sum = Math.round(got.reduce((a, h) => a + (h.share || 0), 0)); got.forEach((h) => (h.toldShare = h.shareDay)); if (sum > 0) log(w, `일손이 만든 것이 팔려 ${sum}닢이 들어왔다.`); }
+      const gr = mine.filter((h) => h.grainDay !== undefined && h.grainDay >= w.day - 1 && h.toldGrain !== h.grainDay);
+      if (gr.length) { const sum = Math.round(gr.reduce((a, h) => a + (h.grain || 0), 0) * 10) / 10; gr.forEach((h) => (h.toldGrain = h.grainDay)); if (sum > 0) log(w, `일손이 거둔 곡식 ${sum}말이 가방에 들어왔다.`); }
       for (const h of mine) if (h.behind > 0 && h.toldBehind !== w.day) { h.toldBehind = w.day; const n = w.npcs[h.hand]; log(w, `${n ? n.name : "일손"}에게 품삯을 못 줬다 (${h.behind}일째, 사흘이면 그만둔다).`, "warn"); }
     }
     for (const a of A.landsOf(w, p)) if (typeof a.lessor === "number" && a.paidDay !== undefined && a.paidDay >= w.day - 1 && a.toldPaid !== a.paidDay) { a.toldPaid = a.paidDay; const tn = w.npcs[a.owner]; log(w, `${tn ? tn.name + "에게서 " : ""}${A.LEASE_NAME[a.kind]} 세 ${a.rent}닢이 들어왔다.`); }   // 017 세 받기
@@ -4239,12 +4245,6 @@
       const a = w.assets[h.asset];
       if (a && w.day - h.since > 120 && (p.gold || 0) >= a.rent * 3 && A.freeLease(w, a.town, a.kind)) { h.toldOut = true; log(w, `이제 제 ${jo(A.LEASE_NAME[a.kind], "을/를")} 빌릴 수 있다. 길드에서 빌린다.`); }
     }
-  }
-  /** 플레이어의 반나절 품삯 (계산은 engine의 playerWage) */
-  function shiftPay(w, p, town) {
-    const r = A.playerWage(w, p, town.id), e = ext(w), why = r.why && e.payWhy !== r.why ? r.why : ""; // 같은 사정은 한 번만 말한다
-    e.payWhy = r.why;
-    return { gold: Math.max(4, Math.round(r.base + w.rng.uniform(-0.6, 0.6))), why };
   }
   /* 조작 부품의 손(플레이어 조작 화면). sims.js가 Sims.register로 채운다. 엔진의 자동 모델(A.TOOL_AUTO)과 둘 다 있어야 쓸 수 있다 */
   const HANDS = {};
@@ -4987,7 +4987,7 @@
     if (pl.kind === "stall" && id.startsWith("stall:") && def && def.ok) {
       const g = stallGoods(w, pl.town, pl.i).find((x) => x.id === id.slice(6)), src = g && w.towns[g.src];
       if (!g || !A.stockTake(src, g.id)) return { text: "방금 다 팔렸다." };
-      p.gold -= g.price; give(w, g.id, 1, "장날", `${w.towns[pl.town].name} 노점`);
+      p.gold -= g.price; A.paySale(w, src, g.id, g.price, p); give(w, g.id, 1, "장날", `${w.towns[pl.town].name} 노점`);
       return { text: `${jo(ITEMS[g.id].name, "을/를")} 금화 ${g.price}닢에 샀다.` };
     }
     if (id === "tailor:order" && def && def.ok) return { win: "order" };
@@ -5077,7 +5077,7 @@
     } else if (id.startsWith("buy:")) {
       const it = id.split(":")[1], pr = buyPrice(w, town, it);
       if (STOCKED(it) && !A.stockTake(town, it)) return { text: "방금 다 팔렸다." };
-      if (STOCKED(it)) A.stockSold(town, it);
+      if (STOCKED(it)) { A.stockSold(town, it); A.paySale(w, town, it, pr, p); }   // 판 값은 만든 사람에게 (지시서 023)
       p.gold -= pr; give(w, it, 1, "사기", `${town.name} ${pl.name}`); text = `${jo(ITEMS[it].name, "을/를")} 금화 ${pr}닢에 샀다.`;
       e.tally = e.tally || {}; e.tally.bought = (e.tally.bought || 0) + 1; e.tally.buyGold = (e.tally.buyGold || 0) + pr;
       return finish(w, text, 0, 0);
@@ -5090,7 +5090,7 @@
       take(w, it, n); p.gold += v; A.stockAdd(town, it, n); text = `${ITEMS[it].name} ${n}개를 팔아 금화 ${v}닢을 받았다.`;
       return finish(w, text, 0, 0);
     } else if (id === "sharpen") { p.gold -= 10; e.sharp = true; text = "대장장이가 무기를 날카롭게 벼려 주었다."; }
-    else if (id === "meal") { const tm = A.tavernOffer(w, town.id, p); if (!tm || p.gold < tm.price) return { text: "오늘은 밥을 사 먹을 수 없다." }; p.gold -= tm.price; tm.cook.gold += tm.price; A.ateMeal(w, p, hour(w)); p.hunger = 0; p.energy = Math.min(100, p.energy + 30); text = `${tm.cook.name}이 지은 따끈한 스튜와 빵으로 배를 채웠다.`; }
+    else if (id === "meal") { const tm = A.tavernOffer(w, town.id, p); if (!tm || p.gold < tm.price) return { text: "오늘은 밥을 사 먹을 수 없다." }; p.gold -= tm.price; A.gotPaid(w, tm.cook, tm.price); A.ateMeal(w, p, hour(w)); p.hunger = 0; p.energy = Math.min(100, p.energy + 30); text = `${tm.cook.name}이 지은 따끈한 스튜와 빵으로 배를 채웠다.`; }
     else if (id === "cook") { take(w, "meat", 2); p.gold -= 2; give(w, "meal", 1, "여관에 요리 맡기기", town.name); text = "주인장이 고기 스튜를 끓여 주었다."; }
     else if (id === "prices") { p.gold -= 2; text = hearPrices(w, pl.town); }
     else if (id === "drink") {

@@ -856,14 +856,16 @@
       if (!A.freeLease(W, town, "plot")) { const any = Object.values(W.assets).find((x) => x.lessor && x.town === town && x.kind === "plot"); if (any) A.endLease(W, any, "시험"); }
       const gpl = G.MAP.places.find((x) => x.kind === "guild" && x.town === town);
       const r0 = W.rng.next; W.rng.next = () => 0.5;
-      const w0 = A.playerWage(W, p, town).base;
+      const hm = W.harvestMult, wx = W.weather; W.harvestMult = () => 1; W.weather = null;
+      const f0 = T.food; A._.rWork(p, W, 1); const w0 = T.food - f0;   // 빌리기 전: 공동 밭 → 곳간
       const m1 = G.buildingMenu(W, gpl);
       t.check(m1.some((x) => x.id === "lease:take" && x.ok), "내 마을 길드 메뉴에 일터 빌리기 있음");
       const g0 = p.gold; G.doBuilding(W, gpl, "lease:take");
       const L = A.leaseOf(W, p);
       t.check(!!L && p.gold === g0 - L.rent, "빌리면 leaseOf 생기고 첫 세 차감");
-      const w1 = A.playerWage(W, p, town).base; W.rng.next = r0;
-      t.check(w1 > w0, `제 일터 품삯 1.25배 (${w0.toFixed(1)} → ${w1.toFixed(1)})`);
+      const b0 = ((p.inv || {}).wheat || 0) + (p.grainBit || 0); A._.rWork(p, W, 1); const w1 = ((p.inv || {}).wheat || 0) + (p.grainBit || 0) - b0;   // 제 밭: 거둔 것이 내 가방으로
+      W.rng.next = r0; W.harvestMult = hm; W.weather = wx;
+      t.check(Math.abs(w1 - w0 * 1.25) < 0.01, `제 일터에서 거두는 몫 1.25배, 내 가방으로 (${w0.toFixed(2)} → ${w1.toFixed(2)})`);
       const m2 = G.buildingMenu(W, gpl);
       t.check(!m2.some((x) => x.id === "lease:take") && m2.some((x) => x.id === "lease:end"), "빌린 뒤엔 lease:take 없고 lease:end 있음");
       p.gold = 0; G.doBuilding(W, gpl, "debt:borrow");
@@ -931,7 +933,7 @@
         if (!bl) { if (!A.ownKind(boss.job)) A.setJob(boss, "farmer"); const fa = A.freeLease(W, town, A.ownKind(boss.job)) || Object.values(W.assets).find((a) => a.town === town && a.kind === A.ownKind(boss.job)); if (fa) { for (const x of (W.hires || []).filter((q) => q.asset === fa.id)) A.unhire(W, x, null); fa.lessor = "town"; fa.owner = null; delete fa.pending; delete fa.fallowing; }   /* 017: 누가 가진 자리여도 마을 자리로 되돌린다 */ boss.gold = 500; A.takeLease(W, boss, fa); bl = A.leaseOf(W, boss); }
         if (bl && A.ownKind(boss.job) !== bl.kind) A.setJob(boss, { plot: "farmer", stall: "baker", workshop: "blacksmith" }[bl.kind]);   /* 일터와 직업을 맞춘다 (017: 산 땅 · 고를 일 없게) */
         if (bl) { delete bl.pending; delete bl.fallowing; }
-        boss.gold = 500; boss.relations = boss.relations || {}; A._.adjust(boss, p.id, 10 - A.opinion(boss, p.id));
+        boss.gold = 500; boss.hunger = 0; boss.relations = boss.relations || {}; A._.adjust(boss, p.id, 10 - A.opinion(boss, p.id));
         A.setJob(p, boss.job === "farmer" ? "guard" : "farmer"); p.gold = 0;
         boss.mem = []; boss.lover = null; boss.goal = null; delete boss.grief; if (A.illOf(boss)) boss.ill = null;
         const s0 = S.talk(W, boss.id); t.check(!S.findOpt(s0, (x) => /일손/.test(x.label)), "처음부터 일손 말은 없다"); S.endTalk(W, s0);
@@ -978,10 +980,12 @@
         o3.go(); S.endTalk(W, s3);
         const mh = A.hiresOf(W, p.id).find((x) => x.hand === hand.id);
         t.check(!!mh, "내 일손이 되었다"); if (!mh) return;
-        const inc = A.JOBS.farmer.income, share = Math.round((inc[0] + inc[1]) / 2 * 0.6), pg = p.gold;
-        W.day++; A.hireLife(W);
-        t.check(p.gold - pg === share - mh.wage, `다음 날 아침 금화 ${share} - ${mh.wage} (${p.gold - pg})`);
-        G.hireDawn(W); t.check(W.todayLog.some((l) => /일손 몫/.test(l.text)), "아침 알림: 일손 몫");
+        const hm = W.harvestMult, wx = W.weather; W.harvestMult = () => 1; W.weather = null;   // 일손이 거둔 곡식은 내 가방으로 (지시서 023)
+        const gw = ((p.inv || {}).wheat || 0) + (p.grainBit || 0); A._.rWork(hand, W, 1); W.harvestMult = hm; W.weather = wx;
+        t.check(((p.inv || {}).wheat || 0) + (p.grainBit || 0) > gw, `일손이 거둔 곡식이 주인 가방으로 (${gw.toFixed(2)} → ${(((p.inv || {}).wheat || 0) + (p.grainBit || 0)).toFixed(2)})`);
+        const pg = p.gold; W.day++; A.hireLife(W);
+        t.check(p.gold - pg === -mh.wage, `다음 날 아침 품삯 ${mh.wage} (${p.gold - pg})`);
+        G.hireDawn(W); t.check(W.todayLog.some((l) => /일손이 거둔 곡식/.test(l.text)), "아침 알림: 일손이 거둔 곡식");
         for (let d = 0; d < 3 && A.hiresOf(W, p.id).length; d++) { p.gold = 0; W.day++; A.hireLife(W); }
         t.check(!A.hiresOf(W, p.id).some((x) => x.hand === hand.id), "금화 0으로 사흘이면 끝난다");
         A.endLease(W, myL, "시험");
@@ -1259,12 +1263,14 @@
     { id: "granary", name: "곳간(지시서 022): 집밥 값은 그날 일한 농부들에게, 빌린 밭 곡식은 그 농부 가방으로, 곳간이 줄면 곡식 값이 오른다", run(t) {
       const W = t.w, p = t.p(), T = W.towns[p.town]; T.food = Math.max(T.food, 50); T.granPot = 0;
       const res = W.residents(T.id, true).filter((x) => A.isAdult(x) && x.controller !== "player");
-      const f = res.find((x) => x.job === "farmer" && (A.leaseOf(W, x) || {}).kind !== "plot") || res[0]; A.setJob(f, "farmer");
+      const f = res.find((x) => x.job === "farmer" && (A.leaseOf(W, x) || {}).kind !== "plot") || res[0]; A.setJob(f, "farmer"); f.jail = 0;
+      { const L = A.leaseOf(W, f); if (L && L.kind === "plot") A.endLease(W, L, "시험"); const h = A.hireOfHand(W, f.id); if (h) A.unhire(W, h, "시험"); }   // 공동 밭 농부로
       for (const x of res) if (x !== f && x.today && x.today.day === W.day) x.today.worked = 0;
       f.today = { day: W.day, intent: "work", worked: 5, ate: {}, with: [], meals: 0 };
       const eater = res.find((x) => x !== f); eater.today = null; eater.inv = {}; eater.gold = 100;
       const food0 = T.food; A.eatMeal(W, eater, 12, "home");
       t.check(T.granPot > 0 && T.food < food0, `집밥 값 ${T.granPot}닢이 곳간 주머니로, 곳간 곡식이 준다`);
+      for (const x of W.residents(T.id, true)) if (x !== f && x.inv) delete x.inv.wheat;   // 제 밭 곡식을 파는 사람이 주머니를 먼저 쓰지 않게 (지시서 023)
       const pot = T.granPot, fg = f.gold; A.granaryDay(W);
       t.check(Math.abs(f.gold - fg - pot) < 1e-6 && !T.granPot, `그날 일한 농부 ${f.name}에게 곡식 판 돈이 간다`);
       // 빌린 밭 곡식은 그 농부 가방으로 (곳간이 아니라)
@@ -1278,6 +1284,31 @@
       A.stockPrice(W, T, "wheat"); const ask0 = T.ask.wheat; T.food = 0; A.granaryDay(W);
       t.check(T.ask.wheat > ask0, `곳간이 비면 곡식 값이 오른다 (${ask0.toFixed(2)} → ${T.ask.wheat.toFixed(2)})`);
       T.food = Math.max(T.food, 50);
+    } },
+    { id: "nomint", name: "돈은 생기지도 사라지지도 않는다: 바깥 문 · 유적을 막은 세계에서 60일 동안 세계 돈이 그대로 (지시서 023)", run(t) {
+      const W = A.newWorld(11, "nomint"), O = A.outsideOf(W), rk = {}; O.open = false;
+      for (const id of Object.keys(A.JOBS)) if (A.JOBS[id].risk) { rk[id] = A.JOBS[id].risk; A.JOBS[id].risk = 0; }   // 유적 보물 막기
+      try {
+        const m0 = A.worldMoney(W), o0 = O.gold;
+        for (let d = 0; d < 60; d++) A.step(W);
+        const m1 = A.worldMoney(W), o1 = O.gold;   // 길에서 빼앗긴 돈 · 이주해 온 사람의 돈만 바깥과 오간다
+        t.check(Math.abs((m1 + o1) - (m0 + o0)) < 0.5, `60일: 세계 돈 ${m0.toFixed(1)} → ${m1.toFixed(1)}, 바깥과 오간 돈 ${(o0 - o1).toFixed(1)}, 어긋남 ${((m1 + o1) - (m0 + o0)).toFixed(3)}`);
+        t.check(!W.events.some((e) => e && (e.kind === "outside_trade" || e.kind === "treasure")), "바깥 상단 · 유적 보물 없음");
+        O.open = true; O.last = -99; let gate = null; for (let i = 0; i < 40 && !gate; i++) { W.day++; gate = A.outsideDay(W); }
+        t.check(!!gate && A.gateTowns(W).some((g) => g.id === gate) && W.events.some((e) => e && e.kind === "outside_trade"), `바깥 문을 열면 가장자리 마을에 상단이 든다: ${(W.events.filter((e) => e && e.kind === "outside_trade").pop() || {}).text}`);
+      } finally { for (const [id, v] of Object.entries(rk)) A.JOBS[id].risk = v; }
+    } },
+    { id: "famineprice", name: "곳간이 줄면 곡식 값이 오르고 농부가 는다 (지시서 023)", run(t) {
+      const W = t.w, T = W.towns[t.town()], adults = W.residents(T.id, true).filter((m) => A.isAdult(m));
+      const a0 = A.stockPrice(W, T, "wheat"), f0 = T.food; T.food = 1;
+      for (let i = 0; i < 6; i++) A.granaryDay(W);
+      const a1 = A.stockPrice(W, T, "wheat");
+      t.check(a1 > a0, `곳간이 비면 곡식 값이 오른다 (${a0} → ${a1})`);
+      const n = adults.find((m) => m.controller !== "player" && !A.JOBS[m.job].food && !m.pioneer && !m.role && !m.retired);
+      if (!n) { t.note("밭 밖 일을 하는 어른이 없다"); T.food = f0; return; }
+      const am = n.traits.ambition; n.traits.ambition = 0.3; n.dream = null;
+      const j = A._.betterJob(n, W); n.traits.ambition = am; T.food = f0;
+      t.check(j && j.id === "farmer", `흉년이면 ${A.JOBS[n.job].name} ${n.name}도 밭으로 간다 (${j && j.id})`);
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
@@ -1410,7 +1441,7 @@
       } finally { Math.random = R0; }
     } },
     { id: "withfriend", name: "'친구와 함께'는 그 친구가 실제로 같은 곳에 함께 있을 때만", run(t) {
-      const W = t.w, T = t.town(), ns = W.residents(T, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.towerLord && !x.towerApprentice && !x.trip && !x.away && !A.illOf(x)).slice(0, 2);
+      const W = t.w, T = t.town(), ns = W.residents(T, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.towerLord && !x.towerApprentice && !x.trip && !x.away && !x.going && !A.illOf(x)).slice(0, 2);
       if (ns.length < 2) { t.note("어른 주민이 둘 없다"); return; }
       const [a, b] = ns;
       a.life = { act: "social", until: 9e9, day: W.day, place: "tavern", with: b.id, host: a.id };
@@ -2264,7 +2295,7 @@
       const fm = G.buildingMenu(W, fields), ids = fm.map((v) => v.id), fw = A.fieldWorkFor(W);
       t.check(ids.length === new Set(ids).size && fm.filter((v) => v.work).length === 2 && fw && fm.some((v) => v.id === "wk:" + fw.id), `밭의 일: ${fm.filter((v) => v.work).map((v) => v.label).join(", ")}`);
       p.energy = 100; const g0 = p.gold, r0 = G.doBuilding(W, fields, "work");
-      t.check(p.gold > g0, `예전 이름(work)으로도 일한다: ${r0.text}`);
+      t.check(/곳간에 식량/.test(r0.text || "") && (p.gold === g0 || /놓고 갔다/.test(r0.text)), `예전 이름(work)으로도 일한다 (곡식 값은 저녁에): ${r0.text}`);
       // 빵 굽기: 손맛 둘 (반죽 → 꺼내기)
       A.setJob(p, "baker"); t.standAt(market.x, market.y); p.energy = 100;
       const bake = A.worksOf("baker").find((x) => x.id === "bake");
@@ -2330,6 +2361,7 @@
       const p = t.p(); A.learn(p, "dragon_tongue"); A.setJob(p, J.id); const inn = t.placeOf("inn"); t.standAt(inn.x, inn.y); p.energy = 100;
       const m = G.buildingMenu(W, inn).find((v) => v.id === "wk:" + wk.id);
       t.check(m && m.ok && m.client && m.client.race === "dragonkin", `여관 메뉴: ${m && m.label} (${m && m.hint})`);
+      if (m && m.client) m.client.gold = Math.max(m.client.gold || 0, 50);   // 손님이 낸다 (지시서 023)
       const r = G.finishWork(W, inn, wk.id, [0.9, 0.9, 0.9]); t.check(/금화/.test(r.text), r.text);
       // 이 세계에 저장되고, 다른 세계엔 없다
       const w2 = A.World.deserialize(JSON.parse(W.serialize()));
@@ -2700,7 +2732,8 @@
       const youth = W.spawn(T, { race: "human", job: "farmer", ageYears: 15 }); youth.grown = false; youth.parents = [];
       const pj = W.pickJob; W.pickJob = () => "merchant"; A._.comeOfAge(youth, W); W.pickJob = pj;
       t.check(youth.apprentice && A.skillLv(W.npcs[youth.apprentice.master], A.JOBS.merchant.teaches[0]) >= 3, `${W.events.filter((e) => e && e.kind === "adulthood" && e.actor === youth.id).pop().text}`);
-      const g0 = youth.gold, rr = W.rng.next; W.rng.next = () => 0.5; A._.rWork(youth, W, 1); const ga = youth.gold - g0; youth.apprentice = null; const g1 = youth.gold; A._.rWork(youth, W, 1); const gb = youth.gold - g1; W.rng.next = rr;
+      const yj = youth.job, ap = youth.apprentice; youth.job = "guard"; W.towns[youth.town].treasury = 1000;   // 품삯은 금고가 내는 마을 일로 잰다 (지시서 023)
+      const g0 = youth.gold, rr = W.rng.next; W.rng.next = () => 0.5; A._.rWork(youth, W, 1); const ga = youth.gold - g0; youth.apprentice = null; const g1 = youth.gold; A._.rWork(youth, W, 1); const gb = youth.gold - g1; W.rng.next = rr; youth.job = yj; youth.apprentice = ap;
       t.check(ga < gb, `견습생의 품삯은 반 (${ga.toFixed(1)} < ${gb.toFixed(1)})`);
       // 새 집: 한 집에 너무 많이 살면 목수가 새 집을 짓고, 붐비던 집의 한 살림이 옮긴다
       const b = t.ensureBuilder(); b.ill = null; b.retired = null;
@@ -2992,26 +3025,25 @@
       t.check(m.done, "장사로 금화 20닢을 남기면 첫 걸음을 마친다");
       p.town = home;
     } },
-    { id: "wage", name: "플레이어 품삯: 온 닢으로, 반나절에 최소 4닢, 손으로 한 일은 솜씨만큼 더, 같은 사정은 한 번만 말한다", run(t) {
-      const W = t.w, p = t.p(), out = [];
-      for (const job of ["farmer", "merchant", "guard", "priest", "baker"]) {
-        p.job = job; const pl = G.MAP.places.find((q) => q.town === p.town && G.buildingMenu(W, q).some((o) => o.work && o.work.sim === "shift"));
-        if (!pl) continue;
-        const o = G.buildingMenu(W, pl).find((x) => x.work && x.work.sim === "shift"); p.energy = 100;
-        const r = G.doBuilding(W, pl, o.id), d = +(((r.text || "").match(/금화 ([\d.]+)닢을 벌었다/) || [])[1]);
-        out.push(`${job} ${d}`);
-        t.check(Number.isInteger(d) && d >= 4 && d <= 12 && /금화 \d+닢을 벌었다/.test(r.text || ""), `${job} 반나절: ${r.text}`);
-      }
-      t.note(out.join(", "));
-      // 손으로 한 일(밭 가꾸기)은 그냥 거드는 일보다 못하지 않다
-      p.job = "farmer"; const wk = A.fieldWorkFor(W), base = A.playerWage(W, p).base;
-      const g1 = p.gold; G.finishWork(W, null, wk, null, "good", W.towns[p.town]); const good = Math.round((p.gold - g1) * 1000) / 1000;
-      t.check(Number.isInteger(good) && good >= Math.round(base), `밭 가꾸기 좋은 솜씨: 금화 ${good} (기본 품삯 ${base.toFixed(1)})`);
-      const e = t.e(); e.payWhy = "x";
-      const fl = t.placeOf("fields"), fo = G.buildingMenu(W, fl).find((x) => x.work && x.work.sim === "shift");
-      p.energy = 100; const a1 = G.doBuilding(W, fl, fo.id).text; p.energy = 100; const a2 = G.doBuilding(W, fl, fo.id).text;
-      const why = (s) => (s.match(/(궂은 날|일손이)[^.]*\./) || [""])[0];
-      t.check(!why(a1) || !why(a2) || why(a1) !== why(a2), `같은 사정은 두 번 말하지 않는다: ${why(a1)} / ${why(a2)}`);
+    { id: "samepay", name: "같은 일 · 같은 시간 · 같은 솜씨면 플레이어와 주민의 벌이가 같다 (지시서 023), 반나절 일 말", run(t) {
+      const W = t.w, p = t.p(), T = W.towns[p.town];
+      const n = W.residents(p.town, true).find((m) => m !== p && A.isAdult(m) && m.controller !== "player" && !A.hireOfHand(W, m.id));
+      for (const x of [p, n]) { A.setJob(x, "guard"); x.skills = {}; x.apprentice = null; x.known = new Set([...x.known].filter((k) => k !== "letters")); }
+      const L = A.leaseOf(W, p); if (L) A.endLease(W, L, "시험"); const Ln = A.leaseOf(W, n); if (Ln) A.endLease(W, Ln, "시험");
+      T.treasury = 1000; p.today = null;
+      const r0 = W.rng.next; W.rng.next = () => 0.5;
+      const gp = p.gold, r = G.SIMS.shift(W, { mins: 240 }, { town: T }), dp = p.gold - gp;
+      const gn = n.gold; A._.rWork(n, W, 240 / 420); const dn = n.gold - gn; W.rng.next = r0;
+      t.check(dp > 0 && Math.abs(dp - dn) < 0.01, `경비 반나절: 플레이어 ${dp.toFixed(2)} · 주민 ${dn.toFixed(2)} (${r})`);
+      // 하루 합은 주민과 같이 1.3까지
+      p.energy = 100; for (let i = 0; i < 3; i++) G.SIMS.shift(W, { mins: 240 }, { town: T });
+      const g2 = p.gold, r2 = G.SIMS.shift(W, { mins: 240 }, { town: T });
+      t.check(p.gold === g2 && /오늘 몫은 다 했다/.test(r2), `하루 몫을 넘으면 더 벌지 않는다: ${r2}`);
+      // 금고가 비면 품삯이 없다 · 농사는 저녁에 곳간 주머니에서
+      p.today = null; T.treasury = 0; const g3 = p.gold, r3 = G.SIMS.shift(W, { mins: 240 }, { town: T });
+      t.check(p.gold === g3 && /금고가 비어/.test(r3), r3);
+      A.setJob(p, "farmer"); p.today = null; const g4 = p.gold, r4 = G.SIMS.shift(W, { mins: 240 }, { town: T });
+      t.check(p.gold === g4 && /저녁에/.test(r4), r4);
     } },
     { id: "arc", name: "두 번째 이야기 '마을에 자리 잡기': 첫 걸음이 끝나면 목표 넷이 이어지고, 아무것부터 해도 되고, 다 하면 마을이 알아준다", run(t) {
       const W = t.w, p = t.p(), e = t.e();

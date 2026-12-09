@@ -2097,6 +2097,19 @@
       if (ch) for (const nd of [...ch.nodes, { ...ch.castle, kind: "castle" }]) { if (!G.realmSeen(w, nd.x, nd.y - 1)) continue; const [a, c] = pt(nd.x, nd.y - 1), r = full ? 5 : 3; ctx.fillStyle = "#2a2226"; ctx.fillRect(a - r - 1, c - r - 1, r * 2 + 2, r * 2 + 2); ctx.fillStyle = nd.taken ? "#526a80" : "#8a6a94"; ctx.fillRect(a - r, c - r, r * 2, r * 2); }
     }
     ctx.font = `500 ${full ? 14 : 11}px "Noto Sans KR", system-ui, sans-serif`; ctx.textAlign = "center";
+    if (A.gateTowns) {   /* 바깥 길 (지시서 023): 가장자리 마을에서 지도 끝으로 난 길과 그 끝의 표지. 바깥 상단이 이 길로 들고 난다 */
+      const ps = Object.values(G.TOWN_POS), cx = ps.reduce((a, p) => a + p[0], 0) / ps.length, cy = ps.reduce((a, p) => a + p[1], 0) / ps.length;
+      for (const g of A.gateTowns(w)) {
+        const p = G.TOWN_POS[g.id]; if (!p) continue;
+        let dx = p[0] - cx, dy = p[1] - cy; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+        const M = 14, k = Math.max(0, Math.min(dx > 0 ? (MW - M - p[0]) / dx : dx < 0 ? (p[0] - M) / -dx : 1e9, dy > 0 ? (MH - M - p[1]) / dy : dy < 0 ? (p[1] - M) / -dy : 1e9));   // 가장자리 바다 · 글자가 잘리지 않게 안쪽에서 멈춘다
+        const [a, b] = pt(p[0], p[1]), [c, d] = pt(p[0] + dx * k, p[1] + dy * k), z = full ? 1 : 0.7;
+        ctx.strokeStyle = "#7a5a34"; ctx.lineWidth = 2 * z; ctx.setLineDash([4 * z, 3 * z]); ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#5a3d20"; ctx.fillRect(c - 1 * z, d - 6 * z, 2 * z, 8 * z);   // 표지 기둥
+        ctx.fillStyle = "#d8b878"; ctx.strokeStyle = "#3a2a1c"; ctx.lineWidth = 1; ctx.fillRect(c - 5 * z, d - 9 * z, 10 * z, 5 * z); ctx.strokeRect(c - 5 * z, d - 9 * z, 10 * z, 5 * z);
+        if (full) { ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.8)"; ctx.strokeText("바깥 길", c, d - 13); ctx.fillStyle = "#f0dca8"; ctx.fillText("바깥 길", c, d - 13); }
+      }
+    }
     for (const [id, [x, y]] of Object.entries(G.TOWN_POS)) {
       const [sx, sy] = pt(x, y - (full ? 13 : 12));
       ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.8)"; ctx.strokeText(w.towns[id].name, sx, sy); ctx.fillStyle = w.towns[id].fallen ? "#ff9b8a" : "#fff4d6"; ctx.fillText(w.towns[id].name, sx, sy);
