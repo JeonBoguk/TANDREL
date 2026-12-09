@@ -4198,6 +4198,10 @@
       for (const h of mine) if (h.behind > 0 && h.toldBehind !== w.day) { h.toldBehind = w.day; const n = w.npcs[h.hand]; log(w, `${n ? n.name : "일손"}에게 품삯을 못 줬다 (${h.behind}일째, 사흘이면 그만둔다).`, "warn"); }
     }
     for (const a of A.landsOf(w, p)) if (typeof a.lessor === "number" && a.paidDay !== undefined && a.paidDay >= w.day - 1 && a.toldPaid !== a.paidDay) { a.toldPaid = a.paidDay; const tn = w.npcs[a.owner]; log(w, `${tn ? tn.name + "에게서 " : ""}${A.LEASE_NAME[a.kind]} 세 ${a.rent}닢이 들어왔다.`); }   // 017 세 받기
+    { const U = A.unionOf(w, p); if (U && w.day % A.DPS === 0 && U.paidDay !== w.day) { U.paidDay = w.day;   // 019 조합 회비: 철이 바뀌는 아침에
+      if ((p.gold || 0) >= U.dues) { p.gold -= U.dues; U.chest += U.dues; U.behind[p.id] = 0; log(w, `${U.name} 회비 ${U.dues}닢을 냈다.`); }
+      else if ((U.behind[p.id] = (U.behind[p.id] || 0) + 1) >= 2) { A.leaveUnion(w, U, p.id); log(w, `회비를 두 철 못 내 ${U.name}에서 나왔다.`, "warn"); }
+      else log(w, `${U.name} 회비를 못 냈다.`, "warn"); } }
     const h = A.hireOfHand(w, p.id);
     if (h && !h.toldOut) {
       const a = w.assets[h.asset];

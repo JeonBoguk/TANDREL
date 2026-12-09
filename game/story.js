@@ -124,7 +124,7 @@
     if (A.CONTENT.eventKinds[kind]) return A.CONTENT.eventKinds[kind];
     if (["war_start", "victory", "fall", "raid", "liberation", "node_taken", "node_lost", "oracle", "hero", "refuse", "deed", "fallen", "return"].includes(kind)) return "전황";
     if (["murder", "exile", "caught", "duel", "revenge", "arrest", "assault", "report"].includes(kind)) return "사건·사고";
-    if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind", "land_buy", "land_sell", "land_rent", "land_heir", "land_fallow", "debt", "debt_paid", "debt_late", "debt_default", "hire", "hire_end", "hand_out"].includes(kind)) return "살림·장사";
+    if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind", "land_buy", "land_sell", "land_rent", "land_heir", "land_fallow", "union_found", "union_end", "union_head", "union_help", "debt", "debt_paid", "debt_late", "debt_default", "hire", "hire_end", "hand_out"].includes(kind)) return "살림·장사";
     return "사람들";
   }
   function afterTick(w) { checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); dreamTick(w); levyTick(w); farmChores(w); choreTick(w); earlyVisits(w); }
@@ -1690,6 +1690,14 @@
     // 주고받기
     const items = Object.keys(e.inv).filter((id) => G.ITEMS[id] && !G.ITEMS[id].tool && e.inv[id] > 0);
     if (items.length && (e.gifted || {})[n.id] !== w.day) g.give.push(O("선물을 건넨다", "가방에서 고른다", () => giftMenu(w, s)));
+    { const U = A.unionOf(w, n), myU = A.unionOf(w, p), pl = A.leaseOf(w, p);   /* 019 조합 */
+      if (adult && n.controller !== "player" && U && U.town === p.town && !myU && A.unionFit(w, U, p)) g.give.push(O("조합에 들고 싶어요", `${U.name} · 철마다 회비 ${U.dues}닢`, () => joinUnion(w, s, U), "quest"));
+      if (myU && U === myU) { g.give.push(O("조합을 나가겠어요", myU.name, () => { tick5(s); s.say("me", "조합을 나가겠어요."); A.leaveUnion(w, myU, p.id); s.say("npc", "그래요. 아쉽네요."); toMenu(w, s); }));
+        if (myU.head === p.id) g.ask.push(O("조합 금고 살림", "", () => { tick5(s); const late = myU.members.filter((id) => (myU.behind[id] || 0) > 0).map((id) => w.npcs[id].name); s.say("sys", `금고 ${Math.floor(myU.chest)}닢 · 조합원 ${myU.members.length}명${late.length ? ` · 회비 밀린 사람 ${late.join(", ")}` : ""}`); toMenu(w, s); })); }
+      if (adult && n.controller !== "player" && !U && !myU && pl && pl.kind === A.ownKind(p.job) && n.job === p.job && A.leaseOf(w, n) && A.leaseOf(w, n).kind === pl.kind && !A.unionsIn(w, p.town).some((x) => x.job === p.job)) {
+        const owners = w.residents(p.town, true).filter((m) => m.job === p.job && A.leaseOf(w, m) && A.leaseOf(w, m).kind === pl.kind).length;
+        if (owners >= 3) g.give.push(O("조합을 열면 어떨까요?", "내가 조합장이 된다", () => { tick5(s); s.say("me", `우리 ${JOBS[p.job].name}끼리 조합을 열면 어떨까요?`); if (opinion(n, p.id) >= 0) { A.foundUnion(w, p.town, p.job, p, [n.id]); s.say("npc", "좋아요. 나도 들게요."); } else s.say("npc", "글쎄요, 난 빠질게요."); toMenu(w, s); }, "quest"));
+      } }
     { const mine = A.debtTo(w, p, n);   /* 018 빚: 빌리기 · 고리대금업자 · 갚기 */
       if (mine) g.give.unshift(O(`빌린 돈 갚을게요 (남은 ${mine.left}닢)`, `갚을 날 ${mine.due}일`, () => payBack(w, s, mine), "quest"));
       else if (adult && n.controller !== "player" && A.isUsurer(n) && !saidToday(w, n.id, "borrow")) g.give.push(O("돈을 빌리고 싶어요", "20닢 · 철마다 이자 15%", () => { logTalk(w, n.id, "borrow"); borrow(w, s, true); }));
@@ -2287,6 +2295,14 @@
     s.say("me", "이제 그만 나와도 돼요.");
     A.unhire(w, h, "주인이 내보내"); adjust(n, p.id, -5);
     s.say("npc", "…알겠어요.");
+    toMenu(w, s);
+  }
+  function joinUnion(w, s, U) {
+    tick5(s);
+    const p = w.player, n = w.npcs[s.nid];
+    s.say("me", "조합에 들고 싶어요.");
+    if (opinion(n, p.id) < -10) { s.say("npc", "글쎄요, 조합장한테 먼저 얘기해 봐요."); toMenu(w, s); return; }
+    U.members.push(p.id); s.say("npc", `환영해요. 회비는 철마다 ${U.dues}닢이에요.`);
     toMenu(w, s);
   }
   /* ---- 018 사람끼리 빌리기 (빚은 engine w.debts, 임자가 사람) */

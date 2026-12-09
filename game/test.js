@@ -1071,7 +1071,7 @@
           W.defs.jobs = W.defs.jobs.filter((j) => !/고리대금/.test(j.name)); A.applyDefs(W);
           const K = A.makeKnowledge(W, "social", S); W.defs.knowledge = (W.defs.knowledge || []).filter((k) => k.id !== K.id); W.defs.knowledge.push(K); A.applyDefs(W);
           t.check((K.needs || []).includes("debt"), "돈 앎은 빚 체계를 기댄다");
-          A.learn(rich, K.id); rich.traits.ambition = 0.99; rich.job_cooldown = 0; if ((A.JOBS[rich.job] || {}).food) A.setJob(rich, "merchant");   /* 먹을 것 만드는 사람은 곳간 사정에 막힌다 */
+          A.learn(rich, K.id); rich.traits.ambition = 0.99; rich.job_cooldown = 0; A.setJob(rich, "merchant"); rich.towerLord = null; rich.towerApprentice = null; rich.role = null;   /* 먹을 것 만드는 사람 · 탑 사람은 새 직업 후보에서 빠진다 */
           for (let k = 0; k < 6; k++) W.record("loan", "시험 빌림", { actor: rich.id, town, imp: 1 });
           const sys = A.SYSTEMS.debt, defs0 = JSON.stringify(W.defs.jobs); A.SYSTEMS.debt = () => false; for (let k = 0; k < 8; k++) { W.lastGenesis = -999; A.genesis(W, true); } A.SYSTEMS.debt = sys;
           t.check(!A.CONTENT.jobs.some((j) => j.gen && /고리대금/.test(j.name)), "빚 체계가 없는 세계에서는 생기지 않는다");
@@ -1091,6 +1091,49 @@
         W.debts = W.debts.filter((x) => x.to !== other.id); rich.gold = Math.max(rich.gold, 50); const L2 = A.lendFrom(W, rich, other, 10, "시험", 0.05); const w2 = A.World.deserialize(W.serialize());
         t.check(L2 && (w2.debts || []).some((x) => x.from === rich.id && x.to === other.id && x.left === 10), "저장 · 불러오기 뒤 사람 빚 그대로");
       } finally { W.rng.next = r0; W.droughtUntil = -1; }
+    } },
+    { id: "unions", name: "조합: 농부 셋이면 생기고, 넷째도 들고 일손은 못 들며, 철마다 회비, 세를 한 번 못 내면 금고가 대신, 둘이 일터를 잃으면 흩어져 금고를 나누고, 해마다 조합장 뽑기, 플레이어가 대화로 든다, 저장", run(t) {
+      const W = t.w, p = t.p(), town = p.town, T = W.towns[town];
+      const r0 = W.rng.next; W.rng.next = () => 0.1;
+      try {
+        W.unions = []; W.debts = []; A.ensureLeases(W, town); T.treasury = 5000;
+        const plots = Object.values(W.assets).filter((a) => a.kind === "plot" && a.town === town);
+        for (const a of plots) { for (const x of (W.hires || []).filter((q) => q.asset === a.id)) A.unhire(W, x, null); a.lessor = "town"; a.owner = null; delete a.pending; delete a.fallowing; }
+        const ppl = W.residents(town, true).filter((m) => m.alive && m.controller !== "player" && A.isAdult(m) && !m.trip && !m.away && !m.at_war && !A.hireOfHand(W, m.id));
+        const fs = ppl.slice(0, 4); for (const m of fs) { for (const x of Object.values(W.assets)) if (A.isWork(x) && (x.owner === m.id || x.lessor === m.id)) { x.lessor = "town"; x.owner = null; } A.setJob(m, "farmer"); m.gold = 200; m.traits.kindness = 0.9; }
+        for (let i = 0; i < 3; i++) A.takeLease(W, fs[i], plots[i]);
+        W.day = W.day - (W.day % A.DPS) + A.DPS; A.unionLife(W);
+        const U = A.unionsIn(W, town).find((u) => u.job === "farmer");
+        t.check(!!U && U.members.length >= 2, `농부 셋이면 조합이 생긴다 (${U ? U.name + " · " + U.members.length + "명" : "없음"})`); if (!U) return;
+        A.takeLease(W, fs[3], plots[3]); const hand = ppl[4]; if (hand) { A.setJob(hand, "farmer"); A.hire(W, fs[0], hand); }
+        const c0 = U.chest; W.day += A.DPS; A.unionLife(W);
+        t.check(fs.every((m) => U.members.includes(m.id)), `넷째 농부도 든다 (조합원 ${U.members.join(",")} · 농부 ${fs.map((m) => m.id + ":" + (A.leaseOf(W, m) || {}).kind + ":" + m.job).join(" ")} · 있음 ${W.unions.includes(U)})`);
+        t.check(!hand || !U.members.includes(hand.id), "일손은 조합원이 아니다");
+        t.check(U.chest > c0, `철마다 회비가 금고로 (${c0} → ${U.chest})`);
+        /* 세를 못 내면 금고가 대신 */
+        const m0 = fs[1], a0 = A.leaseOf(W, m0); m0.gold = 0; for (const id of ["u1", "u2", "u3"]) W.debts.push({ id, from: "town", town, to: m0.id, gold: 1, left: 1, interest: 0, due: W.day + 999, since: W.day, late: 0, nextInt: W.day + 999, nextLate: W.day + 999 });
+        U.chest = 100; W.day = a0.due; A.leaseLife(W);
+        t.check(a0.owner === m0.id && a0.behind === 0 && U.chest === 100 - a0.rent, `세를 못 내면 금고가 대신 낸다 (금고 ${U.chest})`);
+        W.debts = W.debts.filter((d) => !["u1", "u2", "u3"].includes(d.id));
+        /* 조합장 뽑기 */
+        const want = fs[2]; for (const m of fs) for (const c of U.members) if (c !== m.id) A._.adjust(m, c, (c === want.id ? 100 : 0) - A.opinion(m, c));
+        W.day = W.day - (W.day % A.DPY) + A.DPY; A.unionLife(W);
+        t.check(U.head === want.id, `해마다 조합장을 뽑는다 (${W.npcs[U.head].name})`);
+        t.check(["union", "chief", "king", "tower"].includes(A.careerOf(W, want).office) && (A.careerOf(W, want).office !== "union" || U.head === want.id), `조합장은 직책 union (더 높은 자리가 있으면 그것: ${A.careerOf(W, want).office})`);
+        /* 플레이어가 든다 */
+        A.setJob(p, "farmer"); p.gold = 500; const fp = Object.values(W.assets).find((a) => a.kind === "plot" && a.town === town && !fs.some((m) => m.id === a.owner));
+        if (fp) { for (const x of (W.hires || []).filter((q) => q.asset === fp.id)) A.unhire(W, x, null); fp.lessor = "town"; fp.owner = null; A.takeLease(W, p, fp);
+          const s1 = root.Story.talk(W, fs[0].id), o1 = root.Story.findOpt(s1, (x) => x.label === "조합에 들고 싶어요");
+          t.check(!!o1, "'조합에 들고 싶어요'"); if (o1) o1.go(); root.Story.endTalk(W, s1);
+          t.check(U.members.includes(p.id), "플레이어가 조합원이 되었다"); }
+        const w2 = A.World.deserialize(W.serialize());
+        t.check(JSON.stringify(w2.unions) === JSON.stringify(W.unions), "저장 · 불러오기 뒤 조합 그대로");
+        /* 흩어짐 */
+        for (const m of fs) { const L = A.leaseOf(W, m); if (L) A.endLease(W, L, "시험"); }
+        if (fp && A.leaseOf(W, p)) A.endLease(W, A.leaseOf(W, p), "시험");
+        const before = fs.map((m) => m.gold || 0); U.chest = 40; A.unionLife(W);
+        t.check(!W.unions.includes(U) && W.events.some((e) => e && e.kind === "union_end"), "조합원이 둘 아래면 흩어진다");
+      } finally { W.rng.next = r0; }
     } },
     { id: "walkdev", name: "시설 3단계 · 밭을 다 빌려도 몸이 걸려 못 가는 칸이 없다(벽 · 다리 · 울타리 · 노점 둘레), 냇물 양쪽이 이어진다", run(t) {
       const W = t.w, M = G.MAP, town = t.p().town, [cx, cy] = G.TOWN_POS[town], key = (x, y) => x + "," + y;

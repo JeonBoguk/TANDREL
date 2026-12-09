@@ -1819,7 +1819,7 @@ function winPeople() {   /* 왼쪽 쪽: 보기 탭 + 찾기 + 얼굴·이름·�
       sel("직업", pJob, [["", "모든 직업"], ...A.CONTENT.jobs.map((j) => [j.id, j.name])], (v) => { pJob = v; })),
     h("div", { class: "plist" }, list.map((n) => pickRow(bioId === n.id, () => { bioId = n.id; renderWin(); }, [
       h("span", { class: "pface" }, portraitCanvas(n, 32)),
-      h("span", { class: "pnm" }, h("b", null, n.name, n.controller === "player" ? " · 나" : ""), h("span", { class: "faint" }, `${p && A.hiresOf && A.hiresOf(W, p.id).some((x) => x.hand === n.id) ? "내 일손 · " : ""}${W.jobName(n)} · ${n.alive ? (n.at_war ? "전선" : W.towns[n.town].name) : "잠듦"}`)),
+      h("span", { class: "pnm" }, h("b", null, n.name, n.controller === "player" ? " · 나" : ""), h("span", { class: "faint" }, `${p && A.hiresOf && A.hiresOf(W, p.id).some((x) => x.hand === n.id) ? "내 일손 · " : ""}${(() => { const U = A.unionOf && A.unionOf(W, n); return U ? (U.head === n.id ? "조합장 · " : `${U.name} · `) : ""; })()}${W.jobName(n)} · ${n.alive ? (n.at_war ? "전선" : W.towns[n.town].name) : "잠듦"}`)),
       p && n.id !== p.id ? h("span", { class: "rel" }, relWord(p, n)) : h("span"),
       h("button", { class: "starbtn", type: "button", "aria-pressed": String(following(n.id)), "aria-label": `${n.name} 관심 인물`, onclick: (e) => { e.stopPropagation(); toggleFollow(n.id); renderWin(); } }, following(n.id) ? "★" : "☆")], n.alive ? "" : "dead")))];
   const right = bioId !== null && W.npcs[bioId] ? [bioCard(W.npcs[bioId])] : [pghead("　"), h("p", { class: "faint" }, "왼쪽에서 사람을 고르면 여기에 그 사람에 대해 아는 것이 적힌다.")];

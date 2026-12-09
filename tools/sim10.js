@@ -23,6 +23,7 @@ for (const seed of seeds) {
   const ownedNow = work.filter((a) => a.lessor === null || typeof a.lessor === 'number').length, rentedOut = work.filter((a) => typeof a.lessor === 'number').length, fallowNow = work.filter((a) => a.fallowing).length;
   const loans = ev.filter((e) => e.kind === 'loan').length, loanBad = ev.filter((e) => e.kind === 'debt_default' && e.data && typeof (w.debts || []).find(() => false) === 'undefined' && /에게 진/.test(e.text)).length, forgiven = ev.filter((e) => e.kind === 'debt_forgiven').length;   // 018
   const usurer = (w.defs.jobs || []).find((j) => /고리대금/.test(j.name)), usurerYear = usurer ? Math.floor(usurer.born / A.DPY) + 1 : null;
+  const unions = (w.unions || []).length, unionMembers = (w.unions || []).reduce((a, u) => a + u.members.length, 0), unionHelp = ev.filter((e) => e.kind === 'union_help').length, unionFound = ev.filter((e) => e.kind === 'union_found').length;   // 019
   const landBuy = ev.filter((e) => e.kind === 'land_buy').length, landSell = ev.filter((e) => e.kind === 'land_sell').length, landRent = ev.filter((e) => e.kind === 'land_rent').length, landFallow = ev.filter((e) => e.kind === 'land_fallow').length;
   const alive = w.alive().filter((n) => A.isAdult(n));
   const golds = alive.map((n) => Math.max(0, n.gold || 0)).sort((a, b) => b - a);
@@ -37,6 +38,7 @@ for (const seed of seeds) {
     leasedNow, leaseEnd,
     debtNew, debtPaid, debtDef,
     hireNew, handOut,
+    unions, unionMembers, unionFound, unionHelp,
     loans, loanBad, forgiven, usurerYear,
     ownedNow, rentedOut, fallowNow, landBuy, landSell, landRent, landFallow,
     top10Pct: Number(top10.toFixed(1)),
