@@ -1251,7 +1251,7 @@
         return;
       }
       if ((o >= O.WELL && o <= O.STONEWV) || o === O.TROUGH || o === O.COOP) { const sx0 = cx - 8, sy0 = by - 13;
-        const tp = o === O.TROUGH ? G.penOfObj(x, y) : null, kind = tp && G.troughOf(w, tp.town) <= 0 ? "trough_empty" : DEV_OBJ()[o], di = devImg(kind);   /* 여물통은 비면 빈 그림 (docs/RANCH.md 4) */
+        const tp = o === O.TROUGH ? G.penOfObj(x, y) : null, kind = tp && G.troughOf(w, tp.key) <= 0 ? "trough_empty" : DEV_OBJ()[o], di = devImg(kind);   /* 여물통은 비면 빈 그림 (docs/RANCH.md 4) */
         if ((o === O.PALI || o === O.STONEW || o === O.PALIV || o === O.STONEWV) && this.townWall(b, w, x, y, o, cx, by)) return;
         b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 8, 2.5, 0, 0, Math.PI * 2); b.fill();
         if (di) { const dw = di.width / RES, dh = di.height / RES; b.drawImage(di, Math.round((cx - dw / 2) * RES) / RES, by + 2 - dh, dw, dh); return; }   /* 장식 그림처럼 RES 2 밀도 */

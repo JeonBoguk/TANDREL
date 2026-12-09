@@ -1750,6 +1750,51 @@
       t.check(H.length <= full, `우리가 차면(${G.PEN_CAP}) 새끼가 나지 않는다 (${H.length})`);
       W.day = save.d; W.weather = save.wx; G.animals.length = 0;
     } },
+    { id: "mypen", name: "내 우리 (docs/RANCH.md 8): 빌린 밭을 목수에게 맡겨 우리로 고치고(목동과 사이 30부터), 공동 우리에서 가축을 사고팔며, 내 우리의 산물은 다 내 것. 밭을 돌려주면 다시 밭. 봄엔 목동이 황소를 데려온다", run(t) {
+      const W = t.w, p = t.p(), town = p.town, P = G.MAP.pens || {};
+      if (!P[town]) { t.note("이 마을엔 공동 우리가 없다"); return; }
+      const hd = G.townHerder(W, town); if (!hd) { t.note("목동 없음"); return; } hd.ill = null;
+      A.setJob(p, "farmer"); p.gold = 600;
+      const ex = A.leaseOf(W, p); if (ex) A.endLease(W, ex, "시험");
+      A.ensureLeases(W, town);
+      if (!A.freeLease(W, town, "plot")) { const any = Object.values(W.assets).find((x) => x.lessor && x.town === town && x.kind === "plot"); if (any) A.endLease(W, any, "시험"); }
+      const gpl = G.MAP.places.find((x) => x.kind === "guild" && x.town === town); G.doBuilding(W, gpl, "lease:take");
+      const L = A.leaseOf(W, p); t.check(!!L && L.kind === "plot", "밭을 빌렸다"); if (!L) return;
+      G.rebuildMap(W); const ppl = () => G.MAP.places.find((x) => x.kind === "plot" && x.town === town && x.slot === L.slot), rpl = G.MAP.places.find((x) => x.kind === "ranch" && x.town === town);
+      if (!ppl() || !rpl) { t.note(`빌린 밭 ${L.slot}번이 이 마을 지도에 그려지지 않았다 (자리가 모자란 마을)`); return; }
+      A._.adjust(hd, p.id, 10 - A.opinion(hd, p.id));
+      t.check(!G.buildingMenu(W, ppl()).some((o) => o.id === "plot:pen") && G.buildingMenu(W, rpl).some((o) => o.id === "herd:locked"), "목동과 가깝지 않으면 우리로 못 고치고 가축도 못 산다");
+      A._.adjust(hd, p.id, 40 - A.opinion(hd, p.id));
+      G.give(W, "wood", 8); if (!W.alive().some((n) => n.job === "builder")) { const b = W.residents(town, true).find((n) => n !== p && n !== hd && A.isAdult(n)); A.setJob(b, "builder"); }
+      const pm = G.buildingMenu(W, ppl()).find((o) => o.id === "plot:pen");
+      t.check(!!pm && pm.ok !== false, `목동과 가까워지면 '${pm && pm.label}'`);
+      const gp = p.gold, r1 = G.doBuilding(W, ppl(), "plot:pen"); G.herdDays(W);
+      t.check(!G.myPenKey(W) && p.gold === gp - 40 && !(t.e().inv.wood > 0), `목수에게 맡겼다: ${r1.text}`);
+      W.day += 1; G.herdDays(W);
+      const key = G.myPenKey(W), MP = key && G.MAP.pens[key];
+      t.check(!!MP && MP.own && G.MAP.places.some((x) => x.kind === "mypen" && x.town === town) && G.MAP.obj[G.MAP.I(MP.gx, MP.gy)] === G.O.GATE, `하루 뒤 내 우리가 섰다 (${key})`);
+      if (!MP) return;
+      const buy = (type) => { const m = G.buildingMenu(W, rpl).find((o) => o.id === "herd:buy:" + type); return m && m.ok !== false ? G.doBuilding(W, rpl, "herd:buy:" + type).text : "(못 삼)"; };
+      const g1 = p.gold, s1 = buy("sheep"), s2 = buy("sheep"), c1 = buy("chicken");
+      const H = G.herdOf(W, key);
+      t.check(H.length === 3 && H.filter((r) => r.type === "sheep").map((r) => r.sex).sort().join("") === "fm" && p.gold === g1 - 270, `암양 · 숫양 · 암탉을 샀다 (${s1} / ${s2})`);
+      W.ppos = { x: MP.gx + 0.5, y: MP.gy - 0.5 }; G.animals.length = 0; G.updateAnimals(W, 0.05);
+      t.check(H.every((r) => G.animals.some((a) => a.rec === r && a.pen === MP)), "내 가축이 내 우리에 있다");
+      const hen = H.find((r) => r.type === "chicken"), st0 = JSON.stringify(W.towns[town].stock || {}), egg0 = t.e().inv.egg || 0; hen.ready = 2; hen.trust = 3;
+      const eg = G.collectEggs(W, key);
+      t.check((t.e().inv.egg || 0) - egg0 >= 2 && JSON.stringify(W.towns[town].stock || {}) === st0 && !/마을 몫/.test(eg || ""), `내 우리의 달걀은 다 내 것: ${eg}`);
+      const sellId = "herd:sell:" + hen.k, g2 = p.gold; G.doBuilding(W, rpl, sellId);
+      t.check(p.gold === g2 + 15 && !H.includes(hen), "판 값은 산 값의 반");
+      const a = G.plotAsset(W, town, L.slot); A.endLease(W, L, "시험"); G.herdDays(W);
+      t.check(!a.pen && !G.myPenKey(W), "밭을 돌려주면 우리는 다시 밭");
+      // 공동 우리: 봄이면 목동이 황소를 데려온다
+      const TH = G.herdOf(W, town); for (let i = TH.length - 1; i >= 0; i--) if (TH[i].type === "cow" && TH[i].sex === "m") TH.splice(i, 1);
+      if (!TH.some((r) => r.type === "cow")) TH.push({ ...TH[0], type: "cow", sex: "f", name: "얼룩이", k: 8888, young: false });
+      W.day = Math.floor(W.day / A.DPY) * A.DPY + A.DPY + 1; G.herdDays(W); W.weather = { kind: "맑음" };
+      let d = 0; for (; d < 40 && !TH.some((r) => r.type === "cow" && r.sex === "m"); d++) { W.day++; G.herdDays(W); }
+      t.check(TH.some((r) => r.type === "cow" && r.sex === "m"), `봄에 ${d}일 만에 목동이 황소를 데려왔다`);
+      G.animals.length = 0;
+    } },
     { id: "punch", name: "맨손 주먹질: Space로 앞 칸 야생 짐승을 약하게 친다(토끼는 세 번에 잡힌다). 마을 닭은 치지 않고, 짐승이 없으면 허공에 휘두를 뿐", run(t) {
       const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.energy = 100;
       const tx = Math.floor(W.ppos.x) + 1, ty = Math.floor(W.ppos.y);

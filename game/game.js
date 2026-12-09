@@ -332,7 +332,7 @@
       for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = I(x, y); clear[i] = 1; setT(x, y, T.GRASS); obj[i] = (y === Y0 || y === Y1 || x === X0 || x === X1) && !(y === Y0 && x === gx) ? O.FENCE : 0; }
       for (let y = Y0 - 1; y <= Y1 + 2; y++) for (let x = X0 - 2; x <= X1 + 2; x++) if (inb(x, y)) clear[I(x, y)] = 1;   /* 둘레 두 칸엔 들의 나무를 두지 않는다 (나무 갓이 울타리를 가린다) */
       obj[I(X0 + 1, Y0 + 1)] = O.TROUGH; obj[I(X1 - 1, Y0 + 1)] = O.COOP; obj[I(gx, Y0)] = O.GATE;   /* 문은 열고 닫는다 (docs/RANCH.md 4-1) */
-      pens[town] = { town, x0: X0 + 1, x1: X1 - 1, y0: Y0 + 1, y1: Y1 - 1, gx, gy: Y0 };
+      pens[town] = { key: town, town, x0: X0 + 1, x1: X1 - 1, y0: Y0 + 1, y1: Y1 - 1, gx, gy: Y0 };
       places.push({ town, kind: "ranch", name: "공동 우리", x: X1, y: Y0 - 1 });   /* 목동 일터: 문에서 비켜 오른쪽 모서리 위 (문 앞에서는 문 열기가 먼저) */
     }
     /* 빌리는 밭 자리: 빌렸든 안 빌렸든 지도 모양으로만 정한다(언제나 같은 곳). 빌린 자리(mods["#plots"])만 울타리와 밭을 그린다 */
@@ -356,6 +356,14 @@
         for (let y = Y0 - 1; y <= Y1 + 4; y++) for (let x = X0 - 3; x <= X1 + 3; x++) if (inb(x, y)) clear[I(x, y)] = 1;   /* 들의 나무를 두지 않는다: 빌리면 그 자리에 밭이 선다. 아래는 넉넉히(나무 갓이 울타리를 가린다) */
         const owner = (PL[town] || {})[slot];
         if (owner !== undefined) {
+          const asPen = !!((mods["#plotPens"] || {})[town] || {})[slot];   /* 우리로 고친 빌린 밭 (docs/RANCH.md 8): 밭 대신 풀, 문 · 여물통 · 닭장 */
+          if (asPen) {
+            for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = I(x, y), edge = y === Y0 || y === Y1 || x === X0 || x === X1; setT(x, y, T.GRASS); obj[i] = edge ? (y === Y0 && x === gx ? O.GATE : O.FENCE) : 0; }
+            obj[I(X0 + 1, Y0 + 1)] = O.TROUGH; obj[I(X1 - 1, Y0 + 1)] = O.COOP;
+            const key = `@${town}:${slot}`; pens[key] = { key, town, own: true, x0: X0 + 1, x1: X1 - 1, y0: Y0 + 1, y1: Y1 - 1, gx, gy: Y0 };
+            places.push({ town, kind: "mypen", slot, name: owner ? `${owner}네 우리` : "우리", x: X1, y: Y0 - 1 });
+            list.push({ slot, pen: key, x0: X0 + 1, x1: X1 - 1, y0: Y0 + 1, y1: Y1 - 1, gx, gy: Y0, rel: [s.x0, s.y0] }); continue;
+          }
           for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = I(x, y), edge = y === Y0 || y === Y1 || x === X0 || x === X1; if (!edge) setT(x, y, T.FIELD);   /* 울타리 밑은 둘레 땅 그대로 */ obj[i] = edge && !(y === Y0 && x === gx) ? O.FENCE : 0; }
           if (owner) places.push({ town, kind: "plot", slot, name: `${owner}네 밭`, x: gx, y: Y0 - 1 });
         }
@@ -457,6 +465,7 @@
     const td = w && w.land && w.land.townDev; if (td) { const dv = {}; for (const [t, d] of Object.entries(td)) dv[t] = { ...d.lv, site: d.proj && d.proj.started ? d.proj.fac : null }; out["#dev"] = dv; }   // 마을 발전 단계
     const rd = w && w.roads; if (rd && (Object.keys(rd.t || {}).length || Object.keys(rd.l || {}).length)) out["#roads"] = { t: { ...rd.t }, l: { ...rd.l } };   // 길 등급 (엔진 roadLife)
     if (w && w.land && w.land.plotSites) out["#plotSites"] = w.land.plotSites;
+    for (const a of Object.values((w && w.assets) || {})) if (a.kind === "plot" && a.pen && a.owner !== null && a.owner !== undefined) ((out["#plotPens"] = out["#plotPens"] || {})[a.town] = (out["#plotPens"] || {})[a.town] || {})[a.slot] = 1;   // 우리로 고친 빌린 밭
     for (const a of Object.values((w && w.assets) || {})) if (a.kind === "plot" && a.owner !== null && a.owner !== undefined) { const n = w.npcs[a.owner]; (out["#plots"] = out["#plots"] || {})[a.town] = { ...(out["#plots"] || {})[a.town], [a.slot]: n ? n.name : "" }; }   // 빌린 밭 (지시서 015)
     for (const [town, h] of Object.entries((w && w.innMods) || {})) { const o = out[town] = out[town] || { dx: 0, dw: 0, dh: 0 }; o.dx += h.dx || 0; o.dw += h.dw || 0; o.dh += h.dh || 0; }
     return out;
@@ -892,7 +901,7 @@
     { const pl = plotAt(x, y, true); if (pl) return pl.town; }   // 빌리는 밭 자리(울타리까지)도 그 마을 땅이다
     // 울타리 밖으로 넓힌 마을: 새로 지은 집과 그 앞마당까지 그 마을이다
     for (const b of MAP.buildings) if (b.hid >= 9 && x >= b.x - 2 && x <= b.x + b.w + 2 && y >= b.y - 2 && y <= b.y + b.h + 3) return b.town;
-    for (const [id, P] of Object.entries(MAP.pens || {})) if (x >= P.x0 - 2 && x <= P.x1 + 3 && y >= P.y0 - 2 && y <= P.y1 + 3) return id;   // 공동 우리와 그 둘레도 그 마을이다 (docs/RANCH.md 4)
+    for (const P of Object.values(MAP.pens || {})) if (x >= P.x0 - 2 && x <= P.x1 + 3 && y >= P.y0 - 2 && y <= P.y1 + 3) return P.town;   /* 내 우리(@마을:밭)도 그 마을 땅 */   // 공동 우리와 그 둘레도 그 마을이다 (docs/RANCH.md 4)
     return null;
   }
   const placeOf = (town, kind) => MAP.places.find((p) => p.town === town && p.kind === kind);
@@ -2695,6 +2704,7 @@
     const H = herds(w);
     if (H[town]) { if (H[town].some((r) => !r.sex)) { const seen = {}; for (const r of H[town]) { const k = seen[r.type] = (seen[r.type] ?? -1) + 1; if (!r.sex) r.sex = firstSex(r.type, k); } } return H[town]; }   // 3~5단계 저장엔 암수가 없다
     const e = ext(w), list = H[town] = [];
+    if (town[0] === "@") return list;   // 내 우리는 빈 채로 시작 (가축은 사 온다)
     for (const [type, def] of Object.entries(ANIMAL)) {
       if (!def.herd) continue;
       const gone = type === "chicken" ? (e.chickenGone || {})[town] || 0 : (e.herdGone || {})[town + ":" + type] || 0;
@@ -2753,10 +2763,23 @@
   const troughOf = (w, town) => (ext(w).trough || {})[town] || 0;
   function herdDays(w) {
     const e = ext(w);
+    for (const a of Object.values(w.assets || {})) if (a.kind === "plot") {   // 내 우리 공사 (목수, 하루) · 빌린 밭을 돌려주면 다시 밭
+      if (a.penOrder !== undefined && w.day >= a.penOrder) { delete a.penOrder; a.pen = true; a.penOwner = a.owner; rebuildMap(w); if (a.owner === (w.player && w.player.id)) log(w, "내 우리가 다 지어졌다.", "good"); }
+      if (a.pen && a.owner !== a.penOwner) { a.pen = false; rebuildMap(w); }
+    }
     if (e.herdDay === undefined) e.herdDay = e.strayDay !== undefined ? Math.min(e.strayDay, w.day) : w.day;   // 2-1단계 저장은 strayDay부터
     if (w.day - e.herdDay > 30) e.herdDay = w.day - 30;
     while (e.herdDay < w.day) { e.herdDay++; for (const town of Object.keys(MAP.pens || {})) herdDay(w, town, e.herdDay); }
   }
+  /* ---- 내 우리 (docs/RANCH.md 8): 빌린 밭을 목수에게 맡겨 우리로 고친다. 목동과 가까워지면(사이 30) 공동 우리에서 가축을 사고판다 */
+  const OWN_CAP = 6, HERD_PRICE = { chicken: 30, sheep: 120, cow: 250, pig: 100 };
+  const SEX_NAME = { chicken: { f: "암탉", m: "수탉" }, sheep: { f: "암양", m: "숫양" }, cow: { f: "암소", m: "황소" }, pig: { f: "암퇘지", m: "수퇘지" } };
+  const plotAsset = (w, town, slot) => Object.values(w.assets || {}).find((a) => a.kind === "plot" && a.town === town && a.slot === slot) || null;
+  /** 내가 가진 우리 (우리로 고친 내 빌린 밭) */
+  const myPenKey = (w) => { const p = w.player; if (!p) return null; const a = Object.values(w.assets || {}).find((q) => q.kind === "plot" && q.pen && q.owner === p.id); const k = a && `@${a.town}:${a.slot}`; return k && MAP.pens && MAP.pens[k] ? k : null; };
+  const herdUnlocked = (w, town) => { const p = w.player, hd = townHerder(w, town); return !!p && (p.job === "herder" || (!!hd && A.opinion(hd, p.id) >= 30)); };
+  /** 살 때 암수: 그 종류 암컷이 있고 수컷이 없으면 수컷, 아니면 암컷 */
+  const buySex = (H, type) => (H.some((r) => r.type === type && r.sex === "f") && !H.some((r) => r.type === type && r.sex === "m") ? "m" : "f");
   /** 그 마을의 목동 주민 (플레이어 말고) */
   const townHerder = (w, town) => w.alive().find((n) => n.town === town && n.job === "herder" && n !== w.player && A.isAdult(n) && !n.ill) || null;
   const PIG_DAYS = 10;
@@ -2773,6 +2796,10 @@
     if (!grazeDay(w)) e.trough[town] = Math.max(e.trough[town] || 0, Math.min(TROUGH_MAX, H.length));   // 풀을 베어 와 채운다
     const lost = H.find((r) => r.out && r.out.day < day && !animals.some((a) => a.rec === r && (a.lead || a.carry)));
     if (lost) { lost.out = null; const a = animals.find((q) => q.rec === lost); if (a) { a.out = false; a.stray = null; const at = penSpot(w, MAP.pens[town], lost.k * 7 + 3); if (at) { a.x = at[0]; a.y = at[1]; } } }   // 해 질 녘 하나는 찾아 들인다
+    if (w.season === "봄" && H.length < PEN_CAP && H.some((r) => r.type === "cow" && r.sex === "f" && !r.young) && !H.some((r) => r.type === "cow" && r.sex === "m") && Math.random() < 0.1) {   // 봄이면 목동이 황소를 데려온다 (송아지가 나게)
+      const b = newHerd(w, town, "cow", H.length); b.sex = "m"; b.name = H.some((r) => r.name === "황소") ? b.name : "황소"; H.push(b);
+      if (w.ppos && townAt(w.ppos.x, w.ppos.y) === town) log(w, `${jo(townHerder(w, town).name, "이/가")} 황소를 데려왔다.`);
+    }
     const pigs = H.filter((r) => r.type === "pig" && !r.out), big = pigs.find((r) => r.ready >= PIG_DAYS);
     if (big && pigs.length >= 2) { herdKilled(w, big); if (T) { A.stockAdd(T, "meat", 6); A.stockAdd(T, "hide", 1); } }
     return got;
@@ -2784,7 +2811,7 @@
     for (const r of H.slice()) {
       if (r.out && r.out.day < day) {   // 밤을 밖에서 났다: 늑대가 물어 갔다 (데려오는 중이면 봐준다)
         const a = animals.find((q) => q.rec === r); if (a && (a.lead || a.carry)) { r.out.day = day; continue; }
-        herdKilled(w, r); if (!T) continue;
+        herdKilled(w, r); if (!T) { log(w, `밤사이 늑대가 내 우리 밖에 있던 ${jo(r.name, "을/를")} 물어 갔다.`, "warn"); continue; }
         w.record("herd_lost", `밤사이 늑대가 ${T.name}의 ${ANIMAL[r.type].name} ${r.name}${jo(r.name, "을/를").slice(-1)} 물어 갔다`, { town, imp: 2, sent: -2 });
         log(w, `밤사이 늑대가 ${T.name} 우리 밖에 있던 ${jo(r.name, "을/를")} 물어 갔다.`, "warn");
         for (const n of w.residents(town)) adjust(n, w.player.id, -3);   // 문을 열어 둔 것은 나다
@@ -2809,7 +2836,7 @@
   }
   /** 번식 (docs/RANCH.md 5): 봄 · 가을에 정 3 이상인 암수가 있으면 가끔 새끼가 난다(암컷마다 서른 날에 한 번). 닭은 둥지에 달걀이 쌓이면 품어 사흘 뒤 병아리. 우리가 차면 나지 않는다 */
   function herdBreed(w, town, day, H) {
-    const T = w.towns[town], near = w.ppos && townAt(w.ppos.x, w.ppos.y) === town, room = () => H.length < PEN_CAP;
+    const P = (MAP.pens || {})[town] || {}, cap = P.own ? OWN_CAP : PEN_CAP, T = w.towns[town], near = w.ppos && townAt(w.ppos.x, w.ppos.y) === P.town, room = () => H.length < cap;
     const adult = (r) => !r.young && !r.out && r.hungry === 0;
     const born = (mother, type) => {
       const baby = newHerd(w, town, type, H.length); baby.young = true; baby.born = day; baby.sex = Math.random() < 0.5 ? "m" : "f"; baby.vari = mother.vari; baby.trust = Math.min(5, mother.trust / 2); H.push(baby);
@@ -2820,7 +2847,7 @@
     for (const r of H.slice()) if (r.brood !== undefined && r.brood !== null && day - r.brood >= BROOD_DAYS) { r.brood = null; if (room()) born(r, "chicken"); }   // 품던 알이 깼다
     const broods = () => H.filter((q) => q.brood !== undefined && q.brood !== null).length;
     const rooster = H.some((r) => r.type === "chicken" && r.sex === "m" && adult(r));
-    for (const r of H) if (r.type === "chicken" && r.sex === "f" && adult(r) && r.ready >= 1 && (r.brood === undefined || r.brood === null) && rooster && H.length + broods() < PEN_CAP - 2 && H.filter((q) => q.type === "chicken").length + broods() < 6 && Math.random() < 0.15) { r.brood = day; r.ready = 0; }   // 닭은 품는 알까지 세어 여섯까지, 큰 가축 몫으로 두 칸은 비워 둔다
+    for (const r of H) if (r.type === "chicken" && r.sex === "f" && adult(r) && r.ready >= 1 && (r.brood === undefined || r.brood === null) && rooster && H.length + broods() < cap - 2 && H.filter((q) => q.type === "chicken").length + broods() < 6 && Math.random() < 0.15) { r.brood = day; r.ready = 0; }   // 닭은 품는 알까지 세어 여섯까지, 큰 가축 몫으로 두 칸은 비워 둔다
     if (!["봄", "가을"].includes(w.season)) return;
     for (const type of ["sheep", "cow", "pig"]) {
       if (!room()) return;
@@ -2833,6 +2860,7 @@
   /** 정에 따른 산물 수: 기본 수 × 품질 배수 (GRADES, 정 0~5) */
   const herdYield = (rec, base) => { const g = A.gradeOf(rec.trust / 5); return Math.max(1, Math.floor(base * g.mult + Math.random() * 0.999)); };
   function shareOut(w, town, id, n, how) {
+    if (town[0] === "@") { give(w, id, n, how, "내 우리"); return ""; }   // 내 우리의 것은 다 내 것
     const mine = Math.ceil(n / 2), T = w.towns[town];
     give(w, id, mine, how, T ? T.name : ""); if (T && n > mine) A.stockAdd(T, id, n - mine);
     return n > mine ? ` (마을 몫 ${n - mine})` : "";
@@ -2844,7 +2872,7 @@
   function herdChore(w, a) {
     const R = a.rec; if (!R) return { label: "쓰다듬기", run: () => "순하다." };
     if (R.type === "cow" && R.ready > 0) return { label: "젖 짜기", run: () => { const n = herdYield(R, R.ready); R.ready = 0; const s = shareOut(w, a.town, "milk", n, "젖 짜기"); spend(w, 10, 2); return `${R.name}의 젖을 짜 ${jo(`우유 ${n}`, "을/를")} 얻었다${s}.`; } };
-    if (R.type === "pig" && R.ready >= PIG_DAYS && w.player.job === "herder") return { label: "잡기", run: () => { herdKilled(w, R); shareOut(w, a.town, "meat", 6, "돼지 잡기"); shareOut(w, a.town, "hide", 2, "돼지 잡기"); spend(w, 30, 6); return `${jo(R.name, "을/를")} 잡았다. 고기 3 · 가죽 1을 얻고 나머지는 마을 곳간에.`; } };   // 목동의 일 (목동이 아니면 도둑질)
+    if (R.type === "pig" && R.ready >= PIG_DAYS && (w.player.job === "herder" || a.town[0] === "@")) return { label: "잡기", run: () => { herdKilled(w, R); shareOut(w, a.town, "meat", 6, "돼지 잡기"); shareOut(w, a.town, "hide", 2, "돼지 잡기"); spend(w, 30, 6); return `${jo(R.name, "을/를")} 잡았다. 고기 3 · 가죽 1을 얻고 나머지는 마을 곳간에.`; } };   // 목동의 일 (목동이 아니면 도둑질)
     if (R.type === "sheep" && R.ready > 0 && w.day - R.shorn >= WOOL_DAYS) return { label: "털 깎기", run: () => { const n = herdYield(R, 2); R.ready = 0; R.shorn = w.day; a.sheet = sheetOf(w, R); const s = shareOut(w, a.town, "wool", n, "털 깎기"); spend(w, 15, 3); return `${R.name}의 털을 깎아 ${jo(`양털 ${n}`, "을/를")} 얻었다${s}.`; } };
     return { label: "쓰다듬기", run: () => {
       if (R.pet === w.day) return fillName(TRUST_LINE.find(([k]) => R.trust >= k)[1], R.name);
@@ -2914,6 +2942,10 @@
       }
     }
     // 공동 우리의 가축 (docs/RANCH.md 4). 털빛(vari)은 마을 · 종류 · 차례로 정해 다시 나도 같다. 우리가 없는 마을은 닭만 예전처럼 마을을 돈다
+    for (const [key, P] of Object.entries(MAP.pens || {})) if (P.own && dist(P.gx, P.gy, px, py) <= 45) for (const R of herdOf(w, key)) if (!animals.some((a) => a.rec === R)) {   // 내 우리 (docs/RANCH.md 8)
+      const def = ANIMAL[R.type], at = R.out ? [R.out.x, R.out.y] : penSpot(w, P, R.k * 7 + 3); if (!at) continue;
+      animals.push({ id: ++animalSeq, type: R.type, town: key, pen: P, rec: R, sheet: sheetOf(w, R), vari: R.vari, out: !!R.out, stray: R.out ? R : null, x: at[0], y: at[1], hp: def.hp, vx: 0, vy: 0, t: Math.random() * 3, state: "idle", hurt: 0, cd: 0 });
+    }
     for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
       if (dist(cx, cy, px, py) > 45) continue;
       const pen = MAP.pens && MAP.pens[town];
@@ -2949,7 +2981,7 @@
       const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
       const inPen = (x, y) => x >= a.pen.x0 + 0.2 && x <= a.pen.x1 + 0.8 && y >= a.pen.y0 + 0.35 && y <= a.pen.y1 + 0.9;   /* 가축은 우리 안에서만. 빠져나온 것은 그 마을 땅 안에서 */
       if (a.pen && herdMove(w, a, def, dt, inPen)) continue;
-      const okA = (x, y) => walkable(w, Math.floor(x), Math.floor(y)) && MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] < 0 && (a.pen ? (a.out ? townAt(x, y) === a.town : inPen(x, y)) : (def.town || !townAt(x, y) || a.state === "chase") && (!def.town || townAt(x, y) === a.town)); // 짐승은 건물(마탑 포함) 안으로 들어오지 않는다
+      const okA = (x, y) => walkable(w, Math.floor(x), Math.floor(y)) && MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] < 0 && (a.pen ? (a.out ? townAt(x, y) === a.pen.town : inPen(x, y)) : (def.town || !townAt(x, y) || a.state === "chase") && (!def.town || townAt(x, y) === a.town)); // 짐승은 건물(마탑 포함) 안으로 들어오지 않는다
       const bx = !okA(nx, a.y), by = !okA(a.x, ny);
       if (!bx) a.x = nx; if (!by) a.y = ny;
       if (bx || by) {   // 막혔다: 되튀어 같은 구석으로 다시 박지 않게, 트인 쪽으로 몸을 돌려 잠깐 그 길로 간다 (쫓기 · 달아나기도 그동안은 벽을 따라 돈다)
@@ -2981,7 +3013,8 @@
     const got = [];
     for (const [id, n] of def.drop) { const k = n + (w.player.job === "adventurer" && Math.random() < 0.5 ? 1 : 0); give(w, id, k, `${def.name} 사냥`); got.push(`${ITEMS[id].name} ${k}`); }
     if (root.Story) root.Story.onKill(w, a.type);
-    if (def.herd && a.town !== undefined && w.towns[a.town]) {   // 마을 가축: 주인이 있다
+    if (a.rec && a.rec.town[0] === "@") herdKilled(w, a.rec);   // 내 가축: 도둑질이 아니다
+    else if (def.herd && a.town !== undefined && w.towns[a.town]) {   // 마을 가축: 주인이 있다
       if (a.rec) herdKilled(w, a.rec); else { const e = ext(w); e.chickenGone = e.chickenGone || {}; e.chickenGone[a.town] = (e.chickenGone[a.town] || 0) + 1; }   // 우리 없는 마을의 닭
       crime(w, "livestock", null, 1, `${jo(w.player.name, "이/가")} ${w.towns[a.town].name}의 ${def.name} ${jo(a.rec ? a.rec.name : def.name, "을/를")} 잡아 버렸다`);
       log(w, `남의 ${jo(def.name, "을/를")} 잡았다. 마을 사람들이 도둑질로 여긴다.`, "warn");
@@ -4811,6 +4844,24 @@
       if (p.job === "alchemist") add({ id: "brew", label: "물약 빚기 (약초 3)", min: 60, e: 8, hint: "치유 물약 2개", ok: has(w, "herb", 3), why: "약초 3개가 필요하다" });
       add({ id: "pray", label: "기도하기", min: 30, e: -5, hint: "마음이 차분해진다" });
     }
+    if (pl.kind === "ranch") {   // 공동 우리: 목동에게서 가축을 사고 판다 (docs/RANCH.md 8)
+      const hd = townHerder(w, pl.town), open = herdUnlocked(w, pl.town), mk = myPenKey(w), mine = mk ? herdOf(w, mk) : [];
+      if (!open) add({ id: "herd:locked", label: "가축 사기", ok: false, why: hd ? `${jo(hd.name, "와/과")} 더 가까워지면 판다` : "목동이 없다" });
+      else if (!mk) add({ id: "herd:nopen", label: "가축 사기", ok: false, why: "둘 우리가 없다. 빌린 밭을 우리로 고친다" });
+      else {
+        for (const type of ["chicken", "sheep", "cow", "pig"]) { const sx = buySex(mine, type), pr = HERD_PRICE[type];
+          add({ id: "herd:buy:" + type, label: `${SEX_NAME[type][sx]} 사기 (금화 ${pr})`, min: 10, e: 0, hint: "내 우리에 들인다", ok: p.gold >= pr && mine.length < OWN_CAP, why: mine.length >= OWN_CAP ? "내 우리가 찼다" : "금화가 모자라다" }); }
+        for (const r of mine.filter((q) => !q.out).slice(0, 8)) add({ id: "herd:sell:" + r.k, label: `${r.name} 팔기 (금화 ${Math.floor(HERD_PRICE[r.type] / 2)})`, min: 10, e: 0, hint: `${SEX_NAME[r.type][r.sex || "f"]}${r.young ? " · 새끼" : ""}` });
+      }
+    }
+    if (pl.kind === "plot" && pl.town === p.town) {   // 빌린 밭을 우리로 고치기 (목수)
+      const a = plotAsset(w, pl.town, pl.slot);
+      if (a && a.owner === p.id && !a.pen && herdUnlocked(w, pl.town)) {
+        const b = rackBuilder(w, pl.town);
+        if (a.penOrder !== undefined) add({ id: "plot:pen", label: "우리로 고치기 (공사 중)", ok: false, why: "내일 다 된다" });
+        else add({ id: "plot:pen", label: `우리로 고치기 (금화 40 · 나무 8)`, min: 0, e: 0, hint: b ? `목수 ${b.name}에게 맡긴다. 하루 뒤` : "", ok: !!b && p.gold >= 40 && has(w, "wood", 8), why: !b ? "맡길 목수가 없다" : p.gold < 40 ? "금화가 모자라다" : "나무 8이 필요하다" });
+      }
+    }
     if (pl.kind === "guild") {
       add({ id: "board", label: "의뢰 게시판 보기", min: 0, e: 0, hint: "사냥·채집·현상금 의뢰" });
       add({ id: "report", label: "범죄 신고하기", min: 30, e: 2, hint: "내가 아는 범죄를 고발한다" });
@@ -4895,6 +4946,17 @@
     if (id === "tailor:order" && def && def.ok) return { win: "order" };
     if (id === "tailor:job" && def) { const sold = shelfDay(w), down = unhangStale(w); return { win: "tjob", text: [sold.length ? `진열대에서 ${sold.length}벌이 팔렸다.` : "", down.length ? `안 팔린 ${down.length}벌을 내렸다.` : ""].filter(Boolean).join(" ") || null }; }
     if (id === "tailor:racks" && def && def.ok) return { text: orderRacks(w, pl.town).text };
+    if (id === "plot:pen" && def && def.ok) { const a = plotAsset(w, pl.town, pl.slot), b = rackBuilder(w, pl.town); take(w, "wood", 8); p.gold -= 40; if (b) b.gold = (b.gold || 0) + 40; a.penOrder = w.day + 1; return { text: `${jo(b ? b.name : "목수", "이/가")} 밭을 우리로 고친다. 내일 다 된다.` }; }
+    if (id.startsWith("herd:buy:") && def && def.ok) {
+      const type = id.slice(9), mk = myPenKey(w), H = herdOf(w, mk), r = newHerd(w, mk, type, H.length), pr = HERD_PRICE[type], hd = townHerder(w, pl.town);
+      r.sex = buySex(H, type); H.push(r); p.gold -= pr; if (hd) hd.gold = (hd.gold || 0) + pr;
+      return { text: `${SEX_NAME[type][r.sex]} ${jo(r.name, "을/를")} 사서 내 우리에 들였다.` };
+    }
+    if (id.startsWith("herd:sell:")) {
+      const mk = myPenKey(w), H = mk ? herdOf(w, mk) : [], r = H.find((q) => String(q.k) === id.slice(10)); if (!r) return { text: "팔 가축이 없다." };
+      const pr = Math.floor(HERD_PRICE[r.type] / 2), hd = townHerder(w, pl.town); herdKilled(w, r); p.gold += pr; if (hd) hd.gold = Math.max(0, (hd.gold || 0) - pr);
+      return { text: `${jo(r.name, "을/를")} 금화 ${pr}닢에 팔았다.` };
+    }
     if (id === "tailor:woolhat" && def && def.ok) return { text: woolHat(w, pl.town).text };
     if (id === "tailor:draw" && def) return { win: "design" };
     if (id === "tailor:pickup" && def && def.ok) { const d = pickupOutfit(w, pl.town); return d ? { text: `${jo(d.name, "을/를")} 받았다.`, win: "closet" } : { text: "아직 다 짓지 못했다." }; }
@@ -5248,7 +5310,7 @@
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;

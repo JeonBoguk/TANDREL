@@ -69,7 +69,7 @@
       { id: "hand", name: "일손", hidden: true, income: [0.8, 2.2], entry_cost: 0, weight: 0, start_text: "마을 일손이 되었다", color: "#9a8a70", icon: "🧺", workplace: "guild", teaches: [] },
       /* 재봉사 (docs/TAILOR.md): 마을마다 재봉 가게에 하나. 도안 그리기는 재봉사만 한다. 아니면 돈을 내고 제작을 맡긴다 */
       /* 목동 (docs/RANCH.md 7): 공동 우리가 있는 마을마다 하나. 가축을 먹이고 거두며, 농부처럼 마을 곳간을 채우되 철을 타지 않는다 */
-      { id: "herder", name: "목동", income: [1.2, 3], food: 2, entry_cost: 10, weight: 0, start_text: "목동이 되었다", color: "#7a8a4a", icon: "🐑", workplace: "ranch",
+      { id: "herder", name: "목동", income: [1.2, 3], food: 2, entry_cost: 10, weight: 0, start_text: "목동이 되었다", color: "#7a8a4a", icon: "🐑", workplace: "ranch", own: "plot",   /* 빌리는 일터는 밭: 우리로 고쳐 제 가축을 기른다 (docs/RANCH.md 8) */
         look: { hat: "felt" }, skill: { name: "가축 부르기", hint: "공동 우리의 가축을 돌본다" }, exp: [["care", "beast"], ["nature", "beast"]],
         likes: "fiber", ask: ["fiber", 6, "여물로 쓸 풀섬유가 모자라요."], talk: "누렁이는 아침마다 제 발소리를 먼저 알아요. 문만 잘 닫아 주세요.", teaches: ["husbandry"] },
       { id: "tailor", name: "재봉사", income: [1.8, 4], food: 1.2, entry_cost: 40, weight: 0, start_text: "재봉 가게를 열었다", color: "#9a7ac0", icon: "🧵", workplace: "tailor",

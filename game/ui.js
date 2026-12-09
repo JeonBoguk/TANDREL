@@ -299,8 +299,8 @@ function actionAt() {
   if (gt !== null) return { at: [tx + 0.5, ty + 0.5, 14], label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", run: () => { toast(G.toggleGate(W, gt)); renderHud(); } };
   if (an && an.out && !an.lead && !an.carry) return { at: [an.x, an.y, 16], label: an.type === "chicken" ? "안기" : "목줄 걸기", run: () => toast(G.leadAnimal(W, an)) };
   const fo = G.objAt(W, tx, ty), fp = fo === G.O.TROUGH || fo === G.O.COOP ? G.penOfObj(tx, ty) : null;   /* 여물통 · 닭장 (docs/RANCH.md 4 · 6) */
-  if (fp && fo === G.O.TROUGH) return { at: [tx + 0.5, ty + 0.5, 14], label: "여물 주기", run: () => { toast(G.feedTrough(W, fp.town)); renderHotbar(true); } };
-  if (fp && fo === G.O.COOP) { const eg = () => { const s = G.collectEggs(W, fp.town); toast(s || "아직 달걀이 없다."); renderHotbar(true); }; return { at: [tx + 0.5, ty + 0.5, 14], label: "달걀 줍기", run: eg }; }
+  if (fp && fo === G.O.TROUGH) return { at: [tx + 0.5, ty + 0.5, 14], label: "여물 주기", run: () => { toast(G.feedTrough(W, fp.key)); renderHotbar(true); } };
+  if (fp && fo === G.O.COOP) { const eg = () => { const s = G.collectEggs(W, fp.key); toast(s || "아직 달걀이 없다."); renderHotbar(true); }; return { at: [tx + 0.5, ty + 0.5, 14], label: "달걀 줍기", run: eg }; }
   if (an && an.rec && !an.out) { const c = G.herdChore(W, an); return { at: [an.x, an.y, 16], label: c.label, run: () => { toast(c.run()); renderHotbar(true); } }; }
   if (an && G.ANIMAL[an.type].herd) return { at: [an.x, an.y, 16], label: "쓰다듬기", run: () => toast(pick1(PET[an.type] || PET.chicken)) }; // 마을 가축은 주인이 있다 (docs/RANCH.md)
   if (an && (it.weapon || it.act === "throw")) return { label: "공격", run: () => useTool(tx, ty) };   // 맨손이면 짐승은 Space(주먹질)로 친다: E는 그대로 줍기
