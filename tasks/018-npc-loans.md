@@ -1,5 +1,5 @@
 # 018 사람끼리 빌려주기 · 고리대금업자
-상태: 할 일
+상태: 하는 중 (Claude Code tailor, 2026-12-09)
 
 **011을 끝낸 뒤에 한다**(017과는 앞뒤 상관없음, 016 다음이면 더 좋다). 011의 `w.debts` · `borrow` · `repay` · `debtLife`를 넓힌다. 설계는 `docs/CAREER.md` 3장 · `docs/SYSTEMS_NEXT.md` 3장(그림 `ui-wire/sy_02_credit.png`).
 
