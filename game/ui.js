@@ -475,10 +475,11 @@ function useTool(tx, ty) {
 }
 /* 마우스 방식 (2026-12-09 사용자: "롤은 원래 우클릭인가? 그걸로 통일하고 싶네"): 오른쪽 클릭 하나로 이동 · 공격 · 말 걸기 · 들어가기, 누를 것 위엔 오른쪽 클릭 표시 팝업.
  * 누른 곳에 할 일이 있으면 그 일(멀면 걸어가서), 없으면 그 자리로 걷는다. 왼쪽 클릭은 겨눈 마법 쏘기와 사람 고르기(정보 보기)만. 휴대폰 · 키보드 방식은 예전 onWorldClick 그대로 */
-const PET = { chicken: "닭이 꼬꼬댁 하고 고개를 갸웃했다.", sheep: "양이 매애 하고 운다.", cow: "소가 꼬리를 흔든다.", pig: "돼지가 코를 킁킁댄다." };
 /** 그 칸 앞에 서서 그 칸을 보고 E와 같은 일(actionAt)을 한다: 문 · 표지판 · 노점 · 비석 · 가축처럼 앞에 서야 하는 것 */
 const actFacing = (tx, ty) => () => { G.face(W, tx, ty); interactFront(); };
-function goThen(x, y, r, f) { if (Math.hypot(x - W.ppos.x, y - W.ppos.y) < r) f(); else walkTo(Math.floor(x), Math.floor(y), f, true); }
+function goDo(x, y, r, f) { if (Math.hypot(x - W.ppos.x, y - W.ppos.y) < r) f(); else walkTo(Math.floor(x), Math.floor(y), f, true); }
+/** 장소 판(밭 · 진지)은 그 자리(pl.x, pl.y)에서 3칸 넘게 떨어지면 저절로 닫힌다(frame): 넓은 밭 끝을 눌러도 판 앞으로 가서 연다 */
+function menuAt(pl) { const go = () => openMenu(pl); if (Math.hypot(pl.x + 0.5 - W.ppos.x, pl.y + 0.5 - W.ppos.y) < 2.5) go(); else if (walkTo(pl.x, pl.y + 1, go, true) === false && walkTo(pl.x, pl.y, go, true) === false) toast("갈 수 없는 곳이다."); }
 function foeAt(wx, wy) {
   const F = G.fight; if (!F || F.done) return null; let best = null, bd = 1e9;
   for (const f of F.foes) { if (f.hp <= 0) continue; const R = f.role === "lord" ? 1.9 : f.role === "captain" ? 1.3 : 0.9, cy = f.y - (f.role === "lord" ? 1.6 : f.role === "captain" ? 1.0 : 0.5), d = Math.hypot(f.x - wx, cy - wy); if (d < R && d < bd) { bd = d; best = f; } }
@@ -499,21 +500,21 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
   if (tool && tool.act === "throw" && hit && hit.animal) { const a = hit.animal; return { label: "던지기", at: [a.x, a.y, 18], run: () => { const r = G.throwAt(W, a.x, a.y, item); if (r) toast(r); renderHotbar(true); renderHud(); } }; }
   if (hit && hit.npc !== undefined && hit.k) {
     const k = hit.k, n = hit.npc;
-    if (tool && tool.weapon && (k.fight || k.chase)) return { label: "공격", at: [k.x, k.y, 34], run: () => goThen(k.x, k.y, 1.7, () => useTool(Math.floor(k.x), Math.floor(k.y))) };
-    if (item === "skill") return { label: "기술 쓰기", at: [k.x, k.y, 34], run: () => goThen(k.x, k.y, 1.7, () => useTool(Math.floor(k.x), Math.floor(k.y))) };
-    return { label: "말 걸기", at: [k.x, k.y, 34], run: () => goThen(k.x, k.y, 1.7, () => openTalk(n)) };
+    if (tool && tool.weapon && (k.fight || k.chase)) return { label: "공격", at: [k.x, k.y, 34], run: () => goDo(k.x, k.y, 1.7, () => useTool(Math.floor(k.x), Math.floor(k.y))) };
+    if (item === "skill") return { label: "기술 쓰기", at: [k.x, k.y, 34], run: () => goDo(k.x, k.y, 1.7, () => useTool(Math.floor(k.x), Math.floor(k.y))) };
+    return { label: "말 걸기", at: [k.x, k.y, 34], run: () => goDo(k.x, k.y, 1.7, () => openTalk(n)) };
   }
   if (hit && hit.animal) {
     const a = hit.animal, D = G.ANIMAL[a.type] || {};
-    if (D.herd || a.out) return { label: a.out && !a.lead && !a.carry ? (a.type === "chicken" ? "안기" : "목줄 걸기") : "쓰다듬기", at: [a.x, a.y, 18], run: () => goThen(a.x, a.y, 1.5, actFacing(Math.floor(a.x), Math.floor(a.y))) };
-    return { label: tool && tool.weapon ? "공격" : "잡기", at: [a.x, a.y, 18], run: () => goThen(a.x, a.y, 1.6, () => useTool(Math.floor(a.x), Math.floor(a.y))) };
+    if (D.herd || a.out) return { label: a.out && !a.lead && !a.carry ? (a.type === "chicken" ? "안기" : "목줄 걸기") : "쓰다듬기", at: [a.x, a.y, 18], run: () => goDo(a.x, a.y, 1.5, actFacing(Math.floor(a.x), Math.floor(a.y))) };
+    return { label: tool && tool.weapon ? "공격" : "잡기", at: [a.x, a.y, 18], run: () => goDo(a.x, a.y, 1.6, () => useTool(Math.floor(a.x), Math.floor(a.y))) };
   }
   const st = G.stationPlaces(W).find((q) => q.x === tx && (q.y === ty || q.y - 1 === ty));
-  if (st) return { label: st.name || "할 일 보기", at: [st.x + 0.5, st.y + 0.5, 26], run: () => goThen(st.x + 0.5, st.y + 1.5, 1.6, () => openMenu(st)) };
+  if (st) return { label: st.name || "할 일 보기", at: [st.x + 0.5, st.y + 0.5, 26], run: () => goDo(st.x + 0.5, st.y + 1.5, 1.6, () => openMenu(st)) };
   const inB = G.insideBuilding(W);
   if (inB) {   /* 건물 안: 내 가구 → 쓰기, 안쪽 벽 → 할 일 보기, 바닥 → 걷기 (예전엔 바닥을 누르면 맨손 쓰기가 되어 바깥 풀을 뜯었다) */
     const furn = ((e.furn || {})[inB.id] || []).some((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
-    if (furn) return { label: "쓰기", at: [tx + 0.5, ty + 0.5, 20], run: () => goThen(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) };
+    if (furn) return { label: "쓰기", at: [tx + 0.5, ty + 0.5, 20], run: () => goDo(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) };
     const pl = G.MAP.places.find((q) => q.b === inB.id);
     if (pl && hit && hit.building && hit.building.id === inB.id && ty <= inB.y) return { label: "할 일 보기", at: [tx + 0.5, inB.y + 1, 18], run: () => openMenu(pl) };
     if (hit && hit.building && hit.building.id === inB.id) return null;
@@ -522,21 +523,21 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     const bd = hit.building, pl = G.MAP.places.find((q) => q.b === bd.id), [ex, ey] = G.entryOf(bd), cx = bd.x + bd.w / 2, top = (bd.h || 3) * 16;
     if (G.canEnter(W, bd)) return { label: bd.kind === "inn" && W.player.home === bd.town ? "내 집" : bd.kind === "house" ? "들어가기" : bd.name || "들어가기", at: [ex + 0.5, ey + 0.5, top], run: () => walkTo(ex, ey, () => walkTo(ex, ey - 1), true) };
     if (bd.kind === "house") return null;
-    if (pl) return { label: pl.name || bd.name || "보기", at: [cx, pl.y + 0.5, top], run: () => goThen(cx, pl.y + 0.5, 1.4, () => openMenu(pl)) };
+    if (pl) return { label: pl.name || bd.name || "보기", at: [cx, pl.y + 0.5, top], run: () => goDo(cx, pl.y + 0.5, 1.4, () => openMenu(pl)) };
     return null;
   }
   const o = G.objAt(W, tx, ty);
-  if (o === G.O.GATE) { const gt = G.gateTown(tx, ty); if (gt !== null) return { label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", at: [tx + 0.5, ty + 0.5, 22], run: () => goThen(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) }; }
-  if (G.devSignAt(W, tx, ty) || G.monumentAt(W, tx, ty) || (G.restAt(W, tx, ty) || []).length) return { label: "읽기", at: [tx + 0.5, ty + 0.5, 26], run: () => goThen(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) };
-  if (G.stallAt(W, tx, ty)) return { label: G.stallOpen(W) ? "장 보기" : "노점", at: [tx + 0.5, ty + 0.5, 26], run: () => goThen(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) };
-  if (o === G.O.SIGN) { const pl = G.MAP.places.find((q) => q.kind === "fields" && Math.abs(q.x - tx) <= 2 && Math.abs(q.y - ty) <= 2); if (pl) return { label: "밭 보기", at: [tx + 0.5, ty + 0.5, 22], run: () => goThen(tx + 0.5, ty + 1.5, 1.8, () => openMenu(pl)) }; }
-  if (o === G.O.TENT) { const pl = G.placeOf(G.FRONT, "camp"); if (pl) return { label: "진지", at: [tx + 0.5, ty + 0.5, 26], run: () => goThen(tx + 0.5, ty + 1.5, 2.2, () => openMenu(pl)) }; }
-  const fm = (e.farm || {})[tx + "," + ty], useHere = (label) => ({ label, at: [tx + 0.5, ty + 0.5, 16], run: () => goThen(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) });
+  if (o === G.O.GATE) { const gt = G.gateTown(tx, ty); if (gt !== null) return { label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", at: [tx + 0.5, ty + 0.5, 22], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) }; }
+  if (G.devSignAt(W, tx, ty) || G.monumentAt(W, tx, ty) || (G.restAt(W, tx, ty) || []).length) return { label: "읽기", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) };
+  if (G.stallAt(W, tx, ty)) return { label: G.stallOpen(W) ? "장 보기" : "노점", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) };
+  if (o === G.O.SIGN) { const pl = G.MAP.places.find((q) => q.kind === "fields" && Math.abs(q.x - tx) <= 2 && Math.abs(q.y - ty) <= 2); if (pl) return { label: "밭 보기", at: [tx + 0.5, ty + 0.5, 22], run: () => menuAt(pl) }; }
+  if (o === G.O.TENT) { const pl = G.placeOf(G.FRONT, "camp"); if (pl) return { label: "진지", at: [tx + 0.5, ty + 0.5, 26], run: () => menuAt(pl) }; }
+  const fm = (e.farm || {})[tx + "," + ty], useHere = (label) => ({ label, at: [tx + 0.5, ty + 0.5, 16], run: () => goDo(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) });
   if (item === "hand") {
     if (fm && fm.crop && (fm.crop.dead || (G.CROPS[fm.crop.type] && fm.crop.g >= G.CROPS[fm.crop.type].days))) return useHere(fm.crop.dead ? "뽑기" : "거두기");
     if (G.forageReady(W, tx, ty)) return useHere("줍기");
     if (G.sampleSpot && G.sampleSpot(W, tx, ty)) return useHere("표본 모으기");
-    if (G.MAP.getT(tx, ty) === G.T.FIELD) { const pl = G.MAP.places.find((q) => q.kind === "fields" && q.town === G.townAt(tx + 0.5, ty + 0.5)); if (pl) return { label: "밭 보기", at: [tx + 0.5, ty + 0.5, 16], run: () => goThen(tx + 0.5, ty + 0.5, 1.9, () => openMenu(pl)) }; }
+    if (G.MAP.getT(tx, ty) === G.T.FIELD) { const pl = G.MAP.places.find((q) => q.kind === "fields" && q.town === G.townAt(tx + 0.5, ty + 0.5)); if (pl) return { label: "밭 보기", at: [tx + 0.5, ty + 0.5, 16], run: () => menuAt(pl) }; }
     return null;
   }
   if (tool && !tool.weapon && !tool.food && !tool.energy && (fm || G.MAP.getT(tx, ty) === G.T.FIELD || o || (item === "can" && G.canSource(W, tx, ty)))) return useHere(TOOL_WORD[item] || (tool.seed ? "심기" : "쓰기"));   /* 연장은 밭 · 나무 · 바위 · 물가처럼 쓸 데가 있을 때만 */
