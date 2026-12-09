@@ -920,7 +920,7 @@
         for (const h of A.hiresOf(W, p.id)) A.unhire(W, h, null);
         A.ensureLeases(W, town);
         const adults = W.residents(town, true).filter((m) => m.alive && m.controller !== "player" && A.isAdult(m) && !m.trip && !m.away && !m.at_war);
-        const boss = adults.find((m) => !A.hireOfHand(W, m.id) && !A.hiresOf(W, m.id).length && !m.apprentice);
+        const bossOk = (m) => !A.hireOfHand(W, m.id) && !A.hiresOf(W, m.id).length && !m.apprentice, fit = (m) => bossOk(m) && A.ownKind(m.job) && (!A.leaseOf(W, m) || A.leaseOf(W, m).kind === A.ownKind(m.job)), boss = adults.find(fit) || adults.find(bossOk);   /* 일터가 있는 직업, 빌린 일터가 그 직업 것(이나 없음)인 사람 먼저 (목동처럼 일터 종류가 없거나 다른 일터를 빌렸으면 일손을 구하지 않는다) */
         t.check(!!boss, "주인 될 주민"); if (!boss) return;
         let bl = A.leaseOf(W, boss); if (!bl) { if (!A.ownKind(boss.job)) A.setJob(boss, "farmer"); const fa = A.freeLease(W, town, A.ownKind(boss.job)) || Object.values(W.assets).find((a) => a.town === town && a.kind === A.ownKind(boss.job)); if (fa && fa.owner !== null) A.endLease(W, fa, "시험"); boss.gold = 500; A.takeLease(W, boss, fa); bl = A.leaseOf(W, boss); }
         boss.gold = 500; boss.relations = boss.relations || {}; A._.adjust(boss, p.id, 10 - A.opinion(boss, p.id));
@@ -929,7 +929,7 @@
         const s0 = S.talk(W, boss.id); t.check(!S.findOpt(s0, (x) => /일손/.test(x.label)), "처음부터 일손 말은 없다"); S.endTalk(W, s0);
         let d0 = W.day; while (!A.seeksHand(W, boss) && W.day < d0 + 200) W.day += 10;
         t.check(A.seeksHand(W, boss), `일손을 구하는 때가 온다 (${W.day - d0}일 뒤)`);
-        W.day++; while (!A.seeksHand(W, boss)) W.day++;   /* 같은 열흘 안 다른 날 (말한 기록이 겹치지 않게) */
+        W.day++; while (!A.seeksHand(W, boss) && W.day < d0 + 400) W.day++;   /* 같은 열흘 안 다른 날 (말한 기록이 겹치지 않게) */
         const s1 = S.talk(W, boss.id), how = S.findOpt(s1, (x) => x.label === "요즘 어때요?");
         t.check(!!how, '"요즘 어때요?"'); if (!how) return;
         how.go();

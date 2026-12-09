@@ -2112,6 +2112,12 @@
     }
     s.jobCue = jt.cue || null;
     s.say("npc", jt.text);
+    if (real && canAskHand(w, n)) {   // 급한 일손이 아쉬운 사람이 마침 일손도 구하면 한 흐름으로: 한 번 거들기 · 아예 일손이 되기 (끊기지 않게)
+      const e = EX(w); e.handHeard = e.handHeard || {}; e.handHeard[n.id] = w.day;
+      s.say("npc", pick(w, [`아예 한철 일손을 둘까 해요. 하루 ${handWage(n)}닢이요.`, `이참에 일손을 하나 들일까 싶어요. 하루 ${handWage(n)}닢 줄게요.`]));
+      s.options = [O("도울 일 있어요?", "오늘 한 번 거든다", () => offerJob(w, s), "quest"), O("제가 해 볼게요", `${(JOBS[n.job] || {}).name || "그"} 일을 하게 된다`, () => askHand(w, s), "quest"), O("그렇군요", "", () => toMenu(w, s))];
+      return;
+    }
     s.options = [...(real ? [O("도울 일 있어요?", "부탁을 들어준다", () => offerJob(w, s), "quest")] : [O("수고 많아요", "", () => { s.say("me", "수고 많아요."); adjust(n, p.id, 1); s.say("npc", react(n, "thanks")); toMenu(w, s); })]), O("그렇군요", "", () => toMenu(w, s))];
   }
   function revengeOptions(w, s, n, t) {
