@@ -48,6 +48,15 @@ BEASTS = {
                       "walking, one front leg lifted", "grazing, head lowered to the grass", "startled, hopping sideways", 14),
     "l_pig": ("farm", "a plump pink farm pig with a round snout, floppy ears, a curly tail and big simple dark eyes", 24,
               "trotting, one front leg lifted", "sniffing and rooting the ground with its snout, head down", "startled, squealing, jumping back", 12),
+    # 새끼 (docs/RANCH.md 5): 어미 원본 그림을 기준으로 넣어 같은 색 · 무늬 · 선으로 (YOUNG_OF)
+    "l_chick": ("farm", "a tiny round fluffy yellow baby chick with a small orange beak and big simple dark eyes", 14,
+                "walking, one tiny foot lifted", "pecking the ground, head down", "startled, tiny wings flapping", 10),
+    "l_calf": ("farm", "the BABY of this cow: a small calf with a big head, big eyes, short legs, no horns yet, the same cream coat with brown patches", 22,
+               "walking, one front leg lifted", "sniffing the grass, head lowered", "startled, hopping back", 14),
+    "l_lamb": ("farm", "the BABY of this sheep: a small lamb with a short curly cream wool coat, black face and thin black legs, big eyes", 18,
+               "walking, one front leg lifted", "nibbling the grass, head lowered", "startled, bouncing sideways", 12),
+    "l_piglet": ("farm", "the BABY of this pig: a tiny round pink piglet with a curly tail, floppy ears and big eyes", 16,
+                 "trotting, one front leg lifted", "sniffing the ground, snout down", "startled, jumping back", 10),
     # 마수: 마왕군 그림체
     "b_wolf": ("army", "a demon wolf: lean and bigger than a normal wolf, dark ash-grey fur, a ridge of bone spikes along the spine, glowing red eyes",
                32, "running, legs stretched and gathered", "crouching low with hackles and spikes raised, snarling", "leaping forward in mid-air, jaws open, claws out", 16),
@@ -81,7 +90,8 @@ def refs_for(kind):
 
 
 # 같은 짐승의 다른 모습: 이 원본 그림을 기준으로 함께 넣어 같은 얼굴 · 몸 · 크기로 뽑는다
-SAME_AS = {}   # 털 깎은 양은 기준 그림을 넣으면 몸까지 베껴 와서 글로만 맞춘다
+SAME_AS = {}
+YOUNG_OF = {"l_calf": "l_cow", "l_lamb": "l_sheep", "l_piglet": "l_pig"}   # 새끼: 어미 원본을 기준으로   # 털 깎은 양은 기준 그림을 넣으면 몸까지 베껴 와서 글로만 맞춘다
 
 
 def gen(name):
@@ -89,6 +99,9 @@ def gen(name):
     from google.genai import types
     kind, what, _, mv, wu, st, _ = BEASTS[name]
     refs, head = refs_for("field" if kind == "farm" else kind)
+    if name in YOUNG_OF:
+        refs = refs + [types.Part.from_bytes(data=open(os.path.join(WORK, "raw", f"{YOUNG_OF[name]}.png"), "rb").read(), mime_type="image/png")]
+        head += " The last image is the ADULT of this animal already in the game: draw its BABY in exactly the same art style, colors, markings and outline, but small, round and young (big head, short legs). Do not copy the adult's body size."
     if name in SAME_AS:
         refs = refs + [types.Part.from_bytes(data=open(os.path.join(WORK, "raw", f"{SAME_AS[name]}.png"), "rb").read(), mime_type="image/png")]
         head += " The last image is this exact animal before: keep only its head, legs, outline style and the four poses; the body must change exactly as described (do NOT copy its body shape)."
@@ -188,9 +201,25 @@ def ink(a):
     al = a[..., 3] > 0
     edge = al & ndimage.binary_dilation(~al, structure=[[0, 1, 0], [1, 1, 1], [0, 1, 0]])
     c = a[..., :3].astype(int); mx, mn = c.max(axis=2), c.min(axis=2)
-    keep = ((mx - mn) / np.maximum(1, mx) > 0.5) & (mx > 140)   # 부리 · 볏 · 발처럼 진한 색은 테두리에 있어도 남긴다
+    r_, g_ = c[..., 0], c[..., 1]
+    keep = ((mx - mn) / np.maximum(1, mx) > 0.5) & (mx > 140) & (r_ > g_ * 1.35)   # 부리 · 볏 · 발처럼 진한 빨강 · 주황은 테두리에 있어도 남긴다 (노란 병아리 몸은 외곽선이 된다)
     a = a.copy(); a[edge & ~keep, :3] = INK
     return a
+
+
+def stamp_eyes(crop, a, k):
+    """눈 살리기: 원본에서 몸 안에 갇힌 작은 짙은 덩어리(바탕에 닿지 않는 것)를 찾아, 줄인 그림의 그 자리에 먹색 점을 찍는다 (작은 새끼에서 눈이 뭉개지지 않게)"""
+    bg = is_bg(crop); dark = (crop.astype(int).max(axis=2) < 80) & ~bg
+    lab, n = ndimage.label(dark)
+    touch = set(np.unique(lab[ndimage.binary_dilation(bg, iterations=2) & dark])) - {0}   # 외곽선 · 다리처럼 바탕에 닿는 것은 눈이 아니다
+    H, W = a.shape[:2]; out = a.copy()
+    for q in range(1, n + 1):
+        if q in touch: continue
+        ys, xs = np.nonzero(lab == q)
+        if len(ys) < 6 or len(ys) > crop.shape[0] * crop.shape[1] * 0.01: continue
+        y, x = int(ys.mean() / crop.shape[0] * H), int(xs.mean() / crop.shape[1] * W)
+        if 0 <= y < H and 0 <= x < W and out[y, x, 3]: out[y, x, :3] = INK
+    return out
 
 
 def cut(name):
@@ -202,6 +231,7 @@ def cut(name):
         h = max(4, int(round(crop.shape[0] * k))); w = max(4, int(round(crop.shape[1] * k)))
         a = RG.tidy(clean((snap_keep if kind in ("field", "farm") else snap)(crop, w, h)), k=ncol)
         a = ink(a)
+        if kind == "farm": a = stamp_eyes(crop, a, k)
         ys, xs = np.nonzero(a[..., 3] > 0)
         frames.append({"name": fn, "w": int(a.shape[1]), "h": int(a.shape[0]), "ax": int(round(np.median(xs))), "ay": int(a.shape[0])}); imgs.append(a)
     Hs = max(f["h"] for f in frames); x = 0
@@ -232,7 +262,8 @@ VARIANTS = {
     "l_pig": [["#2e2a30", "#3e3a42", "#524c56", "#686270"],     # 검정
               ["#6a3a24", "#8a5030", "#a86a42", "#c4885a"]],    # 밤색
 }
-VARIANTS["l_sheep_shorn"] = VARIANTS["l_sheep"]   # 털 깎은 양도 같은 차례의 털빛 (n번 양을 깎으면 n번 그림)
+VARIANTS["l_sheep_shorn"] = VARIANTS["l_sheep"]
+VARIANTS["l_calf"], VARIANTS["l_lamb"], VARIANTS["l_piglet"] = VARIANTS["l_cow"], VARIANTS["l_sheep"], VARIANTS["l_pig"]   # 새끼는 어미와 같은 차례의 털빛   # 털 깎은 양도 같은 차례의 털빛 (n번 양을 깎으면 n번 그림)
 
 
 def body_mask(name, a, part=None):
@@ -242,10 +273,10 @@ def body_mask(name, a, part=None):
     h, s_, v = hsv[..., 0] * 360, hsv[..., 1], hsv[..., 2]
     ink = (np.abs(a[..., :3].astype(int) - INK).sum(axis=2) < 30)
     if name == "f_chicken": m = (s_ < 0.3) & (v > 0.45)           # 흰 깃털 (볏 · 부리 · 발은 채도가 높다)
-    elif name == "l_cow" and part == "patch": m = (h > 10) & (h < 30) & (s_ > 0.45) & (v > 0.42) & (v < 0.68)   # 밤색 얼룩
-    elif name == "l_cow": m = (h > 22) & (h < 52) & (s_ < 0.42) & (v > 0.68)   # 크림 바탕 털 (주둥이 분홍 · 뿔 회색은 빠진다)
-    elif name.startswith("l_sheep"): m = (h > 20) & (h < 56) & (v > 0.6)        # 크림 털 · 살 (얼굴 · 다리는 검다)
-    elif name == "l_pig": m = ((h > 340) | (h < 15)) & (s_ > 0.25) & (v > 0.5)  # 분홍 살 (콧구멍 · 귓속 짙은 색은 남긴다)
+    elif name in ("l_cow", "l_calf") and part == "patch": m = (h > 10) & (h < 30) & (s_ > 0.45) & (v > 0.42) & (v < 0.68)   # 밤색 얼룩
+    elif name in ("l_cow", "l_calf"): m = (h > 22) & (h < 52) & (s_ < 0.42) & (v > 0.68)   # 크림 바탕 털 (주둥이 분홍 · 뿔 회색은 빠진다)
+    elif name.startswith("l_sheep") or name == "l_lamb": m = (h > 20) & (h < 56) & (v > 0.6)        # 크림 털 · 살 (얼굴 · 다리는 검다)
+    elif name in ("l_pig", "l_piglet"): m = ((h > 340) | (h < 15)) & (s_ > 0.25) & (v > 0.5)  # 분홍 살 (콧구멍 · 귓속 짙은 색은 남긴다)
     else: m = (h > 10) & (h < 50) & (s_ > 0.15) & (v > 0.18)     # 밤색 털 (눈은 짙고 무채색)
     return m & al & ~ink
 

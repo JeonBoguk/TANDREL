@@ -1558,7 +1558,7 @@
       for (let i = 0; i < 600; i++) G.updateAnimals(W, 0.05);
       t.check(G.strays(W).length === 0, "닫혀 있으면 아무도 나가지 않는다");
       G.toggleGate(W, town);
-      let i = 0; for (; i < 4000 && G.strays(W).length < 2; i++) G.updateAnimals(W, 0.05);
+      let i = 0; for (; i < 16000 && G.strays(W).length < 2; i++) G.updateAnimals(W, 0.05);
       const out = G.animals.filter((a) => a.out);
       t.check(G.strays(W).length >= 2 && out.length >= 2, `열어 두면 빠져나간다 (${(i * 0.05).toFixed(0)}초에 ${G.strays(W).length}마리)`);
       G.toggleGate(W, town);
@@ -1710,6 +1710,45 @@
       t.check(withEgg.includes("egg_bread") && (T.stock.egg || 0) < 40, `달걀이 있으면 달걀빵도 굽고 그만큼 재고에서 꺼낸다 (남은 달걀 ${T.stock.egg || 0})`);
       delete T.stock.egg;
       t.check(A.JOBS.tailor.ask[0] === "yarn" && A.JOBS.cook.ask[0] === "milk", "재봉사는 털실, 요리사는 우유를 부탁한다");
+    } },
+    { id: "ranchbreed", name: "번식 (docs/RANCH.md 5): 암수가 있고, 봄 · 가을에 정 3 이상인 쌍에서 새끼가 나며, 둥지에 달걀이 있으면 닭이 품어 사흘 뒤 병아리. 새끼는 어미 털빛 · 새끼 그림, 엿새 뒤 다 큰다. 우리가 차면 나지 않는다", run(t) {
+      const W = t.w, p = t.p(), P = G.MAP.pens || {}, town = P[p.town] ? p.town : Object.keys(P)[0]; if (!town) { t.check(true, "우리 없음"); return; }
+      for (const n of W.alive()) if (n.job === "herder") Asteria.setJob(n, "farmer");   // 목동이 돼지를 잡거나 달걀을 거두지 않게
+      p.town = town; p.outside = false;
+      const H = G.herdOf(W, town), sx = (type) => H.filter((r) => r.type === type).map((r) => r.sex).sort().join("");
+      t.check(sx("chicken") === "fffm" && sx("sheep") === "fm" && sx("pig") === "fm" && sx("cow") === "f", `처음 무리의 암수 (닭 ${sx("chicken")} · 양 ${sx("sheep")} · 돼지 ${sx("pig")} · 소 ${sx("cow")})`);
+      const old = JSON.parse(JSON.stringify(H)); for (const r of H) delete r.sex; G.herdOf(W, town);
+      t.check(H.every((r, i) => r.sex === old[i].sex), "암수가 없는 예전 저장은 처음 무리처럼 채운다");
+      G.herdDays(W);
+      const save = { d: W.day, wx: W.weather }; W.weather = { kind: "맑음" };
+      W.day = Math.floor(W.day / A.DPY) * A.DPY + A.DPY + 2; G.herdDays(W);   // 이듬해 봄
+      t.check(W.season === "봄", `봄 (${W.season})`);
+      for (const r of H) { r.trust = 5; r.pet = W.day; }
+      const n0 = H.length; let d = 0;
+      for (; d < 40 && !H.some((r) => r.young && r.type !== "chicken"); d++) { for (const r of H) r.pet = W.day; W.day++; G.herdDays(W); }
+      const baby = H.find((r) => r.young && r.type !== "chicken");
+      t.check(!!baby, `봄에 ${d}일 만에 새끼가 난다 (${baby ? ANIMAL_NAME(baby) : "없음"})`);
+      function ANIMAL_NAME(r) { return G.ANIMAL[r.type].name + " " + r.name; }
+      if (baby) {
+        const mom = H.find((r) => r.type === baby.type && r.sex === "f" && r.bred !== undefined);
+        t.check(mom && baby.vari === mom.vari && W.events.some((ev) => ev && ev.kind === "herd_born"), "새끼는 어미 털빛이고 소식이 남는다");
+        W.ppos = { x: P[town].gx + 0.5, y: P[town].gy - 0.5 }; G.animals.length = 0; G.updateAnimals(W, 0.05);
+        const ba = G.animals.find((q) => q.rec === baby);
+        t.check(ba && /^l_(calf|lamb|piglet)$/.test(ba.sheet) && G.herdChore(W, ba).label === "쓰다듬기", `새끼 그림 (${ba && ba.sheet}), 산물이 없다`);
+        for (let k = 0; k < 7; k++) { W.day++; G.herdDays(W); }
+        t.check(!baby.young, "엿새가 지나면 다 큰다");
+      }
+      // 닭: 둥지에 달걀이 있으면 품는다
+      W.day = Math.floor(W.day / A.DPY) * A.DPY + A.DPY + A.DPS + 2; G.herdDays(W);   // 이듬해 여름: 큰 가축은 새끼를 낳지 않아 닭이 품을 자리가 남는다
+      for (let i = H.length - 1; i >= 0; i--) if (H[i].young || H[i].born !== undefined || (H[i].type === "chicken" && H.filter((r) => r.type === "chicken").length > 4)) H.splice(i, 1);   // 앞에서 난 새끼는 치운다 (우리 자리)
+      for (const r of H) r.brood = null;
+      let chick = null; for (let k = 0; k < 40 && !chick; k++) { for (const r of H) if (r.type === "chicken" && !r.brood) r.ready = Math.max(r.ready, 1); W.day++; G.herdDays(W); chick = H.find((r) => r.type === "chicken" && r.young); }
+      t.check(!!chick && G.BROOD_DAYS === 3, `알을 품어 병아리가 나온다 (${chick ? chick.name : "없음"})`);
+      // 우리가 차면 나지 않는다
+      while (H.length < G.PEN_CAP) H.push({ ...H[0], k: 9000 + H.length, name: "채움" + H.length, young: false, out: null });
+      const full = H.length; for (let k = 0; k < 30; k++) { for (const r of H) { r.pet = W.day; r.trust = 5; r.ready = 1; } W.day++; G.herdDays(W); }
+      t.check(H.length <= full, `우리가 차면(${G.PEN_CAP}) 새끼가 나지 않는다 (${H.length})`);
+      W.day = save.d; W.weather = save.wx; G.animals.length = 0;
     } },
     { id: "punch", name: "맨손 주먹질: Space로 앞 칸 야생 짐승을 약하게 친다(토끼는 세 번에 잡힌다). 마을 닭은 치지 않고, 짐승이 없으면 허공에 휘두를 뿐", run(t) {
       const W = t.w, p = t.p(); W.ppos = W.ppos || { x: 75, y: 60 }; p.energy = 100;

@@ -2677,7 +2677,10 @@
    *  ext.herds[마을] = [{ k, town, type, name, vari, trust(정 0~5), pet(쓰다듬은 날), hungry(굶은 날 수), ready(쌓인 산물), shorn(털 깎은 날), out({x, y, day} 우리 밖) }]
    *  ext.trough[마을] = 여물통의 여물 수. 화면의 animals는 이 기록을 보이게 한 것(a.rec). 처음 볼 때 ANIMAL[].herd 수만큼 만든다 */
   const HERD_NAMES = { chicken: ["꼬꼬", "삐약이", "노랑이", "콩이", "보리", "깃털이"], sheep: ["몽실이", "구름이", "복실이", "솜이"], cow: ["누렁이", "얼룩이", "점박이", "음메"], pig: ["꿀꿀이", "통통이", "분홍이", "도토리"] };
-  const TROUGH_MAX = 20, WOOL_DAYS = 6;
+  const TROUGH_MAX = 20, WOOL_DAYS = 6, PEN_CAP = 12, GROW_DAYS = 6, BROOD_DAYS = 3, BREED_GAP = 30;   /* 번식 (docs/RANCH.md 5) */
+  const YOUNG_SHEET = { chicken: "l_chick", cow: "l_calf", sheep: "l_lamb", pig: "l_piglet" };
+  /** 처음 무리의 암수: 닭은 첫째가 수탉, 양 · 돼지는 첫째 암컷 둘째 수컷, 소는 암소 */
+  const firstSex = (type, k) => (type === "chicken" ? (k === 0 ? "m" : "f") : type === "cow" ? "f" : k % 2 ? "m" : "f");
   const herds = (w) => { const e = ext(w); return (e.herds = e.herds || {}); };
   const townKey = (town) => [...town].reduce((s, c) => s + c.charCodeAt(0), 0);
   function newHerd(w, town, type, k) {
@@ -2685,11 +2688,12 @@
     let name = null; for (let i = 0; i < names.length && !name; i++) { const n = names[(tk + k + i) % names.length]; if (!used.has(n)) name = n; }
     for (let i = 2; !name; i++) if (!used.has(`${names[0]} ${i}`)) name = `${names[0]} ${i}`;
     e.herdSeq = (e.herdSeq || 0) + 1;
-    return { k: e.herdSeq, town, type, name, vari: Math.floor(h2(tk, k, type.length * 13) * 64), trust: 1, pet: -1, hungry: 0, ready: 0, shorn: -99, out: null };
+    return { k: e.herdSeq, town, type, name, sex: firstSex(type, k), vari: Math.floor(h2(tk, k, type.length * 13) * 64), trust: 1, pet: -1, hungry: 0, ready: 0, shorn: -99, out: null };
   }
   /** 그 마을 우리의 가축 기록 (처음이면 만든다. 2단계 · 2-1단계 저장의 잡힌 수 · 밖에 나온 것을 옮겨 온다) */
   function herdOf(w, town) {
-    const H = herds(w); if (H[town]) return H[town];
+    const H = herds(w);
+    if (H[town]) { if (H[town].some((r) => !r.sex)) { const seen = {}; for (const r of H[town]) { const k = seen[r.type] = (seen[r.type] ?? -1) + 1; if (!r.sex) r.sex = firstSex(r.type, k); } } return H[town]; }   // 3~5단계 저장엔 암수가 없다
     const e = ext(w), list = H[town] = [];
     for (const [type, def] of Object.entries(ANIMAL)) {
       if (!def.herd) continue;
@@ -2708,7 +2712,7 @@
   /* 우리 밖에 나온 가축 (docs/RANCH.md 4-1): 기록의 out에 자리를 적어 두어 멀리 갔다 와도 그 자리에 있다. 밤을 밖에서 나면 늑대가 물어 간다 */
   const strays = (w) => Object.values(herds(w)).flat().filter((r) => r.out);
   const inPenRect = (P, x, y) => x >= P.x0 && x < P.x1 + 1 && y >= P.y0 && y < P.y1 + 1;
-  const sheetOf = (w, rec) => (rec.type === "sheep" && w.day - rec.shorn < WOOL_DAYS ? "l_sheep_shorn" : ANIMAL[rec.type].sheet);
+  const sheetOf = (w, rec) => (rec.young ? YOUNG_SHEET[rec.type] : rec.type === "sheep" && w.day - rec.shorn < WOOL_DAYS ? "l_sheep_shorn" : ANIMAL[rec.type].sheet);
   /** 가축 한 마리의 우리 쪽 움직임. 몸을 직접 옮겼으면(목줄 · 안음) true */
   function herdMove(w, a, def, dt, inPen) {
     const P = a.pen, me = w.ppos, R = a.rec;
@@ -2789,7 +2793,9 @@
       if (r.out) continue;
       const fed = graze || (e.trough[town] || 0) > 0;
       if (!graze && fed) e.trough[town]--;
-      if (fed) {
+      if (r.young && day - r.born >= GROW_DAYS) { r.young = false; if (T && w.ppos && townAt(w.ppos.x, w.ppos.y) === town) log(w, `${jo(r.name, "이/가")} 다 컸다.`); }
+      if (fed && (r.young || r.brood !== undefined && r.brood !== null)) { r.hungry = 0; }   // 새끼 · 알 품는 닭은 산물이 없다
+      else if (fed) {
         r.hungry = 0;
         if (r.type === "chicken") r.ready = Math.min(3, r.ready + 1);
         else if (r.type === "cow") r.ready = Math.min(2, r.ready + 1);
@@ -2798,7 +2804,30 @@
       } else { r.hungry++; r.trust = Math.max(0, r.trust - 0.5); }
       if (r.pet < day - 1) r.trust = Math.max(0, r.trust - 0.1);   // 하루를 거르면 조금씩 멀어진다
     }
+    herdBreed(w, town, day, H);
     const a = animals.filter((q) => q.town === town && q.rec); for (const q of a) q.sheet = sheetOf(w, q.rec);
+  }
+  /** 번식 (docs/RANCH.md 5): 봄 · 가을에 정 3 이상인 암수가 있으면 가끔 새끼가 난다(암컷마다 서른 날에 한 번). 닭은 둥지에 달걀이 쌓이면 품어 사흘 뒤 병아리. 우리가 차면 나지 않는다 */
+  function herdBreed(w, town, day, H) {
+    const T = w.towns[town], near = w.ppos && townAt(w.ppos.x, w.ppos.y) === town, room = () => H.length < PEN_CAP;
+    const adult = (r) => !r.young && !r.out && r.hungry === 0;
+    const born = (mother, type) => {
+      const baby = newHerd(w, town, type, H.length); baby.young = true; baby.born = day; baby.sex = Math.random() < 0.5 ? "m" : "f"; baby.vari = mother.vari; baby.trust = Math.min(5, mother.trust / 2); H.push(baby);
+      if (T) w.record("herd_born", `${T.name} 공동 우리에서 ${jo(mother.name, "이/가")} ${ANIMAL[type].name} 새끼 ${jo(baby.name, "을/를")} 낳았다`, { town, imp: 1, sent: 1 });
+      if (near) log(w, type === "chicken" ? `${mother.name}의 둥지에서 병아리 ${jo(baby.name, "이/가")} 나왔다.` : `${jo(mother.name, "이/가")} 새끼 ${jo(baby.name, "을/를")} 낳았다.`);
+      return baby;
+    };
+    for (const r of H.slice()) if (r.brood !== undefined && r.brood !== null && day - r.brood >= BROOD_DAYS) { r.brood = null; if (room()) born(r, "chicken"); }   // 품던 알이 깼다
+    const broods = () => H.filter((q) => q.brood !== undefined && q.brood !== null).length;
+    const rooster = H.some((r) => r.type === "chicken" && r.sex === "m" && adult(r));
+    for (const r of H) if (r.type === "chicken" && r.sex === "f" && adult(r) && r.ready >= 1 && (r.brood === undefined || r.brood === null) && rooster && H.length + broods() < PEN_CAP - 2 && H.filter((q) => q.type === "chicken").length + broods() < 6 && Math.random() < 0.15) { r.brood = day; r.ready = 0; }   // 닭은 품는 알까지 세어 여섯까지, 큰 가축 몫으로 두 칸은 비워 둔다
+    if (!["봄", "가을"].includes(w.season)) return;
+    for (const type of ["sheep", "cow", "pig"]) {
+      if (!room()) return;
+      const male = H.find((r) => r.type === type && r.sex === "m" && adult(r) && r.trust >= 3);
+      if (!male) continue;
+      for (const f of H.filter((r) => r.type === type && r.sex === "f" && adult(r) && r.trust >= 3 && day - (r.bred ?? -99) >= BREED_GAP)) if (room() && Math.random() < 0.12) { f.bred = day; born(f, type); }
+    }
   }
   /* ---------------------------------------------------------------- 돌보기 (docs/RANCH.md 5 · 6). 공동 우리는 마을 것이라 거둔 것의 반은 마을 곳간에 */
   /** 정에 따른 산물 수: 기본 수 × 품질 배수 (GRADES, 정 0~5) */
@@ -5219,7 +5248,7 @@
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn,
     buildingMenu, doBuilding, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, ensureHerders, PIG_DAYS, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;
