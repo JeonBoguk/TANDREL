@@ -1056,6 +1056,7 @@
     ext(w).orders = ordersOf(w).filter((x) => x !== o);
     const d = designOf(o.did, w); if (!d) return null;
     delete d.pending; closetOf(w).push({ slot: d.slot, id: "d:" + d.id, how: "재봉사 " + d.by, day: w.day, bound: "world" });
+    if (w.player) w.player.wear = 0;   // 025: 새로 지은 옷을 입는다 (옷장 도안은 닳지 않고 입은 한 벌이 닳는다)
     return d;
   }
   /** 옷장의 도안 (내가 가진 것) */
