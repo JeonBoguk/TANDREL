@@ -274,7 +274,7 @@
       { id: "own_place", name: "제 일터 갖기",
         weight: (n, w) => (!A.ownKind(n.job) || A.leaseOf(w, n) ? 0 : Math.max(0.05, n.traits.ambition + 0.35)),
         init: (n) => ({ kind: A.ownKind(n.job) || "plot" }),
-        progress: (n, w, d) => (A.leaseOf(w, n) ? 1 : Math.min(0.95, (n.gold || 0) / ((A.LEASE_RENT[d.kind] || 6) * 3))),
+        progress: (n, w, d) => (A.leaseOf(w, n) ? 1 : Math.min(0.95, (n.gold || 0) / ((A.rentAsk ? A.rentAsk(w, n.town, d.kind) : A.LEASE_RENT[d.kind] || 6) * 3))),
         bias: { work: 1.4, job: 0.7 },
         text: (n, w, d) => `제 ${A.LEASE_NAME[d.kind] || "일터"}을 마련하고 싶어 한다`,
         done: (n, w, d) => `${jo(n.name, "이/가")} 제 ${jo(A.LEASE_NAME[d.kind] || "일터", "을/를")} 얻었다` },

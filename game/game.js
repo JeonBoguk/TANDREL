@@ -2516,7 +2516,7 @@
   function sleep(w, how) {
     const p = w.player, mins = 1440 - w.clock, hours = mins / 60;
     let q = 1, text = how === "inn" ? "여관에서 하룻밤을 묵었다." : how === "home" ? "집에서 푹 잠들었다." : how === "guest" ? `${arguments[2] || "친구"}의 집에서 하룻밤 신세를 졌다.` : "바닥에 몸을 누이고 잠들었다.";
-    if (how === "inn") p.gold -= 3;
+    if (how === "inn") A.innStay(w, p.town, p);   // 024: 여관이 부르는 값, 여관 주인(요리사)에게
     if (how === "rough") q = 0.7;
     p.asleep = true; A.advance(w, mins); p.asleep = false; ext(w).round = null;
     p.energy = Math.round(Math.min(100, (40 + hours * 8) * q));
@@ -4869,7 +4869,7 @@
     }
     if (pl.kind === "tavern") {
       { const tm = A.tavernOffer(w, pl.town, p);   /* 주점 밥: 그날 일한 요리사가 부르는 값 (주민과 같은 길, 지시서 022) */
-        add({ id: "meal", label: `따뜻한 식사 (금화 ${tm ? tm.price : "-"})`, min: 40, e: 0, hint: "끼니 하나 · 기력 +30", ok: !!tm && p.gold >= tm.price, why: tm ? "금화가 모자라다" : "오늘은 밥을 지을 요리사가 없다" }); }
+        add({ id: "meal", label: `따뜻한 식사 (금화 ${tm ? tm.price : "-"})`, min: 40, e: 0, hint: "끼니 하나 · 기력 +30", ok: !!tm, why: tm ? "" : "오늘은 밥을 지을 요리사가 없다" }); }
       add({ id: "cook", label: "고기 스튜 만들어 달라기 (고기 2, 금화 2)", min: 30, e: 0, hint: "든든한 스튜를 얻는다", ok: has(w, "meat", 2) && p.gold >= 2, why: "고기 2개와 금화 2닢이 필요하다" });
       add({ id: "drink", label: "술 한 잔 (금화 2)", min: 60, e: 2, hint: "옆자리 사람에게 소문을 듣는다", ok: p.gold >= 2 });
       add({ id: "prices", label: "길손에게 다른 마을 시세 묻기 (금화 2)", min: 30, e: 1, hint: "가까운 두 마을의 넉넉한 것·모자란 것", ok: p.gold >= 2, why: "금화가 모자라다" });
@@ -4916,12 +4916,12 @@
           const mine = A.landsOf(w, p)[0];
           if (mine) { const pr = A.landPrice(w, mine), by = A.landBuyer(w, mine, p.id), town = w.towns[mine.town];
             add({ id: "land:sell", label: `${A.LEASE_NAME[mine.kind]} 팔기 (${by ? pr : Math.round(pr * 0.7)}닢)`, min: 30, e: 0, hint: by ? `${by.name}이 산다` : "마을이 값의 0.7배로 산다", ok: !!by || ((town && town.treasury) || 0) >= Math.round(pr * 0.7), why: "마을 금고가 모자란다" });
-            if (mine.lessor === null) { const tn = A.landTenant(w, mine, p.id); add({ id: "land:rent", label: `${A.LEASE_NAME[mine.kind]} 세 놓기 (철마다 ${A.LEASE_RENT[mine.kind]}닢)`, min: 20, e: 0, hint: tn ? `${tn.name}이 세 든다` : "", ok: !!tn, why: "세 들 사람이 없다" }); } }
+            if (mine.lessor === null) { const tn = A.landTenant(w, mine, p.id); add({ id: "land:rent", label: `${A.LEASE_NAME[mine.kind]} 세 놓기 (철마다 ${A.rentAsk(w, mine.town, mine.kind)}닢)`, min: 20, e: 0, hint: tn ? `${tn.name}이 세 든다` : "", ok: !!tn, why: "세 들 사람이 없다" }); } }
         }
         if (myL && myL.lessor !== null) add({ id: "lease:end", label: `빌린 ${A.LEASE_NAME[myL.kind]} 돌려주기`, min: 20, e: 0, hint: `세 ${myL.rent}닢 · 다음 ${myL.due}일${myL.kind === "plot" ? " · 심은 것은 두고 간다" : ""}` });
         const myD = A.debtOf(w, p);
         if (!myD) {
-          const amt = kind ? A.LEASE_RENT[kind] * 3 : 20;
+          const amt = kind ? A.rentAsk(w, p.town, kind) * 3 : 20;
           add({ id: "debt:borrow", label: `금고에서 빌리기 (${amt}닢)`, min: 20, e: 0, hint: `금고 ${Math.floor(tr)}닢 · 4철 뒤 갚기`, ok: tr >= amt, why: `마을 금고가 모자란다 (${Math.floor(tr)}/${amt}닢)` });
         } else {
           add({ id: "debt:repay", label: `빚 갚기 (남은 ${myD.left}닢)`, min: 10, e: 0, hint: `갚을 날 ${myD.due}일`, ok: Math.floor(p.gold || 0) > 0, why: "가진 금화가 없다" });
@@ -4965,7 +4965,7 @@
       if (p.home === pl.town) add({ id: "craft", label: "만들기", min: 0, e: 0, hint: e.stations && e.stations.workbench === p.home ? "작업대에서 도구와 물건을 만든다" : "맨손으로 만들거나, 작업대를 세운다" });
       if (p.home === pl.town) add({ id: "closet", label: "옷 갈아입기", min: 0, e: 0, hint: "옷장에서 맞춘 옷을 입는다" });
       if (p.home === pl.town) add({ id: "sleep:home", label: "잠자기", min: 0, e: 0, hint: "다음 날 아침까지. 일찍 잘수록 개운하다" }, { id: "rest", label: "쉬기 (1시간)", min: 60, e: -12, hint: "기력을 조금 되찾는다" }, { id: "family", label: "가족과 시간 보내기 (1시간)", min: 60, e: 0, hint: "같은 마을에 있는 가족과 가까워진다" });
-      else add({ id: "sleep:inn", label: "여관에서 묵기 (금화 3)", min: 0, e: 0, hint: "다음 날 아침까지", ok: p.gold >= 3 }, { id: "settle", label: "이 마을에 방 얻기", min: 60, e: 5, hint: "이곳이 내 집이 된다" });
+      else add({ id: "sleep:inn", label: `여관에서 묵기 (금화 ${A.innAsk(w, pl.town)})`, min: 0, e: 0, hint: "다음 날 아침까지", ok: p.gold >= A.innAsk(w, pl.town) }, { id: "settle", label: "이 마을에 방 얻기", min: 60, e: 5, hint: "이곳이 내 집이 된다" });
     }
     if (pl.kind === "camp" && w.war.active && !p.at_war) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: "전선에서 싸운다" });
     if (pl.kind === "camp" && w.war.active && p.at_war) { const ch = ensureChain(w), fr = w.war.front, next = ch && ch.nodes[ch.at], held = ch && ch.at > 0 && ch.nodes[ch.at - 1];
@@ -5090,7 +5090,7 @@
       take(w, it, n); p.gold += v; A.stockAdd(town, it, n); text = `${ITEMS[it].name} ${n}개를 팔아 금화 ${v}닢을 받았다.`;
       return finish(w, text, 0, 0);
     } else if (id === "sharpen") { p.gold -= 10; e.sharp = true; text = "대장장이가 무기를 날카롭게 벼려 주었다."; }
-    else if (id === "meal") { const tm = A.tavernOffer(w, town.id, p); if (!tm || p.gold < tm.price) return { text: "오늘은 밥을 사 먹을 수 없다." }; p.gold -= tm.price; A.gotPaid(w, tm.cook, tm.price); A.ateMeal(w, p, hour(w)); p.hunger = 0; p.energy = Math.min(100, p.energy + 30); text = `${tm.cook.name}이 지은 따끈한 스튜와 빵으로 배를 채웠다.`; }
+    else if (id === "meal") { const tm = A.tavernOffer(w, town.id, p); if (!tm) return { text: "오늘은 밥을 사 먹을 수 없다." }; const pr = A.payOrCredit(w, tm.cook, p, tm.price); if (pr === "refuse") return { text: `${tm.cook.name}${jo(tm.cook.name, "이/가").slice(tm.cook.name.length)} 돈이 없으면 밥을 줄 수 없다고 했다.` }; if (pr !== "paid") log(w, pr === "free" ? `${tm.cook.name}${jo(tm.cook.name, "이/가").slice(tm.cook.name.length)} 오늘은 그냥 먹으라고 했다.` : `${tm.cook.name}에게 밥값 ${tm.price}닢을 외상으로 달았다. 열흘 안에 갚는다.`); A.ateMeal(w, p, hour(w)); p.hunger = 0; p.energy = Math.min(100, p.energy + 30); text = `${tm.cook.name}이 지은 따끈한 스튜와 빵으로 배를 채웠다.`; }
     else if (id === "cook") { take(w, "meat", 2); p.gold -= 2; give(w, "meal", 1, "여관에 요리 맡기기", town.name); text = "주인장이 고기 스튜를 끓여 주었다."; }
     else if (id === "prices") { p.gold -= 2; text = hearPrices(w, pl.town); }
     else if (id === "drink") {
@@ -5188,7 +5188,7 @@
       else { A.endLease(w, myL, "스스로"); text = `빌린 ${jo(A.LEASE_NAME[myL.kind], "을/를")} 마을에 돌려주었다.`; }
     }
     else if (id === "debt:borrow") {
-      const kind = A.ownKind(p.job), amt = kind ? A.LEASE_RENT[kind] * 3 : 20;
+      const kind = A.ownKind(p.job), amt = kind ? A.rentAsk(w, p.town, kind) * 3 : 20;
       const d = A.borrow(w, p, amt, "길드에서 빌림");
       text = d ? `마을 금고에서 금화 ${amt}닢을 빌렸다. 갚을 날은 ${d.due}일.` : "금고에서 빌릴 수 없다.";
     }

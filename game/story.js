@@ -2257,7 +2257,7 @@
   /* ---- 016 일손 (engine 013의 hire · unhire를 쓴다) */
   /** 플레이어가 이 사람의 일손이 될 수 있는가: 그 사람이 일손을 구하는 중이고, 나는 같은 마을에 일터 · 고용이 없다 */
   const canAskHand = (w, n) => { const p = w.player, L = A.leaseOf(w, n); return !!L && L.town === p.town && A.seeksHand(w, n) && !A.hireOfHand(w, p.id) && !A.leaseOf(w, p); };
-  const handWage = (boss) => Math.max(1, Math.round(((JOBS[boss.job] && JOBS[boss.job].income) || [1, 2])[0]));
+  const handWage = (boss) => A.wageAsk(boss);   // 024: 주인이 부르는 품삯
   function askHand(w, s) {
     tick5(s);
     const p = w.player, n = w.npcs[s.nid], wage = handWage(n), J = JOBS[n.job] || {};
