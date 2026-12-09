@@ -887,6 +887,12 @@
         const mv = k.rx !== undefined && Math.hypot(k.x - k.rx, k.y - k.ry) > 0.0005 || (k.rx === undefined && !!(k.path && k.path.length)); k.rx = k.x; k.ry = k.y; // 실제로 움직였을 때만 걷는 그림 (멈춘 동안 제자리걸음 하지 않게)
         items.push({ d: k.y, f: () => this.person(b, n, sx, sy, k.dir, mv || k.fight, false, k.work && !mv && !k.fight ? { work: true } : mv && (k.flee > 0 || k.chase || k.fight) ? { running: true } : undefined) });
       }
+      for (const [tid, [cx, cy]] of Object.entries(G.TOWN_POS)) {   // 장날 먼 마을 장수: 그 마을 사람 모습으로 노점 뒤에 (몸은 제 마을에 있다)
+        if (cx < x0 - 8 || cx > x1 + 8 || cy < y0 - 8 || cy > y1 + 8 || !G.stallOpen(w, tid)) continue;
+        for (let i = 0; i < G.stallCount(w, tid); i++) { const v = G.stallVendor(w, tid, i); if (!v || !v.far) continue;
+          const [dx, dy] = G.STALL_AT[i], vx = cx + dx + 0.5, vy = cy + dy - 0.5; if (vx < x0 - 1 || vx > x1 + 1 || vy < y0 - 1 || vy > y1 + 2) continue;
+          const [sx, sy] = this.toBuf(vx, vy); items.push({ d: vy, f: () => this.person(b, v.n, sx, sy, "down", false, false) }); }
+      }
       if (root.FXDEBUG && root.FXDEBUG.wagons && w.ppos) for (const [ox, oy, dx, dy, kd] of [[-4, 2, 1, 0, "cart"], [4, 2, -1, 0, "coach"], [-2, -3, 0, 1, "coach"], [2, -3, 0, -1, "cart"]]) {   // 콘솔 전용: 마차 네 방향 보기
         const [wx, wy] = this.toBuf(w.ppos.x + ox, w.ppos.y + oy); items.push({ d: w.ppos.y + oy, f: () => drawWagon(b, kd, wx, wy, dx, dy) });
       }

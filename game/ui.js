@@ -1347,15 +1347,16 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
         (() => { const H = A.hireOfHand && A.hireOfHand(W, p.id), M = A.hiresOf ? A.hiresOf(W, p.id) : [];   /* 고용 (지시서 016) */
           if (H) { const b = W.npcs[H.boss], a = W.assets[H.asset]; return h("div", { class: "bioline" }, `${b ? b.name : "남"}네 ${a ? A.LEASE_NAME[a.kind] : "일터"} 일손 · 하루 ${H.wage}닢`); }
           return M.length ? h("div", { class: "bioline" }, `일손 ${["", "하나", "둘", "셋"][M.length] || M.length} · 하루 ${M.reduce((t, x) => t + x.wage, 0)}닢`) : null; })(),
-        (() => { const Ds = A.debtsOf ? A.debtsOf(W, p) : []; if (!Ds.length) return null;   /* 018: 빚은 합쳐서, 자세한 건 title에 */
-          const tip = Ds.map((d) => `${A.fromName(W, d)} ${d.left}닢 · ${d.due}일`).join(" / ");
-          return h("div", { class: "bioline", title: tip }, Ds.length === 1 ? `빚 ${Ds[0].left}닢 · ${A.fromName(W, Ds[0])} · 갚을 날 ${Ds[0].due}일` : `빚 ${Ds.length}곳 · 합 ${Ds.reduce((t, d) => t + d.left, 0)}닢`); })(),
-        (() => { const Ls = A.lentBy ? A.lentBy(W, p) : []; return Ls.length ? h("div", { class: "bioline", title: Ls.map((d) => `${(W.npcs[d.to] || {}).name} ${d.left}닢 · ${d.due}일`).join(" / ") }, `빌려준 돈 ${Ls.length}곳 · 합 ${Ls.reduce((t, d) => t + d.left, 0)}닢`) : null; })(),
         p.job === "hand" ? h("button", { class: "linkbtn", type: "button", onclick: () => openWin("jobpick") }, "내 일 정하기") : null),
       e.wanted.level ? h("div", { class: "stamp" }, `수배 ${"★".repeat(e.wanted.level)}`, h("small", null, W.towns[e.wanted.town].name)) : null),
     h("h3", null, "가족"),
     fam.length ? h("div", { class: "faces" }, fam.map((f) => faceBtn(f.x, f.rel + (f.x.alive ? "" : " (잠듦)")))) : h("p", { class: "faint" }, "아직 가족이 없다."),
     ...repSection(p),
+    ...(() => { const Ds = A.debtsOf ? A.debtsOf(W, p) : [], Ls = A.lentBy ? A.lentBy(W, p) : [];   /* 빚과 빌려준 돈은 개요가 아니라 여기에 한 곳씩 (여러 곳일 수 있다) */
+      if (!Ds.length && !Ls.length) return [];
+      return [h("h3", null, "빚"),
+        ...Ds.map((d) => h("div", { class: "bioline" }, `${A.fromName(W, d)} ${d.left}닢 · 갚을 날 ${d.due}일${d.late ? ` · ${d.late}철 밀림` : ""}`)),
+        ...Ls.map((d) => h("div", { class: "bioline faint" }, `${(W.npcs[d.to] || {}).name || "누군가"}에게 빌려준 돈 ${d.left}닢 · ${d.due}일`))]; })(),
     p.goal ? [h("h3", null, "품은 마음"), h("p", { class: "bioline", style: "color:var(--red)" }, `${W.npcs[p.goal.target].name}에게 복수를 다짐했다.`)] : null];
   const seg = (v, col) => { const n = Math.round(Math.max(0, Math.min(1, (v + 1) / 2)) * 10); return h("span", { class: "segs" }, [...Array(10)].map((_, i) => h("i", { style: i < n ? `background:${col}` : "" }))); };
   const mm = G.myMagic(W), EL = window.MAGIC_EL || {};
