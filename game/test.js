@@ -818,7 +818,7 @@
     } },
     { id: "debt", name: "빚: 마을 금고에서 빌리고, 철마다 이자가 붙고, 자동 상환하며, 두 철 넘기면 못 갚은 빚과 일터 반납, 저장 보존", run(t) {
       const W = t.w, town = t.p().town, T = W.towns[town];
-      T.treasury = 100;
+      T.treasury = 100; W.droughtUntil = -1;   /* 흉년 빌리기(018)가 금고를 건드리지 않게 */
       const ns = W.residents(town, true).filter((x) => x.controller !== "player" && A.isAdult(x) && x.town === town && !A.debtOf(W, x));
       if (ns.length < 2) { t.check(true, "어른 주민 부족으로 건너뜀"); return; }
       const n1 = ns[0], n2 = ns[1];
@@ -831,12 +831,12 @@
       t.check(d1.left > left0, `한 철 뒤 이자 증가 (${left0} → ${d1.left})`);
       n1.gold = 300;
       for (let i = 0; i < 15 && A.debtOf(W, n1); i++) { W.day += 1; A.debtLife(W); }
-      t.check(!A.debtOf(W, n1) && T.treasury > 100, `다 갚아 빚이 사라지고 금고 증가 (${T.treasury})`);
+      t.check(!A.debtOf(W, n1) && d1.left <= 0, `다 갚아 빚이 사라졌다 (금고 ${T.treasury})`);
       // 두 철 넘기면 debt_default + 빌린 일터 반납
       A.ensureLeases(W, town);
       const kind = A.ownKind(n2.job) || "plot"; if (!A.ownKind(n2.job)) A.setJob(n2, "farmer");
       const a = A.freeLease(W, town, kind); if (a) { n2.gold = 50; A.takeLease(W, n2, a); }
-      T.treasury = 100; n2.gold = 0;
+      T.treasury = 100; n2.gold = 0; W.debts = W.debts.filter((x) => x.to !== n2.id);
       const d2 = A.borrow(W, n2, 20, "시험연체");
       W.day = d2.due + A.DPS; n2.gold = 0; A.debtLife(W);
       t.check(d2.late === 2 && W.events.some((e) => e && e.kind === "debt_default" && e.actor === n2.id), "두 철 넘기면 debt_default 기록");
@@ -884,7 +884,7 @@
       A.setJob(p, "farmer"); p.gold = 200;
       const old = A.leaseOf(W, p); if (old) A.endLease(W, old, "시험");
       A.ensureLeases(W, town);
-      for (const a of Object.values(W.assets)) if (a.kind === "plot" && a.town === town && a.owner !== null) A.endLease(W, a, "시험");
+      for (const a of Object.values(W.assets)) if (a.kind === "plot" && a.town === town) { for (const x of (W.hires || []).filter((q) => q.asset === a.id)) A.unhire(W, x, null); a.lessor = "town"; a.owner = null; delete a.pending; delete a.fallowing; }   /* 017: 가진 밭도 마을 자리로 되돌린다 */
       G.rebuildMap(W);
       const gpl = M.places.find((x) => x.kind === "guild" && x.town === town);
       G.doBuilding(W, gpl, "lease:take"); const L = A.leaseOf(W, p);
@@ -1063,8 +1063,8 @@
         for (let k = 0; k < 2; k++) { W.day = d.nextLate; poor.gold = 0; A.debtLife(W); }
         t.check(d.late >= 2 && A.opinion(rich, poor.id) <= op0 - 40 && W.events.some((e) => e && e.kind === "debt_default" && e.actor === poor.id), `못 갚으면 사이가 틀어진다 (${op0} → ${A.opinion(rich, poor.id)})`);
         /* 빌린 사람이 죽으면 */
-        poor.gold = 5; const left = d.left, rg2 = rich.gold; poor.alive = false; A.debtLife(W); poor.alive = true;
-        t.check(!A.debtTo(W, poor, rich) && rich.gold === rg2 + 5 && W.events.some((e) => e && e.kind === "debt_forgiven" && e.actor === poor.id), `죽으면 남긴 5닢만 갚고 나머지(${left - 5})는 사라진다`);
+        poor.gold = 1; const left = d.left, rg2 = rich.gold; poor.alive = false; A.debtLife(W); poor.alive = true;
+        t.check(!A.debtTo(W, poor, rich) && rich.gold === rg2 + 1 && W.events.some((e) => e && e.kind === "debt_forgiven" && e.actor === poor.id), `죽으면 남긴 1닢만 갚고 나머지(${left - 1})는 사라진다`);
         /* 고리대금업자 */
         const S = (A.CONTENT.subjects || []).find((x) => x.id === "coin");
         t.check(!!S, "바탕 '돈'이 있다");

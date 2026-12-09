@@ -2117,10 +2117,11 @@
     return pay;
   }
   function debtLife(w) {
-    if (w.day < (w.droughtUntil || -1)) for (const n of w.alive()) {   // 018 흉년: 금화가 하루 살림 몫 다섯 배 아래면 빌린다 (한 달에 한 번)
-      if (n.controller === "player" || !isAdult(n) || n.at_war || n.trip || n.away || (n.gold || 0) >= 5 * w.foodPrice(w.towns[n.town] || {})) continue;
+    if (w.day < (w.droughtUntil || -1)) for (const n of w.alive()) {   // 018 흉년: 오늘 끼니를 살 돈이 없을 때만, 밥값 닷새 치가 될 만큼만 빌린다 (한 달에 한 번)
+      if (n.controller === "player" || !isAdult(n) || n.at_war || n.trip || n.away) continue;
+      const price = w.foodPrice(w.towns[n.town] || {}); if ((n.gold || 0) >= price) continue;   // 2026-12-09: 닷새 치 아래면 다 빌렸더니 배고픈 사람 없이 빌리고 그날 갚았다
       if (n.loanAsk !== undefined && w.day - n.loanAsk < 30) continue;
-      n.loanAsk = w.day; needLoan(w, n, 20, "흉년을 넘기려");
+      n.loanAsk = w.day; needLoan(w, n, Math.ceil(price * 5 - (n.gold || 0)), "흉년을 넘기려");
     }
     if (!w.debts || !w.debts.length) return;
     for (const d of [...w.debts]) {
@@ -2157,9 +2158,11 @@
           d.nextInt += DPS;
         }
       }
-      // 주민 자동 상환 (플레이어는 길드 메뉴로만 갚는다): 하루 살림 몫(5닢) × 5 = 25닢 초과분의 절반
-      if (n.controller !== "player" && (n.gold || 0) > 25) {
-        const amt = Math.floor(((n.gold || 0) - 25) / 2);
+      // 주민 자동 상환 (플레이어는 메뉴 · 대화로만 갚는다): 밥값 닷새 치만 남기고 넘는 돈은 다 갚는다
+      // (2026-12-09 사용자 결정: 예전 '25닢 넘는 돈의 절반'은 실제 밥값(하루 1닢)보다 훨씬 많이 남겨, 빚 두 개 중 하나를 못 갚았다)
+      const KEEP = 5 * w.foodPrice(t || w.towns[n.town] || {});
+      if (n.controller !== "player" && (n.gold || 0) > KEEP) {
+        const amt = Math.floor((n.gold || 0) - KEEP);
         if (amt >= 1) repay(w, d, amt);
         if (d.left <= 0) continue;
       }
