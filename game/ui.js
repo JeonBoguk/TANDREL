@@ -486,6 +486,9 @@ function foeAt(wx, wy) {
   return best;
 }
 /** 누른(가리킨) 곳에 할 일: { label, at: [x, y, 위로 띄울 높이], run } 또는 null(그 자리로 걷기) */
+/** 건물 안 대표 물건: 이걸 누르면 그 건물의 할 일이 열린다 (주점 · 시장 계산대, 대장간 모루 · 화덕, 신전 제단, 길드 · 마탑 책상, 재봉 가게 베틀 · 재봉 탁자) */
+const MAIN_FURN = { tavern: ["counter"], market: ["counter"], forge: ["anvil", "furnace"], temple: ["altar"], guild: ["desk"], tower: ["desk"], tailor: ["loom", "sewtable"] };
+const mainFurn = (bd) => bd && MAIN_FURN[bd.kind] ? G.furnitureIn(W, bd).filter((f) => !f.item && MAIN_FURN[bd.kind].includes(f.type)) : [];
 function clickIntent({ wx, wy, tx, ty, hit }) {
   const e = G.ext(W), item = e.hot[e.sel] || "hand", tool = G.ITEMS[item] || null, me = W.ppos;
   if (G.fight && !G.fight.done) {
@@ -495,7 +498,7 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
   if (Math.hypot(wx - me.x, wy - (me.y - 0.6)) < 0.55) {   /* 나를 누르면: 먹을 것을 들었으면 먹기, 건물 안이면 할 일 보기 */
     if (tool && (tool.food || tool.energy)) return { label: "먹기", at: [me.x, me.y, 30], run: () => useTool(Math.floor(me.x), Math.floor(me.y)) };
     const inB0 = G.insideBuilding(W), pl0 = inB0 && G.MAP.places.find((q) => q.b === inB0.id);
-    if (pl0) return { label: "할 일 보기", at: [me.x, me.y, 30], run: () => openMenu(pl0) };
+    if (pl0 && !mainFurn(inB0).length) return { label: "할 일 보기", at: [me.x, me.y, 30], run: () => openMenu(pl0) };   /* 대표 물건이 있는 건물은 그 물건에서 */
   }
   if (tool && tool.act === "throw" && hit && hit.animal) { const a = hit.animal; return { label: "던지기", at: [a.x, a.y, 18], run: () => { const r = G.throwAt(W, a.x, a.y, item); if (r) toast(r); renderHotbar(true); renderHud(); } }; }
   if (hit && hit.npc !== undefined && hit.k) {
@@ -515,8 +518,9 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
   if (inB) {   /* 건물 안: 내 가구 → 쓰기, 안쪽 벽 → 할 일 보기, 바닥 → 걷기 (예전엔 바닥을 누르면 맨손 쓰기가 되어 바깥 풀을 뜯었다) */
     const furn = ((e.furn || {})[inB.id] || []).some((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
     if (furn) return { snap: true, label: "쓰기", at: [tx + 0.5, ty + 0.5, 20], run: () => goDo(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) };
-    const pl = G.MAP.places.find((q) => q.b === inB.id);
-    if (pl && hit && hit.building && hit.building.id === inB.id && ty <= inB.y) return { label: "할 일 보기", at: [tx + 0.5, inB.y + 1, 18], run: () => openMenu(pl) };
+    const pl = G.MAP.places.find((q) => q.b === inB.id), mf = mainFurn(inB), m = pl && mf.find((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
+    if (m) { const fx = inB.x + m.rx, fy = inB.y + m.ry; return { snap: true, label: "할 일 보기", at: [fx + 0.5, fy + 0.5, 22], run: () => goDo(fx + 0.5, fy + 1.5, 1.6, () => { G.face(W, fx, fy); openMenu(pl); }) }; }
+    if (pl && !mf.length && hit && hit.building && hit.building.id === inB.id && ty <= inB.y) return { label: "할 일 보기", at: [tx + 0.5, inB.y + 1, 18], run: () => openMenu(pl) };
     if (hit && hit.building && hit.building.id === inB.id) return null;
   }
   if (hit && hit.building && !(inB && hit.building.id === inB.id)) {
