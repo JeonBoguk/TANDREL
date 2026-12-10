@@ -920,13 +920,13 @@ function renderMenu() {
       h("button", { class: "opt", type: "button", onclick: () => { bmenu.pick = null; renderMenu(); } }, h("b", null, "← 돌아가기"))];
     if (!crimes.length) opts.unshift(h("div", { class: "muted small" }, "신고할 만한 범죄를 알지 못한다."));
   } else {
-    const verbs = G.buildingMenu(W, pl);
+    const verbs = G.buildingMenu(W, pl).filter((v) => !(pl.kind === "market" && /^(buy|sell|soldout):/.test(v.id)));   /* 시장 사고팔기는 '물건 보기' 수첩에서 (9-5) */
     opts = verbs.map((v, i) => h("button", { class: "opt", type: "button", title: v.hint || "", disabled: !v.ok, onclick: () => {
       const r = G.doBuilding(W, pl, v.id);
       if (r.slept) { bmenu = null; renderTalk(); onNewDay(); renderAll(); return; }
       if (r.board) { bmenu.pick = "board"; renderMenu(); return; }
       if (r.craft) { bmenu = null; renderTalk(); openWin("craft"); return; }
-      if (r.win) { if (r.text) toast(r.text, "good"); if (r.win === "order") ord.town = pl.town; if (r.win === "design") edS = null; closeMenu(); openWin(r.win); return; }   /* 재봉 가게 의뢰서 · 옷장 */
+      if (r.win) { if (r.text) toast(r.text, "good"); if (r.win === "order") ord.town = pl.town; if (r.win === "design") edS = null; closeMenu(); openWin(r.win, r.arg); return; }   /* 재봉 가게 의뢰서 · 옷장 */
       if (r.report) { bmenu.pick = "report"; renderMenu(); return; }
       if (r.jobmake) { const J = A.JOBS[p.job]; jmDraft = G.jobDraft(W, J && J.creator === p.id ? p.job : null); closeMenu(); openWin("jobmake"); return; }
       if (r.round) { closeMenu(); toast(r.text, "good"); renderAll(); return; } // 현장 돌기 시작: 메뉴를 닫고 길 안내를 따라 걷는다
@@ -1239,8 +1239,8 @@ function renderWin() {
   const box = $("#win");
   if (!win) { box.hidden = true; return; }
   if (win === "jobmake" && window.Sims && Sims.running() && $("#win .simwrap")) return; // 시험 중에는 다시 그리지 않는다
-  const titles = { order: "재봉 가게", closet: "옷장", design: "도안 판", tjob: "재봉사 일", jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "안내", born: "", test: "테스트 단계", jobpick: "내 일 정하기" };
-  const fn = { dev: winDev, order: winOrder, closet: winCloset, design: winDesign, tjob: winTailorJob, jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, magic: winMagic, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
+  const titles = { market: "시장", order: "재봉 가게", closet: "옷장", design: "도안 판", tjob: "재봉사 일", jobmake: "직업 만들기", codex: "도감", map: "탄드렐 전도", save: "저장·불러오기", help: "안내", born: "", test: "테스트 단계", jobpick: "내 일 정하기" };
+  const fn = { market: winMarket, dev: winDev, order: winOrder, closet: winCloset, design: winDesign, tjob: winTailorJob, jobpick: winJobPick, codex: winCodex, test: winTest, info: winInfo, magic: winMagic, bag: winBag, craft: winCraft, map: winMap, rel: winRel, news: winNews, mail: winMail, story: winStory, paperList: winPaper, paper: winPaper, paperToday: winPaper, missions: winMissions, inf: winInfluence, people: winPeople, towns: winTowns, nations: winNations, chron: winChron, save: winSave, help: winHelp, born: winBorn, jobmake: winJobMake }[win];
   const g = GROUPS[groupOf(win)];
   box.hidden = false;
   const scroll = box.querySelector(".body") && box.dataset.win === win ? box.querySelector(".body").scrollTop : 0;
@@ -1662,6 +1662,41 @@ function winBag() {   /* 왼쪽 쪽: 분류 탭 + 가진 만큼의 칸 + 단축�
       !it.tool ? h("button", { class: "linkbtn danger", type: "button", onclick: () => { G.take(W, id, 1); renderHotbar(true); renderWin(); } }, "1개 버리기") : null,
       act ? h("button", { class: "wbtn gold", type: "button", onclick: act[1] }, act[0]) : null)];
   return [spread(left, right)];
+}
+/* ---- 시장 수첩 (docs/ECONOMY.md 9-5): 왼쪽 쪽 책갈피 칸 + 물건 칸(한 줄 둘, 굴림), 오른쪽 쪽 그림 · 두 문장 설명 · 값 ▲▼% · 내놓는 사람 · 개수 고르기 + 사기 */
+const MK_CATS = [["food", "음식", "bread"], ["tool", "도구", "axe"], ["mat", "재료", "wood"], ["cons", "소모품", "salve"], ["etc", "기타", "gem"], ["sell", "판매", "old_coin"]];
+let mkCat = null, mkSel = null, mkQty = 1;
+const coin = (v) => h("span", { class: "coin" }, h("i", { class: "cic", "aria-hidden": "true" }), String(v));   /* 값은 동전 그림 + 숫자 ('닢' 대신) */
+function winMarket() {
+  const pl = winArg, t = pl && W.towns[pl.town], p = W.player;
+  if (!t) return [h("p", { class: "faint" }, "여기엔 시장이 없다.")];
+  const goods = G.marketGoods(W, pl.town), sells = G.marketSells(W);
+  const listOf = (c) => (c === "sell" ? sells : goods.filter((g) => g.cat === c));
+  if (!MK_CATS.some(([c]) => c === mkCat)) mkCat = (MK_CATS.find(([c]) => listOf(c).length) || MK_CATS[0])[0];
+  const list = listOf(mkCat), sell = mkCat === "sell";
+  if (!list.some((g) => g.id === mkSel)) { mkSel = list[0] ? list[0].id : null; mkQty = 1; }
+  const cells = list.map((g) => h("button", { class: "mcell" + (!sell && g.stock === 0 ? " out" : ""), type: "button", "aria-pressed": String(g.id === mkSel), onclick: () => { if (mkSel !== g.id) { mkSel = g.id; mkQty = 1; } renderWin(); } },
+    h("span", { class: "mpic" }, icon(g.id, 40)), h("b", null, G.ITEMS[g.id].name), h("span", { class: "mpr" }, !sell && g.stock === 0 ? "품절" : coin(g.price)), sell ? h("span", { class: "mn" }, `×${g.n}`) : null));
+  const left = [pghead(`${t.name} 시장`, coin(Math.floor(p.gold))),
+    ptabs(MK_CATS, mkCat, (c) => { mkCat = c; mkSel = null; renderWin(); }),
+    h("div", { class: "mgrid" }, cells.length ? cells : h("p", { class: "faint" }, sell ? "팔 것이 없다." : "지금은 이 칸에 물건이 없다."))];
+  if (!mkSel) return [spread(left, [pghead("　"), h("p", { class: "faint" }, "물건을 고르면 여기에 보인다.")], "marketwin")];
+  const g = list.find((x) => x.id === mkSel), it = G.ITEMS[g.id];
+  const max = sell ? g.n : Math.max(0, Math.min(g.stock, Math.floor(p.gold / g.price)));
+  mkQty = Math.max(1, Math.min(mkQty, Math.max(1, max)));
+  const chg = !sell && g.prev ? Math.round((g.price - g.prev) / g.prev * 100) : 0;
+  const trend = sell ? null : chg > 0 ? h("span", { class: "up" }, `▲ ${chg}%`) : chg < 0 ? h("span", { class: "down" }, `▼ ${-chg}%`) : h("span", { class: "flat" }, "–");
+  const label = () => [coin(g.price * mkQty)];   /* 버튼엔 값만 (사기 · 팔기 글자 없이) */
+  const go = h("button", { class: "wbtn gold mgo", type: "button", "aria-label": sell ? "팔기" : "사기", disabled: max < 1, onclick: () => {
+    const r = G.doBuilding(W, pl, (sell ? "sell:" : "buy:") + g.id, mkQty); if (r.text) toast(r.text); mkQty = 1; renderWin(); renderHotbar(true); renderHud(); } }, ...label());
+  const setQ = (v) => { mkQty = Math.max(1, Math.min(Math.max(1, max), Math.floor(v) || 1)); inp.value = String(mkQty); go.replaceChildren(...label()); };
+  const inp = h("input", { type: "text", inputmode: "numeric", class: "mqin", value: String(mkQty), "aria-label": "개수", oninput: (ev) => setQ(+ev.target.value.replace(/\D/g, "")), onfocus: (ev) => ev.target.select() });
+  const right = [pghead("　"), h("div", { class: "mdetail" }, ...bigItem(g.id, it.name, ""),
+    h("div", { class: "mdescs" }, ...G.itemDesc(W, g.id).map((x) => h("p", { class: "mdesc" }, x))),
+    h("p", { class: "mprice" }, h("b", null, coin(g.price)), " ", trend, sell ? `  가진 것 ${g.n}개` : Number.isFinite(g.stock) ? `  재고 ${g.stock}` : ""),
+    h("p", { class: "faint mwho" }, `내놓는 사람: ${G.sellersOf(W, g.id).join(" · ") || "-"}`),
+    h("div", { class: "mqty" }, h("button", { class: "wbtn", type: "button", "aria-label": "하나 덜", onclick: () => setQ(mkQty - 1) }, "−"), inp, h("button", { class: "wbtn", type: "button", "aria-label": "하나 더", onclick: () => setQ(mkQty + 1) }, "+"), go))];
+  return [spread(left, right, "marketwin")];
 }
 const CRAFT_CATS = [["all", "전체", "bag"], ["food", "음식", "bread"], ["tool", "도구", "axe"], ["build", "세우기", "table"]];
 /** 재료 칩: 가진 수/필요한 수. 도감에 있으면 눌러서 본다 */

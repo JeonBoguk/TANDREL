@@ -438,11 +438,15 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .natn { font-size: var(--fs-3); text-align: center; }
 .natl { font-size: var(--fs-1); color: var(--text-2); text-align: center; }
 .ntowns { align-self: stretch; display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
-.tpick { display: flex; align-items: center; gap: 8px; padding: 4px 6px; background: none; border: 0; border-radius: 4px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
-.tpick:hover, .tpick:focus-visible { background: #e2ecc8; outline: none; }
+.nat > canvas { width: 34px !important; height: auto !important; }   /* 깃발은 작게: 나라는 제목, 고르는 것은 마을 */
+.nat { border-style: dashed; }
+.ntowns { gap: 6px; }
+.tpick { display: flex; align-items: center; gap: 8px; padding: 2px 4px; background: none; border: 10px solid transparent; border-image: url(ui/slot.png) 8 fill / 10px stretch; image-rendering: pixelated; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.tpick::after { content: "▶"; margin-left: auto; font-size: 11px; color: #6b4528; }
+.tpick:hover, .tpick:focus-visible { border-image-source: url(ui/slot_sel.png); outline: none; }
 .tpick .tpname { display: flex; flex-direction: column; line-height: 1.2; }
 .tpick .tpname small { color: var(--text-2); font-size: var(--fs-1); }
-@media (max-height: 500px) { .nat > canvas { width: 39px !important; height: 90px !important; } .tpick canvas { width: 30px !important; height: 30px !important; } .nat { padding: 6px 4px; } }   /* 태어나는 창은 제목 없이 촌장의 말로 */
+@media (max-height: 500px) { .nat > canvas { width: 26px !important; height: auto !important; } .tpick canvas { width: 30px !important; height: 30px !important; } .nat { padding: 6px 4px; } }   /* 태어나는 창은 제목 없이 촌장의 말로 */
 .reply { display: flex; align-items: center; gap: 6px; margin: 0 0 10px auto; max-width: 420px; padding: 8px 10px; background: #f6ecd6; border: 2px solid #3a2416; border-radius: 10px 10px 2px 10px; }
 .reply .field { flex: 1; min-width: 0; background: transparent; border: 0; border-bottom: 2px dashed #c9b48e; border-radius: 0; font-size: var(--fs-3); padding: 4px 2px; }
 .reply .field:focus { outline: none; border-bottom-color: #6b3f10; }
@@ -559,6 +563,37 @@ ul.mini { margin: 0; padding-left: 1em; font-size: var(--fs-2); }
 .win input[type="search"], .win input[type="text"] { font: inherit; font-size: 15px; color: #3a2416; background: none; border: 0; border-bottom: 2px solid #3a2416; border-radius: 0; padding: 2px 4px 2px 12px; min-height: 34px; }
 .win .linkbtn { background: none; border: 0; padding: 2px 4px; font: inherit; font-size: 12px; font-family: var(--pix); color: #6b4528; text-decoration: underline; text-underline-offset: 3px; }
 .win .linkbtn.danger { color: var(--danger); }
+/* 시장 수첩 (docs/ECONOMY.md 9-5) */
+.marketwin .ptabs { flex-wrap: nowrap; }
+.marketwin .coin { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.marketwin .cic { width: 14px; height: 14px; background: url(ui/ic_coin.png) center / contain no-repeat; image-rendering: pixelated; display: inline-block; }
+.marketwin .mprice .cic { width: 18px; height: 18px; }
+.marketwin .ptab { padding: 4px 3px 0; gap: 2px; font-size: 11px; white-space: nowrap; }
+.marketwin .ptab canvas { width: 16px !important; height: 16px !important; }
+.marketwin .mgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px 4px; }   /* 굴림은 수첩 쪽 전체가 (다른 창과 같게) */
+.marketwin .mcell { display: grid; grid-template-columns: 48px 1fr; grid-template-rows: auto auto; column-gap: 6px; align-items: center; text-align: left; padding: 4px; border: 12px solid transparent; border-image: url(ui/slot.png) 8 fill / 12px stretch; background: none; font: inherit; color: #3a2416; position: relative; }
+.marketwin .mcell[aria-pressed="true"] { border-image-source: url(ui/slot_sel.png); }
+.marketwin .mcell.out { opacity: .5; }
+.marketwin .mpic { grid-row: 1 / 3; display: grid; place-items: center; }
+.marketwin .mpic canvas { width: 40px !important; height: 40px !important; }
+.marketwin .mcell b { font: 700 13px var(--pix); }
+.marketwin .mpr { font: 12px var(--pix); color: #6b4528; }
+.marketwin .mn { position: absolute; right: 2px; top: 0; font: 11px var(--pix); color: #6b4528; }
+.marketwin .page.r { display: flex; flex-direction: column; }
+.marketwin .mdetail { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding-bottom: 24px; }   /* 그림 ~ 값 버튼 한 묶음을 쪽 위아래 가운데에 */
+.marketwin .mdetail > * { margin: 0 !important; }
+.marketwin .mdescs { display: flex; flex-direction: column; gap: 2px; }
+.marketwin .mdesc { margin: 0; text-align: center; font-size: 13px; }
+.marketwin .mprice { text-align: center; font: 13px var(--pix); display: flex; gap: 6px; align-items: center; }
+.marketwin .mprice b { font-size: 16px; }
+.marketwin .up { color: #c0392b; } .marketwin .down { color: #2c6fbb; } .marketwin .flat { color: #8a7a68; }
+.marketwin .mwho { text-align: center; }
+.marketwin .mgo { min-width: 64px; }
+.marketwin .mqty { display: flex; gap: 4px; align-items: center; justify-content: center; }
+.marketwin .mqty .wbtn { min-width: 34px; }
+.marketwin .mqin { width: 52px; text-align: center; font: 700 15px var(--pix); color: #3a2416; background: #fff8e8; border: 2px solid #3a2416; border-radius: 0; padding: 4px 2px; }
+.marketwin .page.l { overflow-x: hidden; }
+@media (max-height: 500px) { .marketwin .ptab canvas { display: none; } .marketwin .ptab { padding: 2px 4px 0; font-size: 11px; min-height: 30px; } .marketwin .ptabs { gap: 1px; } .marketwin .mdetail { padding-bottom: 0; } .marketwin .mpic canvas { width: 32px !important; height: 32px !important; } .marketwin .mcell { grid-template-columns: 38px 1fr; } .marketwin .bbig { width: 80px; height: 84px; } .marketwin .mdetail { gap: 6px; } }
 /* 가방 쪽 */
 .bgrid { display: grid; grid-template-columns: repeat(5, 76px); gap: 4px; padding: 6px 4px; }
 .bslot { width: 76px; height: 76px; position: relative; display: grid; place-items: center; padding: 0; border: 16px solid transparent; border-image: url(ui/slot.png) 8 fill / 16px stretch; background: none; image-rendering: pixelated; }

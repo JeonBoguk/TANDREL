@@ -57,7 +57,9 @@ for (const seed of seeds) {
   const m1 = money(), tr1 = treasury();
   worlds.push({ seed, adults: adults.length, money0: Math.round(m0), money1: Math.round(m1), moneyPct: Math.round((m1 / Math.max(1, m0) - 1) * 100),
     treasury0: Math.round(tr0), treasury1: Math.round(tr1), top10Pct: Math.round(gs.slice(0, Math.ceil(gs.length / 10)).reduce((a, b) => a + b, 0) / tot * 100),
-    median: Math.round(q(gs, 0.5) || 0), topJob: topJob[0], topJobPct: Math.round(topJob[1] / tot * 100) });
+    median: Math.round(q(gs, 0.5) || 0), topJob: topJob[0], topJobPct: Math.round(topJob[1] / tot * 100),
+    farmShare: Math.round(adults.filter((n) => n.job === 'farmer').length / Math.max(1, adults.length) * 100),
+    farmRatio: (() => { const f = adults.filter((n) => n.job === 'farmer').map((n) => n.earn30 || 0), o = adults.filter((n) => n.job !== 'farmer').map((n) => n.earn30 || 0).sort((a, b) => a - b); const om = o.length ? o[Math.floor(o.length / 2)] : 0; return om > 0 && f.length ? Math.round(f.reduce((a, b) => a + b, 0) / f.length / om * 100) / 100 : null; })() });   /* 8장 농부 */
 }
 const jobRows = Object.entries(jobs).filter(([, a]) => a.days >= 100).map(([k, a]) => {
   const id = k.replace(/\(.*/, ''), tag = (k.match(/\((.*)\)/) || [])[1];
@@ -89,6 +91,10 @@ out.health = [
   ['한 직업이 쥔 돈 < 25%', `${mn('topJobPct')}~${mx('topJobPct')}%`, mx('topJobPct') < 25],
   ['세계 돈 ±20%', `${mn('moneyPct')}~${mx('moneyPct')}%`, mx('moneyPct') <= 20 && mn('moneyPct') >= -20],
   ['금고가 쌓이기만 하지 않음 (끝 ≤ 처음 × 1.5)', worlds.map((x) => `${x.treasury0}→${x.treasury1}`).join(' '), worlds.every((x) => x.treasury1 <= x.treasury0 * 1.5)],
+  ['곳간: 어른당 15~40일 치 (가운데 값)', `${out.granaryDays.p50}일`, out.granaryDays.p50 >= 15 && out.granaryDays.p50 <= 40],
+  ['밀 값이 바닥에 붙은 날 < 30%', (() => { const r = askTable.find((x) => x.id === 'wheat'); return r ? `${r.floorPct}%` : '-'; })(), (() => { const r = askTable.find((x) => x.id === 'wheat'); return r ? r.floorPct < 30 : null; })()],
+  ['농부 한 철 벌이 ≥ 다른 일 가운데 값 × 0.6', worlds.map((x) => x.farmRatio).join(' · '), worlds.every((x) => x.farmRatio === null || x.farmRatio >= 0.6)],
+  ['농부 몫: 어른의 20~45%', `${mn('farmShare')}~${mx('farmShare')}%`, mn('farmShare') >= 20 && mx('farmShare') <= 45],
   ['직업별 하루 순벌이가 한쪽으로 쏠리지 않음 (최대 − 최소 < 3닢)', `${r2(Math.min(...nets))} ~ ${r2(Math.max(...nets))}`, Math.max(...nets) - Math.min(...nets) < 3],
 ].map(([name, value, ok]) => ({ name, value, ok }));
 
