@@ -826,11 +826,15 @@
     }
     pick(sx, sy) {
       const bx = sx / this.px, by = sy / this.px;
-      for (let i = this.ents.length - 1; i >= 0; i--) { const s = this.ents[i]; if (bx >= s.x - 8 && bx <= s.x + 8 && by >= s.y - 27 && by <= s.y + 2) return s; }
+      /* 그림보다 조금 넉넉하게 잡고, 겹치면 몸 가운데가 가장 가까운 것 (마우스로 누르기 쉽게) */
+      let best = null, bd = 1e9;
+      for (const s of this.ents) { const tall = s.animal ? 14 : 27; if (bx < s.x - 11 || bx > s.x + 11 || by < s.y - tall - 5 || by > s.y + 6) continue; const d = Math.hypot(bx - s.x, by - (s.y - tall / 2)); if (d < bd) { bd = d; best = s; } }
+      if (best) return best;
       const [wx, wy] = this.toWorld(sx, sy);
       const bi = G.MAP.inb(Math.floor(wx), Math.floor(wy)) ? G.MAP.solid[G.MAP.I(Math.floor(wx), Math.floor(wy))] : -1;
       if (bi >= 0) return { building: MAP.buildings[bi] };
-      return null;
+      const roof = MAP.buildings.find((q) => wx >= q.x && wx < q.x + q.w && wy >= q.y - 1.2 && wy < q.y);   /* 지붕 위쪽을 눌러도 그 건물 */
+      return roof ? { building: roof } : null;
     }
 
     // ================================================================ 그리기
@@ -1903,6 +1907,7 @@
       if (isPlayer && state && state.held !== undefined) { const hp = HELD16(state.held); L = { ...L, held: hp, key: L.key + "|" + hp }; } // 내 손에는 지금 고른 도구
       b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 6, 2, 0, 0, Math.PI * 2); b.fill();
       if (isPlayer) { b.strokeStyle = "rgba(255,220,90,0.9)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy, 8, 3, 0, 0, Math.PI * 2); b.stroke(); }
+      else if (this.hover && this.hover.npc === n.id && this.mouse) this.pickRing(b, sx, sy, 9);   /* 마우스가 가리킨 사람: 발밑 흰 고리 */
       let ht;
       if (this.lamps && !L.kid) { let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); } if (pr === "lantern" || L.held === "lantern") this.lamps.push([sx * RES - 9, sy * RES - 15, n.id]); }
       if (ART && ART.personFrame32) { // 32×48 (판 40×56, 발끝 (20, 55)): 버퍼 해상도 그대로 찍는다
@@ -1988,8 +1993,11 @@
         if (state.wanted) { b.fillStyle = "#ff5a4a"; const top = sy - ht - 4; for (let i = 0; i < state.wanted; i++) b.fillRect(sx - 5 + i * 4, top, 3, 3); }
       }
     }
+    /** 마우스로 고를 대상 표시: 발밑 흰 고리 (내 노란 고리와 같은 모양) */
+    pickRing(b, sx, sy, rx) { b.strokeStyle = "rgba(255,255,255,0.95)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy, rx, rx / 2.6, 0, 0, Math.PI * 2); b.stroke(); }
     animal(b, a, sx, sy, w) {
       const me = w && w.ppos;
+      if (this.hover && this.hover.animal === a && this.mouse) this.pickRing(b, sx, sy, a.type === "boar" || a.type === "deer" || a.type === "cow" ? 9 : 6);
       if (a.lead && me) {   /* 목줄: 내 손에서 가축 목까지 한 점 굵기 밧줄 (docs/RANCH.md 4-1) */
         const [mx, my] = this.toBuf(me.x, me.y), x0 = Math.round(mx), y0 = Math.round(my - 14), x1 = Math.round(sx + (a.vx < 0 ? -5 : 5)), y1 = Math.round(sy - 9);
         const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1; b.fillStyle = "#8a6a3a";
@@ -2066,6 +2074,12 @@
           ctx.beginPath(); ctx.moveTo(sx - 4, by + 22); ctx.lineTo(sx, by + 28); ctx.lineTo(sx + 4, by + 22); ctx.fill();
           ctx.fillStyle = "#3a2a1c"; ctx.textAlign = "center"; ctx.fillText(e.k.say, sx, by + 16);
         }
+      }
+      if (this.hoverTile && this.mouse) {   /* 마우스로 고를 한 칸짜리(표지판 · 문 · 노점 · 작업대 · 건물 문): 칸 네 귀퉁이 */
+        const [ax, ay] = P(...this.toBuf(this.hoverTile[0], this.hoverTile[1])), [bx2, by2] = P(...this.toBuf(this.hoverTile[0] + 1, this.hoverTile[1] + 1)), L = Math.max(3, (bx2 - ax) / 4);
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(2, Math.round(this.px / 1.5)); ctx.beginPath();
+        for (const [x, y, dx, dy] of [[ax, ay, 1, 1], [bx2, ay, -1, 1], [ax, by2, 1, -1], [bx2, by2, -1, -1]]) { ctx.moveTo(x + dx * L, y); ctx.lineTo(x, y); ctx.lineTo(x, y + dy * L); }
+        ctx.stroke();
       }
       if (this.hover && this.hover.animal) { const a = this.hover.animal; const [sx, sy] = P(...this.toBuf(a.x, a.y - 1.1)); outline(G.ANIMAL[a.type].name, sx, sy, 12, "#ffeacc"); }
     }

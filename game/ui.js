@@ -510,11 +510,11 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     return { label: tool && tool.weapon ? "공격" : "잡기", at: [a.x, a.y, 18], run: () => goDo(a.x, a.y, 1.6, () => useTool(Math.floor(a.x), Math.floor(a.y))) };
   }
   const st = G.stationPlaces(W).find((q) => q.x === tx && (q.y === ty || q.y - 1 === ty));
-  if (st) return { label: st.name || "할 일 보기", at: [st.x + 0.5, st.y + 0.5, 26], run: () => goDo(st.x + 0.5, st.y + 1.5, 1.6, () => openMenu(st)) };
+  if (st) return { snap: true, label: st.name || "할 일 보기", at: [st.x + 0.5, st.y + 0.5, 26], run: () => goDo(st.x + 0.5, st.y + 1.5, 1.6, () => openMenu(st)) };
   const inB = G.insideBuilding(W);
   if (inB) {   /* 건물 안: 내 가구 → 쓰기, 안쪽 벽 → 할 일 보기, 바닥 → 걷기 (예전엔 바닥을 누르면 맨손 쓰기가 되어 바깥 풀을 뜯었다) */
     const furn = ((e.furn || {})[inB.id] || []).some((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
-    if (furn) return { label: "쓰기", at: [tx + 0.5, ty + 0.5, 20], run: () => goDo(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) };
+    if (furn) return { snap: true, label: "쓰기", at: [tx + 0.5, ty + 0.5, 20], run: () => goDo(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) };
     const pl = G.MAP.places.find((q) => q.b === inB.id);
     if (pl && hit && hit.building && hit.building.id === inB.id && ty <= inB.y) return { label: "할 일 보기", at: [tx + 0.5, inB.y + 1, 18], run: () => openMenu(pl) };
     if (hit && hit.building && hit.building.id === inB.id) return null;
@@ -527,11 +527,11 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     return null;
   }
   const o = G.objAt(W, tx, ty);
-  if (o === G.O.GATE) { const gt = G.gateTown(tx, ty); if (gt !== null) return { label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", at: [tx + 0.5, ty + 0.5, 22], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) }; }
-  if (G.devSignAt(W, tx, ty) || G.monumentAt(W, tx, ty) || (G.restAt(W, tx, ty) || []).length) return { label: "읽기", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) };
-  if (G.stallAt(W, tx, ty)) return { label: G.stallOpen(W) ? "장 보기" : "노점", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) };
-  if (o === G.O.SIGN) { const pl = G.MAP.places.find((q) => q.kind === "fields" && Math.abs(q.x - tx) <= 2 && Math.abs(q.y - ty) <= 2); if (pl) return { label: "밭 보기", at: [tx + 0.5, ty + 0.5, 22], run: () => menuAt(pl) }; }
-  if (o === G.O.TENT) { const pl = G.placeOf(G.FRONT, "camp"); if (pl) return { label: "진지", at: [tx + 0.5, ty + 0.5, 26], run: () => menuAt(pl) }; }
+  if (o === G.O.GATE) { const gt = G.gateTown(tx, ty); if (gt !== null) return { snap: true, label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", at: [tx + 0.5, ty + 0.5, 22], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) }; }
+  if (G.devSignAt(W, tx, ty) || G.monumentAt(W, tx, ty) || (G.restAt(W, tx, ty) || []).length) return { snap: true, label: "읽기", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) };
+  if (G.stallAt(W, tx, ty)) return { snap: true, label: G.stallOpen(W) ? "장 보기" : "노점", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) };
+  if (o === G.O.SIGN) { const pl = G.MAP.places.find((q) => q.kind === "fields" && Math.abs(q.x - tx) <= 2 && Math.abs(q.y - ty) <= 2); if (pl) return { snap: true, label: "밭 보기", at: [tx + 0.5, ty + 0.5, 22], run: () => menuAt(pl) }; }
+  if (o === G.O.TENT) { const pl = G.placeOf(G.FRONT, "camp"); if (pl) return { snap: true, label: "진지", at: [tx + 0.5, ty + 0.5, 26], run: () => menuAt(pl) }; }
   const fm = (e.farm || {})[tx + "," + ty], useHere = (label) => ({ label, at: [tx + 0.5, ty + 0.5, 16], run: () => goDo(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) });
   if (item === "hand") {
     if (fm && fm.crop && (fm.crop.dead || (G.CROPS[fm.crop.type] && fm.crop.g >= G.CROPS[fm.crop.type].days))) return useHere(fm.crop.dead ? "뽑기" : "거두기");
@@ -543,6 +543,14 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
   if (tool && !tool.weapon && !tool.food && !tool.energy && (fm || G.MAP.getT(tx, ty) === G.T.FIELD || o || (item === "can" && G.canSource(W, tx, ty)))) return useHere(TOOL_WORD[item] || (tool.seed ? "심기" : "쓰기"));   /* 연장은 밭 · 나무 · 바위 · 물가처럼 쓸 데가 있을 때만 */
   return null;
 }
+/** 누른 칸에 할 일이 없으면 커서에 가까운 옆 칸의 표지판 · 문 · 노점 · 작업대 같은 것을 대신 잡는다 (한 칸짜리를 정확히 누르기 어렵다) */
+function intentNear(a) {
+  const it = clickIntent(a); if (it || (a.hit && (a.hit.npc !== undefined || a.hit.animal))) return it;
+  const near = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const nx = a.tx + dx, ny = a.ty + dy, d = Math.hypot(a.wx - (nx + 0.5), a.wy - (ny + 0.5)); if (d < 0.95) near.push([d, nx, ny]); }
+  for (const [, nx, ny] of near.sort((x, y) => x[0] - y[0])) { const n = clickIntent({ wx: nx + 0.5, wy: ny + 0.5, tx: nx, ty: ny, hit: null }); if (n && n.snap) return n; }
+  return null;
+}
 let lHold = false, lHoldT = 0, lHoldWalk = false;   /* 오른쪽 버튼을 누르고 있으면: 땅이면 커서를 따라 걷고, 싸움에서 적이면 계속 친다 */
 function mouseClick(a) {
   if (!a.right) { if (a.hit && a.hit.npc !== undefined && (!G.fight || G.fight.done)) { bioId = a.hit.npc; openWin("people"); } return; }   /* 왼쪽 클릭: 사람을 고르면 정보만 (롤처럼) */
@@ -550,7 +558,7 @@ function mouseClick(a) {
   if (!playing()) { if (a.hit && a.hit.npc !== undefined) { bioId = a.hit.npc; openWin("people"); } return; }
   if (busy() || G.blockedReason(W)) return;
   didCard("act");
-  const it = clickIntent(a);
+  const it = intentNear(a);
   lHoldWalk = !it;
   if (it) it.run(); else walkTo(a.tx, a.ty, null, true, { x: a.wx, y: a.wy });
 }
@@ -1136,10 +1144,11 @@ function placeClickHint(dt) {   /* 마우스 방식: 가리킨 곳에 할 일이
   let b = $("#clickhint");
   if (!b) { b = h("div", { id: "clickhint", class: "keyhint click", hidden: true }); $("#game").appendChild(b); }
   const on = mouseMode() && !touchMode && playing() && !busy() && !titleOpen && view.mouse && !aiming && !(G.fight && G.fight.intro > 0);
-  if (!on) { if (!b.hidden) b.hidden = true; hoverI = null; return; }
+  if (!on) { if (!b.hidden) b.hidden = true; hoverI = null; view.hoverTile = null; return; }
   const [wx, wy] = view.toWorld(...view.mouse), tx = Math.floor(wx), ty = Math.floor(wy), hit = view.hover, key = `${tx},${ty},${hit && (hit.npc ?? (hit.animal && hit.animal.id) ?? (hit.building && hit.building.id))},${G.ext(W).sel}`;
   hoverT -= dt || 0;
-  if (key !== hoverKey || hoverT <= 0) { hoverKey = key; hoverT = 0.2; try { hoverI = clickIntent({ wx, wy, tx, ty, hit }); } catch (er) { hoverI = null; } }
+  if (key !== hoverKey || hoverT <= 0) { hoverKey = key; hoverT = 0.2; try { hoverI = intentNear({ wx, wy, tx, ty, hit }); } catch (er) { hoverI = null; } }
+  view.hoverTile = hoverI && hoverI.at && (hoverI.snap || (hit && hit.building)) ? [Math.floor(hoverI.at[0]), Math.floor(hoverI.at[1])] : null;   /* 한 칸짜리 대상은 칸 귀퉁이로 표시 */
   if (!hoverI || !hoverI.at) { if (!b.hidden) b.hidden = true; return; }
   if (b.dataset.t !== hoverI.label) { b.dataset.t = hoverI.label; b.replaceChildren(mouseIcon(), hoverI.label); }
   const [x, y, dy] = hoverI.at, [sx, sy] = view.toBuf(x, y), r = $("#world").getBoundingClientRect(), g = $("#game").getBoundingClientRect();
