@@ -1307,7 +1307,7 @@
     { id: "famineprice", name: "곳간이 줄면 곡식 값이 오르고 농부가 는다 (지시서 023)", run(t) {
       const W = t.w, T = W.towns[t.town()], adults = W.residents(T.id, true).filter((m) => A.isAdult(m));
       const a0 = A.stockPrice(W, T, "wheat"), f0 = T.food; T.food = 1;
-      for (let i = 0; i < 6; i++) A.granaryDay(W);
+      for (let i = 0; i < 6; i++) { T.food = 1; A.granaryDay(W); }   /* 이웃 곳간에서 실어 오면 바로 차니 날마다 비운다 */
       const a1 = A.stockPrice(W, T, "wheat");
       t.check(a1 > a0, `곳간이 비면 곡식 값이 오른다 (${a0} → ${a1})`);
       const a1w = T.ask.wheat; T.food = f0; T.ask.wheat = a0;   /* 흉년 전에도 옮길 사람은 빼고 고른다: 흉년 때문에 밭으로 가는지를 본다 */
@@ -3003,6 +3003,23 @@
       const bk2 = W.spawn(town, { race: "human", job: "baker", ageYears: 30 }); bk2.gold = 300; bk2.earn30 = 0; bk2.toolWear = 130;
       const g2 = bk2.gold; W.rng.next = () => 0.01; A.wearDay(W); W.rng.next = rr;
       t.check(bk2.toolWear === 0 && g2 - bk2.gold >= 3 - 0.01, `부러진 손 연장은 대장장이에게 새로 맞춘다 (${Math.round(g2 - bk2.gold)}닢)`);
+      /* 부러진 괭이: 시장에 없으면 마을 대장장이에게 맞춘다(대장장이가 재료를 산다). 대장장이가 없으면 이웃 마을까지 다녀온다 (11-7) */
+      const fm = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }); fm.gold = 500; fm.earn30 = 0; fm.inv = { hoe: 1 }; fm.toolWear = 100;
+      const hs = T.stock.hoe; delete T.stock.hoe; T.stock.wood = (T.stock.wood || 0) + 5; T.stock.stone = (T.stock.stone || 0) + 5;
+      const others = W.residents(town, true).filter((m) => m.job === "blacksmith" && m !== sm); for (const o of others) o.jail = 1;
+      const fg = fm.gold, smg = sm.gold, wood0 = T.stock.wood; const how = A._.newTool(W, fm, "hoe");
+      t.check(how === "order" && fm.toolWear === 0 && (fm.inv || {}).hoe === 1 && fm.gold < fg && T.stock.wood < wood0, `시장에 괭이가 없으면 대장장이에게 맞춘다 (${how}, 금화 ${Math.round(fg - fm.gold)}, 나무 ${wood0}→${T.stock.wood})`);
+      sm.jail = 1; fm.toolWear = 100;
+      const far = Object.values(W.towns).find((y) => y.id !== town && !y.fallen && A.routeOf(W, town, y.id).path.length <= 4);
+      if (far) {
+        const fs2 = W.spawn(far.id, { race: "human", job: "blacksmith", ageYears: 40 }); fs2.dream = null;
+        const S = A._.smithFor(W, fm), g3 = fm.gold, how2 = A._.newTool(W, bk2.alive ? bk2 : fm, null);
+        t.check(!!S && S.fare > 0 && W.residents(S.smh.town, true).includes(S.smh) && S.smh.town !== town, `제 마을에 대장장이가 없으면 이웃 마을 대장간 (${S && W.towns[S.smh.town].name}, 길삯 ${S && S.fare})`);
+        bk2.toolWear = 100; const g4 = bk2.gold; const how3 = A._.newTool(W, bk2, null);
+        t.check(how3 === "trip" && bk2.toolWear === 0 && bk2.gold < g4 && bk2.lostDay === W.day + 1, `다녀오느라 하루 일을 쉰다 (${how3}, 금화 ${Math.round(g4 - bk2.gold)})`);
+        fs2.alive = false;
+      } else t.note("길로 이어진 이웃 마을이 없다");
+      sm.jail = 0; for (const o of others) o.jail = 0; if (hs) T.stock.hoe = hs; fm.alive = false;
       t.check(A._.toolItem({ job: "farmer" }) === "hoe" && A._.toolItem({ job: "builder" }) === "axe" && A._.toolItem({ job: "baker" }) === null, "괭이 · 도끼는 물건, 그 밖은 손 연장");
       /* 혼례 반지: 시장에 반지가 있고 돈이 넉넉하면 산다 */
       T.stock.gem_ring = 2; T.ask.gem_ring = 50;
