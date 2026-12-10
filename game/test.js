@@ -1309,7 +1309,10 @@
       for (let i = 0; i < 6; i++) A.granaryDay(W);
       const a1 = A.stockPrice(W, T, "wheat");
       t.check(a1 > a0, `곳간이 비면 곡식 값이 오른다 (${a0} → ${a1})`);
-      const n = adults.find((m) => m.controller !== "player" && !A.feeds(A.JOBS[m.job]) && !m.pioneer && !m.role && !m.retired);
+      const a1w = T.ask.wheat; T.food = f0; T.ask.wheat = a0;   /* 흉년 전에도 옮길 사람은 빼고 고른다: 흉년 때문에 밭으로 가는지를 본다 */
+      const stay = (m) => { const am = m.traits.ambition, dr = m.dream; m.traits.ambition = 0.3; m.dream = null; const j = A._.betterJob(m, W); m.traits.ambition = am; m.dream = dr; return !j; };
+      const n = adults.find((m) => m.controller !== "player" && !A.feeds(A.JOBS[m.job]) && !m.pioneer && !m.role && !m.retired && stay(m));
+      T.food = 1; T.ask.wheat = a1w;
       if (!n) { t.note("밭 밖 일을 하는 어른이 없다"); T.food = f0; return; }
       const am = n.traits.ambition; n.traits.ambition = 0.3; n.dream = null;
       const j = A._.betterJob(n, W); n.traits.ambition = am; T.food = f0;
@@ -2957,6 +2960,37 @@
       if (hd) { T.ask.salt = 30; T.treasury = Math.max(T.treasury || 0, 1000); const g1 = sp.gold; W.rng.next = () => 0.99; A.speculateDay(W); W.rng.next = rr;
         t.check(!(sp.hold || {}).salt && sp.gold > g1 && sp.spec && sp.spec.win === 1, `값이 크게 오르면 팔아 남긴다 (금화 ${Math.round(g1)} → ${Math.round(sp.gold)})`); }
       for (const x of [cook, eater, sp]) { x.alive = false; }
+    } },
+    { id: "rotkeep", name: "상함 두 단계 · 맡겨 팔기 1할 · 그날 쓸 돈 (docs/ECONOMY.md 10)", run(t) {
+      const W = t.w, T = W.towns[t.town()], rr = W.rng.next;
+      /* 상함: 달걀 · 우유는 빨리, 감자 · 무는 천천히, 밀 · 재료는 안 상한다 */
+      const s0 = { ...(T.stock || {}) }; T.stock = { egg: 100, milk: 100, potato: 100, turnip: 100, salt: 100 };
+      W.rng.next = () => 0.5; for (let i = 0; i < 5; i++) A._.stockDecay(W); W.rng.next = rr;
+      const S = T.stock; T.stock = s0;
+      t.check(S.egg < 50 && S.milk < 50, `달걀 · 우유는 닷새면 반 넘게 상한다 (${S.egg} · ${S.milk})`);
+      t.check(S.potato >= 90 && S.potato < 100 && S.turnip >= 90, `감자 · 무는 천천히 (${S.potato} · ${S.turnip})`);
+      t.check(S.salt === 100, "소금은 안 상한다");
+      /* 시세 장사: 달걀은 사 두지 않고, 도구는 사 둔다. 맡겨 팔면 9할, 판 돈은 금고로 돌아올 몫으로 적힌다 */
+      const sp = W.spawn(T.id, { race: "human", job: "farmer", ageYears: 40 }); sp.gold = 2000; sp.earn30 = 0; sp.traits.greed = 1; sp.traits.ambition = 1; sp.traits.bravery = 0.5;
+      T.stock.egg = 20; T.ask.egg = 1; T.stock.axe = 20; T.ask.axe = 10; sp.seenAsk = { egg: [9, 8, 7, 6], axe: [30, 25, 20, 15] };
+      W.rng.next = () => 0.01; A.speculateDay(W); W.rng.next = rr;
+      t.check(!(sp.hold || {}).egg && !!(sp.hold || {}).axe, `달걀은 안 사 두고 도끼는 사 둔다 (${Object.keys(sp.hold || {}).join(",")})`);
+      const hd = (sp.hold || {}).axe;
+      if (hd) { T.ask.axe = 40; T.treasury = Math.max(T.treasury || 0, 5000); const g1 = sp.gold, imp0 = (T.imp || {}).axe || 0, k = hd.k;
+        W.rng.next = () => 0.99; A.speculateDay(W); W.rng.next = rr;
+        t.check(Math.abs(sp.gold - g1 - 36 * k) < 0.01, `부르는 값 40닢의 9할(36닢)에 판다 (${Math.round(sp.gold - g1)}닢 / ${k}개)`);
+        t.check(((T.imp || {}).axe || 0) === imp0 + k, "맡긴 물건이 팔리면 값은 금고로 돌아온다"); }
+      /* 사 둔 무는 가방 안에서도 상한다 */
+      sp.hold = { egg: { k: 10, cost: 10, day: W.day, town: T.id } }; T.ask.egg = 0.5; W.rng.next = () => 0.01;
+      for (let i = 0; i < 30 && sp.hold.egg; i++) A.speculateDay(W);
+      W.rng.next = rr; t.check(!sp.hold.egg, "사 둔 달걀은 다 상해 버린다");
+      /* 그날 쓸 돈: 버는 사람은 벌이의 일부를 쓰고, 꼭 남길 돈(밥 아홉 끼) 아래로는 안 쓴다 */
+      const mp = A.mealPrice(W, T), a = W.spawn(T.id, { race: "human", job: "farmer", ageYears: 30 }); a.dream = null; a.traits.greed = 0.5; a.mood = 0.6;
+      a.gold = 9 * mp + 100; a.earn30 = 300;
+      const v1 = A.spareOf(W, a); a.earn30 = 0; const v0 = A.spareOf(W, a); a.gold = 9 * mp - 1; const vz = A.spareOf(W, a);
+      t.check(A.keepOf(W, a) === 9 * mp, `꼭 남길 돈은 밥 아홉 끼 (${A.keepOf(W, a)})`);
+      t.check(v1 > v0 && v1 >= 3 && vz === 0, `버는 사람은 매일 쓴다 (벌이 있으면 ${v1.toFixed(1)} · 없으면 ${v0.toFixed(1)} · 아홉 끼 밑이면 ${vz})`);
+      for (const x of [sp, a]) x.alive = false;
     } },
     { id: "stock", name: "마을 재고: 일해서 만든 물건이 쌓이고, 주민이 사서 쓰고, 값이 오르내린다", run(t) {
       const W = t.w, T = W.towns[t.town()], p = t.p(), market = t.placeOf("market");
