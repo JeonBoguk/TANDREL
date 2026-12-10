@@ -2031,6 +2031,12 @@ function readRest(list) {
   if (list[0].kind === "pole") { showStone("바람 장대", [list.slice(-6).map((r) => r.name).join(" · "), "바람이 되었다"]); return; }
   const r = list[0]; showStone(r.name, [`${r.died} · ${r.age !== undefined ? r.age + "세 · " : ""}${r.job}`, `“${r.line}”`]);
 }
+/** 알아낸 가치관 · 좋아하는 것 (031): 대화 · 선물로 알게 된 것만 */
+function knownLikes(n) {
+  const e = G.ext(W), v = (e.knowVal || {})[n.id], it = (e.likes || {})[n.id];
+  const ls = [v ? ["귀히 여기는 것", ({ honor: "명예", wealth: "재물", harmony: "조화", lore: "앎", wild: "자연", craft: "솜씨" })[v]] : null, it && G.ITEMS[it] ? ["좋아하는 것", G.ITEMS[it].name] : null].filter(Boolean);
+  return ls.length ? h("div", { class: "lines" }, ls.map(([d, t]) => h("div", { class: "line" }, h("span", { class: "d" }, d), h("span", { class: "t" }, t)))) : null;
+}
 function bioCard(n) {
   const hs = Object.entries(n.heritage || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]); // 혈통: 섞인 경우에만, 가족 칸 안에
   const mixed = hs.length > 1 ? hs.map(([k, v]) => `${A.RACES[k] ? A.RACES[k].name : k} ${Math.round(v * 100)}%`).join(" · ") : "";
@@ -2051,7 +2057,7 @@ function bioCard(n) {
       : !n.dream ? h("p", { class: "small muted" }, pov && !acquainted ? "아직 모른다. 말을 걸어 ‘꿈이 뭐예요?’라고 물어보자." : "지금은 딱히 바라는 것이 없어 보인다.")
       : dreamKnown ? [h("div", { class: "dream" }, A.dreamName(n)), h("div", { class: "small muted" }, A.DREAMS[n.dream.id].text(n, W, n.dream)), h("div", { class: "row", style: "margin-top:6px" }, meter(A.dreamProgress(n, W), "#8fdc8a"), h("span", { class: "small num" }, `${Math.round(A.dreamProgress(n, W) * 100)}%`))]
       : h("p", { class: "small muted" }, "무언가를 바라며 사는 것 같지만, 아직 들은 적이 없다. ‘꿈이 뭐예요?’라고 물어보자."));
-  const relBox = pov ? h("div", { class: "card soft" }, h("div", { class: "ttl" }, h("span", null, "나와의 사이")), h("div", null, relWord(p, n))) : null;   /* 말 한마디만 (relWord) */
+  const relBox = pov ? h("div", { class: "card soft" }, h("div", { class: "ttl" }, h("span", null, "나와의 사이")), h("div", null, relWord(p, n)), knownLikes(n)) : null;   /* 말 한마디만 (relWord) */
   return h("div", { class: "bio" },
     h("div", { class: "biohead" }, portraitCanvas(n, 76),
       h("div", { style: "min-width:0;flex:1" },

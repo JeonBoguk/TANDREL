@@ -45,6 +45,8 @@
       { id: "priest", name: "사제", income: [0.5, 2.0], entry_cost: 0, weight: 0.5, healer: true, color: "#e8e8e8", icon: "🕯️", look: { hat: "hood", trim: "#d9c26a" }, workplace: "temple",
         skill: { name: "치유의 기도", hint: "사람에게 쓰면 상처를 낫게 한다" }, likes: "flower", ask: ["flower", 3, "제단에 올릴 들꽃이 필요해요."],
         talk: "기도하러 오는 사람이 늘었어요. 다들 마음이 불안한가 봐요." },
+      { id: "matchmaker", name: "중매쟁이", income: [0.5, 2.0], entry_cost: 0, weight: 0, emerge: true, color: "#d98a9a", icon: "✉️", look: { trim: "#d98a9a" }, workplace: "tavern",
+        talk: "저 둘, 잘 어울리지 않아요? 말 한마디면 이어질 것 같은데." },
     ],
     nations: { asteria: "탄드렐 왕국", ironhold: "철산 연맹", silvaren: "실바렌 숲의 나라" },
     housesPerTown: 5,
@@ -1215,11 +1217,11 @@
     const zs = new Set(); for (const id of [n.lover, n.spouse]) if (id !== null && id !== undefined) zs.add(id);
     const cz = n.spouse === null ? maxBy(Object.entries(n.rel).filter(([k, v]) => v >= 55 && w.npcs[+k] && w.npcs[+k].alive && !related(n, w.npcs[+k])), ([, v]) => v) : null;
     if (cz) zs.add(+cz[0]);
-    if (!zs.size) return;
-    const from = n.jealAt ?? -1;   /* 처음엔 기억 전부(열흘 안 것만 본다) */
+    const from = n.jealAt ?? -1, calm = (n.traits.kindness ?? 0.5) > 0.78 || ((RACES[n.race] || {}).culture || {}).value === "harmony";   /* 처음엔 기억 전부(열흘 안 것만 본다) */
     for (const r of n.mem) {
       if (r.e <= from) continue;
       const ev = w.events[r.e]; if (!ev || !LOVE_SEEN.has(ev.kind) || w.day - ev.day > 10) continue;
+      if (calm && ev.kind === "cheat" && ![ev.actor, ev.target, (ev.data || {}).with].includes(n.id)) adjust(n, ev.actor, -6);   // 조화를 귀히 여기면 남의 바람에도 실망한다
       const z = zs.has(ev.actor) ? ev.actor : zs.has(ev.target) ? ev.target : null; if (z === null) continue;
       const x = w.npcs[ev.kind === "cheat" ? (ev.data || {}).with : z === ev.actor ? ev.target : ev.actor]; if (!x || x.id === n.id || related(n, x)) continue;
       if (ev.kind === "gift" && opinion(w.npcs[z], x.id) < 50) continue;   // 그냥 친구 사이 선물은 넘긴다
@@ -1248,6 +1250,7 @@
     const tied = n.lover !== null && n.lover !== undefined ? n.lover : n.spouse;
     if (tied === null || tied === undefined || tied === m.id || m.controller === "player" || related(n, m) || !isAdult(m) || opinion(n, m.id) < 55 || opinion(m, n.id) < 45 || opinion(n, m.id) < opinion(n, tied)) return null;   // 제 짝보다 덜 좋으면 마음이 안 간다
     adjust(n, m.id, 4); adjust(m, n.id, 4);
+    if (m.town === n.town && !n.trip && !m.trip) { const mk = marketDay(w, n.town); makeAppt(w, n, m, { act: mk ? "shop" : "meal", day: w.day, hour: mk ? 10 : 19 }); }   // 몰래 만나는 자리로 걸어간다
     const eyes = w.residents(n.town, true).filter((x) => x.id !== n.id && x.id !== m.id && x.alive && isAdult(x));
     if (!eyes.length || w.rng.next() > 0.35) return null;
     const by = w.rng.choice(eyes);
@@ -1294,6 +1297,13 @@
     const keys = [R.a, R.b].filter((x) => x !== undefined && x !== null).map((id) => w.npcs[id]);
     return w.npcs.filter((x) => x.alive && x.controller !== "player" && !x.at_war && !x.trip && !(x.jail > 0) && (R.kind === "funeral" || !keys.includes(x)) && locOf(x) === R.town
       && keys.some((k) => family(k).has(x.id) || family(x).has(k.id) || opinion(x, k.id) >= 30));
+  }
+  /** 먼 데 사는 f를 R(혼례 · 장례)에 부른다. 길이 너무 멀면 못 온다 */
+  function inviteOne(w, R, f) {
+    if (!f || !f.alive || f.controller === "player" || !isAdult(f) || f.at_war || f.trip || f.away || f.going || f.jail > 0 || f.town === R.town || R.far.includes(f.id)) return false;
+    const r = routeOf(w, f.town, R.town); if (!r || r.len > 420) return false;
+    f.going = { to: R.town, kind: "visit", why: "rite", rite: R.id, until: R.day + 1, host: R.a };
+    depart(w, f, absMinOf(w)); R.far.push(f.id); return true;
   }
   function inviteFar(w, R) {
     const keys = [R.a, R.b].filter((x) => x !== undefined && x !== null).map((id) => w.npcs[id]);
@@ -3260,7 +3270,7 @@
    *  { id, a, b, day, hour, act: fish|play|meal, place: river|meadow|hill|tavern, town, state: planned|kept|moved|broken, by }
    *  그날 그 시간이 되면 둘 다 그 자리로 간다. 바깥 약속은 비·눈·폭풍이면 미룬다. 드물게 한쪽이 바람맞히면 사이가 틀어진다.
    *  플레이어와의 약속은 story.js가 미션으로 보여 주고, 만났는지(그 시간에 곁에 갔는지)를 본다. */
-  const APPT_KIND = { fish: { place: "river", word: "낚시하기로" }, play: { place: "meadow", word: "소풍 가기로" }, meal: { place: "tavern", word: "저녁을 먹기로" } };
+  const APPT_KIND = { fish: { place: "river", word: "낚시하기로" }, play: { place: "meadow", word: "소풍 가기로" }, meal: { place: "tavern", word: "저녁을 먹기로" }, shop: { place: "market", word: "장 구경하기로" } };
   function makeAppt(w, a, b, opt = {}) {
     w.appts = w.appts || [];
     const pending = (x) => w.appts.filter((p) => p.state === "planned" && (p.a === x.id || p.b === x.id)).length;
@@ -3271,7 +3281,7 @@
     return ap;
   }
   const apptWhen = (w, ap) => `${ap.day === w.day ? "오늘" : ap.day === w.day + 1 ? "내일" : ap.day === w.day + 2 ? "모레" : `${ap.day - w.day}일 뒤`} ${ap.hour}시`;
-  const apptText = (ap) => ({ fish: "냇가에서 낚시", play: "들판으로 소풍", meal: "주점에서 저녁" })[ap.act];
+  const apptText = (ap) => ({ fish: "냇가에서 낚시", play: "들판으로 소풍", meal: "주점에서 저녁", shop: "장터 구경" })[ap.act];
   /** 이 사람의 지금 시간 약속 (지킬지 여기서 정해진다) */
   function apptNow(w, n, h) {
     const ap = (w.appts || []).find((p) => (p.state === "planned" || p.state === "kept") && p.day === w.day && h >= p.hour && h < p.hour + 1 && (p.a === n.id || p.b === n.id));
@@ -5004,7 +5014,7 @@
     return n;
   }
 
-  const _ = { choresDay, kidsHome, RNG, maxBy, clamp, adjust, power, related, rWork, rJob, uJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent, expectedIncome, jobFit, stockDecay, rotRate, resellPrice, giveGift, weddingRing, buyGoods, luxIn, toolItem, wed, newTool, smithFor };
+  const _ = { inviteOne, choresDay, kidsHome, RNG, maxBy, clamp, adjust, power, related, rWork, rJob, uJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent, expectedIncome, jobFit, stockDecay, rotRate, resellPrice, giveGift, weddingRing, buyGoods, luxIn, toolItem, wed, newTool, smithFor };
   root.Asteria = { crushRumor, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, resolveFinal, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1669,6 +1669,88 @@
         G.confessPose(W, a, b, false); t.check(ka.dir === "right" && kb.dir === "right", `거절이면 돌아선다 (${ka.dir} · ${kb.dir})`);
       } finally { G.walkers.delete(a.id); G.walkers.delete(b.id); }
     } },
+    { id: "confess_walk", name: "고백 자리: 고백을 정하면 둘이 그 자리로 걸어가는 약속이 생기고, 도착한 뒤에 말한다 (029 남은 것)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of [a, b]) { x.parents = []; x.spouse = null; x.lover = null; x.rel[p.id] = 40; } a.rel[b.id] = 80; b.rel[a.id] = 30;
+      const m = S.addMission(W, { type: "match", a: a.id, b: b.id, from: a.id, reward: 0 });
+      W.clock = 10 * 60 - 360; const r = t.talkPick(a, ["다리 놓기", "고백하러 가요", "언덕 위", "솔직하게"]);
+      const ap = (W.appts || []).find((x) => x.id === (m.plan || {}).appt);
+      t.check(r.ok && !!ap && ap.place === "meadow" && ap.a === a.id && ap.b === b.id && m.plan.hour === ap.hour + 0.5, `약속: ${ap && ap.place} ${ap && ap.hour}시, 말하는 때 ${m.plan && m.plan.hour}`);
+    } },
+    { id: "match_fest", name: "장날 · 축제 · 혼례 날엔 약속 없이 둘 다 가까이 있으면 셋이 어울린다 (029 남은 것)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of [a, b]) { x.parents = []; x.spouse = null; x.lover = null; x.rel[p.id] = 40; } a.rel[b.id] = 80; b.rel[a.id] = 30;
+      const m = S.addMission(W, { type: "match", a: a.id, b: b.id, from: a.id, reward: 0 });
+      W.festivalToday = { ...(W.festivalToday || {}), [town]: true };
+      const kb = { x: W.ppos.x + 1, y: W.ppos.y, dir: "down" }; G.walkers.set(b.id, kb);
+      try {
+        const o0 = A.opinion(b, a.id), r = t.talkPick(a, ["다리 놓기", "(축제)", "", "잠깐 다녀올게요"]);
+        t.check(r.ok && m.steps.meet && A.opinion(b, a.id) > o0, `축제에서 셋이: ${Math.round(o0)} → ${Math.round(A.opinion(b, a.id))}`);
+      } finally { G.walkers.delete(b.id); }
+    } },
+    { id: "gift_tip", name: "선물로 알게 된 좋아하는 것을 귀띔하면 편지가 더 먹히고, 수첩에 남는다 (029 · 031 남은 것)", run(t) {
+      const W = t.w, town = t.town(), p = t.p(), e = G.ext(W);
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of [a, b]) { x.parents = []; x.spouse = null; x.lover = null; x.rel[p.id] = 40; } a.rel[b.id] = 80; b.rel[a.id] = 30;
+      const id = Object.keys(G.ITEMS).find((k) => S.pref(W, b, k) === "love"); if (!id) { t.check(true, "좋아하는 물건 없음: 넘어감"); return; }
+      G.give(W, id, 1); const s = S.talk(W, b.id); S.giveGift(W, s, id); S.endTalk(W, s);
+      t.check(e.likes[b.id] === id, `좋아하는 것: ${G.ITEMS[id].name}`);
+      const m = S.addMission(W, { type: "match", a: a.id, b: b.id, from: a.id, reward: 0 });
+      let r = t.talkPick(a, ["다리 놓기", jo(b.name, "은/는")]); t.check(r.ok && m.tip === id, "귀띔했다");
+      W.day++; t.talkPick(a, ["다리 놓기", `${b.name}에게 전할`]);
+      W.day++; const o0 = A.opinion(b, a.id); r = t.talkPick(b, ["다리 놓기", `${a.name}의 편지`, "그대로 전하기"]);
+      t.check(r.ok && A.opinion(b, a.id) >= o0 + 13, `귀띔한 편지: ${Math.round(o0)} → ${Math.round(A.opinion(b, a.id))}`);
+    } },
+    { id: "harmony_cheat", name: "조화를 귀히 여기는 이는 남의 바람 소문에도 바람피운 사람에게 실망한다 (030 남은 것)", run(t) {
+      const W = t.w, town = t.town();
+      const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), l = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), m = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), h1 = W.spawn(town, { race: "human", job: "farmer", ageYears: 40 }), h2 = W.spawn(town, { race: "human", job: "farmer", ageYears: 40 });
+      for (const y of [n, l, m, h1, h2]) { y.parents = []; y.spouse = null; y.lover = null; } h1.traits.kindness = 0.95; h2.traits.kindness = 0.3; h1.rel[n.id] = 20; h2.rel[n.id] = 20;
+      const ev = W.record("cheat", `${n.name} 바람`, { actor: n.id, target: l.id, town, imp: 3, sent: -4, wr: 0, data: { with: m.id } });
+      for (const h of [h1, h2]) { W.remember(h, ev, false, m.id); A.jealousy(W, h, m); }
+      t.check(A.opinion(h1, n.id) <= A.opinion(h2, n.id) - 5, `조화 ${Math.round(A.opinion(h1, n.id))} · 그 밖 ${Math.round(A.opinion(h2, n.id))}`);
+      n.lover = l.id; l.lover = n.id; n.rel[l.id] = 50; n.rel[m.id] = 80; m.rel[n.id] = 60; const n0 = (W.appts || []).length;
+      A.cheatMeet(W, n, m); t.check((W.appts || []).slice(n0).some((x) => x.a === n.id && x.b === m.id), "몰래 만나는 약속을 잡아 그 자리로 걸어간다");
+    } },
+    { id: "matchmaker_job", name: "중매쟁이 제안을 받으면 부업이 중매쟁이가 된다 (031 남은 것)", run(t) {
+      const W = t.w, town = t.town(), p = t.p(), e = G.ext(W);
+      const old = W.spawn(town, { race: "human", job: "farmer", ageYears: 75 }); old.parents = []; old.rel[p.id] = 40;
+      e.matched = [{ a: -1, b: -2, day: 0 }]; e.mmOffered = undefined; e.matchmaker = false; p.side = null;
+      const ev = W.record("match", `${p.name} 중매`, { actor: p.id, target: old.id, town, imp: 3, sent: 2, wr: 0 }); W.remember(old, ev, false, old.id);
+      const r = t.talkPick(old, ["요즘 어때요?", "해 볼게요"]);
+      t.check(r.ok && p.side === "matchmaker" && A.JOBS.matchmaker.name === "중매쟁이" && W.jobOpen("matchmaker"), `부업: ${p.side}`);
+    } },
+    { id: "match_baby", name: "이어 준 부부에게 첫 아이가 생기면 편지가 한 번 온다 (031 남은 것)", run(t) {
+      const W = t.w, town = t.town(), e = G.ext(W);
+      const a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), k = W.spawn(town, { race: "human", job: "farmer", ageYears: 0 });
+      a.spouse = b.id; b.spouse = a.id; k.parents = [a.id, b.id]; k.age_days = 3; a.children = [k.id]; b.children = [k.id];
+      e.matched = [{ a: a.id, b: b.id, day: 0 }]; const got = () => W.todayLog.filter((j) => j.tone === "mail:green" && /아이가 생겼어요/.test(j.text));
+      e.loveDay = -1; S.loveTick(W); e.loveDay = -1; S.loveTick(W);
+      t.check(got().length === 1, `편지: ${got().map((j) => j.text).join(" / ")}`);
+    } },
+    { id: "spouse_pair", name: "배우자가 서로 좋아하는 두 사람을 같이 이어 주자고 하고, 자리에 함께 온다 (031 남은 것)", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const sp = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }), a = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }), b = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 });
+      for (const x of W.residents(town, true)) if (x.controller !== "player" && x !== a && x !== b) for (const y of [a, b]) x.rel[y.id] = Math.min(x.rel[y.id] ?? 0, 0);
+      for (const x of [sp, a, b]) { x.parents = []; x.spouse = null; x.lover = null; x.engaged = null; x.rel[p.id] = 50; } a.rel[b.id] = 60; b.rel[a.id] = 60;
+      p.lover = null; p.spouse = sp.id; sp.spouse = p.id;
+      const pr = S.spousePair(W, sp); t.check(!!pr, `둘: ${pr && pr.map((x) => x.name).join(" · ")}`); if (!pr) return;
+      const tops = S.howTopics(W, sp); t.check(tops.some((x) => x.key === "pair"), `화제: ${tops.map((x) => x.key).join(",")}`);
+      const m = S.addMission(W, { type: "match", a: pr[0].id, b: pr[1].id, from: sp.id, reward: 0 }); m.spouse = sp.id;
+      const s = S.talk(W, pr[1].id); S.matchMeet(W, s, m); t.check(s.lines.some((l) => /곁에서 거들었다/.test(l.text)), "배우자가 거든다"); S.endTalk(W, s);
+    } },
+    { id: "wed_invite_matched", name: "내 혼례에는 이어 준 부부를 꼭 부른다: 멀면 길을 떠나고, 가까우면 사이를 올린다 (031 남은 것)", run(t) {
+      const W = t.w, town = t.town(), p = t.p(), e = G.ext(W);
+      const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 26 }); n.parents = []; n.spouse = null; n.away = null; n.trip = null; n.going = null;
+      const other = Object.keys(W.towns).find((x) => x !== town && !W.towns[x].fallen && A.routeOf(W, x, town) && A.routeOf(W, x, town).len <= 420);
+      const f = other && W.spawn(other, { race: "human", job: "farmer", ageYears: 30 }), g = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 });
+      for (const x of [f, g].filter(Boolean)) { x.parents = []; x.rel[p.id] = 0; x.away = null; x.trip = null; x.going = null; x.jail = 0; }
+      e.matched = [{ a: g.id, b: f ? f.id : g.id, day: 0 }];
+      p.spouse = null; p.engaged = null; p.lover = n.id; n.lover = p.id; n.rel[p.id] = 80; p.town = town; S.engage(W, p, n);
+      const R = W.rites.find((r) => r.a === p.id && r.state === "planned");
+      t.check(!!R && A.opinion(g, p.id) >= 30 && (!f || (f.going && f.going.rite === R.id)), `가까운 ${g.name} 사이 ${A.opinion(g, p.id)} · 먼 ${f ? f.name + (f.going ? " 길 떠남" : " 그대로") : "없음"}`);
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
