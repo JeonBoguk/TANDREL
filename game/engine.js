@@ -2420,6 +2420,7 @@
     const pay = Math.min(d.left, Math.floor(gold), avail);
     if (pay <= 0) return 0;
     if (n) n.gold -= pay;
+    d.paidAt = w.day;
     const L = typeof d.from === "number" ? w.npcs[d.from] : null;
     if (L) L.gold = (L.gold || 0) + pay; else if (t) t.treasury = (t.treasury || 0) + pay;
     d.left -= pay;
@@ -2472,18 +2473,26 @@
           d.nextInt += DPS;
         }
       }
-      // 주민 자동 상환 (플레이어는 메뉴 · 대화로만 갚는다): 밥값 닷새 치만 남기고 넘는 돈은 다 갚는다
-      // (2026-12-09 사용자 결정: 예전 '25닢 넘는 돈의 절반'은 실제 밥값(하루 1닢)보다 훨씬 많이 남겨, 빚 두 개 중 하나를 못 갚았다)
-      const KEEP = 5 * w.foodPrice(t || w.towns[n.town] || {});
-      if (n.controller !== "player" && (n.gold || 0) > KEEP) {
-        const amt = Math.floor((n.gold || 0) - KEEP);
-        if (amt >= 1) repay(w, d, amt);
-        if (d.left <= 0) continue;
+      // 주민 자동 상환 (플레이어는 메뉴 · 대화로만 갚는다). 2026-12-10 사용자: 빌린 사람이 얼마 벌고, 살림에 얼마 들고, 남는 것 중 얼마를 갚을 여력이 되는지로.
+      //  · 갚을 여력: 끼니 아홉 끼 값(025 needCash)을 남긴 돈
+      //  · 철 몫: 기한까지 남은 철 수로 나눈 몫. 이번 철에 그만큼을 채운다(벌이가 좋으면 빨리 채운다)
+      //  · 이자가 비쌀수록 남는 돈을 더 일찍 넣는다 (이자 5%면 여력의 15%, 15%면 45%를 몫 위에 더)
+      if (n.controller !== "player") {
+        const spare = Math.floor((n.gold || 0) - 9 * mealPrice(w, t || w.towns[n.town]));
+        if (spare >= 1) {
+          const season = Math.floor((w.day - d.since) / DPS), left = Math.max(1, Math.ceil((d.due - w.day) / DPS));
+          if (d.season !== season) { d.season = season; d.seasonPaid = 0; d.seasonGoal = Math.ceil(d.left / left); }
+          const goal = Math.max(0, (d.seasonGoal || 0) - (d.seasonPaid || 0)), extra = Math.floor(spare * Math.min(0.9, (d.interest || 0.05) * 3));
+          const amt = Math.min(spare, goal + extra);
+          if (amt >= 1) { const paid = repay(w, d, amt); d.seasonPaid = (d.seasonPaid || 0) + paid; }
+          if (d.left <= 0) continue;
+        }
       }
       // 기한 초과 (철마다 late +1, 촌장 관계 -10, 2철 밀리면 debt_default + 일터 반납)
       if (d.late < 2) {
         if (d.nextLate === undefined) d.nextLate = d.due;
         while (d.late < 2 && w.day >= d.nextLate) {
+          if (d.paidAt !== undefined && w.day - d.paidAt < DPS) { d.nextLate += DPS; continue; }   // 한 철 안에 조금이라도 갚고 있으면 밀린 것이 아니다 (나눠 갚기, 2026-12-10)
           d.late += 1; d.nextLate += DPS;
           const Lp = typeof d.from === "number" ? w.npcs[d.from] : null;
           const ch = Lp || (t && t.chief !== null && t.chief !== undefined ? w.npcs[t.chief] : null);   // 018: 사람 빚은 그 임자와 사이가 틀어진다
@@ -2941,7 +2950,7 @@
     n.title = `${nationName}의 ${title}`; n.fame += 10;
     const old = w.towns[n.town].name;
     for (const x of [n, ...followers]) { w.move(x, t.id); x.home = t.id; if (!x.stat.towns.includes(t.id)) x.stat.towns.push(t.id); }
-    t.food += followers.length * 10 + n.gold * 0.3; n.gold *= 0.5;
+    t.food += followers.length * 10 + n.gold * 0.3; { const half = n.gold * 0.5; n.gold -= half; t.treasury = (t.treasury || 0) + half; }   // 세운 사람 돈의 반은 새 마을 금고로 (그냥 사라지던 것, 2026-12-10)
     const ev = w.record("nation_founded", `${jo(n.name, "이/가")} ${followers.length}명의 동료와 함께 ${jo(old, "을/를")} 떠나, 빈 땅에 ‘${nationName}’${jo(nationName, "을/를").slice(nationName.length)} 세웠다. 첫 마을의 이름은 ${tname}이다`,
       { actor: n.id, town: t.id, imp: 9, wr: 0, notify: w.alive().filter((x) => x.follows === n.id).map((x) => x.id), data: { nation: t.nation, name: nationName, town: t.id, followers: followers.length } });
     for (const x of w.alive()) if (x.follows === n.id && x.controller !== "player") x.follows = null;
