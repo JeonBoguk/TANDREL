@@ -13,7 +13,7 @@ if ! [[ "$CCCC_WEB_TOKEN" =~ ^[A-Za-z0-9._~-]{8,}$ ]]; then
 fi
 for _ in $(seq 20); do [ -s "$BOOT" ] && curl -sf -o /dev/null http://127.0.0.1:8848/ && break; sleep 1; done
 [ -s "$BOOT" ] || exit 0
-python3 -c 'import json,sys; print(json.dumps({"user_id":"me","is_admin":True,"allowed_groups":[],"custom_token":sys.argv[1],"bootstrap_token":sys.argv[2]}))' \
+node -e 'console.log(JSON.stringify({user_id:"me",is_admin:true,allowed_groups:[],custom_token:process.argv[1],bootstrap_token:process.argv[2]}))' \
   "$CCCC_WEB_TOKEN" "$(cat "$BOOT")" |
   curl -s -o /dev/null -w "CCCC 관리자 토큰 만들기: %{http_code}\n" -X POST -H 'Content-Type: application/json' --data @- http://127.0.0.1:8848/api/v1/access-tokens
 exit 0
