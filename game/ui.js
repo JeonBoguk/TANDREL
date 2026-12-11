@@ -177,6 +177,10 @@ function clearLine(x0, y0, x1, y1) {
 function walkTo(x, y, then, quiet, exact) {
   let p = G.findPath(W, W.ppos.x, W.ppos.y, x, y, 20000);
   if (!p && !then) for (let r = 1; r <= 2 && !p; r++) for (let dy = -r; dy <= r && !p; dy++) for (let dx = -r; dx <= r && !p; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r) p = G.findPath(W, W.ppos.x, W.ppos.y, x + dx, y + dy, 4000);   /* 바위 · 물처럼 설 수 없는 곳을 누르면 그 곁으로 */
+  if (!p && !then) {   /* 지붕 · 벽처럼 넓게 막힌 곳을 누르면: 누른 곳에서 나 쪽으로 물러나며 처음 설 수 있는 칸까지라도 간다 (예전엔 아무 일도 없었다) */
+    const L = Math.hypot(x + 0.5 - W.ppos.x, y + 0.5 - W.ppos.y);
+    for (let d = 0.5; d < L && !p; d += 0.5) { const qx = Math.floor(x + 0.5 + (W.ppos.x - x - 0.5) * d / L), qy = Math.floor(y + 0.5 + (W.ppos.y - y - 0.5) * d / L); if (G.walkable(W, qx, qy)) { p = G.findPath(W, W.ppos.x, W.ppos.y, qx, qy, 4000); if (p) exact = null; } }
+  }
   if (!p) { if (!quiet) toast("갈 수 없는 곳이다."); return false; }
   if (p && p.length > 1) { for (let k = Math.min(p.length - 1, 40); k >= 1; k--) if (clearLine(W.ppos.x, W.ppos.y, p[k][0], p[k][1])) { p = p.slice(k); break; } }   /* 시작부터 곧장: 바로 갈 수 있는 가장 먼 점으로 (옆 칸 가운데로 먼저 비껴 가지 않게) */
   if (p && exact && G.walkable(W, Math.floor(exact.x), Math.floor(exact.y))) { if (p.length) p[p.length - 1] = [exact.x, exact.y]; else if (Math.hypot(exact.x - W.ppos.x, exact.y - W.ppos.y) > 0.15) p.push([exact.x, exact.y]); }   /* 누른 바로 그 자리까지 (칸 가운데가 아니라) */
@@ -497,6 +501,8 @@ function foeAt(wx, wy) {
 /** 건물 안 대표 물건: 이걸 누르면 그 건물의 할 일이 열린다 (주점 · 시장 계산대, 대장간 모루 · 화덕, 신전 제단, 길드 · 마탑 책상, 재봉 가게 베틀 · 재봉 탁자) */
 const MAIN_FURN = { tavern: ["counter"], market: ["counter"], forge: ["anvil", "furnace"], temple: ["altar"], guild: ["desk"], tower: ["desk"], tailor: ["loom", "sewtable"] };
 const mainFurn = (bd) => bd && MAIN_FURN[bd.kind] ? G.furnitureIn(W, bd).filter((f) => !f.item && MAIN_FURN[bd.kind].includes(f.type)) : [];
+/** 지금 길 안내가 가리키는 곳 (화면 화살표와 같은 것) */
+function navGoal() { const e = G.ext(W), m = e.nav ? e.missions.find((q) => q.id === e.nav && !q.done) : null; return G.roundGoal(W) || G.wsGoal(W) || (m ? S.missionGoal(W, m) : null); }
 function clickIntent({ wx, wy, tx, ty, hit }) {
   const e = G.ext(W), item = e.hot[e.sel] || "hand", tool = G.ITEMS[item] || null, me = W.ppos;
   if (G.fight && !G.fight.done) {
@@ -507,6 +513,12 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     if (tool && (tool.food || tool.energy)) return { label: "먹기", at: [me.x, me.y, 30], run: () => useTool(Math.floor(me.x), Math.floor(me.y)) };
     const inB0 = G.insideBuilding(W), pl0 = inB0 && G.MAP.places.find((q) => q.b === inB0.id);
     if (pl0 && !mainFurn(inB0).length) return { label: "할 일 보기", at: [me.x, me.y, 30], run: () => openMenu(pl0) };   /* 대표 물건이 있는 건물은 그 물건에서 */
+  }
+  {   /* 일 단계(갈기 · 심기 · 물 주기 · 건네기…): 금빛 칸이나 맡은 사람을 누르면 걸어가서 그 행동. 예전엔 키보드만 이어져 있어 마우스로는 밭 메뉴만 열렸다 */
+    const s = G.wsNow(W), wt = s && s.armed && s.mode === "world" ? G.wsTiles(W) : null, t = wt && wt.find((q) => !q.done && q.x === tx && q.y === ty);
+    const go = (x, y, r, ax, ay, h) => ({ snap: !!t, label: s.name, at: [ax, ay, h], run: () => goDo(x, y, r, () => { const wa = G.wsHere(W, Math.floor(ax), Math.floor(ay), s.who ?? null); if (wa) wsRun(wa); }) });
+    if (t) return go(tx + 0.5, ty + 0.5, 1.2, tx + 0.5, ty + 0.5, 16);
+    if (s && s.armed && s.mode === "world" && s.who !== undefined && s.who !== null && hit && hit.npc === s.who && hit.k) return go(hit.k.x, hit.k.y, 1.6, hit.k.x, hit.k.y, 34);
   }
   if (G.objAt(W, tx, ty) === G.O.GATE && G.gateTown(tx, ty) !== null) { const gt = G.gateTown(tx, ty); return { snap: true, label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", at: [tx + 0.5, ty + 0.5, 22], run: () => gateGo(tx, ty, gt) }; }   /* 문 칸을 가리키면 문간의 가축보다 문 먼저 */
   if (tool && tool.act === "throw" && hit && hit.animal) { const a = hit.animal; return { label: "던지기", at: [a.x, a.y, 18], run: () => { const r = G.throwAt(W, a.x, a.y, item); if (r) toast(r); renderHotbar(true); renderHud(); } }; }
@@ -550,7 +562,10 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     if (fm && fm.crop && (fm.crop.dead || (G.CROPS[fm.crop.type] && fm.crop.g >= G.CROPS[fm.crop.type].days))) return useHere(fm.crop.dead ? "뽑기" : "거두기");
     if (G.forageReady(W, tx, ty)) return useHere("줍기");
     if (G.sampleSpot && G.sampleSpot(W, tx, ty)) return useHere("표본 모으기");
-    if (G.MAP.getT(tx, ty) === G.T.FIELD) { const pl = G.MAP.places.find((q) => q.kind === "fields" && q.town === G.townAt(tx + 0.5, ty + 0.5)); if (pl) return { label: "밭 보기", at: [tx + 0.5, ty + 0.5, 16], run: () => menuAt(pl) }; }
+    if (G.MAP.getT(tx, ty) === G.T.FIELD) {   /* 맨손으로 밭 칸: 길 안내가 이 밭을 가리킬 때만 밭 메뉴, 아니면 걷는다 (밭을 가로질러 걷기만 해도 메뉴가 열렸다) */
+      const pl = G.MAP.places.find((q) => q.kind === "fields" && q.town === G.townAt(tx + 0.5, ty + 0.5)), g = navGoal();
+      if (pl && g && Math.hypot(g.x - pl.x, g.y - pl.y) < 6) return { label: "밭 보기", at: [tx + 0.5, ty + 0.5, 16], run: () => menuAt(pl) };
+    }
     return null;
   }
   if (tool && !tool.weapon && !tool.food && !tool.energy && (fm || G.MAP.getT(tx, ty) === G.T.FIELD || o || (item === "can" && G.canSource(W, tx, ty)))) return useHere(TOOL_WORD[item] || (tool.seed ? "심기" : "쓰기"));   /* 연장은 밭 · 나무 · 바위 · 물가처럼 쓸 데가 있을 때만 */
@@ -943,7 +958,10 @@ function renderMenu() {
   } else {
     const verbs = G.buildingMenu(W, pl).filter((v) => !(pl.kind === "market" && /^(buy|sell|soldout):/.test(v.id)));   /* 시장 사고팔기는 '물건 보기' 수첩에서 (9-5) */
     opts = verbs.map((v, i) => h("button", { class: "opt", type: "button", title: v.hint || "", disabled: !v.ok, onclick: () => {
+      if (/^(job|pioneer):/.test(v.id) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `직업을 바꾼다: ${v.label}. 한 번 더 누르면 바뀐다.`; renderMenu(); return; }   /* 결과 글을 넘기려고 1을 누르다 직업이 바뀌던 것 */
+      bmenu.confirm = null;
       const r = G.doBuilding(W, pl, v.id);
+      if (!bmenu) { renderAll(); return; }   /* 일하다 쓰러져 메뉴가 닫혔다 */
       if (r.slept) { bmenu = null; renderTalk(); onNewDay(); renderAll(); return; }
       if (r.board) { bmenu.pick = "board"; renderMenu(); return; }
       if (r.craft) { bmenu = null; renderTalk(); openWin("craft"); return; }
@@ -2573,6 +2591,7 @@ $$("[data-open]").forEach((b) => b.addEventListener("click", () => openWin(b.dat
 $("#minimap").addEventListener("click", () => openWin("map"));
 $("#hereToggle").addEventListener("click", (e) => { hereOpen = !hereOpen; $("#hereBody").hidden = !hereOpen; e.target.textContent = hereOpen ? "접기" : "펼치기"; e.target.setAttribute("aria-expanded", String(hereOpen)); if (hereOpen) renderHere(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && W) autosave(); });
+window.addEventListener("pagehide", () => { if (W) autosave(); });   /* 사파리는 탭을 닫을 때 visibilitychange가 안 올 때가 있다 */
 G.onLog = (text, tone, kind) => {   /* 엔진이 붙인 kind로 모양을 고른다 (game.js log) */
   if (tone === "quiet" || !text) return;
   if (!kind && sayNear(text)) return;   /* 가까이 있는 사람의 짧은 말은 머리 위 말풍선 */

@@ -198,24 +198,24 @@
       });
     } },
     // ---------------------------------------------------------------- 피하고 받아치기 (전투와 대응)
-    react: { name: "피하고 받아치기", how: "공격이 오는 쪽(← → ↑)을 보고 반대로 피한 뒤, 틈이 보이면 Space로 받아친다", play(ctx) {
+    react: { name: "피하고 받아치기", how: "공격이 날아오는 화살표 쪽(← → ↓)으로 피한 뒤, 틈이 보이면 Space로 받아친다 (판을 눌러도 된다)", play(ctx) {
       const S = stage(ctx.box, 130), rounds = ctx.p.rounds || 4, win = 0.75 * ctx.ease;
-      const dirs = [["L", "←"], ["R", "→"], ["U", "↑"]], away = { L: "R", R: "L", U: "D" };
+      const dirs = [["L", "→"], ["R", "←"], ["U", "↓"]]   /* 공격이 날아오는 쪽에 그 움직임 방향 화살표를 그린다: 화살표 방향으로 피하면 된다 (예전엔 오는 쪽을 가리켜 반대로 눌러야 해서 헷갈렸다) */, away = { L: "R", R: "L", U: "D" };
       let r = 0, sum = 0, phase = "warn", t0 = 0, cur = null, msg = "", dodge = 0;
       const next = () => { cur = dirs[Math.floor(Math.random() * 3)]; phase = "warn"; t0 = performance.now(); msg = ""; };
       const score = (s) => { sum += s; r++; if (r >= rounds) setTimeout(() => ctx.done(sum / rounds), 300); else setTimeout(next, 450); phase = "rest"; };
       ctx.side((s) => { if (phase !== "warn") return; const dt = (performance.now() - t0) / 1000; if (s === away[cur[0]] || (cur[0] === "U" && s === "D")) { dodge = clamp(1 - Math.max(0, dt - 0.3) / win, 0.3, 1); phase = "counter"; t0 = performance.now(); msg = "피했다! 틈을 노린다"; } else { msg = "맞았다"; score(0); } });
       ctx.press((down) => { if (!down) return; if (phase === "counter") { const dt = (performance.now() - t0) / 1000; const ok = dt > 0.35 && dt < 0.35 + win; msg = ok ? "받아쳤다!" : "헛손질"; score(dodge * (ok ? 1 : 0.5)); } });
-      // 화면 왼쪽·오른쪽·위쪽을 누르면 그쪽으로 피한다, 가운데 아래는 받아치기
+      // 판을 누르면 그쪽으로 피한다, 피한 뒤에는 아무 데나 받아치기
       S.c.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); const b = S.c.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
-        if (phase === "counter") { ctx.pressNow(); return; } ctx.sideNow(y < 0.33 ? "D" : x < 0.5 ? "L" : "R"); });
+        if (phase === "counter") { ctx.pressNow(); return; } ctx.sideNow(y - 0.5 > Math.abs(x - 0.5) ? "D" : x < 0.5 ? "L" : "R"); });   /* 피할 쪽(왼쪽 · 오른쪽 · 아래)을 누른다 */
       next();
       return loop(() => {
         const { g, W, H, col } = S, now = (performance.now() - t0) / 1000;
         g.clearRect(0, 0, W, H); bar(g, 0, 0, W, H, col.bg);
         if (phase === "warn" && now > win + 0.3) { msg = "맞았다"; score(0); }
         if (phase === "counter" && now > 0.35 + win + 0.3) { msg = "틈을 놓쳤다"; score(dodge * 0.4); }
-        if (cur && phase === "warn") { label(g, cur[1], W / 2, 78, col.bad, "center", 44); bar(g, W / 2 - 60, 90, 120 * clamp(1 - now / (win + 0.3), 0, 1), 4, col.warn); }
+        if (cur && phase === "warn") { label(g, cur[1], cur[0] === "L" ? 40 : cur[0] === "R" ? W - 40 : W / 2, cur[0] === "U" ? 50 : 78, col.bad, "center", 44); bar(g, W / 2 - 60, 90, 120 * clamp(1 - now / (win + 0.3), 0, 1), 4, col.warn); }
         if (phase === "counter") { const open = now > 0.35 && now < 0.35 + win; bar(g, W / 2 - 30, 50, 60, 30, open ? col.zone : col.line); label(g, open ? "지금!" : "…", W / 2, 70, col.text, "center"); }
         label(g, msg, W / 2, 118, col.dim, "center"); label(g, `${r} / ${rounds}`, W - 12, 20, col.dim, "right");
       });
@@ -478,7 +478,8 @@
       const s = steps[st.i], hand = HANDS[s.tool];
       autoBtn.hidden = s.craft === false;
       st.pressCb = st.sideCb = st.enterCb = st.numCb = null;
-      how.textContent = `${s.name}: ${hand.how}`;
+      const keyWord = ["rhythm", "timing", "measure"].includes(s.tool) ? (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? " (화면을 누른다)" : " (Space 또는 이 판을 클릭)") : "";   /* 무엇을 누르는지 적혀 있지 않았다 */
+      how.textContent = `${s.name}: ${hand.how}${keyWord}`;
       body.replaceChildren();
       let finished = false;
       const lvEase = ease * ([1.25, 1, 0.8][(s.p || {}).level ?? 1] || 1); // 단계 난이도(직업 만들기에서 고른 것)

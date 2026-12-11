@@ -2637,8 +2637,9 @@
     };
     const ok = (x, y) => (crossOK(cx0, cy0, Math.floor(x), Math.floor(y)) || roofX(Math.floor(x), Math.floor(y))) && !wallOut(x, y) && bodyFits(w, x, y) && (!upBd || MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] === upBd.id) && !(fight && !fight.done && coverAt(x, y, 0.2)) && !nodeAt(w, x, y);
     let moved = false;
-    if (ok(nx, w.ppos.y)) { w.ppos.x = nx; moved = true; }
-    if (ok(w.ppos.x, ny)) { w.ppos.y = ny; moved = true; }
+    if (nx !== w.ppos.x && ok(nx, w.ppos.y)) { w.ppos.x = nx; moved = true; }   /* 실제로 움직였을 때만 (제자리 걸음을 '움직였다'로 치면 문턱에 걸려도 비껴 가지 않는다) */
+    if (ny !== w.ppos.y && ok(w.ppos.x, ny)) { w.ppos.y = ny; moved = true; }
+    if (dy > 0.3 && wallOut(w.ppos.x, ny) && ok(w.ppos.x + sp, w.ppos.y)) { w.ppos.x += sp; moved = true; }   /* 짝수 폭 문의 앞벽 쪽 절반에서 밖으로 나가려 하면 문 쪽으로 비껴 선다 (예전엔 문턱에 붙어 제자리 걸음) */
     if (!moved) return false;
     { const sid = MAP.solid[MAP.I(Math.floor(w.ppos.x), Math.floor(w.ppos.y))], sa = MAP.solid[MAP.I(cx0, cy0)];
       if (sid < 0) delete w.ppos.roof; else if (sa < 0 && !isEntry(MAP.buildings[sid], Math.floor(w.ppos.x), Math.floor(w.ppos.y))) w.ppos.roof = sid; } // 문 말고 다른 데로 터에 들어서면 지붕 뒤
@@ -4814,7 +4815,13 @@
   function made(w, id, k) { const e = ext(w); e.made = e.made || {}; e.made[id] = (e.made[id] || 0) + k; }
   function buildingMenu(w, pl) {
     const p = w.player, e = ext(w), v = [];
-    const add = (o) => { if (o.ok === undefined) o.ok = true; if (o.e > 0 && p.energy < o.e) { o.ok = false; o.why = "기력이 없다"; } v.push(o); };
+    const add = (o) => {
+      if (o.ok === undefined) o.ok = true;
+      /* 자정을 넘기면 기력이 더 빠진다(spend): 메뉴에선 할 수 있다더니 하고 나면 쓰러지던 것 */
+      const late = o.min && w.clock + o.min >= 1080 ? o.min * 0.12 : 0, need = (o.e > 0 ? o.e * coldK(w) : 0) + late;
+      if (need > 0 && p.energy <= need) { o.ok = false; o.why = p.energy < (o.e || 0) ? "기력이 없다" : "지금 하면 쓰러진다"; }
+      v.push(o);
+    };
     if (pl.kind === "station") {
       for (const c of recipes(w).filter((c) => c.r.station === pl.station && !c.unknown)) {
         const r = c.r, it = ITEMS[r.out];

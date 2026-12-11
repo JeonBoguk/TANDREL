@@ -406,7 +406,7 @@
     const kit = cur.kit; if (kit) for (const [id, k] of Object.entries(kit)) G.give(w, id, k, "선배에게 받기", mentor ? mentor.name : "촌장"); // 지금 단계 일의 재료
     // 첫날 저녁: 선배가 주점에서 밥을 사며 마을 사람들 얘기를 해 준다 (약속 → 미션)
     G.log(w, `${senior ? `${A.JOBS[p.job].name} 선배 ${senior.name}: ` : mentor ? `${chief.title} ${mentor.name}: ` : "길드 사람: "}“${skip ? "거들 때 한 번 해 봤다며? 그럼 그건 넘어가자. " + String(cur.say).replace(/^잘했어\. /, "") : cur.say}”`, "good", "tell");
-    if (mentor && !again && G.hour(w) < 16) { const ap = A.makeAppt(w, mentor, p, { act: "meal", day: w.day, hour: 18 }); if (ap) { const am = apptMission(w, mentor, ap); if (am) am.welcome = true; G.log(w, `${mentor.name}: “그리고 오늘 저녁 6시에 주점에서 밥 먹자. 내가 살게. 마을 사람들 얘기도 해 줄게.”`, "good", "mail:green"); } } // 할 일 다음에 저녁 약속
+    if (mentor && !again && G.hour(w) < 16) { const ap = A.makeAppt(w, mentor, p, { act: "meal", day: w.day, hour: 18 }); if (ap) { const am = apptMission(w, mentor, ap); if (am) am.welcome = true; G.log(w, `${mentor.name}: “${senior ? "그리고 오늘 저녁 6시에 주점에서 밥 먹자. 내가 살게. 마을 사람들 얘기도 해 줄게." : "그리고 오늘 저녁 6시에 주점에서 밥이나 같이 듭시다. 내가 사리다. 마을 사람들 얘기도 해 주겠소."}”`, "good", "mail:green"); } } // 할 일 다음에 저녁 약속
     return m;
   }
   function storyTick(w) {
@@ -690,14 +690,15 @@
   function welcomeDinner(w, mentor) {
     const p = w.player, town = w.residents(p.town, true).filter((x) => x.controller !== "player" && A.isAdult(x) && x !== mentor);
     const pickJob = (f) => town.find(f);
+    const ch = chiefOf(w, p.town), h = ch && ch.n === mentor, T = (ban, hao) => h ? hao : ban;   /* 촌장이 일러 주면 하오체 (같은 일 선배는 반말) */
     const lines = [], who = [];
-    const food = pickJob((x) => ["baker", "cook"].includes(x.job)); if (food) { lines.push(`${(JOBS[food.job] || {}).name} ${jo(food.name, "은/는")} ${food.job === "baker" ? "새벽에 빵을 구우니 아침 일찍 가야 있어" : "주점 밥을 책임지지. 배고프면 그리로 가"}.`); who.push(food); }
-    const heal = pickJob((x) => (JOBS[x.job] || {}).healer); if (heal) { lines.push(`아프면 ${(JOBS[heal.job] || {}).name} ${jo(heal.name, "을/를")} 찾아가. 금화 몇 닢이면 고쳐 줘.`); who.push(heal); }
-    const guard = pickJob((x) => (JOBS[x.job] || {}).guard); if (guard) { lines.push(`경비병 ${jo(guard.name, "은/는")} 깐깐하니까 남의 물건엔 손대지 마.`); who.push(guard); }
+    const food = pickJob((x) => ["baker", "cook"].includes(x.job)); if (food) { lines.push(`${(JOBS[food.job] || {}).name} ${jo(food.name, "은/는")} ${food.job === "baker" ? T("새벽에 빵을 구우니 아침 일찍 가야 있어", "새벽에 빵을 구우니 아침 일찍 가야 있소") : T("주점 밥을 책임지지. 배고프면 그리로 가", "주점 밥을 책임지오. 배고프면 그리로 가시오")}.`); who.push(food); }
+    const heal = pickJob((x) => (JOBS[x.job] || {}).healer); if (heal) { lines.push(`아프면 ${(JOBS[heal.job] || {}).name} ${jo(heal.name, "을/를")} ${T("찾아가. 금화 몇 닢이면 고쳐 줘.", "찾아가시오. 금화 몇 닢이면 고쳐 주오.")}`); who.push(heal); }
+    const guard = pickJob((x) => (JOBS[x.job] || {}).guard); if (guard) { lines.push(`경비병 ${jo(guard.name, "은/는")} ${T("깐깐하니까 남의 물건엔 손대지 마.", "깐깐하니 남의 물건엔 손대지 마시오.")}`); who.push(guard); }
     const needy = town.filter((x) => !who.includes(x) && (x.gold < 8 || x.ill || x.grief)).sort((a, b) => a.gold - b.gold)[0];
-    if (needy) { lines.push(`${jo(needy.name, "이/가")} 요즘 ${needy.ill ? "앓아누웠어" : needy.grief ? "식구를 잃고 힘들어해" : "형편이 어려워"}. 들여다봐 주면 고마워할 거야.`); who.push(needy); }
+    if (needy) { lines.push(`${jo(needy.name, "이/가")} 요즘 ${needy.ill ? T("앓아누웠어", "앓아누웠소") : needy.grief ? T("식구를 잃고 힘들어해", "식구를 잃고 힘들어하오") : T("형편이 어려워", "형편이 어렵소")}. ${T("들여다봐 주면 고마워할 거야.", "들여다봐 주면 고마워할 것이오.")}`); who.push(needy); }
     for (const x of who) { adjust(x, p.id, 5); adjust(p, x.id, 3); }
-    if (lines.length) G.log(w, `${mentor.name}: “이 마을에서 알아 두면 좋은 사람들이 있어. ${lines.slice(0, 3).join(" ")}”`, "good", "mail:green");
+    if (lines.length) G.log(w, `${mentor.name}: “이 마을에서 알아 두면 좋은 사람들이 ${T("있어", "있소")}. ${lines.slice(0, 3).join(" ")}”`, "good", "mail:green");
   }
   function checkAppts(w) {
     const p = w.player; if (!p || !p.alive || !w.ppos) return;

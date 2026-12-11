@@ -1771,6 +1771,20 @@
       t.check(ev.length === 1 && poor.every((p) => ev[0].text.includes(p.name)), `소식 ${ev.length}개: ${ev[0] && ev[0].text}`);
       t.check(poor.every((p) => p.known.has(ev[0].id)), "받은 사람 모두 그 일을 안다");
     } },
+    { id: "door_left_half", name: "짝수 폭 건물의 문 왼쪽 절반에서 아래로 가면 문 쪽으로 비껴 나간다", run(t) {
+      const W = t.w, bd = G.MAP.buildings.find((b) => b.w % 2 === 0 && G.canEnter(W, b) && G.walkable(W, G.entryOf(b)[0] - 1, G.entryOf(b)[1]));
+      if (!bd) { t.note("짝수 폭 건물이 없다"); return; }
+      const [ex, ey] = G.entryOf(bd); W.ppos = { x: ex - 0.5, y: ey + 0.5 };
+      for (let i = 0; i < 80 && Math.floor(W.ppos.y) <= ey; i++) G.move(W, 0, 1, 0.05);
+      t.check(Math.floor(W.ppos.y) > ey, `밖으로 나왔다: ${W.ppos.x.toFixed(2)}, ${W.ppos.y.toFixed(2)} (문 ${ex}, ${ey})`);
+    } },
+    { id: "menu_faint_guard", name: "하고 나면 쓰러질 일은 메뉴에서 막힌다", run(t) {
+      const W = t.w, p = W.player, items = G.MAP.places.filter((q) => q.town === p.town).flatMap((q) => G.buildingMenu(W, q)).filter((o) => o.e > 1);
+      if (!items.length) { t.note("기력이 드는 일이 없다"); return; }
+      const ok0 = items.filter((o) => o.ok).length; p.energy = 1;
+      const after = G.MAP.places.filter((q) => q.town === p.town).flatMap((q) => G.buildingMenu(W, q)).filter((o) => o.e > 1);
+      t.check(ok0 > 0 && after.every((o) => !o.ok && o.why), `기력 1: ${after.filter((o) => o.ok).map((o) => o.id).join(", ") || "모두 막힘"}`);
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
