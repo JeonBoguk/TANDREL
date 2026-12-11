@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="탄드렐"><meta name="theme-color" content="#1e1510"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}/* 생김새 고르기 (docs/UI_CHARACTER.md) */
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="탄드렐"><meta name="theme-color" content="#1e1510"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#2b2219;color:#000}html{background:#2b2219}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}/* 생김새 고르기 (docs/UI_CHARACTER.md) */
 .mirror .page.l { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .mirbox { position: relative; flex: 1; min-height: 0; display: flex; }
 .mirfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1372,7 +1372,18 @@ html, body, .game { touch-action: manipulation; }
 .win .cline .hi.who { display: inline; width: auto; min-width: 0; min-height: 0; height: auto; margin: 0; padding: 0; line-height: inherit; vertical-align: baseline; border: 0; border-image: none; box-shadow: none; }
 .cseason { margin: 14px 0 6px; padding-bottom: 2px; font-family: var(--pix); font-size: 13px; color: #6b3f10; border-bottom: 1px dashed #c8b48a; }
 .chapter .cseason:first-child { margin-top: 2px; }
+/* 불러오는 화면: 스크립트 4MB가 다 받아질 때까지 빈 HUD 대신 이름과 진행 막대 (boot()에서 걷는다) */
+#boot { position: fixed; inset: 0; z-index: 9998; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: var(--bg); }
+#boot .bootbar { width: min(240px, 60vw); height: 12px; padding: 2px; background: #3a2416; border: 2px solid #f4e6c4; }
+#boot .bootbar > span { display: block; width: 0; height: 100%; background: #f4e6c4; transition: width 0.2s steps(4); }
+#boot .bootmsg { font-family: var(--pix); font-size: 12px; color: #d9ccb0; }
 </style>
+
+<div id="boot" role="status" aria-live="polite"><div class="tlogo"><div class="tl1">TANDREL</div></div><div class="bootbar"><span></span></div><div class="bootmsg">불러오는 중</div></div>
+<script>(() => {   /* 스크립트 하나가 다 돌 때마다 막대를 한 칸. n = 아래 <script src> 수(모듈 spellfx.js는 boot 뒤에 돌아 뺀다) */
+  const n = 15, bar = document.querySelector("#boot .bootbar > span"); let k = 0;
+  document.addEventListener("load", (e) => { if (e.target.tagName === "SCRIPT" && bar) bar.style.width = Math.min(100, ++k / n * 100) + "%"; }, true);
+})();</script>
 
 <div class="game" id="game">
   <canvas id="world" tabindex="0" aria-label="탄드렐 세계. 땅을 오른쪽 클릭하면 걷고, 사람이나 물건을 오른쪽 클릭하면 말을 걸거나 들어가거나 쓴다. 적을 오른쪽 클릭하면 공격. Q·W·E는 마법, 왼쪽 클릭으로 쏜다"></canvas>

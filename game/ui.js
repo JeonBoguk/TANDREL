@@ -2942,6 +2942,7 @@ function boot(data) {
   setupTouch();
   if (globalThis.__badName) bootErr(globalThis.__badName);
   requestAnimationFrame(frame);
+  requestAnimationFrame(() => { const b = $("#boot"); if (b) b.remove(); });   /* 첫 그림이 그려진 뒤 불러오는 화면을 걷는다 */
   initShared();
   $("#world").focus();
 }
