@@ -1,0 +1,17 @@
+{
+  // GitHub Codespaces: 에이전트 팀(CCCC 단톡방)을 휴대폰에서 켜고 끈다. docs/AGENT_TEAM.md, .devcontainer/README.md
+  "name": "Tandrel 단톡방",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" },
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "hostRequirements": { "cpus": 2 },
+  "forwardPorts": [8848, 8766],
+  "portsAttributes": {
+    "8848": { "label": "CCCC 단톡방", "onAutoForward": "silent" },
+    "8766": { "label": "게임", "onAutoForward": "silent" }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/start.sh"
+}
