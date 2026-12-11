@@ -1224,8 +1224,11 @@
     const tail = bits.filter(Boolean).slice(0, 2).map((b) => (tn === "bold" ? b.replace(/이에요\.$/, "이야.").replace(/예요\.$/, "야.").replace(/요\.$/, ".").replace(/죠\.$/, "지.") : b)); // 반말하는 사람은 끝까지 반말
     return [head, ...tail].join(" ") + (tn === "warm" ? " 잘 부탁해요!" : tn === "shy" ? " …잘 부탁드려요." : "");
   }
-  function greeting(w, n) {
+  /** 그 사람이 먼저 다가와 말을 걸 때의 첫마디: 바쁘다 · 볼일 있으면 빨리 같은 말은 하지 않는다 */
+  const CALL = { stranger: ["저기요, 잠깐만요.", "저기, 실례지만 잠깐 괜찮아요?"], acq: ["{me}! 마침 잘 만났어요.", "아, {me}. 잠깐 얘기 좀 해요."], close: ["{me}! 찾고 있었어요.", "{me}, 잠깐 와 봐요!"] };
+  function greeting(w, n, byThem) {
     const p = w.player, tn = tone(n);
+    if (byThem) { const tr = tier(w, n), first = !(EX(w).met || {})[n.id]; return fill(pick(w, CALL[first || ["stranger", "hostile"].includes(tr) ? "stranger" : ["friend", "close", "lover", "spouse", "family"].includes(tr) ? "close" : "acq"]), { me: p.name }); }
     let tr = tier(w, n);
     if (!(EX(w).met || {})[n.id] && ["acq", "friend", "close"].includes(tr)) tr = "stranger"; // 처음 만났으면 아직 이름을 모른다
     const firstMeet = !(EX(w).met || {})[n.id];
@@ -1344,7 +1347,7 @@
     const ex = EX(w), first = !(ex.met || {})[n.id];
     const heard = first && tier(w, n) === "stranger" && !G.isNight(w) ? heardOfMe(w, n) : null; /* 소문으로 먼저 나를 아는 사람 (§10) */
     const bad = heard && (heard.sent || 0) < 0;
-    say("npc", heard ? (bad ? pick(w, ["…당신 얘기는 들었어요.", "아, 그 사람이군요. …무슨 일이에요?"]) : `아, ${titleFor(heard, n)} 분이죠? 얘기 많이 들었어요.`) : greeting(w, n));
+    say("npc", heard ? (bad ? pick(w, ["…당신 얘기는 들었어요.", "아, 그 사람이군요. …무슨 일이에요?"]) : `아, ${titleFor(heard, n)} 분이죠? 얘기 많이 들었어요.`) : greeting(w, n, opener !== "talk"));
     { ex.met = ex.met || {}; /* 처음 만난 사람은 자기소개를 한다 (나쁜 소문을 들었으면 말을 아낀다) */
       if (first && !bad && A.isAdult(n) && !G.isNight(w) && tier(w, n) !== "hostile" && !["spouse", "lover", "family"].includes(tier(w, n))) { say("npc", introduce(w, n)); adjust(w.player, n.id, 1); }
       ex.met[n.id] = ex.met[n.id] || w.day; }

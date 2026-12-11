@@ -1751,6 +1751,13 @@
       const R = W.rites.find((r) => r.a === p.id && r.state === "planned");
       t.check(!!R && A.opinion(g, p.id) >= 30 && (!f || (f.going && f.going.rite === R.id)), `가까운 ${g.name} 사이 ${A.opinion(g, p.id)} · 먼 ${f ? f.name + (f.going ? " 길 떠남" : " 그대로") : "없음"}`);
     } },
+    { id: "approach_greet", name: "먼저 다가와 말을 건 사람은 '바빠요 · 빨리 말해요'로 시작하지 않는다", run(t) {
+      const W = t.w, town = t.town(), p = t.p();
+      const n = W.spawn(town, { race: "dwarf", job: "farmer", ageYears: 40 }); n.parents = []; n.traits.greed = 0.95; n.traits.kindness = 0.1; n.rel[p.id] = 0;
+      n.life = { act: "work", day: W.day, until: 99999 }; W.clock = 10 * 60 - 360;
+      for (let i = 0; i < 6; i++) { const s = S.talk(W, n.id, "approach"), first = (s.lines.find((l) => l.who === "npc") || {}).text || "";
+        t.check(!/바빠|빨리 말해|길게는 못|일이 많네/.test(first), `첫마디: ${first}`); S.endTalk(W, s); if (/바빠|빨리 말해|길게는 못/.test(first)) break; }
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
