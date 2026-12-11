@@ -35,7 +35,7 @@ main에 푸시하면 몇 분 뒤 사이트에 그대로 올라간다(`.github/wo
 - 다른 actor는 자기 작업 폴더와 갈래에서만 일한다:
   `git worktree add ../tandrel-gem -b bot/gem/041 origin/main` 처럼, 갈래 이름은 `bot/<actor>/<지시서 번호>`.
 - 갈래는 원격에 푸시해 둔다(lead가 받아 볼 수 있게). 지시서의 `상태:` 줄은 lead가 main에서 바꾼다.
-- 이 규칙을 쓰기로 하면 `tasks/README.md`의 "main에 커밋·푸시한다"를 "자기 갈래에 푸시하고 lead에게 알린다"로 고친다. 단톡방 밖 환경(웹 채팅 등)은 지금 규칙 그대로 둔다.
+- `tasks/README.md`의 '단톡방 팀에서'에 같은 규칙을 적어 두었다. 단톡방 밖 환경(웹 채팅 등)은 지금 규칙 그대로다.
 - `game/art16.js`는 묶어서 만드는 파일이라 gem만 다시 묶는다. 다른 갈래에서 이 파일이 바뀌어 있으면 lead가 받지 않는다.
 
 ## 4. 각 actor에게 줄 첫 말 (CCCC actor 지시문)
