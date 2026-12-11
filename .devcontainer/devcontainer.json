@@ -11,7 +11,7 @@
   "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/vscode/.local/bin" },
   "forwardPorts": [8848, 8766],
   "portsAttributes": {
-    "8848": { "label": "CCCC 단톡방", "onAutoForward": "silent" },
+    "8848": { "label": "CCCC 단톡방", "onAutoForward": "openBrowser" },
     "8766": { "label": "게임", "onAutoForward": "silent" }
   },
   "postCreateCommand": "bash .devcontainer/setup.sh",

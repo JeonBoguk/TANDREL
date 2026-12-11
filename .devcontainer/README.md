@@ -21,7 +21,7 @@
 ## 단톡방 열기
 
 - Codespace가 켜지면 `start.sh`가 CCCC를 뒤에서 띄운다(로그 `/tmp/cccc.log`).
-- 편집기 아래 **Ports** 탭 → **8848 (CCCC 단톡방)** → 지구본 아이콘(브라우저에서 열기).
+- 단톡방이 새 탭으로 저절로 열린다. 안 열리면(팝업 막힘) **≡ → View → Ports** → **8848 (CCCC 단톡방)** → 지구본 아이콘.
   포트는 기본이 비공개라 내 GitHub 계정으로만 열린다. **Public으로 바꾸지 않는다.**
 - 처음 열면 'Enter access token' 화면이 나온다. `CCCC_WEB_TOKEN`에 넣은 비밀번호를 넣는다. 그 브라우저는 1년 동안 기억한다.
 - 비밀값을 Codespace를 만든 **뒤에** 넣었다면 Codespace를 한 번 껐다 켠다(Stop → Open).
