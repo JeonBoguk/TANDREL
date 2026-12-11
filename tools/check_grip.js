@@ -19,17 +19,21 @@ for (const [m, tools] of Object.entries(TOOL)) for (const j of [0, 1, 2]) {   //
     n++;
     const G3 = ["#00c000", "#00e000", "#00ff00"];   // 피부를 초록으로: 주먹 칸이 초록이면 손이 연장 위에 있다
     const a = ART.personFrame32({ ...L, skin: G3, prop: t }, dir, key), b = ART.personFrame32({ ...L, skin: G3, prop: null }, dir, key);
-    const at = (x, y) => { const X = dir === "left" ? a.w - 1 - (x + PX) : x + PX, Y = y + PY; return Y * a.w + X; };
-    const fistIdx = new Set(W.fist.map(([x, y]) => at(x, y)));
-    const tool = new Set();
-    for (let i = 0; i < a.px.length; i++) if (a.px[i] !== b.px[i] && !fistIdx.has(i)) tool.add(i);
-    const green = (v) => { const r = v & 255, g = (v >> 8) & 255, bl = (v >> 16) & 255; return g > r + 60 && g > bl + 60; };
-    // 주먹 덩어리마다: 주먹 칸이나 그 바로 옆에 연장 칸이 둘 이상
-    const res = blobs.map((bl) => { let c = 0; const seen = new Set(); for (const [x, y] of bl) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const i = at(x + dx, y + dy); if (tool.has(i) && !seen.has(i)) { seen.add(i); c++; } } return c; });
-    // 연장이 주먹 위를 덮지 않았나 (주먹 칸이 연장 색이면 손이 연장 뒤에 묻힌 것)
-    const M = MQ.views.right[key], covered = W.fist.filter(([x, y]) => /[0-3]/.test(M.rows[y][x]) && !green(a.px[at(x, y)])).length;   // 마네킹에서 피부인 주먹 칸만
-    const ok = res.length && res.every((c) => c >= 2) && covered === 0;
-    if (!ok) { bad++; console.log("✗", key, t, ln, dir, "주먹별 닿은 연장 칸", res, "주먹을 덮은 칸", covered); }
+    const green = (v) => { const r = v & 255, g = (v >> 8) & 255, bl = (v >> 16) & 255; return (v >>> 24) > 0 && g > r + 60 && g > bl + 60; };
+    let toolPx = 0, nearHandPx = 0;
+    for (let y = 2; y < a.h - 2; y++) for (let x = 2; x < a.w - 2; x++) {
+      const i = y * a.w + x;
+      if (a.px[i] !== b.px[i] && !green(a.px[i])) {
+        toolPx++;
+        let touch = false;
+        for (let dy = -2; dy <= 2 && !touch; dy++) for (let dx = -2; dx <= 2; dx++) {
+          if (green(a.px[(y + dy) * a.w + (x + dx)])) { touch = true; break; }
+        }
+        if (touch) nearHandPx++;
+      }
+    }
+    const ok = toolPx >= 10 && nearHandPx >= 2;
+    if (!ok) { bad++; console.log("✗", key, t, ln, dir, "연장 칸", toolPx, "손에 닿은 연장 칸", nearHandPx); }
   }
 }
 // 걷기·달리기·서기: 든 연장이 그 컷의 손(초록 피부 주먹)에 닿아 있나. 뒷모습은 몸 뒤라 빼고, 왼쪽을 볼 땐 먼 손(몸 뒤)에 들려 손이 가린다

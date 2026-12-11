@@ -672,7 +672,7 @@
   // 일하는 몸짓: 두 자세 사이에 사이 컷(…2)이나 서기(0)를 넣어 두 장이 깜빡이지 않고 이어지게 (내려치기는 빠르게, 들어 올리기는 천천히)
   const WORK_SEQ = { till: [["till0", 0.45], ["till2", 0.1], ["till1", 0.45], ["till2", 0.2]], ham: [["ham0", 0.28], ["ham2", 0.07], ["ham1", 0.25], ["ham2", 0.12]],
     stir: [["stir0", 0.35], ["stir2", 0.3], ["stir1", 0.35], ["stir2", 0.3]], sweep: [["sweep0", 0.35], ["sweep2", 0.2], ["sweep1", 0.35], ["sweep2", 0.2]],
-    raise: [["raise0", 2], ["raise2", 0.35], ["raise1", 1.1], ["raise2", 0.35]], crouch: [[0, 1.2], ["crouch0", 1.4]],   // 줍기: 숙여 줍기 ↔ 바로 서기 (반쯤 숙인 사이 컷은 어색했다)
+    raise: [["raise0", 2], ["raise2", 0.35], ["raise1", 1.1], ["raise2", 0.35]], crouch: [[0, 1.1], ["crouch1", 0.14], ["crouch0", 1.3], ["crouch1", 0.14]],   // 줍기: 서기 → 반숙임(crouch1) → 쪼그려 줍기(crouch0) → 반숙임
     pray: [[0, 1.4], ["pray0", 2.6], ["pray1", 2.4], ["pray0", 0.8]], read: [["read0", 3], ["read2", 0.3], ["read1", 0.7], ["read2", 0.3]],
     wave: [["wave0", 1.8], [0, 2.2], ["wave1", 1.1], [0, 2.6]] };
   const WORK_LEN = Object.fromEntries(Object.entries(WORK_SEQ).map(([k, v]) => [k, v.reduce((a, q) => a + q[1], 0)]));
@@ -940,45 +940,83 @@
         const [sx, sy] = this.toBuf(f.x, f.y);
         items.push({ d: f.y, f: () => {
           if (f.role === "flag") { this.flagPost(b, f, sx, sy); return; }
-          if (f.hp <= 0) { b.fillStyle = "rgba(20,12,10,0.5)"; b.fillRect(sx - 6, sy - 2, 12, 3); return; }
-          if (f.role === "lord") {   /* 마왕: 세 배 크기, 세 칸으로 나뉜 긴 체력 막대. 셋째 단계엔 둘레에 막 (엮기를 맞으면 걷힌다) */
-            const ph = G.lordPhase(f);
-            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 16, 4, 0, 0, Math.PI * 2); b.fill();
-            const M = G.LORD_MOVES && G.LORD_MOVES[f.move], pose = f.broken > 0 ? "lord_kneel" : f.dash ? "lord_raise" : f.wind > 0 || (f.seq && f.seq.length) ? (M ? "lord_" + M.pose : "boss_lord") : f.after === "slam" && f.rec > 0 ? "lord_slam" : "boss_lord";   /* 무늬마다 몸짓: 들어 올림 · 내려찍음 · 시전 · 부르기 · 휘청 */
-            const lim = realmImg(pose) || realmImg("boss_lord"), lflash = f.hurt > 0 || (f.broken > 0 && Math.floor(this.t * 10) % 2), LA = ANIMT.boss_lord;
-            if (LA) {   /* 마왕 움직임 시트: 무릎 · 돌진 베기 · 예고(들어올리기 · 시전 · 부르기) · 치는 순간(내려찍기 · 쏘기 · 부르기 둘째) · 서기 */
-              const P = M ? M.pose : null, IN = G.fight && G.fight.intro > 0 ? G.fight.intro : 0, n = IN ? (IN > 2.2 ? "idle0" : IN > 1.7 ? "summon0" : "summon1") : f.broken > 0 ? "kneel" :   /* 등장 연출: 두 팔을 벌려 어둠을 일으킨다 */ f.dash ? "charge" : f.swing > 0 ? (P === "raise" ? "slam" : P === "cast" ? "cast1" : P === "summon" ? "summon1" : "idle0")
-                : f.wind > 0 ? (P === "raise" ? "raise" : P === "cast" ? "cast0" : P === "summon" ? "summon0" : "idle0") : f.seq && f.seq.length ? "cast1" : f.after === "slam" && f.rec > 0 ? "slam" : animAt(LA.A.idle, this.t);
-              drawAnim(b, LA, LA.F[n] || LA.F.idle0, sx, sy + 1, false, lflash, this);   /* 마왕은 앞을 본다: 뒤집지 않는다 */
-            } else if (lim) blitFoot(b, lflash && this.whiteFlash ? this.whiteFlash(lim) : lim, sx, sy + 1 - (f.wind > 0 || f.broken > 0 ? 0 : Math.floor(this.t * 2) % 2));   /* 마왕 그림 (tools/art_bld/realm_boss_gen.py): 숨 쉬듯 한 점 들썩 */
+          if (f.hp <= 0) {   /* 사망 쓰러짐 연출: 0.55초 동안 뒤로 밀리며 주저앉아 먼지와 함께 사라진다 */
+            f._dieT = (f._dieT || 0) + (state.dt || 1 / 60);
+            const u = Math.min(1, f._dieT / 0.55);
+            b.fillStyle = "rgba(20,12,10,0.5)"; b.fillRect(sx - 6, sy - 2, 12, 3);
+            if (u < 1) {
+              const alpha = u < 0.5 ? 1 : Math.max(0.05, 1 - (u - 0.5) / 0.5);
+              const flip = w.ppos && w.ppos.x < f.x - 0.1, dir = flip ? -1 : 1;
+              const drop = Math.round(u * 4) / RES, kb = -Math.round(u * 3) / RES * dir;
+              if (u > 0.25 && u < 0.75) drawBeastFx(b, "stomp", sx + kb, sy + 1, flip, this.t);
+              if (f.sp && f.sp.startsWith("b_") && BEASTT.meta && BEASTT.meta[f.sp]) {
+                drawBeast(b, f.sp, 0, sx + kb, sy + 1 + drop, flip, u < 0.14, 0, this, [-1, 1, 2, 1, 0, 0, 0, 0], alpha);
+              } else if (f.sp && ANIMT[f.sp]) {
+                const ANd = ANIMT[f.sp], frd = ANd.F.kneel || ANd.F.hurt || ANd.F.idle0;
+                drawAnim(b, ANd, frd, sx + kb, sy + 1 + drop, flip, u < 0.14, this, alpha);
+              }
+            }
+            return;
+          }
+          if (f.role === "lord") {   /* 마왕: 세 배 크기, 단계별 암흑 오라 · 시전 마법진 · 내려찍기 충격파 · 돌진 잔상 · 스프링 반동 */
+            const ph = G.lordPhase(f), M = G.LORD_MOVES && G.LORD_MOVES[f.move], LP = M ? M.pose : null;
+            const RP = realmPose("boss_lord", { t: this.t, seed: 0, wind: f.wind, swing: f.swing, dash: f.dash, rec: f.rec, hurt: f.hurt, stag: f.stag, broken: f.broken, ph, lordPose: LP, after: f.after, rm: f._rm }); f._rm = RP.rm;
+            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 16 * RP.shS, 4, 0, 0, Math.PI * 2); b.fill();
+            drawRealmFx(b, "boss_lord", RP.fx, sx + RP.dx, sy + 1, false, this.t, ph);
+            const pose = f.broken > 0 ? "lord_kneel" : f.dash ? "lord_raise" : f.wind > 0 || (f.seq && f.seq.length) ? (M ? "lord_" + M.pose : "boss_lord") : f.after === "slam" && f.rec > 0 ? "lord_slam" : "boss_lord";
+            const lim = realmImg(pose) || realmImg("boss_lord"), lflash = f.hurt > 0.05, LA = ANIMT.boss_lord;
+            if (LA) {
+              const IN = G.fight && G.fight.intro > 0 ? G.fight.intro : 0, n = IN ? (IN > 2.2 ? "idle0" : IN > 1.7 ? "summon0" : "summon1") : f.broken > 0 ? "kneel" : f.dash ? "charge" : f.swing > 0 ? (LP === "raise" ? "slam" : LP === "cast" ? "cast1" : LP === "summon" ? "summon1" : "idle0")
+                : f.wind > 0 ? (LP === "raise" ? "raise" : LP === "cast" ? "cast0" : LP === "summon" ? "summon0" : "idle0") : f.seq && f.seq.length ? "cast1" : f.after === "slam" && f.rec > 0 ? "slam" : animAt(LA.A.idle, RP.phase);
+              const frL = LA.F[n] || LA.F.idle0;
+              if (RP.ghost) for (let g = RP.ghost; g >= 1; g--) drawAnim(b, LA, frL, sx + RP.dx - g * 3, sy + 1 + RP.dy, false, false, this, 0.24 / g);
+              drawAnim(b, LA, frL, sx + RP.dx, sy + 1 + RP.dy, false, lflash, this);
+            } else if (lim) blitFoot(b, lflash && this.whiteFlash ? this.whiteFlash(lim) : lim, sx + RP.dx, sy + 1 + RP.dy);
             else this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0) && !(f.broken > 0), false, { scale: 3, flash: lflash });
-            if (ph === 3 && !(f.broken > 0)) { b.strokeStyle = "rgba(180,148,184,0.55)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy - 34, 20, 40, 0, 0, Math.PI * 2); b.stroke(); }
+            if (ph === 3 && !(f.broken > 0)) {   /* 3단계 픽셀 룬 보호막 (공전하는 룬 점선) */
+              for (let i = 0; i < 16; i++) {
+                const a = (i / 16) * Math.PI * 2 + this.t * 1.4, rx2 = Math.round(sx + Math.cos(a) * 21), ry2 = Math.round(sy - 34 + Math.sin(a) * 38);
+                b.fillStyle = i % 2 ? "rgba(220,180,245,0.82)" : "rgba(150,104,196,0.68)";
+                b.fillRect(rx2, ry2, 1.5, 1.5);
+              }
+            }
             const top = sy - (LA ? LA.F.idle0.h / RES + 6 : lim ? lim.height / RES + 6 : 120);   /* 체력은 화면 아래 긴 막대(ui.js renderBossBar)로 */
             if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, top - 12, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, top - 11, 2, 4); b.fillRect(sx - 1, top - 6, 2, 2); }
             return;
           }
-          if (f.role === "captain") {   /* 관문의 대장: 두 배 크기, 머리 위 긴 체력 막대 */
-            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 11, 3, 0, 0, Math.PI * 2); b.fill();
-            const OA = ANIMT[f.sp], oim = realmImg(f.sp || "boss_officer") || realmImg("boss_officer"), otop = OA ? sy - OA.F.idle0.h / RES - 8 : oim ? sy - oim.height / RES - 8 : sy - 84;   /* 요새 간부 그림: 요새 속성대로 */
-            if (OA) {   /* 간부 움직임 시트: 맞음 · 치기 · 들이기 · 거두기 · 걷기 · 서기, 나를 바라본다 */
+          if (f.role === "captain") {   /* 요새 간부: 연속 보행 위상 · 스프링 돌진/반동 · 속성별 오라/잔상/폭발 */
+            const OA = ANIMT[f.sp], oim = realmImg(f.sp || "boss_officer") || realmImg("boss_officer"), otop = OA ? sy - OA.F.idle0.h / RES - 8 : oim ? sy - oim.height / RES - 8 : sy - 84;
+            if (OA) {
               const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
-              const n = f.hurt > 0 || f.stag > 0.25 ? "hurt" : f.swing > 0 ? "atk1" : f.wind > 0 ? "atk0" : f.rec > 0 ? "atk2" : animAt(mv ? OA.A.walk : OA.A.idle, this.t + f.x * 0.37);
-              drawAnim(b, OA, OA.F[n] || OA.F.idle0, sx, sy + 1, w.ppos && w.ppos.x < f.x - 0.1, f.hurt > 0.05, this);
-            } else if (oim) blitFoot(b, f.hurt > 0 && this.whiteFlash ? this.whiteFlash(oim) : oim, sx, sy + 1 - (f.wind > 0 ? 0 : Math.floor(this.t * 2 + 1) % 2));
-            else this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0), false, { scale: 2, flash: f.hurt > 0 });
+              const oflip = w.ppos && w.ppos.x < f.x - 0.1, odir = oflip ? -1 : 1;
+              const RP = realmPose(f.sp, { t: this.t, seed: (f.id || 1) * 0.73, mv, flip: oflip, wind: f.wind, swing: f.swing, dash: f.dash, rec: f.rec, hurt: f.hurt, stag: f.stag, rm: f._rm }); f._rm = RP.rm;
+              const n = f.hurt > 0 || f.stag > 0.25 ? "hurt" : f.swing > 0 || f.dash ? "atk1" : f.wind > 0 ? "atk0" : f.rec > 0 ? "atk2" : animAt(mv ? OA.A.walk : OA.A.idle, RP.phase);
+              const frO = OA.F[n] || OA.F.idle0;
+              b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 11 * RP.shS, 3, 0, 0, Math.PI * 2); b.fill();
+              drawRealmFx(b, f.sp, RP.fx, sx + RP.dx * odir, sy + 1, oflip, this.t, 1);
+              if (RP.ghost) drawAnim(b, OA, frO, sx + (RP.dx - 3) * odir, sy + 1 + RP.dy, oflip, false, this, 0.28);
+              drawAnim(b, OA, frO, sx + RP.dx * odir, sy + 1 + RP.dy, oflip, f.hurt > 0.05, this);
+            } else {
+              b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 11, 3, 0, 0, Math.PI * 2); b.fill();
+              if (oim) blitFoot(b, f.hurt > 0 && this.whiteFlash ? this.whiteFlash(oim) : oim, sx, sy + 1 - (f.wind > 0 ? 0 : Math.floor(this.t * 2 + 1) % 2));
+              else this.person(b, f.n, sx, sy, "down", !(f.wind > 0) && !(f.rec > 0), false, { scale: 2, flash: f.hurt > 0 });
+            }
             b.fillStyle = "#1a1410"; b.fillRect(sx - 15, otop, 30, 4); b.fillStyle = "#e0604a"; b.fillRect(sx - 14, otop + 1, Math.round(28 * Math.max(0, f.hp / f.max)), 2);
             if (f.wind > 0 && f.move === "shot" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, otop - 11, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, otop - 10, 2, 4); b.fillRect(sx - 1, otop - 5, 2, 2); }
             return;
           }
-          if (foe && f.sp && f.sp.startsWith("b_") && BEASTT.meta && BEASTT.meta[f.sp]) {   /* 마수: 0 서기 · 1 움직임 · 2 예고 · 3 덮치기. 나를 바라보고, 박쥐는 떠서 출렁인다 */
+          if (foe && f.sp && f.sp.startsWith("b_") && BEASTT.meta && BEASTT.meta[f.sp]) {   /* 마수: 종별 보행 · 도약 · 날갯짓 · 예고 떨림 · 덮치기 여운 · 피격 밀림 */
             const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
-            const fr = f.wind > 0 ? 2 : f.dash || f.rec > 0.3 ? 3 : mv || f.fly ? Math.floor(this.t * (f.fly ? 8 : 6) + f.x) % 2 : 0, me = w.ppos, flip = me && me.x < f.x - 0.1;
-            const lift = f.fly ? 10 + Math.round(Math.sin(this.t * 6 + f.x) * 2) : 0, M = BEASTT.meta[f.sp].f[fr], hw = M.w / RES / 2;
-            const rx = Math.max(6, hw * 0.8), ry = f.sp === "b_golem" ? 4 : 3;
+            const me = w.ppos, flip = me && me.x < f.x - 0.1, dir = flip ? -1 : 1;
+            const P = beastPose(f.sp, { t: this.t, seed: (f.id || f.x || 0) * 1.37, mv, fly: f.fly, flip, wind: f.wind, dash: f.dash, rec: f.rec, hurt: f.hurt, stag: f.stag, bm: f._bm }); f._bm = P.bm;
+            const M = BEASTT.meta[f.sp].f[P.fr], hw = M.w / RES / 2;
+            const rx = Math.max(5, hw * 0.8 * P.shS), ry = f.sp === "b_golem" ? 4 : 3;
             b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, rx, ry - 1, 0, 0, Math.PI * 2); b.fill();
             b.strokeStyle = "rgba(224,72,58,0.85)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy, rx + 2, ry, 0, 0, Math.PI * 2); b.stroke();   /* 적 발밑 붉은 고리 (내 발밑 노란 고리와 짝): 어두운 마계 땅에서 마수가 묻히지 않게 */
-            const d = drawBeast(b, f.sp, fr, sx, sy + 1 - lift, flip, f.hurt > 0 || f.stag > 0.25, 0, this);
-            const top = sy - (d ? d.h : 16) - lift - 5, bw = f.sp === "b_golem" ? 20 : 14;
+            drawBeastFx(b, P.fx, sx + P.dx * dir, sy + 1, flip, this.t);
+            if (P.ghost) drawBeast(b, f.sp, P.fr, sx + (P.dx - 2.5) * dir, sy + 1 + P.dy, flip, false, 0, this, P.rig, 0.28);
+            const d = drawBeast(b, f.sp, P.fr, sx + P.dx * dir, sy + 1 + P.dy, flip, f.hurt > 0 || f.stag > 0.25, 0, this, P.rig);
+            const lift = Math.max(0, -P.dy), top = sy - (d ? d.h : 16) - lift - 5, bw = f.sp === "b_golem" ? 20 : 14;
             b.fillStyle = "#1a1410"; b.fillRect(sx - bw / 2, top, bw, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - bw / 2 + 1, top + 1, Math.round((bw - 2) * Math.max(0, f.hp / (f.max || 3))), 1);
             if (f.wind > 0 && f.role !== "pounce" && f.role !== "bat" && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, top - 11, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, top - 10, 2, 4); b.fillRect(sx - 1, top - 5, 2, 2); }
             if (f.frozen > 0) { b.strokeStyle = (ELc.frost || {}).color || "#8fd0f0"; b.lineWidth = 1; b.strokeRect(sx - hw - 1, top + 4, hw * 2 + 2, sy - top - 2); }
@@ -987,14 +1025,15 @@
           }
           const dim = foe && f.sp && f.role !== "captain" && f.role !== "lord" ? realmImg(f.sp) : null;
           const AN = foe && f.sp && ANIMT[f.sp];
-          if (AN && f.role !== "captain" && f.role !== "lord") {   /* 병사 움직임: 맞음 · 치기(swing · 돌진) · 들이기(예고) · 거두기(빈틈) · 걷기 · 서기. 나를 바라본다 */
+          if (AN && f.role !== "captain" && f.role !== "lord") {   /* 병사 움직임: 연속 보행 위상(f.x 왜곡 제거) · 스프링 돌진/반동 */
             const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
-            const n = f.hurt > 0 || f.stag > 0.25 ? "hurt" : f.swing > 0 || f.dash ? "atk1" : f.wind > 0 ? "atk0" : f.rec > 0 ? "atk2" : animAt(mv ? AN.A.walk : AN.A.idle, this.t + f.x * 0.37);
-            const fr = AN.F[n] || AN.F.idle0, me = w.ppos, flip = me && me.x < f.x - 0.1, im = f.hurt > 0.05 ? this.whiteFlash(AN.im) : AN.im;
-            const fw = fr.w / RES, fh = fr.h / RES, ox = fr.ax / RES, fy = sy + 1;
-            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 1, 6, 2, 0, 0, Math.PI * 2); b.fill();
-            if (flip) { b.save(); b.translate(Math.round(sx * RES) / RES, 0); b.scale(-1, 1); b.drawImage(im, fr.x, fr.y, fr.w, fr.h, -ox, Math.round((fy - fh) * RES) / RES, fw, fh); b.restore(); }
-            else b.drawImage(im, fr.x, fr.y, fr.w, fr.h, Math.round((sx - ox) * RES) / RES, Math.round((fy - fh) * RES) / RES, fw, fh);
+            const me = w.ppos, flip = me && me.x < f.x - 0.1, sdir = flip ? -1 : 1;
+            const RP = realmPose(f.sp, { t: this.t, seed: (f.id || 1) * 0.91, mv, flip, wind: f.wind, swing: f.swing, dash: f.dash, rec: f.rec, hurt: f.hurt, stag: f.stag, rm: f._rm }); f._rm = RP.rm;
+            const n = f.hurt > 0 || f.stag > 0.25 ? "hurt" : f.swing > 0 || f.dash ? "atk1" : f.wind > 0 ? "atk0" : f.rec > 0 ? "atk2" : animAt(mv ? AN.A.walk : AN.A.idle, RP.phase);
+            const fr = AN.F[n] || AN.F.idle0;
+            b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 1, 6 * RP.shS, 2, 0, 0, Math.PI * 2); b.fill();
+            drawRealmFx(b, f.sp, RP.fx, sx + RP.dx * sdir, sy + 1, flip, this.t, 1);
+            drawAnim(b, AN, fr, sx + RP.dx * sdir, sy + 1 + RP.dy, flip, f.hurt > 0.05, this);
             const top = sy - AN.F.idle0.h / RES - 5;   /* 막대는 서기 칸 높이에 고정 (몸짓마다 출렁이지 않게) */
             b.fillStyle = "#1a1410"; b.fillRect(sx - 7, top, 14, 3); b.fillStyle = "#e0604a"; b.fillRect(sx - 6, top + 1, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
             if (f.wind > 0 && (f.wind > 0.15 || Math.floor(this.t * 20) % 2)) { b.fillStyle = "#1a1410"; b.fillRect(sx - 2, top - 11, 4, 9); b.fillStyle = "#ffd84a"; b.fillRect(sx - 1, top - 10, 2, 4); b.fillRect(sx - 1, top - 5, 2, 2); }
@@ -1911,40 +1950,45 @@
       let ht;
       if (this.lamps && !L.kid) { let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); } if (pr === "lantern" || L.held === "lantern") this.lamps.push([sx * RES - 9, sy * RES - 15, n.id]); }
       if (ART && ART.personFrame32) { // 32×48 (판 40×56, 발끝 (20, 55)): 버퍼 해상도 그대로 찍는다
-        let frame = moving ? (state && state.running && MQ32W() ? RUN4[Math.floor(this.t * 12 + n.id) % 4] : WALK8[Math.floor(this.t * 10 + n.id) % 8]) : 0;   // 걸음 8컷 (디딤·반걸음·서기), 달리기 4컷
-        if (isPlayer && (dir === "left" || dir === "right")) this.lastHDir = dir;
+        const busy = isPlayer && (this.castT > 0 || this.swing > 0 || this.actT > 0 || this.pickT > 0);
+        const HP = humanPose({ t: this.t, seed: (n && n.id || 0) * 1.17 + 0.5, moving, running: !!(state && state.running), isPlayer, work: !!(state && state.work && !L.kid), busy, flash: !!(state && state.flash), dir: dir || "down", hm: n && n._hm });
+        if (n) n._hm = HP.hm;
+        let pDir = HP.dir;
+        let frame = moving ? (state && state.running && MQ32W() ? RUN4[HP.walkIdx % 4] : WALK8[HP.walkIdx % 8]) : 0;   // 연속 위상 걸음 8컷 · 달리기 4컷
+        if (isPlayer && (pDir === "left" || pDir === "right")) this.lastHDir = pDir;
         if (isPlayer && this.castT > 0 && MQ32W()) {   // 마법 시전: cast0(영창) → cast2(증폭) → cast1(방출)
           const p = Math.max(0, Math.min(1, 1 - this.castT / 0.45));
           frame = p < 0.34 ? "cast0" : p < 0.68 ? "cast2" : "cast1";
-          if (dir !== "left" && dir !== "right") dir = this.lastHDir || "right";
+          if (pDir !== "left" && pDir !== "right") pDir = this.lastHDir || "right";
           const cProp = L.held === "staff" || L.held === "wand" ? L.held : null;
           L = { ...L, workProp: cProp, castCol: this.castCol || "#a87ce8", key: L.key + "|cast|" + (cProp || "hand") + "|" + (this.castCol || "") };
         } else if (isPlayer && this.swing > 0 && MQ32W()) {   // 근접 공격: atk0(예비) → atk2(베기) → atk1(마무리)
           const p = Math.max(0, Math.min(1, 1 - this.swing / (this.swingMax || 0.28)));
           frame = p < 0.28 ? "atk0" : p < 0.64 ? "atk2" : "atk1";
-          if (dir !== "left" && dir !== "right") dir = this.lastHDir || "right";
+          if (pDir !== "left" && pDir !== "right") pDir = this.lastHDir || "right";
           const aProp = L.held && L.held !== "none" ? L.held : null;
           L = { ...L, workProp: aProp, slashCol: this.slashCol || null, key: L.key + "|atk|" + (aProp || "hand") + "|" + (this.slashCol || "") };
         } else if (isPlayer && this.actT > 0 && WORK_SEQ[this.actMo] && MQ32W()) {   /* 일 단계 세상 행동: 그 행동의 몸짓 한 번 (갈기·숙이기·손짓…) */
           frame = workFrame(this.actMo, 0.9 - this.actT) || 0;
-          if (dir !== "left" && dir !== "right") dir = this.lastHDir || "right";
+          if (pDir !== "left" && pDir !== "right") pDir = this.lastHDir || "right";
           const prop = this.actMo === "till" ? "hoe" : this.actMo === "ham" ? "hammer" : this.actMo === "read" ? "book" : this.actMo === "sweep" ? "broom" : this.actMo === "stir" ? "ladle" : null;
           L = { ...L, workProp: prop, key: L.key + "|act|" + this.actMo + (prop || "") };
         } else if (isPlayer && this.pickT > 0 && MQ32W()) {   // 줍기: 줍는 쪽(네 방향)을 보고 숙여 줍고(crouch0) 바로 선다
-          const p = 1 - this.pickT / 0.7; frame = p < 0.15 || p > 0.85 ? 0 : "crouch0"; dir = this.pickDir;
+          const p = 1 - this.pickT / 0.7; frame = p < 0.10 || p > 0.90 ? 0 : p < 0.24 || p > 0.76 ? "crouch1" : "crouch0"; pDir = this.pickDir;
           L = { ...L, workProp: null, key: L.key + "|pick" };
         }
-        if (state && state.work && !moving && !L.kid && (dir === "left" || dir === "right") && MQ32W()) {   // 일하는 몸짓
+        if (state && state.work && !moving && !L.kid && (dir === "left" || dir === "right") && MQ32W()) {   // 일하는 몸짓 (자연스러운 숨고르기 포함)
           let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); }
           const wm = WORK_MOTION(n.job, pr);
-          if (wm) { frame = workFrame(wm[0], this.t + (n.id % 17) * 0.37); if (frame) L = { ...L, workProp: wm[1], pot: !!wm[2], key: L.key + "|w" + wm[1] + (wm[2] ? "p" : "") }; }
+          if (wm && !HP.workPaused) { frame = workFrame(wm[0], HP.workT); if (frame) L = { ...L, workProp: wm[1], pot: !!wm[2], key: L.key + "|w" + wm[1] + (wm[2] ? "p" : "") }; }
         }
-        const spr = person32(n, L, dir || "down", frame);
+        let spr = person32(n, L, pDir || "down", frame);
+        if (frame === 0 && HP.mod !== "base") spr = humanVariant(spr, HP.mod);
         const sc = (L.kid ? 0.75 : 1) * ((state && state.scale) || 1); ht = Math.round(24 * sc);   /* scale: 관문 대장처럼 큰 몸 */
         b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
         const fax = spr.width / 2, fay = spr.height - 1;   // 발끝 (판 40×56이면 (20, 55), 여백 둔 88×80이면 (44, 79))
         const srcImg = state && state.flash ? this.whiteFlash(spr) : spr;
-        b.drawImage(srcImg, Math.round(sx * RES - fax * sc), Math.round(sy * RES - fay * sc), Math.round(spr.width * sc), Math.round(spr.height * sc));
+        b.drawImage(srcImg, Math.round((sx + HP.dx) * RES - fax * sc), Math.round(sy * RES - fay * sc), Math.round(spr.width * sc), Math.round(spr.height * sc));
         b.restore();
       } else if (ART) {
         const frame = moving ? Math.floor(this.t * 7 + n.id) % 4 : 0, spr = person16(n, L, dir || "down", frame);
@@ -2005,12 +2049,13 @@
       }
       const flip = a.vx < 0 ? -1 : 1, hop = Math.abs(a.vx) + Math.abs(a.vy) > 0.2 ? (Math.floor(this.t * 10 + a.id) % 2) : 0;
       const sn = a.sheet || "f_" + a.type;   /* 가축은 l_* 시트 (docs/RANCH.md 10) */
-      if (BEASTT.meta && BEASTT.meta[sn]) {   /* 들판 동물 시트: 걸으면 서기 · 움직임, 쫓다 문 뒤엔 덮치기, 달아나면 덮치기 칸(뜀) · 놀람, 닭은 가끔 쫀다. 가축은 서 있을 때 가끔 풀을 뜯고(2) 맞으면 놀란다(3) */
-        const mv = Math.abs(a.vx) + Math.abs(a.vy) > 0.2, run = a.state === "flee" || a.state === "chase", vr = a.vari ?? a.id;
-        const fr = a.sheet && a.hurt > 0 ? 3 : a.state === "chase" && a.cd > 0.55 ? 3 : a.state === "flee" ? (Math.floor(this.t * 8 + a.id) % 2 ? 3 : 1) : mv ? Math.floor(this.t * (run ? 10 : a.sheet ? 4 : 6) + a.id) % 2 : (a.type === "chicken" || a.sheet) && Math.floor(this.t * (a.sheet ? 0.25 : 0.7) + vr) % 3 === 0 ? 2 : 0;
-        const M = BEASTT.meta[sn].f[fr];
-        b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, Math.max(3, M.w / RES / 2.4), 2, 0, 0, Math.PI * 2); b.fill();
-        drawBeast(b, sn, fr, sx, sy + 1, flip < 0, a.hurt > 0, vr, this);
+      if (BEASTT.meta && BEASTT.meta[sn]) {   /* 들판 동물 · 가축 시트: 종별 보행 · 뜀 · 풀 뜯기/쪼기 · 호흡 · 피격 밀림 */
+        const mv = Math.abs(a.vx) + Math.abs(a.vy) > 0.2, vr = a.vari ?? a.id, fl = flip < 0, dir = fl ? -1 : 1;
+        const P = beastPose(sn, { t: this.t, seed: vr * 1.13, mv, flip: fl, hurt: a.hurt, state: a.state, cd: a.cd, isFarm: !!a.sheet, bm: a._bm }); a._bm = P.bm;
+        const M = BEASTT.meta[sn].f[P.fr];
+        b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, Math.max(3, M.w / RES / 2.4 * P.shS), 2, 0, 0, Math.PI * 2); b.fill();
+        drawBeastFx(b, P.fx, sx + P.dx * dir, sy + 1, fl, this.t);
+        drawBeast(b, sn, P.fr, sx + P.dx * dir, sy + 1 + P.dy, fl, a.hurt > 0, vr, this, P.rig);
         return;
       }
       if (root.Spr16) {
@@ -2355,11 +2400,345 @@
   if (typeof fetch !== "undefined" && typeof Image !== "undefined") for (const k of ["s_spear", "s_archer", "s_shield", "s_shaman", "o_fire", "o_frost", "o_storm", "o_shadow", "o_wind", "boss_lord"]) fetch(`tex/realm/anim/${k}.json`).then((r) => r.json()).then((m) => {
     const im = new Image(); im.onload = () => { const F = {}; for (const f of m.frames) F[f.name] = f; ANIMT[k] = { im, F, A: m.anims }; }; im.src = `tex/realm/anim/${k}.png`;
   }).catch(() => {});
-  /** 움직임 시트의 칸 하나를 발자리 (fx, fy)에, flip이면 좌우를 뒤집어 */
-  function drawAnim(b, AN, fr, fx, fy, flip, flash, view) {
+  /** 움직임 시트의 칸 하나를 발자리 (fx, fy)에, flip이면 좌우를 뒤집어 (ghostAlpha < 1이면 잔상) */
+  function drawAnim(b, AN, fr, fx, fy, flip, flash, view, ghostAlpha) {
     const im = flash ? view.whiteFlash(AN.im) : AN.im, fw = fr.w / RES, fh = fr.h / RES, ox = fr.ax / RES;
-    if (flip) { b.save(); b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); b.drawImage(im, fr.x, fr.y, fr.w, fr.h, -ox, Math.round((fy - fh) * RES) / RES, fw, fh); b.restore(); }
+    b.save();
+    if (ghostAlpha !== undefined && ghostAlpha < 1) b.globalAlpha = ghostAlpha;
+    if (flip) { b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); b.drawImage(im, fr.x, fr.y, fr.w, fr.h, -ox, Math.round((fy - fh) * RES) / RES, fw, fh); }
     else b.drawImage(im, fr.x, fr.y, fr.w, fr.h, Math.round((fx - ox) * RES) / RES, Math.round((fy - fh) * RES) / RES, fw, fh);
+    b.restore();
+  }
+  /* 마왕 · 간부 · 병사 연속 위상 · 스프링 반동 · 속성 연출 믹서 (f.x 위상 왜곡 제거 + 묵직한 타격/돌진/오라) */
+  /* 비로봇(Anti-Robotic) 유기적 모션 엔진:
+   * - 개체별 결정론적 PRNG(rng)로 반복 주기 · 템포 드리프트(±12%) · 비반복 마르코프 대기 행동(look/sniff/swish/shift/threat)을 생성
+   * - 방향 전환(turnT) 착지 감쇠 · 공격 바리에이션(0 기본 · 1 강공/잔상 · 2 빠른 치고 빠지기) · 사망 쓰러짐을 통합 지원 */
+  function organicRand(st) {
+    st.rng = ((st.rng || 1234567) * 1664525 + 1013904223) >>> 0;
+    return (st.rng & 0xffff) / 65536;
+  }
+  function stepOrganic(st, dt, isIdle, flip, pool) {
+    if (st.tempoMod === undefined) {
+      st.tempoMod = 0.90 + organicRand(st) * 0.20;
+      st.driftT = 1.5 + organicRand(st) * 2.5;
+      st.idleAct = "breathe";
+      st.idleT = 0.9 + organicRand(st) * 1.4;
+      st.idleDur = st.idleT;
+      st.turnT = 0;
+      st.lastFlip = flip;
+      st.atkVar = 0;
+    }
+    /* 느린 생체 템포 드리프트 (같은 종 둘이 나란히 걸어도 기계적으로 동기화되지 않게) */
+    st.driftT -= dt;
+    if (st.driftT <= 0) {
+      st.tempoTarget = 0.88 + organicRand(st) * 0.24;
+      st.driftT = 2.0 + organicRand(st) * 3.0;
+    }
+    st.tempoMod += ((st.tempoTarget || 1.0) - st.tempoMod) * Math.min(1, dt * 1.6);
+    /* 방향 전환 시 0.18초 자연스러운 무게중심 턴 */
+    if (flip !== undefined && st.lastFlip !== undefined && flip !== st.lastFlip) st.turnT = 0.18;
+    st.lastFlip = flip;
+    if (st.turnT > 0) st.turnT = Math.max(0, st.turnT - dt);
+    /* 비반복 마르코프 대기 행동 큐 (같은 습성을 두 번 연속 고르지 않음) */
+    if (isIdle) {
+      st.idleT -= dt;
+      if (st.idleT <= 0) {
+        const list = pool || ["breathe", "look", "swish", "shift"];
+        let pick = list[Math.floor(organicRand(st) * list.length)];
+        if (pick === st.idleAct && list.length > 1) pick = list[(list.indexOf(pick) + 1 + Math.floor(organicRand(st) * (list.length - 1))) % list.length];
+        st.idleAct = pick;
+        st.idleDur = pick === "breathe" ? 1.3 + organicRand(st) * 1.6 : pick === "threat" ? 0.75 + organicRand(st) * 0.35 : 0.85 + organicRand(st) * 0.95;
+        st.idleT = st.idleDur;
+      }
+    } else {
+      st.idleAct = "breathe";
+      st.idleT = 0.6 + organicRand(st) * 0.8;
+    }
+  }
+  /* 인간 · NPC 비로봇 유기적 모션 엔진 (stepOrganic 공유):
+   * - 개체별 보행 템포 드리프트(±10%) · 연속 보행 위상(걷기↔달리기 끊김 방지)
+   * - NPC 비반복 마르코프 대기(호흡 · 자연스러운 시선 돌리기 · 체중 이동 · 작업 중 짧은 숨고르기)
+   * - 방향 전환 착지 감쇠 · 피격 임계 감쇠 스프링 (플레이어는 조작 방향을 절대 덮어쓰지 않음) */
+  const HUMAN_VAR = new Map();
+  function humanVariant(spr, mode) {
+    if (!mode || mode === "base" || typeof document === "undefined") return spr;
+    const key = `${spr._hk || (spr._hk = ++HUMAN_VAR._seq)}|${mode}`;
+    let hit = HUMAN_VAR.get(key); if (hit) return hit;
+    const W = spr.width, H = spr.height;
+    const sc = document.createElement("canvas"); sc.width = W; sc.height = H;
+    const sg = sc.getContext("2d"); sg.imageSmoothingEnabled = false;
+    sg.drawImage(spr, 0, 0);
+    const sd = sg.getImageData(0, 0, W, H).data;
+    let y0 = H, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (sd[(y * W + x) * 4 + 3] >= 128) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (y1 <= y0 + 6) return spr;
+    const bh = y1 - y0 + 1;
+    /* 허리/무릎 위쪽(상체+머리)만 1px 내려앉거나 미세하게 기울여 발끝은 지면에 100% 고정 */
+    const ym = y0 + Math.round(bh * 0.68);
+    const oc = document.createElement("canvas"); oc.width = W; oc.height = H;
+    const og = oc.getContext("2d"); og.imageSmoothingEnabled = false;
+    const oi = og.createImageData(W, H), od = oi.data;
+    const copyRow = (sy, dy, dx = 0) => {
+      if (sy < 0 || sy >= H || dy < 0 || dy >= H) return;
+      for (let x = 0; x < W; x++) {
+        const tx = x + dx; if (tx < 0 || tx >= W) continue;
+        const si = (sy * W + x) * 4, di = (dy * W + tx) * 4;
+        od[di] = sd[si]; od[di + 1] = sd[si + 1]; od[di + 2] = sd[si + 2]; od[di + 3] = sd[si + 3];
+      }
+    };
+    if (mode === "breathe") {
+      for (let y = ym + 1; y < H; y++) copyRow(y, y, 0);
+      for (let y = 0; y < ym; y++) copyRow(y, y + 1, 0);
+    } else if (mode === "shift_r" || mode === "shift_l") {
+      const dx = mode === "shift_r" ? 1 : -1;
+      for (let y = ym; y < H; y++) copyRow(y, y, 0);
+      for (let y = 0; y < ym; y++) copyRow(y, y, dx);
+    } else {
+      return spr;
+    }
+    /* 이음매 주변 외곽선 보전 (#2a2226) */
+    const op = (x, y) => x >= 0 && x < W && y >= 0 && y < H && od[(y * W + x) * 4 + 3] >= 128;
+    const r0 = Math.max(1, ym - 2), r1 = Math.min(H - 2, ym + 2);
+    for (let y = r0; y <= r1; y++) for (let x = 1; x < W - 1; x++) {
+      if (!op(x, y)) continue;
+      if (!(op(x, y - 1) && op(x, y + 1) && op(x - 1, y) && op(x + 1, y))) {
+        const i = (y * W + x) * 4;
+        if (od[i] + od[i + 1] + od[i + 2] >= 165) { od[i] = 42; od[i + 1] = 34; od[i + 2] = 38; od[i + 3] = 255; }
+      }
+    }
+    og.putImageData(oi, 0, 0);
+    if (HUMAN_VAR.size > 640) HUMAN_VAR.clear();
+    HUMAN_VAR.set(key, oc);
+    return oc;
+  }
+  HUMAN_VAR._seq = 0;
+  function humanPose(o) {
+    const t = o.t || 0, seed = o.seed || 0, moving = !!o.moving, running = !!o.running;
+    const isPlayer = !!o.isPlayer, work = !!o.work, flash = !!o.flash, dir = o.dir || "down";
+    const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+    let hm = o.hm;
+    if (!hm) {
+      hm = { lt: t, walkP: seed * 1.9, breathP: seed * 2.7, workP: seed * 1.3, workRestT: 0, workRunT: 2.8 + (seed % 3), rng: Math.floor((seed + 3.17) * 8191) >>> 0, kbX: 0, kbV: 0, pFlash: false, lastDir: dir, turnT: 0 };
+    }
+    const dt = o.dt !== undefined ? o.dt : clamp(t - hm.lt, 0, 0.08);
+    hm.lt = t;
+
+    const isIdle = !moving && !work && !o.busy;
+    const pool = isPlayer ? ["breathe", "shift"] : ["breathe", "look_l", "look_r", "shift", "breathe"];
+    stepOrganic(hm, dt, isIdle, dir, pool);
+
+    /* 방향 전환 시 0.14초 자연스러운 착지 감쇠 */
+    if (dir !== hm.lastDir) hm.turnT = 0.14;
+    hm.lastDir = dir;
+    if (hm.turnT > 0) hm.turnT = Math.max(0, hm.turnT - dt);
+
+    /* 피격 시 임계 감쇠 반동 스프링 */
+    if (flash && !hm.pFlash) { hm.kbX -= 1.2; hm.kbV -= 20; }
+    hm.pFlash = flash;
+    hm.kbV += (-90 * hm.kbX - 16 * hm.kbV) * dt;
+    hm.kbX = clamp(hm.kbX + hm.kbV * dt, -3.5, 3.5);
+
+    /* 연속 보행 · 호흡 위상 (개체별 생체 템포 드리프트 적용) */
+    const tempo = isPlayer ? 1.0 : hm.tempoMod;
+    if (moving) hm.walkP = (hm.walkP + dt * (running ? 12 : 10) * tempo) % 1000;
+    hm.breathP = (hm.breathP + dt * 0.42 * tempo) % 1000;
+
+    /* 작업 중 자연스러운 숨고르기 (3~5초 작업 후 0.8~1.5초 휴식) */
+    let workPaused = false;
+    if (work && !moving) {
+      if (hm.workRestT > 0) {
+        hm.workRestT -= dt;
+        workPaused = true;
+      } else {
+        hm.workP = (hm.workP + dt * tempo) % 1000;
+        hm.workRunT -= dt;
+        if (hm.workRunT <= 0) {
+          hm.workRestT = 0.8 + organicRand(hm) * 0.7;
+          hm.workRunT = 2.8 + organicRand(hm) * 2.4;
+          workPaused = true;
+        }
+      }
+    }
+
+    /* 자연스러운 시선 돌리기 (NPC 대기 중에만, 플레이어 방향은 절대 건드리지 않음) */
+    let outDir = dir, mod = "base";
+    if (isIdle) {
+      if (!isPlayer && (hm.idleAct === "look_l" || hm.idleAct === "look_r")) {
+        if (dir === "down") outDir = hm.idleAct === "look_l" ? "left" : "right";
+        else if (dir === "left" || dir === "right") mod = hm.idleAct === "look_l" ? "shift_l" : "shift_r";
+      } else if (hm.idleAct === "shift") {
+        mod = Math.sin(hm.breathP * Math.PI * 2) >= 0 ? "shift_r" : "shift_l";
+      } else if (Math.sin(hm.breathP * Math.PI * 2) < -0.35) {
+        mod = "breathe";
+      }
+    } else if (workPaused && Math.sin(hm.breathP * Math.PI * 2) < -0.25) {
+      mod = "breathe";
+    }
+    if (hm.turnT > 0 && !moving) mod = "breathe";
+
+    const kDir = outDir === "left" ? -1 : 1;
+    return {
+      walkIdx: Math.floor(hm.walkP),
+      workT: hm.workP,
+      workPaused,
+      dir: outDir,
+      mod,
+      dx: Math.round(hm.kbX * kDir) / RES,
+      idleAct: hm.idleAct,
+      tempo,
+      hm,
+    };
+  }
+  const REALM_EL = {
+    o_fire:   { c0: "#ff8c32", c1: "#ffd870", ring: "rgba(240,118,46,0.72)", kind: "fire" },
+    o_frost:  { c0: "#86c8e8", c1: "#e6f6ff", ring: "rgba(134,200,232,0.72)", kind: "frost" },
+    o_storm:  { c0: "#e8c84a", c1: "#fff6be", ring: "rgba(232,200,74,0.72)", kind: "storm" },
+    o_shadow: { c0: "#8a62b0", c1: "#d4b8f0", ring: "rgba(138,98,176,0.72)", kind: "shadow" },
+    o_wind:   { c0: "#7ec89a", c1: "#d8f6e2", ring: "rgba(126,200,154,0.72)", kind: "wind" },
+    s_shaman: { c0: "#8a62b0", c1: "#d4b8f0", ring: "rgba(138,98,176,0.55)", kind: "shadow" },
+    boss_lord:{ c0: "#a864c8", c1: "#f0c8ff", ring: "rgba(180,110,210,0.78)", kind: "lord" },
+  };
+  function realmPose(sp, o) {
+    const t = o.t || 0, seed = o.seed || 0, mv = !!o.mv, S = 1 / RES;
+    const wind = o.wind || 0, swing = o.swing || 0, dash = !!o.dash, rec = o.rec || 0;
+    const hurt = o.hurt || 0, stag = o.stag || 0, broken = o.broken || 0, ph = o.ph || 1;
+    const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+    let rm = o.rm;
+    if (!rm) rm = { lt: t, phase: seed * 1.31, rng: Math.floor((seed + 1.13) * 9973) >>> 0, kbX: 0, kbV: 0, slamY: 0, slamV: 0, pHurt: false, pAtk: false, pSlam: false, pRec: false };
+    const dt = o.dt !== undefined ? o.dt : clamp(t - rm.lt, 0, 0.08);
+    rm.lt = t;
+    const isHurt = hurt > 0 || stag > 0.25;
+    const isAtk = swing > 0 || dash;
+    const isSlam = sp === "boss_lord" && ((swing > 0 && o.lordPose === "raise") || (o.after === "slam" && rec > 0.25));
+    const isIdle = !mv && !isHurt && !isAtk && wind <= 0 && rec <= 0 && broken <= 0;
+    stepOrganic(rm, dt, isIdle, o.flip, sp === "boss_lord" ? ["breathe", "threat", "shift"] : ["breathe", "shift", "threat", "look"]);
+    rm.phase = (rm.phase + dt * (mv ? 1.0 : 0.85) * rm.tempoMod) % 1000;
+
+    if (isHurt && !rm.pHurt) {
+      const imp = sp === "boss_lord" ? 10 : sp && sp.startsWith("o_") ? 18 : 22;
+      rm.kbX -= sp === "boss_lord" ? 0.6 : 1.2;
+      rm.kbV -= imp;
+    }
+    if (isAtk && !rm.pAtk) {
+      /* 공격할 때마다 바리에이션 순환: 0 기본 · 1 강공(잔상+깊은 전진) · 2 빠른 치고 빠지기 */
+      rm.atkVar = (rm.atkVar + 1 + (organicRand(rm) > 0.55 ? 1 : 0)) % 3;
+      const mult = rm.atkVar === 1 ? 1.35 : rm.atkVar === 2 ? 0.85 : 1.0;
+      const fwd = (sp === "boss_lord" ? 18 : sp === "o_shadow" || sp === "o_wind" ? 28 : sp && sp.startsWith("o_") ? 22 : 16) * mult;
+      rm.kbX += (sp === "boss_lord" ? 0.8 : 1.2) * mult;
+      rm.kbV += fwd;
+    }
+    /* 바리에이션 2(치고 빠지기): 공격 직후 회수 단계에 진입하면 민첩하게 백스텝 회피 */
+    if (rec > 0 && !rm.pRec && rm.atkVar === 2 && sp !== "boss_lord") {
+      rm.kbX -= 1.0; rm.kbV -= 20;
+    }
+    if (isSlam && !rm.pSlam) { rm.slamY = 2.0; rm.slamV = 12; }
+    rm.pHurt = isHurt; rm.pAtk = isAtk; rm.pSlam = isSlam; rm.pRec = rec > 0;
+
+    /* 임계 감쇠 스프링 적분 */
+    rm.kbV += (-85 * rm.kbX - 15 * rm.kbV) * dt;
+    rm.kbX = clamp(rm.kbX + rm.kbV * dt, -4.0, 5.5);
+    rm.slamV += (-110 * rm.slamY - 18 * rm.slamV) * dt;
+    rm.slamY = clamp(rm.slamY + rm.slamV * dt, -1.5, 3.0);
+
+    let dx = rm.kbX * S, dy = rm.slamY * S, shS = 1.0, ghost = 0, fx = null;
+    if (sp === "boss_lord") {
+      if (broken > 0) { dy = 0; fx = "exhaust"; shS = 1.06; }
+      else if (dash) { ghost = 2; fx = "charge"; shS = 0.94; }
+      else if (isSlam) { fx = "slam"; shS = 1.18; }
+      else if (wind > 0) {
+        if (o.lordPose === "raise") { dy = -1 * S; fx = "charge_up"; shS = 1.05; }
+        else if (o.lordPose === "cast") { fx = "sigil"; shS = 1.08; }
+        else if (o.lordPose === "summon") { fx = "summon"; shS = 1.10; }
+      } else if (o.lordPose === "cast" && swing > 0) { fx = "sigil_burst"; }
+      else if (o.lordPose === "summon" && swing > 0) { fx = "summon"; }
+      else if (ph >= 2) { fx = ph === 3 ? "aura3" : "aura2"; }
+      else { fx = "aura1"; }
+    } else if (REALM_EL[sp]) {
+      if (isAtk) {
+        fx = "burst";
+        if (sp === "o_shadow" || sp === "o_wind" || dash || rm.atkVar === 1) ghost = rm.atkVar === 1 ? 2 : 1;
+        shS = rm.atkVar === 1 ? 1.14 : 1.08;
+      } else if (rec > 0 && rm.atkVar === 2) {
+        ghost = 1; dy -= 1 * S; shS = 0.92;   /* 치고 빠지기 백스텝 */
+      } else if (wind > 0) {
+        fx = "charge_up";
+        dx -= (rm.atkVar === 1 ? 1.5 : 1) * S;
+        shS = 1.04;
+      } else if (isIdle && rm.idleAct === "threat" && sp.startsWith("o_")) {
+        fx = "charge_up"; shS = 1.05;
+      } else if (sp.startsWith("o_")) {
+        fx = "ambient";
+      }
+    }
+    if (rm.turnT > 0) dy += 1 * S;
+    return { phase: rm.phase, dx: Math.round(dx * RES) / RES, dy: Math.round(dy * RES) / RES, shS, ghost, fx, atkVar: rm.atkVar, idleAct: rm.idleAct, rm };
+  }
+  /** 마왕 · 간부 속성 픽셀 이펙트 (도트 격자 정렬, 블러 없음) */
+  function drawRealmFx(b, sp, fx, x, y, flip, t, ph) {
+    if (!fx) return;
+    const E = REALM_EL[sp]; if (!E) return;
+    const dir = flip ? -1 : 1, S = 1 / RES;
+    const px = (ox, oy, w, h, col) => { b.fillStyle = col; b.fillRect(Math.round((x + ox * dir * S) * RES) / RES, Math.round((y + oy * S) * RES) / RES, w * S, h * S); };
+    if (fx === "ambient" || fx === "aura1" || fx === "aura2" || fx === "aura3") {
+      const cnt = fx === "aura3" ? 5 : fx === "aura2" ? 4 : fx === "aura1" ? 2 : 2;
+      const spread = sp === "boss_lord" ? 24 : 14;
+      for (let i = 0; i < cnt; i++) {
+        const u = ((t * 0.65 + i * 0.37) % 1);
+        const ox = Math.round(Math.sin(t * 1.4 + i * 2.3) * spread);
+        const oy = -Math.round(4 + u * (sp === "boss_lord" ? 48 : 30));
+        px(ox, oy, i % 2 ? 2 : 1, 2, u < 0.5 ? E.c0 : E.c1);
+      }
+      if (fx === "aura2" || fx === "aura3") {
+        b.strokeStyle = E.ring; b.lineWidth = 1;
+        b.beginPath(); b.ellipse(x, y, 18 + Math.sin(t * 3) * 1, 5, 0, 0, Math.PI * 2); b.stroke();
+      }
+    } else if (fx === "charge_up") {
+      const k = (t * 4) % 1, r = Math.round((1 - k) * (sp === "boss_lord" ? 24 : 15));
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + t * 2.5;
+        px(Math.round(Math.cos(a) * r), Math.round(-16 + Math.sin(a) * r * 0.55), 2, 2, i % 2 ? E.c0 : E.c1);
+      }
+      b.strokeStyle = E.ring; b.lineWidth = 1;
+      b.beginPath(); b.ellipse(x, y, sp === "boss_lord" ? 18 : 11, sp === "boss_lord" ? 5 : 3, 0, 0, Math.PI * 2); b.stroke();
+    } else if (fx === "burst") {
+      const k = Math.floor(t * 12) % 3;
+      for (let i = 0; i < 5; i++) {
+        const ox = 8 + i * 4 + k * 2, oy = -10 - ((i * 7) % 14);
+        px(ox, oy, 2, 1, i % 2 ? E.c1 : E.c0);
+      }
+      b.strokeStyle = E.ring; b.lineWidth = 1;
+      b.beginPath(); b.ellipse(x + 4 * dir * S, y, 13, 3.5, 0, 0, Math.PI * 2); b.stroke();
+    } else if (fx === "slam") {
+      for (const [ox, oy] of [[-26, -2], [-18, -7], [-9, -4], [9, -4], [18, -7], [26, -2]]) px(ox, oy, 2, 2, E.c1);
+      b.strokeStyle = E.ring; b.lineWidth = 1;
+      b.beginPath(); b.ellipse(x, y, 24, 6, 0, 0, Math.PI * 2); b.stroke();
+      b.strokeStyle = E.c1;
+      b.beginPath(); b.ellipse(x, y, 15, 3.5, 0, 0, Math.PI * 2); b.stroke();
+    } else if (fx === "sigil" || fx === "sigil_burst") {
+      const r = fx === "sigil_burst" ? 26 : 21;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + t * 1.8;
+        px(Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r * 0.28), 2, 1, i % 2 ? E.c1 : E.c0);
+      }
+      for (let i = 0; i < 4; i++) {
+        const u = (t * 1.2 + i * 0.25) % 1;
+        px((i - 1.5) * 10, -Math.round(6 + u * 44), 2, 2, E.c1);
+      }
+    } else if (fx === "summon") {
+      for (const sx0 of [-22, 22]) {
+        for (let i = 0; i < 4; i++) {
+          const u = (t * 1.6 + i * 0.25) % 1;
+          px(sx0 + ((i % 2) ? 2 : -2), -Math.round(4 + u * 54), 2, 3, u < 0.5 ? E.c0 : E.c1);
+        }
+      }
+    } else if (fx === "charge") {
+      for (let i = 0; i < 4; i++) px(-14 - i * 4, -8 - i * 5, 5, 1, i % 2 ? E.c1 : E.c0);
+    } else if (fx === "exhaust") {
+      for (let i = 0; i < 3; i++) {
+        const u = (t * 0.9 + i * 0.33) % 1;
+        px((i - 1) * 10, -Math.round(10 + u * 26), 2, 2, "rgba(180,170,192,0.55)");
+      }
+    }
   }
   /* 마왕 · 마수의 탄 (사용자: 마왕이 날리는 투사체): 둥근 덩이 하나에 네 톤(빛은 왼쪽 위) + 먹색 테, 두 칸으로 일렁이고, 날아온 쪽으로 작아지는 꼬리 둘.
    톤은 마법 효과(spellfx.js TONE)와 같은 램프. 탄은 많이 날아오니(고리 14발) 미리 그려 두고 찍는다. [테, 그늘, 바탕, 밝음, 반짝임] */
@@ -2401,15 +2780,393 @@
   }
   /** 움직임 표 [[칸, 초]…]에서 t초 때의 칸 이름 */
   const animAt = (seq, t) => { const T = seq.reduce((s, q) => s + q[1], 0); let u = ((t % T) + T) % T; for (const [n, d] of seq) { if (u < d) return n; u -= d; } return seq[0][0]; };
-  /** 짐승 한 칸을 발자리 (fx, fy)에. 그림이 아직 없으면 null */
-  function drawBeast(b, name, k, fx, fy, flip, flash, vari, view) {
+  /* 마수 · 동물 관절 분리 픽셀 합성기 + 연속 가중치 모션 믹서 (V2)
+   * 원본 도트 팔레트와 #2a2226 외곽선을 100% 유지하면서 머리 · 몸통 · 꼬리 · 앞다리 · 뒷다리를 독립 관절로 미세 변형하고,
+   * 엔티티별 연속 위상 · 가중치 블렌딩 · 임계 감쇠 스프링으로 대기 ↔ 걷기 ↔ 달리기 ↔ 예고 ↔ 공격 ↔ 피격을 자연스럽게 믹싱한다. */
+  const BEAST_ANAT = {
+    b_wolf:        { hx: 0.64, rx: 0.28, ly: 0.66, kind: "quad",   walkHz: 2.2, runHz: 3.1, breathHz: 0.48 },
+    b_boar:        { hx: 0.64, rx: 0.24, ly: 0.70, kind: "quad",   walkHz: 2.4, runHz: 3.5, breathHz: 0.45 },
+    b_bat:         { hx: 0.58, rx: 0.38, ly: 0.72, kind: "fly",    walkHz: 2.8, runHz: 3.6, breathHz: 2.20 },
+    b_spider:      { hx: 0.62, rx: 0.32, ly: 0.58, kind: "spider", walkHz: 3.2, runHz: 4.4, breathHz: 0.55 },
+    b_golem:       { hx: 0.32, rx: 0.68, ly: 0.65, kind: "biped",  walkHz: 1.25, runHz: 1.7, breathHz: 0.34 },
+    f_wolf:        { hx: 0.62, rx: 0.28, ly: 0.66, kind: "quad",   walkHz: 2.1, runHz: 3.0, breathHz: 0.50 },
+    f_boar:        { hx: 0.64, rx: 0.24, ly: 0.70, kind: "quad",   walkHz: 2.3, runHz: 3.3, breathHz: 0.48 },
+    f_deer:        { hx: 0.58, rx: 0.26, ly: 0.66, kind: "quad",   walkHz: 1.9, runHz: 2.9, breathHz: 0.42 },
+    f_rabbit:      { hx: 0.58, rx: 0.28, ly: 0.72, kind: "hop",    walkHz: 2.0, runHz: 3.0, breathHz: 0.62 },
+    f_chicken:     { hx: 0.56, rx: 0.28, ly: 0.74, kind: "bird",   walkHz: 2.3, runHz: 3.4, breathHz: 0.58 },
+    l_cow:         { hx: 0.66, rx: 0.22, ly: 0.68, kind: "quad",   walkHz: 1.35, runHz: 2.1, breathHz: 0.36 },
+    l_sheep:       { hx: 0.66, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 1.75, runHz: 2.6, breathHz: 0.42 },
+    l_sheep_shorn: { hx: 0.64, rx: 0.24, ly: 0.66, kind: "quad",   walkHz: 1.85, runHz: 2.7, breathHz: 0.44 },
+    l_pig:         { hx: 0.64, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 2.0, runHz: 2.9, breathHz: 0.46 },
+    /* 새끼 가축: 어미와 같은 몸 비율, 걸음은 조금 잦게 */
+    l_chick:       { hx: 0.56, rx: 0.28, ly: 0.74, kind: "bird",   walkHz: 2.8, runHz: 3.8, breathHz: 0.70 },
+    l_calf:        { hx: 0.66, rx: 0.22, ly: 0.68, kind: "quad",   walkHz: 1.7, runHz: 2.6, breathHz: 0.44 },
+    l_lamb:        { hx: 0.66, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 2.1, runHz: 3.0, breathHz: 0.50 },
+    l_piglet:      { hx: 0.64, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 2.4, runHz: 3.3, breathHz: 0.54 },
+  };
+  const BEAST_VAR = new Map();
+  function beastVariant(im, f, sp, rig) {
+    if (!rig || typeof document === "undefined") return null;
+    const [hdx, hdy, tdy, rdy, fldx, fldy, bldx, bldy] = rig;
+    if (!hdx && !hdy && !tdy && !rdy && !fldx && !fldy && !bldx && !bldy) return null;
+    const key = `${im.src || ""}|${f.x},${f.y},${f.w},${f.h}|${sp}|${rig.join(",")}`;
+    let hit = BEAST_VAR.get(key); if (hit) return hit;
+    const W = f.w, H = f.h, pt = 3, pb = 2, pl = 3, pr = 3, WO = W + pl + pr, HO = H + pt + pb;
+    const sc = document.createElement("canvas"); sc.width = W; sc.height = H;
+    const sg = sc.getContext("2d"); sg.imageSmoothingEnabled = false;
+    sg.drawImage(im, f.x, f.y, W, H, 0, 0, W, H);
+    const sd = sg.getImageData(0, 0, W, H).data;
+    let y0 = H, y1 = -1, x0 = W, x1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (sd[(y * W + x) * 4 + 3] >= 128) { if (y < y0) y0 = y; if (y > y1) y1 = y; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+    }
+    const oc = document.createElement("canvas"); oc.width = WO; oc.height = HO;
+    const og = oc.getContext("2d"); og.imageSmoothingEnabled = false;
+    const oi = og.createImageData(WO, HO), od = oi.data;
+    const put = (sx, sy, tx, ty) => {
+      if (tx < 0 || tx >= WO || ty < 0 || ty >= HO) return;
+      const si = (sy * W + sx) * 4, di = (ty * WO + tx) * 4;
+      od[di] = sd[si]; od[di + 1] = sd[si + 1]; od[di + 2] = sd[si + 2]; od[di + 3] = sd[si + 3];
+    };
+    const putEmpty = (sx, sy, tx, ty) => {
+      if (tx < 0 || tx >= WO || ty < 0 || ty >= HO) return;
+      const di = (ty * WO + tx) * 4;
+      if (od[di + 3] >= 128) return;
+      const si = (sy * W + sx) * 4;
+      od[di] = sd[si]; od[di + 1] = sd[si + 1]; od[di + 2] = sd[si + 2]; od[di + 3] = sd[si + 3];
+    };
+    if (y1 < y0) {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (sd[(y * W + x) * 4 + 3] >= 128) put(x, y, x + pl, y + pt);
+    } else {
+      const bh = Math.max(1, y1 - y0 + 1), bw = Math.max(1, x1 - x0 + 1);
+      const an = BEAST_ANAT[sp] || { hx: 0.62, rx: 0.26, ly: 0.68, kind: "quad" };
+      const xHead = x0 + Math.round(bw * an.hx), xRear = x0 + Math.round(bw * an.rx), xMid = x0 + Math.round(bw * 0.50);
+      const yLeg = y0 + Math.round(bh * an.ly);
+      const paintRegion = (pred, dx, dy) => {
+        const step = dy > 0 ? -1 : dy < 0 ? 1 : 0;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          if (sd[(y * W + x) * 4 + 3] < 128 || !pred(x, y)) continue;
+          const tx = x + pl + dx, ty = y + pt + dy;
+          put(x, y, tx, ty);
+          if (step) putEmpty(x, y, tx, ty + step);
+        }
+      };
+      if (an.kind === "biped") {
+        paintRegion((x, y) => y >= yLeg && x < xMid, bldx, bldy);
+        paintRegion((x, y) => y >= yLeg && x >= xMid, fldx, fldy);
+        paintRegion((x, y) => y <= yLeg + 1, 0, tdy);
+        paintRegion((x, y) => y < y0 + Math.round(bh * 0.30) && x >= x0 + Math.round(bw * 0.25) && x <= x0 + Math.round(bw * 0.75), hdx, tdy + hdy);
+      } else if (an.kind === "fly") {
+        const isBody = (x, y) => x >= x0 + Math.round(bw * 0.30) && x <= x0 + Math.round(bw * 0.78) && y >= y0 + Math.round(bh * 0.32);
+        paintRegion((x, y) => !isBody(x, y), rdy, fldy);
+        paintRegion((x, y) => isBody(x, y), hdx, tdy);
+      } else {
+        paintRegion((x, y) => y >= yLeg && x < xMid, bldx, bldy);
+        paintRegion((x, y) => y >= yLeg && x >= xMid, fldx, fldy);
+        paintRegion((x, y) => y < yLeg && x <= xRear, 0, tdy + rdy);
+        paintRegion((x, y) => y <= yLeg + 1 && x > xRear - 2 && x < xHead + 2, 0, tdy);
+        paintRegion((x, y) => y < yLeg && x >= xHead, hdx, tdy + hdy);
+      }
+      /* 1px 내부 빈틈 메우기 (3면 이상 불투명 이웃) */
+      const op = (x, y) => x >= 0 && x < WO && y >= 0 && y < HO && od[(y * WO + x) * 4 + 3] >= 128;
+      for (let y = 1; y < HO - 1; y++) for (let x = 1; x < WO - 1; x++) {
+        if (op(x, y)) continue;
+        const c = (op(x, y - 1) ? 1 : 0) + (op(x, y + 1) ? 1 : 0) + (op(x - 1, y) ? 1 : 0) + (op(x + 1, y) ? 1 : 0);
+        if (c >= 3) {
+          const nb = op(x, y - 1) ? [x, y - 1] : op(x, y + 1) ? [x, y + 1] : [x - 1, y];
+          const si = (nb[1] * WO + nb[0]) * 4, di = (y * WO + x) * 4;
+          od[di] = od[si]; od[di + 1] = od[si + 1]; od[di + 2] = od[si + 2]; od[di + 3] = 255;
+        }
+      }
+      /* 관절 이음매 외곽선 보전 (#2a2226) */
+      for (let y = 1; y < HO - 1; y++) for (let x = 1; x < WO - 1; x++) {
+        if (!op(x, y)) continue;
+        if (!(op(x, y - 1) && op(x, y + 1) && op(x - 1, y) && op(x + 1, y))) {
+          const i = (y * WO + x) * 4;
+          if (od[i] + od[i + 1] + od[i + 2] >= 165) { od[i] = 42; od[i + 1] = 34; od[i + 2] = 38; od[i + 3] = 255; }
+        }
+      }
+    }
+    og.putImageData(oi, 0, 0);
+    hit = { c: oc, w: WO, h: HO, ax: f.ax + pl, ay: H + pt };
+    if (BEAST_VAR.size > 960) BEAST_VAR.clear();
+    BEAST_VAR.set(key, hit);
+    return hit;
+  }
+  /** 연속 가중치 · 스프링 기반 모션 믹서: 엔티티 상태(o.bm)를 매 프레임 부드럽게 적분하여 자연스러운 동작 전환과 믹싱을 만든다 */
+  function beastPose(sp, o) {
+    const t = o.t || 0, seed = o.seed || 0, mv = !!o.mv, fly = !!o.fly || sp === "b_bat";
+    const wind = o.wind || 0, dash = !!o.dash, rec = o.rec || 0, hurt = o.hurt || 0, stag = o.stag || 0;
+    const run = dash || o.state === "flee" || o.state === "chase";
+    const an = BEAST_ANAT[sp] || { kind: "quad", walkHz: 2.0, runHz: 3.0, breathHz: 0.45 };
+    const S = 1 / RES;
+    const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+    const lerp = (a, b, k) => a + (b - a) * k;
+
+    /* 엔티티별 믹서 상태 초기화 · 비로봇 유기적 드리프트 · 마르코프 대기 큐 */
+    let bm = o.bm;
+    if (!bm) {
+      bm = { lt: t, phase: seed * 1.7, breathP: seed * 2.3, rng: Math.floor((seed + 2.71) * 7919) >>> 0, moveW: mv ? 1 : 0, runW: run ? 1 : 0, windW: wind > 0 ? 1 : 0, strikeW: dash ? 1 : 0, grazeW: 0, kbX: 0, kbV: 0, pHurt: false, pStrike: false, pRec: false };
+    }
+    const dt = o.dt !== undefined ? o.dt : clamp(t - bm.lt, 0, 0.08);
+    bm.lt = t;
+    const isMonster = sp.startsWith("b_");
+    const idlePool = fly ? ["breathe", "look", "shift"] : isMonster ? ["breathe", "look", "threat", "shift", "swish"] : ["breathe", "look", "sniff", "swish", "shift"];
+    const idleNow = !mv && !fly && wind <= 0 && !dash && rec <= 0 && hurt <= 0 && stag <= 0.25;
+    stepOrganic(bm, dt, idleNow, o.flip, idlePool);
+
+    /* 부드러운 가중치 블렌딩 (지수로 부드럽게 섞여 급격한 컷 방지) */
+    const kMove = 1 - Math.exp(-dt * (mv ? 7.5 : 5.5));
+    const kRun = 1 - Math.exp(-dt * (run ? 7.0 : 5.0));
+    const kWind = 1 - Math.exp(-dt * (wind > 0 ? 9.0 : 8.0));
+    const activeStrike = dash || rec > 0.28 || (o.state === "chase" && o.cd > 0.55);
+    const kStrike = 1 - Math.exp(-dt * (activeStrike ? 14.0 : 5.5));
+    const wantGraze = !mv && !fly && wind <= 0 && !activeStrike && hurt <= 0 && (sp === "f_chicken" || o.isFarm) && Math.floor(t * (o.isFarm ? 0.22 : 0.55) + seed) % 3 === 0;
+    const kGraze = 1 - Math.exp(-dt * (wantGraze ? 4.5 : 6.0));
+
+    bm.moveW = lerp(bm.moveW, mv ? 1 : 0, kMove);
+    bm.runW = lerp(bm.runW, run ? 1 : 0, kRun);
+    bm.windW = lerp(bm.windW, wind > 0 ? 1 : 0, kWind);
+    bm.strikeW = lerp(bm.strikeW, activeStrike ? 1 : 0, kStrike);
+    bm.grazeW = lerp(bm.grazeW, wantGraze ? 1 : 0, kGraze);
+
+    /* 임계 감쇠 반동 스프링 + 공격 바리에이션 (0 기본 · 1 강공/잔상 · 2 빠른 치고 빠지기) */
+    const isHurt = hurt > 0 || stag > 0.25;
+    if (isHurt && !bm.pHurt) { bm.kbX -= (sp === "b_golem" ? 1.0 : 1.5); bm.kbV -= (sp === "b_golem" ? 14 : 24); }
+    if (activeStrike && !bm.pStrike) {
+      bm.atkVar = (bm.atkVar + 1 + (organicRand(bm) > 0.5 ? 1 : 0)) % 3;
+      const mult = bm.atkVar === 1 ? 1.35 : bm.atkVar === 2 ? 0.85 : 1.0;
+      bm.kbX += (sp === "b_golem" ? 1.0 : 1.5) * mult;
+      bm.kbV += (sp === "b_golem" ? 16 : sp === "b_bat" ? 30 : 24) * mult;
+    }
+    if (rec > 0 && rec <= 0.28 && !bm.pRec && bm.atkVar === 2 && sp !== "b_golem") {
+      bm.kbX -= 1.2; bm.kbV -= 22;   /* 치고 빠지기 백스텝 */
+    }
+    bm.pHurt = isHurt; bm.pStrike = activeStrike; bm.pRec = (rec > 0 && rec <= 0.28);
+    const acc = -85 * bm.kbX - 15 * bm.kbV;
+    bm.kbV += acc * dt;
+    bm.kbX = clamp(bm.kbX + bm.kbV * dt, -4.5, 5.8);
+
+    /* 연속 위상 적분 × 생체 템포 드리프트 (단순 반복 로봇 느낌 제거) */
+    const curHz = lerp(an.walkHz, an.runHz, bm.runW) * (0.45 + 0.55 * Math.max(bm.moveW, fly ? 0.85 : 0)) * bm.tempoMod;
+    bm.phase = (bm.phase + dt * curHz) % 1000;
+    bm.breathP = (bm.breathP + dt * an.breathHz * bm.tempoMod) % 1000;
+
+    /* 채널 1: 차분한 대기 호흡 + 비반복 마르코프 대기 습성 (look · sniff · swish · shift · threat) */
+    const bAng = bm.breathP * Math.PI * 2;
+    const breathTorso = Math.sin(bAng) < -0.35 ? 1 : 0;
+    const breathHead = Math.sin(bAng - 0.65) < -0.40 ? 1 : 0;
+    const actU = bm.idleDur > 0 ? 1 - bm.idleT / bm.idleDur : 0;
+
+    /* 채널 2: 4박 관절 분리 보행/질주 사이클 */
+    const gp = bm.phase % 1;
+    const gAng = gp * Math.PI * 2;
+    const stride = Math.sin(gAng);
+    const liftSin = Math.sin(gAng * 2);
+
+    let fr = 0, dx = bm.kbX * S, dy = 0, shS = 1.0, fx = null, ghost = 0;
+    let hdx = 0, hdy = breathHead, tdy = breathTorso, rdy = 0, fldx = 0, fldy = 0, bldx = 0, bldy = 0;
+
+    if (!fly && bm.moveW < 0.2 && bm.windW < 0.2 && bm.strikeW < 0.2) {
+      if (bm.idleAct === "look") { hdx = 1; hdy = -1; rdy = actU > 0.3 && actU < 0.7 ? -1 : 0; }
+      else if (bm.idleAct === "sniff") { hdx = 1; hdy = 1; tdy = actU > 0.25 && actU < 0.75 ? 1 : 0; }
+      else if (bm.idleAct === "swish") { rdy = Math.sin(actU * Math.PI * 3) > 0 ? -1 : 1; }
+      else if (bm.idleAct === "shift") { fldx = actU < 0.5 ? 1 : 0; bldx = actU >= 0.5 ? -1 : 0; tdy = 1; }
+      else if (bm.idleAct === "threat") {
+        /* 위협/포효: 뒤로 가슴을 젖혔다 앞으로 내밀며 기세 과시 */
+        if (actU < 0.35) { hdx = -1; hdy = -1; tdy = -1; }
+        else if (actU < 0.75) { hdx = 1; hdy = 0; tdy = 1; shS = 1.06; if (sp === "b_boar") fx = "snort"; else if (sp === "b_golem") fx = "ember"; }
+      }
+    }
+
+    /* 보행/이동 블렌딩 (moveW가 0→1로 서서히 섞임) */
+    if (fly) {
+      /* 박쥐: 부드러운 사인 고도 글라이드 + 날개 관절 위상 */
+      const wingS = Math.sin(gAng);
+      fr = wingS > 0 ? 1 : 0;
+      const baseLift = 10.5 + Math.sin(gAng - 0.55) * 2.2;
+      dy = -Math.round(baseLift * RES) / RES;
+      shS = clamp(1.0 - baseLift * 0.018, 0.70, 0.96);
+      fldy = wingS > 0.55 ? 1 : wingS < -0.55 ? -1 : 0;
+      tdy = Math.sin(gAng - 0.7) > 0.4 ? 1 : 0;
+      rdy = wingS > 0.4 ? -1 : 0;
+    } else if (bm.moveW > 0.12) {
+      const w = bm.moveW;
+      if (an.kind === "biped") {
+        /* 골렘: 느리고 묵직한 4박 발구르기 (좌우 다리 교차 + 착지 시 2px 중량 압축) */
+        const step = Math.floor(gp * 4);
+        fr = (step === 1 || step === 2) ? 1 : 0;
+        if (step === 0) { fldx = 1; fldy = -1; bldx = -1; tdy = 0; hdx = 0; shS = 0.96; }
+        else if (step === 1) { fldx = 1; bldx = -1; tdy = -1; dy = -1 * S; hdx = 1; shS = 0.91; }
+        else if (step === 2) { fldx = 0; bldx = 0; tdy = 2; hdy = 1; shS = 1.14; if (w > 0.65) fx = "stomp"; }
+        else { fldx = -1; bldx = 1; bldy = -1; tdy = 1; hdx = 0; shS = 1.04; }
+      } else if (an.kind === "hop") {
+        /* 토끼: 착지 휴지가 있는 부드러운 포물선 깡충 (연속 통통 튀기 방지) */
+        if (gp < 0.30) { fr = 0; tdy = 1; hdy = 1; shS = 1.06; }
+        else if (gp < 0.75) {
+          const arc = Math.sin(((gp - 0.30) / 0.45) * Math.PI);
+          fr = bm.runW > 0.5 && arc > 0.7 ? 3 : 1;
+          const lift = Math.round(arc * (bm.runW > 0.5 ? 4 : 3) * w);
+          dy = -lift * S; shS = clamp(1 - lift * 0.055, 0.74, 1.0);
+          hdx = 1; hdy = arc > 0.5 ? -1 : 0; rdy = arc > 0.4 ? -1 : 0;
+        } else { fr = 0; tdy = 1; shS = 1.05; }
+      } else if (an.kind === "bird") {
+        /* 닭: 차분한 머리 까딱 걸음 */
+        fr = stride > 0 ? 1 : 0;
+        fldx = stride > 0.25 ? 1 : stride < -0.25 ? -1 : 0;
+        bldx = -fldx;
+        hdx = stride > 0.15 ? 1 : 0;
+        hdy = liftSin > 0.5 ? 1 : 0;
+        tdy = liftSin > 0.6 ? 1 : 0;
+        if (bm.runW > 0.55) { fr = 3; dy = -Math.round(Math.max(0, Math.sin(gAng * 2)) * 2) * S; shS = 0.88; }
+      } else if (an.kind === "spider") {
+        /* 거미: 음산한 교차 다리 스톡킹 (11Hz 진동 제거, 완급 있는 기어가기) */
+        const pause = gp > 0.82 && bm.runW < 0.5;
+        fr = pause ? 0 : (stride > 0 ? 1 : 0);
+        fldx = pause ? 0 : (stride > 0.2 ? 1 : -1);
+        bldx = -fldx;
+        tdy = pause ? 0 : (liftSin > 0.5 ? 1 : 0);
+        hdx = pause ? 0 : (stride > 0.4 ? 1 : 0);
+      } else {
+        /* 사족 보행 (늑대 · 멧돼지 · 사슴 · 소 · 양 · 돼지): 4박 앞/뒷다리 교차 + 머리·꼬리 2차 움직임 */
+        const step = Math.floor(gp * 4);
+        fr = (step === 2 || step === 3) ? 1 : 0;
+        if (bm.runW > 0.55 && (sp === "f_deer" || sp === "b_wolf" || sp === "f_wolf")) {
+          /* 실제 도망/추격 시에만 도약 포물선 블렌딩 */
+          const arc = Math.max(0, Math.sin(gAng));
+          const maxH = sp === "f_deer" ? 5 : 3;
+          const lift = Math.round(arc * maxH * bm.runW);
+          fr = arc > 0.55 ? 3 : arc > 0.15 ? 1 : 0;
+          dy = -lift * S;
+          shS = clamp(1 - lift * 0.06, 0.68, 1.08);
+          hdx = arc > 0.3 ? 1 : 0; hdy = arc > 0.5 ? -1 : 0; rdy = arc > 0.3 ? -1 : 1;
+          if (arc < 0.12 && bm.runW > 0.65) fx = "dust_s";
+        } else {
+          /* 일반 걷기/트롯: 발은 땅에 안정적으로 딛고 다리·머리·꼬리가 자연스럽게 교차 */
+          if (step === 0) { fldx = 1; fldy = -1; bldx = -1; hdx = 1; hdy = 0; tdy = 0; rdy = 0; }
+          else if (step === 1) { fldx = 0; bldx = 0; hdx = 0; hdy = 1; tdy = 1; rdy = -1; shS = 1.04; }
+          else if (step === 2) { fldx = -1; bldx = 1; bldy = -1; hdx = 1; hdy = 0; tdy = 0; rdy = -1; if (sp === "f_deer" || sp === "l_sheep") dy = -1 * S; shS = 0.94; }
+          else { fldx = 0; bldx = 0; hdx = 0; hdy = 0; tdy = 1; rdy = 1; shS = 1.03; }
+          if (w < 0.45) { fldy = 0; bldy = 0; dy = 0; }   /* 출발 · 정지 구간 감쇠 */
+        }
+      }
+    }
+
+    /* 채널 3: 풀 뜯기 / 쪼기 / 경계 블렌딩 (grazeW) */
+    if (bm.grazeW > 0.20) {
+      if (bm.grazeW < 0.55) {
+        /* 고개를 숙이는 중간 전환 포즈 */
+        fr = 0; hdx = 1; hdy = 1; tdy = 1;
+      } else {
+        fr = 2;
+        const chew = Math.sin(t * (sp === "f_chicken" ? 6.5 : 3.2) + seed) > 0.35;
+        hdy = chew ? 1 : 0; tdy = chew ? 1 : 0; rdy = chew ? -1 : 0;
+      }
+    } else if (sp === "f_rabbit" && !mv && Math.sin(t * 0.5 + seed * 2) > 0.78) {
+      fr = 2; hdy = Math.sin(t * 3 + seed) > 0.5 ? -1 : 0; shS = 0.96;
+    }
+
+    /* 채널 4: 공격 예고 블렌딩 (windW: 중간 웅크림 → 본격 예고, 차분한 긴장감) */
+    if (bm.windW > 0.18) {
+      const w = bm.windW;
+      if (w < 0.45) {
+        /* 0 → 2 중간 전환: 몸을 낮추며 뒤로 기욺 */
+        fr = 0; hdx = -1; hdy = 1; tdy = 1; fldx = -1; dx -= 1 * S;
+      } else {
+        fr = 2;
+        if (sp === "b_golem") {
+          tdy = -1; hdy = -1; dy = -1 * S; shS = 1.08;
+          if (wind > 0 && wind < 0.4) fx = "ember";
+        } else if (sp === "b_bat") {
+          dy = -13; dx -= 2 * S; fldy = -1; rdy = -1; shS = 0.74;
+        } else if (sp === "b_boar") {
+          const paw = Math.sin(t * 7 + seed) > 0.2;
+          hdx = -1; hdy = 1; tdy = 1; fldx = paw ? 1 : -1; fldy = paw ? -1 : 0; dx -= 1.5 * S; fx = "snort";
+        } else if (sp === "b_spider") {
+          tdy = -1; hdy = -1; fldy = -1; dx -= 1 * S; shS = 0.92;
+        } else {
+          hdx = -1; hdy = 1; tdy = 1; rdy = -1; dx -= 2 * S; shS = 1.05;
+        }
+      }
+    }
+
+    /* 채널 5: 공격 돌진 & 착지 여운 블렌딩 (strikeW) */
+    if (bm.strikeW > 0.18) {
+      const sw = bm.strikeW;
+      if (sw >= 0.45) {
+        fr = 3;
+        if (sp === "b_golem") { tdy = 2; hdy = 1; shS = 1.20; if (sw > 0.65) fx = "slam"; }
+        else if (sp === "b_bat") { dy = -6.5; hdx = 1; fldy = 1; shS = 1.02; if (sw > 0.6) fx = "gust"; }
+        else if (sp === "b_boar") { hdx = 1; tdy = 0; fldx = 1; bldx = -1; if (sw > 0.6) fx = "dust"; }
+        else if (sp === "b_spider") { hdx = 1; fldx = 1; tdy = 0; }
+        else { hdx = 1; hdy = -1; rdy = -1; dy = sw > 0.7 ? -2 * S : 0; shS = sw > 0.7 ? 0.84 : 1.06; if (sw > 0.65) fx = "dust"; }
+      } else {
+        /* 3 → 0 자연스러운 착지 여운 */
+        fr = 0; tdy = 1; hdy = 1; shS = 1.06;
+      }
+    }
+
+    /* 채널 6: 피격 반동 관절 보정 (스프링 kbX와 결합) */
+    if (isHurt) {
+      if (o.isFarm && hurt > 0) fr = 3;
+      hdx = -1; hdy = -1; tdy = 0; rdy = 1;
+    }
+
+    if (bm.strikeW >= 0.45 && bm.atkVar === 1) ghost = 1;
+    if (rec > 0 && rec <= 0.28 && bm.atkVar === 2 && sp !== "b_golem") { ghost = 1; dy -= 1 * S; hdx = -1; shS = 0.92; }
+    if (bm.turnT > 0 && !fly) { tdy = Math.min(2, tdy + 1); hdx = 1; }
+
+    const rig = [
+      clamp(Math.round(hdx), -1, 1),
+      clamp(Math.round(hdy), -1, 1),
+      clamp(Math.round(tdy), -1, 2),
+      clamp(Math.round(rdy), -1, 1),
+      clamp(Math.round(fldx), -1, 1),
+      clamp(Math.round(fldy), -1, 1),
+      clamp(Math.round(bldx), -1, 1),
+      clamp(Math.round(bldy), -1, 1),
+    ];
+    return { fr, rig, dx: Math.round(dx * RES) / RES, dy: Math.round(dy * RES) / RES, shS, fx, ghost, atkVar: bm.atkVar, idleAct: bm.idleAct, bm };
+  }
+  /** 마수 · 동물 발밑 픽셀 효과 (묵직한 임팩트 위주로 절제해 표현) */
+  function drawBeastFx(b, fx, fxPos, fyPos, flip, t) {
+    if (!fx) return;
+    const dir = flip ? -1 : 1, S = 1 / RES;
+    const px = (ox, oy, w, h, col) => { b.fillStyle = col; b.fillRect(Math.round((fxPos + ox * dir * S) * RES) / RES, Math.round((fyPos + oy * S) * RES) / RES, w * S, h * S); };
+    if (fx === "dust" || fx === "dust_s") {
+      const k = Math.floor(t * 10) % 3;
+      px(-10 - k * 2, -2 - k, 2, 2, "rgba(186,174,158,0.68)");
+      if (fx === "dust") px(-15 - k * 2, -4 - k, 1, 1, "rgba(154,144,132,0.55)");
+    } else if (fx === "stomp") {
+      for (const ox of [-11, -6, 6, 11]) px(ox, -2, 2, 2, "rgba(176,162,146,0.78)");
+    } else if (fx === "slam") {
+      for (const [ox, oy] of [[-16, -2], [-10, -5], [10, -5], [16, -2], [-5, 1], [5, 1]]) px(ox, oy, 2, 2, "rgba(218,180,124,0.86)");
+      b.strokeStyle = "rgba(235,130,60,0.72)"; b.lineWidth = 1; b.beginPath(); b.ellipse(fxPos, fyPos, 11, 3, 0, 0, Math.PI * 2); b.stroke();
+    } else if (fx === "ember") {
+      const k = Math.floor(t * 8) % 4;
+      for (const ox of [-9, 0, 9]) px(ox, -(16 + k * 3), 1, 2, k % 2 ? "#ff8c32" : "#ffd060");
+    } else if (fx === "snort") {
+      const k = Math.floor(t * 7) % 3;
+      px(14 + k * 2, -(7 + k * 2), 2, 2, "rgba(232,232,238,0.68)");
+    } else if (fx === "gust") {
+      px(-14, -18, 6, 1, "rgba(176,154,212,0.72)");
+      px(-11, -15, 5, 1, "rgba(130,104,174,0.60)");
+    }
+  }
+  /** 짐승 한 칸을 발자리 (fx, fy)에. rig 관절 변형을 적용해 그린다. 그림이 아직 없으면 null */
+  function drawBeast(b, name, k, fx, fy, flip, flash, vari, view, rig, ghostAlpha) {
     const M = BEASTT.meta && BEASTT.meta[name]; if (!M) return null;
     const v = M.v > 1 ? (vari || 0) % M.v : 0, im0 = BEASTT.img[v ? `${name}_${v}` : name]; if (!im0) return null;
-    const f = M.f[k % M.f.length], im = flash && view.whiteFlash ? view.whiteFlash(im0) : im0;
-    const w = f.w / RES, h = f.h / RES, ox = f.ax / RES;
-    if (flip) { b.save(); b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); b.drawImage(im, f.x, f.y, f.w, f.h, -ox, Math.round((fy - h) * RES) / RES, w, h); b.restore(); }
-    else b.drawImage(im, f.x, f.y, f.w, f.h, Math.round((fx - ox) * RES) / RES, Math.round((fy - h) * RES) / RES, w, h);
-    return { w, h };
+    const f = M.f[k % M.f.length], vc = rig ? beastVariant(im0, f, name, rig) : null;
+    const src = vc ? vc.c : im0, im = flash && view.whiteFlash ? view.whiteFlash(src) : src;
+    const sx0 = vc ? 0 : f.x, sy0 = vc ? 0 : f.y, sw = vc ? vc.w : f.w, sh = vc ? vc.h : f.h;
+    const w = sw / RES, h = sh / RES, ox = (vc ? vc.ax : f.ax) / RES, oy = (vc ? vc.ay : f.h) / RES;
+    b.save();
+    if (ghostAlpha !== undefined && ghostAlpha < 1) b.globalAlpha = ghostAlpha;
+    if (flip) { b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); b.drawImage(im, sx0, sy0, sw, sh, -ox, Math.round((fy - oy) * RES) / RES, w, h); }
+    else b.drawImage(im, sx0, sy0, sw, sh, Math.round((fx - ox) * RES) / RES, Math.round((fy - oy) * RES) / RES, w, h);
+    b.restore();
+    return { w: f.w / RES, h: f.h / RES };
   }
   /** 좌우를 뒤집어 그리기 (마왕군 · 마수가 나를 바라보게) */
   const blitFootFlip = (b, im, fx, fy, flip) => { if (!flip) return blitFoot(b, im, fx, fy); b.save(); b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); blitFoot(b, im, 0, fy); b.restore(); };
@@ -2417,6 +3174,10 @@
   const blitFoot = (b, im, fx, fy, sx0 = 0, sw = im.width) => b.drawImage(im, sx0, 0, sw, im.height, Math.round((fx - sw / RES / 2) * RES) / RES, Math.round((fy - im.height / RES) * RES) / RES, sw / RES, im.height / RES);
   const DEV_OBJ = () => ({ [O.TROUGH]: "trough", [O.COOP]: "coop", [O.PALIV]: "paliv", [O.STONEWV]: "stonewv", [O.WELL]: "well", [O.FOUNTAIN]: "fountain", [O.STALL]: "stall", [O.STALL2]: "stall2", [O.PALI]: "pali", [O.STONEW]: "stonew", [O.SITE]: "site", [O.DEVSIGN]: "devsign" });
   /** 발전표 칸 그림: 시설 · 단계 → 16×24 캔버스 (크게 보여도 도트 그대로) */
+  root._beastPose = beastPose;
+  root._realmPose = realmPose;
+  root._humanPose = humanPose;
+  root._beastVariant = beastVariant;
   root.drawDevIcon = (fac, st, size = 48) => {
     const kind = { well: ["creek", "well", "fountain"], bridge: ["stones", "bridge2", "bridge3"], market: ["empty", "stall", "stall2"], wall: ["fence", "pali", "stonew"] }[fac][st - 1];
     const c = document.createElement("canvas"); c.width = 64; c.height = 64; const x = c.getContext("2d"), di = devImg(kind);

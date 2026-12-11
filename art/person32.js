@@ -222,9 +222,43 @@ function designColor(D, pt, side) {
     const f = DESIGN_TONE[t] || 0; return (memo[k] = f < 0 ? darken(base, -f) : f > 0 ? lighten(base, f) : base);
   };
 }
+// ---- Method B: Organic C-Curve Spine + Tapered Cloth-Fold UV Base Engine (28 side-view action/life poses)
+const RIG_UV_POSES = {
+  ham0:    { hip_dx: 1.0,  spine_low: -7, spine_up: -16, head: -3, hipR: 14, knR: 16, hipL: -18, knL: 16, shR: -128, elR: 40, shL: -105, elL: 32, squash: 0.96, hem_lag: -1.2 },
+  ham2:    { hip_dx: -0.4, spine_low: 6,  spine_up: 16,  head: 0,  hipR: 26, knR: 26, hipL: -24, knL: 14, shR: 122,  elR: 12, shL: 108,  elL: 14, squash: 0.96, hem_lag: 1.4 },
+  ham1:    { hip_dx: -2.0, spine_low: 16, spine_up: 34,  head: 3,  hipR: 38, knR: 48, hipL: -28, knL: 22, shR: 64,   elR: 12, shL: 50,   elL: 18, squash: 1.07, hem_lag: 1.4 },
+  till0:   { hip_dx: 0.8,  spine_low: -6, spine_up: -14, head: -2, hipR: 12, knR: 14, hipL: -16, knL: 14, shR: -122, elR: 36, shL: -102, elL: 28, squash: 0.97, hem_lag: -0.8 },
+  till2:   { hip_dx: -0.6, spine_low: 8,  spine_up: 18,  head: 1,  hipR: 24, knR: 26, hipL: -20, knL: 14, shR: 88,   elR: 14, shL: 78,   elL: 16, squash: 0.98, hem_lag: 1.2 },
+  till1:   { hip_dx: -2.2, spine_low: 18, spine_up: 34,  head: 3,  hipR: 34, knR: 44, hipL: -24, knL: 22, shR: 38,   elR: 18, shL: 30,   elL: 22, squash: 1.06, hem_lag: 1.4 },
+  atk0:    { hip_dx: 0.8,  spine_low: -6, spine_up: -12, head: -2, hipR: 10, knR: 14, hipL: -14, knL: 14, shR: -115, elR: 45, shL: -40,  elL: 30, squash: 0.97, hem_lag: -1.0 },
+  atk2:    { hip_dx: 1.6,  spine_low: 14, spine_up: 26,  head: 1,  hipR: 36, knR: 38, hipL: -28, knL: 16, shR: 92,   elR: 10, shL: -24,  elL: 26, squash: 1.05, hem_lag: 1.4 },
+  atk1:    { hip_dx: 0.8,  spine_low: 8,  spine_up: 14,  head: 0,  hipR: 24, knR: 26, hipL: -18, knL: 14, shR: 52,   elR: 16, shL: -12,  elL: 24, squash: 1.01, hem_lag: 0.8 },
+  cast0:   { hip_dx: -0.4, spine_low: -4, spine_up: -8,  head: -2, hipR: 8,  knR: 12, hipL: -8,  knL: 12, shR: 65,   elR: 55, shL: 55,   elL: 50, squash: 1.0,  hem_lag: 0.0 },
+  cast2:   { hip_dx: 0.4,  spine_low: -4, spine_up: -10, head: -3, hipR: 12, knR: 14, hipL: -10, knL: 14, shR: 108,  elR: 22, shL: 92,   elL: 24, squash: 0.97, hem_lag: -0.6 },
+  cast1:   { hip_dx: 0.8,  spine_low: 10, spine_up: 18,  head: 0,  hipR: 22, knR: 24, hipL: -18, knL: 14, shR: 85,   elR: 10, shL: 72,   elL: 14, squash: 1.02, hem_lag: 1.2 },
+  crouch0: { hip_dx: -2.6, spine_low: 16, spine_up: 32,  head: 2,  hipR: 62, knR: 98, hipL: 46,  knL: 86, shR: 46,   elR: 8,  shL: 34,   elL: 14, squash: 1.05, hem_lag: 1.2 },
+  crouch1: { hip_dx: -2.0, spine_low: 15, spine_up: 28,  head: 0,  hipR: 48, knR: 80, hipL: 34,  knL: 68, shR: 22,   elR: 26, shL: 16,   elL: 24, squash: 1.03, hem_lag: 0.8 },
+  wave0:   { hip_dx: 0.0,  spine_low: 2,  spine_up: 3,   head: 0,  hipR: 4,  knR: 6,  hipL: -4,  knL: 6,  shR: 62,   elR: 22, shL: -6,   elL: 12, squash: 1.0,  hem_lag: 0.0 },
+  wave1:   { hip_dx: 0.2,  spine_low: 3,  spine_up: 5,   head: -2, hipR: 6,  knR: 8,  hipL: -4,  knL: 8,  shR: 118,  elR: 48, shL: -8,   elL: 14, squash: 1.0,  hem_lag: 0.0 },
+  pray0:   { hip_dx: -0.4, spine_low: 4,  spine_up: 8,   head: 3,  hipR: 4,  knR: 8,  hipL: -4,  knL: 8,  shR: 42,   elR: 62, shL: 38,   elL: 60, squash: 1.0,  hem_lag: 0.0 },
+  pray1:   { hip_dx: -0.6, spine_low: 6,  spine_up: 12,  head: 4,  hipR: 6,  knR: 10, hipL: -4,  knL: 10, shR: 46,   elR: 68, shL: 42,   elL: 66, squash: 1.01, hem_lag: 0.0 },
+  read0:   { hip_dx: -0.2, spine_low: 4,  spine_up: 9,   head: 5,  hipR: 4,  knR: 6,  hipL: -4,  knL: 6,  shR: 44,   elR: 48, shL: 40,   elL: 46, squash: 1.0,  hem_lag: 0.0 },
+  read1:   { hip_dx: -0.3, spine_low: 5,  spine_up: 11,  head: 6,  hipR: 5,  knR: 8,  hipL: -4,  knL: 8,  shR: 48,   elR: 52, shL: 44,   elL: 50, squash: 1.0,  hem_lag: 0.0 },
+  read2:   { hip_dx: -0.2, spine_low: 4,  spine_up: 10,  head: 5,  hipR: 4,  knR: 6,  hipL: -4,  knL: 6,  shR: 46,   elR: 50, shL: 42,   elL: 48, squash: 1.0,  hem_lag: 0.0 },
+  sweep0:  { hip_dx: -0.8, spine_low: 10, spine_up: 18,  head: 2,  hipR: 16, knR: 20, hipL: -14, knL: 14, shR: 48,   elR: 26, shL: 36,   elL: 24, squash: 1.02, hem_lag: 0.8 },
+  sweep2:  { hip_dx: -0.4, spine_low: 8,  spine_up: 14,  head: 2,  hipR: 10, knR: 14, hipL: -8,  knL: 12, shR: 28,   elR: 32, shL: 20,   elL: 28, squash: 1.0,  hem_lag: 0.3 },
+  sweep1:  { hip_dx: 0.2,  spine_low: 6,  spine_up: 10,  head: 1,  hipR: -10,knR: 14, hipL: 12,  knL: 16, shR: -16,  elR: 38, shL: 10,   elL: 30, squash: 1.0,  hem_lag: -0.5 },
+  stir0:   { hip_dx: -0.4, spine_low: 6,  spine_up: 12,  head: 3,  hipR: 8,  knR: 12, hipL: -6,  knL: 10, shR: 38,   elR: 42, shL: 24,   elL: 34, squash: 1.01, hem_lag: 0.0 },
+  stir2:   { hip_dx: -0.2, spine_low: 5,  spine_up: 10,  head: 3,  hipR: 6,  knR: 10, hipL: -4,  knL: 10, shR: 48,   elR: 36, shL: 30,   elL: 30, squash: 1.0,  hem_lag: 0.0 },
+  stir1:   { hip_dx: -0.5, spine_low: 7,  spine_up: 14,  head: 4,  hipR: 8,  knR: 12, hipL: -6,  knL: 10, shR: 56,   elR: 28, shL: 34,   elL: 26, squash: 1.01, hem_lag: 0.0 },
+  raise0:  { hip_dx: -0.2, spine_low: 4,  spine_up: 6,   head: 0,  hipR: 6,  knR: 10, hipL: -6,  knL: 10, shR: 52,   elR: 36, shL: 42,   elL: 34, squash: 1.0,  hem_lag: 0.0 },
+  raise2:  { hip_dx: 0.4,  spine_low: -3, spine_up: -6,  head: -2, hipR: 10, knR: 12, hipL: -10, knL: 12, shR: 110,  elR: 24, shL: 96,   elL: 24, squash: 0.98, hem_lag: -0.4 },
+  raise1:  { hip_dx: 0.6,  spine_low: -6, spine_up: -12, head: -3, hipR: 12, knR: 14, hipL: -12, knL: 14, shR: 148,  elR: 14, shL: 132,  elL: 16, squash: 0.97, hem_lag: -0.6 },
+};
+
 function personFrameMQ(L, dir, frame, MQ, PT) {
   // 그림판: 사람 좌표(40×56, 발끝 (20, 55))는 그대로, 실제 판은 사방에 여백을 둔 64×72 (긴 괭이·창·높은 모자가 잘리지 않게). 발끝은 판 (32, 71)
-  const RUN_LIFT = frame === "rF1" || frame === "rF2" ? -2 : 0;
+  const RUN_LIFT = frame === "rF1" || frame === "rF2" ? -2 : (frame === "h1" || frame === "h3" ? -1 : 0);
   const PX = 24, PY = 24 + RUN_LIFT, BW = 88, BH = 80;   // 판 40×56 둘레 여백: 길게 뻗은 연장(괭이·지팡이) 끝이 잘리지 않게. 발끝 (PX+20, BH-1), 초상화는 (BW-40)/2·BH-56으로 잰다
   const B = new Buf(BW, BH), view = dir === "left" || dir === "right" ? "right" : dir, fk = frame === 1 ? 1 : frame === 3 ? 3 : MQ.views[view] && MQ.views[view][frame] ? frame : 0;   // 반걸음 "h1"·"h3"도
   const r4 = (r) => [darken(r[0], 0.25), r[0], r[1], r[2]];
@@ -268,10 +302,10 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   };
   // 꼬리: 엉덩이에서 시작하는 곡선을 굵기대로 칠한다. 위쪽 가장자리는 밝게, 아래는 짙게, 여우는 끝이 하얗다. 걸음 컷마다 살랑 흔들린다
   const SWAY = { 1: 1, 3: -1, h1: 0.5, h3: -0.5, rA: 1, rB: -1, rF1: 0.4, rF2: -0.4 };
-  const beastTail = () => {
+  const beastTail = (rootOverride = null) => {
     if (!BK) return;
     const T = BK.tail, sw = (SWAY[fk] || 0) * 0.22;
-    const root = view === "right" ? [14, 37] : [20, 37];
+    const root = rootOverride || (view === "right" ? [14, 37] : [20, 37]);
     if (T.puff) {   // 토끼·곰: 동그란 꼬리 (정면에선 몸에 가린다)
       if (view === "down") return;
       const [cx, cy] = view === "right" ? [root[0] - 1, root[1]] : [root[0], root[1] + 1], R = T.puff;
@@ -396,6 +430,597 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
 
   // ---- 옷·수염·머리카락 조각 (옆모습은 수염이 머리카락 위, 정면·뒤는 머리카락이 수염 위)
   const pHair = hooded ? null : pk(L.hairStyle32 || "short"), pBeard = L.beard ? pk(L.beardPart || "beard") : null;
+  if (view === "right" && RIG_UV_POSES[fk]) {
+    B.px.fill(0);
+    HOX = HOY = 0;
+    const P = RIG_UV_POSES[fk];
+    const W0 = 40, H0 = 56, RAD = Math.PI / 180;
+    const step = (p, len, deg) => { const r = deg * RAD; return [p[0] + len * Math.sin(r), p[1] + len * Math.cos(r)]; };
+    const hip0 = [20 + (P.hip_dx || 0), 39.0];
+    const r1 = (P.spine_low || 0) * RAD, r2 = (P.spine_up || 0) * RAD;
+    const mid0 = [hip0[0] + 6.0 * Math.sin(r1), hip0[1] - 6.0 * Math.cos(r1)];
+    const chs0 = [mid0[0] + 5.8 * Math.sin(r2), mid0[1] - 5.8 * Math.cos(r2)];
+    const nck0 = [chs0[0] + 1.8 * Math.sin(r2), chs0[1] - 1.8 * Math.cos(r2)];
+    const sh0  = [chs0[0] + 0.2, chs0[1] + 1.8];
+    const knL0 = step([hip0[0] - 0.6, hip0[1]], 6.2, P.hipL || 0), ankL0 = step(knL0, 6.2, (P.hipL || 0) - (P.knL || 0));
+    const knR0 = step([hip0[0] + 0.6, hip0[1]], 6.2, P.hipR || 0), ankR0 = step(knR0, 6.2, (P.hipR || 0) - (P.knR || 0));
+    const elL0 = step([sh0[0] - 0.8, sh0[1]], 5.0, (P.shL || 0) - (P.spine_up || 0) * 0.5), wrL0 = step(elL0, 4.8, (P.shL || 0) + (P.elL || 0) - (P.spine_up || 0) * 0.5);
+    const elR0 = step([sh0[0] + 0.3, sh0[1]], 5.0, (P.shR || 0) - (P.spine_up || 0) * 0.5), wrR0 = step(elR0, 4.8, (P.shR || 0) + (P.elR || 0) - (P.spine_up || 0) * 0.5);
+    const dyFix = 52.0 - Math.max(ankL0[1], ankR0[1]);
+    const mv = (p) => [p[0], p[1] + dyFix];
+    const hip = mv(hip0), mid = mv(mid0), chs = mv(chs0), nck = mv(nck0), sh = mv(sh0);
+    const knL = mv(knL0), ankL = mv(ankL0), knR = mv(knR0), ankR = mv(ankR0);
+    const elL = mv(elL0), wrL = mv(wrL0), elR = mv(elR0), wrR = mv(wrR0);
+    // Attach Beastkin tail or demon/dragon L.tail directly to the moving hip!
+    if (BK) beastTail([Math.round(hip[0] - 5), Math.round(hip[1] - 1)]);
+    else if (L.tail && TAIL[L.tail]) {
+      const T = TAIL[L.tail];
+      T.rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) set(Math.round(hip[0] - 11) + x, Math.round(hip[1] - 4) + y, P0[ch]); }));
+    }
+
+    const N = W0 * H0;
+    const pBuf = new Uint8Array(N), sBuf = new Uint8Array(N);
+    const uBuf = new Float32Array(N), vBuf = new Float32Array(N);
+    const putUV = (x, y, pid, u, v, s) => {
+      if (x < 0 || x >= W0 || y < 0 || y >= H0) return;
+      const i = y * W0 + x;
+      pBuf[i] = pid; uBuf[i] = u; vBuf[i] = v; sBuf[i] = s;
+    };
+    const paintLimb = (p0, p1, p2, pid, hpid, rr, rm, re, isFar, isLeg) => {
+      const segs = [[p0, p1, 0.0, 0.5, rr, rm], [p1, p2, 0.5, 1.0, rm, re]];
+      for (const [a, b, v0, v1, ra, rb] of segs) {
+        const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy + 1e-6, L = Math.sqrt(L2);
+        let nx = -dy / L, ny = dx / L; if (nx < 0) { nx = -nx; ny = -ny; }
+        const rmax = Math.max(ra, rb) + 1.6;
+        for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1]) - rmax)); y <= Math.min(H0 - 1, Math.ceil(Math.max(a[1], b[1]) + rmax)); y++) {
+          for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0]) - rmax)); x <= Math.min(W0 - 1, Math.ceil(Math.max(a[0], b[0]) + rmax)); x++) {
+            const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2));
+            const px = a[0] + t * dx, py = a[1] + t * dy, vv = v0 + t * (v1 - v0);
+            let r = ra * (1 - t) + rb * t;
+            // Hand-crafted cloth silhouette: puffed shoulder/cuff, pinched elbow/knee fold (no uniform pipe!)
+            if (!isLeg) {
+              if (vv < 0.22) r += 0.35;
+              else if (vv >= 0.40 && vv <= 0.56) r -= 0.25;
+              else if (vv >= 0.72 && vv <= 0.90) r += 0.30;
+              else if (vv > 0.90) r -= 0.35;
+            } else {
+              if (vv < 0.36) r += 0.30;
+              else if (vv >= 0.44 && vv <= 0.58) r -= 0.22;
+              else if (vv > 0.84) r -= 0.25;
+            }
+            if (Math.hypot(x - px, y - py) <= r) {
+              const side = (x - px) * nx + (y - py) * ny;
+              const u = Math.max(0, Math.min(1, 0.5 + side / (2 * Math.max(r, 0.5))));
+              // Top-front cel-shading + cloth creases (matching eb31501 pixel art, NOT radial cylinder bands!)
+              const topDot = ((x - px) * 0.35 - (y - py) * 0.94) / Math.max(r, 0.5);
+              let s = topDot > 0.42 ? 2 : topDot < -0.52 ? 0 : 1;
+              // Crisp fabric crease at elbow / knee fold
+              if (vv >= 0.43 && vv <= 0.57 && topDot < 0.15) s = 0;
+              // Crisp dark cuff band right before wrist on sleeves
+              if (!isLeg && vv >= 0.84 && vv <= 0.94) s = 0;
+              // Subtle pixel-art cloth fold texture on mid-tones
+              if (s === 1 && ((x + y * 2) % 5 === 0) && vv > 0.20 && vv < 0.80 && topDot > 0.10) s = 2;
+              if (isFar) s = Math.max(0, s - 1);
+              putUV(x, y, pid, u, vv, s);
+            }
+          }
+        }
+      }
+      if (hpid) {
+        // Compact 3x3 pixel-art fist (matching eb31501), NOT a round circle
+        const fx = Math.round(p2[0]), fy = Math.round(p2[1]);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (dx === -1 && dy === 1) continue; // slight knuckle shape
+          const s = isFar ? 0 : (dy === -1 && dx >= 0 ? 2 : (dy === 1 ? 0 : 1));
+          putUV(fx + dx, fy + dy, hpid, 0.5 + dx * 0.25, 0.5 + dy * 0.25, s);
+        }
+      }
+    };
+    const paintTorso = (sq) => {
+      const NS = 36, pts = [], tans = [];
+      for (let i = 0; i < NS; i++) {
+        const t = i / (NS - 1), u = 1 - t;
+        pts.push([u * u * chs[0] + 2 * u * t * mid[0] + t * t * hip[0], u * u * chs[1] + 2 * u * t * mid[1] + t * t * hip[1]]);
+        const dx = 2 * u * (mid[0] - chs[0]) + 2 * t * (hip[0] - mid[0]), dy = 2 * u * (mid[1] - chs[1]) + 2 * t * (hip[1] - mid[1]);
+        const L = Math.hypot(dx, dy) + 1e-6;
+        tans.push([dx / L, dy / L]);
+      }
+      for (let y = 14; y < H0 - 4; y++) for (let x = 4; x < W0 - 4; x++) {
+        let bd2 = 1e9, bi = 0;
+        for (let i = 0; i < NS; i++) { const d2 = (x - pts[i][0]) ** 2 + (y - pts[i][1]) ** 2; if (d2 < bd2) { bd2 = d2; bi = i; } }
+        const v = bi / (NS - 1), px = pts[bi][0], py = pts[bi][1], tx = tans[bi][0], ty = tans[bi][1];
+        let nx = ty, ny = -tx; if (nx < 0) { nx = -nx; ny = -ny; }
+        const sf = (x - px) * nx + (y - py) * ny, st = (x - px) * tx + (y - py) * ty;
+        if (Math.abs(st) > 1.6) continue;
+        const ct = 0.70 + 0.30 * Math.min(1, v / 0.14);
+        const bw = (3.5 + 0.9 * Math.sin(v * Math.PI) - 0.50 * Math.exp(-(((v - 0.72) / 0.18) ** 2)) + 0.55 * v * v) * sq * ct;
+        const fw = (3.6 + 1.1 * Math.exp(-(((v - 0.28) / 0.25) ** 2)) - 0.45 * Math.exp(-(((v - 0.7) / 0.2) ** 2)) + 0.45 * v * v) * sq * ct;
+        if (sf >= -bw && sf <= fw) {
+          const u = (sf + bw) / (bw + fw);
+          // Cel-shaded cloth torso with crisp hem shadow & waist crease
+          let s = u < 0.22 ? 0 : (u > 0.72 && v < 0.76 ? 2 : 1);
+          if (v >= 0.88) s = 0; // crisp shirt hem shadow over pants
+          else if (v >= 0.66 && v <= 0.76 && u < 0.52) s = 0; // waist fold crease
+          putUV(x, y, 2, u, v, s);
+        }
+      }
+      for (let i = 0; i < 8; i++) {
+        const t = i / 7, cx = chs[0] * (1 - t) + nck[0] * t, cy = chs[1] * (1 - t) + nck[1] * t;
+        for (let y = Math.floor(cy - 2); y <= Math.ceil(cy + 2); y++)
+          for (let x = Math.floor(cx - 2); x <= Math.ceil(cx + 2); x++)
+            if (Math.hypot(x - cx, y - cy) <= 1.85 && y >= 0 && y < H0 && x >= 0 && x < W0 && pBuf[y * W0 + x] === 0) putUV(x, y, 1, 0.5, t, 0);
+      }
+    };
+    const paintSkirt = () => {
+      const y0 = Math.round(hip[1] - 1), y1 = Math.round(Math.max(ankL[1], ankR[1]) + 0.5);
+      if (y1 <= y0 + 2) return;
+      const lag = P.hem_lag || 0;
+      for (let y = Math.max(1, y0); y <= Math.min(H0 - 1, y1); y++) {
+        const v = (y - y0) / Math.max(1, y1 - y0);
+        const lxL = v < 0.5 ? hip[0] * (1 - v * 2) + knL[0] * (v * 2) : knL[0] * (2 - v * 2) + ankL[0] * (v * 2 - 1);
+        const lxR = v < 0.5 ? hip[0] * (1 - v * 2) + knR[0] * (v * 2) : knR[0] * (2 - v * 2) + ankR[0] * (v * 2 - 1);
+        const flare = 3.2 + 2.2 * Math.pow(v, 1.15);
+        const xb = Math.round(Math.min(lxL, lxR, hip[0]) - flare - Math.min(1.4, lag * 0.45) * Math.pow(v, 1.4));
+        const xf = Math.round(Math.max(lxL, lxR, hip[0]) + flare * 0.78);
+        for (let x = Math.max(1, xb); x <= Math.min(W0 - 1, xf); x++) {
+          const u = (x - xb) / Math.max(1, xf - xb), pl = Math.sin(u * Math.PI * 3) * 0.18;
+          putUV(x, y, 11, u, v, u + pl > 0.68 ? 2 : u + pl > 0.28 ? 1 : 0);
+        }
+      }
+    };
+
+    const hasSkirt = bottom === "skirt" || top === "robe";
+    paintLimb(sh, elL, wrL, 3, 5, 2.2, 1.75, 1.85, true, false);
+    paintLimb(hip, knL, ankL, 7, 0, 2.8, 2.25, 1.95, true, true);
+    paintLimb(hip, knR, ankR, 8, 0, 2.9, 2.35, 2.05, false, true);
+    if (hasSkirt) paintSkirt();
+    paintTorso(P.squash || 1.0);
+
+    const shirtR = r4(L.shirt);
+    const overR0 = over ? r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.overPal || L.pants) : null;
+    const ptTop = PT && PT[top] && PT[top].views && PT[top].views.right;
+    const ptBot = bottom === "skirt" && PT && PT.skirt && PT.skirt.views && PT.skirt.views.right;
+    const ptOver = over && PT && PT[over] && PT[over].views && PT[over].views.right;
+    const dcTop = L.topD && ptTop ? designColor(L.topD, ptTop, "f") : null;
+    const dcBot = L.bottomD && ptBot ? designColor(L.bottomD, ptBot, "f") : null;
+    const dcOver = L.overD && ptOver ? designColor(L.overD, ptOver, "f") : null;
+    const sampDC = (dc, pt, u, v, s) => dc(Math.round(14 + u * 12), Math.round(26 + v * 18), s);
+    // Sample REAL eb31501 PARTS32 pixel-art texture onto C-curve torso (preserves exact hand-drawn folds, collar, belt, lapels, buttons!)
+    const samplePT = (pt, ramp, dc, u, v, y0, hSpan, x0, wSpan) => {
+      if (!pt || !pt.rows) return null;
+      const sx = Math.round(x0 + u * wSpan), sy = Math.round(y0 + v * hSpan);
+      if (sy < 0 || sy >= pt.rows.length || sx < 0 || sx >= pt.rows[sy].length) return null;
+      const ch = pt.rows[sy][sx];
+      if (ch === ".") return null;
+      if (ch >= "0" && ch <= "3") return dc ? dc(sx, sy, +ch) : ramp[+ch];
+      return pt.pal ? pt.pal[SYM.indexOf(ch)] : null;
+    };
+    const shadeCol = (pid, u, v, s) => {
+      const si = Math.min(3, Math.max(0, s));
+      if (pid === 1) return skin[0];
+      if (pid === 5 || pid === 6) return skin[si];
+      if (pid === 2) {
+        // Real eb31501 torso sprite mapped cleanly onto C-curve (u: 16..25, v: 25..38)
+        let col = samplePT(ptTop, shirtR, dcTop, u, v, 25, 13, 16, 9);
+        if (!col) col = dcTop ? sampDC(dcTop, ptTop, u, v, si) : shirtR[si];
+        // Real eb31501 overlay sprite (vest / apron / overalls)
+        if (ptOver) {
+          const ox0 = over === "apron" ? 19 : over === "overalls" ? 19 : 16;
+          const ow  = over === "apron" ? 8  : over === "overalls" ? 8  : 11;
+          const oc = samplePT(ptOver, overR0, dcOver, u, v, 25, 13, ox0, ow);
+          if (oc) col = oc;
+        }
+        // Bold eb31501 rim contrast: outer/back/bottom edge pixels drop cleanly into dark shadow (even on white shirts/aprons!)
+        if (si === 0 && !dcTop) {
+          if (col === shirtR[3] || col === shirtR[2]) col = shirtR[1];
+          else if (col === shirtR[1]) col = shirtR[0];
+          else if (overR0 && (col === overR0[3] || col === overR0[2])) col = overR0[1];
+          else if (overR0 && col === overR0[1]) col = overR0[0];
+        }
+        return col;
+      }
+      if (pid === 3 || pid === 4) {
+        const col = dcTop ? sampDC(dcTop, ptTop, u, v, si) : shirtR[si];
+        return top === "robe" && v > 0.80 ? "#e2b84a" : col;
+      }
+      if (pid === 7 || pid === 8) {
+        if (over === "overalls") return dcOver ? sampDC(dcOver, ptOver, u, v, si) : overR0[si];
+        if (top === "tunic" && v < 0.28) return dcTop ? sampDC(dcTop, ptTop, u, v, si) : shirtR[si];
+        return pants[si];
+      }
+      if (pid === 11) {
+        if (top === "robe") return v > 0.86 ? "#e2b84a" : v < 0.08 ? "#231826" : (dcTop ? sampDC(dcTop, ptTop, u, v, si) : shirtR[si]);
+        if (over === "apron" && u > 0.54 && v < 0.80) return dcOver ? sampDC(dcOver, ptOver, u, v, si) : overR0[si];
+        return dcBot ? sampDC(dcBot, ptBot, u, v, si) : pants[si];
+      }
+      return shirtR[si];
+    };
+
+    const drawBoot = (ank) => {
+      const m0 = MQ.views.right[0].rows;
+      for (let by = 52; by <= 55; by++) for (let bx = 15; bx <= 25; bx++) {
+        const ch = m0[by][bx]; if (ch === ".") continue;
+        const col = ch === "W" ? boots[0] : ch === "X" ? boots[1] : ch === "Y" ? boots[2] : INK;
+        set(Math.round(ank[0] + (bx - 19)), Math.round(ank[1] + (by - 52)), col);
+      }
+    };
+
+    // Pixel-art 4-tone + eb31501 garment-boundary INK contour pass
+    if (hasSkirt) { drawBoot(ankL); drawBoot(ankR); }
+    for (let y = 1; y < H0 - 1; y++) for (let x = 1; x < W0 - 1; x++) {
+      const i = y * W0 + x, pid = pBuf[i];
+      if (!pid) continue;
+      // Map 0..2 -> 1..3, then deepen outer/bottom rim to 0 (eb31501 4-tone contrast!)
+      let si = Math.min(3, sBuf[i] + 1);
+      const isBottomRim = !pBuf[i + W0] || (pid === 2 && (pBuf[i + W0] === 7 || pBuf[i + W0] === 8 || pBuf[i + W0] === 11));
+      const isBackRim = !pBuf[i - 1] || !pBuf[i + 1];
+      if (pid === 2 && (pBuf[i + W0] === 7 || pBuf[i + W0] === 8 || pBuf[i + W0] === 11)) {
+        // Crisp eb31501 INK shirt hem separating top from pants/skirt
+        set(x, y, INK);
+        continue;
+      }
+      if (pid === 8 && pBuf[i - 1] === 7) {
+        // Crisp eb31501 INK seam between near leg and far leg
+        set(x, y, INK);
+        continue;
+      }
+      // Bold eb31501 outer rim: every edge pixel bordering background drops to deep tone 0 (matches REF_R_WALK crisp dark border!)
+      const isOuterEdge = !pBuf[i - 1] || !pBuf[i + 1] || !pBuf[i - W0] || !pBuf[i + W0];
+      if (isOuterEdge && (pid === 2 || pid === 7 || pid === 8 || pid === 3 || pid === 11)) si = 0;
+      else if (isBottomRim || (isBackRim && si <= 2)) si = Math.max(0, si - 1);
+      if (pid === 3 || pid === 7) si = Math.max(0, si - 1);
+      set(x, y, shadeCol(pid, uBuf[i], vBuf[i], si));
+    }
+    if (!hasSkirt) { drawBoot(ankL); drawBoot(ankR); }
+
+    // Render complete eb31501 Head + Face + Hair + Beard + Ears + Horns + Hat + BeastEars into padded temp buffer, then mount on Neck!
+    const HPAD = 16, HB = new Buf(W0, H0 + HPAD);
+    const hset = (x, y, c) => { const yy = y + HPAD; if (c && x >= 0 && x < W0 && yy >= 0 && yy < H0 + HPAD) HB.set(x, yy, c); };
+    const m0 = MQ.views.right[0];
+    for (let y = 0; y <= 25; y++) for (let x = 0; x < W0; x++) {
+      const ch = m0.rows[y][x]; if (ch === ".") continue;
+      if (y === 25 && !(ch >= "0" && ch <= "3")) continue;
+      const col = ch >= "0" && ch <= "3" ? skin[+ch] : m0.pal[ch.charCodeAt(0) - 97];
+      hset(x, y, col);
+    }
+    {
+      const E = EYES32[L.eyeShape] || EYES32.round, iris = L.eye || "#6a4a30";
+      const C = { K: INK, W: "#f4eee4", I: iris, i: darken(iris, 0.4), H: "#ffffff", P: "#1e141a" };
+      const brow = L.browColor || darken(L.hair[0], 0.1), BR = BROWS32[L.brow] || BROWS32.flat;
+      E[1].forEach((r, dy) => [...r].forEach((ch, dx) => hset(EYE_SX + dx, EYE_Y + dy, C[ch])));
+      for (const [dx, dy] of BR[1]) hset(EYE_SX + dx, EYE_Y + dy, brow);
+      if (L.lash) hset(EYE_SX - 1, EYE_Y, INK);
+      if (L.age === "o") { hset(23, 20, skin[0]); hset(24, 20, skin[0]); hset(24, 23, skin[0]); }
+      else if (L.age === "m") hset(21, 18, skin[1]);
+      if (L.blush !== false) hset(22, 21, "#e89a8e");
+    }
+    const hlay = (pt, ramp, fromY = 0) => {
+      if (!pt) return;
+      for (let y = fromY; y < pt.rows.length; y++) {
+        const r = pt.rows[y];
+        for (let x = 0; x < r.length; x++) {
+          const ch = r[x]; if (ch === ".") continue;
+          const col = ch >= "0" && ch <= "3" ? ramp[+ch] : pt.pal[SYM.indexOf(ch)];
+          hset(x - 1, y, col);
+        }
+      }
+    };
+    const hhead = (rows, x0, y0, dy, spread = 1) => rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) hset(13 + x0 + x + (x0 + x < 7 ? -spread : spread), y0 + y + 8 + dy, P0[ch]); }));
+    const hr4 = r4(L.hair);
+    hlay(pHair, hr4, hairFrom);
+    hlay(pBeard, hr4);
+    if (!BK && L.ears && EARS[L.ears] && !hooded) {
+      const E = EARS[L.ears];
+      if (E.side) hhead(E.side, E.x.side || 0, E.y, L.ears === "animal" ? -3 : 1, 1);
+    }
+    if (L.horns) {
+      const hs = HORN[L.horns] || HORN.long;
+      if (hs.side) hhead(hs.side, 0, hs.y, -3);
+    }
+    if (pHat) hlay(pHat, r4(L.hatPal || L.shirt));
+    else if (hatKey && HATS32[hatKey]) {
+      const HH = HATS32[hatKey], HP = { ...HH.pal, ...(L.hatPal ? { 1: L.hatPal[0], 2: L.hatPal[1], 3: L.hatPal[2] } : {}) }, hv = HH.side || HH.down;
+      hv.rows.forEach((r, y) => [...r].forEach((ch, x) => { if (HP[ch]) hset(hv.x + 4 + x, hv.y + 5 + y, HP[ch]); }));
+    }
+    if (BK) {
+      // Exact eb31501 Beastkin side ears (hide human ear, draw far ear + near ear / sideEar!)
+      for (let y = 16; y <= 21; y++) for (let x = 13; x <= 18; x++) {
+        const ch = m0.rows[y][x]; if (ch === "0" || ch === "1") hset(x, y, (x + y) % 3 ? L.hair[1] : L.hair[0]);
+      }
+      const E = BK.ear, w = E[0].length, h = E.length;
+      let P = BK.dark ? { ...furP, h: L.hair[0], H: L.hair[1], j: darken(L.hair[0], 0.25) } : furP;
+      const hstamp = (x0, y0, flip, Pp) => E.forEach((r, y) => [...r].forEach((ch, x) => { if (Pp[ch]) hset(flip ? x0 + w - 1 - x : x0 + x, y0 + y, Pp[ch]); }));
+      const [sx, sb] = BK.side, far = { ...P, h: L.hair[0], H: L.hair[1], p: L.hair[0] };
+      if (!BK.flop) hstamp(sx + 4, sb - h + 2, true, far);
+      if (BK.sideEar) {
+        const SE = BK.sideEar, Pk = { ...P, k: INK };
+        SE.forEach((r, y) => [...r].forEach((ch, x) => { if (Pk[ch]) hset(sx + x, sb - SE.length + 1 + y, Pk[ch]); }));
+      } else {
+        hstamp(sx, sb - h + 1, BK.flop ? false : true, P);
+      }
+    }
+    let hDeg = Math.max(-12, Math.min(14, (P.spine_up || 0) * 0.35 + (P.head || 0)));
+    if (Math.abs(hDeg) < 3.5) hDeg = 0;
+    const hRad = hDeg * RAD, hCa = Math.cos(hRad), hSa = Math.sin(hRad);
+    for (let y = -HPAD; y < H0; y++) for (let x = 0; x < W0; x++) {
+      const dx = x - nck[0], dy = y - (nck[1] + 1.5);
+      const sx = Math.round(hCa * dx + hSa * dy + 20), sy = Math.round(-hSa * dx + hCa * dy + 24) + HPAD;
+      if (sx >= 0 && sx < W0 && sy >= 0 && sy < H0 + HPAD) {
+        const cv = HB.px[sy * W0 + sx];
+        if (cv >>> 24 && PY + y >= 0 && PY + y < BH && PX + x >= 0 && PX + x < BW) B.px[(PY + y) * BW + (PX + x)] = cv;
+      }
+    }
+
+    // Tool / Prop held in actual moving hand wrR (or pot stir)
+    if (WK && prop && prop.gen && WK.grip) {
+      if (L.pot) {
+        const soupX = fk === "stir0" ? 26 : fk === "stir1" ? 31 : 29;
+        const topX = Math.round(wrR[0]), topY = Math.round(wrR[1] - 5), botY = 50;
+        const WD = ["#2a2226", "#5c3c24", "#8c5e38", "#b48252"];
+        for (let Y = topY; Y <= botY; Y++) {
+          const t = (Y - topY) / Math.max(1, botY - topY), cx = Math.round(topX + (soupX - topX) * t);
+          if (Y === topY) { set(cx, Y - 1, WD[0]); set(cx + 1, Y - 1, WD[0]); }
+          set(cx - 1, Y, WD[0]); set(cx, Y, Y < wrR[1] ? WD[3] : WD[2]); set(cx + 1, Y, WD[1]); set(cx + 2, Y, WD[0]);
+        }
+        const POT = ["..aaaaaaaaaa..", ".abbbbbbbbbba.", "acddcdcddcddca", "aeeeeeeeeeeeea", ".affffffffffa.", ".agggggggggga.", "..agggggggga..", "...aaaaaaaa..."];
+        const PP = { a: "#22201f", b: "#7a7a80", c: "#a8642c", d: "#c8843c", e: "#4a4a50", f: "#3c3c42", g: "#303036" };
+        const ox = 22, oy = 56 - POT.length;
+        POT.forEach((r, y) => [...r].forEach((ch, x) => { if (PP[ch] && (y >= 3 || Math.abs(ox + x - soupX) > 1)) set(ox + x, oy + y, PP[ch]); }));
+        set(soupX - 1, oy + 2, "#e0a458"); set(soupX + 1, oy + 2, "#e0a458");
+      } else {
+        const headDown = L.prop === "broom", op = prop.rows.map((r, i) => (/[^.]/.test(r) ? i : -1)).filter((i) => i >= 0);
+        const py = headDown ? Math.min(op[op.length - 1], op[0] + Math.round(WK.butt || 0)) : Math.max(op[0], op[op.length - 1] - Math.round(WK.butt || 0));
+        const xs = [...prop.rows[py]].map((ch, i) => (ch !== "." ? i : -1)).filter((i) => i >= 0), pxc = xs.length ? (xs[0] + xs[xs.length - 1]) / 2 : prop.ax;
+        const th = Math.atan2(WK.dir[0], -WK.dir[1]) + (headDown ? Math.PI : 0), c = Math.cos(th), sn = Math.sin(th);
+        const h = prop.rows.length, R0 = Math.ceil(Math.hypot(h, Math.max(...prop.rows.map((r) => r.length)))) + 2;
+        const gx = Math.round(wrR[0]), gy = Math.round(wrR[1]);
+        const flipX = L.prop === "hoe";
+        for (let dy = -R0; dy <= R0; dy++) for (let dx = -R0; dx <= R0; dx++) {
+          const sx = Math.round((flipX ? -1 : 1) * (c * dx + sn * dy) + pxc), sy = Math.round(-sn * dx + c * dy + py);
+          if (sy < 0 || sy >= h || sx < 0 || sx >= prop.rows[sy].length) continue; const ch = prop.rows[sy][sx]; if (ch === ".") continue;
+          const X = gx + dx, Y = gy + dy; if (Y > 55) continue;
+          set(X, Y, gp.pal[SYM.indexOf(ch)]);
+        }
+      }
+    } else if (WK && prop && WK.hand) {
+      const h = prop.rows.length, w = Math.max(...prop.rows.map((r) => r.length));
+      prop.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(Math.round(wrR[0] - w / 2 + x), Math.round(wrR[1] - h / 2 + y), prop.gen ? gp.pal[SYM.indexOf(ch)] : prop.pal[ch]); } });
+    }
+
+    // Near Arm + Hand ON TOP of torso & tool handle: seamless shoulder blend (no black cylinder ring!), soft cloth crease on underside
+    pBuf.fill(0);
+    paintLimb(sh, elR, wrR, 4, 6, 2.25, 1.85, 1.90, false, false);
+    const armCreaseCol = over === "vest" ? overR0[0] : shirtR[0];
+    for (let y = 1; y < H0 - 1; y++) for (let x = 1; x < W0 - 1; x++) {
+      const i = y * W0 + x, pid = pBuf[i];
+      if (pid) {
+        let si = Math.min(3, sBuf[i] + 1);
+        if (!pBuf[i + W0] || !pBuf[i - 1] || (pid === 4 && vBuf[i] >= 0.82)) si = 0;
+        else if (pid === 4 && !pBuf[i - W0] && vBuf[i] > 0.15) si = Math.min(3, si);
+        set(x, y, shadeCol(pid, uBuf[i], vBuf[i], si));
+      } else {
+        // Crisp eb31501 INK seam along lower/back edge of forearm & fist (never around shoulder cap!)
+        const nUp = pBuf[i - W0], nLt = pBuf[i - 1], nRt = pBuf[i + 1];
+        const vUp = vBuf[i - W0], vLt = vBuf[i - 1], vRt = vBuf[i + 1];
+        const hasBg = (B.px[(PY + y) * BW + (PX + x)] >>> 24) > 0;
+        if (hasBg && ((nUp === 6 || nLt === 6 || nRt === 6) || (nUp === 4 && vUp > 0.24) || (nLt === 4 && vLt > 0.30))) {
+          set(x, y, (nUp === 6 || nLt === 6 || nRt === 6 || vUp > 0.34 || vLt > 0.38) ? INK : armCreaseCol);
+        }
+      }
+    }
+
+    // Crisp eb31501 bold continuous outline: 4-neighbor INK + diagonal staircase corner fill on body/limbs so curved crouch backs & sleeves never look thin or faint!
+    {
+      const srcPx = new Uint32Array(B.px);
+      for (let y = 1; y < BH - 1; y++) for (let x = 1; x < BW - 1; x++) {
+        if (srcPx[y * BW + x] >>> 24) continue;
+        const n4 = (srcPx[y * BW + x - 1] | srcPx[y * BW + x + 1] | srcPx[(y - 1) * BW + x] | srcPx[(y + 1) * BW + x]) >>> 24;
+        // Fill diagonal corners on body (y >= PY + 22) where curved back/knees/sleeves otherwise look faint
+        const nD = y >= PY + 22 ? ((srcPx[(y - 1) * BW + x - 1] | srcPx[(y - 1) * BW + x + 1] | srcPx[(y + 1) * BW + x - 1] | srcPx[(y + 1) * BW + x + 1]) >>> 24) : 0;
+        if (n4 || nD) B.set(x, y, INK);
+      }
+    }
+  } else if ((view === "down" || view === "up") && (fk === "crouch0" || fk === "crouch1")) {
+    // ---- Method B Front/Back Genuine Deep Squat Crouch:
+    // Hips drop low (headDrop 9px / 6px), legs genuinely fold to HALF vertical height (6px vs 12px standing!),
+    // torso uses REAL eb31501 PARTS32 sprite for 100% identical art style & bold INK outlines!
+    B.px.fill(0);
+    HOX = HOY = 0;
+    const isUp = view === "up", deep = fk === "crouch0";
+    const W0 = 40, H0 = 56, N = W0 * H0;
+    const pBuf = new Uint8Array(N), sBuf = new Uint8Array(N);
+    const uBuf = new Float32Array(N), vBuf = new Float32Array(N);
+    const putUV = (x, y, pid, u, v, s) => {
+      if (x < 0 || x >= W0 || y < 0 || y >= H0) return;
+      const i = y * W0 + x;
+      pBuf[i] = pid; uBuf[i] = u; vBuf[i] = v; sBuf[i] = s;
+    };
+    const headDrop = deep ? 9 : 6; // Genuine deep squat drop! (Standing total h=47 -> Squat h=38!)
+    const ty0 = 25 + headDrop;     // 34 (deep) or 31 (half)
+    const ty1 = deep ? 46 : 44;    // Torso drops down between bent knees!
+    const kneeY = deep ? 47.5 : 46.0; // Knees compressed right above boots (y=52..55)!
+    const kneeSpread = deep ? 6.6 : 5.6;
+    const hasSkirt = bottom === "skirt" || top === "robe";
+    if (BK && !isUp) beastTail([20, ty1 - 2]);
+    else if (L.tail && TAIL[L.tail] && !isUp) {
+      const T = TAIL[L.tail], rows = T.rows.map((r) => [...r].reverse().join(""));
+      rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) set(24 + x, ty1 - 5 + y, P0[ch]); }));
+    }
+
+    // 1. Folded, genuinely half-height legs (thighs flare horizontally out to splayed knees, tiny tucked shins into boots!)
+    const drawLeg = (sgn) => {
+      const hipP = [19.5 + sgn * 2.5, ty1 - 1.5];
+      const knP  = [19.5 + sgn * kneeSpread, kneeY];
+      const ankP = [19.5 + sgn * 4.4, 52.0];
+      const segs = [[hipP, knP, 0.0, 0.65, 2.8, 2.7], [knP, ankP, 0.65, 1.0, 2.3, 1.9]];
+      for (const [a, b, v0, v1, ra, rb] of segs) {
+        const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy + 1e-6;
+        for (let y = Math.floor(Math.min(a[1], b[1]) - 4); y <= Math.ceil(Math.max(a[1], b[1]) + 4); y++) {
+          for (let x = Math.floor(Math.min(a[0], b[0]) - 4); x <= Math.ceil(Math.max(a[0], b[0]) + 4); x++) {
+            const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2));
+            const px = a[0] + t * dx, py = a[1] + t * dy, vv = v0 + t * (v1 - v0);
+            const r = ra * (1 - t) + rb * t;
+            if (Math.hypot(x - px, y - py) <= r) {
+              const u = Math.max(0, Math.min(1, 0.5 + (x - 19.5) / 14));
+              let s = 1;
+              if (!isUp && vv >= 0.35 && vv <= 0.68 && y <= knP[1]) s = 2; // bright bent knee cap
+              else if (y > knP[1] + 0.8 || Math.abs(x - 19.5) < 2.2) s = 0; // deep under-knee shadow
+              putUV(x, y, sgn < 0 ? 7 : 8, u, vv, s);
+            }
+          }
+        }
+      }
+    };
+    drawLeg(-1); drawLeg(1);
+
+    // 2. Draped Skirt/Robe pooling low over the compressed bent knees (y = ty1-3 .. 53)
+    if (hasSkirt) {
+      const sy0 = ty1 - 3, sy1 = 53;
+      for (let y = sy0; y <= sy1; y++) {
+        const v = (y - sy0) / Math.max(1, sy1 - sy0);
+        const hw = 5.8 + 3.6 * Math.sin(Math.min(1, v * 1.15) * Math.PI * 0.65) + 0.8 * v;
+        const x0 = Math.round(19.5 - hw), x1 = Math.round(19.5 + hw);
+        for (let x = x0; x <= x1; x++) {
+          const u = (x - x0) / Math.max(1, x1 - x0);
+          const dc = Math.abs(x - 19.5);
+          let s = 1;
+          if (!isUp && v > 0.22 && v < 0.72 && dc >= 3.2 && dc <= 6.8) s = 2;
+          else if (dc < 1.8 || x <= x0 + 1 || x >= x1 - 1) s = 0;
+          putUV(x, y, 11, u, v, s);
+        }
+      }
+    }
+
+    // 3. Shade legs & skirt with true 4-tone eb31501 contrast + Tailor designColor
+    const shirtR = r4(L.shirt);
+    const overR0 = over ? r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.overPal || L.pants) : null;
+    const ptTop = PT && PT[top] && PT[top].views && PT[top].views[view];
+    const ptBot = bottom === "skirt" && PT && PT.skirt && PT.skirt.views && PT.skirt.views[view];
+    const ptOver = over && PT && PT[over] && PT[over].views && PT[over].views[view];
+    const sideKey = isUp ? "b" : "f";
+    const dcTop = L.topD && ptTop ? designColor(L.topD, ptTop, sideKey) : null;
+    const dcBot = L.bottomD && ptBot ? designColor(L.bottomD, ptBot, sideKey) : null;
+    const dcOver = L.overD && ptOver ? designColor(L.overD, ptOver, sideKey) : null;
+    const sampDC = (dc, u, v, s) => dc(Math.round(13 + u * 14), Math.round(26 + v * 18), s);
+    const shadeLegSkirt = (pid, u, v, s) => {
+      const si = Math.min(3, Math.max(0, s));
+      if (pid === 7 || pid === 8) {
+        if (over === "overalls") return dcOver ? sampDC(dcOver, u, v, si) : overR0[si];
+        if (top === "tunic" && v < 0.25) return dcTop ? sampDC(dcTop, u, v, si) : shirtR[si];
+        return pants[si];
+      }
+      if (pid === 11) {
+        if (top === "robe") return v > 0.82 ? "#e2b84a" : v < 0.10 ? "#231826" : (dcTop ? sampDC(dcTop, u, v, si) : shirtR[si]);
+        if (over === "apron" && !isUp && u > 0.24 && u < 0.76 && v < 0.80) return dcOver ? sampDC(dcOver, u, v, si) : overR0[si];
+        return dcBot ? sampDC(dcBot, u, v, si) : pants[si];
+      }
+      return pants[si];
+    };
+
+    const drawBootsFB = () => {
+      const m0 = MQ.views[view][0].rows;
+      for (const [sgn, bx0, bx1] of [[-1, 13, 19], [1, 20, 26]]) {
+        for (let by = 52; by <= 55; by++) for (let bx = bx0; bx <= bx1; bx++) {
+          const ch = m0[by][bx]; if (ch === ".") continue;
+          const col = ch === "W" ? boots[0] : ch === "X" ? boots[1] : ch === "Y" ? boots[2] : INK;
+          set(bx + sgn * 1, by, col);
+        }
+      }
+    };
+    if (hasSkirt) drawBootsFB();
+    for (let y = 1; y < H0 - 1; y++) for (let x = 1; x < W0 - 1; x++) {
+      const i = y * W0 + x, pid = pBuf[i];
+      if (!pid) continue;
+      if ((pid === 7 && pBuf[i + 1] === 8) || (pid === 8 && pBuf[i - 1] === 7)) { set(x, y, INK); continue; }
+      let si = Math.min(3, sBuf[i] + 1);
+      if (!pBuf[i - 1] || !pBuf[i + 1] || !pBuf[i + W0]) si = 0; // bold dark rim
+      else if (sBuf[i] === 0) si = 0;
+      set(x, y, shadeLegSkirt(pid, uBuf[i], vBuf[i], si));
+    }
+    if (!hasSkirt) drawBootsFB();
+    // Crisp under-knee horizontal fold crease right above boots
+    if (!isUp && !hasSkirt) {
+      for (const kx of [12, 13, 14, 15, 24, 25, 26, 27]) set(kx, Math.round(kneeY + 2), INK);
+    }
+
+    // 4. Stamp REAL eb31501 Torso + Sleeves + Overlays (shirt/tunic/robe/vest/apron/overalls) shifted down by headDrop!
+    // This guarantees 100% identical eb31501 art style, bold outlines, collar, buttons, belt & folds!
+    const stampTorsoPT = (pt, ramp, D, maxY) => {
+      if (!pt || !pt.rows) return;
+      const dc = D ? designColor(D, pt, sideKey) : null;
+      for (let sy = 25; sy <= maxY && sy < pt.rows.length; sy++) {
+        const dy = sy + headDrop - (deep && sy >= 36 ? 1 : 0); // subtle 1px foreshortening on deep squat
+        if (dy >= 52) continue;
+        const r = pt.rows[sy];
+        for (let sx = 0; sx < r.length; sx++) {
+          const ch = r[sx]; if (ch === ".") continue;
+          const col = ch >= "0" && ch <= "3" ? (dc ? dc(sx, sy, +ch) : ramp[+ch]) : pt.pal[SYM.indexOf(ch)];
+          set(sx - 1, dy, col);
+        }
+      }
+    };
+    // Fill torso base mannequin (y=25..38) shifted down so no gaps behind sleeves/collar
+    const m0 = MQ.views[view][0];
+    for (let sy = 25; sy <= 38; sy++) {
+      const dy = sy + headDrop - (deep && sy >= 36 ? 1 : 0);
+      if (dy >= 52) continue;
+      for (let sx = 10; sx <= 29; sx++) {
+        const ch = m0.rows[sy][sx]; if (ch === ".") continue;
+        set(sx, dy, ch >= "0" && ch <= "3" ? skin[+ch] : ch >= "4" && ch <= "6" ? pants[+ch - 4] : m0.pal[ch.charCodeAt(0) - 97]);
+      }
+    }
+    stampTorsoPT(ptTop, shirtR, L.topD, top === "tunic" ? 41 : 39);
+    if (ptOver) stampTorsoPT(ptOver, overR0, L.overD, over === "apron" ? 41 : 39);
+    // Crisp INK hem line separating crouched torso from bent legs
+    for (let x = 14; x <= 25; x++) set(x, ty1, INK);
+    // Compact hands resting near knees/ground on front view
+    if (!isUp) {
+      const hy = deep ? 48 : 46;
+      for (const hx of [14, 25]) {
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          set(hx + dx, hy + dy, dy === -1 ? skin[3] : dy === 1 ? skin[1] : skin[2]);
+        }
+        set(hx - 1, hy - 2, INK); set(hx, hy - 2, INK); set(hx + 1, hy - 2, INK);
+      }
+    }
+
+    // 5. Real eb31501 Head + Eyes + Hair + Beard + Ears + Horns + Hat + BeastEars dropped cleanly by headDrop!
+    HOX = 0; HOY = headDrop;
+    for (let y = 0; y <= 25; y++) for (let x = 0; x < W0; x++) {
+      const ch = m0.rows[y][x]; if (ch === ".") continue;
+      if (y === 25 && !(ch >= "0" && ch <= "3")) continue;
+      set(x, y, ch >= "0" && ch <= "3" ? skin[+ch] : m0.pal[ch.charCodeAt(0) - 97]);
+    }
+    if (!isUp) {
+      const E = EYES32[L.eyeShape] || EYES32.round, iris = L.eye || "#6a4a30";
+      const C = { K: INK, W: "#f4eee4", I: iris, i: darken(iris, 0.4), H: "#ffffff", P: "#1e141a" };
+      const stamp = (rows, x0, flip) => rows.forEach((r, dy) => [...(flip ? [...r].reverse().join("") : r)].forEach((ch, dx) => set(x0 + dx, EYE_Y + dy, C[ch])));
+      const brow = L.browColor || darken(L.hair[0], 0.1), BR = BROWS32[L.brow] || BROWS32.flat;
+      stamp(E[0], EYE_FX[0], false); stamp(E[0], EYE_FX[1], true);
+      for (const [dx, dy] of BR[0]) { set(EYE_FX[0] + dx, EYE_Y + dy, brow); set(EYE_FX[1] + 2 - dx, EYE_Y + dy, brow); }
+      if (L.lash) { set(EYE_FX[0] - 1, EYE_Y, INK); set(EYE_FX[1] + 3, EYE_Y, INK); }
+      if (L.blush !== false) { set(14, 21, "#e89a8e"); set(25, 21, "#e89a8e"); }
+    }
+    lay(pBeard, r4(L.hair));
+    lay(pHair, r4(L.hair), hairFrom);
+    if (!BK && L.ears && EARS[L.ears] && (!isUp || L.ears === "animal") && !(hooded && L.ears !== "animal")) {
+      const E = EARS[L.ears]; if (E[view]) head(E[view], E.x[view] || 0, E.y, L.ears === "animal" ? -3 : 1, L.ears === "animal" ? 1 : 3);
+    }
+    if (L.horns) { const hs = HORN[L.horns] || HORN.long; head(hs.down, 0, hs.y, -3); }
+    if (pHat) lay(pHat, r4(L.hatPal || L.shirt));
+    else if (hatKey && HATS32[hatKey]) {
+      const HH = HATS32[hatKey], HP = { ...HH.pal, ...(L.hatPal ? { 1: L.hatPal[0], 2: L.hatPal[1], 3: L.hatPal[2] } : {}) }, hv = HH[view] || HH.down;
+      paint(hv.rows, hv.x + 4, hv.y + 5, HP);
+    }
+    beastEars();
+    HOX = HOY = 0;
+    if (BK && isUp) beastTail([20, ty1 - 2]);
+    else if (L.tail && TAIL[L.tail] && isUp) {
+      const T = TAIL[L.tail], rows = T.rows.map((r) => [...r].reverse().join(""));
+      rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) set(20 + x, ty1 - 3 + y, P0[ch]); }));
+    }
+    B.outline(INK);
+  } else {
   HOX = HOY = 0;
   if (!isCustomAct) {
     lay(pk(top), r4(L.shirt), 0, L.topD);
@@ -420,6 +1045,10 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   // ---- 수인 귀는 모자 위로 (모자를 뚫고 나온다)·뒷모습 꼬리는 몸 앞
   HOX = HD[0]; HOY = HD[1]; beastEars(); HOX = HOY = 0;
   if (BK && view === "up") beastTail();
+  else if (L.tail && TAIL[L.tail] && view === "up") {
+    const T = TAIL[L.tail], rows = T.rows.map((r) => [...r].reverse().join(""));
+    rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) set(20 + x, 35 + y, P0[ch]); }));
+  }
   // ---- 일하는 자세의 연장: 생성 때 쥔 초록 막대의 방향(dir)대로 진짜 연장을 돌려, 막대를 쥔 자리(grip)에 연장의 같은 자리(자루 끝에서 butt칸)를 맞춘다.
   //      머리 실루엣 위로는 그리지 않고(머리 뒤로 지나간다), 마지막에 막대를 쥔 주먹 칸을 다시 얹어 손이 자루를 감싸게 한다
   if (WK && prop && prop.gen) {
@@ -490,6 +1119,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   else if (!WK && view === "down" && /^r/.test(String(fk))) fistSide();   // 정면 달리기: 배 앞으로 흔든 주먹이 서 있는 모양 옷에 가리지 않게
   if (prop && !slung && !WK && (view === "down" || (view === "right" && (prop.gen || (dir === "right" && !prop.back))))) { drawProp(false); if (!prop.gen) { set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); } else if (view === "right" || /^r/.test(String(fk))) fistSide(); else if ((prop.back || TOOLS.has(L.prop)) && view === "down") { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) set(hand[0] + dx, hand[1] + dy, dy === 1 || dx === 1 ? skin[0] : skin[1]); } }   // 정면: 긴 자루 위에 주먹을 다시 얹는다
   B.outline(INK);
+  }
 
   // ---- 키 작은 종족: 허벅지 네 줄을 빼고 윗몸을 내린다
   if (L.short) { const px = B.px.slice(); B.px.fill(0); for (let y = 4; y < BH; y++) { const sy = y <= 45 + PY ? y - 4 : y; for (let x = 0; x < BW; x++) B.px[y * BW + x] = px[sy * BW + x]; } }
