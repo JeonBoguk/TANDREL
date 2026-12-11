@@ -978,7 +978,7 @@
       const ppl = w.residents(t.id, true).filter((m) => isAdult(m) && m.controller !== "player" && m.jail === 0);
       const rich = ppl.filter((m) => (m.gold || 0) - keepOf(w, m) > 10);
       if (!rich.length) continue;
-      const mp = mealPrice(w, t);
+      const mp = mealPrice(w, t), gave = new Map();
       for (const p of ppl) {
         const d = p.today && p.today.day === w.day ? p.today : null;
         if ((p.gold || 0) >= mp * 3 || !((d && (d.meals || 0) <= 1) || p.hunger >= 2) || (p.askedDay ?? -9) > w.day - 3) continue;
@@ -989,8 +989,12 @@
         if (yes) {
           const v = Math.round(Math.min(mp * 6, ((r.gold || 0) - keepOf(w, r)) * 0.2) * 100) / 100;
           r.gold -= v; p.gold = (p.gold || 0) + v; spent(w, r, v); r.stat.help = (r.stat.help || 0) + 1; adjust(p, r.id, 6);
-          w.record("help", `${jo(r.name, "이/가")} 끼니가 모자란 ${p.name}에게 금화 ${Math.round(v)}닢을 건넸다`, { actor: r.id, target: p.id, town: t.id, imp: 1, sent: 4, wr: 0.05 });
+          if (!gave.has(r)) gave.set(r, []); gave.get(r).push([p, Math.round(v)]);
         } else { adjust(p, r.id, -5); r.fame = Math.max(0, (r.fame || 0) - 0.2); }
+      }
+      for (const [r, gs] of gave) {   // 한 사람이 같은 날 여럿에게 건넸으면 소식 하나로 (같은 줄이 신문에 셋씩 실렸다)
+        const same = gs.every(([, v]) => v === gs[0][1]), amt = same ? `금화 ${gs[0][1]}닢${gs.length > 1 ? "씩" : ""}` : `모두 금화 ${gs.reduce((a, [, v]) => a + v, 0)}닢`;
+        w.record("help", `${jo(r.name, "이/가")} 끼니가 모자란 ${gs.map(([p]) => p.name).join(" · ")}에게 ${amt}을 건넸다`, { actor: r.id, target: gs[0][0].id, notify: gs.slice(1).map(([p]) => p.id), town: t.id, imp: 1, sent: 4, wr: 0.05 });
       }
       // 헌금 · 마을 모금: 그날 쓸 돈이 남은 사람은 성품대로 신전(사제)이나 마을 일 주머니에 보탠다
       const pr = ppl.filter((m) => m.job === "priest");

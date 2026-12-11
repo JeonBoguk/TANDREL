@@ -100,13 +100,13 @@
   const LOCAL = new Set(["lovers", "rejected", "friendship", "birth", "travel", "help", "gift", "quarrel", "reconcile", "dream_start", "dream_done", "dream_lost", "career",
     "arrival", "festival", "feast", "adulthood", "marriage", "treasure", "caught", "enlist", "return", "injury", "plague_heal", "bandits_beaten"]);
   function localNews(w, since, skip) {
-    const p = w.player, towns = new Set([p.home, p.town]), out = [];
+    const p = w.player, towns = new Set([p.home, p.town]), out = [], seen = new Set();   // 같은 문장은 한 번만
     for (let i = w.events.length - 1; i >= 0 && out.length < 5; i--) {
       const e = w.events[i];
       if (!e) continue;
       if (e.day < since) break;
-      if (!LOCAL.has(e.kind) || !towns.has(e.town) || skip.has(e.id) || p.known.has(e.id) || e.secret !== null || e.actor === p.id || e.target === p.id) continue;
-      out.push(e);
+      if (!LOCAL.has(e.kind) || !towns.has(e.town) || skip.has(e.id) || p.known.has(e.id) || e.secret !== null || e.actor === p.id || e.target === p.id || seen.has(e.text)) continue;
+      seen.add(e.text); out.push(e);
     }
     return out.reverse();
   }

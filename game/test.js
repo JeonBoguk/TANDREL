@@ -1409,9 +1409,9 @@
     { id: "treasury", name: "마을 금고가 쓴다: 쌓이면 곡식 값 · 공사 · 마을 일 품삯으로 나가고, 흉년엔 곡식을 먼저 산다 (지시서 026)", run(t) {
       const W = t.w, town = t.town(), T = W.towns[town], D = A.DPS;
       T.treasury = 2000; T.tSeen = 1900; T.tOut = 0; T.worry = false; T.food = 1e4; T.worksPot = 0;
-      W.day = Math.ceil((W.day + 1) / D) * D; const m0 = A.worldMoney(W);
+      W.day = Math.ceil((W.day + 1) / D) * D; const mAll = () => A.worldMoney(W) + A.outsideOf(W).gold, m0 = mAll();   // 다른 마을이 흉년이면 바깥 상단에서 곡식을 사 돈이 바깥으로 나간다
       A.treasuryDay(W);
-      t.check(T.treasury <= 150 && T.worksPot > 0 && Math.abs(A.worldMoney(W) - m0) < 1e-6, `넘치는 금고를 열었다: 남긴 몫 ${Math.round(T.treasury)} · 마을 일 ${Math.round(T.worksPot)} (${T.tLog && T.tLog.out}닢)`);
+      t.check(T.treasury <= 150 && T.worksPot > 0 && Math.abs(mAll() - m0) < 1e-6, `넘치는 금고를 열었다: 남긴 몫 ${Math.round(T.treasury)} · 마을 일 ${Math.round(T.worksPot)} (${T.tLog && T.tLog.out}닢)`);
       t.check(W.events.some((e) => e && e.kind === "treasury_spend" && e.town === town), `${(W.events.filter((e) => e && e.kind === "treasury_spend" && e.town === town).pop() || {}).text}`);
       // 흉년: 곡식을 먼저 바깥에서 사 들인다
       T.treasury = 2000; T.tSeen = 1900; T.tOut = 0; T.food = 0; T.worry = true; const o0 = A.outsideOf(W).gold;
@@ -1757,6 +1757,19 @@
       n.life = { act: "work", day: W.day, until: 99999 }; W.clock = 10 * 60 - 360;
       for (let i = 0; i < 6; i++) { const s = S.talk(W, n.id, "approach"), first = (s.lines.find((l) => l.who === "npc") || {}).text || "";
         t.check(!/바빠|빨리 말해|길게는 못|일이 많네/.test(first), `첫마디: ${first}`); S.endTalk(W, s); if (/바빠|빨리 말해|길게는 못/.test(first)) break; }
+    } },
+    { id: "alms_one_news", name: "한 사람이 같은 날 여럿에게 끼니 돈을 건네면 소식은 하나로 묶인다", run(t) {
+      const W = t.w, town = t.town();
+      const rich = W.spawn(town, { race: "human", job: "farmer", ageYears: 40 });
+      rich.gold = 900; rich.earn30 = 20; rich.traits.kindness = 0.9;
+      const poor = [0, 1, 2].map(() => W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }));
+      const others = W.residents(town, true).filter((m) => m !== rich && !poor.includes(m)); const og = others.map((m) => m.gold); for (const m of others) m.gold = 0;
+      for (const p of poor) { p.gold = 1; p.earn30 = 5; p.askedDay = -9; p.hunger = 2; A._.adjust(rich, p.id, 60); }
+      const e0 = W.events.length, r0 = W.rng.next; W.rng.next = () => 0.01; A.almsDay(W); W.rng.next = r0;
+      others.forEach((m, i) => { m.gold = og[i]; });
+      const ev = W.events.slice(e0).filter((e) => e.kind === "help" && e.actor === rich.id);
+      t.check(ev.length === 1 && poor.every((p) => ev[0].text.includes(p.name)), `소식 ${ev.length}개: ${ev[0] && ev[0].text}`);
+      t.check(poor.every((p) => p.known.has(ev[0].id)), "받은 사람 모두 그 일을 안다");
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();

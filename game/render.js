@@ -2030,7 +2030,7 @@
               b.globalAlpha = 1;
             }
           }
-        } else if (it && item !== "hand" && item !== "skill") {
+        } else if (it && item !== "hand" && item !== "skill" && !(ART && ART.personFrame32 && MQ32W())) {   /* 16px 그림만: 32px 인물은 손에 든 것을 그림으로 쥔다. 그릴 것이 없는 것(주문 · 빵 · 씨앗)에 네모가 떴다 */
           const col = it.weapon ? "#d6dbe2" : it.act === "water" ? "#6fa8d8" : it.act === "chop" || it.act === "till" ? "#8a6a3a" : it.act === "throw" ? "#9a9ea6" : "#e0c070";
           b.fillStyle = "#26180f"; b.fillRect(sx + dx - 1, sy + dy - 1, 5, 5); b.fillStyle = col; b.fillRect(sx + dx, sy + dy, 3, 3);
         }
