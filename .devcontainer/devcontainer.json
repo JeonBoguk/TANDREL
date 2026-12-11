@@ -7,6 +7,8 @@
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
   "hostRequirements": { "cpus": 2 },
+  // pipx(cccc) · Claude Code가 까는 곳. 처음 만든 직후 터미널에서도 명령이 잡히게
+  "remoteEnv": { "PATH": "${containerEnv:PATH}:/home/vscode/.local/bin" },
   "forwardPorts": [8848, 8766],
   "portsAttributes": {
     "8848": { "label": "CCCC 단톡방", "onAutoForward": "silent" },
