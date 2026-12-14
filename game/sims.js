@@ -25,7 +25,7 @@
   function stage(box, h = 120) {
     const c = el("canvas", { class: "simcv", role: "img" });
     box.append(c);
-    const dpr = root.devicePixelRatio || 1, W = Math.max(240, Math.min(520, box.clientWidth || 360));
+    const dpr = root.devicePixelRatio || 1, W = Math.max(240, Math.min(720, (box.clientWidth || 364) - 4));
     c.width = W * dpr; c.height = h * dpr; c.style.width = W + "px"; c.style.height = h + "px";
     const g = c.getContext("2d"); g.scale(dpr, dpr);
     const col = { bg: css("--sunk"), line: css("--line-2"), text: css("--text"), dim: css("--text-3"), zone: css("--ok"), accent: css("--accent"), warn: css("--warn"), bad: css("--danger") };
@@ -104,7 +104,7 @@
   /** 장면 판: stage + 일터 그림 + 맞음 · 놓침 효과. hud는 아래 조작 띠의 높이 */
   function scene(ctx, hud = 40) {
     const small = root.innerHeight && root.innerHeight <= 500, u = small ? 2 : 4;
-    const S = stage(ctx.box, (small ? 96 : 176) + hud), { g, W, H } = S;
+    const S = stage(ctx.box, (small ? 112 : 176) + hud), { g, W, H } = S;
     g.imageSmoothingEnabled = false;
     S.u = u; S.kind = ctx.scene || "anvil"; S.floor = H - hud - 6; S.hudY = H - hud; S.hud = hud; S.fx = [];
     S.cx = Math.round(W * 0.56); // 연장 · 재료 자리
@@ -235,6 +235,10 @@
     else { bar(g, (L - 2) * u - 1, -u - 1, 3 * u + 2, 6 * u + 2, PAL.k); bar(g, (L - 2) * u, -u, 3 * u, 6 * u, PAL[2]); }
     g.restore();
   }
+  /* 누를 키: 문장 대신 키 모양과 한두 낱말 */
+  const KEYS = { gauge: [["Space", "꾹"]], rhythm: [["Space", "박자에"]], timing: [["Space", "한 번"]], measure: [["Space", "꾹"], ["Enter", "다 됐다"]], grind: [["←", ""], ["→", "번갈아"]],
+    react: [["← → ↓", "피하기"], ["Space", "받아치기"]], trace: [["끌기", ""]], battle: [["방향키", "움직이기"], ["Space", "특기"]] };
+  const KEYS_TOUCH = { gauge: [["누르기", "꾹"]], rhythm: [["누르기", "박자에"]], timing: [["누르기", "한 번"]], measure: [["누르기", "꾹"]], grind: [["왼쪽 · 오른쪽", "번갈아"]], react: [["누른 쪽", "피하기"], ["누르기", "받아치기"]], battle: [["끌기", "움직이기"]] };
   const BITS = { anvil: [PAL.o, PAL.f], quench: [PAL.d, PAL.W], tree: [PAL.n, PAL.y], rock: [PAL[2], PAL[3]], soil: [PAL.m, PAL.n], dough: [PAL.W, PAL.q], pot: [PAL.W], oven: [PAL.o], pan: [PAL.Y], whet: [PAL.o, PAL.f], candle: [PAL.f], bench: [PAL.n, PAL.y] };
 
   const HANDS = {
@@ -309,7 +313,7 @@
       const S = scene(ctx), target = ctx.p.target || 0.6, sp = (ctx.p.speed || 0.5) * (2.1 - ctx.ease), tol = 0.03 * ctx.ease;
       let v = 0, hold = false, over = false, fin = false;
       ctx.press((down) => { hold = down; });
-      const ok = el("button", { type: "button", class: "wbtn" }, "다 됐다 (Enter)");
+      const ok = el("button", { type: "button", class: "wbtn" }, "다 됐다");
       const finish = () => { if (fin) return; fin = true; const d = Math.abs(v - target), s = v > target + tol * 2 ? clamp(0.5 - (v - target) * 3, 0, 0.5) : clamp(1 - Math.max(0, d - tol) * 4, 0, 1); S.pop(s >= 0.7); setTimeout(() => ctx.done(s), 500); };
       ok.addEventListener("click", finish); ctx.box.append(ok); ctx.onEnter(finish);
       return loop((dt, t) => {
@@ -378,35 +382,34 @@
     react: { name: "피하고 받아치기", how: "덤벼 오는 쪽의 화살표(← → ↓)대로 피한 뒤, 틈이 보이면 Space로 받아친다 (판을 눌러도 된다)", play(ctx) {
       const S = scene(ctx), rounds = ctx.p.rounds || 4, win = 0.75 * ctx.ease, ready = 1.4;
       const dirs = [["L", "→"], ["R", "←"], ["U", "↓"]]   /* 덤벼 오는 쪽에 피할 방향 화살표를 그린다: 화살표대로 피하면 된다 */, away = { L: "R", R: "L", U: "D" };
-      let r = 0, sum = 0, phase = "ready", t0 = performance.now(), cur = dirs[Math.floor(Math.random() * 3)], msg = "준비", dodge = 0, dodged = null;
+      let r = 0, sum = 0, phase = "ready", t0 = performance.now(), cur = dirs[Math.floor(Math.random() * 3)], msg = "", dodge = 0, dodged = null;
       const next = () => { cur = dirs[Math.floor(Math.random() * 3)]; phase = "warn"; t0 = performance.now(); msg = ""; dodged = null; };
       const score = (s, good) => { sum += s; r++; S.pop(good, foeX(), S.floor - 22 * S.u); if (r >= rounds) setTimeout(() => ctx.done(sum / rounds), 500); else setTimeout(next, 600); phase = "rest"; };
       const foeX = () => (cur[0] === "L" ? S.W / 2 - 22 * S.u : cur[0] === "R" ? S.W / 2 + 22 * S.u : S.W / 2);
-      ctx.side((s) => { if (phase !== "warn") return; const dt = (performance.now() - t0) / 1000; if (s === away[cur[0]] || (cur[0] === "U" && s === "D")) { dodge = clamp(1 - Math.max(0, dt - 0.3) / win, 0.3, 1); dodged = s; phase = "counter"; t0 = performance.now(); msg = "피했다! 틈을 노린다"; } else { msg = "맞았다"; score(0, false); } });
-      ctx.press((down) => { if (!down) return; if (phase === "counter") { const dt = (performance.now() - t0) / 1000; const ok = dt > 0.35 && dt < 0.35 + win; msg = ok ? "받아쳤다!" : "헛손질"; score(dodge * (ok ? 1 : 0.5), ok); } });
+      ctx.side((s) => { if (phase !== "warn") return; const dt = (performance.now() - t0) / 1000; if (s === away[cur[0]] || (cur[0] === "U" && s === "D")) { dodge = clamp(1 - Math.max(0, dt - 0.3) / win, 0.3, 1); dodged = s; phase = "counter"; t0 = performance.now(); msg = ""; } else { msg = "hit"; score(0, false); } });
+      ctx.press((down) => { if (!down) return; if (phase === "counter") { const dt = (performance.now() - t0) / 1000; const ok = dt > 0.35 && dt < 0.35 + win; msg = ok ? "back" : ""; score(dodge * (ok ? 1 : 0.5), ok); } });
       S.c.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); const b = S.c.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
         if (phase === "counter") { ctx.pressNow(); return; } ctx.sideNow(y - 0.5 > Math.abs(x - 0.5) ? "D" : x < 0.5 ? "L" : "R"); });   /* 피할 쪽(왼쪽 · 오른쪽 · 아래)을 누른다 */
       S.meX = S.W / 2;
       return loop((dt) => {
         const { g, W, u } = S, now = (performance.now() - t0) / 1000;
         if (phase === "ready" && now > ready) next();
-        if (phase === "warn" && now > win + 0.3) { msg = "맞았다"; score(0, false); }
-        if (phase === "counter" && now > 0.35 + win + 0.3) { msg = "틈을 놓쳤다"; score(dodge * 0.4, false); }
+        if (phase === "warn" && now > win + 0.3) { msg = "hit"; score(0, false); }
+        if (phase === "counter" && now > 0.35 + win + 0.3) { msg = ""; score(dodge * 0.4, false); }
         S.back();
         /* 도둑: 준비 동안은 멀찍이 웅크리고, 덤빌 때는 다가온다 */
         const k = phase === "warn" ? clamp(now / (win + 0.3), 0, 1) : phase === "ready" ? 0 : 1, tw = sprW("thief") * u, th = sprH("thief") * u;
         const fx0 = cur[0] === "L" ? W / 2 - 60 * u : cur[0] === "R" ? W / 2 + 60 * u : W / 2, fx1 = foeX();
         const fy = cur[0] === "U" ? S.floor - th - (1 - k) * 40 * u - 26 * u : S.floor - th;
-        const stagger = phase === "rest" && msg === "받아쳤다!" ? (cur[0] === "L" ? -8 : 8) * u : 0;
+        const stagger = phase === "rest" && msg === "back" ? (cur[0] === "L" ? -8 : 8) * u : 0;
         spr(g, SPR.thief, fx0 + (fx1 - fx0) * k - tw / 2 + stagger, fy, u, cur[0] === "R");
-        const dx = dodged === "L" ? -14 * u : dodged === "R" ? 14 * u : 0; S.bob = dodged === "D" ? -6 * u : 0;
+        const dx = dodged === "L" ? -14 * u : dodged === "R" ? 14 * u : phase === "rest" && msg === "hit" ? (cur[0] === "L" ? 6 : cur[0] === "R" ? -6 : 0) * u : 0; S.bob = dodged === "D" ? -6 * u : 0;
         S.person(dx, cur[0] === "R" ? "right" : "left");
         if (phase === "warn") { label(g, cur[1], cur[0] === "L" ? 30 : cur[0] === "R" ? W - 30 : W / 2 + 34 * u, cur[0] === "U" ? 46 : S.floor - 30, PAL.T, "center", 44); }
         if (phase === "counter") { const open = now > 0.35 && now < 0.35 + win; if (open) S.tag("지금!"); }
         if (phase === "ready") S.tag("준비");
         S.drawFx(dt);
         S.meter(null, (g2, x, y, w, h) => {
-          label(g2, msg, x + w / 2, y + h - 5, PAL.k, "center", 13);
           for (let i = 0; i < rounds; i++) bar(g2, x + w - (rounds - i) * 12, y + 4, 8, h - 8, i < r ? S.col.zone : S.col.line);
           if (phase === "warn") bar(g2, x, y + h - 3, (w * 0.4) * clamp(1 - now / (win + 0.3), 0, 1), 3, S.col.warn);
         });
@@ -433,30 +436,30 @@
       const colOf = (k) => (EL[k] ? EL[k].color : k === "gun" ? S.col.warn : S.col.text);
       const end = () => { if (over) return; over = true; root.__battleSpell = cel(); const killed = foes.filter((f) => f.hp <= 0).length / n; setTimeout(() => ctx.done(clamp(0.55 * killed + 0.45 * (1 - hits / maxHit) + (killed === 1 ? 0.1 : 0), 0, 1)), 500); };
       const shoot = (x, y, a, v, kind, extra = {}) => shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, kind, life: 6, t: 0, ...extra });
-      const hitMe = (why) => { if (me.inv > 0 || over) return false; hits++; me.inv = 0.9; msg = why || "맞았다!"; if (hits >= maxHit) { msg = "쓰러졌다…"; end(); } return true; };
-      const dmgTo = (f, d, k) => { const opp = k && EL[k] && EL[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); if (f.hp <= 0) msg = `${P.foe || "적"} 하나를 쓰러뜨렸다`; };
+      const hitMe = (why) => { if (me.inv > 0 || over) return false; hits++; me.inv = 0.9; msg = ""; if (hits >= maxHit) { end(); } return true; };
+      const dmgTo = (f, d, k) => { const opp = k && EL[k] && EL[k].opp === f.kind; f.hp -= d * (opp ? 1.5 : 1); if (f.hp <= 0) msg = ""; };
       const live = () => foes.filter((f) => f.hp > 0);
       const nearest = () => live().reduce((a, b) => (!a || Math.hypot(b.x - me.x, b.y - me.y) < Math.hypot(a.x - me.x, a.y - me.y) ? b : a), null);
       const cdOf = () => Math.max(2, (cel() ? 6 : 4) - (lv() - 1) * 0.8);
       const special = () => {
         if (spec > 0 || over) return; spec = cdOf(); const k = cel(), d = (P.dmg || 1) + lv();
-        if (!k) { for (const a of [-0.25, 0, 0.25]) mybolts.push({ x: me.x, y: me.y - 8, vx: Math.sin(a) * 320, vy: -Math.cos(a) * 320, dmg: (P.dmg || 1) + 1, k: null }); msg = "세 갈래 공격!"; return; }
-        msg = `${EL[k].special}!`;
+        if (!k) { for (const a of [-0.25, 0, 0.25]) mybolts.push({ x: me.x, y: me.y - 8, vx: Math.sin(a) * 320, vy: -Math.cos(a) * 320, dmg: (P.dmg || 1) + 1, k: null }); msg = "세 갈래"; return; }
+        msg = EL[k].special;
         if (k === "fire") { const f = nearest(); if (f) { fx.push({ x: f.x, y: f.y, t: 0.5, ring: 44, color: EL.fire.color }); for (const g of live()) if (Math.hypot(g.x - f.x, g.y - f.y) < 44) { dmgTo(g, d, k); g.burn = 2; } } }
         else if (k === "frost") for (const g of live()) { g.frozen = 2 + lv() * 0.4; if (g.kind === "fire") dmgTo(g, 1, k); }
         else if (k === "storm") { live().sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y)).slice(0, 3).forEach((g, i) => { dmgTo(g, d, k); fx.push({ x: g.x, y: g.y, t: 0.35, bolt: true, color: EL.storm.color, from: i ? null : me }); }); }
         else if (k === "earth") wall = 3.5 + lv() * 0.5;
-        else if (k === "wind") { const k0 = shots.length; shots.length = 0; warns.length = 0; fx.push({ x: me.x, y: me.y, t: 0.5, ring: 80, color: EL.wind.color }); msg = `돌개바람! (${k0}개를 흩었다)`; }
+        else if (k === "wind") { const k0 = shots.length; shots.length = 0; warns.length = 0; fx.push({ x: me.x, y: me.y, t: 0.5, ring: 80, color: EL.wind.color }); msg = `${EL.wind.special}`; void k0; }
         else if (k === "verdant") for (const g of live()) g.rooted = 2.5 + lv() * 0.4;
-        else if (k === "light") { if (hits > 0) hits--; fx.push({ x: me.x, y: me.y, t: 0.6, ring: 20, color: EL.light.color }); msg = "치유의 빛!"; }
+        else if (k === "light") { if (hits > 0) hits--; fx.push({ x: me.x, y: me.y, t: 0.6, ring: 20, color: EL.light.color }); msg = EL.light.special; }
         else if (k === "shadow") { const h = ctx.held || {}; const dx = (h.R ? 1 : 0) - (h.L ? 1 : 0), dy = (h.D ? 1 : 0) - (h.U ? 1 : 0); me.x = clamp(me.x + (dx || (Math.random() < 0.5 ? -1 : 1)) * 70, 8, S.W - 8); me.y = clamp(me.y + dy * 40, S.H * 0.45, S.H - 8); me.inv = 1.2; }
       };
       ctx.press((down) => { if (down) special(); });
-      ctx.num && ctx.num((k) => { if (mine[k - 1]) { cur = k - 1; msg = `${EL[mine[cur].id].name} 마법으로`; } });
+      ctx.num && ctx.num((k) => { if (mine[k - 1]) { cur = k - 1; msg = ""; } });
       // 휴대폰: 특기 버튼과 속성 버튼
       const row = el("div", { class: "row", style: "gap:4px;flex-wrap:wrap;margin-top:6px" }), small = "padding:4px 8px;min-height:32px;font-size:13px";
       const sbtn = el("button", { type: "button", class: "wbtn", style: small }, "특기 (Space)"); sbtn.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); special(); }); row.append(sbtn);
-      mine.forEach((m, i) => { const b = el("button", { type: "button", class: "wbtn", style: `${small};border-color:${EL[m.id].color}` }, `${i + 1} ${EL[m.id].name}`); b.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); cur = i; msg = `${EL[m.id].name} 마법으로`; }); row.append(b); });
+      mine.forEach((m, i) => { const b = el("button", { type: "button", class: "wbtn", style: `${small};border-color:${EL[m.id].color}` }, `${i + 1} ${EL[m.id].name}`); b.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); cur = i; msg = ""; }); row.append(b); });
       ctx.box.append(row);
       const toLocal = (e) => { const b = S.c.getBoundingClientRect(); return { x: (e.clientX - b.left) / b.width * S.W, y: (e.clientY - b.top) / b.height * S.H }; };
       S.c.style.touchAction = "none";
@@ -491,7 +494,7 @@
           if (fire <= 0 && nf) { fire = cel() ? 0.42 : 0.45; const a = Math.atan2(nf.y - me.y, nf.x - me.x); mybolts.push({ x: me.x, y: me.y - 6, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, dmg: (P.dmg || 1) * (cel() ? 1 + 0.15 * (lv() - 1) : 1), k: cel() }); }
           // 적
           for (const f of live()) {
-            if (f.burn > 0) { f.burn -= dt; f.hp -= dt * 0.5; if (f.hp <= 0) msg = `${P.foe || "적"} 하나가 불길에 쓰러졌다`; }
+            if (f.burn > 0) { f.burn -= dt; f.hp -= dt * 0.5; if (f.hp <= 0) msg = ""; }
             if (f.frozen > 0) { f.frozen -= dt; continue; }
             if (f.rooted > 0) { f.rooted -= dt; continue; }
             f.x += f.dir * 30 * dt; if (f.x < 16 || f.x > W - 16) f.dir *= -1;
@@ -501,10 +504,10 @@
           for (let i = warns.length - 1; i >= 0; i--) {
             const A2 = warns[i]; A2.t -= dt; if (A2.t > 0) continue; warns.splice(i, 1);
             if (A2.type === "aim") { if (A2.f.hp > 0) shoot(A2.f.x, A2.f.y + 8, A2.a, 360 * slowE, "bullet"); }
-            else if (A2.type === "bolt") { fx.push({ x: A2.x, y: 0, t: 0.25, column: 8, color: EL.storm ? EL.storm.color : col.warn }); if (Math.abs(me.x - A2.x) < 10) hitMe("벼락에 맞았다!"); }
-            else if (A2.type === "rock") { fx.push({ x: A2.x, y: A2.y, t: 0.3, ring: 16, color: EL.earth ? EL.earth.color : col.line }); if (Math.hypot(me.x - A2.x, me.y - A2.y) < 16 && !(wall > 0 && Math.abs(me.x - A2.x) < 30)) hitMe("바위에 깔렸다!"); }
-            else if (A2.type === "root") { fx.push({ x: A2.x, y: A2.y, t: 0.5, ring: 12, color: EL.verdant ? EL.verdant.color : col.zone }); if (Math.hypot(me.x - A2.x, me.y - A2.y) < 13 && me.inv <= 0) { me.root = 1; hitMe("뿌리에 묶였다!"); } }
-            else if (A2.type === "beam") { fx.push({ x: A2.x, y: 0, t: 0.35, column: A2.wide, color: EL.light ? EL.light.color : col.text }); if (Math.abs(me.x - A2.x) < A2.wide / 2 + 4 && !(wall > 0)) hitMe("빛줄기에 맞았다!"); }
+            else if (A2.type === "bolt") { fx.push({ x: A2.x, y: 0, t: 0.25, column: 8, color: EL.storm ? EL.storm.color : col.warn }); if (Math.abs(me.x - A2.x) < 10) hitMe(); }
+            else if (A2.type === "rock") { fx.push({ x: A2.x, y: A2.y, t: 0.3, ring: 16, color: EL.earth ? EL.earth.color : col.line }); if (Math.hypot(me.x - A2.x, me.y - A2.y) < 16 && !(wall > 0 && Math.abs(me.x - A2.x) < 30)) hitMe(); }
+            else if (A2.type === "root") { fx.push({ x: A2.x, y: A2.y, t: 0.5, ring: 12, color: EL.verdant ? EL.verdant.color : col.zone }); if (Math.hypot(me.x - A2.x, me.y - A2.y) < 13 && me.inv <= 0) { me.root = 1; hitMe(); } }
+            else if (A2.type === "beam") { fx.push({ x: A2.x, y: 0, t: 0.35, column: A2.wide, color: EL.light ? EL.light.color : col.text }); if (Math.abs(me.x - A2.x) < A2.wide / 2 + 4 && !(wall > 0)) hitMe(); }
           }
           // 적의 탄
           for (let i = shots.length - 1; i >= 0; i--) {
@@ -516,7 +519,7 @@
             if (b.life <= 0 || b.x < -10 || b.x > W + 10 || b.y < -10 || b.y > H + 10) { shots.splice(i, 1); continue; }
             if (wall > 0 && b.y > me.y - 34 && b.y < me.y - 24 && Math.abs(b.x - me.x) < 34) { shots.splice(i, 1); continue; } // 바위 방벽
             const rr = { fireball: 6, ember: 3, shard: 3, orb: 4, seek: 4, blade: 4, shade: 3 }[b.kind] || 2;
-            if (Math.hypot(b.x - me.x, b.y - me.y) < me.r + rr) { if (hitMe()) { if (b.kind === "shard") { me.slow = 1.5; msg = "얼어서 몸이 굳는다!"; } } shots.splice(i, 1); }
+            if (Math.hypot(b.x - me.x, b.y - me.y) < me.r + rr) { if (hitMe()) { if (b.kind === "shard") { me.slow = 1.5; msg = ""; } } shots.splice(i, 1); }
           }
           // 내 탄
           for (let i = mybolts.length - 1; i >= 0; i--) {
@@ -525,8 +528,8 @@
             const f = foes.find((x) => x.hp > 0 && Math.hypot(x.x - b.x, x.y - b.y) < 10); if (f) { dmgTo(f, b.dmg, b.k); mybolts.splice(i, 1); }
           }
           for (let i = fx.length - 1; i >= 0; i--) { fx[i].t -= dt; if (fx[i].t <= 0) fx.splice(i, 1); }
-          if (!live().length) { msg = "모두 물리쳤다!"; end(); }
-          if (t >= dur) { msg = "싸움이 끝났다"; end(); }
+          if (!live().length) { msg = ""; end(); }
+          if (t >= dur) { msg = ""; end(); }
         }
         // 그리기 (그라데이션 없이 단색)
         g.clearRect(0, 0, W, H); bar(g, 0, 0, W, H, col.bg); bar(g, 0, H * 0.45, W, 1, col.line);
@@ -642,12 +645,13 @@
     const st = { wk, i: 0, cleanup: null, pressCb: null, sideCb: null, enterCb: null, keyDown: null, keyUp: null, onEnd, held: { L: false, R: false, U: false, D: false } };
     const dirOf = (e) => (/^(arrowleft|a)$/i.test(e.key) ? "L" : /^(arrowright|d)$/i.test(e.key) ? "R" : /^(arrowup|w)$/i.test(e.key) ? "U" : /^(arrowdown|s)$/i.test(e.key) ? "D" : null);
     cur = st;
-    const head = el("div", { class: "simhead" }), body = el("div", { class: "simbody" }), how = el("div", { class: "simhow small muted" }), foot = el("div", { class: "simfoot" });
-    host.replaceChildren(head, how, body, foot);
+    /* 판 짜임 (Fantasy Life i 제작 화면처럼): 일터 장면이 판 전체, 위 가운데에 단계 띠, 아래에 누를 키와 작은 단추. 설명 문장은 두지 않는다 */
+    const head = el("div", { class: "simsteps" }), body = el("div", { class: "simbody" }), keys = el("div", { class: "simkeys" }), foot = el("div", { class: "simfoot" });
+    host.replaceChildren(head, body, foot);
     /* 손에 익은 대로 맡기기: 손맛 단계에만, 누르는 칸에서 떨어진 오른쪽 위에 작게 (휴대폰에서 잘못 눌리지 않게) */
-    const autoBtn = el("button", { type: "button", class: "wbtn simauto", onclick: () => end({ auto: true }) }, "손에 익은 대로 맡기기");
-    const chips = () => head.replaceChildren(el("b", null, wk.name), autoBtn, el("div", { class: "chips" }, steps.map((s, i) => el("span", { class: "chip" + (i === st.i ? " accent" : "") + (i < st.i ? " done" : "") }, `${i + 1}. ${s.name}${i < st.i ? ` ${Math.round(scores[i] * 100)}` : ""}`))));
-    foot.append(el("button", { type: "button", class: "wbtn", onclick: () => end(null) }, "그만두기"));
+    const autoBtn = el("button", { type: "button", class: "wbtn simauto", onclick: () => end({ auto: true }) }, "맡기기");
+    const chips = () => head.replaceChildren(...steps.map((s, i) => el("span", { class: "simstep" + (i === st.i ? " on" : "") + (i < st.i ? " done" : "") }, s.name)));
+    foot.append(keys, autoBtn, el("button", { type: "button", class: "wbtn", onclick: () => end(null) }, "그만두기"));
     const press = (down) => st.pressCb && st.pressCb(down);
     body.addEventListener("pointerdown", (e) => { if (e.target.closest("button") || !st.pressCb) return; e.preventDefault(); press(true); });
     root.addEventListener("pointerup", st.pu = () => press(false));
@@ -670,8 +674,10 @@
       const s = steps[st.i], hand = HANDS[s.tool];
       autoBtn.hidden = s.craft === false;
       st.pressCb = st.sideCb = st.enterCb = st.numCb = null;
-      const keyWord = ["rhythm", "timing", "measure"].includes(s.tool) ? (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? " (화면을 누른다)" : " (Space 또는 이 판을 클릭)") : "";   /* 무엇을 누르는지 적혀 있지 않았다 */
-      how.textContent = `${s.name}: ${hand.how}${keyWord}`;
+      const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+      const kk = (touch ? KEYS_TOUCH[s.tool] : null) || KEYS[s.tool] || [];
+      keys.replaceChildren(...kk.map(([k, v]) => el("span", null, el("kbd", null, k), v ? " " + v : "")));
+      host.title = hand.how;   /* 긴 설명은 판 위에 띄우지 않고, 마우스를 올리면 보인다 */
       body.replaceChildren();
       let finished = false;
       const lvEase = ease * ([1.25, 1, 0.8][(s.p || {}).level ?? 1] || 1); // 단계 난이도(직업 만들기에서 고른 것)
