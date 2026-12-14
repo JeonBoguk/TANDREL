@@ -246,6 +246,38 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .opt { text-align: left; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r1); padding: 6px 10px; min-height: 44px; min-width: 0; }
 .opt:hover:not([disabled]) { border-color: var(--accent); }
 .opt.kf { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.opt.on { border-color: var(--accent); background: var(--sunk); box-shadow: inset 0 0 0 1px var(--accent); }
+/* 일 고르기: 왼쪽 갈래별 카드 격자, 오른쪽 그 일 옷을 입은 내 모습과 정보판 */
+.jpwrap { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 16px; min-height: 0; }
+.jpgrid { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.jpglabel { font-size: var(--fs-1); color: var(--text-2); border-bottom: 1px solid var(--line); margin-bottom: 6px; padding-bottom: 2px; }
+.jpcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.jpcard { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 96px; padding: 16px 4px 8px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); box-shadow: 0 2px 0 var(--line); }
+.jpcard:hover { border-color: var(--accent); }
+.jpcard .jpemb { display: flex; height: 40px; align-items: center; opacity: .8; filter: grayscale(.35); }
+.jpcard.tried .jpemb, .jpcard.on .jpemb { opacity: 1; filter: none; }
+.jpcard b { font-weight: 500; font-size: var(--fs-1); line-height: 1.2; text-align: center; }
+.jpcard.on { border: 2px solid var(--accent); box-shadow: 0 2px 0 var(--accent); background: var(--paper, var(--raised)); }
+.jptag { position: absolute; top: 3px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--accent); }
+.jpside { display: flex; flex-direction: column; gap: 8px; }
+.jpstage { height: 200px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r2); box-shadow: inset 0 -18px 0 rgba(0,0,0,.07); }
+.jpplate { border: 1px solid var(--line); border-radius: var(--r2); background: var(--raised); padding: 8px 10px 10px; }
+.jpname { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: var(--fs-3, 18px); }
+.jpname b { font-weight: 600; }
+.jpask { text-align: center; font-size: var(--fs-1); color: var(--text-2); margin: 2px 0 6px; }
+.jpfact { display: flex; justify-content: space-between; gap: 6px; padding: 3px 0; border-top: 1px dashed var(--line); font-size: var(--fs-1); }
+.jpfact span { color: var(--text-2); }
+.jpfact b { font-weight: 500; }
+.jpplate .wbtn { margin-top: 8px; }
+@media (max-height: 500px) {
+  .jpwrap { grid-template-columns: minmax(0, 1fr) 190px; gap: 10px; }
+  .jpside { position: sticky; top: 0; align-self: start; gap: 6px; }
+  .jpstage { height: 112px; padding-bottom: 4px; } .jpstage canvas { height: 100px !important; width: auto !important; }
+  .jpcards { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }
+  .jpcard { height: 74px; padding: 14px 2px 5px; gap: 2px; } .jpcard .jpemb { height: 28px; } .jpcard .jpemb canvas { width: 28px !important; height: 28px !important; }
+  .jptag { top: 1px; font-size: 10px; }
+  .jpplate { padding: 4px 8px 6px; } .jpask { display: none; } .jpfact { padding: 1px 0; } .jpplate .wbtn { margin-top: 4px; }
+}
 .opt b { font-weight: 500; display: block; }
 .opt span { font-size: var(--fs-1); color: var(--text-2); display: block; line-height: 1.4; }
 .opt .k { display: inline; color: var(--text-3); margin-right: 6px; font-size: var(--fs-1); }

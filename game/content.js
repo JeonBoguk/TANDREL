@@ -169,7 +169,9 @@
      *   예전 꼴 { name, tool: 조작 부품, p, w }도 손맛처럼 돈다.
      * 조작 부품: gauge 온도 지키기(p: zone, secs) · rhythm 박자(beats, bpm) · timing 때(zone, speed) · measure 계량(target, speed) · trace 선 따라가기(shape)
      *   grind 연마(n, secs) · observe 살피기 · talk 말 고르기 · memory 순서 외우기 · match 낱말 옮기기 · react 피하고 받아치기
-     * w는 손맛 단계의 무게. 단계가 없는 업무는 '반나절 일하기'처럼 바로 끝난다(sim: shift) */
+     * 일어날 수도 있는 단계: chance(일이 날 확률, 밤엔 +0.2) · need(앞 단계 점수가 이만큼 돼야 이어짐, 못 미치면 miss를 적고 건너뜀) · here(일터가 아니라 그 자리에서) · say(차례가 오면 적는 말).
+ *   건너뛴 단계가 있으면 그 일의 기록 · 명성은 남지 않는다 (조용한 순찰).
+ * w는 손맛 단계의 무게. 단계가 없는 업무는 '반나절 일하기'처럼 바로 끝난다(sim: shift) */
     works: [
       { id: "fields_help", job: "farmer", name: "공동 밭일 거들기", hint: "마을 곳간을 채우고 품삯을 받는다" },
       { id: "field_sow", job: "farmer", name: "봄 밭 갈고 씨뿌리기", seasons: ["봄"], mins: 240, energy: 16, client: null, skill: "farming", hint: "표시된 밭 칸을 갈고 씨앗을 심는다",
@@ -184,8 +186,10 @@
       { id: "field_prep", job: "farmer", name: "겨울 밭 손질", seasons: ["겨울"], mins: 240, energy: 14, client: null, skill: "farming", hint: "거름을 펴고 봄 농사 연장을 간다",
         steps: [{ do: "feed", n: 4, p: { target: 0.55, speed: 0.45, label: "거름" } }, { do: "craft", name: "연장 갈기", mg: "grind", p: { n: 12, secs: 5 }, w: 1.5 }],
         effects: { food: 0.6, gold: [0.5, 1.8] } },
-      { id: "patrol", job: "guard", name: "순찰 돌기", mins: 180, energy: 16, client: null, hint: "마을 세 곳을 돌며 살피고, 덤비는 자를 제압한다",
-        steps: [{ do: "visit", n: 3 }, { do: "craft", name: "수상한 것 가리기", mg: "observe", p: { rounds: 2 } }, { do: "craft", name: "제압하기", mg: "react", p: { rounds: 4 }, w: 1.5 }],
+      { id: "patrol", job: "guard", name: "순찰 돌기", mins: 180, energy: 16, client: null, hint: "마을 세 곳을 돌며 살핀다. 수상한 자가 있으면 붙잡는다",
+        steps: [{ do: "visit", n: 3 },
+          { do: "craft", name: "수상한 것 가리기", mg: "observe", p: { rounds: 2 }, here: true, chance: 0.45, say: "골목 끝에서 수상한 기척이 난다. 무엇이 다른지 살핀다." },
+          { do: "craft", name: "제압하기", mg: "react", p: { rounds: 4 }, w: 1.5, here: true, need: 0.5, say: "숨어 있던 좀도둑이 덤빈다!", miss: "그림자가 골목으로 사라졌다. 놓쳤다." }],
         effects: { gold: [1, 3], fame: 1, record: { kind: "patrol", text: "{me:이/가} 순찰을 돌다 {town}에 숨어든 좀도둑을 붙잡았다", imp: 3, p: 0.05 } } },
       { id: "escort", job: "mercenary", name: "길손 호위", mins: 240, energy: 20, client: "foreign", hint: "먼 길을 가는 사람을 지켜 준다",
         steps: [{ do: "escort", p: { rounds: 3 } }, { do: "craft", name: "막아서기", mg: "react", p: { rounds: 5 }, w: 2 }],

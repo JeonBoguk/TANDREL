@@ -353,7 +353,7 @@
   }
   /** 일손이 처음으로 제 일을 정한다 (직업 고르는 창) */
   function chooseFirstJob(w, id) {
-    const p = w.player, J = A.JOBS[id]; if (!p || p.job !== "hand" || !J || J.hidden || J.tower) return null;
+    const p = w.player, J = A.JOBS[id]; if (!p || p.job !== "hand" || !J || J.hidden || J.tower || J.spec) return null;
     A.setJob(p, id);
     w.record("career", `${w.towns[p.town].name}에서 이것저것 거들던 ${jo(p.name, "이/가")} ${J.start_text || jo(J.name, "이/가") + " 되었다"}`, { actor: p.id, town: p.town, imp: 3, wr: 0.3, data: { from: "hand", to: id, cost: 0 } });
     storyTick(w);
@@ -362,7 +362,7 @@
   /** 고를 수 있는 일 (해 본 일 먼저) */
   function firstJobs(w) {
     const m = EX(w).missions.find((x) => x.type === "story" && x.job === "hand"), tried = new Set(((m && m.trial) || []).map((t) => t.job));
-    return A.CONTENT.jobs.filter((j) => !j.hidden && !j.tower && w.jobOpen(j.id) && G.jobReady(j) && G.SKILL[j.id]).sort((a, b) => tried.has(b.id) - tried.has(a.id)).map((j) => ({ id: j.id, name: j.name, tried: tried.has(j.id) }));
+    return A.CONTENT.jobs.filter((j) => !j.hidden && !j.tower && !j.spec /* 갈래(농기구 대장장이 등)는 그 일을 하다 나중에 */ && w.jobOpen(j.id) && G.jobReady(j) && G.SKILL[j.id]).sort((a, b) => tried.has(b.id) - tried.has(a.id)).map((j) => ({ id: j.id, name: j.name, tried: tried.has(j.id) }));
   }
   /** 사제가 돌볼 사람: 앓는 사람, 없으면 가장 몸이 성치 않은 어른 */
   function sickest(w) { const p = w.player; const ns = w.residents(p.town, true).filter((n) => n.controller !== "player" && n.alive && !n.trip && !n.away); return ns.find((n) => n.ill) || ns.filter((n) => n.health < A.healthCap(n)).sort((a, b) => a.health - b.health)[0] || null; }

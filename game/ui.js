@@ -2331,7 +2331,7 @@ function birth(opts) {
 /* 새 삶: 직업을 고르는 서류 대신, 고른 마을의 촌장과 마주 앉는다. 촌장이 이름·겨레·부를 말·잘하는 일을 묻고,
  * 같은 일 하는 선배가 있으면 그 사람에게, 없으면 자기가 일러 주겠다며 여관 방을 내준다. 새 세계는 마을을 고르는 순간 빚는다 */
 let iv = null; // 면담 { mode, step: town|name|race|gender|job|done, town, name, race, gender, job, busy }
-const JOB_ASK_WORD = { farmer: "밭을 갈고 곡식을 기르는 일", baker: "반죽하고 빵 굽는 일", blacksmith: "쇠를 두드려 연장을 만드는 일", merchant: "물건을 사고파는 일", guard: "마을을 지키는 일", adventurer: "먼 데를 다니며 모험하는 일", alchemist: "약초로 약을 달이는 일", priest: "기도하고 아픈 이를 돌보는 일", cook: "음식을 만드는 일", jeweler: "보석을 다듬는 일", doctor: "사람을 고치는 일", builder: "집을 짓는 일", courier: "편지와 소식을 나르는 일", mercenary: "칼로 먹고사는 일" };
+const JOB_ASK_WORD = { farmer: "밭을 갈고 곡식을 기르는 일", baker: "반죽하고 빵 굽는 일", blacksmith: "쇠를 두드려 연장을 만드는 일", merchant: "물건을 사고파는 일", guard: "마을을 지키는 일", adventurer: "먼 데를 다니며 모험하는 일", alchemist: "약초로 약을 달이는 일", priest: "기도하고 아픈 이를 돌보는 일", cook: "음식을 만드는 일", jeweler: "보석을 다듬는 일", doctor: "사람을 고치는 일", builder: "집을 짓는 일", courier: "편지와 소식을 나르는 일", mercenary: "칼로 먹고사는 일", herder: "가축을 치고 젖과 털을 얻는 일", tailor: "옷을 짓고 고치는 일" };
 const RACE_WORD = (r) => [r.lifespan ? `${r.lifespan[0]}~${r.lifespan[1]}년을 산다` : "", r.adultAge ? `${r.adultAge}살에 어른이 된다` : "", r.traits && r.traits.bravery > 0.1 ? "용감하다" : r.traits && r.traits.kindness > 0.05 ? "너그럽다" : r.traits && r.traits.greed > 0.05 ? "셈이 밝다" : ""].filter(Boolean).join(" · ");
 /* 거울 (docs/UI_CHARACTER.md): 겨레를 고른 뒤 생김새를 고른다. 자리·고를 거리는 A.CONTENT.lookSlots·wardrobe에서 그리므로
  * 목록에 한 줄을 더하면 여기에도 저절로 생긴다. 고른 값은 iv.look에 두었다가 태어날 때 W.player.look에 얹는다 */
@@ -2492,12 +2492,37 @@ function winBorn() {
     h("button", { class: "wbtn gold full", type: "button", onclick: () => { const o = { name: iv.name, race: iv.race, job: "hand", town: iv.town, gender: iv.gender, look: iv.look }; iv = null; birth(o); } }, `${T.name}에서 살기 시작하기`), back];
 }
 /* 일손이 제 일을 정하는 창: 거들어 본 일이 먼저 나온다. 마법사는 없다(마탑에서 된다) */
+let jobSel = null;   /* 일 고르기: 카드를 고르면 오른쪽에 그 일 옷을 입은 내 모습과 정보판. 정하기는 정보판 단추로 (한 번 눌러 평생 일이 정해지지 않게) */
+const JOB_EMBLEM = { farmer: "hoe", herder: "milk", baker: "bread", cook: "meal", blacksmith: "axe", builder: "wood", tailor: "wool", jeweler: "gem", alchemist: "salve", merchant: "old_coin", guard: "sword", priest: "potion", doctor: "potion", adventurer: "relic", courier: "letter", mercenary: "sword" };
+const JOB_GROUPS = [["먹을 것", ["farmer", "herder", "baker", "cook"]], ["손재주", ["blacksmith", "builder", "tailor", "jeweler", "alchemist"]], ["사람 곁에서", ["merchant", "guard", "priest", "doctor", "adventurer", "courier", "mercenary"]]];
 function winJobPick() {
-  const jobs = S.firstJobs(W);
-  return [h("p", { style: "margin-top:0" }, "어떤 일을 하며 살까? 해 본 일이 아니어도 된다."),
-    h("div", { class: "opts" }, jobs.map((j) => h("button", { class: "opt" + (j.tried ? " quest" : ""), type: "button", onclick: () => { const t = S.chooseFirstJob(W, j.id); G.ext(W).jobPick = false; closeWin(); if (t) toast(t, "good"); renderHud(); renderHotbar(true); } },
-      h("b", null, j.name), h("span", null, [JOB_ASK_WORD[j.id] || "", j.tried ? "거들어 봄" : ""].filter(Boolean).join(" · "))))),
-    h("p", { class: "small muted" }, "마법은 들판 곳곳의 마탑에서 배운다. 창을 닫고 더 생각해도 된다. ‘나’ 창에서 다시 연다.")];
+  const jobs = S.firstJobs(W), p = W.player, ex = G.ext(W), m = ex.missions.find((x) => x.type === "story" && x.job === "hand");
+  if (!jobs.some((j) => j.id === jobSel)) jobSel = (jobs.find((j) => j.tried) || jobs[0] || {}).id;
+  const sel = jobs.find((j) => j.id === jobSel);
+  const card = (j) => h("button", { class: "jpcard" + (j.id === jobSel ? " on" : "") + (j.tried ? " tried" : ""), type: "button", onclick: () => { jobSel = j.id; renderWin(); } },
+    h("span", { class: "jptag" }, j.tried ? "거들어 봄" : ""), h("span", { class: "jpemb" }, G.ITEMS[JOB_EMBLEM[j.id]] ? icon(JOB_EMBLEM[j.id], 40) : null), h("b", null, j.name));
+  const used = new Set(), groups = JOB_GROUPS.map(([name, ids]) => [name, ids.map((id) => jobs.find((j) => j.id === id)).filter(Boolean)]);
+  groups.forEach(([, js]) => js.forEach((j) => used.add(j.id)));
+  const rest = jobs.filter((j) => !used.has(j.id)); if (rest.length) groups.push(["그 밖", rest]);
+  const grid = h("div", { class: "jpgrid" }, groups.filter(([, js]) => js.length).map(([name, js]) => h("div", { class: "jpgroup" }, h("div", { class: "jpglabel" }, name), h("div", { class: "jpcards" }, js.map(card)))));
+  if (!sel) return [h("p", { class: "faint" }, "고를 수 있는 일이 없다.")];
+  const J = A.JOBS[sel.id], town = W.towns[p.town], pl = G.MAP.places.find((q) => q.town === p.town && q.kind === J.workplace);
+  const dm = A.jobDemand(W, J, p.town), inc = (J.income || [1, 2]).map((v) => Math.max(1, Math.round(v * Math.min(1.6, Math.max(0.5, dm)))));
+  const peers = W.residents(p.town, true).filter((n) => n.controller !== "player" && A.isAdult(n) && n.job === sel.id);
+  const t = m && (m.trial || []).find((x) => x.job === sel.id), rec = t && ex.works && ex.works[t.wid];
+  const fig = window.drawPerson ? window.drawPerson({ ...p, job: sel.id, dz: null, look: p.look && { ...p.look, topC: undefined, hat: undefined, dz: null } }, "down", 3, true) : null;   /* 내가 고른 윗옷 · 모자 대신 그 일의 옷 색 · 모자로 입혀 본다 */
+  const fact = (k, v) => h("div", { class: "jpfact" }, h("span", null, k), h("b", null, v));
+  const side = h("div", { class: "jpside" },
+    h("div", { class: "jpstage" }, fig),
+    h("div", { class: "jpplate" },
+      h("div", { class: "jpname" }, G.ITEMS[JOB_EMBLEM[sel.id]] ? icon(JOB_EMBLEM[sel.id], 24) : null, h("b", null, sel.name)),
+      h("div", { class: "jpask" }, JOB_ASK_WORD[sel.id] || ""),
+      fact("일터", pl ? pl.name : "마을 밖"),
+      fact("벌이", `하루 ${inc[0]}~${inc[1]}닢`),
+      fact("일손", peers.length ? (dm > 1.15 ? "모자라다" : dm < 0.85 ? "넉넉하다" : "알맞다") : "아무도 없다"),
+      rec ? fact("해 보니", `${A.gradeOf(rec.best).name} 솜씨`) : null,
+      h("button", { class: "wbtn gold full", type: "button", onclick: () => { const r = S.chooseFirstJob(W, sel.id); jobSel = null; ex.jobPick = false; closeWin(); if (r) toast(r, "good"); renderHud(); renderHotbar(true); } }, `${sel.name}${jo(sel.name, "으로/로").slice(sel.name.length)} 정하기`)));
+  return [h("div", { class: "jpwrap" }, grid, side)];
 }
 
 // ---- 저장

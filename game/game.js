@@ -4413,7 +4413,8 @@
       const s = A.stepView(s0), prev = out[out.length - 1];
       const world = !s.craft && WORLD_DO.has(s.do) && (!s.tool || !!ITEMS[s.tool.item]) && wsPlaceOk(w, pl, s, prev);
       out.push({ i, do: s.do, name: s.name, n: world ? s.n : 1, mo: s.mo, craft: s.craft, mode: world ? "world" : "game", game: s.game, p: s.p, w: s.w,
-        tool: world ? s.tool : null, when: s.when || null, wait: s.wait || 0, law: s.law || null, got: 0 });
+        tool: world ? s.tool : null, when: s.when || null, wait: s.wait || 0, law: s.law || null, got: 0,
+        ...(s.chance !== undefined ? { chance: s.chance } : {}), ...(s.need !== undefined ? { need: s.need } : {}), ...(s.here ? { here: true } : {}), ...(s.say ? { say: s.say } : {}), ...(s.miss ? { miss: s.miss } : {}) });
     });
     return out;
   }
@@ -4422,6 +4423,7 @@
     const e = ext(w), p = w.player, plan = planSteps(w, pl, wk), town = w.towns[pl.town];
     const client = wk.client ? A.workClient(w, p, wk) : null;
     const ws = e.ws = { wid: wk.id, job: wk.job, name: wk.name, town: pl.town, place: pl.kind, x: pl.x + 0.5, y: pl.y + 0.5, i: 0, steps: plan, scores: [], given: {}, used: {}, lent: {}, bare: false, client: client ? client.id : null, night: wsNight(w) };
+    for (const s of plan) if (s.chance !== undefined && w.rng.next() >= s.chance + (ws.night ? 0.2 : 0)) s.skip = true;   /* 일이 날 수도 안 날 수도 (순찰에 늘 도둑이 있지는 않다) */
     const got = [];
     for (const s of plan) {
       if (!s.tool) continue;
@@ -4445,6 +4447,7 @@
     if (s.wait && s.due === undefined) { s.due = w.day + s.wait; log(w, `${ws.name}: ${s.wait}일 뒤 ${s.name}`, "good"); }
     if (s.due !== undefined && w.day < s.due) return;
     s.armed = true;
+    if (s.say) log(w, `${ws.name}: ${s.say}`, "good", "think");
     if (s.mode !== "world") return;
     const prev = ws.steps[ws.i - 1];
     if (FIELD_DO.has(s.do)) {
@@ -4460,6 +4463,13 @@
   function wsAdvance(w) {
     const ws = ext(w).ws; if (!ws) return null;
     ws.i++;
+    for (; ws.i < ws.steps.length; ws.i++) {   /* 일어나지 않은 단계 · 앞 단계를 못 해 이어지지 않는 단계는 건너뛴다 */
+      const s = ws.steps[ws.i], prev = ws.steps[ws.i - 1];
+      const lost = !s.skip && s.need !== undefined && prev && (prev.skip || (ws.scores[prev.i] ?? 1) < s.need);
+      if (lost && !prev.skip) { if (s.miss) log(w, `${ws.name}: ${s.miss}`, "bad", "think"); ws.scores[s.i] = 0.3; }
+      if (lost) s.skip = true;
+      if (!s.skip) break;
+    }
     if (ws.i >= ws.steps.length) return wsFinish(w);
     armWs(w);
     return null;
@@ -4538,6 +4548,7 @@
     const ws = ext(w).ws, s = wsNow(w); if (!ws || !s) return null;
     if (!s.armed) armWs(w); /* 기다리던 날이 오면 그때 대상을 정한다 */
     if (s.due !== undefined && w.day < s.due) return null;
+    if (s.mode === "game" && s.here) return null;
     if (s.mode === "game") return s.craft || ws.place !== "fields" ? { x: ws.x, y: ws.y, label: `${ws.name}: ${s.name} (일터)` } : null;
     if (!w.ppos) return null;
     const P = w.ppos, tag = `${ws.name}: ${s.name} ${s.got}/${s.n}`;
@@ -4555,13 +4566,14 @@
   /** 화면 위 진행 글: "봄 밭 갈고 씨뿌리기 · 갈기 3/6 · 심기 0/6" */
   function wsHud(w) {
     const ws = ext(w).ws; if (!ws) return "";
-    const parts = ws.steps.map((s, i) => (s.mode === "world" ? `${s.name} ${i < ws.i ? s.n : i === ws.i ? s.got : 0}/${s.n}` : i < ws.i ? `${s.name} ✓` : s.name));
+    const parts = ws.steps.map((s, i) => (s.skip || (i > ws.i && (s.chance !== undefined || s.need !== undefined)) ? null : s.mode === "world" ? `${s.name} ${i < ws.i ? s.n : i === ws.i ? s.got : 0}/${s.n}` : i < ws.i ? `${s.name} ✓` : s.name)).filter(Boolean);   /* 일어날지 모르는 단계는 차례가 와야 보인다 */
     const s = wsNow(w), wait = s && s.due !== undefined && w.day < s.due ? ` · ${s.due - w.day}일 뒤` : s && !whenOk(w, s.when) ? ` · ${WHEN_WORD[s.when] || s.when}` : "";
     return `${ws.name} · ${parts.join(" · ")}${wait}`;
   }
   function wsHint(w) {
     const s = wsNow(w); if (!s) return "";
     if (s.due !== undefined && w.day < s.due) return `${s.name}${jo(s.name, "은/는").slice(s.name.length)} ${s.due - w.day}일 뒤에 해요.`;
+    if (s.mode === "game" && s.here) return "";
     if (s.mode === "game") { const ws = ext(w).ws; return w.ppos && dist(ws.x, ws.y, w.ppos.x, w.ppos.y) < 3.2 ? "" : `${s.name}${jo(s.name, "은/는").slice(s.name.length)} 일터에서 해요.`; }
     if (s.tiles) return `금빛 칸에서 ‘${s.name}’를 눌러요.`;
     if (s.do === "visit") return `길 안내를 따라 ${s.n}곳을 돌아요.`;
@@ -4574,14 +4586,14 @@
     const ws = ext(w).ws, s = wsNow(w), wk = wsWork(w); if (!ws || !s || s.mode !== "game" || !wk) return null;
     if (s.due !== undefined && w.day < s.due) return null;
     const run = [];
-    for (let i = ws.i; i < ws.steps.length && ws.steps[i].mode === "game" && (i === ws.i || !ws.steps[i].wait); i++) run.push(ws.steps[i]);
+    for (let i = ws.i; i < ws.steps.length && ws.steps[i].mode === "game" && (i === ws.i || (!ws.steps[i].wait && !ws.steps[i].skip && ws.steps[i].need === undefined)); i++) run.push(ws.steps[i]);   /* need 단계는 앞 점수를 보고 따로 연다 */
     return { ...wk, steps: run.map((x) => ({ name: x.name, tool: x.game, p: x.p, w: x.w, craft: x.craft })), ws: true };
   }
   /** 화면이 미니게임을 열어야 하나: 손맛은 일터 가까이에서만 */
   function wsTakeGame(w) {
     const ws = ext(w).ws, s = wsNow(w); if (!ws || !s || s.mode !== "game" || !w.ppos) return null;
     if (!whenOk(w, s.when)) return null;
-    const near = dist(ws.x, ws.y, w.ppos.x, w.ppos.y) < 3.2 || (!s.craft && ws.place === "fields") || (!s.craft && s.do !== "carry");
+    const near = s.here || dist(ws.x, ws.y, w.ppos.x, w.ppos.y) < 3.2 || (!s.craft && ws.place === "fields") || (!s.craft && s.do !== "carry");
     if (!near) return null;
     const sub = wsGameWork(w), pl = placeOf(ws.town, ws.place);
     return sub && pl ? { wk: sub, pl } : null;
@@ -4603,7 +4615,8 @@
     const scores = wk.steps.map((s, i) => ws.scores[i] ?? worldScore(w, wk));
     const g0 = p.gold;
     e.roundNight = !!ws.night; /* 밤에 시작한 일은 밤일로 센다 (경비병의 밤 순찰) */
-    const r = finishWork(w, pl, wk, scores, null, null, ws.auto);
+    const quiet = ws.steps.some((s) => s.skip), wk2 = quiet && wk.effects ? { ...wk, effects: { ...wk.effects, record: undefined, fame: undefined } } : wk;   /* 일이 일어나지 않았으면 기록 · 명성도 없다 */
+    const r = finishWork(w, pl, wk2, scores, null, null, ws.auto);
     let text = r.text || "";
     if (ws.bare && p.gold > g0) { const cut = Math.max(1, Math.round((p.gold - g0) * 0.2)); p.gold -= cut; text += ` 맨손이라 품삯에서 ${cut}닢이 빠졌다.`; }
     return { ...r, text: text + wsReturn(w, ws) };

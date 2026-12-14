@@ -1785,6 +1785,13 @@
       const after = G.MAP.places.filter((q) => q.town === p.town).flatMap((q) => G.buildingMenu(W, q)).filter((o) => o.e > 1);
       t.check(ok0 > 0 && after.every((o) => !o.ok && o.why), `기력 1: ${after.filter((o) => o.ok).map((o) => o.id).join(", ") || "모두 막힘"}`);
     } },
+    { id: "firstjob_no_spec", name: "처음 일 고르기에는 갈래 직업(농기구 대장장이 등)이 나오지 않는다", run(t) {
+      const W = t.w, p = W.player, j0 = p.job; p.job = "hand";
+      const ids = S.firstJobs(W).map((j) => j.id), spec = A.CONTENT.jobs.find((j) => j.spec);
+      t.check(ids.length > 3 && ids.every((id) => !A.JOBS[id].spec), `고를 수 있는 일: ${ids.join(", ")}`);
+      if (spec) t.check(S.chooseFirstJob(W, spec.id) === null && p.job === "hand", `갈래 ${spec.name}는 고를 수 없다`);
+      p.job = j0;
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
@@ -4106,18 +4113,29 @@
       A.setJob(p, "guard"); p.energy = 100;
       const gp = G.MAP.places.find((q) => q.town === p.town && G.buildingMenu(W, q).some((o) => o.id === "wk:patrol"));
       t.standAt(gp.x, gp.y); W.clock = (21 - 6) * 60;
-      const sr = G.doBuilding(W, gp, "wk:patrol");
+      const r0 = W.rng.next; W.rng.next = () => 0.01; const sr = G.doBuilding(W, gp, "wk:patrol"); W.rng.next = r0;   /* 수상한 일이 난다 */
       const vs = G.wsNow(W);
       t.check(!!sr.round && !!e.ws && vs && vs.do === "visit" && vs.spots.length === 3 && !!G.wsGoal(W), `순찰 시작: ${sr.text}`);
+      t.check(!/가리기|제압/.test(G.wsHud(W)), `일어날지 모르는 단계는 미리 보이지 않는다: ${G.wsHud(W)}`);
       t.check(G.buildingMenu(W, gp).some((v) => v.id === "ws:cancel"), "순찰 중엔 그만두기 선택지가 열린다");
       for (const sp of vs.spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
-      t.check(G.wsNow(W) && G.wsNow(W).craft && !G.wsTakeGame(W), "세 곳을 모두 돌면 손맛 차례 (일터로 돌아가야 연다)");
-      t.standAt(gp.x, gp.y);
       const rd = G.wsTakeGame(W);
-      t.check(!!rd && rd.wk.ws && rd.wk.steps.length === 2 && rd.wk.steps.every((s) => s.craft), "일터에 오면 손맛 두 판이 열린다");
+      t.check(!!rd && rd.wk.steps.length === 1 && rd.wk.steps[0].tool === "observe", "세 곳을 돌다 수상한 일이 나면 그 자리에서 살피기 한 판");
       const n0 = (e.tally && e.tally.night) || 0, p0 = (e.tally && e.tally.wk && e.tally.wk.patrol) || 0;
-      G.wsGameDone(W, [0.9, 0.9]);
+      G.wsGameDone(W, [0.9]);
+      const rd2 = G.wsTakeGame(W);
+      t.check(!!rd2 && rd2.wk.steps.length === 1 && rd2.wk.steps[0].tool === "react", "잘 찾아내면 제압하기가 이어진다");
+      G.wsGameDone(W, [0.9]);
       t.check((e.tally.wk.patrol || 0) === p0 + 1 && (e.tally.night || 0) === n0 + 1 && !e.ws, "순찰 마무리로 순찰 횟수와 밤 순찰이 함께 오른다");
+      // 조용한 순찰: 일이 안 나면 세 곳만 돌고 끝, 명성 · 기록 없음
+      p.energy = 100; t.standAt(gp.x, gp.y); W.rng.next = () => 0.99; G.doBuilding(W, gp, "wk:patrol"); W.rng.next = r0;
+      const f0 = p.fame; for (const sp of G.wsNow(W).spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
+      t.check(!e.ws && p.fame === f0 && (e.tally.wk.patrol || 0) === p0 + 2, `조용한 순찰은 세 곳을 돌면 끝난다 (명성 ${f0} → ${p.fame})`);
+      // 놓친 순찰: 살피기를 못 하면 제압하기 없이 끝
+      p.energy = 100; t.standAt(gp.x, gp.y); W.rng.next = () => 0.01; G.doBuilding(W, gp, "wk:patrol"); W.rng.next = r0;
+      for (const sp of G.wsNow(W).spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
+      G.wsGameDone(W, [0.2]);
+      t.check(!e.ws && (e.tally.wk.patrol || 0) === p0 + 3, "살피기를 놓치면 제압하기 없이 순찰이 끝난다");
       // 3. 새 직업(makeJobDef): 분야별 자연스러운 순서 + 몸 분야는 현장 돌기(route) + 첫 걸음 자동 생성
       const kHeat = { id: "t_kiln", name: "가마 굽기", noun: "가마", domain: ["heat"], makes: { needs: { stone: 2 }, gives: { basket: 1 } } };
       const kBody = { id: "t_watch", name: "성벽 살피기", noun: "성벽", domain: ["body"] };
