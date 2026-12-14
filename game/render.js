@@ -883,6 +883,7 @@
         const [fx, fy] = key.split(",").map(Number);
         if (fx < x0 || fx > x1 || fy < y0 || fy > y1) continue;
         items.push({ d: fy + 0.7, f: () => this.crop(b, w, fx, fy, f) });
+        if (f.weed) items.push({ d: fy + 0.75, f: () => this.weed(b, fx, fy) });
       }
       const inBd = state.showPlayer ? G.insideBuilding(w) : null;
       for (const bd of MAP.buildings) if (bd.x + bd.w >= x0 && bd.x <= x1 && bd.y + bd.h >= y0 && bd.y - 2 <= y1) {
@@ -1203,6 +1204,12 @@
         b.fillStyle = wet ? "#6a4e38" : D[2]; for (let k = 2; k < TS - 1; k += 4) b.fillRect(sx + 1, sy + k, TS - 2, 2);
         b.fillStyle = wet ? "#3a2a20" : D[0]; b.fillRect(sx + 1, sy + TS - 2, TS - 2, 1);
       }
+      for (const key of Object.keys(e.rich || {})) {   /* 거름 편 땅: 검은 거름 덩이 */
+        const [fx, fy] = key.split(",").map(Number);
+        if (fx < x0 || fx > x1 || fy < y0 || fy > y1) continue;
+        const [sx, sy] = this.toBuf(fx, fy);
+        for (const [ox, oy] of [[3, 4], [10, 3], [6, 9], [12, 10], [4, 13]]) { b.fillStyle = D[0]; b.fillRect(sx + ox, sy + oy, 3, 2); b.fillStyle = "#2a1e14"; b.fillRect(sx + ox, sy + oy + 1, 3, 1); }
+      }
       for (const [town, c] of Object.entries(MAP.creeks || {})) {   /* 냇물 건너는 자리: 다리 단계 그림 (1 징검돌 · 2 나무다리 · 3 돌다리) */
         if (c.x0 === undefined || c.x1 < x0 - 6 || c.x0 > x1 + 6 || c.y < y0 - 6 || c.y > y1 + 6) continue;
         const lv = G.bridgeLevelAt(w, town), im = devImg(lv >= 3 ? "xbridge3" : lv >= 2 ? "xbridge2" : "xstones"); if (!im) continue;
@@ -1377,6 +1384,16 @@
         case O.SIGN: b.fillStyle = C.fenceD; b.fillRect(cx - 1, by - 8, 2, 8); b.fillStyle = C.fence; b.fillRect(cx - 6, by - 14, 12, 7); b.fillStyle = "#5a3d1e"; b.fillRect(cx - 4, by - 12, 8, 1); b.fillRect(cx - 4, by - 10, 6, 1); break;
       }
       // 작물
+    }
+    /** 곡식 사이에 난 잡초 (잡초 뽑기 일의 대상) */
+    weed(b, x, y) {
+      const [sx, sy] = this.toBuf(x, y), px = (c, ox, oy) => { b.fillStyle = c; b.fillRect(sx + ox, sy + oy, 1, 1); };
+      /* 뾰족한 풀잎 다발: 가운데 잎은 곧게, 양옆은 바깥으로 눕는다. 곡식(청록)과 달리 누런 풀빛 */
+      const blades = [[0, 0, 6], [-1, -1, 4], [1, 1, 4], [-2, -1, 2], [2, 1, 2]];
+      for (const [bx, by] of [[3, 15], [12, 14]]) {
+        for (const [ox, lean, hgt] of blades) for (let k = 0; k < hgt; k++) { const xx = bx + ox + (k >= 2 ? lean : 0); px("#2c3f1c", xx - 1, by - k); px("#2c3f1c", xx + 1, by - k); }
+        for (const [ox, lean, hgt] of blades) { for (let k = 0; k < hgt; k++) px(k >= hgt - 1 ? "#c8d25a" : "#7a9e2e", bx + ox + (k >= 2 ? lean : 0), by - k); px("#2c3f1c", bx + ox + (hgt >= 2 ? lean : 0), by - hgt); }
+      }
     }
     /** 거두고 남은 그루터기 */
     stubble(b, x, y) { const [sx, sy] = this.toBuf(x, y); for (const [ox, oy] of [[3, 6], [9, 5], [6, 12], [12, 11]]) { b.fillStyle = "#7a5a24"; b.fillRect(sx + ox - 1, sy + oy + 2, 4, 1); b.fillStyle = "#d8b45a"; b.fillRect(sx + ox - 1, sy + oy, 1, 2); b.fillRect(sx + ox + 1, sy + oy - 1, 1, 3); b.fillRect(sx + ox + 2, sy + oy, 1, 2); } }

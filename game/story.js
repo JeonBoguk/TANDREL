@@ -304,7 +304,7 @@
   function pickTrials(w) {
     const p = w.player, out = [];
     for (const pool of TRIAL_POOL) {
-      const ok = pool.filter(([j, wid]) => w.jobOpen(j) && A.worksOf(j).some((x) => x.id === wid && x.steps && A.workOpen(w, x)) && G.jobReady(A.JOBS[j]));
+      const ok = pool.filter(([j, wid]) => w.jobOpen(j) && A.worksOf(j).some((x) => x.id === wid && x.steps && A.workOpen(w, x) && !G.workNone(w, { town: p.town }, x)) && G.jobReady(A.JOBS[j]));
       const seniorOf = (j) => w.residents(p.town, true).find((n) => n.controller !== "player" && A.isAdult(n) && n.job === j && !A.isRuler(w, n));
       const withSenior = ok.filter(([j]) => seniorOf(j)), from = withSenior.length ? withSenior : ok;
       if (!from.length) continue;

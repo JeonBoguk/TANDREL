@@ -4097,6 +4097,13 @@
       for (const it of Object.values(d.items || {})) if (it.hint) it.hint = it.hint.replace(K.jobName + jo(K.jobName, "이/가").slice(K.jobName.length), nm[1] + jo(nm[1], "이/가").slice(nm[1].length));
       Object.assign(K, { name: nm[0], jobName: nm[1], workName: newWork });
     }
+    /* 예전 저장의 뭉뚱그린 단계 이름(힘쓰기 · 다듬기 · 윤내기 · 식히기 · 가려 담기 · 힘 모으기 · 걸음 맞추기)을 대상에 맞는 이름으로 */
+    const OLD_STEP = new Set(["힘쓰기", "다듬기", "윤내기", "식히기", "가려 담기", "힘 모으기", "걸음 맞추기"]);
+    for (const x of (d && d.works) || []) {
+      const K = ((d && d.knowledge) || []).find((k) => k.id === x.skill) || (CONTENT.knowledge || []).find((k) => k.id === x.skill);
+      const dom = K && (K.domain || [])[0];
+      for (const st of x.steps || []) if (st.do === "craft" && OLD_STEP.has(st.name) && K && dom) st.name = craftStepName({ ...K, haul: (d.jobs || []).some((j) => j.id === x.job && j.haul) }, dom, GEN.frame[dom] || GEN.frame.craft);
+    }
   }
   function gainExp(n, dom, subj, k = 1) { n.exp = n.exp || {}; const t = dom + ":" + subj; n.exp[t] = (n.exp[t] || 0) + k; }
   /** 경험에서 지식 정의를 만든다 (데이터만) */
@@ -4315,7 +4322,7 @@
     color: { language: "#7a9ad8", care: "#d8e8e0", magic: "#9a7ad8", knowledge: "#b8a878", craft: "#a8784a", art: "#d89ab8", heat: "#c8603a", nature: "#6a9a4a", social: "#d8b84a", body: "#8a6a5a" },
     work: { language: "{noun} 통역하기", care: "{noun}로 돌보기", magic: "{noun} 부리기", knowledge: "{noun} 가르치기", craft: "{noun} 일 맡기", art: "{noun} 꾸미기", heat: "{noun} 일 맡기", nature: "{noun} 거두기", social: "{noun} 거래 잇기", body: "{noun} 일 하기" },
     step: { "language:talk": "뜻 전하기", "language:match": "낱말 옮기기", "language:memory": "긴 말 외우기", "care:observe": "살피기", "care:talk": "안심시키기", "care:measure": "약 달기",
-      "magic:memory": "주문 외우기", "magic:match": "문양 읽기", "magic:gauge": "힘 모으기", "knowledge:observe": "살피기", "knowledge:memory": "정리하기", "knowledge:match": "풀이하기", "social:talk": "흥정하기" },
+      "magic:memory": "주문 외우기", "magic:match": "문양 읽기", "magic:gauge": "기운 모으기", "knowledge:observe": "살피기", "knowledge:memory": "정리하기", "knowledge:match": "풀이하기", "social:talk": "흥정하기" },
     /* 분야마다 행동 틀 하나 + 손맛 하나 (6장). acts: 세상 행동, mg: 손맛 조작 부품(cn: 이름), after: 손맛 뒤 행동 */
     frame: {
       nature: { acts: [{ do: "gather", n: 3 }], mg: "observe", cn: "가려 담기" },
@@ -4326,9 +4333,9 @@
       language: { acts: [{ do: "talk", at: "client" }], mg: "match", cn: "낱말 옮기기" },
       social: { acts: [{ do: "talk", at: "client" }], mg: "talk", cn: "흥정하기" },
       knowledge: { acts: [{ do: "visit", n: 2 }], mg: "observe", cn: "살피기" },
-      magic: { acts: [{ do: "visit", n: 2 }], mg: "gauge", cn: "힘 모으기" },
-      body: { acts: [{ do: "visit", n: 2 }], mg: "rhythm", cn: "힘쓰기" },
-      haul: { acts: [{ do: "drive" }], mg: "rhythm", cn: "걸음 맞추기" },
+      magic: { acts: [{ do: "visit", n: 2 }], mg: "gauge", cn: "기운 모으기" },
+      body: { acts: [{ do: "visit", n: 2 }], mg: "rhythm", cn: "몸 쓰기" },
+      haul: { acts: [{ do: "drive" }], mg: "rhythm", cn: "짐 싣기" },
     },
     /* 분야가 기대는 세상의 체계 (3-5f). 지식에 needs를 적으면 그것을 쓴다 */
     needs: { nature: ["field"], craft: ["goods"], art: ["goods"], heat: ["goods"], social: ["goods"], care: [], language: [], knowledge: ["school"], magic: ["faith"], body: [] },
@@ -4406,10 +4413,20 @@
   const hasSystem = (w, id) => !!(SYSTEMS[id] && SYSTEMS[id](w));
   const jobNeedsMet = (w, j) => !j || (j.needs || []).every((id) => hasSystem(w, id));
   /** 지식 K로 새 직업 정의를 만든다 (데이터만). 단계는 분야의 행동 틀 하나 + 손맛 하나 (docs/WORK_STEPS.md 6장) */
+  /** 세계가 만든 일의 손맛 단계 이름: 그 대상에 붙은 행동 이름(흙 다지기 · 유적 파기)이 있으면 그것, 없으면 대상 + 분야의 손놀림.
+   *  예전엔 분야마다 한 낱말(힘쓰기 · 다듬기 · 식히기)이라 무엇을 하는지 보이지 않았다 */
+  const CRAFT_STEP = { craft: "{noun} 다듬기", art: "{noun} 윤내기", heat: "{noun} 굽기", nature: "{noun} 가려 담기", body: "{noun} 손보기", haul: "짐 싣기" };
+  function craftStepName(K, dom, t) {
+    const S = K.subject && subjectOf(K.subject), nm = S && (S.names || {})[dom];
+    if (nm && !/(빵|기술|병법|공부)$/.test(nm[0])) return nm[0];   /* 행동이 아닌 이름(화덕 빵 · 싸움 기술 · 병법)은 건너뛴다 */
+    if (GEN.step[dom + ":" + t.mg]) return GEN.step[dom + ":" + t.mg];
+    const noun = K.noun || String(K.name).split(" ")[0];
+    return CRAFT_STEP[K.haul ? "haul" : dom] ? fill(CRAFT_STEP[K.haul ? "haul" : dom], { noun }) : t.cn;
+  }
   function makeJobDef(w, K) {
     const dom = (K.domain || ["craft"])[0], noun = K.noun || K.name, id = "w_" + K.id;
     const t = K.haul ? GEN.frame.haul : GEN.frame[dom] || GEN.frame.craft;
-    const craft = { do: "craft", name: GEN.step[dom + ":" + t.mg] || t.cn, mg: TOOL_AUTO[t.mg] ? t.mg : "observe", p: {}, w: 1.5 };
+    const craft = { do: "craft", name: craftStepName(K, dom, t), mg: TOOL_AUTO[t.mg] ? t.mg : "observe", p: {}, w: 1.5 };
     const steps = [...t.acts.map((x) => ({ ...x, ...(K.route && x.do === "visit" ? { n: K.route } : {}) })), craft, ...(t.after || []).map((x) => ({ ...x }))];
     const job = { id, name: K.jobName || fill(GEN.name[dom] || "{noun} 일꾼", { noun }), income: [2.0, 5.0], entry_cost: 20, weight: 0, shift: false, teaches: [K.id], needKnow: K.id,
       color: GEN.color[dom] || "#9a9a9a", workplace: GEN.place[dom] || "market", look: { hat: GEN.hat[dom] || "cap" }, born: w.day, from: K.id, needs: [...(K.needs || GEN.needs[dom] || [])] };
