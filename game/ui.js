@@ -2519,8 +2519,8 @@ function winJobPick() {
       h("div", { class: "jpask" }, JOB_ASK_WORD[sel.id] || ""),
       fact("일터", pl ? pl.name : "마을 밖"),
       fact("벌이", `하루 ${inc[0]}~${inc[1]}닢`),
-      fact("일손", peers.length ? (dm > 1.15 ? "모자라다" : dm < 0.85 ? "넉넉하다" : "알맞다") : "아무도 없다"),
-      rec ? fact("해 보니", `${A.gradeOf(rec.best).name} 솜씨`) : null,
+      h("p", { class: "jpnote" }, peers.length ? `${town.name}에 ${peers.length}명이 한다. ${dm > 1.15 ? "일손이 모자라다." : dm < 0.85 ? "일손은 넉넉하다." : ""}` : `${town.name}에는 하는 사람이 없다.`),
+      rec ? h("p", { class: "jpnote" }, `거들어 보니 ${{ rough: "서툴렀다", plain: "그럭저럭 해냈다", good: "손에 잘 맞았다", master: "타고난 솜씨였다" }[A.gradeOf(rec.best).id]}.`) : null,   /* 물건 등급(거친 · 보통)을 사람 솜씨에 붙이지 않는다 */
       h("button", { class: "wbtn gold full", type: "button", onclick: () => { const r = S.chooseFirstJob(W, sel.id); jobSel = null; ex.jobPick = false; closeWin(); if (r) toast(r, "good"); renderHud(); renderHotbar(true); } }, `${sel.name}${jo(sel.name, "으로/로").slice(sel.name.length)} 정하기`)));
   return [h("div", { class: "jpwrap" }, grid, side)];
 }
