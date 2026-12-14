@@ -13,7 +13,7 @@
   "use strict";
   const G = root.Game, A = root.Asteria;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-  const css = (name) => (root.getComputedStyle ? getComputedStyle(document.documentElement).getPropertyValue(name).trim() : "") || "#888";
+  const css = (name) => (root.getComputedStyle ? getComputedStyle(document.querySelector(".simcard") || document.documentElement).getPropertyValue(name).trim() : "") || "#888";   /* 일터 글 판 안이면 그 판의 색 */
   const el = (tag, attrs, ...kids) => {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) { if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v !== null && v !== undefined) e.setAttribute(k, v); }
@@ -65,336 +65,400 @@
     { id: "calm", name: "차분하게", trait: "greed", cue: ["주위를 두리번거리며 불안해한다", "손익을 따지듯 말을 아낀다"] },
   ];
 
-  /* ================================================================ 일하는 자리 그림 (Fantasy Life i 제작 화면을 본뜸: 미니게임이 곧 그 일터 장면)
-   * 위쪽은 일터(벽 · 바닥 또는 하늘 · 땅), 가운데 연장 · 재료와 내 모습, 아래 띠는 조작 판. 맞으면 ! 와 별, 놓치면 ✕ 말풍선.
-   * 색은 B 톤(art/art.js RAMP)에서, 그라데이션 없이 단색 도트 */
-  const PAL = { k: "#2a2226", D: "#3a3a42", 1: "#55565e", 2: "#868890", 3: "#bfc0c0", w: "#4d362b", x: "#7f5c45", y: "#ad8a68", r: "#c8661c", o: "#f09a30", f: "#ffe9a0",
-    b: "#2c4c68", c: "#4a7c9c", d: "#86b2c6", g: "#2e5038", h: "#548050", i: "#92ba70", e: "#5e4230", m: "#9c784e", n: "#caa674", R: "#6a2a2c", T: "#b45a4a", Y: "#d6bc66", W: "#f0eee6", p: "#b7a088", q: "#dccab0", P: "#8a6a94" };
-  const SPR = {
-    anvil: ["kkkkkkkkkkkkkk.", "k3333333333332k", "kk222222222221k", ".kkkk22222kkkk.", "....k22221k....", "....k22221k....", "...k2222211k...", "..k211111111k..", "..kkkkkkkkkkk.."],
-    stump: [".kkkkkkkkkkkk.", "knnnnmmmmnnnnk", "kmnnnnnnnnnnmk", "kkkkkkkkkkkkkk", "kxyxxxwxxyxxwk", "kxyxxxwxxyxxwk", "kkkkkkkkkkkkkk"],
-    log: [".kkkk.", "knnnnk", "kkkkkk", "kyxxwk", "kyxxwk", "kyxxwk", "kyxxwk", "kkkkkk"],
-    rock: ["....kkkkk.....", "..kk33322kk...", ".k3322222211k.", "k332222222211k", "k322221222111k", "k222222221111k", "k122222211111k", ".k1111111111k.", "..kkkkkkkkkk.."],
-    pot: [".kkkkkkkkkkkkkk.", "k22222222222221k", ".k111111111111k.", "k12222222222211k", "k22322222222211k", "k12222222222211k", "k11222222222111k", ".k111111111111k.", "..kk11111111kk..", "..k.kkkkkkkk.k.."],
-    oven: [".....kkkkkkkkkk.....", "...kk3332222222kk...", "..k33222222222221k..", ".k3222222222222211k.", ".k3222kkkkkkkk2211k.", "k3222k........k2211k", "k3222k........k2211k", "k2222k........k2111k", "k2222kkkkkkkkkk2111k", "k22222222222222211Dk", "kkkkkkkkkkkkkkkkkkkk"],
-    bucket: ["k..........k", "kkkkkkkkkkkk", "kbccccccccbk", "kxxxxxxxxxwk", "kyxxxxxxxxwk", "kwwwwwwwwwwk", "kyxxxxxxxxwk", "kxxxxxxxxxwk", ".kkkkkkkkkk."],
-    table: ["kkkkkkkkkkkkkkkkkk", "kyyyyyyyyyyyyyyyyk", "kxxxxxxxxxxxxxxxxk", "kkkkkkkkkkkkkkkkkk", ".kxk..........kxk.", ".kxk..........kxk.", ".kxk..........kxk.", ".kkk..........kkk."],
-    stone: [".kkkkkkkkkkkkkk.", "k33333333333332k", "k22222222222221k", "kkkkkkkkkkkkkkkk", "kyxxxxxxxxxxxxwk", "kkkkkkkkkkkkkkkk"],
-    candle: [".kk.", "kqqk", "kqpk", "kqpk", "kqpk", "kqpk", "kkkk"],
-    thief: ["...kkkk...", "..kDDDDk..", ".kD1kk1Dk.", ".kDkWWkDk.", ".kDkkkkDk.", "..kDDDDk..", ".kkD11Dkk.", "kDDDDDDDDk", "kDkD11DkDk", "kDkDDDDkDk", "kkkDDDDkkk", "..kDDDDk..", "..kDkkDk..", "..kDk.kDk.", "..kkk.kkk."],
+  /* ================================================================ 일터 판 (B안: 검은 바탕 · 흰 테두리 상자 하나 · 도트 그림)
+   * 일자리(모루 · 솥 · 화덕 · 그루터기 …)는 흰 단색, 만드는 물건만 색이 있다. 만드는 물건의 모양이 곧 진행도다
+   * (쇠막대 → 도끼날, 반죽 → 노릇한 빵, 통나무 → 장작, 바위 → 깨진 돌과 광석, 맨땅 → 고랑).
+   * 누를 표시(박자 길 · 바늘 판)는 상자 위쪽 한 줄. 맞으면 흔들림 · 번쩍임 · 불똥 · 쇳소리, 놓치면 붉은 테두리와 둔탁한 소리 */
+  const INK = "#0e0b10", WHITE = "#f0eee6", DIM = "#6e6670", FAINT = "#2e2830", HEAT = ["#c8661c", "#f09a30", "#ffe9a0"], GOOD = "#92ba70", BAD = "#d8574a";
+  const COL = { "#": WHITE, o: INK, s: "#9a9aa6", d: "#55565e", h: "#ad8a68", H: "#7f5c45", a: HEAT[0], b: HEAT[1], c: HEAT[2],
+    n: "#caa674", m: "#9c784e", e: "#5e4230", y: "#d6bc66", q: "#e8dcc6", g: "#548050", G: "#92ba70", w: "#4a7c9c", W: "#86b2c6", r: "#b45a4a", R: "#6a2a2c", k: "#3a2c24", x: DIM };
+  /* 도트 그림: 글자 하나가 한 칸 (빈칸은 비움) */
+  const BIT = {
+    anvil: ["  ######################  ", "##########################", "  ######################  ", "        ##########        ", "         ########         ", "         ########         ", "       ############       ", "     ################     ", "     ################     "],
+    stump: ["   ################   ", " ####oooooooooooo#### ", "##o################o##", " ####oooooooooooo#### ", "  ##################  ", "  ##o#####o######o##  ", "  ##o#####o######o##  ", "  ##o#####o######o##  ", " #################### "],
+    pot: ["  ################  ", " #oooooooooooooooo# ", "####################", " ################## ", "####################", "####################", "####################", " ################## ", "  ################  ", "   ##          ##   "],
+    oven: ["        ########        ", "     ##############     ", "   ##################   ", "  ####################  ", " ###################### ", " ######oooooooooo###### ", "######oooooooooooo######", "######oooooooooooo######", "######oooooooooooo######", "######oooooooooooo######", "########################", "##o####o####o####o####o#", "########################"],
+    stove: ["############################", "############################", " ##oooooooooooooooooooooo## ", " ##oooooooooooooooooooooo## ", " ######################## ", " ##                    ## ", " ##                    ## "],
+    pan: ["##oooooooooooo##           ", " ############## ##########", "  ############             "],
+    table: ["################################", "################################", "  ###                    ###  ", "  ###                    ###  ", "  ###                    ###  ", "  ###                    ###  ", "  ###                    ###  "],
+    stone: ["   ####################   ", "  ######################  ", "  ######################  ", "                          ", "##########################", " ###                  ### ", " ###                  ### ", " ###                  ### "],
+    bucket: ["##            ##", " ##          ## ", " ############## ", "################", "#oWWWWWWWWWWWWo#", "################", " ############## ", " ##o########o## ", " ############## ", "  ############  "],
+    holder: ["   ######   ", "############", "  ########  ", "    ####    ", "    ####    ", "  ########  ", "############"],
+    mortar: ["#oooooooooooooooo#", "##################", " ################ ", "  ##############  ", "    ##########    ", "   ############   ", "  ##############  "],
+    /* 연장 (자루가 +x 쪽으로, 머리는 끝) */
+    hammer: ["                ####", "                ####", "                ####", "####################", "####################", "                ####", "                ####", "                ####"],
+    axe: ["                    ", "                    ", "               ##   ", "####################", "####################", "              ######", "             #######", "             #######", "              ######"],
+    pick: ["             ##     ", "              ##    ", "               ###  ", "####################", "####################", "               ###  ", "              ##    ", "             ##     "],
+    hoe: ["                    ", "                    ", "                    ", "####################", "####################", "                ####", "                ####", "               #####", "               #####"],
+    /* 쇠가 도끼날이 되어 가는 네 모습 (a 겉 · b 속 · c 날) */
+    s0: ["abbbbbbbba ", "bbbbbbbbbbc", "abbbbbbbba "],
+    s1: ["abbbbbbbb  ", "bbbbbbbbbc ", "obbbbbbbbbc", "bbbbbbbbbc ", "abbbbbbbb  "],
+    s2: ["abbbbbb    ", "bbbbbbbc   ", "bbbbbbbbc  ", "obbbbbbbbc ", "bbbbbbbbc  ", "bbbbbbbc   ", "abbbbbb    "],
+    s3: ["aabbbbb    ", "abbbbbbbc  ", "bbbbbbbbc  ", "bbbbbbbbbc ", "obbbbbbbbc ", "bbbbbbbbbc ", "bbbbbbbbc  ", "abbbbbbbc  ", "aabbbbb    "],
+    blade: ["aabbbbbbbbbbbbbbbbbbbb  ", "bbbbbbbbbbbbbbbbbbbbbbbc", "cccccccccccccccccccccc  "],
+    /* 사람 (붙잡기): 나는 흰색, 도둑은 잿빛에 검은 복면 */
+    me: ["   ####   ", "  ######  ", "  ######  ", "  ######  ", "   ####   ", " ######## ", "##########", "## #### ##", "## #### ##", "## #### ##", "   ####   ", "  ##  ##  ", "  ##  ##  ", "  ##  ##  ", " ###  ### "],
+    thief: ["   ssss   ", "  ssssss  ", "  oooooo  ", "  ssssss  ", "   ssss   ", " ssssssss ", "ssssssssss", "ss ssss ss", "ss ssss ss", "c  ssss  c", "   ssss   ", "  ss  ss  ", "  ss  ss  ", "  ss  ss  ", " sss  sss "],
   };
-  /** 문자 그림 한 장. (x, y)는 왼쪽 위, u는 도트 하나의 크기 */
-  function spr(g, rows, x, y, u, flip) {
-    for (let j = 0; j < rows.length; j++) { const row = rows[j]; for (let i = 0; i < row.length; i++) { const ch = row[i]; if (ch === ".") continue; g.fillStyle = PAL[ch]; g.fillRect(Math.round(x + (flip ? row.length - 1 - i : i) * u), Math.round(y + j * u), u, u); } }
+  const bcache = {};
+  /** 그림 한 장 (색 바꾸기 re = { 글자: 색 }) */
+  function bsprite(name, re) {
+    const key = name + (re ? JSON.stringify(re) : "");
+    if (bcache[key]) return bcache[key];
+    const rows = BIT[name], c = document.createElement("canvas"); c.width = Math.max(...rows.map((r) => r.length)); c.height = rows.length;
+    const x = c.getContext("2d"); rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== " ") { x.fillStyle = (re && re[ch]) || COL[ch] || WHITE; x.fillRect(i, j, 1, 1); } }));
+    return (bcache[key] = c);
   }
-  const sprW = (name) => SPR[name][0].length, sprH = (name) => SPR[name].length;
-  /** 어떤 일터인가: 단계 이름 · 표시 · 업무 이름 · 행동으로 고른다 */
-  const SCENE_RULES = [["quench", /담금|담글/], ["oven", /화덕|꺼내|굽/], ["pan", /뒤집|부치/], ["dough", /반죽|짜기|치즈/], ["candle", /촛불|기도|축복/],
+  const bw = (n) => bsprite(n).width, bh = (n) => BIT[n].length;
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  /* 소리: 짧은 쇳소리 · 나무 소리 · 둔탁한 소리 (WebAudio, 파일 없음). Sims.mute면 소리를 내지 않는다 */
+  let AC = null;
+  function tone(f, d, type = "square", v = 0.07, slide = 0, at = 0) {
+    if (root.Sims && root.Sims.mute) return;
+    try {
+      AC = AC || new (root.AudioContext || root.webkitAudioContext)(); if (AC.state === "suspended") AC.resume();
+      const o = AC.createOscillator(), a = AC.createGain(), t = AC.currentTime + at;
+      o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(f * slide, t + d);
+      a.gain.setValueAtTime(v, t); a.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(a).connect(AC.destination); o.start(t); o.stop(t + d + 0.02);
+    } catch (e) { /* 소리 없이 */ }
+  }
+  const METAL = { anvil: 1, quench: 1, whet: 1, rock: 1, pan: 1 };
+  const SOUND = {
+    hit: (kind, k) => METAL[kind] ? (tone(880 + k * 40, 0.09, "square", 0.05), tone(1760 + k * 80, 0.05, "triangle", 0.035)) : (tone(220 + k * 12, 0.08, "triangle", 0.12, 0.7), tone(440 + k * 20, 0.04, "square", 0.025)),
+    miss: () => tone(110, 0.16, "triangle", 0.12, 0.6),
+    tick: () => tone(1320, 0.03, "square", 0.025),
+    done: () => { tone(660, 0.12, "square", 0.04); tone(990, 0.2, "square", 0.04, 0, 0.12); },
+    hiss: () => tone(2400, 0.35, "sawtooth", 0.02, 0.3),
+  };
+
+  /* 일자리 종류: 단계 이름 · 표시 · 업무 이름 · 행동으로 고른다 */
+  const SCENE_RULES = [["quench", /담금|담글/], ["oven", /화덕|꺼내|굽/], ["pan", /뒤집|부치/], ["dough", /반죽|물기 짜기|치즈/], ["candle", /촛불|기도|축복/],
     ["rock", /캐기|쪼개|광석|바위|정을/], ["anvil", /두드리|망치|쇠|날 세|벼리|모루/], ["tree", /베기|장작|나무/],
     ["soil", /갈기|밭|파기|심기|씨|잡초|거름|물 주기|거두|볏단|가을걷이/], ["pot", /불|끓|졸이|달이|데우|우유|탕약|국|차리|소금|약/]];
   const SCENE_DO = { chop: "tree", mine: "rock", till: "soil", dig: "soil", plant: "soil", water: "soil", feed: "soil", reap: "soil", weed: "soil" };
   function sceneOf(s, wk) {
     if (s.tool === "react") return "thief";
     if (s.tool === "trace") return "paper";
-    if (s.tool === "grind") return "whet";
+    if (s.tool === "grind") return /빻|찧|으깨/.test(s.name || "") ? "mortar" : "whet";
     if (SCENE_DO[s.do]) return SCENE_DO[s.do];
     for (const t of [s.name, (s.p || {}).label, wk && wk.name]) if (t) for (const [k, re] of SCENE_RULES) if (re.test(t)) return k;   /* 단계 이름이 먼저, 업무 이름은 나중 */
-    return ["gauge", "measure"].includes(s.tool) ? "pot" : s.tool === "grind" ? "whet" : "bench";
+    return ["gauge", "measure"].includes(s.tool) ? "pot" : "bench";
   }
-  const OUTDOOR = { tree: 1, rock: 1, soil: 1, thief: 1 };
-  /** 장면 판: stage + 일터 그림 + 맞음 · 놓침 효과. hud는 아래 조작 띠의 높이 */
-  function scene(ctx, hud = 40) {
-    const full = !!ctx.full, small = root.innerHeight && root.innerHeight <= 500;
-    if (full) hud = 0;
-    const fh = full ? Math.max(200, ctx.box.clientHeight || 400) : 0, u = full ? clamp(Math.round(fh / 88), 2, 10) : small ? 2 : 4;
-    const S = stage(ctx.box, full ? fh : (small ? 112 : 176) + hud, full), { g, W, H } = S;
-    g.imageSmoothingEnabled = false;
-    S.u = u; S.full = full; S.kind = ctx.scene || "anvil"; S.floor = full ? Math.round(H * 0.74) : H - hud - 6; S.hudY = H - hud; S.hud = hud; S.fx = [];
-    S.cx0 = S.cx = Math.round(W * (full ? 0.52 : 0.56)); // 연장 · 재료 자리
-    /* 전체 화면: 이 일의 일자리들이 한 줄로 늘어선다. 단계가 바뀌면 다음 자리가 오른쪽에서 밀려 온다 */
-    S.row = full && ctx.row ? ctx.row : null; S.at = ctx.at || 0; S.gap = 40 * u; S.slide = full && ctx.slide ? S.gap : 0;
-    const pics = {}, pic = (dir) => { if (!(dir in pics)) { try { pics[dir] = ctx.me && root.drawPerson ? root.drawPerson(ctx.me, dir, 1, true) : null; } catch (e) { pics[dir] = null; } } return pics[dir]; };
-    const me = pic("right"), mk = full ? 0.42 : 0.5;
-    S.meW = me ? me.width * u * mk : 0; S.meH = me ? me.height * u * mk : 0;
-    S.meX = S.cx - (full ? 11 : 13) * u - S.meW / 2; S.bob = 0;
-    S.back = (dt = 0) => {
-      if (S.slide) { S.slide = Math.max(0, S.slide - Math.max(S.gap * 3, S.slide * 9) * dt); }
-      S.cx = S.cx0 + S.slide;
-      if (OUTDOOR[S.kind]) {
-        bar(g, 0, 0, W, S.floor, S.kind === "thief" ? "#868890" : "#d4e6e4");
-        if (S.kind === "thief") { for (let y = 4; y < S.floor; y += 5 * u) for (let x = ((y / (5 * u)) % 2) * 5 * u; x < W; x += 10 * u) { bar(g, x, y, 10 * u - u, 5 * u - u, "#a2a4a8"); } }
-        else { for (let x = 0; x < W; x += 9 * u) bar(g, x, S.floor - 9 * u - ((x / u) % 3) * u, 9 * u, 9 * u + ((x / u) % 3) * u, "#3e6840"); bar(g, 0, S.floor - 4 * u, W, 4 * u, "#548050"); }
-        bar(g, 0, S.floor, W, S.hudY - S.floor, S.kind === "thief" ? "#80603f" : S.kind === "soil" ? "#80603f" : "#6a9150");
-      } else {
-        bar(g, 0, 0, W, S.floor, "#cbb69a");
-        for (let y = 6 * u; y < S.floor - 4 * u; y += 8 * u) bar(g, 0, y, W, u, "#b7a088");
-        bar(g, 0, S.floor - 3 * u, W, 3 * u, "#7f5c45"); bar(g, 0, S.floor, W, S.hudY - S.floor, "#6a4b39");
-        for (let x = 12 * u; x < W; x += 24 * u) bar(g, x, S.floor, u, S.hudY - S.floor, "#4d362b");
-        if (full) decor(S);
-      }
-      if (hud) { bar(g, 0, S.hudY, W, H - S.hudY, S.col.bg); bar(g, 0, S.hudY, W, 2, PAL.k); }
-      if (S.row) {   /* 다른 일자리 (끝낸 곳은 왼쪽, 다음 곳은 오른쪽) */
-        const k0 = S.kind, c0 = S.cx;
-        S.row.forEach((k, i) => { if (i === S.at || !k) return; const x = S.cx0 + (i - S.at) * S.gap + S.slide; if (x < -30 * u || x > W + 30 * u) return; S.kind = k; S.cx = x; g.globalAlpha = i < S.at ? 0.55 : 0.85; prop(S, { t: 0, heat: 0.3 }); g.globalAlpha = 1; });
-        S.kind = k0; S.cx = c0;
-      }
-    };
-    /** 내 모습 (흔들림 bob) */
-    S.person = (dx = 0, dir = "right") => { const im = pic(dir); if (im) g.drawImage(im, Math.round(S.meX - S.meW / 2 + dx), Math.round(S.floor - S.meH + (full ? 6 : 2) * u - S.bob), S.meW, S.meH); };
-    /** 연장이 닿는 높이 (맞음 효과 자리) */
-    S.top = () => S.floor - ({ anvil: 12, quench: 12, tree: 14, rock: 10, soil: 12, pot: 16, candle: 14, oven: 12, pan: 12, dough: 12, whet: 8, bench: 10 }[S.kind] || 12) * u;
-    /** 오른쪽 위 쪽지 (남은 수 · 초) */
-    S.tag = (text) => { if (full && ctx.count) { ctx.count(text); return; } S.say(text); };
-    /** 말풍선 (내 머리 위): 준비 · 지금! 같은 짧은 신호 */
-    S.say = (text) => { g.font = `bold ${small ? 12 : 14}px ` + (css("--font") || "sans-serif"); const w = Math.ceil(g.measureText(text).width) + 16, x = full ? Math.round(S.meX - w / 2) : W - w - 8, y = full ? Math.round(S.floor - S.meH - 10 * u) : 8, h = small ? 20 : 24; bar(g, x - 2, y - 2, w + 4, h + 4, PAL.k); bar(g, x, y, w, h, "#e8dcc6"); g.fillStyle = PAL.k; g.textAlign = "center"; g.fillText(text, x + w / 2, y + h - (small ? 6 : 7)); };
-    /** 아래 띠의 판: 이름표(있으면)와 테두리 칸. draw(g, x, y, w, h)로 안을 그린다 */
-    S.meter = (name, draw) => {
-      if (full) {   /* 누를 표시는 물건 위에 뜬다 (아래 띠가 아니라) */
-        const w = Math.round(Math.min(W * 0.4, 70 * u)), h = Math.max(14, 4 * u), x = Math.round(S.cx - w / 2), y = Math.round(Math.min(S.top() - 16 * u, S.floor - S.meH - 4 * u) - h);   /* 연장 위, 내 머리보다 위 */
-        S.slot(x, y, w, h); g.save(); g.beginPath(); g.rect(x - 4 - h, y - 8, w + 8 + h * 2, h + 16); g.clip(); draw(g, x, y, w, h); g.restore();
-        return;
-      }
-      g.font = `13px ` + (css("--font") || "sans-serif"); const lw = name ? Math.ceil(g.measureText(name).width) + 14 : 0, x = 12 + lw, y = S.hudY + 10, w = W - 24 - lw, h = S.hud - 20;
-      if (name) label(g, name, 12, y + h - 5, PAL.k, "left", 13);
-      S.slot(x, y, w, h); g.save(); g.beginPath(); g.rect(x - 4, y - 8, w + 8, h + 16); g.clip(); draw(g, x, y, w, h); g.restore();
-    };
-    /** 바늘: 테두리 있는 세로 막대 */
-    S.needle = (x, y, h, c) => { bar(g, x - 3, y - 6, 6, h + 12, PAL.k); bar(g, x - 2, y - 5, 4, h + 10, c); };
-    /** 맞음 · 놓침 효과 */
-    S.pop = (good, x = S.cx, y = S.floor - 14 * u, bits) => {
-      if (good) { for (let k = 0; k < 5; k++) S.fx.push({ kind: "mark", x, y, a: -2.4 + k * 0.45, t: 0.45 }); for (let k = 0; k < 3; k++) S.fx.push({ kind: "star", x: x + (Math.random() - 0.5) * 30 * u / 3, y: y + (Math.random() - 0.5) * 20, t: 0.55 }); }
-      else S.fx.push({ kind: "miss", x: S.meX + S.meW / 2, y: S.floor - S.meH + 4 * u, t: 0.7 });
-      for (const c of bits || []) for (let k = 0; k < 3; k++) S.fx.push({ kind: "bit", x, y: y + 6 * u, vx: (Math.random() - 0.5) * 160, vy: -60 - Math.random() * 120, c, t: 0.5 });
-    };
-    S.drawFx = (dt) => {
-      for (let i = S.fx.length - 1; i >= 0; i--) {
-        const f = S.fx[i]; f.t -= dt; if (f.t <= 0) { S.fx.splice(i, 1); continue; }
-        if (f.kind === "mark") { const r0 = 12 * u / 3 + (0.45 - f.t) * 60, ca = Math.cos(f.a), sa = Math.sin(f.a); g.save(); g.translate(f.x + ca * r0, f.y + sa * r0); g.rotate(f.a + Math.PI / 2); bar(g, -u - 1, -3 * u - 1, 2 * u + 2, 4 * u + 2, PAL.k); bar(g, -u, -3 * u, 2 * u, 4 * u, PAL.Y); bar(g, -u - 1, 2 * u, 2 * u + 2, 2 * u + 1, PAL.k); bar(g, -u, 2 * u + 1, 2 * u, u, PAL.Y); g.restore(); }
-        else if (f.kind === "star") { const s = u; bar(g, f.x - s, f.y - 3 * s, 2 * s, 6 * s, PAL.f); bar(g, f.x - 3 * s, f.y - s, 6 * s, 2 * s, PAL.f); bar(g, f.x - s, f.y - s, 2 * s, 2 * s, PAL.W); }
-        else if (f.kind === "bit") { f.vy += 420 * dt; f.x += f.vx * dt; f.y += f.vy * dt; bar(g, f.x, f.y, u, u, f.c); }
-        else if (f.kind === "miss") { const r = 7 * u / 3 * 2; g.fillStyle = PAL.W; g.strokeStyle = PAL.k; g.lineWidth = 2; g.beginPath(); g.arc(f.x, f.y, r, 0, 7); g.fill(); g.stroke(); g.lineWidth = Math.max(2, u); g.beginPath(); g.moveTo(f.x - r / 2.4, f.y - r / 2.4); g.lineTo(f.x + r / 2.4, f.y + r / 2.4); g.moveTo(f.x + r / 2.4, f.y - r / 2.4); g.lineTo(f.x - r / 2.4, f.y + r / 2.4); g.stroke(); }
-      }
-    };
-    /** 아래 띠: 테두리 있는 칸 */
-    S.slot = (x, y, w, h) => { bar(g, x - 2, y - 2, w + 4, h + 4, PAL.k); bar(g, x, y, w, h, "#e8dcc6"); };
-    return S;
-  }
-  /** 일터의 연장 · 재료. heat 0~1(불 · 달굼), hit 0~1(내리친 직후), level 0~1(채운 양) */
-  function prop(S, { heat = 0.4, hit = 0, level = 0, t = 0, side = 0, target = null, over = false, done = null } = {}) {
-    const { g, u, cx, floor } = S, at = (name) => [cx - (sprW(name) * u) / 2, floor - sprH(name) * u];
-    const flame = (x, y, w, h) => { // 불꽃: 세 톤 기둥
-      const n = Math.max(2, Math.round(w / u));
-      for (let i = 0; i < n; i++) { const k = Math.sin(t * 13 + i * 1.7) * 0.25 + 0.75, hh = Math.max(u, Math.round(h * k * (1 - Math.abs(i - (n - 1) / 2) / n) / u) * u);
-        bar(g, x + i * u, y - hh, u, hh, PAL.r); if (hh > 2 * u) bar(g, x + i * u, y - hh * 0.7, u, hh * 0.7, PAL.o); if (hh > 4 * u && i > 0 && i < n - 1) bar(g, x + i * u, y - hh * 0.35, u, hh * 0.35, PAL.f); }
-    };
-    const k = S.kind;
-    if (k === "anvil" || k === "quench") {
-      const [x, y] = at("anvil"); spr(g, SPR.anvil, x, y, u);
-      const glow = heat > 0.66 ? PAL.f : heat > 0.33 ? PAL.o : PAL.r;   /* 달군 쇠: 붉음 → 주황 → 노랑 */
-      bar(g, x + 2 * u, y - 2 * u, 9 * u, 2 * u, PAL.k); bar(g, x + 3 * u, y - 2 * u + 1, 7 * u, 2 * u - 2, glow);
-      if (k === "quench") { const bx = x + sprW("anvil") * u + 6 * u; spr(g, SPR.bucket, bx, floor - sprH("bucket") * u, u); }
-    } else if (k === "tree") {
-      const [x, y] = at("stump"); spr(g, SPR.stump, x, y, u);
-      if (!hit || hit < 0.5) spr(g, SPR.log, cx - 3 * u, y - 8 * u + u, u);
-      else { spr(g, SPR.log.map((r) => r.slice(0, 3) + "k"), cx - 6 * u, y - 8 * u + u, u); spr(g, SPR.log.map((r) => "k" + r.slice(3)), cx + 2 * u, y - 8 * u + u, u); }
-    } else if (k === "rock") {
-      const [x, y] = at("rock"); spr(g, SPR.rock, x + (hit ? Math.sin(t * 90) * u : 0), y, u);
-    } else if (k === "soil") {
-      for (let r = 0; r < 3; r++) { const yy = floor - (3 - r) * 5 * u, w = 36 * u; bar(g, cx - w / 2 - u, yy - u, w + 2 * u, 5 * u, PAL.k); bar(g, cx - w / 2, yy, w, 3 * u, r === 2 && hit ? PAL.e : PAL.m); bar(g, cx - w / 2, yy, w, u, PAL.n); }
-      if (level) for (let i = 0; i < 6; i++) if (i < level * 6) { bar(g, cx - 15 * u + i * 6 * u, floor - 17 * u, 2 * u, 3 * u, PAL.h); bar(g, cx - 14 * u + i * 6 * u, floor - 18 * u, 2 * u, u, PAL.i); }
-    } else if (k === "pot" || k === "candle") {
-      if (k === "candle") { const [x, y] = at("candle"); spr(g, SPR.candle, x, y, u); flame(x + u, y, 2 * u, (4 + heat * 10) * u); }
-      else {
-        const [x, y] = at("pot"); bar(g, x + 3 * u, floor - 3 * u, 10 * u, 3 * u, PAL.w);   /* 장작 */
-        flame(x + 3 * u, floor - u, 10 * u, (2 + heat * 5) * u);
-        spr(g, SPR.pot, x, y - 3 * u, u);
-        const lv = level || 0.7, lq = target !== null ? (over ? PAL.T : PAL.c) : "#e8dcc6";   /* 국물 · 우유 */
-        bar(g, x + 2 * u, y - 2 * u, 12 * u, u, lq);
-        if (target !== null) { /* 채우는 양: 솥 옆 눈금자 */
-          const rx = x + sprW("pot") * u + 4 * u, rh = sprH("pot") * u + 2 * u, ry = floor - rh;
-          bar(g, rx - 1, ry - 1, 3 * u + 2, rh + 2, PAL.k); bar(g, rx, ry, 3 * u, rh, "#e8dcc6"); bar(g, rx, ry + rh * (1 - Math.min(1, lv)), 3 * u, rh * Math.min(1, lv), over ? PAL.T : PAL.c);
-          bar(g, rx - 2 * u, ry + rh * (1 - target) - 1, 7 * u, 2, PAL.k);
-        }
-        if (heat > 0.45 && (done === null || done)) for (let i = 0; i < 3; i++) { const ph = (t * 0.8 + i / 3) % 1; bar(g, x + (4 + i * 4) * u + Math.sin(ph * 6) * u, y - 6 * u - ph * 14 * u, 2 * u, 2 * u, heat > 0.85 ? PAL[2] : PAL.W); }   /* 김 (너무 세면 연기) */
-      }
-    } else if (k === "oven" || k === "pan") {
-      if (k === "oven") {
-        const [x, y] = at("oven"); bar(g, x + 6 * u, y + 5 * u, 8 * u, 3 * u, heat > 0.5 ? PAL.o : PAL.r); bar(g, x + 6 * u, y + 8 * u, 8 * u, 0, PAL.k);
-        flame(x + 7 * u, y + 8 * u, 6 * u, 3 * u);
-        spr(g, SPR.oven, x, y, u);
-        const bc = done === false ? PAL.k : level < 0.35 ? "#e8dcc6" : level < 0.6 ? PAL.Y : level < 0.82 ? PAL.r : PAL.R;   /* 빵 색: 허연 반죽 → 노릇 → 갈색 → 탐 */
-        bar(g, x + 7 * u, y + 6 * u, 6 * u, 2 * u, PAL.k); bar(g, x + 7 * u + 1, y + 6 * u + 1, 6 * u - 2, 2 * u - 2, bc);
-      } else {
-        const [x, y] = at("table"); spr(g, SPR.table, x, y, u);
-        const px = cx - 6 * u, py = y - 2 * u; bar(g, px - u, py, 14 * u, 2 * u, PAL.k); bar(g, px, py, 12 * u, u, PAL[1]); bar(g, px + 12 * u, py, 6 * u, u, PAL.w);
-        const flip = hit > 0.5 ? -1 : 1; bar(g, px + 3 * u, py - 2 * u - (hit ? 3 * u : 0), 6 * u, 2 * u, PAL.W); bar(g, px + 5 * u, py - 2 * u - (hit ? 3 * u : 0) + (flip < 0 ? 0 : 0), 2 * u, 2 * u, level > 0.6 ? PAL.o : PAL.Y);
-      }
-    } else if (k === "bench") {
-      const [x, y] = at("table"); spr(g, SPR.table, x, y, u);
-      bar(g, cx - 5 * u - 1, y - 3 * u - 1, 10 * u + 2, 3 * u + 2, PAL.k); bar(g, cx - 5 * u, y - 3 * u, 10 * u, 3 * u, hit ? PAL.n : PAL.y); bar(g, cx - 5 * u, y - 3 * u, 10 * u, u, PAL.n);
-    } else if (k === "dough") {
-      const [x, y] = at("table"); spr(g, SPR.table, x, y, u);
-      const sq = hit ? 2 * u : 0, w = 10 * u + sq * 2, hh = 4 * u - sq / 2; bar(g, cx - w / 2 - 1, y - hh - 1, w + 2, hh + 2, PAL.k); bar(g, cx - w / 2, y - hh, w, hh, "#e8dcc6"); bar(g, cx - w / 2 + u, y - hh, w - 2 * u, u, PAL.W);
-    } else if (k === "whet") {
-      const [x, y] = at("stone"); spr(g, SPR.stone, x, y, u);
-      const bx = cx - 9 * u + side * 6 * u; bar(g, bx - 1, y - 2 * u - 1, 14 * u + 2, 2 * u + 2, PAL.k); bar(g, bx, y - 2 * u, 14 * u, u, PAL[3]); bar(g, bx, y - u, 14 * u, u, PAL[2]); bar(g, bx + 14 * u, y - 2 * u, 5 * u, 2 * u, PAL.w);
-    }
-  }
-  /** 벽 소품: 일터마다 다르다 (대장간: 걸린 연장 · 방패 · 창문, 부엌: 선반 · 단지 · 걸린 냄비, 신전: 높은 창 · 깃발, 공방: 선반 · 창문) */
-  function decor(S) {
-    const { g, u, W, floor } = S, k = S.kind;
-    const box = (x, y, w, h, c) => { bar(g, x - u, y - u, w + 2 * u, h + 2 * u, PAL.k); bar(g, x, y, w, h, c); };
-    const win = (x, y, w, h) => {   /* 창문: 나무 틀, 유리 두 톤, 십자 살, 창턱 */
-      box(x, y, w, h, PAL.x); bar(g, x + u, y + u, w - 2 * u, h - 2 * u, PAL.c); bar(g, x + u, y + u, (w - 2 * u) / 2, (h - 2 * u) / 2, PAL.d);
-      bar(g, x + w / 2 - u / 2, y, u, h, PAL.x); bar(g, x, y + h / 2 - u / 2, w, u, PAL.x); box(x - 2 * u, y + h, w + 4 * u, 2 * u, PAL.y);
-    };
-    const shelf = (x, y, w, jars) => {   /* 선반과 단지들 */
-      box(x, y, w, 2 * u, PAL.y); bar(g, x + 2 * u, y + 2 * u, 2 * u, 3 * u, PAL.w); bar(g, x + w - 4 * u, y + 2 * u, 2 * u, 3 * u, PAL.w);
-      let jx = x + 2 * u; for (const [jw, jh, c] of jars) { if (jx + jw > x + w - u) break; box(jx, y - jh - u, jw, jh, c); bar(g, jx + u, y - jh - u, jw - 2 * u, u, PAL.W); jx += jw + 3 * u; }
-    };
-    const rack = (x, y, w) => {   /* 연장 거는 판: 망치 · 집게 · 톱 */
-      box(x, y, w, 2 * u, PAL.y);
-      const hang = [[3, (hx) => { bar(g, hx, y + 2 * u, u, 9 * u, PAL.x); box(hx - 2 * u, y + 10 * u, 5 * u, 3 * u, PAL[2]); }],
-        [11, (hx) => { bar(g, hx - u, y + 2 * u, u, 11 * u, PAL[1]); bar(g, hx + u, y + 2 * u, u, 11 * u, PAL[1]); bar(g, hx - u, y + 4 * u, 3 * u, u, PAL[2]); }],
-        [19, (hx) => { box(hx - u, y + 3 * u, 3 * u, 3 * u, PAL.x); box(hx - 2 * u, y + 6 * u, 5 * u, 8 * u, PAL[3]); for (let t = 0; t < 4; t++) bar(g, hx + 3 * u, y + (7 + t * 2) * u, u, u, PAL[1]); }]];
-      for (const [ox, f] of hang) if (ox * u < w - 2 * u) f(x + ox * u);
-    };
-    const shield = (x, y) => { const rows = [10, 10, 10, 9, 8, 6, 4, 2]; rows.forEach((rw, j) => { bar(g, x - (rw / 2) * u - u, y + j * 2 * u - u, (rw + 2) * u, 2 * u + 2 * u, PAL.k); }); rows.forEach((rw, j) => { bar(g, x - (rw / 2) * u, y + j * 2 * u, rw * u, 2 * u, j % 2 ? PAL.R : PAL.T); }); bar(g, x - u / 2, y, u, 15 * u, PAL.Y); bar(g, x - 4 * u, y + 5 * u, 8 * u, u, PAL.Y); };
-    const banner = (x, y, c) => { box(x, y, 10 * u, 18 * u, c); bar(g, x + 2 * u, y + 3 * u, 6 * u, u, PAL.Y); bar(g, x + 4 * u, y + 6 * u, 2 * u, 7 * u, PAL.Y); bar(g, x + 3 * u, y + 18 * u, 4 * u, 2 * u, c); };
-    const pans = (x, y) => { for (let i = 0; i < 3; i++) { const px = x + i * 9 * u; bar(g, px + 3 * u, y, u, 4 * u, PAL[1]); box(px, y + 4 * u, 7 * u, (4 + i) * u, i === 1 ? PAL.r : PAL[1]); } };
-    const top = Math.round(floor * 0.3), L = Math.round(W * 0.07), R = Math.round(W * 0.7);
-    if (k === "anvil" || k === "quench" || k === "whet") {
-      rack(L, top, 26 * u); win(R, top - 4 * u, 18 * u, 16 * u); shield(R + 34 * u, top - 2 * u);
-    } else if (k === "pot" || k === "oven" || k === "pan" || k === "dough") {
-      shelf(L, top + 10 * u, 34 * u, [[5 * u, 6 * u, PAL.T], [4 * u, 4 * u, PAL.c], [6 * u, 7 * u, PAL.m], [4 * u, 5 * u, PAL.Y]]); pans(L + 4 * u, top - 14 * u);
-      win(R, top - 4 * u, 18 * u, 16 * u);
-    } else if (k === "candle") {
-      win(L + 4 * u, top - 10 * u, 12 * u, 26 * u); win(R + 14 * u, top - 10 * u, 12 * u, 26 * u); banner(Math.round(W * 0.5) - 5 * u, top - 12 * u, PAL.P);
-    } else {
-      shelf(L, top + 6 * u, 30 * u, [[4 * u, 5 * u, PAL.n], [6 * u, 4 * u, PAL.m], [4 * u, 6 * u, PAL.c]]); win(R, top - 4 * u, 18 * u, 16 * u);
-    }
-  }
-  /** 단계 띠 · 연장 쪽지의 작은 그림 */
-  const TOOLSPR = {
-    hammer: ["kkkkkk", "k3322k", "kkkkkk", "..kxk.", "..kxk.", "..kxk.", "..kkk."],
-    axe: [".kkk..", "k32kk.", "k322xk", "k32kxk", ".kkkxk", "...kxk", "...kkk"],
-    pick: ["kkkkkkk", "k32222k", "kkkxkkk", "..kxk..", "..kxk..", "..kxk..", "..kkk.."],
-    hoe: ["kkkk...", "k22kkk.", "kkkkxk.", "...kxk.", "...kxk.", "...kxk.", "...kkk."],
-    talk: [".kkkkkk.", "kWWWWWWk", "kWkWkWWk", "kWWWWWWk", ".kkWkkk.", "..kk...."],
-    paper: ["kkkkkk", "kqqqqk", "kpqppk", "kqqqqk", "kpppqk", "kqqqqk", "kkkkkk"],
-  };
-  const KIND_SPR = { anvil: "anvil", quench: "anvil", tree: "stump", rock: "rock", pot: "pot", oven: "oven", pan: "table", dough: "table", bench: "table", candle: "candle", whet: "stone", thief: "thief", soil: "hoe", talk: "talk", paper: "paper" };
-  function iconCanvas(name, px = 3) {
-    const rows = SPR[name] || TOOLSPR[name]; if (!rows) return null;
-    const c = el("canvas", { class: "simicon" }); c.width = rows[0].length * px; c.height = rows.length * px;
-    spr(c.getContext("2d"), rows, 0, 0, px); return c;
-  }
-  /** 내리치는 연장 (망치 · 도끼 · 곡괭이 · 괭이). a: 0 = 들어 올림, 1 = 내리침 */
-  function swing(S, a) {
-    const { g, u, cx, floor } = S, k = S.kind;
-    const head = { tree: "axe", rock: "pick", soil: "hoe" }[k] || "hammer";
-    const topY = k === "anvil" || k === "quench" ? floor - sprH("anvil") * u - 2 * u : k === "tree" ? floor - 14 * u : k === "rock" ? floor - sprH("rock") * u : floor - 12 * u;
-    const px = S.meW ? S.meX + S.meW * 0.25 : cx - 14 * u, py = Math.min(topY - 2 * u, S.meH ? S.floor - S.meH * 0.55 : topY), reach = Math.hypot(cx - px, topY - py) / u, ang = -1.9 + a * (1.9 + Math.atan2(topY - py, cx - px));
-    const L = Math.max(10, reach - 3);   /* 손잡이 끝(손) 기준으로 돈다 */
-    g.save(); g.translate(px, py); g.rotate(ang);
-    bar(g, -1, -u - 1, L * u + 2, 2 * u + 2, PAL.k); bar(g, 0, -u, L * u, 2 * u, PAL.x); bar(g, 0, -u, L * u, u, PAL.y);
-    if (head === "hammer") { bar(g, (L - 2) * u - 1, -4 * u - 1, 5 * u + 2, 8 * u + 2, PAL.k); bar(g, (L - 2) * u, -4 * u, 5 * u, 8 * u, PAL[2]); bar(g, (L - 2) * u, -4 * u, 2 * u, 8 * u, PAL[3]); }
-    else if (head === "axe") { bar(g, (L - 2) * u - 1, -u - 1, 4 * u + 2, 7 * u + 2, PAL.k); bar(g, (L - 2) * u, -u, 4 * u, 7 * u, PAL[2]); bar(g, (L - 2) * u, 4 * u, 4 * u, 2 * u, PAL[3]); }
-    else if (head === "pick") { bar(g, (L - 2) * u - 1, -6 * u - 1, 3 * u + 2, 12 * u + 2, PAL.k); bar(g, (L - 2) * u, -6 * u, 3 * u, 12 * u, PAL[2]); bar(g, (L - 2) * u, -6 * u, u, 12 * u, PAL[3]); }
-    else { bar(g, (L - 2) * u - 1, -u - 1, 3 * u + 2, 6 * u + 2, PAL.k); bar(g, (L - 2) * u, -u, 3 * u, 6 * u, PAL[2]); }
-    g.restore();
-  }
-  /* 누를 키: 문장 대신 키 모양과 한두 낱말 */
-  const KEYS = { gauge: [["Space", "누르고 있기"]], rhythm: [["Space", "치기"]], timing: [["Space", "멈추기"]], measure: [["Space", "붓기"], ["Enter", "그만 붓기"]], grind: [["← →", "번갈아 갈기"]],
-    react: [["← → ↓", "피하기"], ["Space", "받아치기"]], trace: [["끌기", "따라 긋기"]], battle: [["방향키", "움직이기"], ["Space", "특기"]] };
-  const KEYS_TOUCH = { gauge: [["누르고 있기", ""]], rhythm: [["누르기", "치기"]], timing: [["누르기", "멈추기"]], measure: [["누르고 있기", "붓기"]], grind: [["왼쪽 · 오른쪽", "번갈아 갈기"]], react: [["누른 쪽", "피하기"], ["누르기", "받아치기"]], battle: [["끌기", "움직이기"]] };
-  const BITS = { anvil: [PAL.o, PAL.f], quench: [PAL.d, PAL.W], tree: [PAL.n, PAL.y], rock: [PAL[2], PAL[3]], soil: [PAL.m, PAL.n], dough: [PAL.W, PAL.q], pot: [PAL.W], oven: [PAL.o], pan: [PAL.Y], whet: [PAL.o, PAL.f], candle: [PAL.f], bench: [PAL.n, PAL.y] };
+  /* 내리치는 연장과 그 짓의 이름 (박자 맞추기) */
+  const SWING = { anvil: "hammer", quench: "hammer", bench: "hammer", tree: "axe", rock: "pick", soil: "hoe" };
+  const VERB = { anvil: "망치질", quench: "망치질", bench: "망치질", tree: "도끼질", rock: "곡괭이질", soil: "괭이질", dough: "치대기" };
+  const SPARK = { anvil: [HEAT[2], WHITE], quench: [HEAT[2], WHITE], whet: [HEAT[2], WHITE], rock: [COL.s, WHITE], tree: [COL.n, COL.h], soil: [COL.m, COL.e], dough: [COL.q, WHITE], mortar: [COL.G, COL.g], bench: [COL.n, WHITE], pot: [WHITE], pan: [COL.y], oven: [HEAT[1]], candle: [HEAT[2]] };
 
+  /** 판 하나: 상자(캔버스)와 그리기 도구. 전체 화면이면 상자가 몸통을 꽉 채운다 */
+  function bbox(ctx) {
+    const box = ctx.box, full = !!ctx.full, c = el("canvas", { class: "simcv b", role: "img" });
+    box.append(c);
+    const g = c.getContext("2d"), B = { c, g, kind: ctx.scene || "bench", W: 0, H: 0, P: 3, shake: 0, flash: 0, flashC: WHITE, sparks: [], puffs: [], k: 0, kTo: 0, wk: ctx.wk || null };
+    let dpr = 1;
+    B.size = () => {
+      const small = root.innerHeight && root.innerHeight <= 500;
+      const w = Math.max(240, Math.floor(box.clientWidth || 360)), h = full ? Math.max(150, Math.floor(box.clientHeight || 300)) : small ? 170 : 230;
+      if (w === B.W && h === B.H) return;
+      dpr = Math.min(2, root.devicePixelRatio || 1); B.W = w; B.H = h; c.width = w * dpr; c.height = h * dpr; c.style.width = w + "px"; c.style.height = h + "px";
+      B.P = Math.max(2, Math.floor(Math.min(w / 100, h / 52)));
+      B.floor = h - 5 * B.P; B.cx = Math.round(w * 0.56); B.top = 11 * B.P;
+    };
+    B.size();
+    /** 그림 한 장: (x, y) 왼쪽 위 */
+    B.spr = (name, x, y, re, p = B.P) => { const s = bsprite(name, re); g.drawImage(s, Math.round(x), Math.round(y), s.width * p, s.height * p); };
+    /** 바닥 가운데에 세운다. 돌려주는 값은 그림의 위쪽 y */
+    B.stand = (name, cx, re, bottom = B.floor) => { const y = bottom - bh(name) * B.P; B.spr(name, cx - (bw(name) * B.P) / 2, y, re); return y; };
+    B.rect = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+    B.text = (s, x, y, size, col, align = "left", bold = false) => { g.font = `${bold ? 700 : 400} ${size}px Galmuri11, sans-serif`; g.fillStyle = col; g.textAlign = align; g.textBaseline = "alphabetic"; g.fillText(s, Math.round(x), Math.round(y)); };
+    B.frame = (x, y, w, h, col, th) => { B.rect(x, y, w, th, col); B.rect(x, y + h - th, w, th, col); B.rect(x, y, th, h, col); B.rect(x + w - th, y, th, h, col); };
+    /** 맞음: 흔들림 · 번쩍임 · 불똥 · 소리. q = 0~1 잘한 정도 */
+    B.hit = (q, x = B.hx, y = B.hy) => {
+      B.shake = 5 * q * (B.P / 4); B.flash = 0.18; B.flashC = q > 0.8 ? HEAT[2] : WHITE; SOUND.hit(B.kind, B.hits = (B.hits || 0) + 1);
+      const cols = SPARK[B.kind] || [WHITE], P = B.P;
+      for (let i = 0; i < 12; i++) B.sparks.push({ x: x ?? B.cx, y: y ?? B.floor - 14 * P, vx: (Math.random() - 0.5) * 130 * P, vy: (-30 - Math.random() * 95) * P, t: 0.3 + Math.random() * 0.35, c: cols[i % cols.length] });
+    };
+    B.miss = () => { B.shake = 3 * (B.P / 4); B.flash = 0.25; B.flashC = BAD; SOUND.miss(); };
+    /** 김 · 연기 한 줌 */
+    B.puff = (x, y, col = WHITE, n = 1) => { for (let i = 0; i < n; i++) B.puffs.push({ x: x + (Math.random() - 0.5) * 6 * B.P, y, vy: -(10 + Math.random() * 8) * B.P, t: 0.9 + Math.random() * 0.5, c: col }); };
+    /** 상자 안 한 칸에 자리 잡은 글: 왼쪽 위 이름표 (판 위 설명) */
+    B.label = (s) => { if (s) B.text(s, 6 * B.P, B.top - 4 * B.P, Math.max(12, 3.4 * B.P), DIM); };
+    /** 전체 화면이 아니면 상자 오른쪽 위에 횟수 · 초를 적는다 */
+    B.count = (s) => { if (ctx.count) ctx.count(s); else if (s) B.text(s, B.W - 6 * B.P, B.top - 4 * B.P, Math.max(12, 3.4 * B.P), WHITE, "right"); };
+    /** 매 프레임: 지우기 → 흔들기 → fn → 불똥 · 김 → 테두리 */
+    B.loop = (fn) => loop((dt, t) => {
+      B.size();
+      B.shake = Math.max(0, B.shake - dt * 30); B.flash = Math.max(0, B.flash - dt); B.k += (B.kTo - B.k) * Math.min(1, dt * 12);
+      const P = B.P, sx = Math.round((Math.random() - 0.5) * B.shake), sy = Math.round((Math.random() - 0.5) * B.shake);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = false; g.fillStyle = INK; g.fillRect(0, 0, B.W, B.H);
+      g.save(); g.beginPath(); g.rect(P, P, B.W - 2 * P, B.H - 2 * P); g.clip(); g.translate(sx, sy);
+      fn(dt, t);
+      for (let i = B.puffs.length - 1; i >= 0; i--) { const f = B.puffs[i]; f.t -= dt; if (f.t <= 0) { B.puffs.splice(i, 1); continue; } f.y += f.vy * dt; f.x += Math.sin(f.t * 6) * P * 0.3; const s = f.t > 0.5 ? 2 : 1; B.rect(f.x, f.y, s * P, s * P, f.c); }
+      for (let i = B.sparks.length - 1; i >= 0; i--) { const s = B.sparks[i]; s.t -= dt; if (s.t <= 0) { B.sparks.splice(i, 1); continue; } s.vy += 220 * P * dt; s.x += s.vx * dt; s.y += s.vy * dt; B.rect(s.x, s.y, P, P, s.c); }
+      g.restore();
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); B.frame(0, 0, B.W, B.H, B.flash > 0 ? B.flashC : WHITE, P);
+    });
+    /** 박자 길: 상자 위쪽. 왼쪽 고리로 흰 마름모가 다가온다. 맞힌 것은 초록, 놓친 것은 붉게 */
+    B.lane = (notes, t, gap, ring) => {
+      const P = B.P, ly = B.top, rx = 18 * P, pxs = (B.W - 30 * P) / (gap * 4.2);
+      B.rect(8 * P, ly, B.W - 16 * P, Math.max(2, P / 2), FAINT);
+      B.frame(rx - 4 * P, ly - 4 * P, 9 * P, 9 * P, ring ? WHITE : DIM, Math.max(2, P / 2));
+      for (const n of notes) {
+        const x = rx + (n.at - t) * pxs; if (x < 4 * P || x > B.W - 4 * P) continue;
+        const col = n.s === null ? WHITE : n.s > 0.5 ? GOOD : BAD, r = n.s === null ? 2 : 1;
+        for (let k = -r; k <= r; k++) B.rect(x + k * P - P / 2, ly - (r - Math.abs(k)) * P, P, (2 * (r - Math.abs(k)) + 1) * P, col);
+      }
+    };
+    /** 바늘 판: 상자 위쪽 가로 줄. zone은 흰 괄호로, 바늘은 세로 막대 */
+    B.meter = (v, zone, col = WHITE) => {
+      const P = B.P, x = 18 * P, w = B.W - 36 * P, y = B.top;
+      B.rect(x, y, w, Math.max(2, P / 2), FAINT);
+      const a = x + zone[0] * w, b = x + zone[1] * w;
+      B.rect(a, y - 2 * P, b - a, 5 * P, FAINT);
+      B.rect(a, y - 3 * P, P, 7 * P, WHITE); B.rect(b - P, y - 3 * P, P, 7 * P, WHITE);
+      const nx = x + clamp(v, 0, 1) * w; B.rect(nx - P, y - 4 * P, 2 * P, 9 * P, col);
+    };
+    /** 연장 휘두르기: 자루 끝(손)을 축으로 들었다가 (tx, ty) 위로 내리친다. a: 1 = 막 내리침, 0 = 들어 올림 */
+    B.swing = (name, a, tx, ty) => {
+      const P = B.P, L = 18 * P, hitA = 0.18, ang = a > 0 ? lerp(hitA, -1.15, Math.pow(1 - a, 0.6)) : -1.15;
+      const px = tx - Math.cos(hitA) * L, py = ty - Math.sin(hitA) * L - 2 * P;
+      g.save(); g.translate(px, py); g.rotate(ang); B.spr(name, 0, -4 * P); g.restore();
+    };
+    return B;
+  }
+
+  /* ---------------------------------------------------------------- 일자리마다 만드는 물건 (k = 0~1 진행, o = 지금 손의 상태) */
+  const steel = { a: COL.d, b: COL.s, c: WHITE };
+  /** 달군 정도에 따른 쇠 빛깔 (zone 안이 알맞은 빛, 넘치면 허옇게) */
+  const heatCol = (v, z) => (v < z[0] - 0.3 ? { a: COL.R, b: COL.r, c: HEAT[0] } : v < z[0] ? { a: COL.r, b: HEAT[0], c: HEAT[1] } : v <= z[1] ? { a: HEAT[0], b: HEAT[1], c: HEAT[2] } : { a: HEAT[1], b: HEAT[2], c: WHITE });
+  /** 굽기 · 부치기 빛깔: 날것 → 노릇 → 알맞음 → 짙음 → 탐 */
+  const bakeCol = (v, z) => (v < z[0] - 0.25 ? COL.q : v < z[0] ? COL.y : v <= z[1] ? COL.n : v <= z[1] + 0.15 ? COL.m : COL.k);
+  const liquidOf = (wk) => { const s = (wk && wk.name) || ""; return /우유|치즈/.test(s) ? [COL.q, WHITE] : /약|연고|탕|물약/.test(s) ? [COL.g, COL.G] : [COL.m, COL.n]; };
+  /** 밭일 갈래 */
+  const soilOf = (s, wk) => { const t = `${s.do || ""} ${s.name || ""} ${(wk && wk.name) || ""}`; return /reap|거두|볏단|가을걷이|베기/.test(t) ? "reap" : /weed|잡초/.test(t) ? "weed" : /plant|심|씨/.test(t) ? "plant" : /water|물 주/.test(t) ? "water" : "till"; };
+  /** 이 일이 내놓는 물건 (새로 생긴 일은 그 물건 그림을 다듬어 간다) */
+  const giveOf = (wk) => (wk && wk.gives ? Object.keys(wk.gives)[0] : null);
+  function iconImg(id) { try { return id && root.itemIcon ? root.itemIcon(id, 16) : null; } catch (e) { return null; } }
+
+  const DRAW = {
+    anvil(B, k) {
+      const ay = B.stand("anvil", B.cx), n = ["s0", "s1", "s2", "s3"][Math.min(3, Math.floor(k * 4 + 0.001))];
+      B.stand(n, B.cx, null, ay); B.hx = B.cx; B.hy = ay - 3 * B.P;
+    },
+    quench(B, k, o) {   /* 집게로 든 날이 물통 위에서 달아오르고, 누르면 물에 잠긴다 */
+      const P = B.P, by = B.stand("bucket", B.cx), dip = o.dip || 0, re = o.stopped ? (dip > 0.6 ? steel : heatCol(o.v, o.zone)) : heatCol(o.v, o.zone);
+      const x = B.cx - 12 * P, y = lerp(by - 14 * P, by + 2 * P, dip);
+      B.rect(x - 10 * P, y + P, 12 * P, P, WHITE); B.rect(x - 10 * P, y + 3 * P, 10 * P, P, WHITE);   /* 집게 */
+      B.g.save(); B.g.beginPath(); B.g.rect(0, 0, B.W, by + 4 * P); B.g.clip(); B.spr("blade", x, y, re); B.g.restore();
+      B.stand("bucket", B.cx); B.hx = B.cx; B.hy = by;
+    },
+    oven(B, k, o) {   /* 화덕 안 빵이 부풀며 빛깔이 바뀐다. 누르면 밖으로 꺼낸다 */
+      const P = B.P, oy = B.stand("oven", B.cx), ox = B.cx - (bw("oven") * P) / 2, v = o.v ?? k, z = o.zone || [0.6, 0.75];
+      const out = o.out || 0, rise = clamp(v * 2, 0, 1), bwid = 10, bht = Math.round(2 + rise * 2), col = bakeCol(v, z);
+      const bx = ox + 7 * P + out * 18 * P, base = oy + 10 * P - P + (out > 0 ? 0 : 0);
+      B.rect(ox + 6 * P, oy + 9 * P, 12 * P, P, HEAT[0]); if (!out) for (let i = 0; i < 5; i++) if (Math.sin(o.t * 9 + i * 2) > 0) B.rect(ox + (7 + i * 2) * P, oy + 8 * P, P, P, HEAT[1]);
+      for (let j = 0; j < bht; j++) { const inset = j === bht - 1 ? 2 : j === bht - 2 ? 1 : 0; B.rect(bx + inset * P, base - (j + 1) * P, (bwid - inset * 2) * P, P, col); }
+      if (v > z[0] - 0.05) for (let i = 0; i < 3; i++) B.rect(bx + (2 + i * 3) * P, base - bht * P + P, 2 * P, P, INK);   /* 칼집 */
+      B.hx = bx + 5 * P; B.hy = base - bht * P;
+      if (v > z[1] + 0.15 && Math.random() < 0.15) B.puff(bx + 5 * P, base - bht * P, COL.d);
+    },
+    pan(B, k, o) {   /* 화로 위 팬에서 달걀이 익는다. 누르면 튀어 올라 뒤집힌다 */
+      const P = B.P, sy = B.stand("stove", B.cx), v = o.v ?? k, z = o.zone || [0.6, 0.76], fl = o.flip || 0;
+      const px = B.cx - 13 * P, py = sy - 3 * P;
+      for (let i = 0; i < 6; i++) if (Math.sin(o.t * 11 + i * 1.7) > -0.2) B.rect(B.cx - 10 * P + i * 4 * P, sy + 2 * P - P, 2 * P, P, HEAT[i % 2]);
+      B.spr("pan", px, py);
+      const ey = py - P - Math.sin(fl * Math.PI) * 10 * P, flipped = fl > 0.5, edge = flipped ? COL.n : bakeCol(v, z);
+      B.rect(px + 3 * P, ey, 10 * P, P, edge); B.rect(px + 4 * P, ey - P, 8 * P, P, flipped ? COL.y : WHITE);
+      if (!flipped) B.rect(px + 7 * P, ey - 2 * P, 3 * P, 2 * P, COL.b);
+      B.hx = px + 8 * P; B.hy = ey;
+    },
+    dough(B, k, o) {   /* 반죽: 울퉁불퉁 → 매끈 → 빵 모양. 누를 때마다 납작해진다 */
+      const P = B.P, ty = B.stand("table", B.cx), sq = o.hit || 0, w = 12 + Math.round(sq * 3), h = 5 - Math.round(sq * 2);
+      for (let j = 0; j < h; j++) {
+        const inset = j === h - 1 ? 2 : j === h - 2 ? 1 : 0, rough = k < 0.5 ? (j * 7 + Math.floor(k * 8)) % 3 === 0 : false;
+        B.rect(B.cx - (w / 2 - inset - (rough ? 1 : 0)) * P, ty - (j + 1) * P, (w - inset * 2 - (rough ? 1 : 0)) * P, P, j === h - 1 ? WHITE : COL.q);
+      }
+      if (k > 0.75) for (let i = 0; i < 3; i++) B.rect(B.cx - 4 * P + i * 3 * P, ty - h * P + P, 2 * P, P, COL.n);
+      if (o.drip) for (let i = 0; i < 3; i++) B.rect(B.cx - 5 * P + i * 5 * P, ty + ((o.t * 30 + i * 4) % 6) * P, P, P, COL.W);   /* 짜낸 물기 */
+      B.hx = B.cx; B.hy = ty - h * P;
+    },
+    tree(B, k, o) {   /* 그루터기 위 통나무: 금이 가고 → 둘로 갈라져 벌어진다 */
+      const P = B.P, sy = B.stand("stump", B.cx), lw = 10, lh = 13, split = k >= 0.6 ? clamp((k - 0.6) / 0.4, 0, 1) : 0, gap = Math.round(split * 4) * P;
+      const half = (x, w, lean) => { for (let j = 0; j < lh; j++) { const dx = Math.round(lean * j / lh) * P; B.rect(x + dx, sy - (j + 1) * P, w * P, P, j === lh - 1 ? COL.n : COL.h); B.rect(x + dx + (lean < 0 ? 0 : (w - 1) * P), sy - (j + 1) * P, P, P, COL.H); } };
+      const x0 = B.cx - (lw / 2) * P;
+      if (!split) { half(x0, lw, 0); const cr = Math.floor(k / 0.6 * 9); for (let j = 0; j < cr; j++) B.rect(B.cx - (j % 2) * P, sy - (lh - j) * P, P, P, INK); }
+      else { half(x0 - gap, lw / 2, -split * 3); half(B.cx + gap, lw / 2, split * 3); }
+      B.hx = B.cx; B.hy = sy - lh * P;
+    },
+    rock(B, k) {   /* 바위: 금이 늘다가 → 쪼개져 속의 광석이 보인다 */
+      const P = B.P, R = ["     ssssss     ", "   ssWWssssss   ", "  sWWssssssssd  ", " sssssssssssdd  ", "sssssssssssssddd", "sssssssssssssddd", "ssssssssssssdddd", " ssssssssssdddd ", "  dddddddddddd  "];
+      const crack = [[8, 0], [8, 1], [7, 2], [7, 3], [8, 4], [9, 5], [9, 6], [8, 7], [4, 4], [5, 4], [6, 3], [11, 5], [12, 5], [13, 6]];
+      const x0 = B.cx - 8 * P, y0 = B.floor - R.length * P, open = k >= 1 ? 2 : 0;
+      R.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === " ") return; const dx = open ? (i < 8 ? -open : open) * P : 0; B.rect(x0 + i * P + dx, y0 + j * P, P, P, COL[ch]); }));
+      if (k >= 1) { B.rect(x0 + 6 * P - 2 * P, y0 + 4 * P, 2 * P, 2 * P, COL.y); B.rect(x0 + 8 * P + 2 * P, y0 + 5 * P, 2 * P, P, COL.y); }
+      else crack.slice(0, Math.floor(k * crack.length)).forEach(([i, j]) => B.rect(x0 + i * P, y0 + j * P, P, P, INK));
+      B.hx = B.cx; B.hy = y0;
+    },
+    soil(B, k, o) {   /* 밭 한 줄: 갈면 고랑이, 심으면 싹이, 거두면 볏단이 는다 */
+      const P = B.P, kind = o.soil || "till", n = 6, x0 = B.cx - 22 * P, y = B.floor - 3 * P, done = Math.round(k * n);
+      B.rect(x0, y, 44 * P, 3 * P, COL.m); B.rect(x0, y + 3 * P, 44 * P, 2 * P, COL.e);
+      for (let i = 0; i < n; i++) {
+        const x = x0 + 2 * P + i * 7 * P, on = i < done;
+        if (kind === "till" || kind === "plant" || kind === "water") { if (on || kind !== "till") { B.rect(x, y, 4 * P, P, COL.e); B.rect(x, y - P, 4 * P, P, COL.n); } }
+        if (kind === "plant" && on) { B.rect(x + P, y - 3 * P, P, 2 * P, COL.g); B.rect(x + 2 * P, y - 4 * P, P, P, COL.G); }
+        if (kind === "water" && on) B.rect(x, y, 4 * P, P, COL.w);
+        if (kind === "weed" && !on) { B.rect(x + P, y - 3 * P, P, 3 * P, COL.G); B.rect(x, y - 2 * P, P, P, COL.g); B.rect(x + 2 * P, y - 4 * P, P, 2 * P, COL.g); }
+        if (kind === "reap") { if (!on) { B.rect(x + P, y - 8 * P, P, 8 * P, COL.y); B.rect(x + 2 * P, y - 7 * P, P, 7 * P, COL.n); B.rect(x, y - 10 * P, 3 * P, 2 * P, COL.y); } else B.rect(x + P, y - P, 2 * P, P, COL.n); }
+      }
+      if (kind === "reap" && done) for (let i = 0; i < done; i++) B.rect(x0 + 46 * P, y - (i + 1) * 2 * P, 6 * P, 2 * P, i % 2 ? COL.n : COL.y);   /* 볏단 */
+      const nx = Math.min(n - 1, done), tx = x0 + 4 * P + nx * 7 * P;
+      B.hx = tx; B.hy = y - P;
+    },
+    pot(B, k, o) {   /* 장작불 위 솥: 불꽃은 불 세기, 끓는 모양은 알맞은지, 채우기는 옆 눈금 */
+      const P = B.P, heat = o.heat ?? 0.4, z = o.zone || [0, 1], [liq, hi] = liquidOf(B.wk);
+      const fy = B.floor, py = fy - 3 * P - bh("pot") * P, px = B.cx - 10 * P;
+      B.rect(B.cx - 7 * P, fy - 2 * P, 14 * P, 2 * P, COL.H);   /* 장작 */
+      const fh = 1 + heat * 7;
+      for (let i = 0; i < 7; i++) { const hh = Math.max(1, Math.round(fh * (0.6 + 0.4 * Math.sin(o.t * 13 + i * 1.9)) * (1 - Math.abs(i - 3) / 5))); B.rect(B.cx - 7 * P + i * 2 * P, fy - 2 * P - hh * P, 2 * P, hh * P, HEAT[0]); if (hh > 2) B.rect(B.cx - 7 * P + i * 2 * P, fy - 2 * P - Math.ceil(hh * 0.6) * P, 2 * P, Math.ceil(hh * 0.6) * P, HEAT[1]); if (hh > 4) B.rect(B.cx - 7 * P + i * 2 * P, fy - 2 * P - Math.ceil(hh * 0.3) * P, 2 * P, Math.ceil(hh * 0.3) * P, HEAT[2]); }
+      B.spr("pot", px, py);
+      const lvl = o.level ?? 0.75; B.rect(px + 2 * P, py + P, 16 * P, P, o.over ? BAD : lvl > 0.02 ? liq : INK);
+      const boil = heat >= z[0], burn = heat > z[1] + 0.08;
+      if (boil) { for (let i = 0; i < 4; i++) if (Math.sin(o.t * (burn ? 18 : 8) + i * 2.3) > 0.4) B.rect(px + (4 + i * 4) * P, py, 2 * P, P, hi); if (Math.random() < (burn ? 0.35 : 0.12)) B.puff(px + (5 + Math.random() * 10) * P, py - P, burn ? COL.d : WHITE); }
+      if (o.target !== undefined) {   /* 채우는 양: 솥 오른쪽 눈금 */
+        const rx = px + 24 * P, rh = 16 * P, ry = fy - rh, f = clamp(o.level, 0, 1.05);
+        B.frame(rx, ry, 5 * P, rh, WHITE, P); B.rect(rx + P, ry + rh - P - (rh - 2 * P) * Math.min(1, f), 3 * P, (rh - 2 * P) * Math.min(1, f), o.over ? BAD : liq);
+        const ty = ry + rh - P - (rh - 2 * P) * o.target; B.rect(rx - 2 * P, ty - P / 2, 9 * P, P, WHITE);
+        if (o.pour) { const salt = /소금/.test(o.label || ""); for (let i = 0; i < 6; i++) B.rect(B.cx - P + (salt ? (i % 2) * P : 0), py - (18 - i * 3 - ((o.t * 40) % 3)) * P, salt ? P : 2 * P, salt ? P : 3 * P, salt ? WHITE : liq); }
+      }
+      B.hx = B.cx; B.hy = py;
+    },
+    candle(B, k, o) {   /* 촛불: 불꽃 크기는 손, 둘레 빛은 지금까지 지킨 만큼 */
+      const P = B.P, hy = B.stand("holder", B.cx), heat = o.heat ?? 0.4, ch = 9, cy = hy - ch * P, z = o.zone || [0.35, 0.55];
+      for (let j = 0; j < ch; j++) B.rect(B.cx - 2 * P, hy - (j + 1) * P, 4 * P, P, j === ch - 1 ? WHITE : COL.q);
+      B.rect(B.cx - P / 2, cy - P, P, P, INK);
+      const fh = Math.round(1 + heat * 8), wob = Math.sin(o.t * (heat > z[1] ? 25 : 9)) * (heat > z[1] ? 1 : 0.4);
+      for (let j = 0; j < fh; j++) { const w = j < fh * 0.4 ? 3 : j < fh * 0.8 ? 2 : 1; B.rect(B.cx - (w / 2) * P + wob * P * (j / fh), cy - (j + 2) * P, w * P, P, j < 2 ? HEAT[0] : j < fh * 0.6 ? HEAT[1] : HEAT[2]); }
+      const r = 6 + k * 14; for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 + o.t * 0.4; if (k > 0.05) B.rect(B.cx + Math.cos(a) * r * P, cy - 4 * P + Math.sin(a) * r * 0.6 * P, P, P, i % 2 ? HEAT[2] : FAINT); }
+      if (heat > z[1] + 0.1 && Math.random() < 0.2) B.puff(B.cx, cy - fh * P, COL.d);
+      B.hx = B.cx; B.hy = cy - 3 * P;
+    },
+    whet(B, k, o) {   /* 숫돌 위로 날을 민다: 갈수록 날 끝에 빛이 늘어난다 */
+      const P = B.P, sy = B.stand("stone", B.cx), x = B.cx - 12 * P + (o.side || 0) * 7 * P, y = sy - 3 * P;
+      B.spr("blade", x, y, steel); B.rect(x - 7 * P, y + P, 7 * P, P, COL.h); B.rect(x - 7 * P, y, 7 * P, P, COL.H);
+      const shine = Math.round(k * 7); for (let i = 0; i < shine; i++) if (Math.sin(o.t * 5 + i * 1.3) > -0.3) B.rect(x + (2 + i * 3) * P, y + 2 * P, P, P, WHITE);
+      if (k >= 1) { const s = Math.sin(o.t * 4) > 0 ? WHITE : HEAT[2]; B.rect(x + 20 * P, y, P, 3 * P, s); B.rect(x + 19 * P, y + P, 3 * P, P, s); }
+      B.hx = B.cx; B.hy = y + 2 * P;
+    },
+    mortar(B, k, o) {   /* 절구: 잎이 줄고 곱게 빻인 것이 차오른다 */
+      const P = B.P, my = B.stand("mortar", B.cx), n = Math.round((1 - k) * 6);
+      B.rect(B.cx - 7 * P, my + P - P, 14 * P, P, k > 0.1 ? COL.g : INK);
+      for (let i = 0; i < n; i++) B.rect(B.cx - 6 * P + i * 2 * P, my - P - (i % 2) * P, 2 * P, P, i % 2 ? COL.G : COL.g);
+      g2pestle(B, my, o.side || 0);
+      B.hx = B.cx; B.hy = my;
+    },
+    bench(B, k, o) {   /* 작업대 위 물건이 제 모양을 갖춰 간다 (그 일이 내놓는 물건 그림, 없으면 널빤지) */
+      const P = B.P, ty = B.stand("table", B.cx), im = iconImg(giveOf(B.wk)), s = 2 * P, size = 16 * s, x = B.cx - size / 2, y = ty - size;
+      if (im) {
+        const cut = Math.round(16 * clamp(k, 0, 1));
+        B.g.save(); B.g.globalAlpha = 0.28; B.g.drawImage(im, 0, 0, 16, 16, x, y, size, size); B.g.restore();   /* 아직 다듬지 않은 모양 */
+        if (cut) B.g.drawImage(im, 0, 16 - cut, 16, cut, x, y + size - cut * s, size, cut * s);   /* 다듬은 만큼 아래에서 위로 */
+        B.hx = B.cx; B.hy = y + size - cut * s;
+      } else {
+        const rough = Math.round((1 - k) * 4); B.rect(B.cx - 9 * P, ty - 3 * P, 18 * P, 3 * P, COL.h); B.rect(B.cx - 9 * P, ty - 3 * P, 18 * P, P, COL.n);
+        for (let i = 0; i < rough; i++) B.rect(B.cx - 8 * P + i * 5 * P, ty - 4 * P, 2 * P, P, COL.H);
+        B.hx = B.cx; B.hy = ty - 3 * P;
+      }
+      if (o.hit) B.rect(B.cx - 9 * P, ty - P, 18 * P, P, WHITE);
+    },
+  };
+  /** 절굿공이 (좌우로 기운다) */
+  function g2pestle(B, my, side) {
+    const P = B.P, g = B.g; g.save(); g.translate(B.cx + side * 3 * P, my - P); g.rotate(side * 0.35); B.rect(-P, -16 * P, 2 * P, 14 * P, WHITE); B.rect(-2 * P, -4 * P, 4 * P, 3 * P, WHITE); g.restore();
+  }
+  const drawKind = (B, k, o) => (DRAW[B.kind] || DRAW.bench)(B, k, o);
+  const KEY_RHYTHM = { dough: "치대기" };
+  /* 누를 키: 문장 대신 키 모양과 한두 낱말 */
+  const KEYS = { gauge: [["Space", "누르고 있기"]], rhythm: [["Space", "내리치기"]], timing: [["Space", "멈추기"]], measure: [["Space", "붓기"], ["Enter", "그만 붓기"]], grind: [["← →", "번갈아 갈기"]],
+    react: [["← → ↓", "피하기"], ["Space", "붙잡기"]], trace: [["끌기", "따라 긋기"]], battle: [["방향키", "움직이기"], ["Space", "특기"]] };
+  const KEYS_TOUCH = { gauge: [["누르고 있기", ""]], rhythm: [["누르기", "내리치기"]], timing: [["누르기", "멈추기"]], measure: [["누르고 있기", "붓기"]], grind: [["왼쪽 · 오른쪽", "번갈아 갈기"]], react: [["누른 쪽", "피하기"], ["누르기", "붙잡기"]], battle: [["끌기", "움직이기"]] };
   const HANDS = {
-    // ---------------------------------------------------------------- 불·온도 지키기 (솥 · 화덕 · 촛불 아래 불꽃이 커졌다 작아졌다)
-    gauge: { name: "온도 지키기", how: "누르고 있으면 불이 세지고, 떼면 약해진다. 초록 구간 안에 머물게 한다", play(ctx) {
-      const S = scene(ctx), zone = widen(ctx.p.zone || [0.6, 0.8], ctx.ease), secs = ctx.p.secs || 5;
-      let v = 0.15, hold = false, inside = 0, total = 0, was = null, last = 0;
+    // ---------------------------------------------------------------- 불 지키기 (솥 · 촛불 아래 불꽃이 커졌다 작아졌다)
+    gauge: { name: "불 세기", how: "누르고 있으면 불이 세지고, 떼면 약해진다. 바늘을 흰 괄호 안에 둔다", play(ctx) {
+      const B = bbox(ctx), zone = widen(ctx.p.zone || [0.6, 0.8], ctx.ease), secs = ctx.p.secs || 5;
+      let v = 0.15, hold = false, inside = 0, total = 0;
       ctx.press((down) => { hold = down; });
-      return loop((dt, t) => {
+      return B.loop((dt, t) => {
         v = clamp(v + (hold ? 0.5 : -0.38) * dt + Math.sin(t * 7) * 0.02 * dt, 0, 1);
         const on = v >= zone[0] && v <= zone[1];
-        if (t > 0.8) { total += dt; if (on) inside += dt; if (was !== null && on !== was && t - last > 0.7) { S.pop(on); last = t; } was = on; }
-        S.back(dt); prop(S, { heat: v, t, done: on }); S.person(); S.drawFx(dt);
-        S.tag(`${Math.max(0, Math.ceil(secs + 0.8 - t))}초`); ctx.prog(total ? inside / (secs) : 0);
-        S.meter(ctx.p.label || "온도", (g, x, y, w, h) => {
-          bar(g, x + zone[0] * w, y, (zone[1] - zone[0]) * w, h, S.col.zone + "88"); bar(g, x + zone[0] * w, y, 2, h, S.col.zone); bar(g, x + zone[1] * w - 2, y, 2, h, S.col.zone);
-          S.needle(x + v * w, y, h, on ? S.col.zone : S.col.warn);
-        });
-        if (t >= secs + 0.8) ctx.done(total ? inside / total : 0);
+        if (t > 0.8) { total += dt; if (on) inside += dt; }
+        B.kTo = clamp(inside / secs, 0, 1);
+        B.label(ctx.p.label || "불 세기"); B.meter(v, zone, on ? WHITE : BAD);
+        drawKind(B, B.k, { heat: v, zone, t });
+        B.count(`${Math.max(0, Math.ceil(secs + 0.8 - t))}초`); ctx.prog(B.kTo);
+        if (t >= secs + 0.8) { SOUND.done(); ctx.done(total ? inside / total : 0); }
       });
     } },
-    // ---------------------------------------------------------------- 박자 맞추기 (모루 · 그루터기 · 바위 · 밭을 박자에 맞춰 내리친다)
-    rhythm: { name: "박자 맞추기", how: "오른쪽에서 오는 표시가 고리에 닿을 때 누른다", play(ctx) {
-      const S = scene(ctx), n = ctx.p.beats || 8, gap = 60 / (ctx.p.bpm || 90), lead = 1.6, win = 0.16 * ctx.ease;
-      const notes = Array.from({ length: n }, (_, i) => ({ at: lead + i * gap, s: null }));
-      const swings = ["anvil", "quench", "tree", "rock", "soil", "bench"].includes(S.kind);
-      let now = 0, sw = 0, good = 0;
+    // ---------------------------------------------------------------- 박자 맞추기 (모루 · 그루터기 · 바위 · 밭 · 반죽)
+    rhythm: { name: "박자 맞추기", how: "오른쪽에서 오는 마름모가 왼쪽 네모에 닿을 때 누른다", play(ctx) {
+      const B = bbox(ctx), n = ctx.p.beats || 8, gap = 60 / (ctx.p.bpm || 90), lead = 1.8, win = 0.16 * ctx.ease;
+      const notes = Array.from({ length: n }, (_, i) => ({ at: lead + i * gap, s: null })), tool = SWING[B.kind], verb = VERB[B.kind] || "";
+      if (KEY_RHYTHM[B.kind]) ctx.keys([["Space", KEY_RHYTHM[B.kind]]]);
+      let now = 0, sw = 0, good = 0, fin = false;
       ctx.press((down) => {
-        if (!down) return;
+        if (!down || fin) return;
         sw = 1;
-        const cand = notes.filter((x) => x.s === null && Math.abs(x.at - now) <= win * 1.6).sort((a, b) => Math.abs(a.at - now) - Math.abs(b.at - now))[0];
-        if (cand) { cand.s = clamp(1 - Math.abs(cand.at - now) / (win * 1.6), 0, 1); if (cand.s > 0.5) { good++; S.pop(true, S.cx, S.top(), BITS[S.kind]); } else S.pop(false); } else S.pop(false);
+        const cand = notes.filter((x) => x.s === null && Math.abs(x.at - now) <= win * 1.8).sort((a, b) => Math.abs(a.at - now) - Math.abs(b.at - now))[0];
+        if (cand) { cand.s = clamp(1 - Math.abs(cand.at - now) / (win * 1.8), 0, 1); if (cand.s > 0.45) { good++; B.kTo = good / n; B.hit(cand.s); } else B.miss(); } else B.miss();
       });
-      return loop((dt, t) => {
-        now = t; sw = Math.max(0, sw - dt * 4);
-        for (const x of notes) if (x.s === null && t > x.at + win * 1.6) { x.s = 0; S.pop(false); }
-        S.back(dt); prop(S, { hit: sw, t, level: good / n }); S.person(); if (swings) swing(S, sw > 0.75 ? 1 : sw / 0.75); S.drawFx(dt);
-        S.tag(`${notes.filter((x) => x.s === null).length}번`); ctx.prog(good / n);
-        S.meter(null, (g, x, y, w, h) => {
-          const hitX = x + 18, pxs = 150;
-          g.strokeStyle = PAL.k; g.lineWidth = 3; g.beginPath(); g.arc(hitX, y + h / 2, h / 2 + 2, 0, 7); g.stroke();
-          for (const q of notes) { const px = hitX + (q.at - t) * pxs; if (px < x - 6 || px > x + w + 6) continue; const c = q.s === null ? S.col.accent : q.s > 0.5 ? S.col.zone : S.col.dim; bar(g, px - 6, y + 2, 12, h - 4, PAL.k); bar(g, px - 5, y + 3, 10, h - 6, c); }
-        });
-        if (notes.every((x) => x.s !== null) && t > notes[n - 1].at + 0.5) ctx.done(notes.reduce((s, x) => s + x.s, 0) / n);
+      return B.loop((dt, t) => {
+        now = t; sw = Math.max(0, sw - dt * 5);
+        for (const x of notes) if (x.s === null && t > x.at + win * 1.8) { x.s = 0; B.miss(); }
+        B.lane(notes, t, gap, sw > 0.6);
+        drawKind(B, B.k, { hit: sw, t, soil: soilOf(ctx.step, ctx.wk) });
+        if (tool) B.swing(tool, sw, B.hx, B.hy);
+        const judged = notes.filter((x) => x.s !== null).length;
+        B.count(`${verb ? verb + " " : ""}${judged} / ${n}`); ctx.prog(good / n);
+        if (!fin && judged === n && t > notes[n - 1].at + 0.6) { fin = true; SOUND.done(); ctx.done(notes.reduce((s, x) => s + x.s, 0) / n); }
       });
     } },
     // ---------------------------------------------------------------- 때 맞추기 (빵이 익어 가고, 쇠가 달아오르고, 달걀이 부쳐진다)
-    timing: { name: "때 맞추기", how: "움직이는 바늘이 초록 구간에 올 때 한 번 누른다", play(ctx) {
-      const S = scene(ctx), zone = widen(ctx.p.zone || [0.65, 0.8], ctx.ease), sp = (ctx.p.speed || 1) * 0.55 * (2 - ctx.ease);
-      let v = 0, dir = 1, stopped = null, sw = 0, ok = null;
+    timing: { name: "때 맞추기", how: "오가는 바늘이 흰 괄호 안에 올 때 한 번 누른다. 물건의 빛깔도 같이 바뀐다", play(ctx) {
+      const B = bbox(ctx), zone = widen(ctx.p.zone || [0.65, 0.8], ctx.ease), sp = (ctx.p.speed || 1) * 0.55 * (2 - ctx.ease);
+      let v = 0, dir = 1, stopped = null, ok = null, after = 0, sw = 0;
       ctx.press((down) => {
         if (!down || stopped !== null) return;
         stopped = v; sw = 1;
         const m = (zone[0] + zone[1]) / 2, half = (zone[1] - zone[0]) / 2;
         ok = v >= zone[0] && v <= zone[1];
         const s = ok ? 1 - (Math.abs(v - m) / half) * 0.3 : clamp(0.6 - Math.min(Math.abs(v - zone[0]), Math.abs(v - zone[1])) * 4, 0, 0.6);
-        S.pop(ok, S.cx, S.top(), ok ? BITS[S.kind] : null);
-        setTimeout(() => ctx.done(s), 600);
+        B.kTo = 1; if (ok) B.hit(s); else B.miss();
+        if (B.kind === "quench") { SOUND.hiss(); for (let i = 0; i < 6; i++) B.puff(B.cx + (Math.random() - 0.5) * 10 * B.P, B.hy - B.P, WHITE); }
+        setTimeout(() => ctx.done(s), 900);
       });
-      return loop((dt, t) => {
-        if (stopped === null) { v += dir * sp * dt; if (v > 1) { v = 1; dir = -1; } if (v < 0) { v = 0; dir = 1; } if (t > 12) { stopped = v; ctx.done(0); } }
-        sw = Math.max(0, sw - dt * 3);
-        S.back(dt); prop(S, { heat: v, level: v, hit: sw, t, done: ok === null ? null : ok }); S.person(); if (S.kind === "rock") swing(S, sw > 0.6 ? 1 : 0); S.drawFx(dt);
-        S.meter(ctx.p.label || "알맞은 때", (g, x, y, w, h) => {
-          bar(g, x + zone[0] * w, y, (zone[1] - zone[0]) * w, h, S.col.zone + "88");
-          S.needle(x + v * w, y, h, stopped !== null ? (ok ? S.col.zone : S.col.bad) : PAL.k);
-        });
+      return B.loop((dt, t) => {
+        if (stopped === null) { v += dir * sp * dt; if (v > 1) { v = 1; dir = -1; } if (v < 0) { v = 0; dir = 1; } if (t > 12) { stopped = v; ok = false; ctx.done(0); } }
+        else after = Math.min(1, after + dt * 3);
+        sw = Math.max(0, sw - dt * 4);
+        B.label(ctx.p.label || "알맞은 때"); B.meter(v, zone, stopped === null ? WHITE : ok ? GOOD : BAD);
+        drawKind(B, stopped === null ? 0 : B.k, { v, zone, t, stopped: stopped !== null, dip: B.kind === "quench" ? after : 0, out: B.kind === "oven" ? after : 0, flip: B.kind === "pan" ? after : 0, hit: sw, drip: B.kind === "dough" && stopped !== null });
+        if (SWING[B.kind] && B.kind !== "quench") B.swing(SWING[B.kind], sw, B.hx, B.hy);
+        ctx.prog(stopped === null ? 0 : ok ? 1 : 0.3);
       });
     } },
-    // ---------------------------------------------------------------- 계량 (솥 옆 눈금자에 표시선까지 붓는다)
-    measure: { name: "계량", how: "누르고 있으면 차오른다. 표시선에 가깝게 맞추고 ‘그만 붓기’를 누른다. 넘치면 안 된다", play(ctx) {
-      const S = scene(ctx), target = ctx.p.target || 0.6, sp = (ctx.p.speed || 0.5) * (2.1 - ctx.ease), tol = 0.03 * ctx.ease;
-      let v = 0, hold = false, over = false, fin = false;
+    // ---------------------------------------------------------------- 붓기 (솥 옆 눈금에 흰 선까지)
+    measure: { name: "붓기", how: "누르고 있으면 차오른다. 흰 선에 맞춰 ‘그만 붓기’(Enter)를 누른다. 넘치면 안 된다", play(ctx) {
+      const B = bbox(ctx), target = ctx.p.target || 0.6, sp = (ctx.p.speed || 0.5) * (2.1 - ctx.ease), tol = 0.03 * ctx.ease;
+      let v = 0, hold = false, fin = false;
       ctx.press((down) => { hold = down; });
       const ok = el("button", { type: "button", class: "wbtn simstop" }, "그만 붓기");
-      const finish = () => { if (fin) return; fin = true; const d = Math.abs(v - target), s = v > target + tol * 2 ? clamp(0.5 - (v - target) * 3, 0, 0.5) : clamp(1 - Math.max(0, d - tol) * 4, 0, 1); S.pop(s >= 0.7); setTimeout(() => ctx.done(s), 500); };
+      const finish = () => { if (fin) return; fin = true; hold = false; const d = Math.abs(v - target), s = v > target + tol * 2 ? clamp(0.5 - (v - target) * 3, 0, 0.5) : clamp(1 - Math.max(0, d - tol) * 4, 0, 1); if (s >= 0.7) B.hit(s); else B.miss(); setTimeout(() => ctx.done(s), 600); };
       ok.addEventListener("click", finish); ctx.box.append(ok); ctx.onEnter(finish);
-      return loop((dt, t) => {
+      return B.loop((dt, t) => {
         if (hold && !fin) v = clamp(v + sp * dt * (0.6 + v), 0, 1.05);
-        over = v > target + tol * 2;
-        S.back(dt); prop(S, { heat: 0.3, level: v, target, over, t }); S.person();
-        if (hold && !fin) { const x = S.cx - 3 * S.u; bar(S.g, x, S.floor - 34 * S.u, 2 * S.u, 20 * S.u, over ? PAL.T : PAL.W); }   /* 붓는 줄기 */
-        S.drawFx(dt);
-        S.meter(ctx.p.label || "양", (g, x, y, w, h) => {
-          bar(g, x, y, Math.min(1, v) * w, h, over ? S.col.bad : S.col.accent);
-          bar(g, x + (target - tol) * w, y, tol * 2 * w, h, S.col.zone + "88"); bar(g, x + target * w - 1, y - 4, 2, h + 8, PAL.k);
-        });
+        const over = v > target + tol * 2;
+        B.label(ctx.p.label || "양");
+        drawKind(B, 0, { heat: 0.3, level: v, target, over, pour: hold && !fin, label: ctx.p.label, t });
+        ctx.prog(clamp(1 - Math.abs(v - target) / Math.max(0.1, target), 0, 1));
       });
     } },
     // ---------------------------------------------------------------- 선 따라가기 (종이 위에)
@@ -419,69 +483,70 @@
       S.c.addEventListener("pointerup", () => { if (drag && next > 2) end(); drag = false; });
       return loop(() => {
         const { g } = S;
-        g.clearRect(0, 0, W, H); bar(g, 0, 0, W, H, PAL.k); bar(g, 2, 2, W - 4, H - 4, "#e8dcc6");   /* 종이 */
-        g.lineWidth = tol * 2; g.lineCap = "round"; g.strokeStyle = PAL.p + "66"; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-        g.lineWidth = 1; g.setLineDash([4, 4]); g.strokeStyle = PAL.x; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
-        g.lineWidth = 4; g.strokeStyle = PAL.k; g.beginPath(); pts.slice(0, Math.max(1, next)).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-        g.fillStyle = S.col.accent; g.beginPath(); g.arc(pts[0][0], pts[0][1], 9, 0, 7); g.fill();
-        g.strokeStyle = PAL.k; g.lineWidth = 2; g.beginPath(); g.arc(pts[N - 1][0], pts[N - 1][1], 9, 0, 7); g.stroke();
+        g.clearRect(0, 0, W, H); bar(g, 0, 0, W, H, WHITE); bar(g, 3, 3, W - 6, H - 6, INK);   /* 검은 판 · 흰 테두리 */
+        g.lineWidth = tol * 2; g.lineCap = "round"; g.strokeStyle = FAINT; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+        g.lineWidth = 1; g.setLineDash([4, 4]); g.strokeStyle = DIM; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
+        g.lineWidth = 4; g.strokeStyle = WHITE; g.beginPath(); pts.slice(0, Math.max(1, next)).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+        g.fillStyle = HEAT[1]; g.beginPath(); g.arc(pts[0][0], pts[0][1], 9, 0, 7); g.fill();
+        g.strokeStyle = WHITE; g.lineWidth = 2; g.beginPath(); g.arc(pts[N - 1][0], pts[N - 1][1], 9, 0, 7); g.stroke();
       });
     } },
-    // ---------------------------------------------------------------- 연마 (숫돌 위에서 날을 좌우로)
-    grind: { name: "연마", how: "←와 →(또는 화면 왼쪽·오른쪽)를 번갈아 고르게 누른다", play(ctx) {
-      const S = scene(ctx), n = ctx.p.n || 14, secs = (ctx.p.secs || 6) * ctx.ease;
-      let side = null, good = 0, slip = 0, last = 0, gaps = [], t0 = 0, pos = 0;
-      const hit = (s) => { if (side === s) { slip++; S.pop(false); return; } if (last) gaps.push(t0 - last); last = t0; side = s; good++; if (good % 3 === 0) S.pop(true, S.cx, S.top(), BITS.whet); else S.fx.push(...[0, 1, 2].map(() => ({ kind: "bit", x: S.cx + (s === "L" ? -8 : 8) * S.u, y: S.top() + 4 * S.u, vx: (Math.random() - 0.5) * 120, vy: -40 - Math.random() * 80, c: PAL.f, t: 0.4 }))); };
+    // ---------------------------------------------------------------- 갈기 · 빻기 (숫돌 · 절구 위에서 좌우로)
+    grind: { name: "갈기", how: "←와 →(또는 상자 왼쪽 · 오른쪽)를 번갈아 고르게 누른다", play(ctx) {
+      const B = bbox(ctx), n = ctx.p.n || 14, secs = (ctx.p.secs || 6) * ctx.ease;
+      let side = null, good = 0, slip = 0, last = 0, gaps = [], t0 = 0, pos = 0, fin = false;
+      const hit = (s) => {
+        if (fin || (s !== "L" && s !== "R")) return;
+        if (side === s) { slip++; B.miss(); return; }
+        if (last) gaps.push(t0 - last); last = t0; side = s; good++; B.kTo = clamp(good / n, 0, 1);
+        if (good % 3 === 0) B.hit(0.7, B.cx + (s === "L" ? -6 : 6) * B.P, B.hy); else { SOUND.tick(); B.sparks.push(...[0, 1, 2].map(() => ({ x: B.cx + (s === "L" ? -8 : 8) * B.P, y: B.hy, vx: (Math.random() - 0.5) * 50 * B.P, vy: (-15 - Math.random() * 30) * B.P, t: 0.3, c: (SPARK[B.kind] || [WHITE])[0] }))); }
+      };
       ctx.side(hit);
-      S.c.addEventListener("pointerdown", (e) => { const r = S.c.getBoundingClientRect(); hit(e.clientX - r.left < r.width / 2 ? "L" : "R"); });
-      return loop((dt, t) => {
+      B.c.addEventListener("pointerdown", (e) => { e.stopPropagation(); const r = B.c.getBoundingClientRect(); hit(e.clientX - r.left < r.width / 2 ? "L" : "R"); });
+      return B.loop((dt, t) => {
         t0 = t; pos += ((side === "L" ? -1 : side === "R" ? 1 : 0) - pos) * Math.min(1, dt * 18);
-        S.back(dt); prop(S, { side: pos, t }); S.person(); S.drawFx(dt);
-        const { g, W } = S;
-        label(g, "←", 14, S.floor - 8, side === "L" ? PAL.k : PAL.p, "left", 28); label(g, "→", W - 14, S.floor - 8, side === "R" ? PAL.k : PAL.p, "right", 28);
-        S.tag(`${Math.max(0, Math.ceil(secs - t))}초`); ctx.prog(clamp(good / n, 0, 1));
-        S.meter("고르게", (g, x, y, w, h) => bar(g, x, y, w * clamp(good / n, 0, 1), h, S.col.zone));
-        if (good >= n || t >= secs) {
+        const P = B.P, want = side === "L" ? "R" : side === "R" ? "L" : null, sz = Math.max(16, 7 * P);
+        B.text("←", 8 * P, B.floor - 6 * P, sz, want === "L" || !want ? WHITE : FAINT, "left", true);
+        B.text("→", B.W - 8 * P, B.floor - 6 * P, sz, want === "R" || !want ? WHITE : FAINT, "right", true);
+        drawKind(B, B.k, { side: pos, t });
+        B.count(`${Math.max(0, Math.ceil(secs - t))}초`); ctx.prog(B.kTo);
+        if (!fin && (good >= n || t >= secs)) {
+          fin = true; SOUND.done();
           const m = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 1, sd = gaps.length ? Math.sqrt(gaps.reduce((a, b) => a + (b - m) ** 2, 0) / gaps.length) : 1;
           ctx.done(clamp(good / n, 0, 1) * (0.65 + 0.35 * clamp(1 - sd / Math.max(0.05, m), 0, 1)) * Math.pow(0.95, slip));
         }
       });
     } },
-    // ---------------------------------------------------------------- 피하고 받아치기 (덤비는 도둑 · 짐승)
-    react: { name: "피하고 받아치기", how: "덤벼 오는 쪽의 화살표(← → ↓)대로 피한 뒤, 틈이 보이면 Space로 받아친다 (판을 눌러도 된다)", play(ctx) {
-      const S = scene(ctx), rounds = ctx.p.rounds || 4, win = 0.75 * ctx.ease, ready = 1.4;
-      const dirs = [["L", "→"], ["R", "←"], ["U", "↓"]]   /* 덤벼 오는 쪽에 피할 방향 화살표를 그린다: 화살표대로 피하면 된다 */, away = { L: "R", R: "L", U: "D" };
-      let r = 0, sum = 0, phase = "ready", t0 = performance.now(), cur = dirs[Math.floor(Math.random() * 3)], msg = "", dodge = 0, dodged = null;
-      const next = () => { cur = dirs[Math.floor(Math.random() * 3)]; phase = "warn"; t0 = performance.now(); msg = ""; dodged = null; };
-      const score = (s, good) => { sum += s; r++; S.pop(good, foeX(), S.floor - 22 * S.u); if (r >= rounds) setTimeout(() => ctx.done(sum / rounds), 500); else setTimeout(next, 600); phase = "rest"; };
-      const foeX = () => (cur[0] === "L" ? S.W / 2 - 22 * S.u : cur[0] === "R" ? S.W / 2 + 22 * S.u : S.W / 2);
-      ctx.side((s) => { if (phase !== "warn") return; const dt = (performance.now() - t0) / 1000; if (s === away[cur[0]] || (cur[0] === "U" && s === "D")) { dodge = clamp(1 - Math.max(0, dt - 0.3) / win, 0.3, 1); dodged = s; phase = "counter"; t0 = performance.now(); msg = ""; } else { msg = "hit"; score(0, false); } });
-      ctx.press((down) => { if (!down) return; if (phase === "counter") { const dt = (performance.now() - t0) / 1000; const ok = dt > 0.35 && dt < 0.35 + win; msg = ok ? "back" : ""; score(dodge * (ok ? 1 : 0.5), ok); } });
-      S.c.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); const b = S.c.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
+    // ---------------------------------------------------------------- 피하고 붙잡기 (덤비는 도둑 · 산적)
+    react: { name: "피하고 붙잡기", how: "덤벼 오는 쪽 화살표대로 피한 뒤, ‘지금’이 뜨면 Space로 붙잡는다 (상자를 눌러도 된다)", play(ctx) {
+      const B = bbox(ctx), rounds = ctx.p.rounds || 4, win = 0.75 * ctx.ease, ready = 1.4;
+      const dirs = [["L", "→"], ["R", "←"], ["U", "↓"]], away = { L: "R", R: "L", U: "D" };   /* 덤벼 오는 쪽에 피할 방향 화살표 */
+      let r = 0, sum = 0, phase = "ready", t0 = performance.now(), cur = dirs[Math.floor(Math.random() * 3)], msg = "", dodge = 0, dodged = null, marks = [];
+      const next = () => { cur = dirs[Math.floor(Math.random() * 3)]; phase = "warn"; t0 = performance.now(); msg = ""; dodged = null; SOUND.tick(); };
+      const score = (s, good) => { sum += s; r++; marks.push(good); if (good) B.hit(s, foeX(), B.floor - 10 * B.P); else B.miss(); if (r >= rounds) setTimeout(() => ctx.done(sum / rounds), 600); else setTimeout(next, 700); phase = "rest"; };
+      const foeX = () => (cur[0] === "L" ? B.W / 2 - 16 * B.P : cur[0] === "R" ? B.W / 2 + 16 * B.P : B.W / 2);
+      ctx.side((s) => { if (phase !== "warn") return; const dt = (performance.now() - t0) / 1000; if (s === away[cur[0]] || (cur[0] === "U" && s === "D")) { dodge = clamp(1 - Math.max(0, dt - 0.3) / win, 0.3, 1); dodged = s; phase = "counter"; t0 = performance.now(); } else { msg = "hit"; score(0, false); } });
+      ctx.press((down) => { if (!down) return; if (phase === "counter") { const dt = (performance.now() - t0) / 1000, ok = dt > 0.35 && dt < 0.35 + win; msg = ok ? "back" : ""; score(dodge * (ok ? 1 : 0.5), ok); } });
+      B.c.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); const b = B.c.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
         if (phase === "counter") { ctx.pressNow(); return; } ctx.sideNow(y - 0.5 > Math.abs(x - 0.5) ? "D" : x < 0.5 ? "L" : "R"); });   /* 피할 쪽(왼쪽 · 오른쪽 · 아래)을 누른다 */
-      S.meX = S.W / 2;
-      return loop((dt) => {
-        const { g, W, u } = S, now = (performance.now() - t0) / 1000;
+      return B.loop(() => {
+        const P = B.P, W = B.W, now = (performance.now() - t0) / 1000, fs = Math.max(14, 4 * P);
         if (phase === "ready" && now > ready) next();
         if (phase === "warn" && now > win + 0.3) { msg = "hit"; score(0, false); }
         if (phase === "counter" && now > 0.35 + win + 0.3) { msg = ""; score(dodge * 0.4, false); }
-        S.back(dt);
-        /* 도둑: 준비 동안은 멀찍이 웅크리고, 덤빌 때는 다가온다 */
-        const k = phase === "warn" ? clamp(now / (win + 0.3), 0, 1) : phase === "ready" ? 0 : 1, tw = sprW("thief") * u, th = sprH("thief") * u;
-        const fx0 = cur[0] === "L" ? W / 2 - 60 * u : cur[0] === "R" ? W / 2 + 60 * u : W / 2, fx1 = foeX();
-        const fy = cur[0] === "U" ? S.floor - th - (1 - k) * 40 * u - 26 * u : S.floor - th;
-        const stagger = phase === "rest" && msg === "back" ? (cur[0] === "L" ? -8 : 8) * u : 0;
-        spr(g, SPR.thief, fx0 + (fx1 - fx0) * k - tw / 2 + stagger, fy, u, cur[0] === "R");
-        const dx = dodged === "L" ? -14 * u : dodged === "R" ? 14 * u : phase === "rest" && msg === "hit" ? (cur[0] === "L" ? 6 : cur[0] === "R" ? -6 : 0) * u : 0; S.bob = dodged === "D" ? -6 * u : 0;
-        S.person(dx, cur[0] === "R" ? "right" : "left");
-        if (phase === "warn") { label(g, cur[1], cur[0] === "L" ? 30 : cur[0] === "R" ? W - 30 : W / 2 + 34 * u, cur[0] === "U" ? 46 : S.floor - 30, PAL.T, "center", 44); }
-        if (phase === "counter") { const open = now > 0.35 && now < 0.35 + win; if (open) S.say("지금!"); }
-        if (phase === "ready") S.say("준비");
-        S.drawFx(dt);
-        S.meter(null, (g2, x, y, w, h) => {
-          for (let i = 0; i < rounds; i++) bar(g2, x + w - (rounds - i) * 12, y + 4, 8, h - 8, i < r ? S.col.zone : S.col.line);
-          if (phase === "warn") bar(g2, x, y + h - 3, (w * 0.4) * clamp(1 - now / (win + 0.3), 0, 1), 3, S.col.warn);
-        });
+        /* 나 (가운데) · 도둑 (덤벼 오는 쪽에서 다가온다) */
+        const k = phase === "warn" ? clamp(now / (win + 0.3), 0, 1) : phase === "ready" ? 0 : 1;
+        const fx0 = cur[0] === "L" ? 14 * P : cur[0] === "R" ? W - 14 * P : W / 2, fx = lerp(fx0, foeX(), k);
+        const stagger = phase === "rest" && msg === "back" ? (cur[0] === "L" ? -6 : 6) * P : 0;
+        const fy = cur[0] === "U" && phase !== "ready" ? lerp(B.top + 6 * P, B.floor - bh("thief") * P, k) : B.floor - bh("thief") * P;
+        if (phase !== "ready" || cur[0] !== "U") B.spr("thief", fx - (bw("thief") * P) / 2 + stagger, fy);
+        const dx = dodged === "L" ? -12 * P : dodged === "R" ? 12 * P : phase === "rest" && msg === "hit" ? (cur[0] === "L" ? 4 : cur[0] === "R" ? -4 : 0) * P : 0, dy = dodged === "D" ? 5 * P : 0;
+        if (dy) B.rect(W / 2 - 5 * P + dx, B.floor - 10 * P, 10 * P, 10 * P, WHITE); else B.spr("me", W / 2 - 5 * P + dx, B.floor - bh("me") * P);
+        if (phase === "warn") B.text(cur[1], cur[0] === "L" ? 10 * P : cur[0] === "R" ? W - 10 * P : W / 2 + 14 * P, cur[0] === "U" ? B.top + 10 * P : B.floor - 18 * P, Math.max(24, 10 * P), BAD, cur[0] === "L" ? "left" : cur[0] === "R" ? "right" : "center", true);
+        if (phase === "counter" && now > 0.35 && now < 0.35 + win) B.text("지금", W / 2, B.top + 2 * P, fs + 4, WHITE, "center", true);
+        if (phase === "ready") B.text("준비", W / 2, B.top + 2 * P, fs, DIM, "center");
+        for (let i = 0; i < rounds; i++) B.rect(W - 8 * P - (rounds - i) * 4 * P, B.top - 4 * P, 3 * P, 3 * P, i < marks.length ? (marks[i] ? GOOD : BAD) : FAINT);
+        ctx.prog(r / rounds);
       });
     } },
     // ---------------------------------------------------------------- 싸움 (투사체를 피하며 반격)
@@ -703,16 +768,13 @@
   };
   for (const [id, impl] of Object.entries(HANDS)) G.registerHand(id, impl);
   const register = (id, impl) => { HANDS[id] = impl; G.registerHand(id, impl); };
-
   // ================================================================ 진행기: 단계를 차례로
-  /* 장면에서 하는 손 (나머지는 가운데 종이 판에서) */
+  /* 상자 그림으로 하는 손 (나머지는 상자 안 글 판에서) */
   const SCENE_TOOLS = new Set(["gauge", "rhythm", "timing", "measure", "grind", "react"]);
-  /** 단계 하나의 일자리 종류: 일자리 줄과 단계 띠 그림에 쓴다 */
-  const kindOf = (s, wk) => { const tool = s.tool || s.game; if (tool === "talk" || tool === "match" || ["talk", "give", "deliver"].includes(s.do)) return "talk"; if (tool === "trace" || tool === "memory" || tool === "observe") return "paper"; return sceneOf({ ...s, tool }, wk); };
-  const HELD = { anvil: "hammer", quench: "hammer", tree: "axe", rock: "pick", soil: "hoe" };
-  let cur = null;
+  let cur = null, lastWk = null;
+  const touchy = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   /** 업무를 시작한다. host 안에 그린다. onEnd({scores} | {auto:true} | null)
-   *  host가 .craft 안에 있으면 전체 화면 (docs: 배치도 1~9): 위 왼쪽 일 이름, 위 가운데 그림 단계 띠, 위 오른쪽 연장 · 횟수, 아래 왼쪽 완성도, 아래 오른쪽 키와 단추 */
+   *  host가 .craft 안에 있으면 전체 화면: 위 왼쪽 일 이름 · 위 오른쪽 단계 글줄, 가운데 상자, 아래 완성도 · 횟수, 맨 아래 키 */
   function run(host, wk, lv, onEnd, extra = {}) {
     stop();
     const steps = wk.steps, scores = [];
@@ -720,27 +782,23 @@
     const full = !!(host.closest && host.closest(".craft"));
     const st = { wk, i: 0, cleanup: null, pressCb: null, sideCb: null, enterCb: null, keyDown: null, keyUp: null, onEnd, held: { L: false, R: false, U: false, D: false }, part: 0 };
     const dirOf = (e) => (/^(arrowleft|a)$/i.test(e.key) ? "L" : /^(arrowright|d)$/i.test(e.key) ? "R" : /^(arrowup|w)$/i.test(e.key) ? "U" : /^(arrowdown|s)$/i.test(e.key) ? "D" : null);
-    cur = st;
+    cur = st; lastWk = wk;
     /* 이 일의 모든 단계 (세상에서 한 단계 포함). wk.all이 없으면 이 판의 단계들 */
     const all = wk.all || steps, at0 = wk.all ? wk.at || 0 : 0, prior = wk.prior || [];
-    const kinds = all.map((s) => (s.skip ? null : kindOf(s, wk)));
     host.classList.toggle("full", full);
     const head = el("div", { class: "simsteps" }), body = el("div", { class: "simbody" }), keys = el("div", { class: "simkeys" }), foot = el("div", { class: "simfoot" });
-    const cnt = el("div", { class: "simcount", hidden: "" }), cntTxt = el("b"), fill = el("b"), pct = el("em", null, "0%");
+    const cnt = el("div", { class: "simcount" }), fill = el("b"), pct = el("em", null, "0%");
     const done = el("div", { class: "simdone" }, el("span", null, "완성도"), el("i", null, fill), pct);
-    const client = extra.client || null;
+    const client = extra.client || null, touch = touchy();
     const who = el("div", { class: "simwho" }, el("b", null, wk.name || ""), client ? el("small", null, client.name) : null);
-    host.replaceChildren(...(full ? [body, who, head, cnt, done, foot] : [head, body, foot]));
-    const autoBtn = el("button", { type: "button", class: "wbtn simauto", onclick: () => end({ auto: true }) }, "맡기기");
-    foot.append(keys, autoBtn, el("button", { type: "button", class: "wbtn", onclick: () => end(null) }, "그만두기"));
+    host.replaceChildren(...(full ? [el("div", { class: "simtop" }, who, head), body, el("div", { class: "simline" }, done, cnt), foot] : [head, body, foot]));
+    const autoBtn = el("button", { type: "button", class: "wbtn simauto", onclick: () => end({ auto: true }) }, full && !touch ? "[Tab] 맡기기" : "맡기기");
+    foot.append(keys, autoBtn, el("button", { type: "button", class: "wbtn simquit", onclick: () => end(null) }, full && !touch ? "[Esc] 그만두기" : "그만두기"));
     const gi = () => at0 + st.i;   /* 지금 단계의 전체 차례 */
     const chips = () => {
       if (!full) { head.replaceChildren(...steps.map((s, i) => el("span", { class: "simstep" + (i === st.i ? " on" : "") + (i < st.i ? " done" : "") }, s.name))); return; }
-      head.replaceChildren(...all.map((s, i) => {
-        if (s.skip) return null;
-        const state = i < gi() ? " done" : i === gi() ? " on" : "", ic = iconCanvas(KIND_SPR[kinds[i]] || "table", 2);
-        return el("span", { class: "simstep" + state, title: s.name }, ic, state === " done" ? el("i", { class: "ok" }, "✓") : null);
-      }));
+      const list = all.map((s, i) => [s, i]).filter(([s]) => !s.skip);
+      head.replaceChildren(...list.flatMap(([s, i], j) => [j ? el("span", { class: "simdot" }, "·") : null, el("span", { class: "simstep" + (i < gi() ? " done" : i === gi() ? " on" : "") }, (i < gi() ? "✓ " : "") + (s.name || ""))]).filter(Boolean));
     };
     /* 완성도: 끝낸 단계의 점수와 지금 단계의 진행을 합친 하나의 막대 */
     let lastPct = -1;
@@ -749,15 +807,17 @@
       const v = Math.round((live.reduce((a, b) => a + b, 0) / Math.max(1, live.length)) * 100);
       if (v !== lastPct) { lastPct = v; fill.style.width = v + "%"; pct.textContent = v + "%"; }
     };
-    let lastCnt = "";
-    const count = (text) => { if (text === lastCnt) return; lastCnt = text; cntTxt.textContent = text; cnt.hidden = !text; };
+    let lastCnt = null;
+    const count = (text) => { if (text === lastCnt) return; lastCnt = text; cnt.textContent = text || ""; };
+    const showKeys = (kk) => keys.replaceChildren(...kk.map(([k, v]) => el("span", null, el("kbd", null, k), v ? " " + v : "")));
     const press = (down) => st.pressCb && st.pressCb(down);
     body.addEventListener("pointerdown", (e) => { if (e.target.closest("button") || !st.pressCb) return; e.preventDefault(); press(true); });
     root.addEventListener("pointerup", st.pu = () => press(false));
     st.keyDown = (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); end(null); return; }   /* Esc = 그만두기 */
       e.stopImmediatePropagation();
-      if (e.key === " " || e.code === "Space") { e.preventDefault(); if (!e.repeat) press(true); }
+      if (e.key === "Tab") { e.preventDefault(); if (!autoBtn.hidden) end({ auto: true }); }   /* Tab = 맡기기 */
+      else if (e.key === " " || e.code === "Space") { e.preventDefault(); if (!e.repeat) press(true); }
       else if (e.key === "Enter") { e.preventDefault(); st.enterCb && st.enterCb(); }
       else if (/^[1-8]$/.test(e.key) && st.numCb) { e.preventDefault(); st.numCb(+e.key); }
       else if (dirOf(e)) { e.preventDefault(); st.held[dirOf(e)] = true; if (!e.repeat) st.sideCb && st.sideCb(dirOf(e)); }
@@ -765,23 +825,20 @@
     st.keyUp = (e) => { if (e.key === " " || e.code === "Space") { e.stopImmediatePropagation(); press(false); } else if (dirOf(e)) { e.stopImmediatePropagation(); st.held[dirOf(e)] = false; } };
     root.addEventListener("keydown", st.keyDown, true); root.addEventListener("keyup", st.keyUp, true);
     function begin() {
-      chips(); st.part = 0; showPct();
+      chips(); st.part = 0; showPct(); count("");
       const s = steps[st.i], hand = HANDS[s.tool], kind = sceneOf(s, wk);
       autoBtn.hidden = s.craft === false;
       st.pressCb = st.sideCb = st.enterCb = st.numCb = null;
-      const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-      const kk = (touch ? KEYS_TOUCH[s.tool] : null) || KEYS[s.tool] || [];
-      keys.replaceChildren(...kk.map(([k, v]) => el("span", null, el("kbd", null, k), v ? " " + v : "")));
+      showKeys((touch ? KEYS_TOUCH[s.tool] : null) || KEYS[s.tool] || []);
       host.title = hand.how;   /* 긴 설명은 판 위에 띄우지 않고, 마우스를 올리면 보인다 */
-      if (full) { const tool = HELD[kind]; count(""); cnt.replaceChildren(...[tool ? iconCanvas(tool, 3) : null, cntTxt].filter(Boolean)); }
       body.replaceChildren();
-      const onStage = !full || SCENE_TOOLS.has(s.tool);
-      body.className = "simbody" + (full ? (onStage ? " stage" : " panel") : "");
-      const box = onStage ? body : body.appendChild(el("div", { class: "simcard" }));   /* 말 · 글 · 무늬 단계는 가운데 종이 판에서 */
+      const onStage = SCENE_TOOLS.has(s.tool);
+      body.className = "simbody" + (onStage ? " stage" : " panel");
+      const box = onStage || !full ? body : body.appendChild(el("div", { class: "simcard" }));   /* 말 · 글 · 무늬 단계는 상자 안 글 판에서 */
       let finished = false;
       const lvEase = ease * ([1.25, 1, 0.8][(s.p || {}).level ?? 1] || 1); // 단계 난이도(직업 만들기에서 고른 것)
-      st.cleanup = hand.play({ box, p: s.p || {}, lv, ease: lvEase, client, vocab: extra.vocab || null, held: st.held, scene: kind, me: extra.me || null,
-        full, row: kinds, at: gi(), slide: st.i > 0, count: full ? count : null, prog: (x) => { st.part = clamp(x, 0, 1); showPct(); },
+      st.cleanup = hand.play({ box, p: s.p || {}, lv, ease: lvEase, client, vocab: extra.vocab || null, held: st.held, scene: kind, me: extra.me || null, wk, step: s,
+        full, count: full ? count : null, keys: showKeys, prog: (x) => { st.part = clamp(x, 0, 1); showPct(); },
         press: (cb) => { st.pressCb = cb; }, num: (cb) => { st.numCb = cb; }, side: (cb) => { st.sideCb = cb; }, onEnter: (cb) => { st.enterCb = cb; },
         pressNow: () => st.pressCb && st.pressCb(true), sideNow: (s) => st.sideCb && st.sideCb(s),
         done: (score) => { if (finished || cur !== st) return; finished = true; if (st.cleanup) st.cleanup(); scores[st.i] = clamp(score, 0, 1); st.part = 0; st.i++; showPct(); if (st.i >= steps.length) { chips(); end({ scores }); } else setTimeout(() => cur === st && begin(), 350); } });
@@ -789,12 +846,27 @@
     function end(res) { if (cur !== st) return; stop(); onEnd(res); }
     begin();
   }
-  /** 일이 끝난 뒤 같은 화면 가운데에 결과 판. 닫으면(단추 · Space · Enter · Esc) onClose */
+  /** 일이 끝난 뒤 같은 상자 안에 다 된 물건이 떠오른다. 아래에 결과 글. 닫으면(단추 · Space · Enter · Esc) onClose */
   function finish(host, text, onClose) {
-    for (const x of host.querySelectorAll(".simfoot, .simcount")) x.remove();
-    const close = () => { root.removeEventListener("keydown", key, true); onClose(); };
+    for (const x of host.querySelectorAll(".simfoot, .simline, .simstop")) x.remove();
+    const close = () => { root.removeEventListener("keydown", key, true); stopShow(); onClose(); };
     const key = (e) => { if ([" ", "Enter", "Escape"].includes(e.key) || e.code === "Space") { e.preventDefault(); e.stopImmediatePropagation(); close(); } };
-    const ok = el("button", { type: "button", class: "wbtn", onclick: close }, "확인");
+    const ok = el("button", { type: "button", class: "wbtn simok" }, touchy() ? "확인" : "[Space] 확인");
+    ok.addEventListener("click", close);
+    let stopShow = () => {};
+    const body = host.querySelector(".simbody");
+    if (body && host.classList.contains("full")) {
+      body.className = "simbody stage"; body.replaceChildren();
+      const B = bbox({ box: body, full: true, scene: "bench", wk: lastWk }), id = giveOf(lastWk), im = iconImg(id), it = id && G.ITEMS && G.ITEMS[id];
+      const title = it ? it.name : (lastWk && lastWk.name) || "";
+      let k = 0; SOUND.done();
+      stopShow = B.loop((dt) => {
+        k = Math.min(1, k + dt * 2.2);
+        const P = B.P, s = Math.max(3, Math.floor(Math.min(B.W, B.H) / 40)) * (0.6 + 0.4 * k), size = 16 * s, y = lerp(B.floor - size * 0.6, B.H / 2 - size / 2 + 3 * P, k);
+        if (im) B.g.drawImage(im, 0, 0, 16, 16, Math.round(B.W / 2 - size / 2), Math.round(y), Math.round(size), Math.round(size));
+        if (k >= 1) B.text(title, B.W / 2, Math.min(B.H / 2 - size / 2 - 2 * P, 14 * P), Math.max(18, 6 * P), WHITE, "center", true);
+      });
+    }
     host.append(el("div", { class: "simresult" }, el("p", null, text), ok));
     setTimeout(() => root.addEventListener("keydown", key, true), 250);   /* 마지막으로 누른 Space가 바로 닫지 않게 */
   }
@@ -805,5 +877,5 @@
     root.removeEventListener("keydown", st.keyDown, true); root.removeEventListener("keyup", st.keyUp, true); root.removeEventListener("pointerup", st.pu);
   }
   const running = () => !!cur;
-  root.Sims = { run, stop, running, finish, register, HANDS, sceneOf };
+  root.Sims = { run, stop, running, finish, register, HANDS, sceneOf, mute: false };
 })(typeof window !== "undefined" ? window : globalThis);

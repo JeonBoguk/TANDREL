@@ -932,6 +932,7 @@ function renderMenu() {
       Sims.finish(host, text, () => { if (!bmenu) return craftOff(); bmenu.showing = false; bmenu.pick = null; bmenu.sim = null; craftOff();
         if (anywhere) closeMenu(); else { bmenu.result = text; renderTalk(); } renderAll(); refocus(); });
     };
+    Sims.mute = settings.sound === 0;
     Sims.run(host, wk, A.workLv(p, wk), (res) => {
       if (!bmenu) return;
       const anywhere = !!bmenu.anywhere;
@@ -2293,6 +2294,7 @@ function winJobMake() {
     const wk = G.draftWork(d, "draft", "draft");
     trialHost.hidden = false;
     setTimeout(() => trialHost.scrollIntoView({ block: "nearest" }), 50);
+    Sims.mute = settings.sound === 0;
     Sims.run(trialHost, wk, A.workLv(p, wk), (res) => { if (res) { d.tried = true; d.trialQ = res.scores ? A.workQuality(wk, res.scores) : null; } trialHost.hidden = true; re(); }, { client: null, vocab: A.KNOW(d.skill).vocab || null, me: p });
   };
   return [
