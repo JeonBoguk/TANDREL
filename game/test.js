@@ -2783,7 +2783,7 @@
       // 빵 굽기: 손맛 둘 (반죽 → 꺼내기)
       A.setJob(p, "baker"); t.standAt(market.x, market.y); p.energy = 100;
       const bake = A.worksOf("baker").find((x) => x.id === "bake");
-      t.check(bake.steps.map((s) => s.name).join("·") === "반죽·꺼내기" && G.workReady(bake), "빵 굽기는 손맛 두 단계, 모든 조작 부품이 준비됨");
+      t.check(bake.steps.map((s) => s.name).join("·") === "반죽하기·화덕에서 꺼내기" && G.workReady(bake), "빵 굽기는 손맛 두 단계, 모든 조작 부품이 준비됨");
       t.check(!G.buildingMenu(W, market).find((v) => v.id === "wk:bake").ok, "밀이 없으면 빵을 못 굽는다");
       G.give(W, "wheat", 2);
       t.check(!!G.doBuilding(W, market, "wk:bake").sim, "메뉴에서 고르면 조작 화면이 열린다");
@@ -4186,7 +4186,7 @@
         last = h.run();
       }
       const tiles = plan[1].tiles, crops = tiles.filter(([x, y]) => (e.farm[x + "," + y] || {}).crop).length;
-      t.check(label === "갈기심기" && !e.ws && last && last.done && crops === 6, `세상 행동만으로 끝: ${last && last.text}`);
+      t.check(label === "밭 갈기씨 심기" && !e.ws && last && last.done && crops === 6, `세상 행동만으로 끝: ${last && last.text}`);
       t.check((((e.works || {}).field_sow || {}).n || 0) === n0 + 1 && !e.inv.hoe && !e.inv.seed_turnip, "빌린 괭이를 돌려주고 씨앗은 다 썼다");
       // 5. 건넨 것은 남으면 돌려받는다 (중간에 접어도)
       W.day += 1; delete e.inv.hoe;

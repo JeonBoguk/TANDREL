@@ -158,7 +158,7 @@
     ],
     works: [
       { id: "mage_lamp", job: "mage", name: "마법 등불 밝히기", specName: "등불 마법사", mins: 120, energy: 10, client: "any", hint: "어두운 집에 꺼지지 않는 등불을 걸어 준다",
-        steps: [{ name: "불씨 모으기", tool: "gauge", p: { zone: [0.62, 0.8], secs: 5, label: "마력" } }, { name: "등불 새기기", tool: "trace", p: { shape: "arc" }, w: 1.5 }],
+        steps: [{ name: "불씨 모으기", tool: "gauge", p: { zone: [0.62, 0.8], secs: 5, label: "마력" } }, { name: "주문 새기기", tool: "trace", p: { shape: "arc" }, w: 1.5 }],
         effects: { gold: [2, 6], rel: 4, record: { kind: "service", text: "{me:이/가} {client}의 집에 꺼지지 않는 마법 등불을 걸어 주었다", imp: 2, p: 0.08 } } },
       { id: "mage_ward", job: "mage", name: "집에 결계 치기", specName: "결계 술사", mins: 180, energy: 14, client: "any", hint: "도둑과 마물을 막는 결계를 친다",
         steps: [{ name: "결계 그리기", tool: "trace", p: { shape: "zigzag" } }, { name: "주문 맞추기", tool: "timing", p: { zone: [0.44, 0.56], speed: 1.1, label: "마력을 넣을 때" }, w: 1.5 }],

@@ -4563,7 +4563,7 @@
   }
   /** 금빛 테를 두를 밭 칸 */
   function wsTiles(w) { const s = wsNow(w); return s && s.armed && s.tiles ? s.tiles.map(([x, y]) => ({ x, y, done: s.done.includes(fkey(x, y)) })) : null; }
-  /** 화면 위 진행 글: "봄 밭 갈고 씨뿌리기 · 갈기 3/6 · 심기 0/6" */
+  /** 화면 위 진행 글: "봄 씨뿌리기 · 밭 갈기 3/6 · 씨 심기 0/6" */
   function wsHud(w) {
     const ws = ext(w).ws; if (!ws) return "";
     const parts = ws.steps.map((s, i) => (s.skip || (i > ws.i && (s.chance !== undefined || s.need !== undefined)) ? null : s.mode === "world" ? `${s.name} ${i < ws.i ? s.n : i === ws.i ? s.got : 0}/${s.n}` : i < ws.i ? `${s.name} ✓` : s.name)).filter(Boolean);   /* 일어날지 모르는 단계는 차례가 와야 보인다 */

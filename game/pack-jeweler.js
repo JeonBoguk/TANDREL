@@ -24,12 +24,12 @@
     works: [
       { id: "cut_gem", job: "jeweler", name: "원석 다듬기", specName: "보석 연마공", mins: 120, energy: 10, needs: { rough_gem: 1 }, gives: { gem: 1 }, skill: "gemcraft", hint: "원석을 쪼개고 깎아 보석으로",
         steps: [{ do: "carry", name: "원석 나르기", at: "bench" },
-          { do: "craft", name: "결 읽고 쪼개기", mg: "timing", p: { zone: [0.42, 0.5], speed: 1.3, label: "정을 칠 때" } },
-          { do: "craft", name: "연마", mg: "grind", p: { n: 18, secs: 7 }, w: 1.5 }] },
+          { do: "craft", name: "결 따라 쪼개기", mg: "timing", p: { zone: [0.42, 0.5], speed: 1.3, label: "정을 칠 때" } },
+          { do: "craft", name: "갈아 내기", mg: "grind", p: { n: 18, secs: 7 }, w: 1.5 }] },
       { id: "set_ring", job: "jeweler", name: "반지 만들기", specName: "반지 장인", mins: 180, energy: 12, needs: { gem: 1, old_coin: 2 }, gives: { gem_ring: 1 }, skill: "gemcraft", hint: "옛 동전을 녹여 테를 만들고 보석을 물린다",
-        steps: [{ do: "carry", name: "동전·보석 나르기", at: "bench" },
-          { do: "craft", name: "테 두르기", mg: "trace", p: { shape: "arc" } },
-          { do: "craft", name: "보석 물리기", mg: "timing", p: { zone: [0.46, 0.54], speed: 0.9, label: "누를 때" }, w: 1.5 }] },
+        steps: [{ do: "carry", name: "재료 나르기", at: "bench" },
+          { do: "craft", name: "테 두드리기", mg: "trace", p: { shape: "arc" } },
+          { do: "craft", name: "보석 박기", mg: "timing", p: { zone: [0.46, 0.54], speed: 0.9, label: "누를 때" }, w: 1.5 }] },
     ],
   });
 })(typeof window !== "undefined" ? window : globalThis);
