@@ -2496,7 +2496,7 @@ let jobSel = null;   /* 일 고르기: 카드를 고르면 오른쪽에 그 일 
 const JOB_EMBLEM = { farmer: "hoe", herder: "milk", baker: "bread", cook: "meal", blacksmith: "axe", builder: "wood", tailor: "wool", jeweler: "gem", alchemist: "salve", merchant: "old_coin", guard: "sword", priest: "potion", doctor: "potion", adventurer: "relic", courier: "letter", mercenary: "sword" };
 const JOB_GROUPS = [["먹을 것", ["farmer", "herder", "baker", "cook"]], ["손재주", ["blacksmith", "builder", "tailor", "jeweler", "alchemist"]], ["사람 곁에서", ["merchant", "guard", "priest", "doctor", "adventurer", "courier", "mercenary"]]];
 function winJobPick() {
-  const jobs = S.firstJobs(W), p = W.player, ex = G.ext(W), m = ex.missions.find((x) => x.type === "story" && x.job === "hand");
+  const jobs = S.firstJobs(W), p = W.player, ex = G.ext(W);
   if (!jobs.some((j) => j.id === jobSel)) jobSel = (jobs.find((j) => j.tried) || jobs[0] || {}).id;
   const sel = jobs.find((j) => j.id === jobSel);
   const card = (j) => h("button", { class: "jpcard" + (j.id === jobSel ? " on" : "") + (j.tried ? " tried" : ""), type: "button", onclick: () => { jobSel = j.id; renderWin(); } },
@@ -2509,7 +2509,6 @@ function winJobPick() {
   const J = A.JOBS[sel.id], town = W.towns[p.town], pl = G.MAP.places.find((q) => q.town === p.town && q.kind === J.workplace);
   const dm = A.jobDemand(W, J, p.town), inc = (J.income || [1, 2]).map((v) => Math.max(1, Math.round(v * Math.min(1.6, Math.max(0.5, dm)))));
   const peers = W.residents(p.town, true).filter((n) => n.controller !== "player" && A.isAdult(n) && n.job === sel.id);
-  const t = m && (m.trial || []).find((x) => x.job === sel.id), rec = t && ex.works && ex.works[t.wid];
   const fig = window.drawPerson ? window.drawPerson({ ...p, job: sel.id, dz: null, look: p.look && { ...p.look, topC: undefined, hat: undefined, dz: null } }, "down", 3, true) : null;   /* 내가 고른 윗옷 · 모자 대신 그 일의 옷 색 · 모자로 입혀 본다 */
   const fact = (k, v) => h("div", { class: "jpfact" }, h("span", null, k), h("b", null, v));
   const side = h("div", { class: "jpside" },
@@ -2519,8 +2518,7 @@ function winJobPick() {
       h("div", { class: "jpask" }, JOB_ASK_WORD[sel.id] || ""),
       fact("일터", pl ? pl.name : "마을 밖"),
       fact("벌이", `하루 ${inc[0]}~${inc[1]}닢`),
-      h("p", { class: "jpnote" }, peers.length ? `${town.name}에 ${peers.length}명이 한다. ${dm > 1.15 ? "일손이 모자라다." : dm < 0.85 ? "일손은 넉넉하다." : ""}` : `${town.name}에는 하는 사람이 없다.`),
-      rec ? h("p", { class: "jpnote" }, `거들어 보니 ${{ rough: "서툴렀다", plain: "그럭저럭 해냈다", good: "손에 잘 맞았다", master: "타고난 솜씨였다" }[A.gradeOf(rec.best).id]}.`) : null,   /* 물건 등급(거친 · 보통)을 사람 솜씨에 붙이지 않는다 */
+      fact(`${town.name} ${sel.name}`, `${peers.length}명`),
       h("button", { class: "wbtn gold full", type: "button", onclick: () => { const r = S.chooseFirstJob(W, sel.id); jobSel = null; ex.jobPick = false; closeWin(); if (r) toast(r, "good"); renderHud(); renderHotbar(true); } }, `${sel.name}${jo(sel.name, "으로/로").slice(sel.name.length)} 정하기`)));
   return [h("div", { class: "jpwrap" }, grid, side)];
 }
