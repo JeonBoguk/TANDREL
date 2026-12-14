@@ -730,7 +730,7 @@ function renderHud() {
     if ($("#date").dataset.t !== d + rest) { $("#date").dataset.t = d + rest; $("#date").replaceChildren(h("span", null, h("span", { class: "yr" }, d.slice(0, sp) + " "), rest)); } }
   $("#date").title = `${W.weather ? W.weather.kind + " · " : ""}${W.war.active ? `전선 ${Math.round(W.war.front)}` : "평화"}`;
   renderQuests(); renderMenubar();
-  { const wh = $("#workHud"), t = playing() && !busy() ? G.wsHud(W) : ""; if (wh.textContent !== t) wh.textContent = t; wh.hidden = !t; }   /* 일 단계 진행: "봄 씨뿌리기 · 밭 갈기 3/6 · 씨 심기 0/6" */
+  { const wh = $("#workHud"), t = playing() && !busy() ? G.wsHud(W) : ""; if (wh.textContent !== t) wh.textContent = t; wh.hidden = !t; }   /* 일 단계 진행: "씨뿌리기 · 밭 갈기 3/6 · 씨 심기 0/6" */
   if (playing() && G.ext(W).jobPick && !busy() && !(window.Sims && Sims.running())) { G.ext(W).jobPick = false; setTimeout(() => { if (!busy()) openWin("jobpick"); }, 400); } // 다 거들어 봤다: 일 고르는 창
   const p = W.player, e = G.ext(W);
   if (!playing()) { $("#bl").replaceChildren(); $("#handname").textContent = ""; return; }

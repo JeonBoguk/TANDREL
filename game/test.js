@@ -4167,7 +4167,7 @@
       W.day = W.day - (W.day % 5) + 2; A.genesis(W, true);
       t.check(!A.JOBS.w_t_ws_tax && !(W.defs.jobs || []).some((j) => j.id === "w_t_ws_tax"), "세금 체계가 없는 세계엔 세리 같은 직업이 생기지 않는다");
       A.CONTENT.knowledge.splice(A.CONTENT.knowledge.findIndex((x) => x.id === K.id), 1); A.extend({});
-      // 4. 봄 씨뿌리기: 세상에서 갈기 6 → 심기 6 (미니게임 없음), 괭이는 빌리고 씨앗은 받는다
+      // 4. 씨뿌리기: 세상에서 갈기 6 → 심기 6 (미니게임 없음), 괭이는 빌리고 씨앗은 받는다
       A.setJob(p, "farmer"); t.standAt(fields.x, fields.y); p.energy = 100;
       W.day = Math.floor(W.day / A.DPY) * A.DPY + 5; W.clock = 120;
       delete e.inv.hoe; delete e.inv.seed_turnip; e.ws = null;
@@ -4210,7 +4210,7 @@
       t.check(!!rs.sim && rs.sim.steps.length === 2 && rs.sim.steps.every((s) => s.craft === false), "대신 미니게임 판 (손맛이 아니라 맡기기는 없다)");
       const rd = G.wsGameDone(W, [0.6, 0.6]);
       t.check(rd.done && !e.ws && (((e.works || {}).field_sow || {}).n || 0) === n1 + 1, `대신 미니게임으로 끝: ${rd.text}`);
-      // 7. 맡기기는 손맛 단계에만: 겨울 밭 손질은 거름 주기(대신 미니게임) + 연장 갈기(손맛)
+      // 7. 맡기기는 손맛 단계에만: 밭 손질은 거름 주기(대신 미니게임) + 연장 갈기(손맛)
       W.day = Math.floor(W.day / A.DPY) * A.DPY + 3 * A.DPS + 5; e.ws = null; p.energy = 100;
       const rp = G.doBuilding(W, fields, "wk:field_prep");
       t.check(rp.sim && rp.sim.steps.map((s) => s.craft).join() === "false,true", `거름 주기는 맡기기 없음, 연장 갈기는 맡기기: ${rp.sim && rp.sim.steps.map((s) => s.name).join(" → ")}`);

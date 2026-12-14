@@ -4563,12 +4563,12 @@
   }
   /** 금빛 테를 두를 밭 칸 */
   function wsTiles(w) { const s = wsNow(w); return s && s.armed && s.tiles ? s.tiles.map(([x, y]) => ({ x, y, done: s.done.includes(fkey(x, y)) })) : null; }
-  /** 화면 위 진행 글: "봄 씨뿌리기 · 밭 갈기 3/6 · 씨 심기 0/6" */
+  /** 화면 위 진행 글: "씨뿌리기 · 밭 갈기 3/6 · 씨 심기 0/6" */
   function wsHud(w) {
     const ws = ext(w).ws; if (!ws) return "";
     const parts = ws.steps.map((s, i) => (s.skip || (i > ws.i && (s.chance !== undefined || s.need !== undefined)) ? null : s.mode === "world" ? `${s.name} ${i < ws.i ? s.n : i === ws.i ? s.got : 0}/${s.n}` : i < ws.i ? `${s.name} ✓` : s.name)).filter(Boolean);   /* 일어날지 모르는 단계는 차례가 와야 보인다 */
     const s = wsNow(w), wait = s && s.due !== undefined && w.day < s.due ? ` · ${s.due - w.day}일 뒤` : s && !whenOk(w, s.when) ? ` · ${WHEN_WORD[s.when] || s.when}` : "";
-    return `${ws.name} · ${parts.join(" · ")}${wait}`;
+    return ws.steps.length === 1 && ws.steps[0].name === ws.name ? `${parts[0] || ws.name}${wait}` : `${ws.name} · ${parts.join(" · ")}${wait}`;   /* 한 단계짜리 일은 이름을 두 번 적지 않는다 ("잡초 뽑기 3/6") */
   }
   function wsHint(w) {
     const s = wsNow(w); if (!s) return "";
