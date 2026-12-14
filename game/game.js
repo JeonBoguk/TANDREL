@@ -4587,7 +4587,7 @@
     if (s.due !== undefined && w.day < s.due) return null;
     const run = [];
     for (let i = ws.i; i < ws.steps.length && ws.steps[i].mode === "game" && (i === ws.i || (!ws.steps[i].wait && !ws.steps[i].skip && ws.steps[i].need === undefined)); i++) run.push(ws.steps[i]);   /* need 단계는 앞 점수를 보고 따로 연다 */
-    return { ...wk, steps: run.map((x) => ({ name: x.name, tool: x.game, p: x.p, w: x.w, craft: x.craft })), ws: true };
+    return { ...wk, steps: run.map((x) => ({ name: x.name, tool: x.game, p: x.p, w: x.w, craft: x.craft, do: x.do })), ws: true };
   }
   /** 화면이 미니게임을 열어야 하나: 손맛은 일터 가까이에서만 */
   function wsTakeGame(w) {

@@ -1792,6 +1792,16 @@
       if (spec) t.check(S.chooseFirstJob(W, spec.id) === null && p.job === "hand", `갈래 ${spec.name}는 고를 수 없다`);
       p.job = j0;
     } },
+    { id: "mg_scene", name: "미니게임은 그 일터 장면으로 그린다: 단계 이름으로 모루 · 솥 · 화덕 · 밭 · 도둑을 고른다", run(t) {
+      const S = window.Sims;
+      if (!S || !S.sceneOf) { t.note("Sims 없음"); return; }
+      t.check(S.sceneOf({ name: "망치질", tool: "rhythm" }, { name: "도끼 만들기" }) === "anvil", "망치질은 모루");
+      t.check(S.sceneOf({ name: "불 맞추기", tool: "gauge", p: { label: "불 세기" } }, { name: "달걀 부치기" }) === "pot", "불 맞추기는 솥");
+      t.check(S.sceneOf({ name: "화덕에서 꺼내기", tool: "timing" }, { name: "빵 굽기" }) === "oven", "꺼내기는 화덕");
+      t.check(S.sceneOf({ name: "밭 갈기", tool: "rhythm", do: "till" }, { name: "씨뿌리기" }) === "soil", "밭 갈기는 밭");
+      t.check(S.sceneOf({ name: "붙잡기", tool: "react" }, { name: "순찰 돌기" }) === "thief", "붙잡기는 도둑");
+      t.check(S.sceneOf({ name: "결 따라 쪼개기", tool: "timing", p: { label: "정을 칠 때" } }, { name: "원석 다듬기" }) === "rock", "쪼개기는 바위");
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;

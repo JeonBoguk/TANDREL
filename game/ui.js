@@ -937,7 +937,7 @@ function renderMenu() {
         bmenu.result = r.text;
       } else if (anywhere) { closeMenu(); return; }
       renderMenu(); renderHotbar(true); renderHud(); refocus();
-    }, { client: wk.client ? A.workClient(W, p, wk) : null, vocab: wk.skill ? A.KNOW(wk.skill).vocab : null });
+    }, { client: wk.client ? A.workClient(W, p, wk) : null, vocab: wk.skill ? A.KNOW(wk.skill).vocab : null, me: p });
     return;
   }
   const inv = pl.kind === "house" ? G.inviteAt(W, G.MAP.buildings[pl.b]) : null;
@@ -2285,7 +2285,7 @@ function winJobMake() {
     const wk = G.draftWork(d, "draft", "draft");
     trialHost.hidden = false;
     setTimeout(() => trialHost.scrollIntoView({ block: "nearest" }), 50);
-    Sims.run(trialHost, wk, A.workLv(p, wk), (res) => { if (res) { d.tried = true; d.trialQ = res.scores ? A.workQuality(wk, res.scores) : null; } trialHost.hidden = true; re(); }, { client: null, vocab: A.KNOW(d.skill).vocab || null });
+    Sims.run(trialHost, wk, A.workLv(p, wk), (res) => { if (res) { d.tried = true; d.trialQ = res.scores ? A.workQuality(wk, res.scores) : null; } trialHost.hidden = true; re(); }, { client: null, vocab: A.KNOW(d.skill).vocab || null, me: p });
   };
   return [
     !d.addTo ? h("section", { class: "jm" }, h("h3", null, "직업"),
