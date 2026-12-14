@@ -214,8 +214,8 @@
       { text: "거둔 작물을 시장에 팔기", done: (w, d) => d.soldMade > 0, goal: (w) => place(w, w.player.town, "market", "시장"), reward: 8, say: "첫 수확은 시장에 내 봐. 마을에 모자란 건 값을 더 쳐 줘." },
     ],
     merchant: [
-      { text: "다른 마을 시세 알아보기 (주점 길손이나 짐꾼·마부에게)", done: (w, d, m) => !!dealOf(w, m) || Object.keys(EX(w).stockSeen || {}).filter((t) => t !== w.player.home).length >= 4, /* 남는 거래를 찾거나, 여러 마을을 알아봤으면 */ goal: (w) => place(w, w.player.town, "tavern", "주점 (길손에게 시세 묻기)"), reward: 4,
-        say: "장사는 귀로 하는 거야. 주점에 가면 다른 마을에서 온 길손이 있어. 술 한 잔 사면서 그쪽 시세를 물어봐. 밑천으로 금화 열다섯 닢 줄게." },
+      { text: "다른 마을 시세 알아보기 (주점 여행자나 짐꾼·마부에게)", done: (w, d, m) => !!dealOf(w, m) || Object.keys(EX(w).stockSeen || {}).filter((t) => t !== w.player.home).length >= 4, /* 남는 거래를 찾거나, 여러 마을을 알아봤으면 */ goal: (w) => place(w, w.player.town, "tavern", "주점 (여행자에게 시세 묻기)"), reward: 4,
+        say: "장사는 귀로 하는 거야. 주점에 가면 다른 마을에서 온 여행자가 있어. 술 한 잔 사면서 그쪽 시세를 물어봐. 밑천으로 금화 열다섯 닢 줄게." },
       { text: (w, m) => { const d = dealOf(w, m); return d ? `싸게 사 두기: ${G.ITEMS[d.id].name} ${d.n}개 (여기 ${d.buy}닢 → ${w.towns[d.to].name}에서 ${d.sell}닢쯤)` : "시장에서 물건 3개 사 두기"; },
         done: (w, d, m) => d.bought >= ((m.deal && m.deal.n) || 3), goal: (w) => place(w, w.player.home, "market", "시장"), reward: 4,
         say: "값 좋은 물건 얘기를 들었으면 여기 시장에서 싸게 사 둬. 가진 돈 안에서, 많아야 세 개쯤. 마땅한 게 없으면 아무거나 셋 사서 다른 마을 값을 직접 봐도 돼." },
@@ -466,7 +466,7 @@
   const CHORES = [
     { kind: "plant", title: () => "감자 씨앗 사서 두 이랑 더 심기", need: 2, now: (w) => myCrops(w), goal: (w) => (G.has(w, "seed_potato", 1) ? place(w, w.player.home, "fields", "공동 밭 빈 이랑") : place(w, w.player.home, "market", "감자 씨앗 사기 (시장)")),
       say: (n) => `순무만 보고 있으면 심심하지? 감자도 심어 봐. 시장에서 씨앗 두 개면 돼. 순무보다 오래 걸리지만 값이 더 나가.`, reward: 6 },
-    { kind: "weed", title: (w, m) => { const wk = A.fieldWorkFor(w); return `${w.npcs[m.from] ? w.npcs[m.from].name : "이웃"}의 밭 김매기 (공동 밭에서 ‘${wk ? wk.name : "밭일"}’ 한 번)`; }, need: 1, now: fieldWorkN, goal: (w) => place(w, w.player.home, "fields", "공동 밭"),
+    { kind: "weed", title: (w, m) => { const wk = A.fieldWorkFor(w); return `${w.npcs[m.from] ? w.npcs[m.from].name : "이웃"}의 밭 잡초 뽑기 (공동 밭에서 ‘${wk ? wk.name : "밭일"}’ 한 번)`; }, need: 1, now: fieldWorkN, goal: (w) => place(w, w.player.home, "fields", "공동 밭"),
       say: () => `우리 이랑 손이 모자라네. 같이 좀 거들어 줄래? 공동 밭에서 지금 철 밭일을 직접 해 보면 돼. 손에 익으면 품삯도 더 받아.`, reward: 8 },
     { kind: "fetch", say: () => `산딸기잼을 담그려는데 손이 모자라. 숲가 덤불에서 산딸기 네 개만 따다 줄래?` },
   ];
@@ -492,7 +492,7 @@
   const DREAM_PATHS = {
     wealth: { hint: "금화를 모아 손꼽히는 부자가 되기", stages: [
       { text: (w, p, d) => `금화 ${step3(d.goal / 3)}닢 모으기`, need: (w, p, d) => step3(d.goal / 3), now: (w, p) => Math.floor(p.gold), goal: workPlace, say: "모으는 것부터야. 버는 걸 늘리고 쓰는 걸 줄여." },
-      { text: (w, p, d) => `금화 ${step3(d.goal * 2 / 3)}닢 모으기`, need: (w, p, d) => step3(d.goal * 2 / 3), now: (w, p) => Math.floor(p.gold), goal: (w) => place(w, w.player.town, "tavern", "주점 (다른 마을 시세)"), say: "품삯만으론 더디지. 싸게 사서 비싸게 파는 것도 길이야. 주점 길손에게 시세를 물어봐." },
+      { text: (w, p, d) => `금화 ${step3(d.goal * 2 / 3)}닢 모으기`, need: (w, p, d) => step3(d.goal * 2 / 3), now: (w, p) => Math.floor(p.gold), goal: (w) => place(w, w.player.town, "tavern", "주점 (다른 마을 시세)"), say: "품삯만으론 더디지. 싸게 사서 비싸게 파는 것도 길이야. 주점 여행자에게 시세를 물어봐." },
       { text: (w, p, d) => `금화 ${d.goal}닢 모으기`, need: (w, p, d) => d.goal, now: (w, p) => Math.floor(p.gold), goal: workPlace, say: "거의 다 왔어. 여기서 흔들리지 마." } ] },
     shop: { hint: "다른 일을 배워 그 길로 들어서기", pickJob: true, stages: [
       { when: (w, p, d) => !!A.JOBS[d.job].needKnow && !A.knows(p, A.JOBS[d.job].needKnow), text: (w, p, d) => `‘${A.KNOW(A.JOBS[d.job].needKnow).name}’ 배우기 (아는 사람에게 ‘무언가 가르쳐 줄 수 있어요?’)`, need: () => 1, now: (w, p, d) => (A.knows(p, A.JOBS[d.job].needKnow) ? 1 : 0),
@@ -1300,7 +1300,7 @@
       const f = t.field, cropNm = G.ITEMS[f.crop] ? G.ITEMS[f.crop].name : "곡식";
       const fieldCue = {
         봄: f.planted < 40 ? { text: `공동 밭에 ${jo(cropNm, "을/를")} 심는 중이에요. ${f.planted < 20 ? "아직 반도 못 심었어요." : "거의 다 심었어요."}`, cue: { kind: "field", work: "field_sow", alt: ["fields_help"], town: n.town, title: "공동 밭 심기 거들기", why: `공동 밭에 ${jo(cropNm, "을/를")} 심는 데 손이 모자라요.` } } : { text: "올해 밭은 다 심었어요. 이제 하늘이 도와줘야죠.", cue: null },
-        여름: { text: "여름엔 김매기가 일이에요. 하루만 걸러도 풀이 무릎까지 와요.", cue: { kind: "field", work: "field_weed", alt: ["fields_help"], town: n.town, title: "공동 밭 김매기 거들기", why: "공동 밭 김매는 데 손이 모자라요." } },
+        여름: { text: "여름엔 잡초 뽑는 게 일이에요. 하루만 걸러도 풀이 무릎까지 와요.", cue: { kind: "field", work: "field_weed", alt: ["fields_help"], town: n.town, title: "공동 밭 잡초 뽑기 거들기", why: "공동 밭 김매는 데 손이 모자라요." } },
         가을: f.harvested < f.planted ? { text: "거둘 게 산더미예요. 손 하나라도 아쉬워요.", cue: { kind: "field", work: "field_reap", alt: ["fields_help"], town: n.town, title: "공동 밭 가을걷이 거들기", why: "거둘 게 산더미라 손 하나라도 아쉬워요." } } : { text: "올해 거둘 건 다 거뒀어요. 곳간이 든든하네요.", cue: null },
         겨울: { text: "겨울엔 밭이 쉬어요. 연장이나 손보며 봄을 기다려요.", cue: null },
       }[w.season];

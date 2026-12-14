@@ -4954,7 +4954,7 @@
         add({ id: "meal", label: `따뜻한 식사 (금화 ${tm ? tm.price : "-"})`, min: 40, e: 0, hint: "끼니 하나 · 기력 +30", ok: !!tm, why: tm ? "" : "오늘은 밥을 지을 요리사가 없다" }); }
       add({ id: "cook", label: "고기 스튜 만들어 달라기 (고기 2, 금화 2)", min: 30, e: 0, hint: "든든한 스튜를 얻는다", ok: has(w, "meat", 2) && p.gold >= 2, why: "고기 2개와 금화 2닢이 필요하다" });
       add({ id: "drink", label: "술 한 잔 (금화 2)", min: 60, e: 2, hint: "옆자리 사람에게 소문을 듣는다", ok: p.gold >= 2 });
-      add({ id: "prices", label: "길손에게 다른 마을 시세 묻기 (금화 2)", min: 30, e: 1, hint: "가까운 두 마을의 넉넉한 것·모자란 것", ok: p.gold >= 2, why: "금화가 모자라다" });
+      add({ id: "prices", label: "여행자에게 다른 마을 시세 묻기 (금화 2)", min: 30, e: 1, hint: "가까운 두 마을의 넉넉한 것·모자란 것", ok: p.gold >= 2, why: "금화가 모자라다" });
       add({ id: "treat", label: "모두에게 한턱 (금화 15)", min: 60, e: 4, hint: "마을 사람들과 가까워지고 이름이 알려진다", ok: p.gold >= 15 });
       add({ id: "story", label: "내가 아는 이야기 들려주기", min: 60, e: 4, hint: "소문을 퍼뜨린다" });
     }
@@ -5316,13 +5316,13 @@
     } else if (id === "settle") { p.home = pl.town; text = `${jo(town.name, "이/가")} 이제 내 집이다. 집 앞마당을 밭으로 일굴 수 있다.`; w.record("travel", `${jo(p.name, "이/가")} ${jo(town.name, "에/에")} 자리를 잡았다`, { actor: p.id, town: pl.town, imp: 3, wr: 0.3 }); }
     return finish(w, text, def.min, def.e);
   }
-  /** 주점의 길손이 들려주는 가까운 두 마을의 시세: 이 마을보다 비싸게 팔릴 것과 넉넉한 것 (장부 ext.stockSeen에 적힌다) */
+  /** 주점의 여행자가 들려주는 가까운 두 마을의 시세: 이 마을보다 비싸게 팔릴 것과 넉넉한 것 (장부 ext.stockSeen에 적힌다) */
   function hearPrices(w, here) {
     const e = ext(w), [hx, hy] = TOWN_POS[here] || [0, 0]; e.stockSeen = e.stockSeen || {};
     const all = Object.values(w.towns).filter((t) => t.id !== here && !t.fallen && !t.border && TOWN_POS[t.id]).sort((a, b) => Math.hypot(TOWN_POS[a.id][0] - hx, TOWN_POS[a.id][1] - hy) - Math.hypot(TOWN_POS[b.id][0] - hx, TOWN_POS[b.id][1] - hy));
-    if (!all.length) return "길손이 없다. 주점이 한산하다.";
-    const note = (t) => { e.stockSeen[t.id] = { day: w.day, stock: { ...(t.stock || {}) }, ask: { ...(t.ask || {}) }, short: Object.keys(t.short || {}).filter((id) => t.short[id] >= 2), how: "주점 길손" }; };
-    // 길손은 가까운 마을부터, 그중에서도 값 좋은 물건이 있는 마을 얘기를 먼저 한다 (없으면 가까운 두 마을)
+    if (!all.length) return "여행자가 없다. 주점이 한산하다.";
+    const note = (t) => { e.stockSeen[t.id] = { day: w.day, stock: { ...(t.stock || {}) }, ask: { ...(t.ask || {}) }, short: Object.keys(t.short || {}).filter((id) => t.short[id] >= 2), how: "주점 여행자" }; };
+    // 여행자는 가까운 마을부터, 그중에서도 값 좋은 물건이 있는 마을 얘기를 먼저 한다 (없으면 가까운 두 마을)
     const old = { ...e.stockSeen }; all.forEach(note);
     const good = all.filter((t) => bestDeal(w, here, t.id, w.player ? w.player.gold : Infinity));
     for (const t of all) if (old[t.id]) e.stockSeen[t.id] = old[t.id]; else delete e.stockSeen[t.id];
@@ -5332,7 +5332,7 @@
       const d = bestDeal(w, here, t.id, w.player ? w.player.gold : Infinity), lots = Object.entries(t.stock || {}).filter(([id]) => ITEMS[id]).sort((a, b) => b[1] - a[1]).slice(0, 1).map(([id]) => ITEMS[id].name);
       return `${t.name}엔 ${lots.length ? jo(lots[0], "이/가") + " 넉넉하고" : "물건이 별로 없고"}${d ? `, ${ITEMS[d.id].name} 값이 좋다더라(여기 ${d.buy}닢, 거기선 ${d.sell}닢쯤)` : ", 딱히 비싼 건 없다더라"}`;
     });
-    return `길손이 들려준 이야기: ${lines.join(". ")}.`;
+    return `여행자가 들려준 이야기: ${lines.join(". ")}.`;
   }
   /** 여기서 사서 다른 마을(to)에 팔면 가장 남는 물건 (내가 아는 그 마을 재고로 셈한다) */
   function bestDeal(w, here, to, budget = Infinity) {

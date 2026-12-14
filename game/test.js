@@ -3587,7 +3587,7 @@
       const rate = plain.reduce((a, b) => a + b, 0) / 40;
       t.check(rate > 0.05 && rate < 0.6, `평소에는 가끔 (${Math.round(rate * 100)}%)`);
     } },
-    { id: "chores", name: "농부의 기다림: 순무가 자라는 동안 아침마다 짧은 일 (감자 더 심기 → 이웃 밭 김매기 → 산딸기 따다 주기)", run(t) {
+    { id: "chores", name: "농부의 기다림: 순무가 자라는 동안 아침마다 짧은 일 (감자 더 심기 → 이웃 밭 잡초 뽑기 → 산딸기 따다 주기)", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       e.missions = []; e.chore = null; p.job = "farmer"; const m = S.beginStory(W); m.step = 2;
       const morning = () => { W.clock = (8 - 6) * 60; };
@@ -3603,9 +3603,9 @@
       delete e.farm["9001"]; delete e.farm["9002"];
       W.day += 1; morning(); S.farmChores(W);
       const c2 = e.missions.find((x) => x.type === "chore" && !x.done);
-      t.check(c2 && c2.kind === "weed" && /김매기/.test(S.missionTitle(W, c2)), `이튿날: ${c2 && S.missionTitle(W, c2)}`);
+      t.check(c2 && c2.kind === "weed" && /잡초 뽑기/.test(S.missionTitle(W, c2)), `이튿날: ${c2 && S.missionTitle(W, c2)}`);
       e.works = e.works || {}; e.works.tend_field = { n: ((e.works.tend_field || {}).n || 0) + 1, best: 0.5 }; S.choreTick(W);
-      t.check(c2 && c2.done, "밭 가꾸기를 한 번 하면 김매기 끝");
+      t.check(c2 && c2.done, "밭 가꾸기를 한 번 하면 잡초 뽑기 끝");
       W.day += 1; morning(); S.farmChores(W);
       const c3 = e.missions.find((x) => !x.done && x.type === "fetch" && x.item === "berry");
       t.check(c3 && c3.from !== null, `사흘째: ${c3 && S.missionTitle(W, c3)}`);
@@ -3626,7 +3626,7 @@
       for (const x of Object.keys(W.towns)) W.towns[x].stock = x === home ? { salve: 40 } : {};
       for (const x of Object.keys(W.towns)) W.towns[x].ask = x === home ? { salve: 3 } : { salve: 12 };   /* 값은 파는 사람이 부른다(021): 넘치는 마을은 싸게, 없는 마을은 비싸게 부른다 */
       const r = G.doBuilding(W, pl(home, "tavern"), "prices"); S.storyTick(W);
-      t.check(m.step === 1 && /길손/.test(r.text) && /연고/.test(r.text), `주점: ${r.text}`);
+      t.check(m.step === 1 && /여행자/.test(r.text) && /연고/.test(r.text), `주점: ${r.text}`);
       const title = S.missionTitle(W, m), d = m.deal;
       t.check(d && d.id === "salve" && d.buy * d.n <= p.gold && d.sell > d.buy, `가진 돈으로 살 수 있는 거래: ${title}`);
       for (let i = 0; i < d.n; i++) G.doBuilding(W, pl(home, "market"), "buy:salve");
