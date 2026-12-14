@@ -213,6 +213,7 @@ function refocus() {
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !W || (e.target.closest && e.target.closest("input,select,textarea"))) return;
   if (!(win || bmenu || session || epView || letterOn)) return;
+  if (bmenu && bmenu.pick === "sim" && !win && ((window.Sims && Sims.running()) || bmenu.showing)) return;   /* 일터 화면: Esc는 그만두기(결과 판에선 닫기), Sims가 받는다 */
   e.preventDefault(); e.stopImmediatePropagation();
   if (letterOn) closeLetter(); else if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (epView) { epView = null; renderTalk(); refocus(); }
 }, true);
@@ -864,6 +865,7 @@ function renderTalk() {
   optFocus = -1;
   const ep = blockingEp();
   $("#game").classList.toggle("talking", !!(session || epView || ep || bmenu));   /* 대화 중엔 HUD를 접는다 */
+  if (!(bmenu && bmenu.pick === "sim")) craftOff();
   if (!session && !epView && !ep && !bmenu) { box.hidden = true; box.replaceChildren(); return; }   /* 숨길 때 비운다: 끝난 일 조작 화면(.simwrap)이 남아 있으면 휴대폰 조이스틱·단추가 계속 숨는다 */
   box.hidden = false;
   if (ep || epView) return renderEp(ep || epView);
@@ -913,30 +915,36 @@ function renderEp(ep) {
 
 // ------------------------------------------------------------ 건물
 function openMenu(pl) { if (busy()) return; path = []; keys.clear(); bmenu = { pl, result: null, pick: null }; renderTalk(); }
-function closeMenu() { if (window.Sims) Sims.stop(); bmenu = null; renderTalk(); renderAll(); refocus(); }
+function closeMenu() { if (window.Sims) Sims.stop(); bmenu = null; craftOff(); renderTalk(); renderAll(); refocus(); }
+/** 일터 화면 (전체 화면, 배치도대로): 일을 시작하면 마을 화면이 어두워지며 바뀐다 */
+function craftOff() { const c = $("#craft"); if (c && !c.hidden) { c.hidden = true; c.replaceChildren(); } }
 function renderMenu() {
   const pl = bmenu.pl, p = W.player;
   optFocus = -1;
   if (bmenu.pick === "sim") { // 업무 조작 화면: 진행 중에는 다시 그리지 않는다
-    if (window.Sims && Sims.running() && $("#talk .simwrap")) return;
-    const wk = bmenu.sim, host = h("div", { class: "simwrap" });
-    $("#talk").hidden = false; $("#talk").className = "frame talk sim";
-    $("#talk").replaceChildren(h("div", { class: "main full" }, host));
+    $("#talk").hidden = true;
+    if ($("#craft .simwrap") && ((window.Sims && Sims.running()) || bmenu.showing)) return;
+    const wk = bmenu.sim, host = h("div", { class: "simwrap" }), cr = $("#craft");
+    cr.replaceChildren(host); cr.hidden = false;
+    /* 끝나면 같은 화면 가운데에 결과 판. 닫으면 마을로 (건물 메뉴에서 시작했으면 그 메뉴로) */
+    const showResult = (text, anywhere) => {
+      bmenu.showing = true;
+      Sims.finish(host, text, () => { if (!bmenu) return craftOff(); bmenu.showing = false; bmenu.pick = null; bmenu.sim = null; craftOff();
+        if (anywhere) closeMenu(); else { bmenu.result = text; renderTalk(); } renderAll(); refocus(); });
+    };
     Sims.run(host, wk, A.workLv(p, wk), (res) => {
       if (!bmenu) return;
       const anywhere = !!bmenu.anywhere;
-      bmenu.pick = null; bmenu.sim = null;
       if (wk.ws) {   /* 일 단계의 미니게임 판: 끝나면 다음 단계로 (그만두면 일을 접는다) */
         const r = res ? G.wsGameDone(W, res.auto ? null : res.scores) : G.wsCancel(W);
-        if (anywhere || !r.done) { closeMenu(); if (r.text) toast(r.text, "good"); renderAll(); return; }
-        bmenu.result = r.text; renderMenu(); renderHotbar(true); renderHud(); refocus(); return;
+        renderHotbar(true); renderHud();
+        if (r.done && r.text) return showResult(r.text, anywhere);   /* 일 전체가 끝났다 */
+        bmenu.pick = null; bmenu.sim = null; closeMenu(); if (r.text) toast(r.text, "good"); renderAll(); return;   /* 다음 단계는 지도에서 */
       }
-      if (res) {
-        const r = G.finishWork(W, pl, wk.id, res.auto ? null : res.scores);
-        if (anywhere) { closeMenu(); toast(r.text, "good"); return; }
-        bmenu.result = r.text;
-      } else if (anywhere) { closeMenu(); return; }
-      renderMenu(); renderHotbar(true); renderHud(); refocus();
+      if (res) { const r = G.finishWork(W, pl, wk.id, res.auto ? null : res.scores); renderHotbar(true); renderHud(); return showResult(r.text, anywhere); }
+      bmenu.pick = null; bmenu.sim = null; craftOff();
+      if (anywhere) { closeMenu(); return; }
+      renderTalk(); renderHotbar(true); renderHud(); refocus();
     }, { client: wk.client ? A.workClient(W, p, wk) : null, vocab: wk.skill ? A.KNOW(wk.skill).vocab : null, me: p });
     return;
   }
