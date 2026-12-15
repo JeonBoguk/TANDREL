@@ -56,10 +56,10 @@
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   /* 말 고르기: 손님의 성격이 원하는 말투. 성격 수치 → 말투와 겉으로 보이는 기색 */
   const TONES = [
-    { id: "warm", name: "다정하게", trait: "kindness", cue: ["눈치를 보며 머뭇거린다", "작은 목소리로 겨우 말을 꺼낸다"] },
-    { id: "plain", name: "솔직하게", trait: "bravery", cue: ["팔짱을 끼고 본론을 기다린다", "단도직입적으로 묻는다"] },
-    { id: "polite", name: "정중하게", trait: "ambition", cue: ["고개를 꼿꼿이 들고 있다", "자기 체면을 신경 쓰는 눈치다"] },
-    { id: "calm", name: "차분하게", trait: "greed", cue: ["주위를 두리번거리며 불안해한다", "손익을 따지듯 말을 아낀다"] },
+    { id: "warm", name: "다정하게", say: "천천히 말씀하셔도 돼요.", trait: "kindness", cue: ["눈치를 보며 머뭇거린다", "작은 목소리로 겨우 말을 꺼낸다"] },
+    { id: "plain", name: "솔직하게", say: "바로 말씀드릴게요.", trait: "bravery", cue: ["팔짱을 끼고 본론을 기다린다", "단도직입적으로 묻는다"] },
+    { id: "polite", name: "정중하게", say: "귀한 걸음 해 주셨습니다.", trait: "ambition", cue: ["고개를 꼿꼿이 들고 있다", "자기 체면을 신경 쓰는 눈치다"] },
+    { id: "calm", name: "차분하게", say: "서두르지 않으셔도 됩니다.", trait: "greed", cue: ["주위를 두리번거리며 불안해한다", "손익을 따지듯 말을 아낀다"] },
   ];
 
   /* ================================================================ 일터 판 (B안: 탄 호두나무 바탕 · 크림색 테두리 상자 하나 · 도트 그림. 색은 UI '밤의 등불' 판과 같다)
@@ -820,16 +820,22 @@
     } },
     // ---------------------------------------------------------------- 말 고르기 (사람 대하기)
     talk: { name: "말 고르기", how: "손님의 기색을 보고 알맞은 말투를 고른다", play(ctx) {
+      /* 일터 화면에서는 평소 대화창(Sims.talkWin, ui.js)에 손님 얼굴과 기색을 띄우고 말을 고른다. 대화창이 없으면 상자 안 글 판 */
       const n = ctx.client, rounds = ctx.p.rounds || 2, tr = n ? n.traits : { kindness: 0.6, bravery: 0.5, ambition: 0.5, greed: 0.4 };
-      const rank = TONES.slice().sort((a, b) => tr[b.trait] - tr[a.trait]);
-      let r = 0, sum = 0; const box = el("div", { class: "simtalk" }); ctx.box.append(box);
+      const rank = TONES.slice().sort((a, b) => tr[b.trait] - tr[a.trait]), win = ctx.full && root.Sims.talkWin;
+      const who = n ? n.name : "손님", c = who.charCodeAt(who.length - 1), josa = c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? "은" : "는";
+      let r = 0, sum = 0, off = null; const box = win ? null : el("div", { class: "simtalk" }); if (box) ctx.box.append(box);
+      const close = () => { if (off) off(); off = null; };
       const round = () => {
-        const want = rank[r % 2 === 0 || rank[1] === undefined ? 0 : (Math.random() < 0.7 ? 0 : 1)], cue = want.cue[r % want.cue.length];
-        box.replaceChildren(el("p", null, `${n ? n.name : "손님"}${n ? "은(는)" : "은"} ${cue}.`), el("div", { class: "simchoices" }, shuffle(TONES).map((t) => el("button", { type: "button", class: "wbtn", onclick: () => {
-          sum += t === want ? 1 : t === rank[1] ? 0.5 : 0; r++; if (r >= rounds) ctx.done(sum / rounds); else round(); } }, t.name))));
+        const want = rank[r % 2 === 0 || rank[1] === undefined ? 0 : (Math.random() < 0.7 ? 0 : 1)], cue = want.cue[r % want.cue.length], opts = shuffle(TONES);
+        const pick = (t) => { if (!t) return; sum += t === want ? 1 : t === rank[1] ? 0.5 : 0; r++; ctx.prog(r / rounds); if (r >= rounds) { close(); ctx.done(sum / rounds); } else round(); };
+        const text = `${who}${josa} ${cue}.`;
+        ctx.num((k) => pick(opts[k - 1]));
+        if (win) { close(); off = win({ who: n, sub: ctx.step.name, text, choices: opts.map((t) => [t.say, t.name]), pick: (i) => pick(opts[i]) }); }
+        else box.replaceChildren(el("p", null, text), el("div", { class: "simchoices" }, opts.map((t) => el("button", { type: "button", class: "wbtn", onclick: () => pick(t) }, t.name))));
       };
       round();
-      return () => {};
+      return close;
     } },
     // ---------------------------------------------------------------- 살피기: 돋보기로 훑어 찾는다 (진료는 아픈 부위, 그 밖엔 물건 줄에서 다른 하나)
     observe: { name: "살피기", how: "돋보기를 옮겨 가며 살피고, 찾으면 누른다", play(ctx) {
