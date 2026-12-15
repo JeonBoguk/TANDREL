@@ -535,6 +535,11 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     const go = (x, y, r, ax, ay, h) => ({ snap: !!t, label: s.name, at: [ax, ay, h], run: () => goDo(x, y, r, () => { const wa = G.wsHere(W, Math.floor(ax), Math.floor(ay), s.who ?? null); if (wa) wsRun(wa); }) });
     if (t) return go(tx + 0.5, ty + 0.5, 1.2, tx + 0.5, ty + 0.5, 16);
     if (s && s.armed && s.mode === "world" && s.who !== undefined && s.who !== null && hit && hit.npc === s.who && hit.k) return go(hit.k.x, hit.k.y, 1.6, hit.k.x, hit.k.y, 34);
+    if (s && s.armed && s.mode === "world" && (s.do === "carry" || s.do === "search")) {   /* 그곳에서 하는 단계(나르기 · 뒤지기): 그 자리나 그 건물을 누르면 앞까지 걸어가서 한다 */
+      const bPl = hit && hit.building ? G.MAP.places.find((q) => q.b === hit.building.id) : null;
+      const k = s.spots.findIndex((sp, i) => !(s.tried || []).includes(i) && (Math.hypot(sp.x - wx, sp.y - wy) < 2 || (bPl && Math.hypot(bPl.x + 0.5 - sp.x, bPl.y + 0.5 - sp.y) < 1)));
+      if (k >= 0) { const sp = s.spots[k]; return { snap: true, label: s.do === "search" ? "뒤지기" : s.name, at: [sp.x, sp.y, 20], run: () => goDo(sp.x, sp.y + 1, 1.2, () => { const wa = G.wsHere(W, Math.floor(sp.x), Math.floor(sp.y), null); if (wa) wsRun(wa); }) }; }
+    }
   }
   if (G.objAt(W, tx, ty) === G.O.GATE && G.gateTown(tx, ty) !== null) { const gt = G.gateTown(tx, ty); return { snap: true, label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", at: [tx + 0.5, ty + 0.5, 22], run: () => gateGo(tx, ty, gt) }; }   /* 문 칸을 가리키면 문간의 가축보다 문 먼저 */
   if (tool && tool.act === "throw" && hit && hit.animal) { const a = hit.animal; return { label: "던지기", at: [a.x, a.y, 18], run: () => { const r = G.throwAt(W, a.x, a.y, item); if (r) toast(r); renderHotbar(true); renderHud(); } }; }

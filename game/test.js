@@ -480,6 +480,7 @@
       t.check(m.trial && m.trial.length === 3 && m.trial[0].job === "farmer" && /마을 일 거들기 1\/4/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
       for (let i = 0; i < 3; i++) {
         const tw = S.trialWork(W), pl = G.MAP.places.find((q) => q.town === p.town && q.kind === tw.place);
+        for (const id of (m.trial[i].wild || [])) G.give(W, id, tw.needs[id]);   /* 들 재료는 직접 캐 온다 (trialwild) */
         const o = G.buildingMenu(W, pl).find((x) => x.id === "wk:" + tw.id);
         t.check(o && o.ok, `${A.JOBS[tw.job].name} 일터에 ‘${o ? o.label : "?"}’`);
         p.energy = 100; G.finishWork(W, pl, tw.id, null); S.storyTick(W);
@@ -1867,6 +1868,43 @@
       m.ill = null; A.fallIll(W, m, "hurt", "밭일하다");
       t.check(m.ill && m.ill.part === "leg", `밭에서 다치면 다리: ${m.ill && m.ill.part}`);
       m.ill = null;
+    } },
+    { id: "trialwild", name: "거들기의 들 재료: 연고 만들기를 거들 땐 약초는 직접 캐 오고(안내가 약초 자리를 가리킨다) 풀섬유만 받는다. 겨울엔 다 받는다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), d0 = W.day;
+      const save = { job: p.job, missions: e.missions, inv: { ...e.inv } }; e.missions = []; p.job = "hand";
+      W.day = Math.floor(W.day / A.DPY) * A.DPY + 5;
+      const m0 = S.beginStory(W), sn = W.residents(p.town, true).find((n) => n.job === "alchemist");
+      const m = { ...m0, trial: m0.trial.map((x, i) => (i === 1 ? { job: "alchemist", wid: "brew_salve", senior: sn ? sn.id : null, sname: sn ? sn.name : null, wild: ["herb"] } : x)) };   /* 단계는 미션마다 한 번 짜 두므로 새 미션으로 */
+      e.missions[e.missions.indexOf(m0)] = m;
+      const pl = G.MAP.places.find((q) => q.town === p.town && q.kind === "temple"); t.standAt(pl.x, pl.y + 8);
+      delete e.inv.herb; delete e.inv.fiber;
+      const tw = S.trialWork(W); p.energy = 100; G.finishWork(W, G.MAP.places.find((q) => q.town === p.town && q.kind === tw.place), tw.id, null); S.storyTick(W);
+      t.check(m.step === 1 && !e.inv.herb && e.inv.fiber >= 1, `약초는 안 주고 풀섬유만 준다 (약초 ${e.inv.herb || 0}, 풀섬유 ${e.inv.fiber || 0})`);
+      t.check(/약초 캐 오기 \(0\/2\)/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
+      const g = S.missionGoal(W, m);
+      t.check(g && (/약초 캐기/.test(g.label) || /연금술사 일터/.test(g.label)), `안내: ${g && g.label}`);
+      G.give(W, "herb", 2);
+      t.check(/연고 만들기/.test(S.missionTitle(W, m)) && /일터/.test(S.missionGoal(W, m).label), `다 캐면 일터로: ${S.missionTitle(W, m)}`);
+      W.day = Math.floor(W.day / A.DPY) * A.DPY + 3 * A.DPS + 5;   /* 겨울: 캘 수 없으니 거들 일에 들 재료를 따로 두지 않는다 */
+      e.missions = []; const mw = S.beginStory(W);
+      t.check(W.season === "겨울" && mw.trial.every((x) => !x.wild), "겨울엔 들 재료도 챙겨 준다");
+      p.job = save.job; e.missions = save.missions; e.inv = save.inv; W.day = d0;
+    } },
+    { id: "gossiptrust", name: "남 얘기 캐기: 나를 믿는 만큼만 털어놓고(가족 · 친한 사람의 허물은 더 깊이 믿어야), 한 사람에게 하루 한 번만", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      const ad = t.npcs((x) => A.isAdult(x)), n = ad[0], kin = (x) => x.id === n.spouse || n.children.includes(x.id) || n.parents.includes(x.id) || x.lover === n.id;
+      const z = ad.find((x) => x !== n && !kin(x)); n.rel[z.id] = 0;
+      W.record("theft", `${jo(z.name, "이/가")} 장터에서 금화를 훔쳤다`, { actor: z.id, target: null, town: z.town, imp: 4, sent: -6 });
+      const evo = W.events[W.events.length - 1];
+      n.mem = []; n.known.delete(evo.id); W.remember(n, evo, true); p.known.delete(evo.id); n.rel[z.id] = 0;   /* 이 일 하나만 아는, 그 사람에게 마음이 없는 사람으로 */
+      (e.met = e.met || {})[n.id] = W.day - 2; p.rel[n.id] = 10; p.rel[z.id] = 1;   /* 물어볼 사람 목록은 내가 아는 사람에서 */
+      const ask = () => { const r = t.talkPick(n, ["…에 대해", z.name]);  return r.s.lines.filter((l) => l.who === "npc").map((l) => l.text).join(" "); };
+      n.rel[p.id] = 0; const said0 = ask();
+      t.check(!p.known.has(evo.id) && /함부로|제 입으로/.test(said0), `나를 덜 믿으면 허물을 말하지 않는다: ${said0.slice(-60)}`);
+      n.rel[p.id] = 30; const said1 = ask();
+      t.check(p.known.has(evo.id), `믿음이 쌓이면 털어놓는다: ${said1.slice(-60)}`);
+      p.known.delete(evo.id); const said2 = ask();
+      t.check(!p.known.has(evo.id) && /오늘은/.test(said2), `같은 날 또 물으면 그만한다: ${said2.slice(-40)}`);
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
