@@ -1828,6 +1828,26 @@
       const names = doms.map((d) => A.makeJobDef(W, { id: "t_rw_" + d, name: "시험", noun: "약초", domain: [d] }).work.steps.filter(A.isCraft).map((x) => A.stepView(x).name)).flat();
       t.check(names.every((n) => !vague.test(n)), `새 직업 손맛 단계: ${names.join(", ")}`);
     } },
+    { id: "worktook", name: "단계 일의 재료는 시작할 때 묶인다: 도중에 팔아도 헛일이 되지 않고, 그만두면 돌려받는다", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      A.setJob(p, "blacksmith"); p.energy = 100; e.ws = null;
+      const fg = t.placeOf("forge") || G.MAP.places.find((q) => q.town === p.town && G.buildingMenu(W, q).some((o) => o.id === "wk:forge_axe"));
+      if (!fg) { t.note("대장간 없음"); return; }
+      t.standAt(fg.x, fg.y);
+      e.inv.wood = 2; e.inv.stone = 4; const axe0 = e.inv.axe || 0;
+      G.doBuilding(W, fg, "wk:forge_axe");
+      t.check(e.ws && !e.inv.wood && !e.inv.stone, `시작하면 재료를 가져간다: 나무 ${e.inv.wood || 0} · 돌 ${e.inv.stone || 0}`);
+      const c = G.wsCancel(W);
+      t.check(e.inv.wood === 2 && e.inv.stone === 4 && /돌려받았다/.test(c.text), `그만두면 돌려받는다: ${c.text}`);
+      G.doBuilding(W, fg, "wk:forge_axe");
+      e.inv.stone = 0;   /* 도중에 돌을 다 팔았다 해도 */
+      e.ws.i = 1; e.ws.steps[0].skip = true;
+      const r = G.wsGameDone(W, [0.95, 0.95]);
+      t.check(!e.ws && (e.inv.axe || 0) > axe0, `도끼가 나온다: ${r.text}`);
+      e.inv.wood = 1;
+      const r2 = G.doBuilding(W, fg, "wk:forge_axe");
+      t.check(!e.ws && e.inv.wood === 1, `재료가 모자라면 시작하지 않는다: ${r2 && r2.text}`);
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
@@ -2823,6 +2843,7 @@
       t.check(!G.buildingMenu(W, market).find((v) => v.id === "wk:bake").ok, "밀이 없으면 빵을 못 굽는다");
       G.give(W, "wheat", 2);
       t.check(!!G.doBuilding(W, market, "wk:bake").sim, "메뉴에서 고르면 조작 화면이 열린다");
+      G.wsCancel(W); t.check((t.e().inv.wheat || 0) >= 2, "접으면 묶였던 밀을 돌려받는다");   /* 아래는 finishWork를 바로 부른다 */
       let b0 = t.e().inv.bread || 0, r = G.finishWork(W, market, "bake", [1, 1, 0.95, 1]);
       t.check((t.e().inv.bread || 0) - b0 === 8 && W.events.some((e) => e && e.kind === "masterwork" && e.actor === p.id), `잘하면 걸작: ${r.text}`);
       G.give(W, "wheat", 2); b0 = t.e().inv.bread || 0; r = G.finishWork(W, market, "bake", [0.5, 0.5, 0.5, 0.5]);

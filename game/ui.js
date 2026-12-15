@@ -49,19 +49,34 @@ const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) 
 function slotsList() { try { return JSON.parse(store.get(SLOT_INDEX)) || []; } catch (e) { return []; } }
 function writeSlots(l) { try { store.set(SLOT_INDEX, JSON.stringify(l)); } catch (e) {} }
 function newSlotId() { return Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
+/* 저장 칸은 gzip으로 줄여 둔다: 이 사이트의 저장 공간(약 5MB)을 모든 칸이 나눠 쓰는데, 세계는 10년이면 2MB쯤 된다. 앞에 "gz:"가 없는 옛 저장도 그대로 읽는다 */
+async function packSave(text) {
+  if (!window.CompressionStream) return text;
+  const b = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return "gz:" + btoa(s);
+}
+async function unpackSave(t) {
+  if (!t.startsWith("gz:")) return t;
+  const b = Uint8Array.from(atob(t.slice(3)), (c) => c.charCodeAt(0));
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+let saving = Promise.resolve(), saveWarned = false;
 function autosave() {
   if (!W || sandbox) return;   /* 시험 싸움 중엔 저장하지 않는다 */
   if (!slotId) slotId = newSlotId();
-  try {
-    const data = W.serialize(), p = W.player;
-    store.set(SLOT_PREFIX + slotId, data);
-    const l = slotsList().filter((x) => x.id !== slotId);
-    l.unshift({ id: slotId, name: W.name, seed: W.seed, date: W.date(), clock: G.clockText(W), player: p ? p.name + (p.alive ? "" : " (사망)") : "", job: p && p.alive ? W.jobName(p) : "", nations: new Set(Object.values(W.towns).map((t) => t.nation)).size, savedAt: Date.now(), size: data.length });
-    writeSlots(l);
-    autoNote = `자동 저장됨 · ${W.date()} ${G.clockText(W)}`;
-  } catch (e) { autoNote = "브라우저 저장 공간이 부족해 자동 저장하지 못했다. 저장 칸 몇 개를 지워 줘."; }
+  const id = slotId, p = W.player, data = W.serialize(), when = `${W.date()} ${G.clockText(W)}`;
+  const meta = { id, name: W.name, seed: W.seed, date: W.date(), clock: G.clockText(W), player: p ? p.name + (p.alive ? "" : " (사망)") : "", job: p && p.alive ? W.jobName(p) : "", nations: new Set(Object.values(W.towns).map((t) => t.nation)).size, savedAt: Date.now() };
+  saving = saving.then(() => packSave(data)).then((packed) => {   /* 차례대로: 앞선 저장이 나중 저장을 덮지 않게 */
+    store.set(SLOT_PREFIX + id, packed);
+    writeSlots([{ ...meta, size: packed.length }, ...slotsList().filter((x) => x.id !== id)]);
+    autoNote = `자동 저장됨 · ${when}`; saveWarned = false;
+  }).catch(() => {   /* 실패해도 앞서 저장된 것은 그대로 남는다. 모르고 창을 닫지 않게 한 번 알린다 */
+    autoNote = "브라우저 저장 공간이 부족해 자동 저장하지 못했다. 저장 칸 몇 개를 지워 줘.";
+    if (!saveWarned) { saveWarned = true; toast(autoNote, "warn"); }
+  });
 }
-function loadSlotLocal(id) { try { const t = store.get(SLOT_PREFIX + id); return t ? A.World.deserialize(t) : null; } catch (e) { return null; } }
+async function loadSlotLocal(id) { try { const t = store.get(SLOT_PREFIX + id); return t ? A.World.deserialize(await unpackSave(t)) : null; } catch (e) { return null; } }
 function loadAuto() { // 옛 자동 저장을 저장 칸 하나로 옮긴다
   const old = store.get(AUTO_KEY);
   if (old && !slotsList().length) { try { const w = A.World.deserialize(old); slotId = newSlotId(); W = w; autosave(); store.del(AUTO_KEY); return w; } catch (e) {} }
@@ -2266,7 +2281,7 @@ function winHelp() {   /* 수첩 '안내' 장: 왼쪽 쪽 조작(키보드 그�
   return [spread(left, right)];
 }
 /* 태어나기. 이 세계에 이미 내 인물이 있었다면(죽었거나 바꾸려는 경우) 기본은 '새로운 세계에서 처음부터'.
- * 새 세계는 새 저장 칸에 만든다(칸이 가득 차면 지금 칸을 덮는다). 원하면 '이 세계에서 이어 살기'도 고를 수 있다. */
+ * 새 세계는 새 저장 칸에 만든다(칸이 가득 차면 만들지 않고 하나를 지우라고 알린다). 원하면 '이 세계에서 이어 살기'도 고를 수 있다. */
 let bornMode = null;
 // ------------------------------------------------------------ 직업 만들기
 let jmDraft = null;
@@ -2459,11 +2474,12 @@ function winBorn() {
       natCols((t) => {
         if (iv.busy) return;
         if (mode !== "new") { next({ town: t.id, step: "name" }); return; }
+        if (slotsList().length >= MAX_SLOTS) { toast(`저장 칸이 가득 찼다 (${MAX_SLOTS}개). 불러오기에서 하나를 지워 줘.`, "warn"); return; }   /* 지금 세계를 덮어쓰지 않는다 */
         iv.busy = true; renderWin();
         setTimeout(() => {
           if (W.player && W.player.alive) autosave(); // 떠나는 세계는 제 칸에 남는다
           const seed = iv.seed || randSeed();
-          if (slotsList().length < MAX_SLOTS || !slotId) slotId = newSlotId();
+          slotId = newSlotId();
           setWorld(freshWorld(seed, "탄드렐"), `새 세계 · 시드 ${seed}`);
           bornMode = null; iv = { mode: W.player ? "new" : "here", step: "name", town: t.id };
           if (!W.player) iv.mode = "here";
@@ -2923,7 +2939,7 @@ function renderTitle() {
   const back = h("button", { class: "mirback", type: "button", title: "처음으로", "aria-label": "처음으로", onclick: () => { titlePanel = "main"; renderTitle(); } }, "<");
   let body;
   if (titlePanel === "main") body = h("div", { class: "tmenu" },
-    slots.length ? h("button", { class: "tbtn gold", type: "button", onclick: () => { const w = loadSlotLocal(slots[0].id); if (w) { slotId = slots[0].id; startWorld(w, `이어하기 · ${slots[0].name}`); } } }, "이어하기", h("small", null, `${slots[0].name} · ${slots[0].date}${slots[0].player ? " · " + slots[0].player : ""}`)) : null,
+    slots.length ? h("button", { class: "tbtn gold", type: "button", onclick: async () => { const w = await loadSlotLocal(slots[0].id); if (w) { slotId = slots[0].id; startWorld(w, `이어하기 · ${slots[0].name}`); } } }, "이어하기", h("small", null, `${slots[0].name} · ${slots[0].date}${slots[0].player ? " · " + slots[0].player : ""}`)) : null,
     h("button", { class: "tbtn", type: "button", onclick: (ev) => { if (slots.length >= MAX_SLOTS) { titlePanel = "new"; renderTitle(); } else newSeedWorld(randSeed(), ev.currentTarget); } }, "새 게임 시작하기"),   /* 이름·시드는 묻지 않는다. 시드는 설정에서 복사 */
     h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "load"; renderTitle(); } }, "불러오기", h("small", null, `저장 칸 ${slots.length}/${MAX_SLOTS}`)),
     h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "settings"; renderTitle(); } }, "설정"),
@@ -2935,8 +2951,8 @@ function renderTitle() {
     if (!slots.some((x) => x.id === selSlot)) selSlot = slots.length ? (slots.find((x) => x.id === slotId) || slots[0]).id : null;
     const sel = slots.find((x) => x.id === selSlot), full = slots.length >= MAX_SLOTS;
     const ico = (name, label, go, off) => h("button", { class: "ticon", type: "button", title: label, "aria-label": label, disabled: !!off, onclick: go }, h("img", { src: `ui/ic_${name}.png`, alt: "" }));
-    const load = () => { const w = loadSlotLocal(sel.id); if (!w) { toast("이 저장을 읽지 못했다.", "warn"); return; } slotId = sel.id; startWorld(w, `불러옴 · ${sel.name}`); };
-    const share = () => { const seed = sel.seed || (loadSlotLocal(sel.id) || {}).seed; if (!seed) return; const done = () => { shareMsgT = `시드 ${seed} 복사함`; renderTitle(); }; if (navigator.clipboard) navigator.clipboard.writeText(String(seed)).then(done, done); else done(); };
+    const load = async () => { const w = await loadSlotLocal(sel.id); if (!w) { toast("이 저장을 읽지 못했다.", "warn"); return; } slotId = sel.id; startWorld(w, `불러옴 · ${sel.name}`); };
+    const share = async () => { const seed = sel.seed || ((await loadSlotLocal(sel.id)) || {}).seed; if (!seed) return; const done = () => { shareMsgT = `시드 ${seed} 복사함`; renderTitle(); }; if (navigator.clipboard) navigator.clipboard.writeText(String(seed)).then(done, done); else done(); };
     const bar = barMode === "seed" ? [h("input", { class: "field num", id: "seedIn", type: "number", min: 1, max: 999999, placeholder: "받은 시드", "aria-label": "받은 시드" }),
         h("button", { class: "wbtn gold", type: "button", disabled: full, onclick: (ev) => { const v = parseInt($("#seedIn").value, 10); if (v >= 1 && v <= 999999) newSeedWorld(v, ev.currentTarget); } }, "시작하기"),
         h("button", { class: "link small", type: "button", onclick: () => { barMode = null; renderTitle(); } }, "취소")]
@@ -2976,11 +2992,11 @@ function bootErr(e) {   /* 화면에 오류 한 줄: 어디서 멈췄는지 사�
   el.textContent = "오류: " + String(e && (e.message || e)).slice(0, 160) + " (" + String(e && e.stack || "").split(String.fromCharCode(10)).slice(1, 4).map((x) => x.trim().replace(/https?:[^ )]*\//, "")).join(" ← ").slice(0, 240) + ")";
 }
 window.addEventListener("error", (ev) => bootErr(ev.error || ev.message));
-function boot(data) {
+async function boot(data) {
   let w = null;
   if (data && data.save) try { w = A.World.deserialize(data.save); } catch (e) {}
   if (!w) w = loadAuto();
-  if (!w) { const sl = slotsList()[0]; if (sl) { w = loadSlotLocal(sl.id); if (w) slotId = sl.id; } } // 배경으로 보여 줄 최근 세계
+  if (!w) { const sl = slotsList()[0]; if (sl) { w = await loadSlotLocal(sl.id); if (w) slotId = sl.id; } } // 배경으로 보여 줄 최근 세계
   let fresh = !w;
   if (!w) w = freshWorld(1, "탄드렐");
   view = new WorldView($("#world"), { onClick: onWorldClick, hasPlayer: playing, fast: () => mouseMode() && playing() && !titleOpen });
@@ -3000,5 +3016,6 @@ function boot(data) {
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => ({ save: W ? W.serialize() : null }));
-if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data ? hot.data : {});
+const bootSafe = (d) => boot(d).catch(bootErr);   /* boot가 기다리는 동안(저장 풀기) 난 오류도 화면에 */
+if (hot && hot.ready) hot.ready(bootSafe); else bootSafe(hot && hot.data ? hot.data : {});
 })();

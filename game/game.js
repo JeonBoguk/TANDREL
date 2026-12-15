@@ -4437,8 +4437,11 @@
   function startWs(w, pl, wk) {
     const e = ext(w), p = w.player, plan = planSteps(w, pl, wk), town = w.towns[pl.town];
     const none = plan.find((x) => x.none); if (none) return { text: `${none.none}. 지금은 ${wk.name}${jo(wk.name, "을/를").slice(wk.name.length)} 할 수 없다.` };
+    if (Object.entries(wk.needs || {}).some(([id, n]) => !has(w, id, n))) return { text: "재료가 모자라다" };
     const client = wk.client ? A.workClient(w, p, wk) : null;
     const ws = e.ws = { wid: wk.id, job: wk.job, name: wk.name, town: pl.town, place: pl.kind, x: pl.x + 0.5, y: pl.y + 0.5, i: 0, steps: plan, scores: [], given: {}, used: {}, lent: {}, bare: false, client: client ? client.id : null, night: wsNight(w) };
+    for (const [id, n] of Object.entries(wk.needs || {})) take(w, id, n);
+    ws.took = { ...(wk.needs || {}) };   /* 재료는 시작할 때 일에 묶는다: 도중에 팔거나 다른 데 써서 끝에 헛일이 되지 않게. 그만두면 돌려받는다 */
     for (const s of plan) if (s.chance !== undefined && w.rng.next() >= s.chance + (ws.night ? 0.2 : 0)) s.skip = true;
     if (plan.some((s) => s.thief)) {   /* 순찰의 도둑은 주사위가 아니라 이 마을에서 실제로 훔치고 아직 안 잡힌 사람이다. 없으면 조용히 돌고 끝난다 */
       const t = thiefAtLarge(w, pl.town);
@@ -4672,7 +4675,8 @@
     const g0 = p.gold;
     e.roundNight = !!ws.night; /* 밤에 시작한 일은 밤일로 센다 (경비병의 밤 순찰) */
     const quiet = ws.steps.some((s) => s.skip), wk2 = quiet && wk.effects ? { ...wk, effects: { ...wk.effects, record: undefined, fame: undefined } } : wk;   /* 일이 일어나지 않았으면 기록 · 명성도 없다 */
-    const r = finishWork(w, pl, wk2, scores, null, null, ws.auto);
+    const r = finishWork(w, pl, ws.took ? { ...wk2, needs: undefined } : wk2, scores, null, null, ws.auto);   /* 재료는 시작할 때 이미 가져갔다 (옛 저장의 일은 끝에서 가져간다) */
+    if (ws.took && r.q !== undefined) ws.took = null;   /* 만들었으면 재료는 쓰였다. 못 만들었으면 아래에서 돌려받는다 */
     let text = r.text || "";
     if (ws.bare && p.gold > g0) { const cut = Math.max(1, Math.round((p.gold - g0) * 0.2)); p.gold -= cut; text += ` 맨손이라 품삯에서 ${cut}닢이 빠졌다.`; }
     return { ...r, text: text + wsReturn(w, ws) };
@@ -4680,6 +4684,9 @@
   /** 남은 given을 돌려받고 빌린 도구를 돌려준다. 잃은 도구는 값을 문다 (7장 제안) */
   function wsReturn(w, ws) {
     const p = w.player, out = [];
+    const back = Object.entries(ws.took || {}).filter(([id, n]) => n > 0 && ITEMS[id]);
+    for (const [id, n] of back) give(w, id, n);
+    if (back.length) out.push(`쓰지 않은 재료를 돌려받았다 (${back.map(([id, n]) => `${ITEMS[id].name} ${n}`).join(" · ")}).`);
     for (const [id, n] of Object.entries(ws.given || {})) { const k = Math.min(ext(w).inv[id] || 0, n - ((ws.used || {})[id] || 0)); if (k > 0) { take(w, id, k); out.push(`남은 ${ITEMS[id].name} ${k}개를 돌려줬다.`); } }
     for (const id of Object.keys(ws.lent || {})) {
       if (take(w, id, 1)) out.push(`빌린 ${jo(ITEMS[id].name, "을/를")} 돌려줬다.`);
