@@ -961,7 +961,7 @@ function renderMenu() {
       bmenu.pick = null; bmenu.sim = null; craftOff();
       if (anywhere) { closeMenu(); return; }
       renderTalk(); renderHotbar(true); renderHud(); refocus();
-    }, { client: wk.client ? A.workClient(W, p, wk) : null, vocab: wk.skill ? A.KNOW(wk.skill).vocab : null, me: p });
+    }, { client: wk.client ? A.workClient(W, p, wk) : null, vocab: wk.skill ? A.KNOW(wk.skill).vocab : null, me: p, cond: G.workCond(W, p, wk) });
     return;
   }
   const inv = pl.kind === "house" ? G.inviteAt(W, G.MAP.buildings[pl.b]) : null;

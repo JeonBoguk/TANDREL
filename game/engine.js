@@ -1995,6 +1995,7 @@
     if (n.ill || !n.alive) return;
     const I = ILLS[id];
     n.ill = { id, since: w.day, until: w.day + w.rng.randint(I.days[0], I.days[1]), care: 0 };
+    if (I.hurt) n.ill.part = /쇠|불|대장/.test(why) ? "hand" : /밭|걷|넘어/.test(why) ? "leg" : "arm";   // 다친 곳 (진료 화면에 그 부위가 나온다)
     if (id === "cold" && n.controller !== "player") return; // 고뿔은 소식거리가 아니다
     const text = I.hurt ? `${jo(n.name, "이/가")} ${why || "일하다"} 다쳐 한동안 쉬게 되었다` : `${jo(n.name, "이/가")} ${I.name}${jo(I.name, "으로/로").slice(I.name.length)} 앓아누웠다`;
     w.record("ill", text, { target: n.id, town: n.town, imp: 2, wr: 0.05, notify: kinIn(w, n).map((m) => m.id), data: { ill: id } });

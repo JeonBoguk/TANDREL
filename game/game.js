@@ -4193,6 +4193,14 @@
     steps: () => null,
   };
   function registerSim(id, fn) { SIMS[id] = fn; }
+  /** 한 판의 형편 (docs/WORK_LOOP.md 3장): 날씨 · 철 · 밤 · 잔치 · 손님 주문이 미니게임 값과 장면 소품을 바꾼다.
+   *  주사위가 아니라 세계의 형편이라 같은 때 같은 일은 같은 형편이다 (돌발만 sims.js가 몇 판에 한 번 정한다) */
+  function workCond(w, p, wk) {
+    const k = w.weather && w.weather.kind, out = Object.keys(wk.gives || {})[0];
+    const order = out ? ext(w).missions.find((m) => !m.done && m.order && m.item === out) : null;
+    return { cold: w.season === "겨울" || k === "눈", snow: k === "눈", rain: k === "비" || k === "폭풍", night: isNight(w),
+      feast: !!(w.festivalToday || {})[p.town], order: order ? { who: (w.npcs[order.from] || {}).name || "" } : null };
+  }
   /* 일터의 작은 일: 같은 일을 되풀이해도 가끔 다른 일이 끼어든다. 열에 셋쯤, 같은 종류가 연달아 나오지 않게.
    *  구경꾼의 칭찬과 팁 · 손님의 주문(만든 물건을 갖다주면 시장보다 후하게) · 손이 잘 풀리는 날(솜씨) · 연장 말썽(20분 늦음) · 옆자리의 소문 */
   const WORK_EVENTS = {
@@ -5591,7 +5599,7 @@
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,
-    buildingMenu, doBuilding, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
+    buildingMenu, workCond, doBuilding, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
     fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };

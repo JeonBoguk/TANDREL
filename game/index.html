@@ -299,15 +299,6 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .simtalk { display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; }
 .simtalk p { margin: 0; }
 .simchoices { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.simgrid { display: grid; grid-template-columns: repeat(6, auto); gap: 6px; justify-content: center; }
-.simcell { background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r1); padding: 2px; min-width: var(--tap); min-height: var(--tap); display: grid; place-items: center; }
-.simcell:hover { border-color: var(--accent); }
-.simshow { display: flex; gap: 10px; align-items: center; justify-content: center; min-height: 60px; }
-.simdict { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
-.simdict .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; }
-.simtime { height: 3px; background: var(--line-2); align-self: stretch; width: 100%; }
-.glyph { image-rendering: pixelated; }
-@media (max-width: 480px) { .simgrid { grid-template-columns: repeat(4, auto); } }
 /* 일터 화면 (전체 화면, 배치도 1~9): 장면이 화면을 채우고 종이 판들이 네 귀퉁이와 위 가운데에 놓인다 */
 /* 일터 전체 화면 (B안): 탄 호두나무 바탕, 크림색 글, 가운데 크림색 테두리 상자 하나 ('밤의 등불' 판과 같은 색). 글줄은 상자 폭에 맞춘다 */
 .craft { position: absolute; inset: 0; z-index: 7; background: #17110c; color: #efe7d2; font-family: "Galmuri11", var(--font); animation: craftin 0.35s ease-out;

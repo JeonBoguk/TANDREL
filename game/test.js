@@ -1848,6 +1848,26 @@
       const r2 = G.doBuilding(W, fg, "wk:forge_axe");
       t.check(!e.ws && e.inv.wood === 1, `재료가 모자라면 시작하지 않는다: ${r2 && r2.text}`);
     } },
+    { id: "workcond", name: "한 판의 형편: 겨울 · 눈 · 비 · 밤 · 잔치 · 손님 주문이 미니게임에 넘어가고, 다친 곳은 다칠 때 부위가 적힌다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), wk = { id: "x", gives: { axe: 1 } };
+      const was = { day: W.day, weather: W.weather, clock: W.clock, fest: W.festivalToday };
+      const toSeason = (name) => { while (W.season !== name) W.day++; };
+      toSeason("겨울"); W.weather = { kind: "눈", day: W.day }; W.clock = 1100; W.festivalToday = { [p.town]: "겨울 잔치" };
+      let c = G.workCond(W, p, wk);
+      t.check(c.cold && c.snow && !c.rain && c.night && c.feast && !c.order, `겨울 눈 오는 잔치 날 밤: ${JSON.stringify(c)}`);
+      toSeason("여름"); W.weather = { kind: "비", day: W.day }; W.clock = 300; W.festivalToday = {};
+      const n = W.npcs.find((x) => x.alive && x.controller !== "player");
+      e.missions.push({ type: "fetch", item: "axe", n: 1, from: n.id, reward: 9, order: true, done: false });
+      c = G.workCond(W, p, wk);
+      t.check(!c.cold && c.rain && !c.night && !c.feast && c.order && c.order.who === n.name, `여름 비 낮, ${n.name}의 도끼 주문: ${JSON.stringify(c)}`);
+      e.missions.pop(); Object.assign(W, { day: was.day, weather: was.weather, clock: was.clock, festivalToday: was.fest });
+      const m = W.npcs.find((x) => x.alive && !x.ill && x.controller !== "player" && x !== n);
+      A.fallIll(W, m, "hurt", "쇠를 다루다");
+      t.check(m.ill && m.ill.part === "hand", `대장간에서 다치면 손: ${m.ill && m.ill.part}`);
+      m.ill = null; A.fallIll(W, m, "hurt", "밭일하다");
+      t.check(m.ill && m.ill.part === "leg", `밭에서 다치면 다리: ${m.ill && m.ill.part}`);
+      m.ill = null;
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
