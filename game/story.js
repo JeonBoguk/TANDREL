@@ -2296,7 +2296,7 @@
     return w.lifeOf(e.actor).some((x) => x.actor === e.actor && x.id > e.id && later.includes(x.kind) && (p.known.has(x.id) || n.known.has(x.id)));
   }
   /* 소식의 성격: wrong 누가 잘못한 일 · woe 누가 겪은 불행 · joy 기쁜 일 · news 그냥 소식 */
-  const WRONG = new Set(["theft", "murder", "assault", "quarrel", "duel", "revenge", "counter", "gossip", "caught", "arrest", "exile", "stood_up", "bandits_won", "tribute_refused", "provoke"]);
+  const WRONG = new Set(["theft", "murder", "assault", "quarrel", "duel", "revenge", "counter", "gossip", "caught", "arrest", "exile", "stood_up", "bandits_won", "tribute_refused", "provoke", "spell_misuse"]);
   const WOE = new Set(["death", "fallen", "burial", "plague", "raid", "fall", "ill", "injury", "rejected", "drought", "road_trouble", "theft_unknown", "realm_famine", "dream_lost", "food_worry", "war_start", "enemy_dead", "give_up"]);
   const JOY = new Set(["marriage", "engaged", "birth", "lovers", "victory", "friendship", "gift", "help", "masterwork", "career", "dream_done", "build_done", "apprentice_done", "reconcile", "forgive", "treasure", "discovery", "harvest", "return", "crowned", "truce", "learn", "bandits_beaten", "deed", "support", "care", "festival", "town_festival", "liberation", "quest"]);
   function newsKind(e) { if (WRONG.has(e.kind)) return "wrong"; if (WOE.has(e.kind)) return "woe"; if (JOY.has(e.kind)) return "joy"; return (e.sent || 0) <= -3 ? "woe" : (e.sent || 0) >= 3 ? "joy" : "news"; }

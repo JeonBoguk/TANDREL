@@ -1340,6 +1340,12 @@
     const el = e.spell, D = EL()[el]; if (!el || !D) return "아직 익힌 마법이 없다.";
     if (p.energy < 8) return "마력이 바닥났다. 쉬어야 한다.";
     const out = (t, mins = 10, en = 8) => { spend(w, mins, en); A.addXp(p, "magic_" + el, 1); log(w, t); return t; };
+    const beast = animals.find((a) => dist(a.x, a.y, tx + 0.5, ty + 0.5) < 1.2);
+    if (beast || (npc && el !== "light")) {   // 짐승이나 사람을 겨누면 그 속성의 공격 마법(계층 마법)이 나간다
+      const sp = D.tiers[Math.max(1, magicTier(w, el)) - 1] || D.tiers[0], dmg = 2 + magicTier(w, el);
+      const t = beast ? hitAnimal(w, beast, dmg, "맞혔다") : attackNPC(w, npc, dmg, "맞혔다", "마법에 맞아");
+      return out(`${sp.name}! ${t}${spellLaw(w, beast)}`, 2, 8);
+    }
     switch (el) {
       case "fire": if (take(w, "meat", 1)) { give(w, "meal", 1, "불꽃 마법으로 굽기"); return out("손끝의 불꽃으로 고기를 노릇하게 구웠다."); } return out("손끝에서 불꽃이 춤춘다. 구울 고기가 있으면 좋을 텐데.", 2, 2);
       case "frost": { let k = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const ff = e.farm[fkey(tx + dx, ty + dy)]; if (ff && ff.crop && ff.watered !== w.day) { ff.watered = w.day; k++; } } return k ? out(`서리를 불러 녹이니 둘레 밭 ${k}이랑이 촉촉해졌다.`) : out("공기가 서늘해졌다. 물이 필요한 밭 앞에서 쓰자.", 2, 2); }
@@ -4099,20 +4105,29 @@
     for (const { n, k } of visibleNPCs(w)) { const d = dist(k.x, k.y, tx + 0.5, ty + 0.5); if (d < bd) { bd = d; best = n; } } // 같은 건물·같은 층에서 일하는 사람도 앞에 있으면 잡힌다
     return best;
   }
-  function attackNPC(w, x, dmg) {
+  /** 마을 안 공격 마법: 덤벼드는 짐승(멧돼지 · 늑대)을 막는 것은 괜찮고, 그 밖에 본 사람이 있으면 벌금. 거듭할수록 무겁고 세 번째부터는 수배 */
+  function spellLaw(w, beast) {
+    const town = townAt(w.ppos.x, w.ppos.y), e = ext(w);
+    if (!town || (beast && ANIMAL[beast.type].chase) || !witnesses(w, w.ppos.x, w.ppos.y, -1).length) return "";
+    const k = (e.spellFines = (e.spellFines || 0) + 1), fine = Math.min(Math.floor(w.player.gold), 10 * k);
+    w.player.gold -= fine;
+    if (k >= 3) crime(w, "spell_misuse", null, 1, `${jo(w.player.name, "이/가")} ${w.towns[town].name} 안에서 또 공격 마법을 썼다`);
+    return ` 마을 안에서 공격 마법을 썼다고 벌금 ${fine}닢을 물었다${k >= 3 ? "." : ` (${k}번째).`}`;
+  }
+  function attackNPC(w, x, dmg, verb = "베었다", how = null) {
     const p = w.player, k = walkers.get(x.id);
     const first = !k || !k.fight;
     x.health -= dmg * 0.7;
     if (k) { k.say = x.health > 0 ? (x.traits.bravery > 0.55 ? "이게 무슨 짓이야!" : "사, 살려줘!") : "…"; k.sayT = 2; }
     if (first) crime(w, "assault", x, 2, `${jo(p.name, "이/가")} ${jo(x.name, "을/를")} 공격했다`);
     if (x.health <= 0) {
-      w.die(x, `${p.name}의 칼에 맞아`, { killer: p.id, imp: 8, kind: "murder" });
+      w.die(x, `${p.name}의 ${how || "칼에 맞아"}`, { killer: p.id, imp: 8, kind: "murder" });
       const e = ext(w); e.wanted.level = 3; e.wanted.lastSeen = absMin(w);
       return `${jo(x.name, "이/가")} 쓰러져 숨을 거뒀다…`;
     }
     if (k) { if (x.traits.bravery > 0.55 && x.health > 3) k.fight = true; else k.flee = 6; }
     if (root.Story) root.Story.onHitNPC(w, x);
-    return `${jo(x.name, "을/를")} 베었다.`;
+    return `${jo(x.name, "을/를")} ${verb}.`;
   }
   function jobSkill(w, tx, ty, npc, f, o) {
     const p = w.player, e = ext(w);

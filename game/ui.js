@@ -314,7 +314,7 @@ function actionAt() {
   const n = G.npcAtTile(W, tx, ty) || (inHouse || nearPlace() ? null : nearestNPC(1.6)); // 건물 앞에서는 바로 앞 칸 사람에게만 말을 건다 (붐비는 곳에서도 메뉴가 열리게)
   const wa = G.wsHere(W, tx, ty, n ? n.id : null);   /* 일 단계: 금빛 칸·맡은 사람 앞이면 큰 단추가 그 행동(갈기·심기·건네기…)이 된다 */
   if (wa) return { label: wa.label, at: wa.at, run: () => wsRun(wa) };
-  if (n) { const k = G.walkers.get(n.id); if (it.weapon && k && (k.fight || k.chase)) return { label: "공격", run: () => useTool(tx, ty) }; return { label: "말 걸기", run: () => openTalk(n.id), at: k ? [k.x, k.y, 40] : null }; }
+  if (n) { const k = G.walkers.get(n.id); if ((it.weapon || (it.act === "spell" && G.ext(W).spell !== "light")) && k && (k.fight || k.chase)) return { label: it.weapon ? "공격" : "마법 쏘기", run: () => useTool(tx, ty) }; return { label: "말 걸기", run: () => openTalk(n.id), at: k ? [k.x, k.y, 40] : null }; }
   const an = G.animals.find((a) => Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1);
   const PET = { chicken: ["닭이 꼬꼬댁 하고 고개를 갸웃했다.", "닭이 손바닥을 콕 쪼았다.", "마을 사람이 기르는 닭이다. 순하다."], sheep: ["양이 매애 하고 운다.", "털이 폭신하다."], cow: ["소가 꼬리를 흔든다.", "소가 느릿하게 눈을 끔벅인다."], pig: ["돼지가 코를 킁킁댄다.", "돼지가 꿀꿀거린다."] };
   if (an && an.out && !an.lead && !an.carry) return { at: [an.x, an.y, 16], label: an.type === "chicken" ? "안기" : "목줄 걸기", run: () => toast(G.leadAnimal(W, an)) };
@@ -323,7 +323,7 @@ function actionAt() {
   if (fp && fo === G.O.COOP) { const eg = () => { const s = G.collectEggs(W, fp.key); toast(s || "아직 달걀이 없다."); renderHotbar(true); }; return { at: [tx + 0.5, ty + 0.5, 14], label: "달걀 줍기", run: eg }; }
   if (an && an.rec && !an.out) { const c = G.herdChore(W, an); return { at: [an.x, an.y, 16], label: c.label, run: () => { toast(c.run()); renderHotbar(true); } }; }
   if (an && G.ANIMAL[an.type].herd) return { at: [an.x, an.y, 16], label: "쓰다듬기", run: () => toast(pick1(PET[an.type] || PET.chicken)) }; // 마을 가축은 주인이 있다 (docs/RANCH.md)
-  if (an && (it.weapon || it.act === "throw")) return { label: "공격", run: () => useTool(tx, ty) };   // 맨손이면 짐승은 Space(주먹질)로 친다: E는 그대로 줍기
+  if (an && (it.weapon || it.act === "throw" || it.act === "spell")) return { label: it.act === "spell" ? "마법 쏘기" : "공격", run: () => useTool(tx, ty) };   // 맨손이면 짐승은 Space(주먹질)로 친다: E는 그대로 줍기
   if (item === "hand" && G.sampleSpot && G.sampleSpot(W, tx, ty)) return { label: "표본 모으기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 14] }; // 마탑 수습
   const inB = G.insideBuilding(W), myHome = inB && G.MAP.buildings.find((b) => b.town === W.player.home && b.kind === "inn");
   const myFurn = myHome && inB.id === myHome.id && ((e.furn || {})[inB.id] || []).some((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
@@ -363,14 +363,15 @@ function wsRun(wa) {
 /** Space: 곁(1.6칸)에 덤비는 짐승이나 나와 싸우는 사람이 있으면 그쪽을 보고 친다. 없으면 앞 칸에 손에 든 도구를 쓴다(맨손이면 주먹질). 사람에게 말 걸기·건물 메뉴·줍기는 E */
 function strikeFront() {
   didCard("tool");
-  const P = W.ppos, near = (x, y) => Math.hypot(x - P.x, y - P.y);
-  const an = G.animals.filter((a) => !G.ANIMAL[a.type].herd && near(a.x, a.y) < 1.6).sort((a, b) => near(a.x, a.y) - near(b.x, b.y))[0];
-  const foe = an ? null : G.visibleNPCs(W).filter(({ k }) => (k.fight || k.chase) && near(k.x, k.y) < 1.6).sort((a, b) => near(a.k.x, a.k.y) - near(b.k.x, b.k.y))[0];
+  const P = W.ppos, near = (x, y) => Math.hypot(x - P.x, y - P.y), e0 = G.ext(W), R = e0.hot[e0.sel] === "spell" ? SPELL_R : 1.6;   /* 마법은 멀리까지 겨눈다 */
+  const an = G.animals.filter((a) => !G.ANIMAL[a.type].herd && !a.rec && near(a.x, a.y) < R && (R < 2 || a.state === "chase" || near(a.x, a.y) < 1.6)).sort((a, b) => near(a.x, a.y) - near(b.x, b.y))[0];
+  const foe = an ? null : G.visibleNPCs(W).filter(({ k }) => (k.fight || k.chase) && near(k.x, k.y) < R && (R < 2 || e0.spell !== "light")).sort((a, b) => near(a.k.x, a.k.y) - near(b.k.x, b.k.y))[0];
   const t = an || (foe && foe.k);
   if (t) G.face(W, Math.floor(t.x), Math.floor(t.y));
   const [tx, ty] = G.facingTile(W);
   const e = G.ext(W), held = e.hot[e.sel] || "hand";
   if (held === "hand") { view.swing = 0.24; view.swingMax = 0.24; const r = G.punch(W, tx, ty); if (r) toast(r); renderHud(); return; }   // 맨손 Space: 주먹질 (줍기는 E)
+  if (held === "spell" && t) return useTool(Math.floor(t.x), Math.floor(t.y));   // 마법은 떨어진 과녁에 바로
   useTool(tx, ty);
 }
 /** F: 일부러 공격 (무기를 들고 있을 때만) */
@@ -505,6 +506,14 @@ function gateGo(tx, ty, gt) {
     .map(([x, y]) => [x, y, G.findPath(W, W.ppos.x, W.ppos.y, x, y, 20000)]).filter((q) => q[2]).sort((a, b) => a[2].length - b[2].length);
   if (spots.length) walkTo(spots[0][0], spots[0][1], toggle, true); else toast("문까지 갈 수 없다.");
 }
+/** 마법 겨눌 것: 야생 짐승, 덤벼드는 사람. 가축 · 평범한 주민은 겨누지 않는다(빛 마법은 치료라 사람에게 그대로) */
+const SPELL_R = 6;
+function spellTarget(tool, hit) {
+  if (!tool || tool.act !== "spell" || !hit) return null;
+  if (hit.animal && !G.ANIMAL[hit.animal.type].herd && !hit.animal.rec) return hit.animal;
+  if (hit.k && (hit.k.fight || hit.k.chase) && G.ext(W).spell !== "light") return hit.k;
+  return null;
+}
 function goDo(x, y, r, f) { if (Math.hypot(x - W.ppos.x, y - W.ppos.y) < r) f(); else walkTo(Math.floor(x), Math.floor(y), f, true); }
 /** 장소 판(밭 · 진지)은 그 자리(pl.x, pl.y)에서 3칸 넘게 떨어지면 저절로 닫힌다(frame): 넓은 밭 끝을 눌러도 판 앞으로 가서 연다 */
 function menuAt(pl) { const go = () => openMenu(pl); if (Math.hypot(pl.x + 0.5 - W.ppos.x, pl.y + 0.5 - W.ppos.y) < 2.5) go(); else if (walkTo(pl.x, pl.y + 1, go, true) === false && walkTo(pl.x, pl.y, go, true) === false) toast("갈 수 없는 곳이다."); }
@@ -542,6 +551,7 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     }
   }
   if (G.objAt(W, tx, ty) === G.O.GATE && G.gateTown(tx, ty) !== null) { const gt = G.gateTown(tx, ty); return { snap: true, label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", at: [tx + 0.5, ty + 0.5, 22], run: () => gateGo(tx, ty, gt) }; }   /* 문 칸을 가리키면 문간의 가축보다 문 먼저 */
+  { const tg = spellTarget(tool, hit); if (tg) return { label: "마법 쏘기", at: [tg.x, tg.y, 18], run: () => goDo(tg.x, tg.y, SPELL_R, () => useTool(Math.floor(tg.x), Math.floor(tg.y))) }; }
   if (tool && tool.act === "throw" && hit && hit.animal) { const a = hit.animal; return { label: "던지기", at: [a.x, a.y, 18], run: () => { const r = G.throwAt(W, a.x, a.y, item); if (r) toast(r); renderHotbar(true); renderHud(); } }; }
   if (hit && hit.npc !== undefined && hit.k) {
     const k = hit.k, n = hit.npc;
@@ -626,6 +636,7 @@ function onWorldClick({ wx, wy, tx, ty, hit, right }) {
     const tgt = hit && hit.animal ? [hit.animal.x, hit.animal.y] : [tx + 0.5, ty + 0.5];
     const r = G.throwAt(W, tgt[0], tgt[1], item); if (r) toast(r); renderHotbar(true); renderHud(); return;
   }
+  { const tg = spellTarget(tool, hit); if (tg) { if (reach(tg.x, tg.y) < SPELL_R) useTool(Math.floor(tg.x), Math.floor(tg.y)); else walkTo(tg.x, tg.y); return; } }
   if (hit && hit.npc !== undefined) {
     const k = hit.k;
     if ((tool && tool.weapon) || item === "skill") { if (reach(k.x, k.y) < 1.7) useTool(Math.floor(k.x), Math.floor(k.y)); else walkTo(k.x, k.y, item === "skill" ? () => useTool(Math.floor(k.x), Math.floor(k.y)) : null); return; }
@@ -2284,7 +2295,7 @@ function winHelp() {   /* 수첩 '안내' 장: 왼쪽 쪽 조작(키보드 그�
       : [h("div", { class: "kbd" }, KB.map((row, r) => h("div", { class: "kbrow", style: `margin-left:${r * 16}px` }, row.map((x) => h("span", { class: "kb" + (lit.has(x) ? " on" : "") + (x.length > 1 ? " wide" : "") }, h("kbd", null, x), kw[x] ? h("small", null, kw[x]) : null)))),
           h("div", { class: "kbrow" }, h("span", { class: "kb on space" }, h("kbd", null, "Space"), h("small", null, "도구")))),
         h("p", { class: "faint" }, mouseMode() ? "우클릭: 땅은 걷기 · 사람과 물건은 하기 · 적은 공격 · Q W E 마법(누르고 좌클릭) · Space 도구 (싸움에선 구르기) · 1 ~ 0 단축바 · 휠 확대" : `${settings.keys === 1 ? "W A S D" : "방향키"} 걷기 · ${magicKeyList().join(" ").toUpperCase()} 마법 · 1 ~ 0 단축바 · 휠 확대`)],
-    h("details", { class: "morekeys" }, h("summary", null, "더 보기"), h("div", { class: "keys" }, k(settings.keys === 1 ? "W A S D" : "← ↑ ↓ →", "걷기"), k(magicKeyList().join(" ").toUpperCase(), "장착한 마법 셋"), k("Shift", "달리기 (기력을 쓴다). 싸움 중엔 구르기"), k("E", "상호작용: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기). Enter도 같다"), k("Space", "공격·도구 쓰기: 곁에 덤비는 짐승이 있으면 그쪽을 친다. 맨손이면 주먹질(줍기는 E). 말을 걸거나 건물을 열지 않는다"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
+    h("details", { class: "morekeys" }, h("summary", null, "더 보기"), h("div", { class: "keys" }, k(settings.keys === 1 ? "W A S D" : "← ↑ ↓ →", "걷기"), k(magicKeyList().join(" ").toUpperCase(), "장착한 마법 셋"), k("Shift", "달리기 (기력을 쓴다). 싸움 중엔 구르기"), k("E", "상호작용: 앞에 있는 것에 맞게 (사람이면 말 걸기, 건물이면 들어가기, 그 밖엔 손에 든 도구 쓰기). Enter도 같다"), k("Space", "공격·도구 쓰기: 곁에 덤비는 짐승이 있으면 그쪽을 친다. 주문을 쥐면 6칸 안 짐승에게 공격 마법. 맨손이면 주먹질(줍기는 E). 말을 걸거나 건물을 열지 않는다"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭에게 일부러 덤비기 (범죄가 된다)"), k("1 … 0", "단축바 고르기"),
       ...(mouseMode() ? [k("우클릭", "땅은 걷기 · 사람과 물건은 하기 · 적은 공격 (누르고 있으면 따라 걷기)"), k("좌클릭", "겨눈 마법 쏘기 · 사람 정보 보기")] : [k("좌클릭", "도구 쓰기 · 걸어가기 · 말 걸기"), k("우클릭", "그냥 걸어가기")]), k("휠", "확대 · 축소"), k("C I K R Q", "나: 정보·가방·만들기·관계·미션"), k("N J", "소식: 신문·이야기"), k("P T", "세계: 인물·마을"), k("M B H", "지도 · 도감 · 도움말"), k("Esc", "창 닫기")))];
   const t = playing() ? tut() : { tips: {} }, seen = Object.keys(TIPS).filter((id) => t.tips[id]);
   if (!seen.includes(helpSel)) helpSel = seen[0] || null;

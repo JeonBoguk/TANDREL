@@ -1906,6 +1906,31 @@
       p.known.delete(evo.id); const said2 = ask();
       t.check(!p.known.has(evo.id) && /오늘은/.test(said2), `같은 날 또 물으면 그만한다: ${said2.slice(-40)}`);
     } },
+    { id: "spellbolt", name: "싸움 밖 공격 마법: 짐승을 겨누면 속성 공격, 마을에 든 멧돼지는 막아도 되고, 그 밖에 마을 안에서 쏘면 벌금이 쌓이다 수배", run(t) {
+      const W = t.w, p = t.p(), e = t.e();
+      A.learn(p, "magic_wind"); G.ensureSpell(W); e.spell = "wind"; e.spellFines = 0;
+      const [cx, cy] = G.TOWN_POS[p.town]; let tx = cx, ty = cy + 6;
+      for (let k = 0; k < 30 && !G.walkable(W, tx, ty); k++) tx++;
+      W.ppos = { x: tx + 0.5, y: ty - 0.5 }; p.outside = false;
+      const beast = (type, st) => { const a = { id: 88000 + Math.floor(Math.random() * 999), type, x: tx + 0.5, y: ty + 0.5, hp: G.ANIMAL[type].hp, vx: 0, vy: 0, t: 99, state: st, hurt: 0, cd: 0 }; G.animals.push(a); return a; };
+      const watch = () => { const n = t.npcs((x) => A.isAdult(x) && x.job !== "guard")[0]; G.walkers.set(n.id, { x: tx + 0.5, y: ty + 1.5, dir: "down" }); return n; };
+      const nw = watch();
+      try {
+        p.gold = 100; p.energy = 100; const b = beast("boar", "chase");
+        const r1 = G.castSpell(W, tx, ty, null, null, null);
+        t.check(/바람결/.test(r1) && (b.hp < 7 || !G.animals.includes(b)) && p.gold === 100 && !(e.hasteUntil > G.absMin(W) + 50), `덤벼든 멧돼지는 막아도 벌금이 없다: ${r1}`);
+        G.animals.splice(G.animals.indexOf(b), 1);
+        const fines = [];
+        for (let i = 0; i < 3; i++) { p.energy = 100; const g0 = p.gold, r = beast("rabbit", "idle"); G.castSpell(W, tx, ty, null, null, null); fines.push(g0 - p.gold); if (G.animals.includes(r)) G.animals.splice(G.animals.indexOf(r), 1); }
+        t.check(fines[0] > 0 && fines[1] > fines[0] && fines[2] > fines[1] && e.wanted.level > 0, `마을 안에서 토끼에 쏘면 벌금이 쌓이고(${fines.join(", ")}) 세 번째엔 수배(${e.wanted.level})`);
+        e.wanted = { town: null, level: 0, lastSeen: 0 }; G.walkers.delete(nw.id);
+        p.energy = 100; const g1 = p.gold, r2 = beast("rabbit", "idle"); G.castSpell(W, tx, ty, null, null, null);
+        t.check(p.gold === g1, "본 사람이 없으면 벌금도 없다");
+        if (G.animals.includes(r2)) G.animals.splice(G.animals.indexOf(r2), 1);
+        p.energy = 100; G.castSpell(W, tx, ty, null, null, null);
+        t.check(e.hasteUntil > G.absMin(W), "빈 땅에 쓰면 그대로 생활 마법(발이 가볍다)");
+      } finally { G.walkers.delete(nw.id); }
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
