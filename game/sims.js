@@ -175,7 +175,7 @@
     let dpr = 1;
     B.size = () => {
       const small = root.innerHeight && root.innerHeight <= 500;
-      const w = Math.max(240, Math.floor(box.clientWidth || 360)), h = full ? Math.max(150, Math.floor(box.clientHeight || 300)) : small ? 170 : 230;
+      const w = Math.max(240, Math.floor(box.clientWidth || 360)), h = full ? Math.max(100, Math.floor(box.clientHeight || 300)) : small ? 170 : 230;
       if (w === B.W && h === B.H) return;
       dpr = Math.min(2, root.devicePixelRatio || 1); B.W = w; B.H = h; c.width = w * dpr; c.height = h * dpr; c.style.width = w + "px"; c.style.height = h + "px";
       B.P = Math.max(2, Math.floor(Math.min(w / 100, h / 52)));
