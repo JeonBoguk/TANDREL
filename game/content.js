@@ -188,7 +188,7 @@
         effects: { food: 0.6, gold: [0.5, 1.8] } },
       { id: "patrol", job: "guard", name: "순찰 돌기", mins: 180, energy: 16, client: null, hint: "마을 세 곳을 돈다. 훔치고 숨은 사람이 있으면 마주칠 수 있다",
         steps: [{ do: "visit", n: 3 },
-          { do: "craft", name: "수상한 기척 살피기", mg: "observe", p: { rounds: 2 }, here: true, thief: true, say: "골목 끝에서 수상한 기척이 난다. 무엇이 다른지 살핀다." },
+          { do: "search", name: "숨은 곳 뒤지기", n: 4, thief: true, say: "골목 끝에서 수상한 기척이 난다. 숨을 만한 곳을 뒤진다." },
           { do: "craft", name: "붙잡기", mg: "react", p: { rounds: 4 }, w: 1.5, here: true, need: 0.5, catch: true, say: "숨어 있던 좀도둑이 덤빈다!", miss: "그림자가 골목으로 사라졌다. 놓쳤다." }],
         effects: { gold: [1, 3], fame: 1, record: { kind: "patrol", text: "{me:이/가} 순찰을 돌다 {town}에 숨어든 좀도둑을 붙잡았다", imp: 3, p: 0.05 } } },
       { id: "escort", job: "mercenary", name: "여행자 호위", mins: 240, energy: 20, client: "foreign", hint: "먼 길을 가는 사람을 지켜 준다",
@@ -634,7 +634,7 @@
     draw: ["물 긷기", "well", "pail", "own", "crouch", "gauge"], scout: ["둘러보기", "spots", "", "none", "wave", "observe"],
     /* 3-3 나르기 · 길 · 지키기 */
     carry: ["나르기", "bench", "", "given", "walk", "memory"], deliver: ["전하기", "client", "letter", "given", "wave", "memory"],
-    fetch: ["받아 오기", "away", "", "none", "walk", "memory"], visit: ["돌기", "spots", "", "none", "wave", "observe"],
+    fetch: ["받아 오기", "away", "", "none", "walk", "memory"], visit: ["돌기", "spots", "", "none", "wave", "observe"], search: ["뒤지기", "spots", "", "none", "wave", "observe"],
     stand: ["지키기", "gate", "stone_spear", "own", "stand", "react"], escort: ["데려가기", "away", "sword", "own", "walk", "react"],
     fight: ["싸우기", "here", "sword", "own", "none", "react"],
     /* 3-4 집 · 가게 · 마을 */

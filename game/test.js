@@ -4201,10 +4201,13 @@
       t.check(!/가리기|제압/.test(G.wsHud(W)), `일어날지 모르는 단계는 미리 보이지 않는다: ${G.wsHud(W)}`);
       t.check(G.buildingMenu(W, gp).some((v) => v.id === "ws:cancel"), "순찰 중엔 그만두기 선택지가 열린다");
       for (const sp of vs.spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
-      const rd = G.wsTakeGame(W);
-      t.check(!!rd && rd.wk.steps.length === 1 && rd.wk.steps[0].tool === "observe", "세 곳을 돌다 수상한 일이 나면 그 자리에서 살피기 한 판");
+      /* 숨은 곳 뒤지기: 숨을 만한 곳 넷 가운데 한 곳에 실제로 숨어 있다. 헛짚으면 발자국이 숨은 쪽을 가리킨다 */
+      const se = G.wsNow(W), dig = (k) => { W.ppos.x = se.spots[k].x; W.ppos.y = se.spots[k].y; const a = G.wsHere(W, Math.floor(W.ppos.x), Math.floor(W.ppos.y), null); return a ? a.run() : null; };
+      t.check(se && se.do === "search" && se.spots.length >= 2 && !G.wsTakeGame(W) && /뒤지기/.test(G.wsHud(W)), `세 곳을 돌면 숨은 곳 뒤지기 (${se && se.spots.map((q) => q.label).join(", ")})`);
+      const wrong = se.spots.findIndex((q, k) => k !== se.hid), wr = dig(wrong);
+      t.check(/없다\. 발자국이 [동서남북]쪽/.test((wr && wr.text) || "") && G.wsNow(W) === se, `헛짚으면 발자국: ${wr && wr.text}`);
       const n0 = (e.tally && e.tally.night) || 0, p0 = (e.tally && e.tally.wk && e.tally.wk.patrol) || 0;
-      G.wsGameDone(W, [0.9]);
+      dig(se.hid);
       const rd2 = G.wsTakeGame(W);
       t.check(!!rd2 && rd2.wk.steps.length === 1 && rd2.wk.steps[0].tool === "react", "잘 찾아내면 제압하기가 이어진다");
       G.wsGameDone(W, [0.9]);
@@ -4218,8 +4221,9 @@
       // 놓친 순찰: 살피기를 못 하면 제압하기 없이 끝
       const thief2 = plantThief(); p.energy = 100; t.standAt(gp.x, gp.y); G.doBuilding(W, gp, "wk:patrol");
       for (const sp of G.wsNow(W).spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
-      G.wsGameDone(W, [0.2]);
-      t.check(!e.ws && (e.tally.wk.patrol || 0) === p0 + 3 && G.thiefAtLarge(W, p.town) === thief2, "살피기를 놓치면 제압하기 없이 순찰이 끝나고 도둑은 그대로다");
+      const se2 = G.wsNow(W), dig2 = (k) => { W.ppos.x = se2.spots[k].x; W.ppos.y = se2.spots[k].y; const a = G.wsHere(W, Math.floor(W.ppos.x), Math.floor(W.ppos.y), null); if (a) a.run(); };
+      se2.spots.forEach((q, k) => { if (k !== se2.hid) dig2(k); }); dig2(se2.hid);
+      t.check(se2.spots.length < 4 || (!e.ws && (e.tally.wk.patrol || 0) === p0 + 3 && G.thiefAtLarge(W, p.town) === thief2), "다 헛짚고 마지막에 찾으면 도둑이 눈치채 달아나고 순찰이 끝난다");
       // 3. 새 직업(makeJobDef): 분야별 자연스러운 순서 + 몸 분야는 현장 돌기(route) + 첫 걸음 자동 생성
       const kHeat = { id: "t_kiln", name: "가마 굽기", noun: "가마", domain: ["heat"], makes: { needs: { stone: 2 }, gives: { basket: 1 } } };
       const kBody = { id: "t_watch", name: "성벽 살피기", noun: "성벽", domain: ["body"] };

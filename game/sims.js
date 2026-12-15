@@ -462,9 +462,8 @@
     else { for (const [a, b] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) R(a, b, BAD); R(0, 0, COL.R); }
   }
   const markOf = (n, i) => { const id = n && n.ill && n.ill.id; return id === "hurt" ? "cut" : id === "frail" ? "swell" : id === "fever" ? (i % 2 ? "red" : "sweat") : "red"; };
-  /* 살피기의 물건 줄 (손님이 없을 때): 선반의 단지, 순찰은 골목 창 */
+  /* 살피기의 물건 줄 (손님이 없을 때): 선반의 단지 */
   BIT.jar = ["  #####  ", "  #ooo#  ", " ####### ", "#ooooooo#", "#ooooooo#", "#ooooooo#", "#ooooooo#", "#ooooooo#", "#ooooooo#", " #ooooo# ", "  #####  "];
-  BIT.win = ["###########", "#ooooooooo#", "#ooooooooo#", "#ooooooooo#", "#ooooooooo#", "#ooooooooo#", "#ooooooooo#", "#ooooooooo#", "#ooooooooo#", "#ooooooooo#", "###########", " ######### "];
   /** 돋보기 테: 둥근 테와 자루 */
   function lensRing(B, x, y, r, s) {
     for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j); if (d >= r - 1 && d < r) B.rect(x + i * s, y + j * s, s, s, WHITE); }
@@ -840,7 +839,7 @@
       let r = 0, sum = 0, t0 = 0, now = 0, fin = false, lx = 0, ly = 0, s = P, ox = 0, oy = 0, gw = 0, gh = 0;
       /* 진료: 부위와 증상 자리 / 물건: 줄과 다른 하나 */
       const D = part && PARTS[part], marks = D ? shuffle(D.spots).slice(0, Math.min(rounds, D.spots.length)).map(([x, y], i) => ({ x, y, type: markOf(ctx.client, i), found: false })) : [];
-      const total = D ? marks.length : rounds, obj = ctx.step && ctx.step.thief ? "win" : "jar", N = 6;
+      const total = D ? marks.length : rounds, obj = "jar", N = 6;
       let base = null, odd = null, at = 0;
       const newRow = () => { base = glyph("o" + Math.random()); odd = base.slice(); odd.splice(Math.floor(Math.random() * odd.length), 1); at = Math.floor(Math.random() * N); };
       if (!D) newRow();

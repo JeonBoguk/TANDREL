@@ -4370,7 +4370,7 @@
    *  손맛(do: "craft")은 늘 미니게임이고 일터 앞에서 한다. 주민은 그대로 자동 점수(autoScores)로 일한다.
    *  도구: given은 시작할 때 건네고 끝나면 남은 것을 돌려받는다. own은 내 것, 없으면 일터가 빌려주고(끝나면 돌려받음), 빌릴 것도 없으면 맨손(품삯이 깎인다).
    *  진행은 ext(w).ws에 저장된다. 화면(ui)은 wsHere(누를 것)·wsGoal(길 안내)·wsTiles(금빛 칸)·wsHud(진행 글)·wsTakeGame(미니게임 차례)만 본다 */
-  const WORLD_DO = new Set(["till", "plant", "water", "weed", "feed", "reap", "gather", "carry", "deliver", "visit", "talk", "give"]);
+  const WORLD_DO = new Set(["till", "plant", "water", "weed", "feed", "reap", "gather", "carry", "deliver", "visit", "search", "talk", "give"]);
   const FIELD_DO = new Set(["till", "plant", "water", "weed", "feed", "reap"]);
   const isStepWork = (wk) => !!(wk && (wk.steps || []).some((s) => s.do));
   const wsNight = (w) => hour(w) >= 19.5 || hour(w) < 5;
@@ -4383,7 +4383,7 @@
     const cand = MAP.places.filter((q) => q.town === pl.town && q.kind !== "house" && q.kind !== "station" && q.kind !== pl.kind && q.kind !== "tower")
       .map((q) => ({ x: q.x + 0.5, y: q.y + 0.5, label: kindName[q.kind] || q.name || q.kind }));
     if (TOWN_POS[pl.town]) cand.push({ x: TOWN_POS[pl.town][0] + 0.5, y: TOWN_POS[pl.town][1] + 0.5, label: "마을 광장" });
-    const picked = (w.rng.shuffle ? w.rng.shuffle(cand) : cand.slice()).slice(0, Math.max(1, n));
+    const picked = (w.rng.shuffle ? w.rng.shuffle(cand) : cand.slice()).filter((q, i, a) => a.findIndex((o) => dist(o.x, o.y, q.x, q.y) < 3) === i).slice(0, Math.max(1, n));   /* 한자리에 겹친 곳(광장 · 마을 광장)은 하나로 */
     if (!picked.length) picked.push({ x: pl.x + 0.5, y: pl.y + 0.5, label: pl.name || "일터 앞" });
     return picked;
   }
@@ -4499,6 +4499,10 @@
       s.done = [];
       s.n = s.tiles.length; if (!s.n) s.skip = true;   /* 그새 칸이 줄었으면 남은 만큼만, 하나도 없으면 이 단계는 건너뛴다 (미니게임으로 대신하지 않는다) */
     } else if (s.do === "visit") s.spots = roundSpots(w, { town: ws.town, kind: ws.place, x: Math.floor(ws.x), y: Math.floor(ws.y) }, s.n), s.n = s.spots.length;
+    else if (s.do === "search") {   /* 숨을 만한 곳 몇 군데 가운데 한 곳에 도둑이 있다. 찾은 곳이 곧 이 단계의 끝 */
+      s.spots = roundSpots(w, { town: ws.town, kind: ws.place, x: Math.floor(ws.x), y: Math.floor(ws.y) }, s.n).map((q) => ({ ...q, label: /광장$/.test(q.label) ? q.label + " 구석" : q.label.replace(/ 앞$/, "") + " 뒤" }));
+      s.hid = Math.floor(w.rng.next() * s.spots.length); s.tried = []; s.n = 1;
+    }
     else if (s.do === "carry") s.spots = [{ x: ws.x, y: ws.y, label: placeOf(ws.town, ws.place) ? placeOf(ws.town, ws.place).name || "일터" : "일터" }];
     else if (s.do === "talk" || s.do === "give" || s.do === "deliver") { s.who = wsPerson(w, ws.town, ws.client); s.n = 1; if (s.who === null) s.skip = true; }
   }
@@ -4569,6 +4573,16 @@
       if (it && take(w, it, 1)) ws.used[it] = (ws.used[it] || 0) + 1;
       if (n) adjust(n, p.id, 2);
     } else if (s.do === "talk") { const n = w.npcs[s.who]; if (n) adjust(n, p.id, 1); }
+    else if (s.do === "search") {
+      if (target !== s.hid) {   /* 헛짚으면 숨은 쪽으로 난 발자국이 보인다. 헛짚을수록 도둑은 눈치챈다 */
+        s.tried.push(target);
+        const a = s.spots[target], b = s.spots[s.hid], dx = b.x - a.x, dy = b.y - a.y;
+        return { text: `${a.label}에는 없다. 발자국이 ${Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "동" : "서") : dy > 0 ? "남" : "북"}쪽으로 나 있다.` };
+      }
+      s.got = s.n; ws.scores[s.i] = Math.max(0.25, 1 - 0.25 * s.tried.length);
+      const r = wsAdvance(w);
+      return r ? { ...r, done: true } : { text: wsHint(w) };
+    }
     s.got++;
     const mo = s.mo;
     if (s.got < s.n) return { text: "", mo };
@@ -4589,6 +4603,10 @@
       const k = walkers.get(s.who);
       if (k && (npcId === s.who || dist(k.x, k.y, P.x, P.y) < 1.8)) return { label: s.name, at: [k.x, k.y, 40], run: () => { face(w, Math.floor(k.x), Math.floor(k.y)); return wsDo(w, s, null); } };
       return null;
+    }
+    if (s.do === "search") {
+      const i = s.spots.map((sp, k) => [k, dist(sp.x, sp.y, P.x, P.y)]).filter(([k, d]) => !s.tried.includes(k) && d < 2.6).sort((a, b) => a[1] - b[1]).map(([k]) => k)[0] ?? -1;   /* 가까이 붙은 곳이 있으면 가장 가까운 곳 */
+      return i < 0 ? null : { label: s.name.replace(/^숨은 곳 /, ""), at: [s.spots[i].x, s.spots[i].y, 20], run: () => wsDo(w, s, i) };
     }
     if (s.do === "carry") { const sp = s.spots[0]; return dist(sp.x, sp.y, P.x, P.y) < 2.6 ? { label: s.name, at: [sp.x, sp.y, 20], run: () => wsDo(w, s, null) } : null; }
     return null;
@@ -4618,6 +4636,7 @@
     if (!w.ppos) return null;
     const P = w.ppos, tag = `${ws.name}: ${s.name} ${s.got}/${s.n}`;
     if (s.tiles) { const t = s.tiles.filter(([x, y]) => !s.done.includes(fkey(x, y))).sort((a, b) => dist(a[0], a[1], P.x, P.y) - dist(b[0], b[1], P.x, P.y))[0]; return t ? { x: t[0] + 0.5, y: t[1] + 0.5, label: tag } : null; }
+    if (s.do === "search") { const sp = s.spots.filter((q, k) => !s.tried.includes(k)).sort((a, b) => dist(a.x, a.y, P.x, P.y) - dist(b.x, b.y, P.x, P.y))[0]; return sp ? { x: sp.x, y: sp.y, label: `${ws.name}: ${sp.label}` } : null; }
     if (s.spots) { const sp = s.spots[s.do === "visit" ? s.got : 0]; return sp ? { x: sp.x, y: sp.y, label: `${tag}: ${sp.label}` } : null; }
     if (s.who !== undefined) {
       let k = s.who !== null && walkers.get(s.who);
@@ -4631,7 +4650,7 @@
   /** 화면 위 진행 글: "씨뿌리기 · 밭 갈기 3/6 · 씨 심기 0/6" */
   function wsHud(w) {
     const ws = ext(w).ws; if (!ws) return "";
-    const parts = ws.steps.map((s, i) => (s.skip || (i > ws.i && (s.chance !== undefined || s.need !== undefined)) ? null : s.mode === "world" ? `${s.name} ${i < ws.i ? s.n : i === ws.i ? s.got : 0}/${s.n}` : i < ws.i ? `${s.name} ✓` : s.name)).filter(Boolean);   /* 일어날지 모르는 단계는 차례가 와야 보인다 */
+    const parts = ws.steps.map((s, i) => (s.skip || (i > ws.i && (s.chance !== undefined || s.need !== undefined || s.thief)) ? null : s.mode === "world" ? `${s.name} ${i < ws.i ? s.n : i === ws.i ? s.got : 0}/${s.n}` : i < ws.i ? `${s.name} ✓` : s.name)).filter(Boolean);   /* 일어날지 모르는 단계(도둑 찾기 포함)는 차례가 와야 보인다 */
     const s = wsNow(w), wait = s && s.due !== undefined && w.day < s.due ? ` · ${s.due - w.day}일 뒤` : s && !whenOk(w, s.when) ? ` · ${WHEN_WORD[s.when] || s.when}` : "";
     return ws.steps.length === 1 && ws.steps[0].name === ws.name ? `${parts[0] || ws.name}${wait}` : `${ws.name} · ${parts.join(" · ")}${wait}`;   /* 한 단계짜리 일은 이름을 두 번 적지 않는다 ("잡초 뽑기 3/6") */
   }
@@ -4642,6 +4661,7 @@
     if (s.mode === "game") { const ws = ext(w).ws; return w.ppos && dist(ws.x, ws.y, w.ppos.x, w.ppos.y) < 3.2 ? "" : `${s.name}${jo(s.name, "은/는").slice(s.name.length)} 일터에서 해요.`; }
     if (s.tiles) return `금빛 칸에서 ‘${s.name}’를 눌러요.`;
     if (s.do === "visit") return `길 안내를 따라 ${s.n}곳을 돌아요.`;
+    if (s.do === "search") return `숨을 만한 곳 ${s.spots.length}군데 가운데 한 곳에 숨어 있어요. 가서 ‘뒤지기’를 눌러요.`;
     if (s.do === "gather") return `맨손으로 ${s.n}번 주워요.`;
     if (s.who !== undefined && s.who !== null && w.npcs[s.who]) return `${w.npcs[s.who].name}에게 가서 ‘${s.name}’를 눌러요.`;
     return `‘${s.name}’를 눌러요.`;
