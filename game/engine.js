@@ -755,7 +755,7 @@
         clock: this.clock, dayOpen: this.dayOpen, queue: this.queue, qi: this.qi, ppos: this.ppos, trail: this.trail, journal: this.journal, episodes: this.episodes, epSeq: this.epSeq,
         papers: this.papers, lastPaper: this.lastPaper, todayLog: this.todayLog, land: this.land || {}, session: this.session || {}, name: this.name, seed: this.seed, rng: this.rng.s, day: this.day,
         towns, nations: this.nations, npcs, events, chronicle: this.chronicle, war: { ...this.war, refused: [...(this.war.refused || [])] },
-        tieBands: this.tieBands || {}, ties: this.ties || {}, natWar: this.natWar || null, natWarHist: this.natWarHist || [], droughtUntil: this.droughtUntil, usedNames: [...this.usedNames], initialPop: this.initialPop, worldLog: this.worldLog || {}, founded: this.founded || [], jobsOpen: this.jobsOpen || [], defs: this.defs, appts: this.appts || [], apptSeq: this.apptSeq || 0, trips: this.trips || [], tripSeq: this.tripSeq || 0, rites: this.rites || [], riteSeq: this.riteSeq || 0, realm: this.realm || null, waiting: this.waiting || [], weather: this.weather || null, holiday: this.holiday || null, festivalToday: this.festivalToday || {}, lifeDone: this.lifeDone || 0, jobSeen: this.jobSeen || {}, lastGenesis: this.lastGenesis ?? null, raceGone: this.raceGone || [], racesSeen: this.racesSeen || null, assets: this.assets, debts: this.debts || [], hires: this.hires || [], unions: this.unions || [], innMods: this.innMods || {}, roads: this.roads || null,
+        tieBands: this.tieBands || {}, ties: this.ties || {}, natWar: this.natWar || null, natWarHist: this.natWarHist || [], droughtUntil: this.droughtUntil, usedNames: [...this.usedNames], initialPop: this.initialPop, worldLog: this.worldLog || {}, founded: this.founded || [], jobsOpen: this.jobsOpen || [], defs: this.defs, appts: this.appts || [], apptSeq: this.apptSeq || 0, trips: this.trips || [], tripSeq: this.tripSeq || 0, rites: this.rites || [], riteSeq: this.riteSeq || 0, realm: this.realm || null, waiting: this.waiting || [], weather: this.weather || null, holiday: this.holiday || null, festivalToday: this.festivalToday || {}, lifeDone: this.lifeDone || 0, jobSeen: this.jobSeen || {}, lastGenesis: this.lastGenesis ?? null, raceGone: this.raceGone || [], racesSeen: this.racesSeen || null, assets: this.assets, debts: this.debts || [], hires: this.hires || [], unions: this.unions || [], innMods: this.innMods || {}, raids: this.raids || {}, roads: this.roads || null,
         playerId: this.playerId, autoDays: this.autoDays, outside: this.outside || null,
       });
     }
@@ -781,7 +781,7 @@
       for (const n of w.npcs) if (n.goal && !w.events[n.goal.origin]) n.goal = null;
       w.chronicle = d.chronicle.filter((id) => w.events[id]);
       w.war = { ...d.war, refused: new Set(d.war.refused || []) };
-      w.droughtUntil = d.droughtUntil; w.worldLog = d.worldLog || {}; w.jobsOpen = d.jobsOpen || []; w.racesSeen = d.racesSeen || null; w.assets = d.assets || {}; w.debts = d.debts || []; w.hires = d.hires || []; w.unions = d.unions || []; w.innMods = d.innMods || {};
+      w.droughtUntil = d.droughtUntil; w.worldLog = d.worldLog || {}; w.jobsOpen = d.jobsOpen || []; w.racesSeen = d.racesSeen || null; w.assets = d.assets || {}; w.debts = d.debts || []; w.hires = d.hires || []; w.unions = d.unions || []; w.innMods = d.innMods || {}; w.raids = d.raids || {};
 
       w.usedNames = new Set(d.usedNames);
       w.initialPop = d.initialPop;

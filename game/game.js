@@ -1401,7 +1401,7 @@
   const nearTown = (w) => Object.keys(TOWN_POS).filter((id) => w.towns[id] && !w.towns[id].fallen).sort((a, b) => dist(w.ppos.x, w.ppos.y, ...TOWN_POS[a]) - dist(w.ppos.x, w.ppos.y, ...TOWN_POS[b]))[0];
   function banditNews(w, town) {
     const news = w.events.filter((e) => e && e.kind === "bandits" && e.town === town && w.day - e.day <= 40).pop();
-    return !!news && !w.events.some((e) => e && e.kind === "bandits_beaten" && e.town === town && e.day >= news.day);
+    return !!news && !w.events.some((e) => e && (e.kind === "bandits_beaten" || e.kind === "bandit_raid") && e.town === town && e.day >= news.day);
   }
   function banditCheck(w, stepLen) {
     const p = w.player, e = ext(w);
@@ -1415,6 +1415,26 @@
     if (w.rng.next() > (isNight(w) ? 0.2 : 0.1)) return false;
     e.banditDay = w.day;
     return startFight(w, "bandit").ok;
+  }
+  /** 굶주린 산적의 습격 (마을 안): 내 둘레 5칸쯤에서 다섯이 들이치고, 그 마을 경비가 둘까지 곁에서 싸운다 */
+  function startRaid(w) {
+    const tid = townAt(w.ppos.x, w.ppos.y), P = w.ppos, foes = [], allies = [];
+    const spot = (r, a) => { for (let k = 0; k < 12; k++) { const x = P.x + Math.cos(a + k * 0.5) * r, y = P.y + Math.sin(a + k * 0.5) * r; if (walkable(w, Math.floor(x), Math.floor(y)) && MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] < 0) return [x, y]; } return [P.x, P.y - r]; };
+    for (let i = 0; i < 5; i++) { const [x, y] = spot(5, -Math.PI / 2 + (i - 2) * 0.45); foes.push({ x, y, hp: 2, max: 2, kind: "arrow", role: ROLES.bandit[i % ROLES.bandit.length], face: [0, 1], cd: 1.5 + Math.random() * 1.5, dir: i % 2 ? 1 : -1, frozen: 0, rooted: 0, burn: 0, n: { ...soldierLook(w, null, i + 30, false), job: "mercenary" } }); }
+    for (const g of w.residents(tid, true).filter((n) => n.controller !== "player" && JOBS[n.job].guard && n.health > 3).slice(0, 2)) { const [x, y] = spot(2, Math.PI / 2 + allies.length); allies.push({ x, y, hp: 3, cd: 1 + Math.random(), n: g }); }
+    fight = { kind: "raid", town: tid, arena: [P.x, P.y], foes, allies, shots: [], warns: [], fx: [], t: 0, dur: 150, hits: 0, maxHit: 5, spec: 0, fire: 0, wall: 0, slow: 0, root: 0, inv: 0, foeName: "산적", myEls: myMagic(w), done: null };
+    ensureSpell(w);
+    return { ok: true, text: "산적 떼가 마을로 들이쳤다." };
+  }
+  /** 습격 시각: 그 마을에 깨어 있으면 맞서 싸우고, 두 시간이 지나도록 없으면 마을 사람들끼리 맞는다 */
+  function raidCheck(w) {
+    const p = w.player; if (fight || !w.raids) return;
+    for (const [tid, r] of Object.entries(w.raids)) {
+      const at = r.day * 1440 + r.hour * 60, now = absMin(w); if (now < at) continue;
+      const here = p.alive && !p.asleep && !(p.jail > 0) && !p.trip && !p.at_war && townAt(w.ppos.x, w.ppos.y) === tid;
+      if (here && now < at + 120) { delete w.raids[tid]; startFight(w, "raid"); log(w, `굶주린 산적 떼가 ${w.towns[tid].name}에 들이쳤다!`, "warn", "life"); return; }
+      if (now >= at + 120) { const ev = A.raidResolve(w, tid); if (ev && p.town === tid) log(w, ev.text, ev.kind === "bandit_raid" ? "warn" : "good"); }
+    }
   }
   function startBandit(w) {
     const [ax, ay] = openGround(w, w.ppos.x, w.ppos.y - 3), foes = [];
@@ -1435,6 +1455,7 @@
     const p = w.player; if (fight) return { ok: false, text: "이미 싸우는 중이다." };
     if (kind === "duel") return startDuel(w); // 마탑 학회 대련
     if (kind === "bandit") return startBandit(w);
+    if (kind === "raid") return startRaid(w);
     if (kind === "defend" || kind === "assault") return startSiege(w, kind);
     if (kind === "lord") return startLord(w);
     const isFront = kind === "frontline", foeNat = isFront ? "demon" : (natSide(w) === w.natWar.a ? w.natWar.b : w.natWar.a);
@@ -2144,7 +2165,14 @@
         if (w.rng.next() < 0.3) give(w, "old_coin", 1, "산적에게서", "길목");
         w.record("bandits_beaten", `${jo(p.name, "이/가")} ${w.towns[town].name} 근처 길목에서 산적을 몰아냈다`, { actor: p.id, town, imp: 3, wr: 0.5 });
         text = "산적을 몰아냈다.";
-      } else { const lost = Math.round(p.gold * 0.3); p.gold -= lost; text = `산적에게 금화 ${lost}닢을 빼앗겼다.`; }
+      } else { const lost = Math.round(p.gold * 0.3); p.gold -= lost; text = `산적에게 금화 ${lost}닢을 빼앗겼다.`; if (lost > 0) w.record("bandits_robbed", `${w.towns[town].name} 근처 길목에서 산적이 길손을 털었다`, { target: p.id, town, imp: 2, wr: 0.3 }); }
+    } else if (id === "raid") {
+      const tid = fight && fight.town, T = w.towns[tid]; if (!T) return finish(w, "싸움이 끝났다.", 0, 0);
+      if (win) {
+        for (const n of w.residents(tid)) adjust(n, p.id, 4);
+        w.record("bandits_beaten", `${jo(p.name, "이/가")} ${T.name}에 쳐들어온 굶주린 산적 떼를 막아 냈다`, { actor: p.id, town: tid, imp: 5, wr: 0.8 });
+        text = `${jo(T.name, "을/를")} 지켜 냈다.`;
+      } else { const ev = A.raidResolve(w, tid); text = ev && ev.kind === "bandits_beaten" ? "마을 사람들이 끝내 산적을 몰아냈다." : "산적들이 곳간을 털어 달아났다."; }
     } else if (id === "lord") {   /* 마왕성 결전: 이기면 전쟁이 끝나고, 지면(쓰러지면) 용사는 죽는다. 물러나면 전선이 밀린다 */
       if (win) { A.resolveFinal(w, p, true); text = `${jo(A.lordName(w), "을/를")} 쓰러뜨렸다.`; }
       else if (scores && scores.down) { A.resolveFinal(w, p, false); return { text: "마왕에게 졌다." }; }
@@ -2493,7 +2521,7 @@
       p.energy = Math.max(0, p.energy - mins * 0.12);
       if (p.energy <= 0) faint(w, "기력이 다해 그 자리에 쓰러졌다.");
     }
-    decayWanted(w);
+    decayWanted(w); raidCheck(w);
     A.arriveDue(w);
     rideTick(w);
     syncPos(w);
@@ -5629,7 +5657,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

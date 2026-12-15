@@ -1252,7 +1252,7 @@
     { id: "meals", name: "끼니(지시서 022): 하루 세 자리, 돈 넉넉하면 세 끼 · 가난하면 저녁 한 끼, 배고픔은 끼니 수로, 플레이어도 같은 셈", run(t) {
       const W = t.w, p = t.p(), T = W.towns[p.town]; T.food = Math.max(T.food, 50);
       const adults = W.residents(T.id, true).filter((x) => A.isAdult(x) && x.controller !== "player");
-      const rich = adults[0], poor = adults[1], mp = A.mealPrice(W, T);
+      const rich = adults[0], poor = adults.find((x) => x !== rich && x.house !== rich.house) || adults[1], mp = A.mealPrice(W, T);
       rich.today = null; rich.gold = 200; rich.inv = {}; poor.today = null; poor.inv = {}; poor.gold = mp * 1.5;
       for (const h of [7, 12, 19]) { A.eatMeal(W, rich, h, "home"); A.eatMeal(W, poor, h, "home"); }
       t.check(A.dayOf(rich, W).meals === 3 && A.dayOf(poor, W).meals === 1 && A.dayOf(poor, W).ate.D, `돈 넉넉한 ${rich.name} 세 끼, 가난한 ${poor.name}은 아침 · 점심을 거르고 저녁 한 끼 (집밥 ${mp}닢)`);
@@ -1930,6 +1930,33 @@
         p.energy = 100; G.castSpell(W, tx, ty, null, null, null);
         t.check(e.hasteUntil > G.absMin(W), "빈 땅에 쓰면 그대로 생활 마법(발이 가볍다)");
       } finally { G.walkers.delete(nw.id); }
+    } },
+    { id: "banditraid", name: "굶주린 산적: 길목에서 오래 굶으면(털어 먹으면 다시 센다) 소문 뒤 마을로 쳐들어오고, 있으면 맞서 싸우고, 없으면 마을 사람들끼리 맞는다", run(t) {
+      const W = t.w, p = t.p(), town = p.town, [cx, cy] = G.TOWN_POS[town];
+      W.events = W.events.filter((x) => !x || !/^bandit/.test(x.kind)); W.raids = {};
+      const ev = W.record("bandits", "산적 떼가 근처 길목에 나타났다", { town, imp: 4 }); ev.day = W.day - 12;
+      t.check(A.bandHunger(W)[town] === 12, `떼가 굶은 날: ${A.bandHunger(W)[town]}`);
+      const rb = W.record("bandits_robbed", "길손을 털었다", { town, imp: 2 }); rb.day = W.day - 2;
+      t.check(A.bandHunger(W)[town] === 2, "길손을 털면 다시 센다");
+      rb.day = W.day - 12;
+      const RE = A.CONTENT.worldEvents.find((x) => x.id === "bandit_raid"); RE.run(W, { rng: W.rng });
+      const r = W.raids[town];
+      t.check(r && r.day === W.day + 1 && W.events.some((x) => x && x.kind === "bandit_warn" && x.town === town), "하루 전에 소문이 돌고 이튿날로 습격이 잡힌다");
+      // 그 시각에 마을에 있으면 맞서 싸운다
+      r.day = W.day; r.hour = Math.floor(W.clock / 60);
+      let tx = cx, ty = cy + 6; for (let k = 0; k < 30 && !G.walkable(W, tx, ty); k++) tx++;
+      W.ppos = { x: tx + 0.5, y: ty + 0.5 }; p.outside = false; p.asleep = false; p.jail = 0; p.trip = null; p.at_war = false; p.health = 10;
+      const z = W.residents(town).find((n) => n.controller !== "player"), op0 = A.opinion(z, p.id);
+      G.raidCheck(W); const F = G.fight;
+      t.check(F && F.kind === "raid" && F.foes.length === 5 && !W.raids[town], `마을 안에서 산적 다섯과 싸운다 (경비 ${F ? F.allies.length : 0})`);
+      for (const f of F.foes) f.hp = 0; G.endFight(W, "won"); G.updateFight(W, 3);
+      t.check(!G.banditNews(W, town) && A.opinion(z, p.id) > op0 && !A.bandHunger(W)[town], "막아 내면 떼가 끝나고 마을 사람들이 고마워한다");
+      // 없을 때는 마을 사람들끼리
+      const ev2 = W.record("bandits", "산적 떼가 또 나타났다", { town, imp: 4 }); ev2.day = W.day;
+      W.raids[town] = { day: W.day, hour: 0 }; W.clock = Math.max(W.clock, 150); p.trip = { to: "x" };
+      G.raidCheck(W); p.trip = null;
+      const last = W.events.filter((x) => x && x.town === town && (x.kind === "bandit_raid" || x.kind === "bandits_beaten")).pop();
+      t.check(!W.raids[town] && !G.fight && last && last.day === W.day && !(town in A.bandHunger(W)), `내가 없으면 마을 사람들끼리: ${last && last.text}`);
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();

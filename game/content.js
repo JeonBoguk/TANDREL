@@ -14,6 +14,38 @@
   const { jo, isAdult, opinion } = A;
   const pick = (w, arr) => arr[Math.floor(w.rng.next() * arr.length)];
 
+  /* 굶주린 산적 (docs 없음, ROADMAP): 길목에 눌러앉은 떼도 먹고살아야 한다. 마지막으로 털어 먹은 날(곳간 · 길손)부터 굶은 날을 세고,
+   * 오래 굶으면(겨울엔 더 빨리) 마을로 쳐들어온다. 하루 전에 소문이 돌고, 정한 시각에 들이친다(w.raids[마을] = { day, hour }) */
+  const STARVE = (w) => (w.season === "겨울" ? 6 : 10);
+  /** 아직 길목에 있는 떼가 굶은 날수 {마을: 날}. 소식(bandits) 뒤 몰아내지도(bandits_beaten) 쳐들어오지도(bandit_raid) 않은 떼 */
+  A.bandHunger = function (w) {
+    const meal = {};
+    for (const e of w.events) {
+      if (!e || e.town === null || e.town === undefined || w.day - e.day > 60) continue;
+      if (e.kind === "bandits") meal[e.town] = e.day;
+      else if (meal[e.town] === undefined) continue;
+      else if (e.kind === "bandits_beaten" || e.kind === "bandit_raid") delete meal[e.town];
+      else if (e.kind === "bandits_won" || e.kind === "bandits_robbed") meal[e.town] = e.day;
+    }
+    const out = {}; for (const [t, d] of Object.entries(meal)) out[t] = w.day - d; return out;
+  };
+  const starving = (w) => Object.entries(A.bandHunger(w)).filter(([t, d]) => d >= STARVE(w) && w.towns[t] && !w.towns[t].fallen && !(w.raids || {})[t]).map(([t]) => w.towns[t]);
+  /** 쳐들어온 산적을 마을 사람들끼리 맞는다 (내가 없을 때): 경비 · 싸움꾼 · 용감한 사람 셋이 함께 막는다 */
+  A.raidResolve = function (w, tid) {
+    const { maxBy, adjust, power } = A._, t = w.towns[tid];
+    if (w.raids) delete w.raids[tid];
+    if (!t || t.fallen) return null;
+    const def = w.residents(tid, true).filter((n) => n.controller !== "player" && (A.JOBS[n.job].fighter || A.JOBS[n.job].guard || n.traits.bravery > 0.75) && n.health > 5).sort((a, b) => power(w, b) - power(w, a)).slice(0, 3);
+    const hero = maxBy(def, (n) => power(w, n)), might = def.reduce((a, n) => a + power(w, n), 0) * 0.45 + w.rng.uniform(0, 6);
+    if (hero && might > 16) {
+      hero.fame += 3; for (const n of w.residents(tid)) adjust(n, hero.id, 5);
+      return w.record("bandits_beaten", `굶주린 산적 떼가 ${t.name}에 쳐들어왔지만 ${jo(hero.name, "이/가")} 마을 사람들과 막아 냈다`, { actor: hero.id, town: tid, imp: 6, wr: 0.9 });
+    }
+    t.food *= 0.7; const g = Math.round((t.treasury || 0) * 0.2); t.treasury -= g; A.outsideOf(w).gold += g;   /* 돈은 사라지지 않고 바깥으로 */
+    if (hero) hero.health = Math.max(1, hero.health - 4);
+    return w.record("bandit_raid", `굶주린 산적 떼가 ${t.name}에 쳐들어와 곳간을 털어 갔다`, { town: tid, target: hero ? hero.id : null, imp: 6, wr: 0.8 });
+  };
+
   /** 주민이 목수에게 맡길 공사 하나를 정한다: 돈이 넉넉하면 집을 넓히고, 아니면 지붕이나 벽을 바꾼다 */
   A.buildJob = function (w, n) {
     const G = root.Game, { town, hid } = G.houseOfNpc(n), S = A.CONTENT.styles;
@@ -434,6 +466,14 @@
             w.record("plague_heal", `${jo(h.name, "이/가")} 밤낮없이 역병에 걸린 ${t.name} 사람들을 돌봤다`, { actor: h.id, town: t.id, imp: 5, cause: ev.id, wr: 0.7 });
           }
         } },
+      { id: "bandit_raid", // 굶주린 산적 떼가 마을로: 하루 전 소문, 이튿날 정한 시각에 들이친다. 지난 습격이 처리되지 않았으면(게임 밖) 마을 사람들끼리 맞는다
+        when: (w, c) => Object.values(w.raids || {}).some((r) => r.day < w.day) || (c.rng.next() < 0.35 && starving(w).length > 0),
+        run(w, c) {
+          for (const [tid, r] of Object.entries(w.raids || {})) if (r.day < w.day) A.raidResolve(w, tid);
+          const t = starving(w)[0]; if (!t) return;
+          (w.raids = w.raids || {})[t.id] = { day: w.day + 1, hour: c.rng.randint(9, 20) };
+          w.record("bandit_warn", `길목의 산적 떼가 굶다 못해 ${t.name}으로 내려올 거라는 말이 돈다`, { town: t.id, imp: 4, wr: 0.7 });
+        } },
       { id: "bandits", // 산적이 마을 곳간을 노린다. 용감한 싸움꾼이 막아설 수 있다
         when: (w, c) => w.day - c.last("bandits") > 25 && c.rng.next() < 0.012,
         run(w, c) {
@@ -606,7 +646,7 @@
     ],
     // 새 사건 종류가 신문의 어느 지면에 실리는지
     eventKinds: {
-      festival: "마을 소식", caravan: "살림·장사", plague: "사건·사고", plague_heal: "사람들", bandits: "사건·사고", bandits_beaten: "사건·사고", bandits_won: "사건·사고",
+      festival: "마을 소식", caravan: "살림·장사", plague: "사건·사고", plague_heal: "사람들", bandits: "사건·사고", bandits_beaten: "사건·사고", bandits_won: "사건·사고", bandit_warn: "사건·사고", bandit_raid: "사건·사고", bandits_robbed: "사건·사고",
       renovate: "살림·장사", renovate_done: "사람들", discovery: "사람들", learn: "사람들", independence: "전황", race_born: "사람들", contact: "전황",
       dream_done: "사람들", dream_lost: "사람들", dream_start: "사람들", feast: "사람들",
       engaged: "사람들", burial: "사람들", rite_off: "사람들", build_start: "마을 소식", build_done: "마을 소식", town_dev: "마을 소식", herd_lost: "사건·사고", herd_born: "마을 소식", apprentice_done: "사람들",
