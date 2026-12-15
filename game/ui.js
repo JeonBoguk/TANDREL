@@ -914,14 +914,14 @@ function talkBox(name, sub, face, text, more, opts, head, onClose) {
       h("div", { class: "tinfo" }, h("div", { class: "tn" }, h("b", null, name), sub ? h("small", null, sub) : null), h("div", { class: "tsay" }, text))),
     x, more ? h("span", { class: "tnext", "aria-label": "다음" }, "▼") : null, head || null, list));
 }
-/** 일터 화면 위 대화창: 말 고르기(sims.js talk)가 평소 대화창으로 손님과 말을 주고받는다. 닫는 함수를 돌려준다 */
+/** 말 고르기(sims.js talk)는 일터 화면 대신 마을 위 평소 대화창에서 손님과 말을 주고받는다. 닫는 함수를 돌려준다 */
 if (window.Sims) Sims.talkWin = ({ who, sub, text, choices, pick }) => {
   const box = $("#talk"); box.hidden = false;
   talkBox(who ? who.name : "손님", sub || "", who ? portraitCanvas(who, 96) : null, text, false,
     choices.map(([say, tone], i) => h("button", { class: "opt", type: "button", onclick: () => pick(i) }, h("b", null, say), h("span", { class: "oc" }, tone))), null,
     () => { const q = $("#craft .simquit"); if (q) q.click(); });   /* ×: 휴대폰에선 대화창이 아래 그만두기 단추를 가린다 */
-  box.classList.add("oncraft");
-  return () => { box.classList.remove("oncraft"); box.hidden = true; box.replaceChildren(); };
+  box.classList.add("oncraft"); $("#craft").classList.add("talkonly");   /* 말은 사람 앞에서: 일터 화면을 감추고 마을 위에 대화창만 */
+  return () => { box.classList.remove("oncraft"); $("#craft").classList.remove("talkonly"); box.hidden = true; box.replaceChildren(); };
 };
 function endSession() { if (session) { S.endTalk(W, session); session = null; } renderTalk(); renderAll(); refocus(); }
 // 대화 선택지·단축바·메뉴 버튼을 누른 뒤에도 키보드가 바로 게임에 먹도록 초점을 돌려 둔다
