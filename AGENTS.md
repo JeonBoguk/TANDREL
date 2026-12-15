@@ -17,6 +17,7 @@ Tandrel(탄드렐): 브라우저에서 도는 판타지 생활 시뮬레이션. 
 ## 토큰 아끼기
 
 - 코드는 필요한 만큼만: `docs/PONYTAIL.md`(ponytail, MIT)의 규칙을 따른다. 묻지 않은 기능·추상화·설정을 더하지 않고, 이미 있는 함수와 짜임을 쓴다. 이 문서의 규칙(시험 시나리오, 화면 확인 등)이 먼저다.
+- 검토 · 둘러보기: `.claude/skills/ponytail-review`(바꾼 것과 그것을 부르는 곳까지 읽고 버그 · 빠진 시험 · 지울 코드를 짚는다, 큰 기능을 main에 넣기 전), `.claude/skills/ponytail-audit`(저장소 전체를 급한 순서로 훑는다). 둘 다 보고만 하고 코드를 바꾸지 않는다(ponytail, MIT, `.claude/skills/LICENSE-ponytail`). 보고는 한국어로 한다.
 - 코드 지도(graphify, 로컬에서만 돌고 AI 호출 없음): `uv tool install graphifyy` 한 번, 작업 전 `graphify update game`(몇 초).
   파일을 통째로 읽기 전에 `graphify explain "함수이름"`(누가 부르고 무엇을 부르나), `graphify affected "함수이름"`(바꾸면 닿는 곳)으로 범위를 좁힌다.
   `const 이름 = () =>` 꼴은 잡히지 않으니 grep을 함께 쓴다. `game/graphify-out/`은 커밋하지 않는다.
