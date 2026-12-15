@@ -300,11 +300,11 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .simtalk { display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; }
 .simtalk p { margin: 0; }
 .simchoices { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-/* 일터 창 (B안): 탄 호두나무 바탕, 크림색 글, 가운데 크림색 테두리 상자 하나 ('밤의 등불' 판과 같은 색). 글줄은 상자 폭에 맞춘다.
- * PC는 마을 위에 다른 창만 한 크기로 띄우고, 휴대폰(가로, 낮은 화면)은 화면을 거의 채우되 가장자리로 마을이 비친다. 뒤 마을은 어둡게 눌러 둔다 */
-.craft { position: absolute; inset: 0; z-index: 7; background: rgba(10, 7, 4, 0.5); color: #efe7d2; font-family: "Galmuri11", var(--font); animation: craftin 0.35s ease-out; }
+/* 일터 판 (B안): 탄 호두나무 바탕, 크림색 글, 가운데 크림색 테두리 상자 하나 ('밤의 등불' 판과 같은 색). 글줄은 상자 폭에 맞춘다.
+ * 자리는 예전 미니게임 자리(대화창 자리, 화면 아래). 판이 작아야 도트가 거칠어 보이지 않는다. 휴대폰(낮은 화면)은 높이를 거의 다 쓴다 */
+.craft { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); width: min(780px, calc(100% - 20px)); height: min(380px, 58dvh); z-index: 7; color: #efe7d2; font-family: "Galmuri11", var(--font); animation: craftin 0.35s ease-out; }
 @keyframes craftin { from { opacity: 0; } to { opacity: 1; } }
-.craft .simwrap.full { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(880px, calc(100% - 40px)); height: min(600px, calc(100% - 120px)); padding: 16px 20px 12px; box-sizing: border-box;
+.craft .simwrap.full { position: absolute; inset: 0; padding: 12px 16px 8px; box-sizing: border-box;
   display: flex; flex-direction: column; gap: 12px; background: #17110c; border: 2px solid #5a4a38; box-shadow: var(--overlay-shadow); }
 .simwrap.full .simtop { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; min-width: 0; }
 .simwrap.full .simwho { display: flex; align-items: baseline; gap: 10px; min-width: 0; white-space: nowrap; }
@@ -337,9 +337,9 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .simwrap.full .simresult { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .simwrap.full .simresult p { margin: 0; font-size: 16px; line-height: 1.5; }
 .touch:has(#craft:not([hidden])) .pad { display: none; }
-@media (min-height: 640px) and (min-width: 900px) { .simwrap.full .simcard { zoom: 1.2; } }
 @media (max-height: 500px) {
-  .craft .simwrap.full { gap: 6px; width: calc(100% - 2 * max(24px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))); height: calc(100% - max(20px, env(safe-area-inset-bottom, 0px)) - 12px); padding: 8px 12px 6px; }
+  .craft { bottom: max(6px, env(safe-area-inset-bottom, 0px)); width: min(680px, calc(100% - 16px)); height: calc(100dvh - 12px); }
+  .craft .simwrap.full { gap: 6px; padding: 6px 10px; }
   .simwrap.full .simwho b { font-size: 16px; } .simwrap.full .simwho small { font-size: 12px; }
   .simwrap.full .simsteps { font-size: 13px; gap: 6px; }
   .simwrap.full .simline, .simwrap.full .simresult p { font-size: 13px; } .simwrap.full .simdone i { height: 12px; }
