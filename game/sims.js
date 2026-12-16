@@ -92,6 +92,7 @@
     lamp: ["   cc   ", "  cbbc  ", "   ba   ", "   oo   ", " ssssss ", "ssssssss", " ssssss ", "   ss   ", "  ssss  "],
     censer: ["    q   ", "   q    ", "    q   ", "  ssss  ", " sddddds", "sddddddd", " ssssss ", "   ss   ", "  ssss  "],
     candles: [" c  c  c ", " b  b  c ", " q  q  b ", " q  q  q ", " q  q  q ", " yyyyyyy ", "    y    ", "    y    ", "    y    ", "   yyy   ", "  yyyyy  "],
+    brushpot: ["      hy", "     h  ", "     h  ", "    h   ", "    H   ", " ###### ", "#oooooo#", "#kkkkkk#", "#kkkkkk#", " ###### "],
     hammer2: ["                #cc#", "                ssss", "                ssss", "hhhhhhhhhhhhhhhhssss", "HHHHHHHHHHHHHHHHssss", "                ssss", "                dddd", "                dddd"],
     /* 연장 (자루가 +x 쪽으로, 머리는 끝) */
     hammer: ["                ####", "                ####", "                ####", "####################", "####################", "                ####", "                ####", "                ####"],
@@ -986,7 +987,9 @@
         const C = (v) => v * q, gly = (cells, x, y, sz, col) => cells.forEach(([a, b]) => B.rect(x + a * sz, y + b * sz, sz, sz, col));
         /* 남은 시간 */
         B.rect(C(6), C(2), C(144), Math.max(2, q / 2), FAINT); B.rect(C(6), C(2), C(144) * clamp(1 - t / (limit * 1.5), 0, 1), Math.max(2, q / 2), DIM);
-        /* 벽의 사전 */
+        /* 벽의 사전 (사전 책이 있으면 가죽 등 · 책갈피 · 두툼한 책장) */
+        const gid = (c.gear || {}).ids || [];
+        if (gid.includes("dict")) { B.rect(C(3), C(5), C(3), C(40), COL.H); B.rect(C(4), C(5), q, C(40), COL.h); for (let k = 0; k < 3; k++) B.rect(C(7 + k), C(45 + k * 0.6), C(37 - k * 2), Math.max(1, q / 2), k % 2 ? DIM : WHITE); B.rect(C(37), C(45), C(2), C(5), COL.r); B.rect(C(37), C(50), q, q, COL.R); }   /* 책갈피는 아래로 늘어진다 */
         B.rect(C(6), C(5), C(38), C(40), WHITE); B.rect(C(7), C(6), C(36), C(38), INK); B.rect(C(24.5), C(4), q, C(2), DIM);
         vocab.forEach((v, j) => { const y = C(9 + j * 6); gly(gl[v], C(10), y, Math.max(1, Math.round(0.8 * q)), WHITE); B.text(v, C(22), y + C(3.8), Math.max(11, Math.round(2.8 * q)), WHITE); });
         /* 책상 위 종이: 위는 낯선 글, 아래는 옮겨 적은 말 */
@@ -999,6 +1002,7 @@
           else B.rect(x - 4 * q, py + C(27), C(8), Math.max(1, q / 2), DIM);
         });
         B.rect(-X0, C(45), B.W, q, FAINT); B.rect(px - C(6), C(43), pw + C(12), C(2), WHITE);
+        if (gid.includes("brush")) B.spr("brushpot", C(45), C(43) - 10 * q, null, q);   /* 사전과 종이 사이 */   /* 좋은 붓: 책상 위 먹통에 꽂혀 있다 */
         if (c.order) { const hx = px + pw - C(2), hy = C(36); for (const [a, b, w] of [[0, 0, 7], [1, 1, 5], [2, 2, 3], [3, 3, 1], [2, 4, 3], [1, 5, 5], [0, 6, 7]]) B.rect(hx + a * q, hy + b * q, w * q, q, b === 0 || b === 6 ? WHITE : COL.y); B.rect(px - C(4), C(37), C(10), C(6), WHITE); B.rect(px - C(3), C(38), C(8), C(4), INK); B.rect(px, C(39), C(2), C(2), BAD); }   /* 급한 편지: 모래시계와 붉은 봉인 */
         /* 고를 낱말 쪽지 넷 */
         if (!fin) opts.forEach((v, k) => { const [x, y] = slipL(k); B.rect(x, y, C(10), C(10), k === sel ? WHITE : DIM); B.rect(x + q, y + q, C(8), C(8), INK); B.text(v, x + C(5), y + C(7), Math.max(13, Math.round(3.6 * q)), WHITE, "center", true); B.text(String(k + 1), x + C(1.6), y + C(3.2), Math.max(10, Math.round(2.2 * q)), DIM); });
