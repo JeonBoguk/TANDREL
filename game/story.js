@@ -1552,6 +1552,7 @@
     build_done: () => "새 집으로 옮겼어요. 얼마나 좋은지 몰라요.",
     apprentice_done: () => "드디어 견습을 마쳤어요.",
     named: (o, me, e) => SELF_LINE.gear(o, me, e),
+    dressed: (o, me, e) => { const d = (e && e.data) || {}; if (!d.name) return null; return d.mine ? `이 '${d.name}', 당신이 지은 거죠. 다들 어디서 샀냐고 물어요.` : `이 '${d.name}', ${jo(d.mk, "이/가")} 지은 옷이에요.`; },
     gear: (o, me, e) => { const d = (e && e.data) || {}; if (!d.name || (d.q !== "good" && d.q !== "master" && !d.mat)) return null; const ok = d.q === "master" ? "이만한 건 처음 봐요." : d.mat && d.q !== "good" ? d.say || "오래 쓸 것 같아요." : "손에 착 붙어요.", by = d.mat ? `${jo(d.mat, "으로/로")} ` : ""; return d.mine ? `이 ${d.name}, 당신이 ${by}만들어 준 거죠. ${ok}` : `이 ${d.name}, ${jo(d.mk, "이/가")} ${by}만든 거예요. ${ok}`; },
     masterwork: () => "얼마 전에 제 평생 최고작을 만들었어요.",
     dream_done: () => "꿈을 이뤘어요! 아직도 믿기지 않아요.",
@@ -1560,7 +1561,7 @@
     theft: (o, mine) => (mine ? null : `${o ? o + "한테 " : ""}돈을 도둑맞았어요.`),
     injury: () => "일하다 좀 다쳤어요.",
   };
-  const PLAYER_KINDS = new Set(["help", "gift", "quest", "learn", "deed", "hero", "masterwork", "duel", "insult", "theft", "pickpocket", "extort", "assault", "murder", "burglary", "marriage", "lovers", "bandits_beaten", "follow_founder", "forgive", "date", "build_done"]);
+  const PLAYER_KINDS = new Set(["trend", "help", "gift", "quest", "learn", "deed", "hero", "masterwork", "duel", "insult", "theft", "pickpocket", "extort", "assault", "murder", "burglary", "marriage", "lovers", "bandits_beaten", "follow_founder", "forgive", "date", "build_done"]);
   /** '…했대요' → '…했다면서요?' (나에 대한 소문을 물을 때) */
   const asQuestion = (t) => t.replace(/(대|래)(요)?\.$/, (_, a, y) => (a === "대" ? "다" : "라") + "면서" + (y ? "요" : "") + "?").replace(/다더군요\.$|다지 뭐예요\.$/, "다면서요?");
   const LEAD = (n, mood) => ({ warm: mood === "woe" || mood === "wrong" ? "음, 좀 안타까운 얘긴데요… " : mood === "joy" ? "좋은 소식이 있어요! " : "그러고 보니요, ", greedy: "이건 아무한테나 안 해 주는 얘긴데… ", bold: "들었어? ", proud: "제가 듣기로는요, ", shy: "저, 저도 들은 얘긴데요… ", plain: "그러고 보니, " }[tone(n)]);

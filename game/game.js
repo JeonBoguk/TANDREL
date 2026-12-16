@@ -1178,6 +1178,8 @@
         const n = ppl.splice(Math.floor(w.rng.next() * ppl.length), 1)[0], col = (n.look && n.look.topC) || (A.JOBS[n.job] || {}).color || "#8a8f9a";
         const d = ds.slice().sort((a, b) => colDist(designMain(a), col) - colDist(designMain(b), col))[0];
         dressNpc(n, d); d.sold = (d.sold || 0) + 1; d.lastSold = day; p.gold += 6; T.earned += 6; out.push({ n: n.name, d: d.name });
+        w.record("dressed", `${jo(n.name, "이/가")} ${jo(p.name, "이/가")} 지은 '${d.name}'${jo(d.name, "을/를").slice(d.name.length)} 사 입었다`, { actor: n.id, town: p.town, imp: 2, wr: 0.2, data: { name: d.name, maker: p.id, mk: p.name, mine: true } });   // 지은 사람 이름이 옷에 남는다
+        if (!d.trend && wearers(w, d.id) >= 5) { d.trend = true; p.fame = (p.fame || 0) + 1; w.record("trend", `${jo(p.name, "이/가")} 지은 '${d.name}'${jo(d.name, "이/가").slice(d.name.length)} ${w.towns[p.town].name}에서 유행이다`, { actor: p.id, town: p.town, imp: 4, wr: 0.5, data: { name: d.name } }); }
       }
     }
     return out;

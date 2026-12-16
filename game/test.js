@@ -2220,6 +2220,23 @@
       t.check(row && /이 마을에서 난다/.test(row.hint) && G.srcKnown(W, "oak").includes(T.name), `시장에서 보면 산지를 안다: ${row && row.hint}`);
       p.job = job0; W.clock = clk0;
     } },
+    { id: "clothname", name: "옷에 지은 사람 이름: 주민이 진열대의 내 옷을 사 입으면 기록이 남고 그 사람이 이야기하며, 다섯이 입으면 유행 소식과 명성", run(t) {
+      const W = t.w, p = t.p(); const job0 = p.job; A.setJob(p, "tailor");
+      const d = G.blankDesign("shirt"); d.f = "5".repeat(d.f.length); d.name = "들꽃 셔츠"; const sd = G.saveDesign(W, d);
+      const T = G.tjobOf(W); T.shelf = []; G.hangDesign(W, sd.id); const f0 = p.fame || 0;
+      for (const n of W.alive()) if (n.dz && n.dz[sd.slot] === sd.id) delete n.dz[sd.slot];
+      const rr = W.rng.next; W.rng.next = () => 0.5;
+      for (let k = 0; k < 6 && G.wearers(W, sd.id) < 5; k++) { T.shelfDay = W.day - 7; G.shelfDay(W); }
+      W.rng.next = rr;
+      const ev = W.events.filter((x) => x && x.kind === "dressed" && x.data.name === "들꽃 셔츠").pop();
+      t.check(ev && /지은 '들꽃 셔츠'를 사 입었다/.test(ev.text), `사 입은 기록: ${ev && ev.text}`);
+      const n = W.npcs[ev.actor]; W.player.known.delete(ev.id);
+      const tp = S.topicsOf(W, n).find((x) => x.e === ev);
+      t.check(tp && /들꽃 셔츠', 당신이 지은 거죠/.test(tp.line), `입은 사람이 이야기한다: ${tp && tp.line}`);
+      const tr = W.events.filter((x) => x && x.kind === "trend").pop();
+      t.check(G.wearers(W, sd.id) >= 5 && tr && /유행이다/.test(tr.text) && (p.fame || 0) === f0 + 1, `다섯이 입으면 유행: ${tr && tr.text} (입은 사람 ${G.wearers(W, sd.id)})`);
+      A.setJob(p, job0);
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
