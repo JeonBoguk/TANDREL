@@ -3385,22 +3385,47 @@
   /* 일의 고리 4단계: 재료의 성질과 산지 (docs/WORK_LOOP.md 4장). 같은 종류(base)의 다른 품종. 그 품종을 캐는 직업(finder)이 마을 근처에서 드물게 찾아내고(t.veins),
    *  처음엔 그 마을 시장에만 난다. 짐꾼이 실어 날라 퍼진다(cargoFor). 만들 때 쓰면 판(fx)과 완성도(q)가 바뀌고 물건에 재료 이름이 붙는다 */
   const MATS = {
-    blue_iron: { base: "stone", job: "blacksmith", finder: ["adventurer", "builder"], fx: { rhythm: 0.8, timing: 0.8 }, q: 0.1, word: "푸른 쇠", how: "단단해 다루기 어렵지만 날이 오래 간다", place: "바위 틈" },
-    oak: { base: "wood", finder: ["builder"], fx: { rhythm: 1.15 }, q: 0.05, word: "참나무", how: "결이 곧아 잘 다듬어진다", place: "숲" },
+    blue_iron: { base: "stone", job: "blacksmith", finder: ["adventurer", "builder"], fx: { rhythm: 0.8, timing: 0.8 }, q: 0.1, word: "푸른 쇠", how: "단단해 다루기 어렵지만 날이 오래 간다", place: "바위 틈", say: "날이 쉽게 안 무뎌져요." },
+    oak: { base: "wood", finder: ["builder"], fx: { rhythm: 1.15 }, q: 0.05, word: "참나무", how: "결이 곧아 잘 다듬어진다", place: "숲", say: "자루가 가볍고 손에 잘 붙어요." },
+    moon_herb: { base: "herb", finder: ["farmer", "adventurer"], rare: 0.2, fx: { gauge: 1.15 }, q: 0.1, word: "달맞이풀", how: "약효가 진하고 순하게 우러난다", place: "들 가장자리" },   // 농부는 많아 드물게
+    clear_gem: { base: "rough_gem", finder: ["adventurer", "jeweler"], rare: 0.5, fx: { timing: 0.85 }, q: 0.15, word: "물빛 원석", how: "맑아 값지지만 깨지기 쉽다", place: "강가 자갈" },
+    silver: { base: "old_coin", finder: ["adventurer", "builder"], fx: { timing: 1.2 }, q: 0, word: "은", how: "무르고 빛이 맑아 다루기 쉽다", place: "바위 틈" },
+    pine: { base: "wood", finder: ["builder"], fx: { rhythm: 1.25 }, q: -0.05, word: "소나무", how: "무르고 가벼워 다듬기 쉽지만 덜 단단하다", place: "솔숲", say: "가벼워서 하루 종일 들어도 덜 힘들어요." },
+    red_iron: { base: "stone", job: "blacksmith", finder: ["builder", "adventurer"], fx: { timing: 1.1 }, q: 0.05, word: "붉은 쇠", how: "녹이 잘 슬지 않는다", place: "붉은 흙 언덕", say: "비 맞혀도 녹이 안 슬어요." },
+    dew_herb: { base: "herb", finder: ["adventurer", "farmer"], rare: 0.2, fx: { gauge: 0.9 }, q: 0.15, word: "이슬풀", how: "서늘해 열을 잘 내리지만 달이기 까다롭다", place: "골짜기 그늘" },
+    red_cap: { base: "mushroom", finder: ["adventurer", "farmer"], rare: 0.2, fx: { gauge: 1.1 }, q: 0.05, word: "붉은 갓버섯", how: "향이 짙고 순하다", place: "참나무 그늘" },
+    silk_grass: { base: "fiber", finder: ["farmer"], rare: 0.2, fx: { gauge: 1.1 }, q: 0.05, word: "비단풀", how: "실이 가늘고 질기다", place: "물가" },
+    fire_gem: { base: "rough_gem", finder: ["adventurer", "jeweler"], rare: 0.3, fx: { timing: 0.75 }, q: 0.25, word: "불꽃 원석", how: "붉게 빛나 걸작이 나오기 쉽지만 결이 엇갈린다", place: "마른 개울 바닥" },
+    black_wheat: { base: "wheat", finder: ["farmer"], rare: 0.2, fx: { rhythm: 1.1 }, q: 0.05, word: "흑밀", how: "고소하고 반죽이 잘 붙는다", place: "언덕 밭" },
+    blue_egg: { base: "egg", finder: ["herder", "farmer"], rare: 0.3, fx: { timing: 1.1 }, q: 0.1, word: "푸른 달걀", how: "노른자가 짙고 잘 안 깨진다", place: "닭장" },
+    goat_milk: { base: "milk", finder: ["herder"], fx: { gauge: 1.1 }, q: 0.1, word: "산양 젖", how: "진하고 고소하다", place: "산비탈 목장" },
+    boar_meat: { base: "meat", finder: ["adventurer", "herder"], fx: { gauge: 0.9 }, q: 0.15, word: "멧돼지 고기", how: "질기지만 맛이 깊다", place: "덤불 숲" },
+    red_turnip: { base: "turnip", finder: ["farmer"], rare: 0.2, fx: { gauge: 1.1 }, q: 0.05, word: "붉은 순무", how: "달고 단단하다", place: "개울가 밭" },
+    purple_potato: { base: "potato", finder: ["farmer"], rare: 0.2, fx: { gauge: 1.1 }, q: 0.05, word: "자주 감자", how: "포슬포슬하고 빛이 곱다", place: "모래 섞인 밭" },
   };
   const matsOf = (base, job) => Object.keys(MATS).filter((id) => MATS[id].base === base && (!MATS[id].job || MATS[id].job === job));   // 푸른 쇠는 대장간에서만
   const matIn = (bag) => Object.keys(bag || {}).find((id) => MATS[id]) || null;
-  const VEIN = { p: 0.001 };   // 찾는 직업 한 사람이 일한 날 하나에 (마을마다 품종 하나씩 한 번)
+  const VEIN = { p: 0.0003 };   // 찾는 직업 한 사람이 일한 날 하나에 (마을마다 품종 하나씩 한 번)
+  /** 마을마다 처음부터 알려진 특산 품종 하나 (나머지는 찾아야 나온다). 옛 저장도 처음 일할 때 받는다 */
+  function startVeins(w) {
+    const r = new RNG(((w.seed || 1) * 131 + 17) >>> 0), taken = new Set(Object.values(w.towns).flatMap((t) => t.veins || []));
+    for (const t of Object.values(w.towns)) {
+      if (t.veins) continue;
+      const free = Object.keys(MATS).filter((id) => !taken.has(id) && itemOf(id) && !(MATS[id].rare < 0.5));
+      t.veins = free.length ? [free[Math.floor(r.next() * free.length)]] : []; t.veins.forEach((id) => taken.add(id));
+    }
+  }
   function supplyRaw(w, n, t, scale) {
     const J = JOBS[n.job] || {};
+    if (t && !t.veins) startVeins(w);
     const vr = new RNG(((w.seed || 1) * 977 + (w.day || 0) * 7919 + [...String(n.id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 0)) >>> 0);   // 세상 난수 흐름은 건드리지 않는다
     if (t) for (const [id, M] of Object.entries(MATS)) {
       if (!M.finder.includes(n.job) || !itemOf(id)) continue;
       if ((t.veins || []).includes(id)) { if (vr.next() < 0.5 * Math.min(1, scale)) stockSupply(w, t, id, 1 + (vr.next() < 0.5 ? 1 : 0)); continue; }   // 산지: 찾는 직업이 일할 때 시장에 낸다
-      if (vr.next() >= VEIN.p) continue;
+      if (vr.next() >= VEIN.p * (M.rare || 1)) continue;
       const first = !Object.values(w.towns).some((x) => (x.veins || []).includes(id));
       (t.veins = t.veins || []).push(id); stockSupply(w, t, id, 2);
-      w.record("discovery", `${jo(n.name, "이/가")} ${t.name} 근처 ${M.place}에서 ${jo(M.word, "을/를")} ${first ? "처음 " : ""}찾아냈다. ${M.how}`, { actor: n.id, town: t.id, imp: first ? 6 : 4, wr: 0.6, data: { item: id, how: "vein", first } });
+      w.record("discovery", `${jo(n.name, "이/가")} ${t.name} 근처 ${M.place}에서 ${jo(M.word, "을/를")} ${first ? "처음 " : ""}찾아냈다. ${M.how}`, { actor: n.id, town: t.id, imp: first ? 5 : 3, wr: first ? 0.4 : 0.15, data: { item: id, how: "vein", first } });
     }
     for (const [id, S] of Object.entries(SOURCES)) {
       if (!S.by || id === GRAIN || !itemOf(id)) continue;
@@ -3712,7 +3737,7 @@
       const mk = w.npcs[nx.by], nm = (itemOf(id) || {}).name || id;
       who.toolWear = nx.q === "master" ? -12 : -6;
       if (mk) adjust(who, mk.id, nx.q === "master" ? 6 : 3);
-      w.record("named", `${jo(who.name, "이/가")} ${jo(namedText(w, nx), "을/를")} 샀다`, { actor: who.id, town: t.id, imp: 2, wr: 0.2, data: { item: id, name: nm, maker: nx.by, mk: mk ? mk.name : "누군가", q: nx.q, mine: !!mk && mk.controller === "player", ...(nx.mat ? { mat: MATS[nx.mat].word } : {}) } });
+      w.record("named", `${jo(who.name, "이/가")} ${jo(namedText(w, nx), "을/를")} 샀다`, { actor: who.id, town: t.id, imp: 2, wr: 0.2, data: { item: id, name: nm, maker: nx.by, mk: mk ? mk.name : "누군가", q: nx.q, mine: !!mk && mk.controller === "player", ...(nx.mat ? { mat: MATS[nx.mat].word, say: MATS[nx.mat].say } : {}) } });
     }
     stockTake(t, id); stockSold(t, id);
     if (who) who.gold -= price; else t.treasury -= price;

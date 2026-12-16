@@ -4953,7 +4953,7 @@
     if (wk.client && !client) return { text: "손님이 없다" };
     for (const [id, n] of Object.entries(nd)) take(w, id, n);
     const got = [];
-    for (const [id, n] of Object.entries(wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${mt && ITEMS[id].tool ? jo(mt.word, "으로/로") + " 만든 " : ""}${ITEMS[id].name} ${k}개`);
+    for (const [id, n] of Object.entries(wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${mt ? jo(mt.word, "으로/로") + " 만든 " : ""}${ITEMS[id].name} ${k}개`);
       if ((g.at >= 0.7 || mt) && ITEMS[id].tool) for (let i = 0; i < k; i++) (e.named = e.named || []).push(mt ? { id, by: p.id, q: g.id, mat } : { id, by: p.id, q: g.id }); }   // 좋은 · 걸작 연장, 품종 재료로 만든 연장에는 내 이름이 적힌다   // 좋은 · 걸작 연장에는 내 이름이 적힌다 (3단계)
     const gB = p.gold, hp = handPay(w, town);
     const fx0 = wk.effects ? A.applyEffects(w, p, wk, q, client) : [];

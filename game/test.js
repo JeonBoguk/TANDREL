@@ -26,6 +26,7 @@
       return best;
     };
     const standAt = (x, y) => { w.ppos = { x: x + 0.5, y: y + 0.5 }; };
+    const plainMats = () => { for (const x of Object.values(w.towns)) { x.veins = []; for (const id of Object.keys(A.MATS)) delete (x.stock || {})[id]; x.named = (x.named || []).filter((y) => !y.mat); } };   // 품종 재료가 없던 때를 보는 시험
     const standBelow = (x, y) => { w.ppos = { x: x + 0.5, y: y + 1.5 }; G.ext(w).facing = "up"; };
     const tickTo = (hour) => { const h = G.hour(w); const mins = Math.round(((hour - h + 24) % 24) * 60); if (mins > 0) G.tick(w, mins); };
     const overlaps = () => {
@@ -45,7 +46,7 @@
       if (!b) { b = npcs((n) => A.isAdult(n))[0]; b.job = "builder"; A.learn(b, "woodwork"); w.jobsOpen = [...new Set([...(w.jobsOpen || []), "builder"])]; }
       return b;
     };
-    return { p, e, town, placeOf, npcs, findTile, standAt, standBelow, tickTo, overlaps, talkPick, ensureBuilder };
+    return { p, e, town, placeOf, npcs, findTile, standAt, plainMats, standBelow, tickTo, overlaps, talkPick, ensureBuilder };
   }
 
   // ---------------------------------------------------------------- 점검 목록
@@ -2082,6 +2083,7 @@
       t.check(ev2 && ev2.data.gear === "ladle" && ev2.data.maker === smiths[1].id, `거절하면 이름난 장인에게 간다: ${ev2 && ev2.text}`);
     } },
     { id: "namedgoods", name: "시장 물건에 만든 사람 이름: 좋은 · 걸작 연장은 한 점씩 이름이 적혀 이름값만큼 더 팔리고, 산 주민은 오래 쓰며 만든 사람을 이야기한다", run(t) {
+      t.plainMats();
       const W = t.w, p = t.p(), e = t.e(), T = W.towns[p.town];
       p.job = "blacksmith"; p.gold = 500; p.asleep = false; W.clock = 10 * 60; e.named = []; T.named = []; T.treasury = 5000;
       const wk = A.worksOf("blacksmith").find((x) => x.id === "forge_axe"); e.inv.wood = 4; e.inv.stone = 8; delete e.inv.axe; p.energy = 100;
@@ -2098,6 +2100,7 @@
       const paid = A.buyGoods(W, T, "axe", n);
       const ev = W.events.filter((x) => x && x.kind === "named" && x.actor === n.id).pop();
       t.check(paid > 0 && ev && ev.data.maker === p.id && n.toolWear < 0 && A.opinion(n, p.id) > op0, `주민이 이름난 도끼를 사서 오래 쓰고 만든 사람을 좋게 본다: ${ev && ev.text}`);
+      W.player.known.delete(ev.id);   // 우연히 먼저 들었으면 주민이 다시 꺼내지 않는다
       const tp = S.topicsOf(W, n).find((x) => x.e === ev);
       t.check(tp && /쇠도끼, 당신이 만들어 준/.test(tp.line), `산 사람이 이야기한다: ${tp && tp.line}`);
       // 플레이어가 다른 장인의 좋은 연장을 산다
@@ -2142,6 +2145,7 @@
       } finally { A.worksOf = ow; A.ownKind = own; p.job = "priest"; }
     } },
     { id: "gearheir", name: "설비 상속: 일터를 물려받거나 넘겨받으면 설비도 함께 가고(웃돈에 설비 반값), 마을에 돌려주면 설비는 남고 마을이 반값에 사들인다", run(t) {
+      t.plainMats();
       const W = t.w, town = t.p().town, T = W.towns[town];
       const cooks = t.npcs((x) => A.isAdult(x) && x.town === town && x.controller !== "player" && !A.leaseOf(W, x)).slice(0, 3);
       const [n, heir, buyer] = cooks; cooks.forEach((x) => { x.job = "cook"; x.trip = null; x.away = false; });
@@ -2163,14 +2167,14 @@
     { id: "matvein", name: "재료 성질: 모험가가 마을 근처에서 푸른 쇠를 찾으면 소식이 되고, 그 마을 시장에 나며, 그것으로 벼리면 판이 좁지만 더 좋고 재료 이름이 붙는다", run(t) {
       const W = t.w, p = t.p(), e = t.e(), T = W.towns[p.town];
       const ad = t.npcs((x) => A.isAdult(x) && x.controller !== "player")[0], TA = W.towns[ad.town];
-      ad.job = "adventurer"; TA.veins = []; for (const x of Object.values(W.towns)) x.veins = [];
+      const aj = ad.job; ad.job = "adventurer"; TA.veins = []; for (const x of Object.values(W.towns)) x.veins = [];
       const p0 = A.VEIN.p; A.VEIN.p = 1; A.supplyRaw(W, ad, TA, 1); A.VEIN.p = p0;
-      const ev = W.events.filter((x) => x && x.kind === "discovery" && x.data && x.data.how === "vein").pop();
+      const ev = W.events.filter((x) => x && x.kind === "discovery" && x.data && x.data.item === "blue_iron").pop();
       t.check(TA.veins.includes("blue_iron") && (TA.stock.blue_iron || 0) >= 2 && ev && ev.data.first && /푸른 쇠를 처음 찾아냈다/.test(ev.text), `광맥 발견이 소식이 된다: ${ev && ev.text}`);
       // 주민 대장장이는 시장에 품종이 있으면 그것을 산다
       const sm = t.npcs((x) => A.isAdult(x) && x.controller !== "player" && x !== ad)[0];
-      sm.job = "blacksmith"; sm.gold = 500; sm.inv = {}; A.stockAdd(TA, "blue_iron", 6);
-      const used = A.buyInputs(W, sm, TA, A.worksOf("blacksmith").find((x) => x.id === "forge_axe"));
+      const sj = sm.job; sm.job = "blacksmith"; sm.gold = 500; sm.inv = {}; A.stockAdd(TA, "blue_iron", 6);
+      const used = A.buyInputs(W, sm, TA, A.worksOf("blacksmith").find((x) => x.id === "forge_axe")); ad.job = aj; sm.job = sj;
       t.check(used === "blue_iron", `주민 대장장이가 푸른 쇠로 벼린다: ${used}`);
       // 플레이어: 푸른 쇠가 넉넉하면 그것을 쓰고, 망치질 칸이 좁아진다
       const job0 = p.job, clk0 = W.clock;
@@ -2183,6 +2187,30 @@
       t.check(k >= 1 && !e.inv.blue_iron && e.inv.stone === 8 && nm.length === k && /푸른 쇠로 만든 쇠도끼/.test(r.text), `보통 솜씨라도 재료 이름이 붙는다: ${r.text}`);
       t.check(/푸른 쇠로 만든/.test(A.namedText(W, nm[0])) && A.nameBonus(W, nm[0]) > 0, `이름값: ${A.namedText(W, nm[0])}`);
       p.job = job0; W.clock = clk0; e.named = [];
+    } },
+    { id: "matmore", name: "재료 품종 더: 농부가 들에서 달맞이풀을, 보석상이 물빛 원석을 찾는다. 약 · 세공 판이 달라지고 만든 것에 재료 이름이 붙는다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), T = W.towns[p.town];
+      const fm = t.npcs((x) => A.isAdult(x) && x.controller !== "player")[0], TF = W.towns[fm.town];
+      for (const x of Object.values(W.towns)) delete x.veins; A.supplyRaw(W, fm, TF, 1);
+      const sv = Object.values(W.towns).map((x) => (x.veins || [])[0]);
+      t.check(sv.every(Boolean) && new Set(sv).size === sv.length, `마을마다 처음부터 다른 특산 품종 하나: ${sv.join(", ")}`);
+      const fj = fm.job; fm.job = "farmer"; for (const x of Object.values(W.towns)) x.veins = [];
+      const p0 = A.VEIN.p; A.VEIN.p = 5; A.supplyRaw(W, fm, TF, 1); A.VEIN.p = p0;
+      const ev = W.events.filter((x) => x && x.kind === "discovery" && x.data && x.data.item === "moon_herb").pop();
+      t.check(TF.veins.includes("moon_herb") && ev && /들 가장자리에서 달맞이풀을 처음 찾아냈다/.test(ev.text), `농부가 달맞이풀을 찾는다: ${ev && ev.text}`);
+      const jw = t.npcs((x) => A.isAdult(x) && x.controller !== "player" && x !== fm)[0];
+      const jj = jw.job; jw.job = "jeweler"; jw.gold = 500; jw.inv = {}; A.stockAdd(TF, "silver", 4);
+      t.check(A.buyInputs(W, jw, TF, A.worksOf("jeweler").find((x) => x.id === "set_ring")) === "silver", "주민 세공사가 옛 금화 대신 은으로 반지를 짠다"); fm.job = fj; jw.job = jj;
+      const job0 = p.job, clk0 = W.clock; p.asleep = false; W.clock = 10 * 60; e.ws = null; p.energy = 100; p.gold = 500;
+      p.job = "doctor"; const tonic = A.worksOf("doctor").find((x) => x.id === "brew_tonic"); e.inv.herb = 3; e.inv.moon_herb = 3; e.inv.mushroom = 1;
+      t.check((G.workCond(W, p, tonic).matFx || {}).gauge === 1.15, "달맞이풀은 불 세기 칸이 넓다");
+      const r1 = G.finishWork(W, null, tonic, null, "plain", T);
+      t.check(!e.inv.moon_herb && e.inv.herb === 3 && /달맞이풀로 만든/.test(r1.text), `약에 재료 이름: ${r1.text}`);
+      p.job = "jeweler"; const cut = A.worksOf("jeweler").find((x) => x.id === "cut_gem"); e.inv.clear_gem = 1;
+      t.check((G.workCond(W, p, cut).matFx || {}).timing === 0.85, "물빛 원석은 깎는 때가 좁다");
+      const r2 = G.finishWork(W, null, cut, null, "plain", T);
+      t.check(!e.inv.clear_gem && /물빛 원석으로 만든/.test(r2.text), `보석에 재료 이름: ${r2.text}`);
+      p.job = job0; W.clock = clk0;
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
@@ -2795,6 +2823,7 @@
       W.clock = clock0; G.animals.length = 0;
     } },
     { id: "ranchuse", name: "목축 산물 쓰기 (docs/RANCH.md 6 · 7-1): 털실 · 달걀부침을 만들고, 털옷 · 털모자는 겨울 추위를 막으며, 주민 빵집 · 요리사는 마을 재고에 달걀 · 우유가 있을 때만 그것으로 일한다", run(t) {
+      t.plainMats();
       const W = t.w, p = t.p(), e = t.e();
       // 털실: 작업대에서 양털 2 (짜기 지식)
       G.give(W, "branch", 10); G.give(W, "stone", 6); G.give(W, "fiber", 4);
@@ -3440,6 +3469,7 @@
       if (!a.alive) t.note(`${a.name}이 약속 날 전에 세상을 떠났다`); else t.check(pa.state === "kept" && m.done && !m.failed, `${a.name}와의 약속을 지켰다`);
     } },
     { id: "matchain", name: "재료 사슬 (docs/ECONOMY.md 9): 재료는 시장에서 사서 쓰고(새 직업도), 곡식은 기르는 사람만, 주점 밥은 곳간 곡식을 쓰고, 시장 수첩 · 시세 장사", run(t) {
+      t.plainMats();
       const W = t.w, T = W.towns[t.town()], p = t.p(), market = t.placeOf("market");
       /* 모든 레시피 재료에 나오는 곳이 있다 (만드는 일 · 원재료 표). 세계에서 새로 생긴 직업의 레시피도 같은 CONTENT.works에 있다 */
       const made = new Set(A.CONTENT.works.flatMap((x) => Object.keys(x.gives || {})));
@@ -3510,6 +3540,7 @@
       for (const x of [sp, a]) x.alive = false;
     } },
     { id: "lifespend", name: "먹고사는 것 밖의 돈 (docs/ECONOMY.md 11): 모든 연장이 닳고 대장장이가 벼린다 · 혼례 반지 · 선물은 물건으로 · 즉위 · 왕 · 촌장의 사치품", run(t) {
+      t.plainMats();
       const W = t.w, town = t.town(), T = W.towns[town], rr = W.rng.next;
       const sm = W.spawn(town, { race: "human", job: "blacksmith", ageYears: 35 }); sm.dream = null;
       /* 연장: 빵집 주인도 닳고, 무디면 대장장이가 벼린다. 부러진 손 연장은 새로 맞춘다 */
@@ -3521,7 +3552,7 @@
       t.check(bk2.toolWear === 0 && g2 - bk2.gold >= 3 - 0.01, `부러진 손 연장은 대장장이에게 새로 맞춘다 (${Math.round(g2 - bk2.gold)}닢)`);
       /* 부러진 괭이: 시장에 없으면 마을 대장장이에게 맞춘다(대장장이가 재료를 산다). 대장장이가 없으면 이웃 마을까지 다녀온다 (11-7) */
       const fm = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }); fm.gold = 500; fm.earn30 = 0; fm.inv = { hoe: 1 }; fm.toolWear = 100;
-      const hs = T.stock.hoe; delete T.stock.hoe; delete T.stock.oak; delete T.stock.blue_iron; T.stock.wood = (T.stock.wood || 0) + 5; T.stock.stone = (T.stock.stone || 0) + 5;
+      const hs = T.stock.hoe; delete T.stock.hoe; T.stock.wood = (T.stock.wood || 0) + 5; T.stock.stone = (T.stock.stone || 0) + 5;
       const others = W.residents(town, true).filter((m) => m.job === "blacksmith" && m !== sm); for (const o of others) o.jail = 1;
       const fg = fm.gold, smg = sm.gold, wood0 = T.stock.wood; const how = A._.newTool(W, fm, "hoe");
       t.check(how === "order" && fm.toolWear === 0 && (fm.inv || {}).hoe === 1 && fm.gold < fg && T.stock.wood < wood0, `시장에 괭이가 없으면 대장장이에게 맞춘다 (${how}, 금화 ${Math.round(fg - fm.gold)}, 나무 ${wood0}→${T.stock.wood})`);
@@ -3570,6 +3601,7 @@
       for (const x of [sm, bk, bk2, a, b, c, d, ch]) x.alive = false;
     } },
     { id: "stock", name: "마을 재고: 일해서 만든 물건이 쌓이고, 주민이 사서 쓰고, 값이 오르내린다", run(t) {
+      t.plainMats();
       const W = t.w, T = W.towns[t.town()], p = t.p(), market = t.placeOf("market");
       T.stock = {};
       const baker = W.spawn(T.id, { race: "human", job: "baker", ageYears: 40 }); baker.gold = 100; T.food = Math.max(T.food, 100);   // 밀은 곳간에서 사 온다
@@ -3580,7 +3612,7 @@
       const cheap = A.stockPrice(W, T, "bread"); A.stockAdd(T, "bread", 30); const cheaper = A.stockPrice(W, T, "bread");
       t.check(cheaper <= cheap, `재고가 넘치면 싸진다 (${cheap} → ${cheaper}닢)`);
       // 주민이 장 보러 와서 사고, 집에서 먹는다
-      const buyer = W.spawn(T.id, { race: "human", job: "merchant", ageYears: 30 }); const g0 = Math.max(50, A.stockPrice(W, T, "bread") * 2); buyer.gold = g0; buyer.inv = {};   // 값은 세계 흐름대로라 값의 두 배를 쥐여 준다
+      const buyer = W.spawn(T.id, { race: "human", job: "merchant", ageYears: 30 }); const g0 = Math.max(50, A.stockPrice(W, T, "bread") * 2); buyer.gold = g0; buyer.inv = {}; buyer.hunger = 1;   // 빵값은 마을마다 들쭉날쭉하니 끼니가 걸린 장보기로   // 값은 세계 흐름대로라 값의 두 배를 쥐여 준다
       const got = A.shopFor(W, buyer);
       t.check(got === "bread" && buyer.inv.bread === 1 && buyer.gold < g0, `${buyer.name}이 ${got}을 샀다`);
       buyer.mood = 0.5; buyer.hunger = 2; const ate = A.useOwn(W, buyer, "eat");

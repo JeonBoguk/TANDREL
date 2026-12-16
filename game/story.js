@@ -1552,7 +1552,7 @@
     build_done: () => "새 집으로 옮겼어요. 얼마나 좋은지 몰라요.",
     apprentice_done: () => "드디어 견습을 마쳤어요.",
     named: (o, me, e) => SELF_LINE.gear(o, me, e),
-    gear: (o, me, e) => { const d = (e && e.data) || {}; if (!d.name || (d.q !== "good" && d.q !== "master" && !d.mat)) return null; const ok = d.q === "master" ? "이만한 건 처음 봐요." : d.mat && d.q !== "good" ? "날이 쉽게 안 무뎌져요." : "손에 착 붙어요.", by = d.mat ? `${jo(d.mat, "으로/로")} ` : ""; return d.mine ? `이 ${d.name}, 당신이 ${by}만들어 준 거죠. ${ok}` : `이 ${d.name}, ${jo(d.mk, "이/가")} ${by}만든 거예요. ${ok}`; },
+    gear: (o, me, e) => { const d = (e && e.data) || {}; if (!d.name || (d.q !== "good" && d.q !== "master" && !d.mat)) return null; const ok = d.q === "master" ? "이만한 건 처음 봐요." : d.mat && d.q !== "good" ? d.say || "오래 쓸 것 같아요." : "손에 착 붙어요.", by = d.mat ? `${jo(d.mat, "으로/로")} ` : ""; return d.mine ? `이 ${d.name}, 당신이 ${by}만들어 준 거죠. ${ok}` : `이 ${d.name}, ${jo(d.mk, "이/가")} ${by}만든 거예요. ${ok}`; },
     masterwork: () => "얼마 전에 제 평생 최고작을 만들었어요.",
     dream_done: () => "꿈을 이뤘어요! 아직도 믿기지 않아요.",
     quarrel: (o) => `${o ? jo(o, "이랑/랑") + " " : ""}크게 다퉜어요.`,
