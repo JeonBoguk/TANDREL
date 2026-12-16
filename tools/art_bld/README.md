@@ -25,3 +25,8 @@ game/tex/bld/kind/*.png (집 둘·여관·주점·대장간·신전·길드·시
 ## 하나씩 굵은 도트로 (ONE=1)
 여러 개를 한 장에 그려 목표 높이로 줄이면 도트가 뭉개져 흐릿했다(쟁기 · 거름 더미 첫 판). `ONE=1`이면 한 장에 하나씩, 처음부터 굵은 외곽선의 저해상도 도트로 그리게 하고, `cut`이 그림 자신의 도트 칸 크기(소수도, 색 경계 간격으로 잰다)를 찾아 칸마다 한 색으로 읽는다. 줄이기가 없어 또렷하다. 격자 다듬기(refine)도 거치지 않는다:
 `ONE=1 SET=farmgear ART_WORK=<작업> python dev_gen.py gen` → `ONE=1 … cut` → `KEEP_SNAP=plow,compost … final`
+
+## 색 정리 (palette_clean.py)
+그림 모델이 그린 도트는 칸(한 칸 = 한 점)은 맞아도 거의 같은 색이 수백 개 섞여 있다(해 아이콘 34칸에 577색). `python3 tools/art_bld/palette_clean.py <폴더나 파일>`이 많이 쓰인 색부터 대표로 세우고 가까운 색만 그 대표로 모은다(작은 그림 16색, 큰 판 32색 안팎). 동떨어진 작은 색(마탑 구슬 · 눈)은 남는다. 새로 뽑은 그림은 `final` 뒤에 이것을 한 번 돌린다(`--dry`는 바꾸지 않고 보기만).
+명암 번호를 담은 그림(땅 · 풀 tex/*.png, 나무 tex/props, 벽 · 지붕 · 건물 통 tex/bld/w_*·r_*·kind)은 색 값이 데이터라 돌리지 않는다.
+2026-12-16: game/ui · tex/decor · tex/bld/tower · tex/realm/anim · tex/dev/stonewv 78장을 정리했다.
