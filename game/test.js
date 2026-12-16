@@ -1983,6 +1983,10 @@
       const pg = p.gold; G.doBuilding(W, guild, "gear:order:whetstone");
       t.check(pg - p.gold === 60 && W.residents(town, true).some((x) => x.job === "builder" && (A.dayOf(x, W).earned || 0) >= 60) && p.gold === pg - 60 && e.gearOrders.length === 1, "숫돌은 목수에게 맞추고 값은 목수에게 간다");
       W.day += 3; G.gearArrive(W); t.check(a.gear.includes("whetstone") && !e.gearOrders.length, "사흘 뒤 일터에 들어온다");
+      const wo = opt("wk:forge_axe"), ws4 = wo && wo.work.steps.map((x) => x.name);
+      t.check(ws4 && ws4[ws4.length - 1] === "날 세우기" && /4단계/.test(wo.label), `숫돌이 있으면 연장 만들기 끝에 날 세우기가 붙는다: ${ws4}`);
+      t.check(A.workQuality(wo.work, [1, 0.6, 0.6, 1]) > A.workQuality(wk, [1, 0.6, 0.6]), "날을 잘 세우면 완성도가 오른다");
+      t.check(!(opt("wk:bake") || {}).work, "연장이 아닌 일에는 붙지 않는다");
       e.inv.wood = 5; e.inv.stone = 9; p.energy = 100; G.finishWork(W, forge, wk, [0.8, 0.8, 0.8]);
       t.check(e.wear === 0.5, `손일마다 연장이 닳는다 (숫돌이 있어 덜): ${e.wear}`);
       e.wear = A.TOOL_LIFE; t.check(G.workCond(W, p, wk).dull && opt("toolfix") && opt("toolfix").ok, "무뎌지면 판이 좁아지고 대장간에서 벼린다");

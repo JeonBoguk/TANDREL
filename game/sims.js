@@ -162,7 +162,7 @@
   function props(B, t) {
     const c = B.cond, P = B.P, gp = Math.round(P * 1.5);
     for (const id of (c.gear || {}).ids || []) {
-      const s = GEAR_SPOT[id]; if (!s) continue;
+      const s = GEAR_SPOT[id]; if (!s || (id === "whetstone" && B.kind === "whet")) continue;   /* 숫돌 판에선 가운데 숫돌과 겹치지 않게 */
       B.spr(s[0], s[1] ? B.W - 6 * P - bw(s[0]) * gp : 6 * P, B.floor - bh(s[0]) * gp, null, gp);
     }
     if (c.snow || c.rain || c.night || c.cold) {

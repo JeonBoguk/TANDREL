@@ -4243,7 +4243,7 @@
   const GEAR = {
     bellows: { name: "풀무", job: "blacksmith", maker: "blacksmith", needs: { iron_bar: 1, hide: 2 }, price: 120, fx: { timing: 1.3 }, hint: "담금질 칸이 넓다" },
     hammer_good: { name: "좋은 망치", job: "blacksmith", maker: "blacksmith", needs: { iron_bar: 2, wood: 1 }, price: 90, fx: { rhythm: 1.3 }, hint: "망치질 판정이 너그럽다" },
-    whetstone: { name: "숫돌", job: "blacksmith", maker: "builder", needs: { stone: 4 }, price: 60, fx: { wear: 0.5 }, hint: "연장이 덜 무뎌진다" },
+    whetstone: { name: "숫돌", job: "blacksmith", maker: "builder", needs: { stone: 4 }, price: 60, fx: { wear: 0.5, sharpen: true }, hint: "연장을 만들면 날 세우기 단계가 붙고, 내 연장이 덜 무뎌진다" },
     oven: { name: "큰 화덕", job: "baker", maker: "builder", needs: { stone: 6, wood: 2 }, price: 150, fx: { timing: 1.3 }, hint: "꺼낼 때가 넓다" },
     rolling: { name: "밀대", job: "baker", maker: "builder", needs: { wood: 2 }, price: 60, fx: { rhythm: 1.3 }, hint: "반죽 판정이 너그럽다" },
     pot: { name: "큰 솥", job: "cook", maker: "blacksmith", needs: { iron_bar: 2 }, price: 110, fx: { gauge: 1.3 }, hint: "불 세기 칸이 넓다" },
@@ -4253,6 +4253,14 @@
     compost: { name: "거름 더미", job: "farmer", maker: "farmer", needs: { wood: 3, fiber: 4 }, price: 50, fx: { compost: true }, hint: "심은 곡식이 하루 앞서 자란다" },
     lamp: { name: "등잔", job: "doctor", maker: "blacksmith", needs: { iron_bar: 1 }, price: 70, fx: { lamp: true, gauge: 1.15 }, hint: "밤에도 환하다" },
   };
+  /** 숫돌이 있으면 연장을 만드는 일 끝에 '날 세우기'(갈기)가 붙는다. 잘 갈면 완성도가 오른다 */
+  const SHARPEN = { do: "craft", name: "날 세우기", mg: "grind", p: { n: 12, secs: 5 }, w: 1.5 };
+  function withGear(w, wk) {
+    const p = w.player;
+    if (!wk || !wk.steps || wk.job !== p.job || !(gearFx(w, p, wk) || {}).sharpen || wk.steps.some((s) => s.name === SHARPEN.name)) return wk;
+    if (!Object.keys(wk.gives || {}).some((id) => ITEMS[id] && ITEMS[id].tool)) return wk;
+    return { ...wk, steps: [...wk.steps, SHARPEN] };
+  }
   const gearsFor = (job) => Object.keys(GEAR).filter((id) => GEAR[id].job === job);
   /** 내 일터: 지금 마을에서 빌린 제 직업 자리 */
   function myPlace(w, n = w.player) { const L = A.leaseOf(w, n); return L && L.town === n.town && L.kind === A.ownKind(n.job) ? L : null; }
@@ -4694,7 +4702,8 @@
     const tr = root.Story && root.Story.trialWork ? root.Story.trialWork(w) : null;
     const pl = placeOf(ws.town, ws.place);
     const fv = pl && root.Story && root.Story.favorWorks ? root.Story.favorWorks(w, pl).map((x) => x.wk) : [];
-    return [...A.worksOf(p.job), ...(p.side ? A.worksOf(p.side) : []), ...(tr ? [tr] : []), ...fv].find((x) => x.id === ws.wid) || A.worksOf(ws.job).find((x) => x.id === ws.wid) || null;
+    const wk = [...A.worksOf(p.job), ...(p.side ? A.worksOf(p.side) : []), ...(tr ? [tr] : []), ...fv].find((x) => x.id === ws.wid) || A.worksOf(ws.job).find((x) => x.id === ws.wid) || null;
+    return wk && ws.steps.length > wk.steps.length ? withGear(w, wk) : wk;   /* 숫돌 단계가 붙은 채로 시작한 일 */
   }
   /** 세상 행동 한 번 (칸 하나 · 한 사람 · 한 곳). 결과 { text, mo, done } */
   function wsDo(w, s, target) {
@@ -4920,7 +4929,7 @@
     e.works = e.works || {}; const rec = e.works[wk.id] || (e.works[wk.id] = { n: 0, best: 0 }); rec.n++; rec.best = Math.max(rec.best, Math.round(q * 100) / 100);
     if (wk.place === "fields") addFieldWork(w, town, wk.mins);
     if (handWork(wk)) e.wear = (e.wear || 0) + ((gearFx(w, p, wk) || {}).wear || 1);   // 손일마다 연장이 닳는다 (숫돌이 있으면 덜)
-    if ((wk.steps || []).some((x) => x.mg === "grind")) e.wear = 0;   // 날 세우기를 마치면 내 연장도 다시 선다 (농부의 겨울 손질)
+    if ((wk.steps || []).some((x) => x.name === "연장 날 세우기")) e.wear = 0;   // 겨울 손질에서 연장 날을 세우면 내 연장도 다시 선다 (농부)
     if (root.Story && root.Story.onWork) root.Story.onWork(w, wk.id, town && town.id);
     if (g.id === "master") {
       p.fame += 1;
@@ -5093,7 +5102,7 @@
       }
       return v;
     }
-    const myWorks = [...A.worksOf(p.job), ...(p.side && p.side !== p.job ? A.worksOf(p.side).filter((x) => x.steps) : [])].filter((x) => A.workOpen(w, x));
+    const myWorks = [...A.worksOf(p.job), ...(p.side && p.side !== p.job ? A.worksOf(p.side).filter((x) => x.steps) : [])].filter((x) => A.workOpen(w, x)).map((x) => withGear(w, x));
     if (e.round && e.round.town === pl.town && e.round.place === pl.kind) {
       add({ id: "wk_auto:" + e.round.wid, label: `${e.round.name} 바로 맡기기`, min: 0, e: 0, hint: "직접 돌지 않고 손에 익은 대로 마친다" });
       add({ id: "round:cancel", label: `${e.round.name} 그만두기`, min: 0, e: 0, hint: `지금 진행: ${e.round.i}/${e.round.spots.length}` });
