@@ -44,6 +44,8 @@
   /** 구간을 솜씨만큼 넓힌다 */
   const widen = ([a, b], ease) => { const m = (a + b) / 2, h = ((b - a) / 2) * ease; return [clamp(m - h, 0, 1), clamp(m + h, 0, 1)]; };
   const narrow = ([a, b], k) => (k === 1 ? [a, b] : widen([a, b], k));
+  /** 일터 설비(cond.gear)는 판정 폭을 넓히고, 무딘 연장(cond.dull)은 좁힌다 */
+  const gearK = (c, k) => ((c.gear || {})[k] || 1) * (c.dull ? 0.8 : 1);
 
   /** 글자 무늬: 씨앗 문자열로 정해지는 5×5 좌우 대칭 도트 (낯선 문자, 증상, 기도문 표식) */
   function glyph(seed) {
@@ -82,6 +84,13 @@
     bucket: ["##            ##", " ##          ## ", " ############## ", "################", "#oWWWWWWWWWWWWo#", "################", " ############## ", " ##o########o## ", " ############## ", "  ############  "],
     holder: ["   ######   ", "############", "  ########  ", "    ####    ", "    ####    ", "  ########  ", "############"],
     mortar: ["#oooooooooooooooo#", "##################", " ################ ", "  ##############  ", "    ##########    ", "   ############   ", "  ##############  "],
+    /* 일터 설비 (game.js GEAR): 바닥 양 끝에 놓인다. 일자리와 달리 나무 · 가죽 · 쇠 제 빛깔 */
+    bellows: ["hh                 ", " hhh               ", "  hnnnnnnnnnnn     ", "  nmmmmmmmmmmmnn   ", " nmmmmmmmmmmmmmmn##", " nmmmmmmmmmmmmmmn##", "  nmmmmmmmmmmmnn   ", "  hnnnnnnnnnnn     ", " hhh               ", "hh                 "],
+    wheel: ["     ######      ", "   ##ssssss##    ", "  #ssssssssss#   ", " #ssssssssssss#  ", " #ssssdddsssss#  ", " #sssddHddssss#hh", " #ssssdddsssss# h", " #ssssssssssss#  ", "  #ssssssssss#   ", "   ##ssssss##    ", "  hh  ####  hh   ", "  hh   WW   hh   ", " hhhhhhhhhhhhhh  ", " hh          hh  "],
+    rolling: ["   nnnnnnnnnnnn   ", "hhhnnnnnnnnnnnnhhh", "HHHmmmmmmmmmmmmHHH", "   mmmmmmmmmmmm   "],
+    ladle: ["     ss ", "     s  ", "    s   ", "    s   ", " mmmmmm ", "mnnnnnnm", "mnnnnnnm", "mnnnnnnm", " mmmmmm "],
+    lamp: ["   cc   ", "  cbbc  ", "   ba   ", "   oo   ", " ssssss ", "ssssssss", " ssssss ", "   ss   ", "  ssss  "],
+    hammer2: ["                #cc#", "                ssss", "                ssss", "hhhhhhhhhhhhhhhhssss", "HHHHHHHHHHHHHHHHssss", "                ssss", "                dddd", "                dddd"],
     /* 연장 (자루가 +x 쪽으로, 머리는 끝) */
     hammer: ["                ####", "                ####", "                ####", "####################", "####################", "                ####", "                ####", "                ####"],
     axe: ["                    ", "                    ", "               ##   ", "####################", "####################", "              ######", "             #######", "             #######", "              ######"],
@@ -149,8 +158,13 @@
 
   /* 형편 소품 (docs/WORK_LOOP.md 3장): 왼쪽 위 창(눈 · 비 · 밤 · 추위), 오른쪽 위 손님 주문 쪽지. 일자리와 겹치지 않는 자리 */
   const ORDER_WORD = { anvil: "날 세게", quench: "날 세게", whet: "날 세게", oven: "바삭하게", pan: "바삭하게", dough: "쫄깃하게", pot: "진하게", mortar: "곱게", soil: "깊게", tree: "곧게", rock: "크게" };
+  const GEAR_SPOT = { bellows: ["bellows", 0], whetstone: ["wheel", 1], rolling: ["rolling", 0], ladle: ["ladle", 1], lamp: ["lamp", 0] };   /* 0 왼쪽 · 1 오른쪽 */
   function props(B, t) {
-    const c = B.cond, P = B.P;
+    const c = B.cond, P = B.P, gp = Math.round(P * 1.5);
+    for (const id of (c.gear || {}).ids || []) {
+      const s = GEAR_SPOT[id]; if (!s) continue;
+      B.spr(s[0], s[1] ? B.W - 6 * P - bw(s[0]) * gp : 6 * P, B.floor - bh(s[0]) * gp, null, gp);
+    }
     if (c.snow || c.rain || c.night || c.cold) {
       const x = 6 * P, y = B.top + 8 * P, ww = 22 * P, wh = 16 * P;
       B.rect(x, y, ww, wh, WHITE); B.rect(x + P, y + P, ww - 2 * P, wh - 2 * P, INK);
@@ -240,7 +254,8 @@
     B.swing = (name, a, tx, ty) => {
       const P = B.P, L = 18 * P, hitA = 0.18, ang = a > 0 ? lerp(hitA, -1.15, Math.pow(1 - a, 0.6)) : -1.15;
       const px = tx - Math.cos(hitA) * L, py = ty - Math.sin(hitA) * L - 2 * P;
-      g.save(); g.translate(px, py); g.rotate(ang); B.spr(name, 0, -4 * P); g.restore();
+      if (name === "hammer" && ((B.cond.gear || {}).ids || []).includes("hammer_good")) name = "hammer2";
+      g.save(); g.translate(px, py); g.rotate(ang); B.spr(name, 0, -4 * P, B.cond.dull ? { "#": DIM } : null); g.restore();   /* 무딘 연장은 잿빛 */
     };
     return B;
   }
@@ -490,7 +505,7 @@
     // ---------------------------------------------------------------- 불 지키기 (솥 · 촛불 아래 불꽃이 커졌다 작아졌다)
     gauge: { name: "불 세기", how: "누르고 있으면 불이 세지고, 떼면 약해진다. 바늘을 흰 괄호 안에 둔다", play(ctx) {
       const B = bbox(ctx), c = ctx.cond || {}, secs = ctx.p.secs || 5, hot = HOT[B.kind];
-      const zone = narrow(widen(ctx.p.zone || [0.6, 0.8], ctx.ease), c.order ? 0.75 : 1);   /* 주문: 구간이 좁다 */
+      const zone = narrow(widen(ctx.p.zone || [0.6, 0.8], ctx.ease), (c.order ? 0.75 : 1) * gearK(c, "gauge"));   /* 주문: 구간이 좁다 · 설비는 넓히고 무딘 연장은 좁힌다 */
       const fall = c.cold && hot ? 0.56 : 0.38;   /* 추운 날: 떼면 빨리 식는다 */
       let v = 0.15, hold = false, inside = 0, total = 0, flare = 0;
       const burstAt = c.burst && hot ? 1.5 + Math.random() * Math.max(0.5, secs - 2.5) : Infinity;   /* 돌발: 불이 확 인다 */
@@ -511,7 +526,7 @@
     } },
     // ---------------------------------------------------------------- 박자 맞추기 (모루 · 그루터기 · 바위 · 밭 · 반죽)
     rhythm: { name: "박자 맞추기", how: "오른쪽에서 오는 마름모가 왼쪽 네모에 닿을 때 누른다", play(ctx) {
-      const B = bbox(ctx), c = ctx.cond || {}, n = (ctx.p.beats || 8) + (c.order ? 3 : 0), gap = (60 / (ctx.p.bpm || 90)) * (c.order ? 0.87 : 1), lead = 1.8, win = 0.16 * ctx.ease;   /* 주문: 더 많이, 더 촘촘히 */
+      const B = bbox(ctx), c = ctx.cond || {}, n = (ctx.p.beats || 8) + (c.order ? 3 : 0), gap = (60 / (ctx.p.bpm || 90)) * (c.order ? 0.87 : 1), lead = 1.8, win = 0.16 * ctx.ease * gearK(c, "rhythm");   /* 주문: 더 많이, 더 촘촘히 */
       const notes = Array.from({ length: n }, (_, i) => ({ at: lead + i * gap, s: null })), tool = SWING[B.kind], verb = VERB[B.kind] || "";
       if (KEY_RHYTHM[B.kind]) ctx.keys([["Space", KEY_RHYTHM[B.kind]]]);
       let now = 0, sw = 0, good = 0, fin = false;
@@ -534,7 +549,7 @@
     } },
     // ---------------------------------------------------------------- 때 맞추기 (빵이 익어 가고, 쇠가 달아오르고, 달걀이 부쳐진다)
     timing: { name: "때 맞추기", how: "오가는 바늘이 흰 괄호 안에 올 때 한 번 누른다. 물건의 빛깔도 같이 바뀐다", play(ctx) {
-      const B = bbox(ctx), c = ctx.cond || {}, zone = narrow(widen(ctx.p.zone || [0.65, 0.8], ctx.ease), c.order ? 0.75 : 1);
+      const B = bbox(ctx), c = ctx.cond || {}, zone = narrow(widen(ctx.p.zone || [0.65, 0.8], ctx.ease), (c.order ? 0.75 : 1) * gearK(c, "timing"));
       const sp = (ctx.p.speed || 1) * 0.55 * (2 - ctx.ease) * (c.rain && (B.kind === "oven" || B.kind === "dough") ? 0.8 : c.cold && HOT[B.kind] ? 1.15 : 1);   /* 궂은 날 반죽은 더디 부풀고, 추운 날 쇠는 빨리 식는다 */
       let v = 0, dir = 1, stopped = null, ok = null, after = 0, sw = 0;
       ctx.press((down) => {
@@ -559,7 +574,7 @@
     } },
     // ---------------------------------------------------------------- 붓기 (솥 옆 눈금에 흰 선까지)
     measure: { name: "붓기", how: "누르고 있으면 차오른다. 흰 선에 맞춰 ‘그만 붓기’(Enter)를 누른다. 넘치면 안 된다", play(ctx) {
-      const B = bbox(ctx), target = ctx.p.target || 0.6, sp = (ctx.p.speed || 0.5) * (2.1 - ctx.ease), tol = 0.03 * ctx.ease;
+      const B = bbox(ctx), target = ctx.p.target || 0.6, sp = (ctx.p.speed || 0.5) * (2.1 - ctx.ease) * (((ctx.cond || {}).gear || {}).measure || 1), tol = 0.03 * ctx.ease;
       let v = 0, hold = false, fin = false;
       ctx.press((down) => { hold = down; });
       const ok = el("button", { type: "button", class: "wbtn simstop" }, "그만 붓기");
@@ -841,7 +856,7 @@
     observe: { name: "살피기", how: "돋보기를 옮겨 가며 살피고, 찾으면 누른다", play(ctx) {
       const B = bbox(ctx), c = ctx.cond || {}, P = B.P, rounds = ctx.p.rounds || 3, limit = 9 * ctx.ease, part = partOf(ctx.client);
       B.noProps = true;
-      const R = c.night ? 4 : 5;   /* 밤엔 돋보기로 보이는 곳이 좁다 */
+      const R = (c.night ? 4 : 5) + ((c.gear || {}).lens || 0);   /* 밤엔 돋보기로 보이는 곳이 좁다 · 놋쇠 돋보기는 넓다 */
       let r = 0, sum = 0, t0 = 0, now = 0, fin = false, lx = 0, ly = 0, s = P, ox = 0, oy = 0, gw = 0, gh = 0;
       /* 진료: 부위와 증상 자리 / 물건: 줄과 다른 하나 */
       const D = part && PARTS[part], marks = D ? shuffle(D.spots).slice(0, Math.min(rounds, D.spots.length)).map(([x, y], i) => ({ x, y, type: markOf(ctx.client, i), found: false })) : [];

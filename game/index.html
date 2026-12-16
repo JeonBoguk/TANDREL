@@ -1232,6 +1232,13 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .tfoot { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 4px; padding-top: 4px; border-top: 1px dashed transparent; }
 .tfoot .opt { width: auto; font-weight: 700; color: #8a5a2a; }
 .tcol { gap: 4px; }
+/* 흥정 값 칸: − 값 + (5닢씩), 옆에 보통 값 */
+.dealrow { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-family: var(--pix); }
+.dealrow .dealb { width: 36px; height: 32px; padding: 0; border: 2px solid #c9a878; border-radius: 3px; background: #f4e8c8; box-shadow: 0 2px 0 #c9a878; font: 700 18px/1 var(--pix); color: #3a2416; cursor: pointer; }
+.dealrow .dealb:hover { background: #e3ecc8; border-color: #7a9a5a; }
+.dealrow .dealv { min-width: 84px; text-align: center; font-size: 16px; color: #3a2416; }
+.dealrow small { font-size: 11px; color: #7a5a38; }
+.touch .dealrow .dealb { width: 44px; height: 44px; }
 .tgrid { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px 10px; }
 .tcol { display: flex; flex-direction: column; min-width: 0; }
 .tcol > small { margin: 2px 0 2px 10px; font: 11px var(--pix); color: #9a7a52; }

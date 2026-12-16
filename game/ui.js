@@ -27,7 +27,7 @@ let lastWin = null; /* Tab이 여는 쪽 */
 let sandbox = null;   /* 싸움 시험(테스트 창): 들어가기 전 세계(직렬화). 싸움이 끝나면 그대로 되돌리고, 그동안 저장하지 않는다 */
 let W = null, view = null, letterOn = null, lifeOn = null, tipOn = null; /* 열린 편지 · 삶을 바꾸는 일 판 (U4) */
 let speed = 1, obsRun = false, obsSpeed = 2;
-let session = null, bmenu = null, win = null, winArg = null, epView = null;
+let session = null, bmenu = null, win = null, winArg = null, epView = null, deal = null;   /* deal: 주민의 설비 주문과 흥정 (game.js gearAskNow) */
 let keys = new Set(), path = [], pathThen = null, carry = 0, lastT = performance.now(), sinceSave = 0, hudT = 0, miniT = 0, hereT = 0, hereOpen = true;
 let bagSel = null, bagCat = "all", misSel = null, misDone = false, infSel = null, craftSel = null, craftCat = "all", storySel = null, epSel = null, townSel = null, natSel = null, chronSel = null, mapFocus = null;
 let bioId = null, graphSel = null, storyFilter = "all", godView = false, confirmKey = null, pSearch = "", pMode = "alive";
@@ -35,7 +35,7 @@ const AUTO_KEY = "asteria.autosave.v3";
 
 const playing = () => !!(W && W.player && W.player.controller === "player" && W.player.alive);
 const blockingEp = () => W.episodes.find((e) => e.block);
-const busy = () => !!(session || bmenu || win || epView || blockingEp() || lifeOn || letterOn);
+const busy = () => !!(session || bmenu || win || epView || deal || blockingEp() || lifeOn || letterOn);
 let titleOpen = false;
 const portraitPhone = () => touchMode && matchMedia("(orientation: portrait)").matches;   /* 휴대폰은 가로만 (U6) */
 const paused = () => !playing() || speed === 0 || busy() || document.hidden || titleOpen || portraitPhone();
@@ -137,6 +137,7 @@ function frame(now) {
         else { const r = G.finishWork(W, rd.pl, rd.wk, null); toast(r.text, "good"); renderAll(); }
       }
     }
+    if (playing() && !busy()) { const a = G.gearAskNow(W); if (a) { deal = { ...a, v: a.ask + 10, step: "ask" }; path = []; keys.clear(); renderTalk(); } }   /* 주민이 설비를 맞추러 왔다 */
     if (playing() && !busy() && e.ws) { const g = G.wsTakeGame(W); if (g) { thinkT = 0; $("#think").hidden = true; bmenu = { pl: g.pl, pick: "sim", sim: g.wk, result: null, anywhere: true }; path = []; keys.clear(); renderTalk(); } }   /* 일 단계: 미니게임 차례 (손맛은 일터 앞에서) */
     const marks = new Set([...W.episodes.map((x) => x.who), ...e.missions.filter((m) => !m.done).flatMap((m) => [m.to, m.b, m.target])].filter((x) => x !== null && x !== undefined));
     const navM = playing() && e.nav ? e.missions.find((m) => m.id === e.nav && !m.done) : null;
@@ -227,10 +228,10 @@ function refocus() {
 /* Esc는 바깥(아티팩트 화면 등)이 먼저 가져가지 않도록 가장 먼저 받아서 처리한다 */
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !W || (e.target.closest && e.target.closest("input,select,textarea"))) return;
-  if (!(win || bmenu || session || epView || letterOn)) return;
+  if (!(win || bmenu || session || epView || deal || letterOn)) return;
   if (bmenu && bmenu.pick === "sim" && !win && ((window.Sims && Sims.running()) || bmenu.showing)) return;   /* 일터 화면: Esc는 그만두기(결과 판에선 닫기), Sims가 받는다 */
   e.preventDefault(); e.stopImmediatePropagation();
-  if (letterOn) closeLetter(); else if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (epView) { epView = null; renderTalk(); refocus(); }
+  if (letterOn) closeLetter(); else if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (deal) dealEnd(G.gearAnswer(W, "no").text); else if (epView) { epView = null; renderTalk(); refocus(); }
 }, true);
 /* 키보드 포커스가 게임 밖으로 나가면(다른 탭·바깥 페이지) 알려 준다. 누르면 돌아온다 */
 window.addEventListener("blur", () => { if (W && !titleOpen) $("#game").classList.add("nofocus"); keys.clear(); });
@@ -255,8 +256,9 @@ document.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (k === "tab" && playing() && !titleOpen && (!win || !$("#win").contains(document.activeElement))) { e.preventDefault(); if (win) closeWin(); else openWin(lastWin || "info"); return; }   /* Tab: 수첩 (마지막에 본 쪽) */
   if (k === "escape" && aiming) { aiming = null; G.aim = null; return; }   /* 겨눔 그만두기 */
-  if (k === "escape") { if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (epView) { epView = null; renderTalk(); } return; }
-  if (session || epView || blockingEp() || bmenu) {
+  if (k === "escape") { if (win) closeWin(); else if (bmenu) closeMenu(); else if (session) endSession(); else if (deal) dealEnd(G.gearAnswer(W, "no").text); else if (epView) { epView = null; renderTalk(); } return; }
+  if (session || epView || blockingEp() || bmenu || deal) {
+    if (deal && deal.step === "haggle" && ["arrowleft", "arrowright", "-", "+", "="].includes(k)) { e.preventDefault(); dealStep(k === "arrowleft" || k === "-" ? -5 : 5); return; }   /* 흥정 값 칸: ← → 또는 − + 로 5닢씩 */
     if (/^[1-9]$/.test(k)) { const opt = $$(".talk .opt")[+k - 1]; if (opt && !opt.disabled) { e.preventDefault(); opt.click(); } return; }
     // 방향키로 선택지를 옮기고, Space·Enter로 고른다 (나가기는 Esc 또는 '나가기')
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k) && !win) { e.preventDefault(); moveOptFocus(k); return; }
@@ -895,12 +897,13 @@ function renderTalk() {
   const box = $("#talk");
   optFocus = -1;
   const ep = blockingEp();
-  $("#game").classList.toggle("talking", !!(session || epView || ep || bmenu));   /* 대화 중엔 HUD를 접는다 */
+  $("#game").classList.toggle("talking", !!(session || epView || ep || bmenu || deal));   /* 대화 중엔 HUD를 접는다 */
   if (!(bmenu && bmenu.pick === "sim")) craftOff();
-  if (!session && !epView && !ep && !bmenu) { box.hidden = true; box.replaceChildren(); return; }   /* 숨길 때 비운다: 끝난 일 조작 화면(.simwrap)이 남아 있으면 휴대폰 조이스틱·단추가 계속 숨는다 */
+  if (!session && !epView && !ep && !bmenu && !deal) { box.hidden = true; box.replaceChildren(); return; }   /* 숨길 때 비운다: 끝난 일 조작 화면(.simwrap)이 남아 있으면 휴대폰 조이스틱·단추가 계속 숨는다 */
   box.hidden = false;
   if (ep || epView) return renderEp(ep || epView);
   if (bmenu) return renderMenu();
+  if (deal) return renderDeal();
   const x = W.npcs[session.nid], tag = S.relTag(W.player, x);
   const pages = talkPages(), pg = Math.min(session.pg || 0, pages.length - 1), more = pg < pages.length - 1, l = pages[pg] || { text: "" };
   const opts = more ? [] : session.over
@@ -939,6 +942,23 @@ if (window.Sims) Sims.talkWin = ({ who, sub, text, choices, pick }) => {
   box.classList.add("oncraft"); $("#craft").classList.add("talkonly");   /* 말은 사람 앞에서: 일터 화면을 감추고 마을 위에 대화창만 */
   return () => { box.classList.remove("oncraft"); $("#craft").classList.remove("talkonly"); box.hidden = true; box.replaceChildren(); };
 };
+/** 주민의 설비 주문 (일의 고리 2단계): 맡기 · 값 부르기(− / + 칸, 두 번까지) · 거절. 값의 끝은 game.js dealTop */
+function dealEnd(text) { deal = null; if (text) toast(text, "good"); renderTalk(); renderAll(); refocus(); }
+function dealStep(d) { deal.v = Math.max(5, deal.v + d); renderTalk(); }
+function renderDeal() {
+  const x = W.npcs[deal.from], gd = G.GEAR[deal.gid];
+  const opt = (k, label, fn) => h("button", { class: "opt", type: "button", onclick: fn }, h("b", null, h("span", { class: "k" }, k), label));
+  const offer = () => { const r = G.gearAnswer(W, "offer", deal.v); if (!r.counter) return dealEnd(r.text); deal.say = r.text; deal.step = "counter"; renderTalk(); };
+  const opts = deal.step === "ask" ? [opt("1", "맡을게요", () => dealEnd(G.gearAnswer(W, "yes").text)), opt("2", "이 정도는 받고 싶어요", () => { deal.step = "haggle"; renderTalk(); }), opt("3", "지금은 일이 밀려서요", () => dealEnd(G.gearAnswer(W, "no").text))]
+    : deal.step === "haggle" ? [opt("1", "이 값을 부르기", offer), opt("2", "그만두기", () => dealEnd(G.gearAnswer(W, "no").text))]
+    : [opt("1", "그 값에 맡을게요", () => dealEnd(G.gearAnswer(W, "counter").text)), opt("2", "다시 부르기", () => { deal.step = "haggle"; renderTalk(); }), opt("3", "그만두기", () => dealEnd(G.gearAnswer(W, "no").text))];
+  const row = deal.step === "haggle" ? h("div", { class: "dealrow" },
+    h("button", { class: "dealb", type: "button", "aria-label": "5닢 내리기", onclick: () => dealStep(-5) }, "−"),
+    h("b", { class: "dealv" }, `금화 ${deal.v}`),
+    h("button", { class: "dealb", type: "button", "aria-label": "5닢 올리기", onclick: () => dealStep(5) }, "+"),
+    h("small", null, `보통 ${gd.price}닢`)) : null;
+  talkBox(x.name, `${W.jobName(x)} · ${gd.name} 주문`, portraitCanvas(x, 96), deal.say, false, opts, row, () => dealEnd(G.gearAnswer(W, "no").text));
+}
 function endSession() { if (session) { S.endTalk(W, session); session = null; } renderTalk(); renderAll(); refocus(); }
 // 대화 선택지·단축바·메뉴 버튼을 누른 뒤에도 키보드가 바로 게임에 먹도록 초점을 돌려 둔다
 document.addEventListener("click", (e) => {

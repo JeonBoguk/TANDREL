@@ -1054,7 +1054,7 @@
     if (n.apprentice) { earn *= 0.5; const ms = w.npcs[n.apprentice.master]; if (ms && ms.alive) { adjust(n, ms.id, 0.5); adjust(ms, n.id, 0.3); } } // 견습생의 품삯은 반
     if (hired) earn *= 0.3;   // 일손은 품삯을 따로 받으므로 제 벌이는 작다
     if (knows(n, "letters")) earn *= 1.05; // 글을 아는 사람은 일을 조금 더 잘 꾸린다
-    { const L = leaseOf(w, n); if (L && L.kind === ownKind(n.job)) earn *= 1.25; }   // 제 일터에서 일하면 제 몫이 크다
+    { const L = leaseOf(w, n); if (L && L.kind === ownKind(n.job)) earn *= 1.25 + 0.05 * (L.gear || []).length; }   // 제 일터에서 일하면 제 몫이 크다 · 설비 하나에 조금 더 (일의 고리 2단계)
     // 단계가 있는 업무를 하는 직업은 플레이어와 같은 단계를 거친다 (점수는 솜씨·성격으로 계산). 품질이 벌이와 이름을 정한다
     // 부업이 있으면 네 번에 한 번쯤은 부업의 일을 한다
     const doing = n.side && JOBS[n.side] && w.rng.next() < 0.25 ? n.side : n.job;

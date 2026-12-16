@@ -1958,6 +1958,48 @@
       const last = W.events.filter((x) => x && x.town === town && (x.kind === "bandit_raid" || x.kind === "bandits_beaten")).pop();
       t.check(!W.raids[town] && !G.fight && last && last.day === W.day && !(town in A.bandHunger(W)), `내가 없으면 마을 사람들끼리: ${last && last.text}`);
     } },
+    { id: "gearloop", name: "일의 고리 2단계: 내 일터 설비(손수 · 맞추기)가 판을 넓히고, 연장은 손일마다 닳아 벼리고, 주민이 설비를 맞추러 오면 값을 불러 흥정한다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = p.town;
+      p.job = "blacksmith"; p.gold = 600; p.asleep = false; W.clock = 9 * 60; e.wear = 0; e.gearOrders = []; e.gearJobs = []; e.gearAsk = null;
+      const old = A.leaseOf(W, p); if (old) A.endLease(W, old);
+      const grab = (kind, not) => { A.ensureLeases(W, town); let x = A.freeLease(W, town, kind); if (!x) { x = Object.values(W.assets).find((y) => y.town === town && y.kind === kind && y !== not); if (x.lessor === "town") A.endLease(W, x); else { x.lessor = "town"; x.owner = null; } } return x; };
+      const a = grab("workshop"); t.check(a && A.takeLease(W, p, a), "대장장이로 대장간 자리를 빌렸다");
+      const forge = t.placeOf("forge"); t.standAt(forge.x, forge.y);
+      const opt = (id) => G.buildingMenu(W, forge).find((o) => o.id === id);
+      e.inv.iron_bar = 0; e.inv.hide = 0;
+      const m0 = opt("gear:make:bellows"); t.check(m0 && !m0.ok && /모자라다/.test(m0.why), `재료가 없으면 무엇이 모자란지: ${m0 && m0.why}`);
+      e.inv.iron_bar = 1; e.inv.hide = 2; p.energy = 100;
+      G.doBuilding(W, forge, "gear:make:bellows");
+      const wk = A.worksOf("blacksmith").find((x) => x.id === "forge_axe"), c = G.workCond(W, p, wk);
+      t.check((a.gear || []).includes("bellows") && c.gear && c.gear.timing > 1 && c.gear.ids.includes("bellows"), "풀무를 손수 만들어 들이면 담금질 칸이 넓어진다");
+      let b = t.npcs((x) => x.job === "builder" && x.town === town)[0]; if (!b) { b = t.npcs((x) => A.isAdult(x) && x.town === town && x.job !== "blacksmith")[0]; b.job = "builder"; }
+      b.trip = null; b.away = false; b.jail = 0;
+      const pg = p.gold; G.doBuilding(W, forge, "gear:order:whetstone");
+      t.check(pg - p.gold === 60 && W.residents(town, true).some((x) => x.job === "builder" && (A.dayOf(x, W).earned || 0) >= 60) && p.gold === pg - 60 && e.gearOrders.length === 1, "숫돌은 목수에게 맞추고 값은 목수에게 간다");
+      W.day += 3; G.gearArrive(W); t.check(a.gear.includes("whetstone") && !e.gearOrders.length, "사흘 뒤 일터에 들어온다");
+      e.inv.wood = 5; e.inv.stone = 9; p.energy = 100; G.finishWork(W, forge, wk, [0.8, 0.8, 0.8]);
+      t.check(e.wear === 0.5, `손일마다 연장이 닳는다 (숫돌이 있어 덜): ${e.wear}`);
+      e.wear = A.TOOL_LIFE; t.check(G.workCond(W, p, wk).dull && opt("toolfix") && opt("toolfix").ok, "무뎌지면 판이 좁아지고 대장간에서 벼린다");
+      G.doBuilding(W, forge, "toolfix"); t.check(e.wear === 0, "벼리면 다시 선다");
+      // 주민 주문: 요리사가 큰 솥을 맞추러 온다
+      const n = t.npcs((x) => A.isAdult(x) && x.town === town && x !== b && x.job !== "blacksmith" && !A.leaseOf(W, x))[0];
+      n.job = "cook"; n.gold = 2000; n.trip = null; n.away = false;
+      const na = grab(A.ownKind("cook"), a);
+      t.check(A.takeLease(W, n, na), "요리사가 일터를 빌렸다");
+      W.clock = 12 * 60; const op0 = A.opinion(n, p.id);
+      e.gearAsk = { from: n.id, gid: "pot", day: W.day, round: 0 };
+      const ask = G.gearAskNow(W); t.check(ask && ask.ask > 0 && /금화/.test(ask.say), `주문이 대화창으로: ${ask && ask.say}`);
+      const r1 = G.gearAnswer(W, "offer", ask.ask * 4);
+      t.check(!e.gearAsk && !r1.counter && A.opinion(n, p.id) < op0, `터무니없이 부르면 돌아선다: ${r1.text}`);
+      na.gear = []; e.gearAsk = { from: n.id, gid: "pot", day: W.day, round: 0 }; G.gearAskNow(W);
+      const top = G.dealTop(W, n, "pot"), r2 = G.gearAnswer(W, "offer", top + 15);
+      t.check(r2.counter && r2.counter <= top + 15, `조금 비싸면 되부른다: ${r2.text}`);
+      const r3 = G.gearAnswer(W, "counter"); t.check(e.gearJobs.length === 1 && e.gearJobs[0].price === r2.counter, `되부른 값에 맡는다: ${r3.text}`);
+      e.inv.iron_bar = 2; p.energy = 100; const pg2 = p.gold;
+      const d = opt("gear:deliver:0"); t.check(d && d.ok, "대장간에서 맡은 솥을 만들어 줄 수 있다");
+      G.doBuilding(W, forge, "gear:deliver:0");
+      t.check(na.gear.includes("pot") && p.gold >= pg2 + r2.counter - 1 && !e.gearJobs.length, `만들어 주면 그 일터에 들고 값을 받는다: ${p.gold - pg2}/${r2.counter}`);
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
