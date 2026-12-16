@@ -970,18 +970,20 @@
       const vocab = shuffle(ctx.vocab && ctx.vocab.length >= 4 ? ctx.vocab : ["물", "불", "길", "빛", "돌", "숲"]).slice(0, 6), n = Math.min(4, ctx.p.words || 3), limit = 20 * ctx.ease * (c.order ? 0.7 : 1) * ((c.gear || {}).match || 1);   /* 사전 책: 넉넉하다 */   /* 급한 글: 시간이 짧다 */
       const seed = ctx.p.script || "glyphs", gl = Object.fromEntries(vocab.map((v) => [v, glyph(seed + v)]));
       const words = shuffle(vocab).slice(0, n), done = [];
-      let i = 0, sum = 0, sel = 0, opts = [], fin = false, now = 0, tapI = -1, q = 4, X0 = 0, Y0 = 0;
+      let i = 0, sum = 0, sel = 0, opts = [], fin = false, now = 0, tapI = -1, q = 4, X0 = 0, Y0 = 0, lo = false;   /* lo: 낮고 넓은 판(휴대폰 가로)은 사전을 두 줄로 접은 낮은 배치 */
       const round = () => { const want = words[i]; opts = shuffle([want, ...shuffle(vocab.filter((v) => v !== want)).slice(0, 3)]); sel = 0; };
       const end = () => { if (fin) return; fin = true; SOUND.done(); setTimeout(() => ctx.done((sum / n) * clamp(1.15 - now / limit * 0.4, 0.6, 1)), 500); };
       const pick = (k) => { if (fin || !opts[k]) return; const ok = opts[k] === words[i]; done.push(ok ? opts[k] : null); if (ok) { sum++; B.hit(0.7, slip(k)[0] + 5 * q, slip(k)[1] + 5 * q); } else B.miss(); i++; if (i >= n) end(); else round(); ctx.prog(i / n); };
-      const slipL = (k) => [132 * q + (k % 2) * 12 * q, 10 * q + Math.floor(k / 2) * 14 * q], slip = (k) => { const [x, y] = slipL(k); return [X0 + x, Y0 + y]; };   /* 판 안 자리 · 화면 자리 */
+      const slipL = (k) => [132 * q + (k % 2) * 12 * q, (lo ? 6 : 10) * q + Math.floor(k / 2) * (lo ? 12 : 14) * q], slip = (k) => { const [x, y] = slipL(k); return [X0 + x, Y0 + y]; };   /* 판 안 자리 · 화면 자리 */
       ctx.num((k) => pick(k - 1));
       ctx.side((d) => { sel = d === "L" ? sel & 2 : d === "R" ? sel | 1 : d === "U" ? sel & 1 : sel | 2; });
       ctx.press((down) => { if (down) pick(tapI >= 0 ? tapI : sel); tapI = -1; });
       B.c.addEventListener("pointerdown", (e) => { const r = B.c.getBoundingClientRect(), k = B.W / (r.width || B.W), x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k; tapI = [0, 1, 2, 3].find((j) => { const [sx, sy] = slip(j); return x >= sx && x <= sx + 10 * q && y >= sy && y <= sy + 10 * q; }) ?? -1; });
       round();
       return B.loop((dt, t) => {
-        now = t; q = Math.max(2, Math.floor(Math.min(B.W / 162, B.H / 54))); X0 = Math.max(0, Math.round((B.W - 156 * q) / 2)); Y0 = Math.max(0, Math.round((B.H - 48 * q) / 2));
+        now = t; q = Math.max(2, Math.floor(Math.min(B.W / 162, B.H / 54))); lo = q < 3 && Math.floor(Math.min(B.W / 162, B.H / 38)) > q; if (lo) q = Math.floor(Math.min(B.W / 162, B.H / 38));
+        const D = lo ? 30 : 43, dH = lo ? 24 : 40, ph = lo ? 21 : 34;   /* 책상 높이 · 사전 높이 · 종이 높이 */
+        X0 = Math.max(0, Math.round((B.W - 156 * q) / 2)); Y0 = Math.max(0, Math.round((B.H - (D + 5) * q) / 2));
         B.g.save(); B.g.translate(X0, Y0);   /* 판을 상자 가운데에 */
         if (!fin && t > limit * 1.5) end();
         const C = (v) => v * q, gly = (cells, x, y, sz, col) => cells.forEach(([a, b]) => B.rect(x + a * sz, y + b * sz, sz, sz, col));
@@ -989,21 +991,22 @@
         B.rect(C(6), C(2), C(144), Math.max(2, q / 2), FAINT); B.rect(C(6), C(2), C(144) * clamp(1 - t / (limit * 1.5), 0, 1), Math.max(2, q / 2), DIM);
         /* 벽의 사전 (사전 책이 있으면 가죽 등 · 책갈피 · 두툼한 책장) */
         const gid = (c.gear || {}).ids || [];
-        if (gid.includes("dict")) { B.rect(C(3), C(5), C(3), C(40), COL.H); B.rect(C(4), C(5), q, C(40), COL.h); for (let k = 0; k < 3; k++) B.rect(C(7 + k), C(45 + k * 0.6), C(37 - k * 2), Math.max(1, q / 2), k % 2 ? DIM : WHITE); B.rect(C(37), C(45), C(2), C(5), COL.r); B.rect(C(37), C(50), q, q, COL.R); }   /* 책갈피는 아래로 늘어진다 */
-        B.rect(C(6), C(5), C(38), C(40), WHITE); B.rect(C(7), C(6), C(36), C(38), INK); B.rect(C(24.5), C(4), q, C(2), DIM);
-        vocab.forEach((v, j) => { const y = C(9 + j * 6); gly(gl[v], C(10), y, Math.max(1, Math.round(0.8 * q)), WHITE); B.text(v, C(22), y + C(3.8), Math.max(11, Math.round(2.8 * q)), WHITE); });
+        if (gid.includes("dict")) { B.rect(C(3), C(5), C(3), C(dH), COL.H); B.rect(C(4), C(5), q, C(dH), COL.h); for (let k = 0; k < 3; k++) B.rect(C(7 + k), C(5 + dH + k * 0.6), C(37 - k * 2), Math.max(1, q / 2), k % 2 ? DIM : WHITE); B.rect(C(37), C(5 + dH), C(2), C(5), COL.r); B.rect(C(37), C(10 + dH), q, q, COL.R); }   /* 책갈피는 아래로 늘어진다 */
+        B.rect(C(6), C(5), C(38), C(dH), WHITE); B.rect(C(7), C(6), C(36), C(dH - 2), INK); B.rect(C(24.5), C(4), q, C(2), DIM);
+        vocab.forEach((v, j) => { const col = lo ? j % 2 : 0, y = C(9 + (lo ? Math.floor(j / 2) : j) * 6); gly(gl[v], C(lo ? 9 + col * 18 : 10), y, Math.max(1, Math.round(0.8 * q)), WHITE); B.text(v, C(lo ? 19 + col * 18 : 22), y + C(3.8), Math.max(11, Math.round(2.8 * q)), WHITE); });
         /* 책상 위 종이: 위는 낯선 글, 아래는 옮겨 적은 말 */
         const px = C(54), pw = C(70), py = C(7), cw = pw / n;
-        B.rect(px, py, pw, C(34), WHITE); B.rect(px + q, py + q, pw - 2 * q, C(32), INK);
+        B.rect(px, py, pw, C(ph), WHITE); B.rect(px + q, py + q, pw - 2 * q, C(ph - 2), INK);
         words.forEach((v, j) => {
           const x = px + j * cw + cw / 2;
-          gly(gl[v], x - 4 * q, py + C(5), Math.round(1.6 * q), j < i ? DIM : j === i && !fin ? HEAT[1] : FAINT);
-          if (j < i) { if (done[j]) B.text(done[j], x, py + C(26), Math.max(14, 4 * q), HEAT[2], "center", true); else B.rect(x - 4 * q, py + C(25), C(8), q, BAD); }
-          else B.rect(x - 4 * q, py + C(27), C(8), Math.max(1, q / 2), DIM);
+          gly(gl[v], x - 4 * q, py + C(lo ? 3 : 5), Math.round((lo ? 1.2 : 1.6) * q), j < i ? DIM : j === i && !fin ? HEAT[1] : FAINT);
+          const aY = lo ? ph - 3.5 : ph - 8;   /* 옮겨 적은 말 줄 (낮은 배치는 낯선 글과 겹치지 않게 아래로) */
+          if (j < i) { if (done[j]) B.text(done[j], x, py + C(aY), Math.max(14, 4 * q), HEAT[2], "center", true); else B.rect(x - 4 * q, py + C(aY - 1), C(8), q, BAD); }
+          else B.rect(x - 4 * q, py + C(aY + 1), C(8), Math.max(1, q / 2), DIM);
         });
-        B.rect(-X0, C(45), B.W, q, FAINT); B.rect(px - C(6), C(43), pw + C(12), C(2), WHITE);
-        if (gid.includes("brush")) B.spr("brushpot", C(45), C(43) - 10 * q, null, q);   /* 사전과 종이 사이 */   /* 좋은 붓: 책상 위 먹통에 꽂혀 있다 */
-        if (c.order) { const hx = px + pw - C(2), hy = C(36); for (const [a, b, w] of [[0, 0, 7], [1, 1, 5], [2, 2, 3], [3, 3, 1], [2, 4, 3], [1, 5, 5], [0, 6, 7]]) B.rect(hx + a * q, hy + b * q, w * q, q, b === 0 || b === 6 ? WHITE : COL.y); B.rect(px - C(4), C(37), C(10), C(6), WHITE); B.rect(px - C(3), C(38), C(8), C(4), INK); B.rect(px, C(39), C(2), C(2), BAD); }   /* 급한 편지: 모래시계와 붉은 봉인 */
+        B.rect(-X0, C(D + 2), B.W, q, FAINT); B.rect(px - C(6), C(D), pw + C(12), C(2), WHITE);
+        if (gid.includes("brush")) B.spr("brushpot", C(45), C(D) - 10 * q, null, q);   /* 사전과 종이 사이 */   /* 좋은 붓: 책상 위 먹통에 꽂혀 있다 */
+        if (c.order) { const hx = px + pw - C(2), hy = C(D - 7); for (const [a, b, w] of [[0, 0, 7], [1, 1, 5], [2, 2, 3], [3, 3, 1], [2, 4, 3], [1, 5, 5], [0, 6, 7]]) B.rect(hx + a * q, hy + b * q, w * q, q, b === 0 || b === 6 ? WHITE : COL.y); B.rect(px - C(4), C(D - 6), C(10), C(6), WHITE); B.rect(px - C(3), C(D - 5), C(8), C(4), INK); B.rect(px, C(D - 4), C(2), C(2), BAD); }   /* 급한 편지: 모래시계와 붉은 봉인 */
         /* 고를 낱말 쪽지 넷 */
         if (!fin) opts.forEach((v, k) => { const [x, y] = slipL(k); B.rect(x, y, C(10), C(10), k === sel ? WHITE : DIM); B.rect(x + q, y + q, C(8), C(8), INK); B.text(v, x + C(5), y + C(7), Math.max(13, Math.round(3.6 * q)), WHITE, "center", true); B.text(String(k + 1), x + C(1.6), y + C(3.2), Math.max(10, Math.round(2.2 * q)), DIM); });
         B.g.restore();
