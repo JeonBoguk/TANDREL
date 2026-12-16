@@ -4291,21 +4291,38 @@
     const e = ext(w), L = A.leaseOf(w, w.player), got = [];
     for (const o of (e.gearOrders || []).slice()) {
       if (w.day < o.due || !L || L.town !== o.town) continue;
-      L.gear = L.gear || []; if (!L.gear.includes(o.id)) L.gear.push(o.id);
-      e.gearOrders.splice(e.gearOrders.indexOf(o), 1); got.push(GEAR[o.id].name); if (L.kind === "plot") rebuildMap(w);
+      const g = gearPut(w, L, o.id, w.npcs[o.maker]);
+      e.gearOrders.splice(e.gearOrders.indexOf(o), 1); got.push((g.at >= 0.7 ? g.name + " " : "") + GEAR[o.id].name);
     }
     if (got.length) log(w, `맞춘 ${jo(got.join(", "), "이/가")} 일터에 들어왔다.`);
   }
   /* 주민의 설비 주문 (일의 고리 2단계): 돈이 모인 세입자가 제 일터에 설비를 들인다.
    *  만들 사람이 플레이어면 대화창으로 묻고(ext.gearAsk), 맡으면 닷새 안에 만들어 준다(ext.gearJobs). 아니면 마을의 다른 장인에게 */
   const round5 = (v) => Math.max(5, Math.round(v / 5) * 5);
-  const rivalOf = (w, n, job) => w.residents(n.town, true).find((x) => x.job === job && x !== n && x.controller !== "player" && A.isAdult(x) && !x.trip && !x.away && !x.jail);
-  function gearBought(w, n, gid, mk, price) {
-    const L = A.leaseOf(w, n); if (!L) return;
-    n.gold -= price; if (mk === w.player) mk.gold += price; else A.gotPaid(w, mk, price);
-    L.gear = L.gear || []; if (!L.gear.includes(gid)) L.gear.push(gid);
+  /* 일의 고리 3단계: 만든 사람의 이름 (WORK_LOOP 6장). 설비마다 만든 사람과 솜씨(L.gearBy[gid] = { by, q })를 적는다.
+   *  솜씨는 만든 사람의 직업 솜씨 단계로 정해진다. 좋은 것은 쓰는 사람이 기억해 이야기하고, 걸작은 이름(명성)을 올린다 */
+  function gearGrade(w, mk) {
+    const t = (mk && (A.JOBS[mk.job] || {}).teaches) || [], lv = t.length ? Math.max(...t.map((k) => A.skillLv(mk, k))) : 1;
+    return mk ? A.gradeOf(Math.min(0.99, 0.25 + 0.15 * lv + w.rng.next() * 0.2)) : A.GRADES[1];
+  }
+  function gearPut(w, L, gid, mk) {
+    const g = gearGrade(w, mk); L.gear = L.gear || []; if (!L.gear.includes(gid)) L.gear.push(gid);
+    if (mk) (L.gearBy = L.gearBy || {})[gid] = { by: mk.id, q: g.id };
+    if (mk && g.id === "master") mk.fame = (mk.fame || 0) + 1;
     if (L.kind === "plot") rebuildMap(w);   // 밭 설비는 지도에 보인다
-    w.record("gear", `${jo(n.name, "이/가")} ${mk.name}에게 맞춘 ${jo(GEAR[gid].name, "을/를")} 일터에 들였다`, { actor: n.id, town: n.town, imp: 1, data: { gear: gid, maker: mk.id } });
+    return g;
+  }
+  /** 이름난 장인에게 주문이 몰린다: 마을에서 그 직업 가운데 명성이 가장 높은 사람 */
+  const rivalOf = (w, n, job) => w.residents(n.town, true).filter((x) => x.job === job && x !== n && x.controller !== "player" && A.isAdult(x) && !x.trip && !x.away && !x.jail).sort((a, b) => (b.fame || 0) - (a.fame || 0))[0];
+  /** 내가 만든 좋은 · 걸작 설비가 세상에 몇 개 쓰이나 (이름이 값으로 돌아온다) */
+  const namedGear = (w, id) => Object.values(w.assets || {}).reduce((s, a) => s + Object.values(a.gearBy || {}).filter((x) => x.by === id && (x.q === "good" || x.q === "master")).length, 0);
+  function gearBought(w, n, gid, mk, price) {
+    const L = A.leaseOf(w, n); if (!L) return null;
+    n.gold -= price; if (mk === w.player) mk.gold += price; else A.gotPaid(w, mk, price);
+    const g = gearPut(w, L, gid, mk), good = g.at >= 0.7, gn = GEAR[gid].name;
+    if (good) adjust(n, mk.id, g.id === "master" ? 6 : 3);
+    w.record("gear", `${jo(n.name, "이/가")} ${mk.name}에게 맞춘 ${jo((good ? g.name + " " : "") + gn, "을/를")} 일터에 들였다`, { actor: n.id, town: n.town, imp: good ? 2 : 1, wr: good ? 0.3 : 0.25, data: { gear: gid, maker: mk.id, q: g.id, name: gn, mk: mk.name, mine: mk === w.player } });
+    return g;
   }
   function gearDay(w) {
     const p = w.player, e = ext(w);
@@ -4320,14 +4337,14 @@
       if (!gd || (n.gold || 0) < gd.price * 2.5 || w.rng.next() > 0.04) continue;
       if ((e.gearJobs || []).some((j) => j.for === n.id)) continue;
       const mine = p && p.alive && p.job === gd.maker && (p.home === n.town || p.town === n.town) && A.opinion(n, p.id) > -20, mk = rivalOf(w, n, gd.maker);
-      if (mine && !e.gearAsk && (!mk || w.rng.next() < 0.5 + A.opinion(n, p.id) / 200)) { e.gearAsk = { from: n.id, gid, day: w.day, round: 0 }; continue; }
+      if (mine && !e.gearAsk && (!mk || w.rng.next() < 0.5 + A.opinion(n, p.id) / 200 + clamp(((p.fame || 0) - (mk.fame || 0)) / 40, -0.3, 0.3))) { e.gearAsk = { from: n.id, gid, day: w.day, round: 0 }; continue; }
       if (mk) gearBought(w, n, gid, mk, Math.min(gd.price, n.gold));
     }
   }
   /** 주문한 사람이 마음속에 둔 값의 끝: 형편(금화) · 사이 · 이름 · 마을에 다른 장인이 있나 */
   function dealTop(w, n, gid) {
     const gd = GEAR[gid], p = w.player, op = A.opinion(n, p.id), rival = !!rivalOf(w, n, gd.maker);
-    return Math.round(Math.min(n.gold * 0.7, gd.price * (1 + clamp(op, -40, 60) / 200) * (rival ? 1 : 1.2) + (p.fame || 0) * 0.3));
+    return Math.round(Math.min(n.gold * 0.7, gd.price * (1 + clamp(op, -40, 60) / 200) * (rival ? 1 : 1.2) * (1 + Math.min(0.4, namedGear(w, p.id) * 0.08)) + (p.fame || 0) * 0.3));
   }
   /** 대화창을 열 차례인 주문: 주문한 사람이 있는 마을에서, 낮에 */
   function gearAskNow(w) {
@@ -5142,6 +5159,12 @@
         }
       }
     }
+    if (myL && pl.town === p.town && myWorks.some((x) => x.place === pl.kind)) for (const gid of myL.gear || []) {   /* 들인 설비: 누가 만들었나 */
+      const gd = GEAR[gid], b = (myL.gearBy || {})[gid], g = b && A.GRADES.find((x) => x.id === b.q), mk = b && (b.by === p.id ? null : w.npcs[b.by]);
+      if (!gd || gd.job !== p.job) continue;
+      const who = !b ? "" : b.by === p.id ? (g.id === "master" ? " · 내 걸작" : ` · 손수 만든 ${g.name} 것`) : mk ? (g.id === "master" ? ` · ${mk.name}의 걸작` : ` · ${jo(mk.name, "이/가")} 만든 ${g.name} 것`) : "";
+      add({ id: "gear:have:" + gid, label: gd.name + who, ok: false, why: gd.hint });
+    }
     if (myWorks.some((x) => x.place === pl.kind)) for (const [i, j] of (e.gearJobs || []).entries()) {   /* 맡은 설비 주문 */
       const n = w.npcs[j.for], gd = GEAR[j.gid], lack = Object.entries(gd.needs).find(([k, c]) => !has(w, k, c));
       add({ id: "gear:deliver:" + i, label: `${n.name}의 ${gd.name} 만들어 주기 (금화 ${j.price})`, min: 90, e: 8, hint: `재료 ${needText(gd.needs)} · ${Math.max(0, j.due - w.day)}일 남음`, ok: !lack && pl.town === n.town,
@@ -5491,14 +5514,14 @@
     } else if (id.startsWith("gear:make:")) {
       const gid = id.slice(10), gd = GEAR[gid], L = myPlace(w, p);
       for (const [k, n] of Object.entries(gd.needs)) take(w, k, n);
-      L.gear = L.gear || []; L.gear.push(gid); if (L.kind === "plot") rebuildMap(w);
-      text = `${jo(gd.name, "을/를")} 손수 만들어 일터에 들였다. ${gd.hint}.`;
+      const g = gearPut(w, L, gid, p);
+      text = `${jo(gd.name, "을/를")} 손수 만들어 일터에 들였다(${g.name} 솜씨). ${gd.hint}.`;
     } else if (id.startsWith("gear:deliver:")) {
       const j = e.gearJobs[+id.slice(13)], n = w.npcs[j.for], gd = GEAR[j.gid];
       for (const [k, c] of Object.entries(gd.needs)) take(w, k, c);
       e.gearJobs.splice(e.gearJobs.indexOf(j), 1); const paid = Math.min(j.price, Math.max(0, n.gold));
-      gearBought(w, n, j.gid, p, paid); adjust(n, p.id, 5);
-      text = `${jo(gd.name, "을/를")} 만들어 ${n.name}의 일터에 들여 주고 금화 ${paid}닢을 받았다.`;
+      const g = gearBought(w, n, j.gid, p, paid); adjust(n, p.id, 5);
+      text = `${jo(gd.name, "을/를")} 만들어(${g ? g.name : "보통"} 솜씨) ${n.name}의 일터에 들여 주고 금화 ${paid}닢을 받았다.${g && g.id === "master" ? " 걸작이라며 소문이 났다." : ""}`;
     } else if (id.startsWith("gear:order:")) {
       const gid = id.slice(11), gd = GEAR[gid], mk = makerAt(w, pl, gd.maker);
       p.gold -= gd.price; A.gotPaid(w, mk, gd.price); adjust(mk, p.id, 3);
@@ -5837,7 +5860,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

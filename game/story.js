@@ -1551,6 +1551,7 @@
     career: () => "일을 바꿨어요. 아직은 배우는 중이에요.",
     build_done: () => "새 집으로 옮겼어요. 얼마나 좋은지 몰라요.",
     apprentice_done: () => "드디어 견습을 마쳤어요.",
+    gear: (o, me, e) => { const d = (e && e.data) || {}; if (!d.name || (d.q !== "good" && d.q !== "master")) return null; const ok = d.q === "master" ? "이만한 건 처음 봐요." : "손에 착 붙어요."; return d.mine ? `이 ${d.name}, 당신이 만들어 준 거죠. ${ok}` : `이 ${d.name}, ${jo(d.mk, "이/가")} 만든 거예요. ${ok}`; },
     masterwork: () => "얼마 전에 제 평생 최고작을 만들었어요.",
     dream_done: () => "꿈을 이뤘어요! 아직도 믿기지 않아요.",
     quarrel: (o) => `${o ? jo(o, "이랑/랑") + " " : ""}크게 다퉜어요.`,
@@ -1590,7 +1591,7 @@
       if (e.target === p.id || p.known.has(e.id) || toldRef(w, n.id, base.ref)) continue;
       if (aboutSelf(e, n)) { /* 그 사람 자기 일 */
         const o = e.actor === n.id ? e.target : e.actor, on = o !== null && o !== undefined && w.npcs[o] ? w.npcs[o].name : null;
-        const L = SELF_LINE[e.kind] && SELF_LINE[e.kind](on, e.actor === n.id);
+        const L = SELF_LINE[e.kind] && SELF_LINE[e.kind](on, e.actor === n.id, e);
         if (!L) continue;
         if ((SHAME.has(e.kind) || (mood === "wrong" && e.actor === n.id) || e.kind === "quarrel") && !near) continue; /* 부끄러운 일은 친한 사이에만 */
         out.push({ ...base, kind: "self", line: L, score: e.imp * 1.6 * rec * warmth, hook: mood === "joy" ? "요즘 좋은 일 있어요?" : "무슨 일 있었어요?" });

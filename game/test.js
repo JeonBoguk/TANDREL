@@ -2043,6 +2043,44 @@
       e.wear = A.TOOL_LIFE; const prep = A.worksOf("farmer").find((x) => x.id === "field_prep"); p.energy = 100;
       G.finishWork(W, fields, prep, [0.8, 0.8]); t.check(e.wear === 0, "겨울 손질의 날 세우기를 마치면 내 연장도 선다");
     } },
+    { id: "gearname", name: "일의 고리 3단계: 설비에 만든 사람과 솜씨가 적히고, 쓰는 주민이 그 이름을 이야기하고, 이름난 장인에게 주문이 가고, 좋은 설비가 쌓이면 값을 더 받는다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = p.town;
+      p.job = "blacksmith"; p.gold = 600; p.asleep = false; W.clock = 9 * 60; e.gearOrders = []; e.gearJobs = []; e.gearAsk = null;
+      const old = A.leaseOf(W, p); if (old) A.endLease(W, old);
+      const grab = (kind, not) => { A.ensureLeases(W, town); let x = A.freeLease(W, town, kind); if (!x) { x = Object.values(W.assets).find((y) => y.town === town && y.kind === kind && y !== not); if (x.lessor === "town") A.endLease(W, x); else { x.lessor = "town"; x.owner = null; } } return x; };
+      const a = grab("workshop"); t.check(a && A.takeLease(W, p, a), "대장장이로 대장간 자리를 빌렸다");
+      const forge = t.placeOf("forge"); t.standAt(forge.x, forge.y);
+      const opt = (id) => G.buildingMenu(W, forge).find((o) => o.id === id);
+      for (const k of A.JOBS.blacksmith.teaches || []) (p.skills = p.skills || {})[k] = { lv: 1, xp: 0 };
+      const r0 = W.rng.next; W.rng.next = () => 0.5;
+      e.inv.iron_bar = 1; e.inv.hide = 2; p.energy = 100; G.doBuilding(W, forge, "gear:make:bellows");
+      t.check(a.gearBy && a.gearBy.bellows && a.gearBy.bellows.by === p.id && a.gearBy.bellows.q === "plain", `손수 만든 설비에 내 이름과 솜씨가 적힌다: ${JSON.stringify(a.gearBy)}`);
+      const h = opt("gear:have:bellows"); t.check(h && /손수 만든 보통 것/.test(h.label), `일터 메뉴에 들인 설비와 만든 사람: ${h && h.label}`);
+      // 솜씨가 높으면 걸작: 이름(명성)이 오른다
+      for (const k of A.JOBS.blacksmith.teaches || []) p.skills[k] = { lv: 4, xp: 900 };
+      const f0 = p.fame || 0; W.rng.next = () => 0.99;
+      const n = t.npcs((x) => A.isAdult(x) && x.town === town && x.job !== "blacksmith" && !A.leaseOf(W, x))[0];
+      n.job = "cook"; n.gold = 2000; n.trip = null; n.away = false;
+      const na = grab(A.ownKind("cook"), a); t.check(A.takeLease(W, n, na), "요리사가 일터를 빌렸다");
+      const top0 = G.dealTop(W, n, "pot");
+      e.gearJobs = [{ for: n.id, gid: "pot", price: 100, due: W.day + 5 }]; e.inv.iron_bar = 2; p.energy = 100;
+      G.doBuilding(W, forge, "gear:deliver:0");
+      t.check(na.gearBy.pot.q === "master" && (p.fame || 0) === f0 + 1, `명인이 만든 걸작은 이름을 올린다: ${na.gearBy.pot.q}, 명성 ${f0}→${p.fame}`);
+      W.rng.next = r0;
+      const ev = W.events.filter((x) => x && x.kind === "gear" && x.actor === n.id).pop();
+      t.check(ev && ev.imp >= 2 && /걸작 큰 솥/.test(ev.text), `좋은 설비는 소식이 된다: ${ev && ev.text}`);
+      const tp = S.topicsOf(W, n).find((x) => x.e === ev);
+      t.check(tp && /당신이 만들어 준/.test(tp.line), `쓰는 사람이 만든 사람을 이야기한다: ${tp && tp.line}`);
+      t.check(G.namedGear(W, p.id) === 1 && G.dealTop(W, n, "pot") >= top0, `좋은 설비가 쓰일수록 받아 줄 값이 오른다: ${top0}→${G.dealTop(W, n, "pot")}`);
+      // 이름난 장인에게 주문이 간다: 내가 거절하면 마을에서 명성이 가장 높은 대장장이에게
+      const smiths = t.npcs((x) => A.isAdult(x) && x.town === town && x !== n && x.controller !== "player" && !x.trip && !x.away && !x.jail).slice(0, 2);
+      smiths.forEach((x, i) => { x.job = "blacksmith"; x.fame = i ? 9 : 0; });
+      for (const x of W.residents(town, true)) if (x.job === "blacksmith" && !smiths.includes(x) && x.controller !== "player") x.fame = 0;
+      na.gear = na.gear.filter((g) => g !== "ladle"); e.gearAsk = { from: n.id, gid: "ladle", day: W.day, round: 0 }; G.gearAskNow(W);
+      G.gearAnswer(W, "no");
+      const ev2 = W.events.filter((x) => x && x.kind === "gear" && x.actor === n.id).pop();
+      t.check(ev2 && ev2.data.gear === "ladle" && ev2.data.maker === smiths[1].id, `거절하면 이름난 장인에게 간다: ${ev2 && ev2.text}`);
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
