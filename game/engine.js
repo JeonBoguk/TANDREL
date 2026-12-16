@@ -1072,7 +1072,7 @@
       if (wk.effects) applyEffects(w, n, wk, q, workClient(w, n, wk));
       if (wk.skill) addXp(n, wk.skill, 1);
       n.lastWork = { id: wk.id, q: Math.round(q * 100) / 100, day: w.day };
-      buyInputs(w, n, town, wk);   // 재료는 가방에 있으면 쓰고, 없으면 시장에서 산다 (9 가)
+      { const mat = buyInputs(w, n, town, wk); if (mat) { n.lastWork.mat = mat; n.lastWork.q = Math.min(1, n.lastWork.q + MATS[mat].q); } }   // 재료는 가방에 있으면 쓰고, 없으면 시장에서 산다 (9 가) · 품종이면 완성도가 오른다
       if (g.id === "master" && w.rng.next() < 0.15) {
         n.fame += 1;
         w.record("masterwork", `${jo(n.name, "이/가")} ${wk.name}에서 걸작을 내놓았다. 솜씨가 소문났다`, { actor: n.id, town: n.town, imp: 3, wr: 0.2, data: { work: wk.id, q: Math.round(q * 100) / 100 } });
@@ -3382,8 +3382,26 @@
   };
   const OUT_RAW = Object.keys(SOURCES).filter((id) => SOURCES[id].out);
   /** 일한 날 원재료를 시장에 내놓는다 (SOURCES.by). 돈은 팔릴 때 내놓은 직업 사람에게 (makesItem) */
+  /* 일의 고리 4단계: 재료의 성질과 산지 (docs/WORK_LOOP.md 4장). 같은 종류(base)의 다른 품종. 그 품종을 캐는 직업(finder)이 마을 근처에서 드물게 찾아내고(t.veins),
+   *  처음엔 그 마을 시장에만 난다. 짐꾼이 실어 날라 퍼진다(cargoFor). 만들 때 쓰면 판(fx)과 완성도(q)가 바뀌고 물건에 재료 이름이 붙는다 */
+  const MATS = {
+    blue_iron: { base: "stone", job: "blacksmith", finder: ["adventurer", "builder"], fx: { rhythm: 0.8, timing: 0.8 }, q: 0.1, word: "푸른 쇠", how: "단단해 다루기 어렵지만 날이 오래 간다", place: "바위 틈" },
+    oak: { base: "wood", finder: ["builder"], fx: { rhythm: 1.15 }, q: 0.05, word: "참나무", how: "결이 곧아 잘 다듬어진다", place: "숲" },
+  };
+  const matsOf = (base, job) => Object.keys(MATS).filter((id) => MATS[id].base === base && (!MATS[id].job || MATS[id].job === job));   // 푸른 쇠는 대장간에서만
+  const matIn = (bag) => Object.keys(bag || {}).find((id) => MATS[id]) || null;
+  const VEIN = { p: 0.001 };   // 찾는 직업 한 사람이 일한 날 하나에 (마을마다 품종 하나씩 한 번)
   function supplyRaw(w, n, t, scale) {
     const J = JOBS[n.job] || {};
+    const vr = new RNG(((w.seed || 1) * 977 + (w.day || 0) * 7919 + [...String(n.id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 0)) >>> 0);   // 세상 난수 흐름은 건드리지 않는다
+    if (t) for (const [id, M] of Object.entries(MATS)) {
+      if (!M.finder.includes(n.job) || !itemOf(id)) continue;
+      if ((t.veins || []).includes(id)) { if (vr.next() < 0.5 * Math.min(1, scale)) stockSupply(w, t, id, 1 + (vr.next() < 0.5 ? 1 : 0)); continue; }   // 산지: 찾는 직업이 일할 때 시장에 낸다
+      if (vr.next() >= VEIN.p) continue;
+      const first = !Object.values(w.towns).some((x) => (x.veins || []).includes(id));
+      (t.veins = t.veins || []).push(id); stockSupply(w, t, id, 2);
+      w.record("discovery", `${jo(n.name, "이/가")} ${t.name} 근처 ${M.place}에서 ${jo(M.word, "을/를")} ${first ? "처음 " : ""}찾아냈다. ${M.how}`, { actor: n.id, town: t.id, imp: first ? 6 : 4, wr: 0.6, data: { item: id, how: "vein", first } });
+    }
     for (const [id, S] of Object.entries(SOURCES)) {
       if (!S.by || id === GRAIN || !itemOf(id)) continue;
       if (!S.by.some((b) => b === n.job || (b === "@seasonal" && J.seasonal))) continue;
@@ -3405,8 +3423,12 @@
     }
     return { ok: !miss.length && cost <= Math.max(0, (n.gold || 0) - 3 * mealPrice(w, t)), cost, miss };   // 사흘 끼니 값은 남기고
   }
+  /** 재료 품종: 시장에 그 품종이 넉넉하고 살 형편이면 그것을 (만든 것에 재료 이름이 붙는다) */
+  const matPick = (w, n, t, id, k) => matsOf(id, n.job).find((m) => ((t && t.stock) || {})[m] >= k && (n.gold || 0) - 3 * mealPrice(w, t) >= stockPrice(w, t, m) * k) || null;
   function buyInputs(w, n, t, wk) {
-    for (const [id, k] of Object.entries(wk.needs || {})) {
+    let used = null;
+    for (const [id0, k] of Object.entries(wk.needs || {})) {
+      const v = matPick(w, n, t, id0, k), id = v || id0; if (v) used = v;
       if (!itemOf(id)) continue;
       const own = Math.min(k, (n.inv || {})[id] || 0); if (own) invTake(n, id, own);
       let rest = k - own; if (!rest || !t) continue;
@@ -3414,6 +3436,7 @@
       if (fromStock) { stockTake(t, id, fromStock); stockSold(t, id, fromStock); n.gold -= p * fromStock; paySale(w, t, id, p * fromStock, n, fromStock); rest -= fromStock; }
       if (rest && id === GRAIN) { const k2 = Math.min(rest, Math.floor(t.food || 0)); t.food -= k2; n.gold -= p * k2; granPay(t, p * k2); stockSold(t, id, k2); }
     }
+    return used;
   }
   /** 재료가 없어 일을 못 한 날: 모자란 재료를 마을에 '사러 왔다 못 산 것'으로 남기고(값이 오른다), 들에서 날 것이면 조금 캐 온다 */
   function gatherInputs(w, n, t, works) {
@@ -3436,8 +3459,8 @@
   const isNamed = (id) => !!(itemOf(id) || {}).tool;
   function trimNamed(list, id, have) { if (!list) return; let k = list.filter((x) => x.id === id).length; for (let i = list.length - 1; i >= 0 && k > have; i--) if (list[i].id === id) { list.splice(i, 1); k--; } }
   /** 이름값: 솜씨(좋은 +25% · 걸작 +50%)에 만든 사람의 명성(+2%씩, 25%까지) */
-  const nameBonus = (w, x) => (x.q === "master" ? 0.5 : 0.25) + Math.min(0.25, (((w.npcs[x.by] || {}).fame) || 0) * 0.02);
-  const namedText = (w, x) => `${jo((w.npcs[x.by] || {}).name || "누군가", "이/가")} 만든 ${x.q === "master" ? "걸작" : "좋은"} ${(itemOf(x.id) || {}).name || x.id}`;
+  const nameBonus = (w, x) => (x.q === "master" ? 0.5 : x.q === "good" ? 0.25 : 0) + (x.mat ? 0.2 : 0) + Math.min(0.25, (((w.npcs[x.by] || {}).fame) || 0) * 0.02);   // 품종 재료면 +20%
+  const namedText = (w, x) => `${jo((w.npcs[x.by] || {}).name || "누군가", "이/가")} ${x.mat && MATS[x.mat] ? jo(MATS[x.mat].word, "으로/로") + " " : ""}만든 ${x.q === "master" ? "걸작 " : x.q === "good" ? "좋은 " : ""}${(itemOf(x.id) || {}).name || x.id}`;
   /* 값은 파는 사람이 부른다 (docs/ECONOMY.md 4-2, 지시서 021). 마을마다 물건마다 부르는 값 t.ask[물건].
    * 처음 값은 재고로 셈한 값(firstAsk). 하루 끝(priceDay)에 다 팔렸거나 사러 왔다 못 산 사람이 있으면 오르고, 어른 수만큼 쌓여 안 팔렸으면 내린다.
    * 만드는 데 드는 값(priceFloor) 아래로는 내리지 않는다. 사는 사람은 저마다 낼 마음(n.willPay)이 있어 그 이하일 때만 산다. 플레이어도 같은 값. */
@@ -3689,7 +3712,7 @@
       const mk = w.npcs[nx.by], nm = (itemOf(id) || {}).name || id;
       who.toolWear = nx.q === "master" ? -12 : -6;
       if (mk) adjust(who, mk.id, nx.q === "master" ? 6 : 3);
-      w.record("named", `${jo(who.name, "이/가")} ${jo(namedText(w, nx), "을/를")} 샀다`, { actor: who.id, town: t.id, imp: 2, wr: 0.2, data: { item: id, name: nm, maker: nx.by, mk: mk ? mk.name : "누군가", q: nx.q, mine: !!mk && mk.controller === "player" } });
+      w.record("named", `${jo(who.name, "이/가")} ${jo(namedText(w, nx), "을/를")} 샀다`, { actor: who.id, town: t.id, imp: 2, wr: 0.2, data: { item: id, name: nm, maker: nx.by, mk: mk ? mk.name : "누군가", q: nx.q, mine: !!mk && mk.controller === "player", ...(nx.mat ? { mat: MATS[nx.mat].word } : {}) } });
     }
     stockTake(t, id); stockSold(t, id);
     if (who) who.gold -= price; else t.treasury -= price;
@@ -4040,7 +4063,7 @@
       if (wk && wk.gives) for (const [id, k] of Object.entries(wk.gives)) {
         const s0 = (tw && tw.stock && tw.stock[id]) || 0, g = gradeOf(lw.q);
         stockSupply(w, tw, id, Math.max(1, Math.round(k * g.mult * Math.min(1, scale))));
-        if (tw && g.at >= 0.7 && isNamed(id)) for (let i = s0; i < ((tw.stock || {})[id] || 0); i++) (tw.named = tw.named || []).push({ id, by: n.id, q: g.id });   // 좋은 · 걸작 연장에는 만든 사람이 적힌다
+        if (tw && (g.at >= 0.7 || lw.mat) && isNamed(id)) for (let i = s0; i < ((tw.stock || {})[id] || 0); i++) (tw.named = tw.named || []).push({ id, by: n.id, q: g.id, ...(lw.mat ? { mat: lw.mat } : {}) });   // 좋은 · 걸작 · 품종 재료 연장에는 만든 사람이 적힌다
       }
       if ((JOBS[n.job] || {}).seasonal && w.harvestMult() > 0.3 && w.rng.next() < 0.5 * scale) stockSupply(w, tw, "wheat", 1);
       supplyRaw(w, n, tw, scale);   // 원재료 (9 마)
@@ -5063,6 +5086,6 @@
   }
 
   const _ = { inviteOne, choresDay, kidsHome, RNG, maxBy, clamp, adjust, power, related, rWork, rJob, uJob, betterJob, granaries, settleWork, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent, expectedIncome, jobFit, stockDecay, rotRate, resellPrice, giveGift, weddingRing, buyGoods, luxIn, toolItem, wed, newTool, smithFor };
-  root.Asteria = { crushRumor, gearWorth, buyGoods, isNamed, trimNamed, nameBonus, namedText, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  root.Asteria = { crushRumor, MATS, VEIN, matsOf, matIn, supplyRaw, buyInputs, gearWorth, buyGoods, isNamed, trimNamed, nameBonus, namedText, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, resolveFinal, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

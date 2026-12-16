@@ -4386,12 +4386,15 @@
     return leave(`“${v}닢이라니, 너무하네요.”`, 4);
   }
   const needText = (needs) => Object.entries(needs).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(", ");
+  /* 재료 성질: 가방에 같은 갈래의 품종 재료(푸른 쇠 · 참나무)가 넉넉하면 그것을 쓴다 */
+  function matNeeds(w, wk) { const e = ext(w), out = {}; for (const [id, n] of Object.entries(wk.needs || {})) { const v = A.matsOf(id, wk.job).find((m) => (e.inv[m] || 0) >= n); out[v || id] = n; } return out; }
   function workCond(w, p, wk) {
+    const e = ext(w), mat = A.matIn(e.ws && e.ws.wid === wk.id ? e.ws.took : matNeeds(w, wk));
     const k = w.weather && w.weather.kind, out = Object.keys(wk.gives || {})[0];
     const order = out ? ext(w).missions.find((m) => !m.done && m.order && m.item === out) : null;
     return { cold: w.season === "겨울" || k === "눈", snow: k === "눈", rain: k === "비" || k === "폭풍", night: isNight(w) && !(gearFx(w, p, wk) || {}).lamp,
       feast: !!(w.festivalToday || {})[p.town], order: order ? { who: (w.npcs[order.from] || {}).name || "" } : null,
-      gear: gearFx(w, p, wk), dull: handWork(wk) && toolDull(w) };
+      gear: gearFx(w, p, wk), dull: handWork(wk) && toolDull(w), matFx: mat ? A.MATS[mat].fx : null };
   }
   /* 일터의 작은 일: 같은 일을 되풀이해도 가끔 다른 일이 끼어든다. 열에 셋쯤, 같은 종류가 연달아 나오지 않게.
    *  구경꾼의 칭찬과 팁 · 손님의 주문(만든 물건을 갖다주면 시장보다 후하게) · 손이 잘 풀리는 날(솜씨) · 연장 말썽(20분 늦음) · 옆자리의 소문 */
@@ -4637,11 +4640,12 @@
   function startWs(w, pl, wk) {
     const e = ext(w), p = w.player, plan = planSteps(w, pl, wk), town = w.towns[pl.town];
     const none = plan.find((x) => x.none); if (none) return { text: `${none.none}. 지금은 ${wk.name}${jo(wk.name, "을/를").slice(wk.name.length)} 할 수 없다.` };
-    if (Object.entries(wk.needs || {}).some(([id, n]) => !has(w, id, n))) return { text: "재료가 모자라다" };
+    const nd = matNeeds(w, wk);
+    if (Object.entries(nd).some(([id, n]) => !has(w, id, n))) return { text: "재료가 모자라다" };
     const client = wk.client ? A.workClient(w, p, wk) : null;
     const ws = e.ws = { wid: wk.id, job: wk.job, name: wk.name, town: pl.town, place: pl.kind, x: pl.x + 0.5, y: pl.y + 0.5, i: 0, steps: plan, scores: [], given: {}, used: {}, lent: {}, bare: false, client: client ? client.id : null, night: wsNight(w) };
-    for (const [id, n] of Object.entries(wk.needs || {})) take(w, id, n);
-    ws.took = { ...(wk.needs || {}) };   /* 재료는 시작할 때 일에 묶는다: 도중에 팔거나 다른 데 써서 끝에 헛일이 되지 않게. 그만두면 돌려받는다 */
+    for (const [id, n] of Object.entries(nd)) take(w, id, n);
+    ws.took = { ...nd };   /* 재료는 시작할 때 일에 묶는다: 도중에 팔거나 다른 데 써서 끝에 헛일이 되지 않게. 그만두면 돌려받는다 */
     for (const s of plan) if (s.chance !== undefined && w.rng.next() >= s.chance + (ws.night ? 0.2 : 0)) s.skip = true;
     if (plan.some((s) => s.thief)) {   /* 순찰의 도둑은 주사위가 아니라 이 마을에서 실제로 훔치고 아직 안 잡힌 사람이다. 없으면 조용히 돌고 끝난다 */
       const t = thiefAtLarge(w, pl.town);
@@ -4902,7 +4906,7 @@
     const g0 = p.gold;
     e.roundNight = !!ws.night; /* 밤에 시작한 일은 밤일로 센다 (경비병의 밤 순찰) */
     const quiet = ws.steps.some((s) => s.skip), wk2 = quiet && wk.effects ? { ...wk, effects: { ...wk.effects, record: undefined, fame: undefined } } : wk;   /* 일이 일어나지 않았으면 기록 · 명성도 없다 */
-    const r = finishWork(w, pl, ws.took ? { ...wk2, needs: undefined } : wk2, scores, null, null, ws.auto);   /* 재료는 시작할 때 이미 가져갔다 (옛 저장의 일은 끝에서 가져간다) */
+    const r = finishWork(w, pl, ws.took ? { ...wk2, needs: undefined, mat: A.matIn(ws.took) } : wk2, scores, null, null, ws.auto);   /* 재료는 시작할 때 이미 가져갔다 (옛 저장의 일은 끝에서 가져간다) */
     if (ws.took && r.q !== undefined) ws.took = null;   /* 만들었으면 재료는 쓰였다. 못 만들었으면 아래에서 돌려받는다 */
     let text = r.text || "";
     if (ws.bare && p.gold > g0) { const cut = Math.max(1, Math.round((p.gold - g0) * 0.2)); p.gold -= cut; text += ` 맨손이라 품삯에서 ${cut}닢이 빠졌다.`; }
@@ -4937,19 +4941,20 @@
     if (!wk) return { text: "할 수 없는 일이다" };
     const e = ext(w), wasNight = !!e.roundNight; e.roundNight = false;
     if (e.round && e.round.wid === wk.id) e.round = null;
-    const lack = Object.entries(wk.needs || {}).filter(([id, n]) => !has(w, id, n));
+    const nd = matNeeds(w, wk), lack = Object.entries(nd).filter(([id, n]) => !has(w, id, n));
     if (!lack.length && (wasNight || hour(w) >= 19.5 || hour(w) < 5)) { e.tally = e.tally || {}; e.tally.night = (e.tally.night || 0) + 1; } // 밤일 (경비병의 밤 순찰)
     if (!lack.length) { e.tally = e.tally || {}; e.tally.work = (e.tally.work || 0) + 1; e.tally.wk = e.tally.wk || {}; e.tally.wk[wk.id] = (e.tally.wk[wk.id] || 0) + 1; }
     if (lack.length) return { text: "재료가 모자라다" };
     const auto = !scores && !grade;
     if (auto) scores = A.autoScores(p, wk, w.rng, 0.12);
-    const gf = gearFx(w, p, wk) || {}, q = grade ? A.GRADES.find((g) => g.id === grade).at + 0.05 : Math.min(1, A.workQuality(wk, scores) + (gf.finish || 0)), g = A.gradeOf(q);   // 좋은 붓: 글씨가 곱다
+    const mat = wk.mat || A.matIn(nd), mt = mat && A.MATS[mat];
+    const gf = gearFx(w, p, wk) || {}, q = grade ? A.GRADES.find((g) => g.id === grade).at + 0.05 : Math.min(1, A.workQuality(wk, scores) + (gf.finish || 0) + (mt ? mt.q : 0)), g = A.gradeOf(q);   // 좋은 붓: 글씨가 곱다
     const client = wk.client ? A.workClient(w, p, wk) : null;
     if (wk.client && !client) return { text: "손님이 없다" };
-    for (const [id, n] of Object.entries(wk.needs || {})) take(w, id, n);
+    for (const [id, n] of Object.entries(nd)) take(w, id, n);
     const got = [];
-    for (const [id, n] of Object.entries(wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${ITEMS[id].name} ${k}개`);
-      if (g.at >= 0.7 && ITEMS[id].tool) for (let i = 0; i < k; i++) (e.named = e.named || []).push({ id, by: p.id, q: g.id }); }   // 좋은 · 걸작 연장에는 내 이름이 적힌다 (3단계)
+    for (const [id, n] of Object.entries(wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${mt && ITEMS[id].tool ? jo(mt.word, "으로/로") + " 만든 " : ""}${ITEMS[id].name} ${k}개`);
+      if ((g.at >= 0.7 || mt) && ITEMS[id].tool) for (let i = 0; i < k; i++) (e.named = e.named || []).push(mt ? { id, by: p.id, q: g.id, mat } : { id, by: p.id, q: g.id }); }   // 좋은 · 걸작 연장, 품종 재료로 만든 연장에는 내 이름이 적힌다   // 좋은 · 걸작 연장에는 내 이름이 적힌다 (3단계)
     const gB = p.gold, hp = handPay(w, town);
     const fx0 = wk.effects ? A.applyEffects(w, p, wk, q, client) : [];
     const fx = hp ? fx0.filter((t) => !/^금화 \d+닢$/.test(t)) : fx0;
@@ -5142,10 +5147,10 @@
       add({ id: "round:cancel", label: `${e.round.name} 그만두기`, min: 0, e: 0, hint: `지금 진행: ${e.round.i}/${e.round.spots.length}` });
     }
     if (e.ws && e.ws.town === pl.town && e.ws.place === pl.kind) add({ id: "ws:cancel", label: `${e.ws.name} 그만두기`, min: 0, e: 0, hint: wsHud(w) });
-    const wkTag = (wk) => (wk.route ? `${wk.route}곳 돌기` : wk.steps ? `${wk.steps.length}단계` : "");
+    const wkTag = (wk) => [wk.route ? `${wk.route}곳 돌기` : wk.steps ? `${wk.steps.length}단계` : "", ...Object.keys(matNeeds(w, wk)).filter((id) => A.MATS[id]).map((id) => ITEMS[id].name)].filter(Boolean).join(" · ");
     for (const wk of myWorks.filter((x) => x.place === pl.kind)) {
       if (pl.kind === "fields" && pl.town !== p.town) { add({ id: "locked", label: `${wk.name}`, ok: false, why: `${w.towns[pl.town].name} 사람들의 공동 밭이다` }); continue; } // 남의 마을 밭에서는 일하지 않는다
-      const lack = Object.entries(wk.needs || {}).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`);
+      const lack = Object.entries(matNeeds(w, wk)).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`);
       const client = wk.client ? A.workClient(w, p, wk) : null;
       const busyR = (e.round && e.round.wid === wk.id) || (e.ws && e.ws.wid === wk.id), none = workNone(w, pl, wk);
       add({ id: "wk:" + wk.id, label: e.ws && e.ws.wid === wk.id ? `${wk.name} (진행 중)` : busyR ? `${wk.name} (진행 중 ${e.round.i}/${e.round.spots.length})` : wkTag(wk) ? `${wk.name} · ${wkTag(wk)}` : wk.name, min: wk.mins, e: wk.energy, hint: [wk.hint, client ? `손님 ${client.name}` : "", handWork(wk) && toolDull(w) ? "연장이 무디다 · 대장간에서 벼리자" : "", wk.needs ? `재료 ${Object.entries(wk.needs).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(", ")}` : ""].filter(Boolean).join(" · "),
@@ -5184,14 +5189,14 @@
     // 일손이 여러 일을 거들어 보는 동안: 지금 차례인 남의 일을 그 일터에서 해 본다
     const tr = root.Story && root.Story.trialWork ? root.Story.trialWork(w) : null;
     if (tr && tr.place === pl.kind && pl.town === p.town && !myWorks.some((x) => x.id === tr.id)) {
-      const lack = Object.entries(tr.needs || {}).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`), client = tr.client ? A.workClient(w, p, tr) : null;
+      const lack = Object.entries(matNeeds(w, tr)).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`), client = tr.client ? A.workClient(w, p, tr) : null;
       const busyR = (e.round && e.round.wid === tr.id) || (e.ws && e.ws.wid === tr.id);
       add({ id: "wk:" + tr.id, label: busyR ? `${tr.name} (진행 중)` : `${tr.name} 거들어 보기 · ${wkTag(tr)}`, min: tr.mins, e: tr.energy, hint: `${JOBS[tr.job].name}의 일${client ? ` · 손님 ${client.name}` : ""}`, ok: !busyR && workReady(tr) && !lack.length && (!tr.client || !!client) && !workNone(w, pl, tr), why: busyR ? `길 안내를 따라 걸어가자` : workNone(w, pl, tr) || (lack.length ? `재료가 모자라다: ${lack.join(", ")}` : "지금은 손님이 없다"), work: tr, client });
     }
     // 이웃 부탁(type: "work"): 농부가 아니어도 그 마을 공동 밭 등에서 거들기 업무가 열린다
     for (const { wk, m } of (root.Story && root.Story.favorWorks ? root.Story.favorWorks(w, pl) : [])) {
       if (v.some((x) => x.id === "wk:" + wk.id)) continue;
-      const lack = Object.entries(wk.needs || {}).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`), client = wk.client ? A.workClient(w, p, wk) : null;
+      const lack = Object.entries(matNeeds(w, wk)).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`), client = wk.client ? A.workClient(w, p, wk) : null;
       const who = w.npcs[m.from] ? w.npcs[m.from].name : "이웃";
       add({ id: "wk:" + wk.id, label: `${wk.name} 거들기${wkTag(wk) ? ` · ${wkTag(wk)}` : ""}`, min: wk.mins, e: wk.energy, hint: `${who}의 부탁${client ? ` · 손님 ${client.name}` : ""}`, ok: workReady(wk) && !lack.length && (!wk.client || !!client) && !workNone(w, pl, wk), why: workNone(w, pl, wk) || (lack.length ? `재료가 모자라다: ${lack.join(", ")}` : "지금은 손님이 없다"), work: wk, client });
     }

@@ -164,6 +164,8 @@
       dish: { name: "특선 요리", icon: "🥘", food: 6, energy: 35, sell: 18 },
       // 바깥 상단이 들여오는 것 (지시서 023)
       iron_bar: { name: "쇠막대", sell: 8, art: ["blade", "#8a8f98"], hint: "바깥 상단이 들여온다" },
+      blue_iron: { name: "푸른 쇠", sell: 2, art: ["rock", "#5a7a9a"], hint: "대장간에서 돌 대신 쓴다. 단단해 다루기 어렵지만 날이 오래 간다 (찾은 마을에서 난다)" },
+      oak: { name: "참나무", sell: 2, art: ["log", "#8a5a34"], hint: "나무 대신 쓴다. 결이 곧아 잘 다듬어진다 (찾은 마을에서 난다)" },
       salt: { name: "소금", sell: 4, art: ["bag", "#ecebe4"], hint: "바깥 상단이 들여온다" },
       spice: { name: "향신료", sell: 10, art: ["bag", "#c0602a"], hint: "바깥 상단이 들여온다" },
       // 맨손으로 모으는 것

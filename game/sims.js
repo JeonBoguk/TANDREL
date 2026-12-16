@@ -45,7 +45,7 @@
   const widen = ([a, b], ease) => { const m = (a + b) / 2, h = ((b - a) / 2) * ease; return [clamp(m - h, 0, 1), clamp(m + h, 0, 1)]; };
   const narrow = ([a, b], k) => (k === 1 ? [a, b] : widen([a, b], k));
   /** 일터 설비(cond.gear)는 판정 폭을 넓히고, 무딘 연장(cond.dull)은 좁힌다 */
-  const gearK = (c, k) => ((c.gear || {})[k] || 1) * (c.dull ? 0.8 : 1);
+  const gearK = (c, k) => ((c.gear || {})[k] || 1) * ((c.matFx || {})[k] || 1) * (c.dull ? 0.8 : 1);   // 단단한 재료는 구간이 좁다
 
   /** 글자 무늬: 씨앗 문자열로 정해지는 5×5 좌우 대칭 도트 (낯선 문자, 증상, 기도문 표식) */
   function glyph(seed) {

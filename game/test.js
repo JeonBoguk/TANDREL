@@ -2160,6 +2160,30 @@
       t.check(a.owner === null && a.gear.length === 2 && buyer.gold === Math.round(A.gearWorth(a) / 2) && T.treasury === 1000 - buyer.gold, `돌려주면 마을이 설비를 반값에 사들인다: ${buyer.gold}`);
       n.alive = true;
     } },
+    { id: "matvein", name: "재료 성질: 모험가가 마을 근처에서 푸른 쇠를 찾으면 소식이 되고, 그 마을 시장에 나며, 그것으로 벼리면 판이 좁지만 더 좋고 재료 이름이 붙는다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), T = W.towns[p.town];
+      const ad = t.npcs((x) => A.isAdult(x) && x.controller !== "player")[0], TA = W.towns[ad.town];
+      ad.job = "adventurer"; TA.veins = []; for (const x of Object.values(W.towns)) x.veins = [];
+      const p0 = A.VEIN.p; A.VEIN.p = 1; A.supplyRaw(W, ad, TA, 1); A.VEIN.p = p0;
+      const ev = W.events.filter((x) => x && x.kind === "discovery" && x.data && x.data.how === "vein").pop();
+      t.check(TA.veins.includes("blue_iron") && (TA.stock.blue_iron || 0) >= 2 && ev && ev.data.first && /푸른 쇠를 처음 찾아냈다/.test(ev.text), `광맥 발견이 소식이 된다: ${ev && ev.text}`);
+      // 주민 대장장이는 시장에 품종이 있으면 그것을 산다
+      const sm = t.npcs((x) => A.isAdult(x) && x.controller !== "player" && x !== ad)[0];
+      sm.job = "blacksmith"; sm.gold = 500; sm.inv = {}; A.stockAdd(TA, "blue_iron", 6);
+      const used = A.buyInputs(W, sm, TA, A.worksOf("blacksmith").find((x) => x.id === "forge_axe"));
+      t.check(used === "blue_iron", `주민 대장장이가 푸른 쇠로 벼린다: ${used}`);
+      // 플레이어: 푸른 쇠가 넉넉하면 그것을 쓰고, 망치질 칸이 좁아진다
+      const job0 = p.job, clk0 = W.clock;
+      p.job = "blacksmith"; p.gold = 500; p.asleep = false; W.clock = 10 * 60; e.named = []; e.ws = null; p.energy = 100;
+      const wk = A.worksOf("blacksmith").find((x) => x.id === "forge_axe"); e.inv.wood = 4; e.inv.stone = 8; e.inv.blue_iron = 4; delete e.inv.axe;
+      const c = G.workCond(W, p, wk);
+      t.check(c.matFx && c.matFx.rhythm === 0.8, "푸른 쇠는 망치질 판정이 좁다");
+      const r = G.finishWork(W, null, wk, null, "plain", T);
+      const k = e.inv.axe || 0, nm = e.named.filter((x) => x.id === "axe" && x.mat === "blue_iron");
+      t.check(k >= 1 && !e.inv.blue_iron && e.inv.stone === 8 && nm.length === k && /푸른 쇠로 만든 쇠도끼/.test(r.text), `보통 솜씨라도 재료 이름이 붙는다: ${r.text}`);
+      t.check(/푸른 쇠로 만든/.test(A.namedText(W, nm[0])) && A.nameBonus(W, nm[0]) > 0, `이름값: ${A.namedText(W, nm[0])}`);
+      p.job = job0; W.clock = clk0; e.named = [];
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
@@ -3437,13 +3461,13 @@
       const r = A.tavernServe(W, cook, eater, A.tavernOffer(W, T.id, eater).price);
       t.check(r === "paid" && Math.abs(T.food - (f0 - 1 / 3)) < 1e-6 && (T.granPot || 0) > pot0, `주점 밥 한 그릇이 곳간 곡식 1/3을 쓰고 곡식 값은 곳간 주머니로 (${r})`);
       /* 시장 수첩: 칸 · 두 문장 설명 · 몇 개씩 사기 */
-      T.stock.potato = 10; const goods = G.marketGoods(W, T.id), pot = goods.find((g) => g.id === "potato");
+      T.stock.potato = 500; const goods = G.marketGoods(W, T.id), pot = goods.find((g) => g.id === "potato");
       t.check(pot && pot.cat === "food" && G.marketCat("wood") === "mat" && G.marketCat("hoe") === "tool", `시장 칸: 감자는 먹을거리, 나무는 재료, 괭이는 연장 (${pot && pot.cat})`);
       const desc = G.itemDesc(W, "potato");
       t.check(desc.length === 2 && /재료로 쓰인다/.test(desc[1]), `설명은 두 문장: ${desc.join(" ")}`);
       p.gold = 200; p.jail = 0; p.at_war = false; p.trip = null; W.autoDays = 0;   // 앞 시나리오가 남긴 막힘을 푼다
       const pg = p.gold, have = G.ext(W).inv.potato || 0, rb = G.doBuilding(W, market, "buy:potato", 3);
-      t.check(T.stock.potato === 7 && (G.ext(W).inv.potato || 0) === have + 3 && p.gold < pg, `시장 수첩에서 3개를 한 번에 산다 (재고 ${T.stock.potato} · ${rb && rb.text})`);
+      t.check(T.stock.potato === 497 && (G.ext(W).inv.potato || 0) === have + 3 && p.gold < pg, `시장 수첩에서 3개를 한 번에 산다 (재고 ${T.stock.potato} · ${rb && rb.text})`);
       /* 시세 장사: 기억 속 가장 싼 값이면 사 두고, 크게 오르면 판다 */
       const sp = W.spawn(T.id, { race: "human", job: "farmer", ageYears: 40 }); sp.gold = 500; sp.earn30 = 0; sp.traits.greed = 1; sp.traits.ambition = 1; sp.traits.bravery = 0.5;
       T.stock.salt = 20; T.ask.salt = 5; sp.seenAsk = { salt: [9, 8, 7, 6] };
@@ -3497,7 +3521,7 @@
       t.check(bk2.toolWear === 0 && g2 - bk2.gold >= 3 - 0.01, `부러진 손 연장은 대장장이에게 새로 맞춘다 (${Math.round(g2 - bk2.gold)}닢)`);
       /* 부러진 괭이: 시장에 없으면 마을 대장장이에게 맞춘다(대장장이가 재료를 산다). 대장장이가 없으면 이웃 마을까지 다녀온다 (11-7) */
       const fm = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }); fm.gold = 500; fm.earn30 = 0; fm.inv = { hoe: 1 }; fm.toolWear = 100;
-      const hs = T.stock.hoe; delete T.stock.hoe; T.stock.wood = (T.stock.wood || 0) + 5; T.stock.stone = (T.stock.stone || 0) + 5;
+      const hs = T.stock.hoe; delete T.stock.hoe; delete T.stock.oak; delete T.stock.blue_iron; T.stock.wood = (T.stock.wood || 0) + 5; T.stock.stone = (T.stock.stone || 0) + 5;
       const others = W.residents(town, true).filter((m) => m.job === "blacksmith" && m !== sm); for (const o of others) o.jail = 1;
       const fg = fm.gold, smg = sm.gold, wood0 = T.stock.wood; const how = A._.newTool(W, fm, "hoe");
       t.check(how === "order" && fm.toolWear === 0 && (fm.inv || {}).hoe === 1 && fm.gold < fg && T.stock.wood < wood0, `시장에 괭이가 없으면 대장장이에게 맞춘다 (${how}, 금화 ${Math.round(fg - fm.gold)}, 나무 ${wood0}→${T.stock.wood})`);
