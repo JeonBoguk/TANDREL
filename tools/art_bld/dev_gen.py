@@ -53,6 +53,7 @@ def gen():
     os.makedirs(os.path.join(WORK, "raw"), exist_ok=True)
     path = os.path.join(WORK, "raw", "dev.png")
     grid = "in a 4x3 grid (four per row, three rows)" if len(ITEMS) > 4 else "in ONE row"
+    if ONE: return gen_one(client, types, style, view)
     if os.path.exists(path):
         print("skip"); return
     lst = "; ".join(f"{k + 1}) {d}" for k, (_, d, _) in enumerate(ITEMS))
@@ -75,6 +76,27 @@ def gen():
 
 
 NATIVE = int(os.environ.get("NATIVE", "0"))   # Gemini 그림의 도트 한 칸 크기(원본 픽셀). 0이면 목표 높이로 줄인다
+ONE = os.environ.get("ONE") == "1"   # 한 장에 하나씩, 처음부터 목표 크기의 굵은 도트로 그리게 한다(줄이면 흐려진다). raw/<이름>.png
+
+
+def gen_one(client, types, style, view):
+    for name, d, h in ITEMS:
+        path = os.path.join(WORK, "raw", f"{name}.png")
+        if os.path.exists(path): continue
+        prompt = ("The first image is a style reference (palette, outlines, pixel handling). The second image shows props already in the game: copy their camera angle. "
+                  f"Draw ONE object, centered: {d}. "
+                  f"It is a tiny low-resolution game sprite about {h} pixels tall, shown enlarged so every sprite pixel is a big crisp square block of the same size. "
+                  "Bold continuous dark brown outline one sprite-pixel thick around the whole silhouette and between parts. Flat colors, three tone steps per material, light from the upper left, "
+                  "no anti-aliasing, no blur, no gradients, no dithering, no speckled texture. Seen from the front and slightly above, no isometric view. "
+                  "Pure flat magenta #FF00FF background everywhere, no ground, no shadow, no grid lines, no text. Output only the image.")
+        for attempt in range(3):
+            try:
+                r = client.models.generate_content(model="gemini-nano-banana-3", contents=[types.Part.from_bytes(data=style, mime_type="image/png"), types.Part.from_bytes(data=view, mime_type="image/png"), prompt],
+                                                   config=types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="1:1")))
+                pt = next(pt for pt in r.candidates[0].content.parts if pt.inline_data and pt.inline_data.data)
+                open(path, "wb").write(pt.inline_data.data); print("ok", name); break
+            except Exception as ex:  # noqa: BLE001
+                print("retry", str(ex)[:160])
 
 
 def native(crop, k):
@@ -103,8 +125,39 @@ def native(crop, k):
     return out
 
 
+def grid_k(im):
+    """도트 한 칸 크기(원본 픽셀, 소수일 수 있다): 가로 색 경계 사이 거리 가운데 가장 흔한 것 근처에서, 경계가 칸 끝에 가장 잘 맞는 값"""
+    a = im.astype(int); d = np.abs(np.diff(a, axis=1)).sum(2) > 40
+    gaps = np.concatenate([np.diff(np.nonzero(r)[0]) for r in d[::5]]); gaps = gaps[gaps > 4]
+    est = np.bincount(gaps).argmax(); edges = np.concatenate([np.nonzero(r)[0] + 1 for r in d[::5]]).astype(float)
+    best = None
+    for k in np.arange(est - 1, est + 1.5, 0.02):
+        ph = np.angle(np.exp(2j * np.pi * edges / k).mean())   # 경계가 모두 같은 어긋남에 모이나
+        sc = abs(np.exp(2j * np.pi * edges / k).mean())
+        if best is None or sc > best[0]: best = (sc, k, (ph / (2 * np.pi) * k) % k)
+    return best[1], best[2]
+
+
+def native_f(crop, k, off):
+    """소수 칸 크기 k, 어긋남 off로 칸마다 가운데 쪽 색 가운데 가장 많은 것 하나 (줄이기 없이 그림 자신의 도트 그대로)"""
+    bg = is_bg(crop); H, W = bg.shape
+    y0 = off % k; x0 = off % k
+    h = int((H - y0) // k); w = int((W - x0) // k)
+    out = np.zeros((h, w, 4), np.uint8)
+    for y in range(h):
+        for x in range(w):
+            ya, yb = int(y0 + y * k + k * .25), int(y0 + y * k + k * .75); xa, xb = int(x0 + x * k + k * .25), int(x0 + x * k + k * .75)
+            cell = crop[ya:yb, xa:xb].reshape(-1, 3); mb = bg[ya:yb, xa:xb].reshape(-1)
+            if mb.sum() * 2 > len(mb): continue
+            px = cell[~mb]; q = (px // 8).astype(int); key = q[:, 0] * 1024 + q[:, 1] * 32 + q[:, 2]
+            vals, cnt = np.unique(key, return_counts=True)
+            out[y, x, :3] = px[key == vals[cnt.argmax()]].mean(axis=0); out[y, x, 3] = 255
+    return out
+
+
 def cut():
     """칸이 아니라 덩어리로 뗀다(Gemini가 4×3을 늘 지키지는 않는다): 큰 덩어리를 줄 → 왼쪽부터 읽는 순서로 놓고 ORDER 이름을 붙인다. 'skip'은 버린다"""
+    if ONE: return save_sheet([(name, cut_one(name)) for name, _, _ in ITEMS])
     im = np.array(Image.open(os.path.join(WORK, "raw", "dev.png")).convert("RGB"))
     fg = ndimage.binary_opening(~is_bg(im), iterations=2)
     lab, n = ndimage.label(ndimage.binary_dilation(fg, iterations=6))
@@ -131,6 +184,20 @@ def cut():
         else:
             gh = th[name]; gw = max(4, int(round(crop.shape[1] * gh / crop.shape[0])))
             pieces.append((name, snap(crop, gw, gh)))
+    save_sheet(pieces)
+
+
+def cut_one(name):
+    im = np.array(Image.open(os.path.join(WORK, "raw", f"{name}.png")).convert("RGB"))
+    k, off = grid_k(im)
+    a = native_f(im, k, off)   # 그림 전체를 격자째 읽은 뒤 빈 둘레를 깎는다(격자가 그림 끝에서 시작하지 않는다)
+    ys, xs = np.nonzero(a[..., 3]); print(name, "칸", round(k, 2), "크기", xs.max() - xs.min() + 1, "×", ys.max() - ys.min() + 1)
+    a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    a[a[..., 3] == 0, :3] = [255, 0, 255]
+    return a
+
+
+def save_sheet(pieces):
     CW = max(p.shape[1] for _, p in pieces) + 8; CH = max(p.shape[0] for _, p in pieces) + 8
     sheet = np.zeros((CH * 3, CW * 4, 4), np.uint8); pos = {}
     for k, (name, p) in enumerate(pieces):

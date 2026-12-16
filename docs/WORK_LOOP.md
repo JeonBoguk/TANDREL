@@ -87,7 +87,7 @@
 
 - 화덕의 '두 판 한 번에'는 아직 넣지 않았다. 손맛은 칸 넓이 하나로 먼저 맞췄다. 날 세운 연장의 값은 따로 두지 않고 완성도(등급 → 만드는 개수)로만 오른다.
 - 농부의 겨울 손질(field_prep)의 '연장 날 세우기'(숫돌 단계 '날 세우기'와 다르다)를 마치면 내 연장도 다시 선다(`ext.wear` = 0).
-- 밭 설비 그림: 빌린 밭(우리 아님)의 `a.gear` 중 쟁기 · 거름은 `homeMods`의 `#plotGear`로 지도에 실려 `O.PLOW` · `O.COMPOST`로 울타리 밖 아래 두 모서리에 놓인다. 그림은 `tex/dev/plow.png` · `compost.png`(`SET=farmgear python3 tools/art_bld/dev_gen.py`). 들이면 `rebuildMap`.
+- 밭 설비 그림: 빌린 밭(우리 아님)의 `a.gear` 중 쟁기 · 거름은 `homeMods`의 `#plotGear`로 지도에 실려 `O.PLOW` · `O.COMPOST`로 울타리 밖 아래 두 모서리에 놓인다. 그림은 `tex/dev/plow.png` · `compost.png`(`ONE=1 SET=farmgear python3 tools/art_bld/dev_gen.py`, 하나씩 굵은 도트로 그려 줄이지 않는다). 들이면 `rebuildMap`.
 - 플레이어 연장: `ext.wear`. 손일(craft 단계가 있는 일)마다 1, 숫돌이 있으면 0.5. `TOOL_LIFE`(30)에 무디면 `cond.dull`로 판정이 0.8배.
 - 맞추기는 내 일터가 아니라 만드는 사람의 일터 메뉴에 있다. 그 건물 안에서 지금 일하는 장인(`makerAt`: 일하는 시간 · 지도 위 걸음이 그 건물 안)이 있어야 열린다.
 - 주민 주문과 흥정: `gearDay` → `ext.gearAsk` → 대화창(ui `renderDeal`) → `gearAnswer`. 받아 줄 값의 끝은 `dealTop`.

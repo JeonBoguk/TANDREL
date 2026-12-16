@@ -21,3 +21,7 @@ game/tex/bld/kind/*.png (집 둘·여관·주점·대장간·신전·길드·시
 마계 바위 · 장식은 `realm_deco_gen.py`(같은 길, 작업 폴더만 다름). `final`이 game/tex/realm/realm.json에 r_* 이름으로 더한다. 이번에도 KEEP_SNAP으로 다듬기 전 그림을 썼다.
 
 마왕군 식구는 `realm_roster_gen.py gen|cut soldiers|officers`. 마수와 들판 동물은 `beast_gen.py gen|cut <이름>` 뒤 `pub`. 들판은 B 시안 + 마을 사람, 마수는 간부 · 마왕 원본(ART_REF)을 기준으로. 한 장에 네 칸(서기 · 움직임 · 예고 · 덮치기). 눈 · 부리 같은 작은 색은 줄일 때 남기고, 토끼 · 닭은 몸 색만 바꾼 털빛 여러 벌(VARIANTS)을 쓴다.
+
+## 하나씩 굵은 도트로 (ONE=1)
+여러 개를 한 장에 그려 목표 높이로 줄이면 도트가 뭉개져 흐릿했다(쟁기 · 거름 더미 첫 판). `ONE=1`이면 한 장에 하나씩, 처음부터 굵은 외곽선의 저해상도 도트로 그리게 하고, `cut`이 그림 자신의 도트 칸 크기(소수도, 색 경계 간격으로 잰다)를 찾아 칸마다 한 색으로 읽는다. 줄이기가 없어 또렷하다. 격자 다듬기(refine)도 거치지 않는다:
+`ONE=1 SET=farmgear ART_WORK=<작업> python dev_gen.py gen` → `ONE=1 … cut` → `KEEP_SNAP=plow,compost … final`
