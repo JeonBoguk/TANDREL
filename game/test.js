@@ -2081,6 +2081,34 @@
       const ev2 = W.events.filter((x) => x && x.kind === "gear" && x.actor === n.id).pop();
       t.check(ev2 && ev2.data.gear === "ladle" && ev2.data.maker === smiths[1].id, `거절하면 이름난 장인에게 간다: ${ev2 && ev2.text}`);
     } },
+    { id: "namedgoods", name: "시장 물건에 만든 사람 이름: 좋은 · 걸작 연장은 한 점씩 이름이 적혀 이름값만큼 더 팔리고, 산 주민은 오래 쓰며 만든 사람을 이야기한다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), T = W.towns[p.town];
+      p.job = "blacksmith"; p.gold = 500; p.asleep = false; W.clock = 10 * 60; e.named = []; T.named = []; T.treasury = 5000;
+      const wk = A.worksOf("blacksmith").find((x) => x.id === "forge_axe"); e.inv.wood = 4; e.inv.stone = 8; delete e.inv.axe; p.energy = 100;
+      const r = G.finishWork(W, null, wk, null, "master", T);
+      const k = e.inv.axe || 0;
+      t.check(k >= 1 && e.named.filter((x) => x.id === "axe" && x.by === p.id && x.q === "master").length === k, `걸작 도끼에 내 이름이 적힌다: ${r.text}`);
+      const mk = t.placeOf("market"); t.standAt(mk.x, mk.y);
+      const o = G.buildingMenu(W, mk).find((x) => x.id === "sell:axe"); t.check(o, "내가 만든 도끼를 시장에 판다");
+      const pr1 = G.buildingMenu(W, mk).find((x) => x.id === "sell:axe").label.match(/개당 (\d+)/)[1] * 1, g0 = p.gold;
+      const sr = G.doBuilding(W, mk, "sell:axe");
+      t.check(p.gold - g0 > pr1 * k && /이름값/.test(sr.text) && !e.named.length && T.named.filter((x) => x.id === "axe" && x.by === p.id).length === k, `이름값만큼 더 받고 이름이 시장으로 간다: ${sr.text}`);
+      const n = t.npcs((x) => A.isAdult(x) && x.town === p.town && x.controller !== "player" && x.job !== "blacksmith")[0];
+      n.gold = 900; n.toolWear = 40; const op0 = A.opinion(n, p.id);
+      const paid = A.buyGoods(W, T, "axe", n);
+      const ev = W.events.filter((x) => x && x.kind === "named" && x.actor === n.id).pop();
+      t.check(paid > 0 && ev && ev.data.maker === p.id && n.toolWear < 0 && A.opinion(n, p.id) > op0, `주민이 이름난 도끼를 사서 오래 쓰고 만든 사람을 좋게 본다: ${ev && ev.text}`);
+      const tp = S.topicsOf(W, n).find((x) => x.e === ev);
+      t.check(tp && /쇠도끼, 당신이 만들어 준/.test(tp.line), `산 사람이 이야기한다: ${tp && tp.line}`);
+      // 플레이어가 다른 장인의 좋은 연장을 산다
+      const sm = t.npcs((x) => A.isAdult(x) && x.town === p.town && x.controller !== "player" && x !== n)[0];
+      A.stockAdd(T, "hoe", 1); T.named.push({ id: "hoe", by: sm.id, q: "good" }); delete e.inv.hoe;
+      const fg = t.placeOf("forge"); t.standAt(fg.x, fg.y);
+      const bo = G.buildingMenu(W, fg).find((x) => x.id === "buy:hoe"); t.check(bo && /만든 좋은 괭이/.test(bo.hint), `대장간에서 누가 만든 것인지 보인다: ${bo && bo.hint}`);
+      const br = G.doBuilding(W, fg, "buy:hoe");
+      t.check(e.inv.hoe === 1 && e.named.some((x) => x.id === "hoe" && x.by === sm.id) && /만든 좋은 괭이/.test(br.text), `산 연장에 이름이 남는다: ${br.text}`);
+      A.stockTake(T, "axe", (T.stock || {}).axe || 0); t.check(!T.named.some((x) => x.id === "axe"), "재고가 없어지면 이름도 없어진다");
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;

@@ -1273,6 +1273,7 @@
     if (n > 0) note(w, id, how, at);
     e.inv[id] = (e.inv[id] || 0) + n;
     if (e.inv[id] <= 0) delete e.inv[id];
+    if (n < 0) A.trimNamed(e.named, id, e.inv[id] || 0);   // 이름 적힌 연장은 가진 개수를 넘지 않는다
     if (n > 0 && w.player && w.ppos && ITEMS[id]) { pushFx(G.popups, { kind: "item", id, n, x: w.ppos.x, y: w.ppos.y, t: 0.6, max: 0.6 }); G.onGain && G.onGain(id, n); }
     if (n > 0 && !e.hot.includes(id) && e.hot.length < 10 && (ITEMS[id].tool || ITEMS[id].act || ITEMS[id].seed || ITEMS[id].food || ITEMS[id].heal)) e.hot.push(id);
     if (typeof root.Story !== "undefined") root.Story.onItem(w, id, n);
@@ -4288,6 +4289,7 @@
   const makerIn = (w, tid, job) => w.residents(tid, true).find((x) => x.job === job && x.controller !== "player" && A.isAdult(x) && !x.trip && !x.away && !x.jail);
   /** 맞춘 설비: 날이 차면 내 일터에 들어온다 (자리가 그 마을에 없으면 기다린다) */
   function gearArrive(w) {
+    if (!w.player) return;   // 첫 장면 전(아직 플레이어가 없을 때)
     const e = ext(w), L = A.leaseOf(w, w.player), got = [];
     for (const o of (e.gearOrders || []).slice()) {
       if (w.day < o.due || !L || L.town !== o.town) continue;
@@ -4939,7 +4941,8 @@
     if (wk.client && !client) return { text: "손님이 없다" };
     for (const [id, n] of Object.entries(wk.needs || {})) take(w, id, n);
     const got = [];
-    for (const [id, n] of Object.entries(wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${ITEMS[id].name} ${k}개`); }
+    for (const [id, n] of Object.entries(wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${ITEMS[id].name} ${k}개`);
+      if (g.at >= 0.7 && ITEMS[id].tool) for (let i = 0; i < k; i++) (e.named = e.named || []).push({ id, by: p.id, q: g.id }); }   // 좋은 · 걸작 연장에는 내 이름이 적힌다 (3단계)
     const gB = p.gold, hp = handPay(w, town);
     const fx0 = wk.effects ? A.applyEffects(w, p, wk, q, client) : [];
     const fx = hp ? fx0.filter((t) => !/^금화 \d+닢$/.test(t)) : fx0;
@@ -5258,7 +5261,8 @@
       const tw = w.towns[pl.town], st = tw.stock || {};
       for (const id of ["hoe", "can", "axe", "dagger", "sword"]) if (!e.inv[id]) {
         if (STOCKED(id) && !(st[id] > 0)) { add({ id: "soldout:" + id, label: `${ITEMS[id].name} (품절)`, ok: false, why: "대장간에 남은 게 없다. 대장장이가 벼려야 한다" }); continue; }
-        add({ id: "buy:" + id, label: `${ITEMS[id].name} 사기 (금화 ${buyPrice(w, tw, id)})`, min: 0, e: 0, hint: ITEMS[id].hint + (STOCKED(id) ? ` · 재고 ${st[id]}개` : ""), ok: p.gold >= buyPrice(w, tw, id), why: "금화가 모자라다" });
+        const nx = (tw.named || []).find((x) => x.id === id);
+        add({ id: "buy:" + id, label: `${ITEMS[id].name} 사기 (금화 ${nx ? Math.round(buyPrice(w, tw, id) * (1 + A.nameBonus(w, nx))) : buyPrice(w, tw, id)})`, min: 0, e: 0, hint: nx ? `${A.namedText(w, nx)} · 재고 ${st[id]}개` : ITEMS[id].hint + (STOCKED(id) ? ` · 재고 ${st[id]}개` : ""), ok: p.gold >= buyPrice(w, tw, id), why: "금화가 모자라다" });
       }
       if ((e.wear || 0) >= 5) {   /* 내 연장: 손일마다 닳는다. 대장장이는 제 손으로, 아니면 대장장이에게 맡긴다 */
         const self = p.job === "blacksmith", smh = self ? null : makerAt(w, pl, "blacksmith"), v = smh ? A.fixAsk(smh) : 0;
@@ -5476,14 +5480,20 @@
     } else if (id === "market:open") { return { win: "market", arg: pl, text: "" };
     } else if (id.startsWith("buy:")) {   /* arg: 몇 개 (시장 수첩, 9-5). 하나씩 값을 치른다 */
       const it = id.split(":")[1], want = Math.max(1, Math.floor(arg) || 1); let got = 0, paid = 0;
+      const mine = [];
       for (let i = 0; i < want; i++) {
-        const pr = buyPrice(w, town, it); if (p.gold < pr) break;
+        let pr = buyPrice(w, town, it); if (p.gold < pr) break;
+        const ni = STOCKED(it) ? (town.named || []).findIndex((x) => x.id === it) : -1, nx = ni >= 0 ? town.named[ni] : null;   /* 이름난 연장이 있으면 그것부터 (이름값만큼 더) */
+        const plain = ((town.stock || {})[it] || 0) - (town.named || []).filter((x) => x.id === it).length;
+        if (nx && p.gold >= Math.round(pr * (1 + A.nameBonus(w, nx)))) { pr = Math.round(pr * (1 + A.nameBonus(w, nx))); town.named.splice(ni, 1); mine.push(nx); }
+        else if (nx && plain <= 0) break;
         if (STOCKED(it) && !A.stockTake(town, it)) break;
         if (STOCKED(it)) { A.stockSold(town, it); A.paySale(w, town, it, pr, p); }   // 판 값은 만든 사람에게 (지시서 023)
         p.gold -= pr; got++; paid += pr;
       }
       if (!got) return { text: "방금 다 팔렸다." };
-      give(w, it, got, "사기", `${town.name} ${pl.name}`); text = `${jo(ITEMS[it].name + (got > 1 ? ` ${got}개` : ""), "을/를")} 금화 ${paid}닢에 샀다.`;
+      give(w, it, got, "사기", `${town.name} ${pl.name}`); (e.named = e.named || []).push(...mine);
+      text = `${jo(ITEMS[it].name + (got > 1 ? ` ${got}개` : ""), "을/를")} 금화 ${paid}닢에 샀다.${mine.length ? ` ${A.namedText(w, mine[0])}이다.` : ""}`;
       e.tally = e.tally || {}; e.tally.bought = (e.tally.bought || 0) + got; e.tally.buyGold = (e.tally.buyGold || 0) + paid;
       return finish(w, text, 0, 0);
     } else if (id.startsWith("myshop:")) {
@@ -5509,7 +5519,12 @@
       e.tally = e.tally || {}; e.tally.sold = (e.tally.sold || 0) + 1;
       const mine = Math.min(n, (e.made || {})[it] || 0); if (mine > 0) { e.tally.soldMade = (e.tally.soldMade || 0) + 1; e.made[it] -= mine; } // 받은 빵이 아니라 내가 기르거나 만든 것
       e.tally.sellGold = (e.tally.sellGold || 0) + v; if (pl.town !== p.home) e.tally.soldAway = (e.tally.soldAway || 0) + 1;
-      take(w, it, n); p.gold += v; A.stockAdd(town, it, n); text = `${ITEMS[it].name} ${n}개를 팔아 금화 ${v}닢을 받았다.`;
+      const nm = (e.named || []).filter((x) => x.id === it).slice(0, n), extra = nm.reduce((s2, x) => s2 + Math.round(pr1 * A.nameBonus(w, x)), 0);   /* 이름 적힌 연장은 이름값만큼 더 (살 사람이 낼 수 있으면) */
+      const bonus = extra > 0 && (fromT ? town.treasury : payer ? payer.gold : O.gold) >= extra ? extra : 0;
+      if (bonus) { if (fromT) town.treasury -= bonus; else if (payer) payer.gold -= bonus; else O.gold -= bonus; }
+      e.named = (e.named || []).filter((x) => !nm.includes(x));
+      take(w, it, n); p.gold += v + bonus; A.stockAdd(town, it, n); (town.named = town.named || []).push(...nm);
+      text = `${ITEMS[it].name} ${n}개를 팔아 금화 ${v + bonus}닢을 받았다.${bonus ? ` 좋은 것 ${nm.length}개는 이름값으로 ${bonus}닢을 더 받았다.` : ""}`;
       return finish(w, text, 0, 0);
     } else if (id.startsWith("gear:make:")) {
       const gid = id.slice(10), gd = GEAR[gid], L = myPlace(w, p);
