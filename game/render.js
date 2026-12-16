@@ -1323,7 +1323,7 @@
         if (o === O.MOUND && Math.floor(this.t * 2 + y) % 3 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 2, by - 7, 1, 1); }
         return;
       }
-      if ((o >= O.WELL && o <= O.STONEWV) || o === O.TROUGH || o === O.COOP) { const sx0 = cx - 8, sy0 = by - 13;
+      if ((o >= O.WELL && o <= O.STONEWV) || o === O.TROUGH || o === O.COOP || o === O.PLOW || o === O.COMPOST) { const sx0 = cx - 8, sy0 = by - 13;
         const tp = o === O.TROUGH ? G.penOfObj(x, y) : null, kind = tp && G.troughOf(w, tp.key) <= 0 ? "trough_empty" : DEV_OBJ()[o], di = devImg(kind);   /* 여물통은 비면 빈 그림 (docs/RANCH.md 4) */
         if ((o === O.PALI || o === O.STONEW || o === O.PALIV || o === O.STONEWV) && this.townWall(b, w, x, y, o, cx, by)) return;
         b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 8, 2.5, 0, 0, Math.PI * 2); b.fill();
@@ -3189,7 +3189,7 @@
   const blitFootFlip = (b, im, fx, fy, flip) => { if (!flip) return blitFoot(b, im, fx, fy); b.save(); b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); blitFoot(b, im, 0, fy); b.restore(); };
   /** 그림 한 장을 발끝(가운데 아래)이 (fx, fy)에 오게 (RES 2: 그림 2픽셀 = 세계 1픽셀) */
   const blitFoot = (b, im, fx, fy, sx0 = 0, sw = im.width) => b.drawImage(im, sx0, 0, sw, im.height, Math.round((fx - sw / RES / 2) * RES) / RES, Math.round((fy - im.height / RES) * RES) / RES, sw / RES, im.height / RES);
-  const DEV_OBJ = () => ({ [O.TROUGH]: "trough", [O.COOP]: "coop", [O.PALIV]: "paliv", [O.STONEWV]: "stonewv", [O.WELL]: "well", [O.FOUNTAIN]: "fountain", [O.STALL]: "stall", [O.STALL2]: "stall2", [O.PALI]: "pali", [O.STONEW]: "stonew", [O.SITE]: "site", [O.DEVSIGN]: "devsign" });
+  const DEV_OBJ = () => ({ [O.TROUGH]: "trough", [O.COOP]: "coop", [O.PLOW]: "plow", [O.COMPOST]: "compost", [O.PALIV]: "paliv", [O.STONEWV]: "stonewv", [O.WELL]: "well", [O.FOUNTAIN]: "fountain", [O.STALL]: "stall", [O.STALL2]: "stall2", [O.PALI]: "pali", [O.STONEW]: "stonew", [O.SITE]: "site", [O.DEVSIGN]: "devsign" });
   /** 발전표 칸 그림: 시설 · 단계 → 16×24 캔버스 (크게 보여도 도트 그대로) */
   root._beastPose = beastPose;
   root._realmPose = realmPose;

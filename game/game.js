@@ -15,8 +15,8 @@
   const FRONT = (A.CONTENT.towns.find((t) => t.border) || A.CONTENT.towns[0]).id; // 마왕군과 맞닿은 국경 마을
   const MW = Math.max(300, ...A.CONTENT.towns.map((t) => t.pos[0] + 22)), MH = Math.max(200, ...A.CONTENT.towns.map((t) => t.pos[1] + 22));
   const T = { GRASS: 0, DIRT: 1, SAND: 2, WATER: 3, DEEP: 4, CLIFF: 5, FLOOR: 6, PAVE: 7, FIELD: 8, WASTE: 9, BRIDGE: 10, GRAVEL: 11 };
-  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14, DECOR: 15, REST: 16, MONUMENT: 17, WELL: 18, FOUNTAIN: 19, STALL: 20, STALL2: 21, PALI: 22, STONEW: 23, SITE: 24, DEVSIGN: 25, PALIV: 26, STONEWV: 27, TROUGH: 28, COOP: 29, GATE: 30 };   /* 18~25: 마을 발전 (docs/TOWN_GROWTH.md) */   /* REST·MONUMENT: 잠든 곳·기념비 (U7) */
-  const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN, O.DECOR, O.WELL, O.FOUNTAIN, O.STALL, O.STALL2, O.PALI, O.STONEW, O.SITE, O.DEVSIGN, O.PALIV, O.STONEWV, O.TROUGH, O.COOP, O.GATE]);
+  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14, DECOR: 15, REST: 16, MONUMENT: 17, WELL: 18, FOUNTAIN: 19, STALL: 20, STALL2: 21, PALI: 22, STONEW: 23, SITE: 24, DEVSIGN: 25, PALIV: 26, STONEWV: 27, TROUGH: 28, COOP: 29, GATE: 30, PLOW: 31, COMPOST: 32 };   /* 31~32: 빌린 밭의 농부 설비 (docs/WORK_LOOP.md 5) */   /* 18~25: 마을 발전 (docs/TOWN_GROWTH.md) */   /* REST·MONUMENT: 잠든 곳·기념비 (U7) */
+  const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN, O.DECOR, O.WELL, O.FOUNTAIN, O.STALL, O.STALL2, O.PALI, O.STONEW, O.SITE, O.DEVSIGN, O.PALIV, O.STONEWV, O.TROUGH, O.COOP, O.GATE, O.PLOW, O.COMPOST]);
   const TOWN_BOX = { x0: -17, x1: 16, y0: -11, y1: 16 };
   const BUILD_DEF = [
     { kind: "tavern", name: "주점", x: 4, y: -8, w: 7, h: 5 },
@@ -373,6 +373,10 @@
           }
           for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = I(x, y), edge = y === Y0 || y === Y1 || x === X0 || x === X1; if (!edge) setT(x, y, T.FIELD);   /* 울타리 밑은 둘레 땅 그대로 */ obj[i] = edge && !(y === Y0 && x === gx) ? O.FENCE : 0; }
           if (owner) places.push({ town, kind: "plot", slot, name: `${owner}네 밭`, x: gx, y: Y0 - 1 });
+          for (const [g, x] of [["compost", X0 - 1], ["plow", X1 + 1]]) {   /* 들인 농부 설비: 울타리 밖 아래 모서리 (빈 풀밭일 때만) */
+            const y = Y1 + 1, i = I(x, y);
+            if ((((mods["#plotGear"] || {})[town] || {})[slot] || []).includes(g) && inb(x, y) && solid[i] < 0 && !obj[i] && !onRoad[i] && !door(x, y) && [T.GRASS, T.FLOOR, T.SAND, T.DIRT].includes(getT(x, y))) obj[i] = g === "plow" ? O.PLOW : O.COMPOST;
+          }
         }
         list.push({ slot, x0: X0 + 1, x1: X1 - 1, y0: Y0 + 1, y1: Y1 - 1, gx, gy: Y0, rel: [s.x0, s.y0] });   /* x0~y1은 밭 안쪽(심는 칸) */
       }
@@ -472,6 +476,7 @@
     const td = w && w.land && w.land.townDev; if (td) { const dv = {}; for (const [t, d] of Object.entries(td)) dv[t] = { ...d.lv, site: d.proj && d.proj.started ? d.proj.fac : null, stalls: stallWant(w, t) }; out["#dev"] = dv; }   // 마을 발전 단계
     const rd = w && w.roads; if (rd && (Object.keys(rd.t || {}).length || Object.keys(rd.l || {}).length)) out["#roads"] = { t: { ...rd.t }, l: { ...rd.l } };   // 길 등급 (엔진 roadLife)
     if (w && w.land && w.land.plotSites) out["#plotSites"] = w.land.plotSites;
+    for (const a of Object.values((w && w.assets) || {})) if (a.kind === "plot" && !a.pen && a.owner !== null && a.owner !== undefined && (a.gear || []).some((g) => g === "plow" || g === "compost")) ((out["#plotGear"] = out["#plotGear"] || {})[a.town] = (out["#plotGear"] || {})[a.town] || {})[a.slot] = a.gear.filter((g) => g === "plow" || g === "compost");   // 빌린 밭에 들인 농부 설비 (지도에 놓인다)
     for (const a of Object.values((w && w.assets) || {})) if (a.kind === "plot" && a.pen && a.owner !== null && a.owner !== undefined) ((out["#plotPens"] = out["#plotPens"] || {})[a.town] = (out["#plotPens"] || {})[a.town] || {})[a.slot] = 1;   // 우리로 고친 빌린 밭
     for (const a of Object.values((w && w.assets) || {})) if (a.kind === "plot" && a.owner !== null && a.owner !== undefined) { const n = w.npcs[a.owner]; (out["#plots"] = out["#plots"] || {})[a.town] = { ...(out["#plots"] || {})[a.town], [a.slot]: n ? n.name : "" }; }   // 빌린 밭 (지시서 015)
     for (const [town, h] of Object.entries((w && w.innMods) || {})) { const o = out[town] = out[town] || { dx: 0, dw: 0, dh: 0 }; o.dx += h.dx || 0; o.dw += h.dw || 0; o.dh += h.dh || 0; }
@@ -4287,7 +4292,7 @@
     for (const o of (e.gearOrders || []).slice()) {
       if (w.day < o.due || !L || L.town !== o.town) continue;
       L.gear = L.gear || []; if (!L.gear.includes(o.id)) L.gear.push(o.id);
-      e.gearOrders.splice(e.gearOrders.indexOf(o), 1); got.push(GEAR[o.id].name);
+      e.gearOrders.splice(e.gearOrders.indexOf(o), 1); got.push(GEAR[o.id].name); if (L.kind === "plot") rebuildMap(w);
     }
     if (got.length) log(w, `맞춘 ${jo(got.join(", "), "이/가")} 일터에 들어왔다.`);
   }
@@ -4299,6 +4304,7 @@
     const L = A.leaseOf(w, n); if (!L) return;
     n.gold -= price; if (mk === w.player) mk.gold += price; else A.gotPaid(w, mk, price);
     L.gear = L.gear || []; if (!L.gear.includes(gid)) L.gear.push(gid);
+    if (L.kind === "plot") rebuildMap(w);   // 밭 설비는 지도에 보인다
     w.record("gear", `${jo(n.name, "이/가")} ${mk.name}에게 맞춘 ${jo(GEAR[gid].name, "을/를")} 일터에 들였다`, { actor: n.id, town: n.town, imp: 1, data: { gear: gid, maker: mk.id } });
   }
   function gearDay(w) {
@@ -5485,7 +5491,7 @@
     } else if (id.startsWith("gear:make:")) {
       const gid = id.slice(10), gd = GEAR[gid], L = myPlace(w, p);
       for (const [k, n] of Object.entries(gd.needs)) take(w, k, n);
-      L.gear = L.gear || []; L.gear.push(gid);
+      L.gear = L.gear || []; L.gear.push(gid); if (L.kind === "plot") rebuildMap(w);
       text = `${jo(gd.name, "을/를")} 손수 만들어 일터에 들였다. ${gd.hint}.`;
     } else if (id.startsWith("gear:deliver:")) {
       const j = e.gearJobs[+id.slice(13)], n = w.npcs[j.for], gd = GEAR[j.gid];

@@ -2022,11 +2022,13 @@
       const m = G.buildingMenu(W, fields).find((o) => o.id === "gear:make:compost"); t.check(m && m.ok, "공동 밭에서 거름 더미를 손수 만든다");
       G.doBuilding(W, fields, "gear:make:compost");
       t.check(!G.buildingMenu(W, fields).some((o) => o.id === "gear:order:plow"), "쟁기는 공동 밭 메뉴에서 맞추지 않는다");
+      const PL = (G.MAP.plots[town] || []).find((q) => q.slot === a.slot), near = (o) => PL && [[PL.x0 - 2, PL.y1 + 2], [PL.x1 + 2, PL.y1 + 2]].some(([x, y]) => G.MAP.obj[G.MAP.I(x, y)] === o);
+      t.check(near(G.O.COMPOST), `들인 거름 더미가 빌린 밭 울타리 밖 모서리에 놓인다 (${PL ? PL.slot : "밭 없음"})`);
       const forge = t.placeOf("forge"); let sm = W.residents(town, true).find((x) => x.job === "blacksmith" && x.controller !== "player");
       if (!sm) { sm = t.npcs((x) => A.isAdult(x) && x.town === town && x.job !== "farmer")[0]; sm.job = "blacksmith"; }
       Object.assign(sm, { trip: null, away: false, jail: 0, life: { day: W.day, act: "work" } });
       const po = G.buildingMenu(W, forge).find((o) => o.id === "gear:order:plow"); t.check(po && po.ok, `대장간에 찾아가 일하는 대장장이에게 쟁기를 맞춘다: ${po && (po.ok ? po.hint : po.why)}`);
-      a.gear.push("plow"); p.energy = 100;
+      a.gear.push("plow"); G.rebuildMap(W); p.energy = 100;
       const r = G.doBuilding(W, fields, "wk:field_sow"), s = G.wsNow(W);
       t.check(s && s.do === "till" && s.tiles && s.tiles.length >= 2, `봄 밭일 시작: ${r && r.text}`);
       const [x0, y0] = s.tiles[0]; W.ppos = { x: x0 + 0.5, y: y0 + 0.5 }; G.stepWs(W);

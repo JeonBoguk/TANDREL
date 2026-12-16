@@ -38,6 +38,11 @@ if os.environ.get("SET") == "ranch":
     ITEMS = [("trough", "a long low wooden feed trough on short legs, filled with yellow hay", 22),
              ("coop", "a small wooden chicken coop on short stilts with a sloped plank roof, a small round door and a little ramp", 50)]
 
+# 농부 설비 (docs/WORK_LOOP.md 5장): SET=farmgear. 빌린 밭 울타리 밖 모서리에 놓인다
+if os.environ.get("SET") == "farmgear":
+    ITEMS = [("plow", "a simple wooden hand plow resting on the ground, seen from the side: a long wooden beam, two slanted wooden handles at the back and a dark iron plowshare blade at the front", 32),
+             ("compost", "a low square bin of rough wooden planks filled with a mound of dark brown compost and a little yellow straw on top, with a wooden pitchfork leaning on it", 28)]
+
 
 def gen():
     from google import genai
