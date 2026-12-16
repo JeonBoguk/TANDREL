@@ -4258,6 +4258,11 @@
     plow: { name: "쟁기", job: "farmer", maker: "blacksmith", needs: { iron_bar: 2, wood: 2 }, price: 140, fx: { plow: true }, hint: "한 번에 두 고랑을 간다" },
     compost: { name: "거름 더미", job: "farmer", maker: "farmer", needs: { wood: 3, fiber: 4 }, price: 50, fx: { compost: true }, hint: "심은 곡식이 하루 앞서 자란다" },
     lamp: { name: "등잔", job: "doctor", maker: "blacksmith", needs: { iron_bar: 1 }, price: 70, fx: { lamp: true, gauge: 1.15 }, hint: "밤에도 환하다" },
+    censer: { name: "향로", job: "priest", maker: "blacksmith", needs: { iron_bar: 1 }, price: 70, fx: { gauge: 1.3 }, hint: "촛불이 덜 흔들린다" },
+    candles: { name: "큰 촛대", job: "priest", maker: "blacksmith", needs: { iron_bar: 2 }, price: 100, fx: { bless: true }, hint: "축복이 깊다: 찾아온 사람이 더 낫고 더 고마워한다" },
+    /* 통역 · 서기: 낱말 옮기기(match)를 쓰는 일이면 어느 직업이든 (새로 생긴 말 분야 직업). 사전은 제 손으로 엮는다 */
+    dict: { name: "사전 책", mg: "match", maker: "self", needs: { hide: 1, fiber: 3 }, price: 60, fx: { match: 1.4 }, hint: "벽의 사전이 두꺼워 옮길 시간이 넉넉하다" },
+    brush: { name: "좋은 붓", mg: "match", maker: "builder", needs: { wood: 1, hide: 1 }, price: 70, fx: { finish: 0.08 }, hint: "글씨가 고와 완성도가 오른다" },
   };
   /** 숫돌이 있으면 연장을 만드는 일 끝에 '날 세우기'(갈기)가 붙는다. 잘 갈면 완성도가 오른다 */
   const SHARPEN = { do: "craft", name: "날 세우기", mg: "grind", p: { n: 12, secs: 5 }, w: 1.5 };
@@ -4267,7 +4272,8 @@
     if (!Object.keys(wk.gives || {}).some((id) => ITEMS[id] && ITEMS[id].tool)) return wk;
     return { ...wk, steps: [...wk.steps, SHARPEN] };
   }
-  const gearsFor = (job) => Object.keys(GEAR).filter((id) => GEAR[id].job === job);
+  const gearsFor = (job) => Object.keys(GEAR).filter((id) => GEAR[id].job ? GEAR[id].job === job : A.worksOf(job).some((x) => (x.steps || []).some((s) => s.mg === GEAR[id].mg)));
+  const selfMade = (gd, job) => gd.maker === job || gd.maker === "self";
   /** 내 일터: 지금 마을에서 빌린 제 직업 자리 */
   function myPlace(w, n = w.player) { const L = A.leaseOf(w, n); return L && L.town === n.town && L.kind === A.ownKind(n.job) ? L : null; }
   /** 이 일에 닿는 설비 효과 (제 직업 일을 제 일터에서 할 때만) */
@@ -4338,6 +4344,7 @@
       const gid = gearsFor(n.job).find((g) => !(L.gear || []).includes(g)), gd = gid && GEAR[gid];
       if (!gd || (n.gold || 0) < gd.price * 2.5 || w.rng.next() > 0.04) continue;
       if ((e.gearJobs || []).some((j) => j.for === n.id)) continue;
+      if (gd.maker === "self") { n.gold -= Math.round(gd.price * 0.4); gearPut(w, L, gid, n); continue; }   // 제 손으로 (재료값만)
       const mine = p && p.alive && p.job === gd.maker && (p.home === n.town || p.town === n.town) && A.opinion(n, p.id) > -20, mk = rivalOf(w, n, gd.maker);
       if (mine && !e.gearAsk && (!mk || w.rng.next() < 0.5 + A.opinion(n, p.id) / 200 + clamp(((p.fame || 0) - (mk.fame || 0)) / 40, -0.3, 0.3))) { e.gearAsk = { from: n.id, gid, day: w.day, round: 0 }; continue; }
       if (mk) gearBought(w, n, gid, mk, Math.min(gd.price, n.gold));
@@ -4936,7 +4943,7 @@
     if (lack.length) return { text: "재료가 모자라다" };
     const auto = !scores && !grade;
     if (auto) scores = A.autoScores(p, wk, w.rng, 0.12);
-    const q = grade ? A.GRADES.find((g) => g.id === grade).at + 0.05 : A.workQuality(wk, scores), g = A.gradeOf(q);
+    const gf = gearFx(w, p, wk) || {}, q = grade ? A.GRADES.find((g) => g.id === grade).at + 0.05 : Math.min(1, A.workQuality(wk, scores) + (gf.finish || 0)), g = A.gradeOf(q);   // 좋은 붓: 글씨가 곱다
     const client = wk.client ? A.workClient(w, p, wk) : null;
     if (wk.client && !client) return { text: "손님이 없다" };
     for (const [id, n] of Object.entries(wk.needs || {})) take(w, id, n);
@@ -4946,6 +4953,7 @@
     const gB = p.gold, hp = handPay(w, town);
     const fx0 = wk.effects ? A.applyEffects(w, p, wk, q, client) : [];
     const fx = hp ? fx0.filter((t) => !/^금화 \d+닢$/.test(t)) : fx0;
+    if (gf.bless && client) { client.health = Math.min(A.healthCap(client), client.health + 1); adjust(client, p.id, 3); client.mood = Math.min(1, (client.mood ?? 0.6) + 0.05); fx.push("큰 촛대 아래 축복이 깊었다"); }   // 큰 촛대
     if (hp) { p.gold = gB + hp.gold; fx.push(hp.text.replace(/\.$/, "")); }   // 일손은 제 벌이 대신 품삯
     if ((A.JOBS[p.job] || {}).needKnow === "statecraft" || wk.skill === "statecraft") { // 외교관의 일: 내 나라와 가장 사이가 나쁜 나라 사이가 조금 누그러진다
       const my = (w.towns[p.town] || {}).nation, o = my && A.liveNations(w).filter((x) => x !== my).sort((a, b) => A.tieOf(w, my, a) - A.tieOf(w, my, b))[0];
@@ -5145,13 +5153,13 @@
     }
     /* 일터 설비 (일의 고리 2단계): 내 직업이 만드는 설비는 내 일터에서 손수. 남이 만드는 것은 그 장인의 일터(대장간 · 길드)로 찾아가 안에서 일하는 사람에게 맞춘다 */
     const myL = myPlace(w, p), gears = gearsFor(p.job).filter((x) => !(myL && (myL.gear || []).includes(x)));
-    const selfG = gears.filter((x) => GEAR[x].maker === p.job), ordG = gears.filter((x) => GEAR[x].maker !== p.job && A.JOBS[GEAR[x].maker].workplace === pl.kind);
+    const selfG = gears.filter((x) => selfMade(GEAR[x], p.job)), ordG = gears.filter((x) => !selfMade(GEAR[x], p.job) && A.JOBS[GEAR[x].maker].workplace === pl.kind);
     if (pl.town === p.town && (selfG.length && myWorks.some((x) => x.place === pl.kind) || ordG.length)) {
       if (!myL) add({ id: "gear:none", label: "설비 들이기", ok: false, why: `${jo(A.LEASE_NAME[A.ownKind(p.job)], "을/를")} 빌려야 설비를 들인다` });
       else for (const gid of myWorks.some((x) => x.place === pl.kind) ? [...selfG, ...ordG] : ordG) {
         const gd = GEAR[gid], wait = (e.gearOrders || []).find((o) => o.id === gid);
         if (wait) { add({ id: "gear:wait:" + gid, label: `${gd.name} (맞추는 중)`, ok: false, why: `${Math.max(1, wait.due - w.day)}일 뒤에 들어온다` }); continue; }
-        if (gd.maker === p.job) {
+        if (selfMade(gd, p.job)) {
           const lack = Object.entries(gd.needs).find(([k, n]) => !has(w, k, n));
           add({ id: "gear:make:" + gid, label: `${gd.name} 만들어 들이기`, min: 90, e: 8, hint: `${gd.hint} · 재료 ${needText(gd.needs)}`, ok: !lack,
             why: lack ? `${ITEMS[lack[0]].name} ${lack[1] - (e.inv[lack[0]] || 0)}개가 모자라다${whereFrom(w, lack[0]) || ` · ${(sourcesOf(w, lack[0])[0] || "").split(":")[0]}`}` : "" });
@@ -5164,7 +5172,7 @@
     }
     if (myL && pl.town === p.town && myWorks.some((x) => x.place === pl.kind)) for (const gid of myL.gear || []) {   /* 들인 설비: 누가 만들었나 */
       const gd = GEAR[gid], b = (myL.gearBy || {})[gid], g = b && A.GRADES.find((x) => x.id === b.q), mk = b && (b.by === p.id ? null : w.npcs[b.by]);
-      if (!gd || gd.job !== p.job) continue;
+      if (!gd || !gearsFor(p.job).includes(gid)) continue;
       const who = !b ? "" : b.by === p.id ? (g.id === "master" ? " · 내 걸작" : ` · 손수 만든 ${g.name} 것`) : mk ? (g.id === "master" ? ` · ${mk.name}의 걸작` : ` · ${jo(mk.name, "이/가")} 만든 ${g.name} 것`) : "";
       add({ id: "gear:have:" + gid, label: gd.name + who, ok: false, why: gd.hint });
     }

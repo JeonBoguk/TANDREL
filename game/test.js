@@ -2109,6 +2109,38 @@
       t.check(e.inv.hoe === 1 && e.named.some((x) => x.id === "hoe" && x.by === sm.id) && /만든 좋은 괭이/.test(br.text), `산 연장에 이름이 남는다: ${br.text}`);
       A.stockTake(T, "axe", (T.stock || {}).axe || 0); t.check(!T.named.some((x) => x.id === "axe"), "재고가 없어지면 이름도 없어진다");
     } },
+    { id: "gearpriest", name: "사제 · 서기 설비: 향로는 촛불 칸을 넓히고 큰 촛대는 축복을 깊게, 사전 책은 낱말 옮길 시간을, 좋은 붓은 완성도를 올린다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = p.town;
+      p.job = "priest"; p.gold = 600; p.asleep = false; W.clock = 10 * 60; e.gearOrders = [];
+      const old = A.leaseOf(W, p); if (old) A.endLease(W, old);
+      A.ensureLeases(W, town); let a = A.freeLease(W, town, A.ownKind("priest")); if (!a) { a = Object.values(W.assets).find((y) => y.town === town && y.kind === A.ownKind("priest")); a.lessor = "town"; a.owner = null; }
+      t.check(A.takeLease(W, p, a), "사제로 일터를 빌렸다");
+      const temple = t.placeOf("temple"); t.standAt(temple.x, temple.y);
+      const menu = () => G.buildingMenu(W, temple);
+      t.check(!menu().some((o) => /gear:(make|order):(dict|brush|plow)/.test(o.id)), "사제 메뉴에 다른 일의 설비는 없다");
+      a.gear = ["censer", "candles"];
+      const wk = A.worksOf("priest").find((x) => x.id === "bless"), c = G.workCond(W, p, wk);
+      t.check(c.gear && c.gear.gauge === 1.3 && c.gear.bless, "향로는 촛불 칸을 넓히고 큰 촛대가 붙는다");
+      const cl = t.npcs((x) => A.isAdult(x) && x.town === town && x.controller !== "player")[0]; cl.health = 4; cl.ill = null; cl.trip = null; cl.away = false;
+      const op0 = A.opinion(cl, p.id), h0 = cl.health; G.ext(W).clientFor = null;
+      const wc = A.workClient; A.workClient = () => cl;
+      const r = G.finishWork(W, null, wk, [0.8, 0.8, 0.8], null, W.towns[town]);
+      A.workClient = wc;
+      t.check(/축복이 깊었다/.test(r.text) && cl.health > h0 && A.opinion(cl, p.id) > op0 + 3, `큰 촛대 아래 축복이 깊다: ${r.text}`);
+      // 말 분야 직업(낱말 옮기기): 사전 책은 손수, 좋은 붓은 목수에게
+      const lw = { id: "t_trans", job: "t_lang", name: "말 옮기기", mins: 60, energy: 5, steps: [{ do: "craft", name: "낱말 옮기기", mg: "match", p: { words: 3 } }] };
+      const ow = A.worksOf; A.worksOf = (j) => j === "t_lang" ? [lw] : ow(j);
+      p.job = "t_lang"; const own = A.ownKind; A.ownKind = (j) => j === "t_lang" ? a.kind : own(j);
+      try {
+        const gs = G.GEAR, ids = Object.keys(gs).filter((id) => gs[id].mg === "match");
+        t.check(ids.includes("dict") && ids.includes("brush"), "낱말 옮기기 설비 둘");
+        a.gear = ["dict", "brush"];
+        const c2 = G.workCond(W, p, lw);
+        t.check(c2.gear && c2.gear.match === 1.4 && c2.gear.finish === 0.08, "사전 책은 시간, 좋은 붓은 완성도");
+        const q0 = A.workQuality(lw, [0.6]), r2 = G.finishWork(W, null, lw, [0.6], null, W.towns[town]);
+        t.check(r2.q > q0, `좋은 붓이면 완성도가 오른다: ${q0.toFixed(2)} → ${r2.q && r2.q.toFixed(2)}`);
+      } finally { A.worksOf = ow; A.ownKind = own; p.job = "priest"; }
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;

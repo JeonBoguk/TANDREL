@@ -90,6 +90,8 @@
     rolling: ["   nnnnnnnnnnnn   ", "hhhnnnnnnnnnnnnhhh", "HHHmmmmmmmmmmmmHHH", "   mmmmmmmmmmmm   "],
     ladle: ["     ss ", "     s  ", "    s   ", "    s   ", " mmmmmm ", "mnnnnnnm", "mnnnnnnm", "mnnnnnnm", " mmmmmm "],
     lamp: ["   cc   ", "  cbbc  ", "   ba   ", "   oo   ", " ssssss ", "ssssssss", " ssssss ", "   ss   ", "  ssss  "],
+    censer: ["    q   ", "   q    ", "    q   ", "  ssss  ", " sddddds", "sddddddd", " ssssss ", "   ss   ", "  ssss  "],
+    candles: [" c  c  c ", " b  b  c ", " q  q  b ", " q  q  q ", " q  q  q ", " yyyyyyy ", "    y    ", "    y    ", "    y    ", "   yyy   ", "  yyyyy  "],
     hammer2: ["                #cc#", "                ssss", "                ssss", "hhhhhhhhhhhhhhhhssss", "HHHHHHHHHHHHHHHHssss", "                ssss", "                dddd", "                dddd"],
     /* 연장 (자루가 +x 쪽으로, 머리는 끝) */
     hammer: ["                ####", "                ####", "                ####", "####################", "####################", "                ####", "                ####", "                ####"],
@@ -158,7 +160,7 @@
 
   /* 형편 소품 (docs/WORK_LOOP.md 3장): 왼쪽 위 창(눈 · 비 · 밤 · 추위), 오른쪽 위 손님 주문 쪽지. 일자리와 겹치지 않는 자리 */
   const ORDER_WORD = { anvil: "날 세게", quench: "날 세게", whet: "날 세게", oven: "바삭하게", pan: "바삭하게", dough: "쫄깃하게", pot: "진하게", mortar: "곱게", soil: "깊게", tree: "곧게", rock: "크게" };
-  const GEAR_SPOT = { bellows: ["bellows", 0], whetstone: ["wheel", 1], rolling: ["rolling", 0], ladle: ["ladle", 1], lamp: ["lamp", 0] };   /* 0 왼쪽 · 1 오른쪽 */
+  const GEAR_SPOT = { bellows: ["bellows", 0], whetstone: ["wheel", 1], rolling: ["rolling", 0], ladle: ["ladle", 1], lamp: ["lamp", 0], censer: ["censer", 0], candles: ["candles", 1] };   /* 0 왼쪽 · 1 오른쪽 */
   function props(B, t) {
     const c = B.cond, P = B.P, gp = Math.round(P * 1.5);
     for (const id of (c.gear || {}).ids || []) {
@@ -964,7 +966,7 @@
     match: { name: "낱말 옮기기", how: "벽의 사전을 보고 낯선 글자가 뜻하는 말을 고른다", play(ctx) {
       const B = bbox(ctx), c = ctx.cond || {};
       B.noProps = true;
-      const vocab = shuffle(ctx.vocab && ctx.vocab.length >= 4 ? ctx.vocab : ["물", "불", "길", "빛", "돌", "숲"]).slice(0, 6), n = Math.min(4, ctx.p.words || 3), limit = 20 * ctx.ease * (c.order ? 0.7 : 1);   /* 급한 글: 시간이 짧다 */
+      const vocab = shuffle(ctx.vocab && ctx.vocab.length >= 4 ? ctx.vocab : ["물", "불", "길", "빛", "돌", "숲"]).slice(0, 6), n = Math.min(4, ctx.p.words || 3), limit = 20 * ctx.ease * (c.order ? 0.7 : 1) * ((c.gear || {}).match || 1);   /* 사전 책: 넉넉하다 */   /* 급한 글: 시간이 짧다 */
       const seed = ctx.p.script || "glyphs", gl = Object.fromEntries(vocab.map((v) => [v, glyph(seed + v)]));
       const words = shuffle(vocab).slice(0, n), done = [];
       let i = 0, sum = 0, sel = 0, opts = [], fin = false, now = 0, tapI = -1, q = 4, X0 = 0, Y0 = 0;
