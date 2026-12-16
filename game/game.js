@@ -4249,6 +4249,8 @@
     pot: { name: "큰 솥", job: "cook", maker: "blacksmith", needs: { iron_bar: 2 }, price: 110, fx: { gauge: 1.3 }, hint: "불 세기 칸이 넓다" },
     ladle: { name: "계량 국자", job: "cook", maker: "blacksmith", needs: { iron_bar: 1 }, price: 60, fx: { measure: 0.8 }, hint: "간이 천천히 찬다" },
     lens: { name: "놋쇠 돋보기", job: "doctor", maker: "blacksmith", needs: { iron_bar: 1 }, price: 90, fx: { lens: 1.5 }, hint: "보이는 곳이 넓다" },
+    plow: { name: "쟁기", job: "farmer", maker: "blacksmith", needs: { iron_bar: 2, wood: 2 }, price: 140, fx: { plow: true }, hint: "한 번에 두 고랑을 간다" },
+    compost: { name: "거름 더미", job: "farmer", maker: "farmer", needs: { wood: 3, fiber: 4 }, price: 50, fx: { compost: true }, hint: "심은 곡식이 하루 앞서 자란다" },
     lamp: { name: "등잔", job: "doctor", maker: "blacksmith", needs: { iron_bar: 1 }, price: 70, fx: { lamp: true, gauge: 1.15 }, hint: "밤에도 환하다" },
   };
   const gearsFor = (job) => Object.keys(GEAR).filter((id) => GEAR[id].job === job);
@@ -4694,12 +4696,18 @@
     if (FIELD_DO.has(s.do)) {
       const [x, y] = target, key = fkey(x, y);
       if (s.done.includes(key)) return null;
-      if (s.do === "till") { if (!e.farm[key]) e.farm[key] = { watered: -1, crop: null, owner: p.id }; }
+      if (s.do === "till") {
+        if (!e.farm[key]) e.farm[key] = { watered: -1, crop: null, owner: p.id };
+        if ((gearFx(w, p, wk) || {}).plow && s.got + 2 <= s.n) {   /* 쟁기: 붙은 칸 하나를 함께 간다 */
+          const nb = (s.tiles || []).find(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) === 1 && !s.done.includes(fkey(tx, ty)));
+          if (nb) { const k2 = fkey(nb[0], nb[1]); if (!e.farm[k2]) e.farm[k2] = { watered: -1, crop: null, owner: p.id }; s.done.push(k2); s.got++; }
+        }
+      }
       else if (s.do === "plant") {
         const f = e.farm[key] || (e.farm[key] = { watered: -1, crop: null, owner: p.id });
         const it = s.tool && s.tool.item, seed = it && ITEMS[it] && ITEMS[it].seed ? it : null;
         if (seed && !take(w, seed, 1)) return { text: `${ITEMS[seed].name}${jo(ITEMS[seed].name, "이/가").slice(ITEMS[seed].name.length)} 다 떨어졌어요.` };
-        if (seed) { ws.used[seed] = (ws.used[seed] || 0) + 1; if (!f.crop) f.crop = { type: ITEMS[seed].seed, g: richSoil(e, x, y), planted: w.day }; }
+        if (seed) { ws.used[seed] = (ws.used[seed] || 0) + 1; if (!f.crop) f.crop = { type: ITEMS[seed].seed, g: Math.max(richSoil(e, x, y), (gearFx(w, p, wk) || {}).compost ? 1 : 0), planted: w.day }; }   /* 거름 더미가 있으면 하루 앞서 */
       } else if (s.do === "water") { const f = e.farm[key]; if (f) f.watered = w.day; }
       else if (s.do === "weed") { const f = e.farm[key]; if (f) delete f.weed; }
       else if (s.do === "feed") {
@@ -4905,6 +4913,7 @@
     e.works = e.works || {}; const rec = e.works[wk.id] || (e.works[wk.id] = { n: 0, best: 0 }); rec.n++; rec.best = Math.max(rec.best, Math.round(q * 100) / 100);
     if (wk.place === "fields") addFieldWork(w, town, wk.mins);
     if (handWork(wk)) e.wear = (e.wear || 0) + ((gearFx(w, p, wk) || {}).wear || 1);   // 손일마다 연장이 닳는다 (숫돌이 있으면 덜)
+    if ((wk.steps || []).some((x) => x.mg === "grind")) e.wear = 0;   // 날 세우기를 마치면 내 연장도 다시 선다 (농부의 겨울 손질)
     if (root.Story && root.Story.onWork) root.Story.onWork(w, wk.id, town && town.id);
     if (g.id === "master") {
       p.fame += 1;

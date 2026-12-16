@@ -2000,6 +2000,31 @@
       G.doBuilding(W, forge, "gear:deliver:0");
       t.check(na.gear.includes("pot") && p.gold >= pg2 + r2.counter - 1 && !e.gearJobs.length, `만들어 주면 그 일터에 들고 값을 받는다: ${p.gold - pg2}/${r2.counter}`);
     } },
+    { id: "gearfarm", name: "농부 설비: 거름 더미는 손수 만들어 심은 곡식이 하루 앞서 자라고, 쟁기는 한 번에 두 고랑을 갈고, 겨울 날 세우기는 내 연장도 세운다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = p.town, fields = t.placeOf("fields");
+      A.setJob(p, "farmer"); p.gold = 300; p.energy = 100; p.asleep = false; e.ws = null; e.round = null;
+      W.day = Math.floor(W.day / A.DPY) * A.DPY + A.SEASONS.indexOf("봄") * A.DPS + 5; W.clock = 8 * 60;
+      const old = A.leaseOf(W, p); if (old) A.endLease(W, old);
+      A.ensureLeases(W, town); let a = A.freeLease(W, town, "plot"); if (!a) { a = Object.values(W.assets).find((y) => y.town === town && y.kind === "plot"); if (a.lessor === "town") A.endLease(W, a); else { a.lessor = "town"; a.owner = null; } }
+      t.check(A.takeLease(W, p, a), "농부가 밭 자리를 빌렸다");
+      t.standAt(fields.x, fields.y);
+      e.inv.wood = 3; e.inv.fiber = 4;
+      const m = G.buildingMenu(W, fields).find((o) => o.id === "gear:make:compost"); t.check(m && m.ok, "공동 밭에서 거름 더미를 손수 만든다");
+      G.doBuilding(W, fields, "gear:make:compost"); a.gear.push("plow"); p.energy = 100;
+      const r = G.doBuilding(W, fields, "wk:field_sow"), s = G.wsNow(W);
+      t.check(s && s.do === "till" && s.tiles && s.tiles.length >= 2, `봄 밭일 시작: ${r && r.text}`);
+      const [x0, y0] = s.tiles[0]; W.ppos = { x: x0 + 0.5, y: y0 + 0.5 }; G.stepWs(W);
+      const act = G.wsHere(W, x0, y0, null); act && act.run();
+      t.check(s.got === 2 && s.done.length === 2, `쟁기로 한 번에 두 칸: ${s.got}/${s.n}`);
+      for (let k = 0; k < 12 && G.wsNow(W) === s; k++) { const o = s.tiles.find(([x, y]) => !s.done.includes(x + "," + y)); if (!o) break; W.ppos = { x: o[0] + 0.5, y: o[1] + 0.5 }; const h = G.wsHere(W, o[0], o[1], null); if (!h) break; h.run(); }
+      const s2 = G.wsNow(W); t.check(s2 && s2.do === "plant", "다 갈면 씨 심기로");
+      const [px, py] = s2.tiles[0]; W.ppos = { x: px + 0.5, y: py + 0.5 }; const h2 = G.wsHere(W, px, py, null); h2 && h2.run();
+      const f = Object.values(e.farm).find((q) => q.crop && q.crop.planted === W.day);
+      t.check(f && f.crop.g >= 1, `거름 더미가 있으면 심은 곡식이 하루 앞서: ${f && f.crop.g}`);
+      G.wsCancel(W);
+      e.wear = A.TOOL_LIFE; const prep = A.worksOf("farmer").find((x) => x.id === "field_prep"); p.energy = 100;
+      G.finishWork(W, fields, prep, [0.8, 0.8]); t.check(e.wear === 0, "겨울 손질의 날 세우기를 마치면 내 연장도 선다");
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
