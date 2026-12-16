@@ -2210,6 +2210,14 @@
       t.check((G.workCond(W, p, cut).matFx || {}).timing === 0.85, "물빛 원석은 깎는 때가 좁다");
       const r2 = G.finishWork(W, null, cut, null, "plain", T);
       t.check(!e.inv.clear_gem && /물빛 원석으로 만든/.test(r2.text), `보석에 재료 이름: ${r2.text}`);
+      // 도감의 산지: 아는 곳만 (소식을 들었거나 그 마을 시장에서 보았거나)
+      W.player.known.delete(ev.id); delete e.srcSeen;   // 곁에서 먼저 보았을 수도 있다
+      t.check(!G.srcKnown(W, "moon_herb").length, "소식을 못 들었으면 산지를 모른다");
+      W.player.known.add(ev.id);
+      t.check(G.srcKnown(W, "moon_herb").includes(TF.name), `발견 소식을 들으면 산지를 안다: ${G.srcKnown(W, "moon_herb")}`);
+      T.veins = ["oak"]; A.stockAdd(T, "oak", 50); const mk = t.placeOf("market"); t.standAt(mk.x, mk.y);
+      const row = G.buildingMenu(W, mk).find((x) => x.id === "buy:oak");
+      t.check(row && /이 마을에서 난다/.test(row.hint) && G.srcKnown(W, "oak").includes(T.name), `시장에서 보면 산지를 안다: ${row && row.hint}`);
       p.job = job0; W.clock = clk0;
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {

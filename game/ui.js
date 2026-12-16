@@ -2048,7 +2048,8 @@ function codexDetail(key) {   /* 오른쪽 쪽: 큰 아이콘 · 이름 · 분�
   const stat = (ic, v, t) => (v ? h("span", { class: "bstat", title: t }, h("i", { class: "ic", style: `background-image:url(ui/ic_${ic}.png)` }), String(v)) : null);
   return [pghead(it.name), ...bigItem(id, it.name, `${(G.CODEX_CATS.find(([k]) => k === G.catOf(id)) || [, ""])[1]} · ${W.date(ent.d)}에 처음 얻음`),
     h("div", { class: "bstats" }, stat("fd", it.food, "배부름"), stat("en", it.energy, "기력"), stat("hp", it.heal, "체력"), stat("coin", it.sell, "팔면 받는 값"), it.weapon ? h("span", { class: "bstat" }, `공격 ${it.weapon}`) : null, crop && it.seed ? h("span", { class: "bstat" }, `${crop.seasons.join("·")} · ${crop.days}일`) : null),
-    A.MATS[id] ? [h("h3", null, "품종"), h("p", { class: "story" }, `${G.ITEMS[A.MATS[id].base].name} 대신 쓴다. ${A.MATS[id].how}.`)] : null,
+    A.MATS[id] ? [h("h3", null, "품종"), h("p", { class: "story" }, `${G.ITEMS[A.MATS[id].base].name} 대신 쓴다. ${A.MATS[id].how}.`),
+      h("h3", null, "나는 곳"), (() => { const k = G.srcKnown(W, id); return k.length ? h("p", null, k.join(", ")) : h("p", { class: "faint" }, "아직 모른다. 시장이나 소식에서 알게 된다"); })()] : null,
     (() => { const vs = Object.keys(A.MATS).filter((v) => A.MATS[v].base === id && (e.codex || {})[v]); return vs.length ? [h("h3", null, "얻어 본 품종"), h("div", { class: "lines" }, vs.map((v) => h("button", { type: "button", class: "linkbtn", onclick: () => { codexSel = v; renderWin(); } }, G.ITEMS[v].name)))] : null; })(),
     ent.ways.length ? [h("h3", null, "얻은 방법"), h("div", { class: "lines" }, ent.ways.map((wy) => h("div", { class: "line" }, h("span", { class: "d" }, wy.how), h("span", { class: "t" }, wy.at.join(", ")))))] : null,
     makes.length ? [h("h3", null, "재료"), ...makes.map((r) => needRows(Object.entries(r.needs))), makes.some((r) => r.station === "workbench") ? h("p", { class: "faint" }, "집 작업대에서 만든다.") : null] : null,

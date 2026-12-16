@@ -1218,6 +1218,13 @@
   // ================================================================ 도감
   /* 내가 실제로 얻어 본 것만 적힌다. 얻은 방법과 곳도 내가 겪은 만큼만 쌓인다. */
   const CODEX_CATS = [["mat", "재료"], ["food", "음식"], ["weapon", "무기"], ["tool", "도구"], ["thing", "물건"], ["magic", "마법"], ["tech", "기술"]];
+  /** 품종 산지: 내가 아는 곳만. 그 마을 시장에서 직접 보았거나(seeSrc), 발견 소식을 들었거나 */
+  function seeSrc(w, t) { const e = ext(w); for (const id of t.veins || []) { const a = ((e.srcSeen = e.srcSeen || {})[id] = e.srcSeen[id] || []); if (!a.includes(t.id)) a.push(t.id); } }
+  function srcKnown(w, id) {
+    const p = w.player, s = new Set((ext(w).srcSeen || {})[id] || []);
+    for (const ev of w.events) if (ev && ev.kind === "discovery" && ev.data && ev.data.item === id && p && p.known.has(ev.id)) s.add(ev.town);
+    return [...s].filter((t) => w.towns[t] && (w.towns[t].veins || []).includes(id)).map((t) => w.towns[t].name);
+  }
   function catOf(id) {
     const it = ITEMS[id];
     if (!it) return null;
@@ -5251,9 +5258,9 @@
     }
     if (pl.kind === "market") {
       add({ id: "market:open", label: "물건 보기", min: 0, e: 0, hint: "시장 수첩을 펼친다" });
-      const tw = w.towns[pl.town], st = tw.stock || {};
+      const tw = w.towns[pl.town], st = tw.stock || {}; seeSrc(w, tw);
       for (const id of Object.keys(st).filter((id) => ITEMS[id] && !["hoe", "axe"].includes(id) && st[id] > 0).sort((a, b) => st[b] - st[a]).slice(0, 6)) {
-        const pr = buyPrice(w, tw, id); add({ id: "buy:" + id, label: `${ITEMS[id].name} 사기 (금화 ${pr})`, min: 0, e: 0, hint: `이 마을 재고 ${st[id]}개`, ok: p.gold >= pr, why: "금화가 모자라다" });
+        const pr = buyPrice(w, tw, id); add({ id: "buy:" + id, label: `${ITEMS[id].name} 사기 (금화 ${pr})`, min: 0, e: 0, hint: `이 마을 재고 ${st[id]}개${(tw.veins || []).includes(id) ? " · 이 마을에서 난다" : ""}`, ok: p.gold >= pr, why: "금화가 모자라다" });
       }
       if (!(st.bread > 0)) add({ id: "soldout:bread", label: "빵 (품절)", ok: false, why: "빵집에서 아직 굽지 않았다" });
       if (!e.inv.rope) add({ id: "buy:rope", label: `밧줄 사기 (금화 ${ITEMS.rope.price})`, min: 0, e: 0, hint: ITEMS.rope.hint, ok: p.gold >= ITEMS.rope.price, why: "금화가 모자라다" });
@@ -5893,7 +5900,7 @@
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,
-    buildingMenu, workCond, doBuilding, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
+    buildingMenu, srcKnown, seeSrc, workCond, doBuilding, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
     fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
