@@ -1974,7 +1974,13 @@
       t.check((a.gear || []).includes("bellows") && c.gear && c.gear.timing > 1 && c.gear.ids.includes("bellows"), "풀무를 손수 만들어 들이면 담금질 칸이 넓어진다");
       let b = t.npcs((x) => x.job === "builder" && x.town === town)[0]; if (!b) { b = t.npcs((x) => A.isAdult(x) && x.town === town && x.job !== "blacksmith")[0]; b.job = "builder"; }
       b.trip = null; b.away = false; b.jail = 0;
-      const pg = p.gold; G.doBuilding(W, forge, "gear:order:whetstone");
+      const guild = G.MAP.places.find((q) => q.town === town && q.kind === A.JOBS.builder.workplace);
+      t.check(!opt("gear:order:whetstone"), "숫돌은 대장간이 아니라 목수의 일터에서 맞춘다");
+      for (const x of W.residents(town, true).filter((x) => x.job === "builder")) x.life = { day: W.day, act: "rest" };
+      const off = G.buildingMenu(W, guild).find((o) => o.id === "gear:order:whetstone");
+      t.check(off && !off.ok && /일하고 있지 않다/.test(off.why), `목수가 일하는 중이 아니면 맞출 수 없다: ${off && off.why}`);
+      for (const x of W.residents(town, true).filter((x) => x.job === "builder")) x.life = { day: W.day, act: "work" };
+      const pg = p.gold; G.doBuilding(W, guild, "gear:order:whetstone");
       t.check(pg - p.gold === 60 && W.residents(town, true).some((x) => x.job === "builder" && (A.dayOf(x, W).earned || 0) >= 60) && p.gold === pg - 60 && e.gearOrders.length === 1, "숫돌은 목수에게 맞추고 값은 목수에게 간다");
       W.day += 3; G.gearArrive(W); t.check(a.gear.includes("whetstone") && !e.gearOrders.length, "사흘 뒤 일터에 들어온다");
       e.inv.wood = 5; e.inv.stone = 9; p.energy = 100; G.finishWork(W, forge, wk, [0.8, 0.8, 0.8]);
@@ -2010,7 +2016,13 @@
       t.standAt(fields.x, fields.y);
       e.inv.wood = 3; e.inv.fiber = 4;
       const m = G.buildingMenu(W, fields).find((o) => o.id === "gear:make:compost"); t.check(m && m.ok, "공동 밭에서 거름 더미를 손수 만든다");
-      G.doBuilding(W, fields, "gear:make:compost"); a.gear.push("plow"); p.energy = 100;
+      G.doBuilding(W, fields, "gear:make:compost");
+      t.check(!G.buildingMenu(W, fields).some((o) => o.id === "gear:order:plow"), "쟁기는 공동 밭 메뉴에서 맞추지 않는다");
+      const forge = t.placeOf("forge"); let sm = W.residents(town, true).find((x) => x.job === "blacksmith" && x.controller !== "player");
+      if (!sm) { sm = t.npcs((x) => A.isAdult(x) && x.town === town && x.job !== "farmer")[0]; sm.job = "blacksmith"; }
+      Object.assign(sm, { trip: null, away: false, jail: 0, life: { day: W.day, act: "work" } });
+      const po = G.buildingMenu(W, forge).find((o) => o.id === "gear:order:plow"); t.check(po && po.ok, `대장간에 찾아가 일하는 대장장이에게 쟁기를 맞춘다: ${po && (po.ok ? po.hint : po.why)}`);
+      a.gear.push("plow"); p.energy = 100;
       const r = G.doBuilding(W, fields, "wk:field_sow"), s = G.wsNow(W);
       t.check(s && s.do === "till" && s.tiles && s.tiles.length >= 2, `봄 밭일 시작: ${r && r.text}`);
       const [x0, y0] = s.tiles[0]; W.ppos = { x: x0 + 0.5, y: y0 + 0.5 }; G.stepWs(W);

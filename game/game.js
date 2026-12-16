@@ -4265,6 +4265,13 @@
   const toolDull = (w) => (ext(w).wear || 0) >= A.TOOL_LIFE;
   const handWork = (wk) => !!wk && (wk.steps || []).some((s) => s.do === "craft");
   /** 이 마을에서 그 직업으로 일하는 주민 (설비를 맞추고 연장을 벼려 줄 사람) */
+  /** 그 일터 건물 안에서 지금 일하는 장인. 지도에 걸어 다니는 모습이 있으면 그 건물 안에 있어야 한다 */
+  function makerAt(w, pl, job) {
+    return w.residents(pl.town, true).find((x) => {
+      if (x.job !== job || x.controller === "player" || !A.isAdult(x) || x.trip || x.away || x.jail || !workingNow(w, x)) return false;
+      const k = walkers.get(x.id); return !k || (k.inside && k.bd === pl.b);
+    });
+  }
   const makerIn = (w, tid, job) => w.residents(tid, true).find((x) => x.job === job && x.controller !== "player" && A.isAdult(x) && !x.trip && !x.away && !x.jail);
   /** 맞춘 설비: 날이 차면 내 일터에 들어온다 (자리가 그 마을에 없으면 기다린다) */
   function gearArrive(w) {
@@ -5101,11 +5108,12 @@
       add({ id: "wk:" + wk.id, label: e.ws && e.ws.wid === wk.id ? `${wk.name} (진행 중)` : busyR ? `${wk.name} (진행 중 ${e.round.i}/${e.round.spots.length})` : wkTag(wk) ? `${wk.name} · ${wkTag(wk)}` : wk.name, min: wk.mins, e: wk.energy, hint: [wk.hint, client ? `손님 ${client.name}` : "", handWork(wk) && toolDull(w) ? "연장이 무디다 · 대장간에서 벼리자" : "", wk.needs ? `재료 ${Object.entries(wk.needs).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(", ")}` : ""].filter(Boolean).join(" · "),
         ok: !busyR && workReady(wk) && !lack.length && (!wk.client || !!client) && !none, why: none && !busyR ? none : busyR ? (e.ws && e.ws.wid === wk.id ? wsHint(w) : `길 안내를 따라 ${e.round.spots[e.round.i] ? e.round.spots[e.round.i].label : "다음 곳"}으로 걸어가자`) : lack.length ? `재료가 모자라다: ${lack.join(", ")}${whereFrom(w, Object.keys(wk.needs).find((id) => !has(w, id, wk.needs[id])))}` : wk.client && !client ? "지금 이 마을엔 이 일을 맡길 손님이 없다" : "아직 할 수 없는 일이다", work: wk, client });
     }
-    /* 일터 설비 (일의 고리 2단계): 내 직업이 만드는 설비는 손수, 아니면 그 직업에게 맞춘다 */
-    const gears = gearsFor(p.job), myL = myPlace(w, p);
-    if (gears.length && pl.town === p.town && myWorks.some((x) => x.place === pl.kind)) {
+    /* 일터 설비 (일의 고리 2단계): 내 직업이 만드는 설비는 내 일터에서 손수. 남이 만드는 것은 그 장인의 일터(대장간 · 길드)로 찾아가 안에서 일하는 사람에게 맞춘다 */
+    const myL = myPlace(w, p), gears = gearsFor(p.job).filter((x) => !(myL && (myL.gear || []).includes(x)));
+    const selfG = gears.filter((x) => GEAR[x].maker === p.job), ordG = gears.filter((x) => GEAR[x].maker !== p.job && A.JOBS[GEAR[x].maker].workplace === pl.kind);
+    if (pl.town === p.town && (selfG.length && myWorks.some((x) => x.place === pl.kind) || ordG.length)) {
       if (!myL) add({ id: "gear:none", label: "설비 들이기", ok: false, why: `${jo(A.LEASE_NAME[A.ownKind(p.job)], "을/를")} 빌려야 설비를 들인다` });
-      else for (const gid of gears.filter((x) => !(myL.gear || []).includes(x))) {
+      else for (const gid of myWorks.some((x) => x.place === pl.kind) ? [...selfG, ...ordG] : ordG) {
         const gd = GEAR[gid], wait = (e.gearOrders || []).find((o) => o.id === gid);
         if (wait) { add({ id: "gear:wait:" + gid, label: `${gd.name} (맞추는 중)`, ok: false, why: `${Math.max(1, wait.due - w.day)}일 뒤에 들어온다` }); continue; }
         if (gd.maker === p.job) {
@@ -5113,8 +5121,9 @@
           add({ id: "gear:make:" + gid, label: `${gd.name} 만들어 들이기`, min: 90, e: 8, hint: `${gd.hint} · 재료 ${needText(gd.needs)}`, ok: !lack,
             why: lack ? `${ITEMS[lack[0]].name} ${lack[1] - (e.inv[lack[0]] || 0)}개가 모자라다${whereFrom(w, lack[0]) || ` · ${(sourcesOf(w, lack[0])[0] || "").split(":")[0]}`}` : "" });
         } else {
-          const mk = makerIn(w, pl.town, gd.maker), jn = A.JOBS[gd.maker].name;
-          add({ id: "gear:order:" + gid, label: `${gd.name} 맞추기 (금화 ${gd.price})`, min: 10, e: 0, hint: `${gd.hint} · ${mk ? `${jn} ${mk.name}` : jn} · 사흘 걸린다`, ok: !!mk && p.gold >= gd.price, why: mk ? "금화가 모자라다" : `이 마을에 ${jo(jn, "이/가")} 없다` });
+          const mk = makerAt(w, pl, gd.maker), jn = A.JOBS[gd.maker].name;
+          add({ id: "gear:order:" + gid, label: `${gd.name} 맞추기 (금화 ${gd.price})`, min: 10, e: 0, hint: `${gd.hint} · ${mk ? `${jn} ${mk.name}` : jn} · 사흘 걸린다`, ok: !!mk && p.gold >= gd.price,
+            why: mk ? "금화가 모자라다" : makerIn(w, pl.town, gd.maker) ? `${jo(jn, "이/가")} 지금 ${pl.name || "일터"}에서 일하고 있지 않다` : `이 마을에 ${jo(jn, "이/가")} 없다` });
         }
       }
     }
@@ -5214,8 +5223,8 @@
         add({ id: "buy:" + id, label: `${ITEMS[id].name} 사기 (금화 ${buyPrice(w, tw, id)})`, min: 0, e: 0, hint: ITEMS[id].hint + (STOCKED(id) ? ` · 재고 ${st[id]}개` : ""), ok: p.gold >= buyPrice(w, tw, id), why: "금화가 모자라다" });
       }
       if ((e.wear || 0) >= 5) {   /* 내 연장: 손일마다 닳는다. 대장장이는 제 손으로, 아니면 대장장이에게 맡긴다 */
-        const self = p.job === "blacksmith", smh = self ? null : makerIn(w, pl.town, "blacksmith"), v = smh ? A.fixAsk(smh) : 0;
-        add({ id: "toolfix", label: self ? "내 연장 벼리기" : `연장 벼리기 (금화 ${v})`, min: 30, e: self ? 4 : 0, hint: `무뎌짐 ${Math.min(A.TOOL_LIFE, Math.round(e.wear))}/${A.TOOL_LIFE}`, ok: self || (!!smh && p.gold >= v), why: self || smh ? "금화가 모자라다" : "벼려 줄 대장장이가 없다" });
+        const self = p.job === "blacksmith", smh = self ? null : makerAt(w, pl, "blacksmith"), v = smh ? A.fixAsk(smh) : 0;
+        add({ id: "toolfix", label: self ? "내 연장 벼리기" : `연장 벼리기 (금화 ${v})`, min: 30, e: self ? 4 : 0, hint: `무뎌짐 ${Math.min(A.TOOL_LIFE, Math.round(e.wear))}/${A.TOOL_LIFE}`, ok: self || (!!smh && p.gold >= v), why: self || smh ? "금화가 모자라다" : makerIn(w, pl.town, "blacksmith") ? "대장장이가 지금 대장간에서 일하고 있지 않다" : "벼려 줄 대장장이가 없다" });
       }
       if (!e.sharp) add({ id: "sharpen", label: "무기 벼리기 (금화 10)", min: 30, e: 0, hint: "무기가 더 아프게 벤다", ok: p.gold >= 10, why: "금화가 모자라다" });
     }
@@ -5476,12 +5485,12 @@
       gearBought(w, n, j.gid, p, paid); adjust(n, p.id, 5);
       text = `${jo(gd.name, "을/를")} 만들어 ${n.name}의 일터에 들여 주고 금화 ${paid}닢을 받았다.`;
     } else if (id.startsWith("gear:order:")) {
-      const gid = id.slice(11), gd = GEAR[gid], mk = makerIn(w, pl.town, gd.maker);
+      const gid = id.slice(11), gd = GEAR[gid], mk = makerAt(w, pl, gd.maker);
       p.gold -= gd.price; A.gotPaid(w, mk, gd.price); adjust(mk, p.id, 3);
       (e.gearOrders = e.gearOrders || []).push({ id: gid, town: pl.town, due: w.day + 3, maker: mk.id });
       text = `${mk.name}에게 ${jo(gd.name, "을/를")} 맞췄다. 사흘 뒤 일터에 들어온다.`;
     } else if (id === "toolfix") {
-      const smh = p.job === "blacksmith" ? null : makerIn(w, pl.town, "blacksmith");
+      const smh = p.job === "blacksmith" ? null : makerAt(w, pl, "blacksmith");
       if (smh) { const v = A.fixAsk(smh); p.gold -= v; A.gotPaid(w, smh, v); smh.fixSold = (smh.fixSold || 0) + 1; }
       e.wear = 0; text = smh ? `${jo(smh.name, "이/가")} 연장을 벼려 주었다. 날이 다시 선다.` : "숫돌에 연장 날을 다시 세웠다.";
     } else if (id === "sharpen") { p.gold -= 10; e.sharp = true; text = "대장장이가 무기를 날카롭게 벼려 주었다."; }
