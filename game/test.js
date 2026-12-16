@@ -2141,6 +2141,25 @@
         t.check(r2.q > q0, `좋은 붓이면 완성도가 오른다: ${q0.toFixed(2)} → ${r2.q && r2.q.toFixed(2)}`);
       } finally { A.worksOf = ow; A.ownKind = own; p.job = "priest"; }
     } },
+    { id: "gearheir", name: "설비 상속: 일터를 물려받거나 넘겨받으면 설비도 함께 가고(웃돈에 설비 반값), 마을에 돌려주면 설비는 남고 마을이 반값에 사들인다", run(t) {
+      const W = t.w, town = t.p().town, T = W.towns[town];
+      const cooks = t.npcs((x) => A.isAdult(x) && x.town === town && x.controller !== "player" && !A.leaseOf(W, x)).slice(0, 3);
+      const [n, heir, buyer] = cooks; cooks.forEach((x) => { x.job = "cook"; x.trip = null; x.away = false; });
+      A.ensureLeases(W, town); let a = A.freeLease(W, town, A.ownKind("cook")); if (!a) { a = Object.values(W.assets).find((y) => y.town === town && y.kind === A.ownKind("cook")); a.lessor = "town"; a.owner = null; }
+      n.gold = 500; t.check(A.takeLease(W, n, a), "요리사가 일터를 빌렸다");
+      a.gear = ["pot", "ladle"]; a.gearBy = { pot: { by: n.id, q: "good" } };
+      t.check(A.gearWorth(a) === G.GEAR.pot.price + G.GEAR.ladle.price, `설비 값: ${A.gearWorth(a)}`);
+      // 1. 죽으면 같은 일을 하는 식구가 물려받고 설비도 그대로
+      n.spouse = heir.id; heir.spouse = n.id; n.alive = false; A.leaseLife(W);
+      t.check(a.owner === heir.id && a.gear.includes("pot") && a.gearBy.pot.by === n.id, "식구가 물려받으면 설비와 만든 사람 이름이 그대로 간다");
+      // 2. 넘기면 웃돈에 설비 반값
+      buyer.gold = 2000; heir.gold = 0; const fee = a.rent * 3 + Math.round(A.gearWorth(a) / 2);
+      t.check(A.passLease(W, a, heir) && a.owner === buyer.id && heir.gold === fee && a.gear.length === 2, `넘겨받은 사람이 설비 반값을 더 낸다: ${heir.gold}/${fee}`);
+      // 3. 마을에 돌려주면 설비는 자리에 남고 마을이 반값에
+      T.treasury = 1000; buyer.gold = 0; A.endLease(W, a, "시험으로");
+      t.check(a.owner === null && a.gear.length === 2 && buyer.gold === Math.round(A.gearWorth(a) / 2) && T.treasury === 1000 - buyer.gold, `돌려주면 마을이 설비를 반값에 사들인다: ${buyer.gold}`);
+      n.alive = true;
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
