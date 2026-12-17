@@ -371,7 +371,7 @@
       const from = p.job;
       G.doBuilding(W, q, "t_pupil"); p.energy = 100;
       const m = e.missions.find((x) => x.type === "pupil");
-      S.storyTick(W);
+      (S.storyTick(W), S.storyReport(W));
       t.check(!e.missions.some((x) => x.type === "story" && !x.done), "수습하는 동안엔 첫 걸음 이야기가 멈춘다");
       t.check(p.towerApprentice === el && e.pupil && m && A.knows(p, "magic_" + el), `수습으로 들어갔다: ${m ? S.missionTitle(W, m) : "미션 없음"}`);
       const g0 = m && S.missionGoal(W, m);
@@ -484,14 +484,14 @@
         for (const id of (m.trial[i].wild || [])) G.give(W, id, tw.needs[id]);   /* 들 재료는 직접 캐 온다 (trialwild) */
         const o = G.buildingMenu(W, pl).find((x) => x.id === "wk:" + tw.id);
         t.check(o && o.ok, `${A.JOBS[tw.job].name} 일터에 ‘${o ? o.label : "?"}’`);
-        p.energy = 100; G.finishWork(W, pl, tw.id, null); S.storyTick(W);
+        p.energy = 100; G.finishWork(W, pl, tw.id, null); (S.storyTick(W), S.storyReport(W));
       }
       t.check(/내 일 정하기/.test(S.missionTitle(W, m)) && e.jobPick, "다 거들면 일 고르기");
       const js = S.firstJobs(W);
       t.check(!js.some((j) => j.id === "mage" || j.id === "hand") && js.filter((j) => j.tried).length === 3 && js[0].tried, `고를 일: ${js.map((j) => j.name + (j.tried ? "*" : "")).join(",")}`);
       const guild = G.MAP.places.find((q) => q.town === p.town && q.kind === "guild"), jg = G.buildingMenu(W, guild).find((o) => o.id === "job:guard");
       t.check(!jg || /되기$/.test(jg.label), "일손이 처음 정하는 일은 밑천이 들지 않는다");
-      S.chooseFirstJob(W, "baker");
+      S.chooseFirstJob(W, "baker"); S.storyReport(W);
       const m2 = e.missions.find((x) => x.type === "story" && !x.done);
       const triedBake = m.trial.some((x) => x.job === "baker" && x.wid === "bake");
       t.check(p.job === "baker" && m.done && m2 && m2.job === "baker" && new RegExp(`첫 걸음 ${triedBake ? 2 : 1}/`).test(S.missionTitle(W, m2)), `빵집 주인의 첫 걸음 (거들 때 빵 굽기를 ${triedBake ? "해 봐서 첫 단계를 건너뜀" : "안 해 봄"}): ${m2 && S.missionTitle(W, m2)}`);
@@ -1880,7 +1880,7 @@
       e.missions[e.missions.indexOf(m0)] = m;
       const pl = G.MAP.places.find((q) => q.town === p.town && q.kind === "temple"); t.standAt(pl.x, pl.y + 8);
       delete e.inv.herb; delete e.inv.fiber;
-      const tw = S.trialWork(W); p.energy = 100; G.finishWork(W, G.MAP.places.find((q) => q.town === p.town && q.kind === tw.place), tw.id, null); S.storyTick(W);
+      const tw = S.trialWork(W); p.energy = 100; G.finishWork(W, G.MAP.places.find((q) => q.town === p.town && q.kind === tw.place), tw.id, null); (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 1 && !e.inv.herb && e.inv.fiber >= 1, `약초는 안 주고 풀섬유만 준다 (약초 ${e.inv.herb || 0}, 풀섬유 ${e.inv.fiber || 0})`);
       t.check(/약초 캐 오기 \(0\/2\)/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
       const g = S.missionGoal(W, m);
@@ -2696,13 +2696,22 @@
       t.check(logs.some(([x]) => x.includes("굶주려 몸이 상하고")), "굶주려 몸이 상하면 알린다");
       p.gold = g0; p.hunger = h0; p.health = hp0; G.onLog = L0;
     } },
-    { id: "tutorial", name: "초반 안내: 첫 걸음을 시작하면 선배가 다음 할 일을 봉투가 아니라 화면 아래 한 줄(tell)로 일러 준다", run(t) {
+    { id: "tutorial", name: "초반 안내: 선배의 말은 팝업이 아니라 찾아가 말을 걸어 듣는다 (마친 단계도 알려야 품삯 · 다음 할 일)", run(t) {
       const W = t.w; const logs = []; const L0 = G.onLog; G.onLog = (x, tone, kind) => logs.push([x, tone, kind]);
       try {
         const e = G.ext(W); e.missions = e.missions.filter((m) => m.type !== "story"); W.clock = 480;
-        S.beginStory(W);
-        t.check(logs.some(([, , k]) => k === "tell"), "첫 걸음을 시작하면 선배의 말이 한 줄로 나온다");
-        t.check(!logs.some(([x, , k]) => k && k.startsWith("mail") && x.includes("선배")), "선배의 첫 말은 봉투에 숨지 않는다");
+        const m = S.beginStory(W, true);
+        t.check(!logs.some(([, , k]) => k === "tell"), "선배의 말이 팝업으로 뜨지 않는다");
+        if (m.mentor !== null && W.npcs[m.mentor]) {
+          t.check(m.tell === "begin" && /이야기 듣기/.test(S.missionTitle(W, m)) && !!S.missionGoal(W, m), `미션 칸은 선배를 찾아가라고 한다: ${S.missionTitle(W, m)}`);
+          const tk = S.talk(W, m.mentor), o = S.findOpt(tk, (x) => x.label.startsWith("무엇부터"));
+          t.check(!!o, "선배에게 말을 걸면 물어볼 거리가 있다"); if (o) o.go();
+          t.check(!m.tell && !/이야기 듣기/.test(S.missionTitle(W, m)), `들은 뒤엔 첫 일이 보인다: ${S.missionTitle(W, m)}`);
+          m.tell = "done"; const g0 = W.player.gold, s0 = m.step, rw = S.STARTS[m.job] ? (S.STARTS[m.job][s0] || {}).reward || 0 : 0;
+          const tk2 = S.talk(W, m.mentor), o2 = S.findOpt(tk2, (x) => x.label.startsWith("말씀하신 거"));
+          t.check(!!o2, "마친 단계는 선배에게 알린다"); if (o2) o2.go();
+          t.check(m.step === s0 + 1 && W.player.gold >= g0 + rw && !m.tell, `알리면 품삯과 다음 할 일 (금화 +${W.player.gold - g0})`);
+        }
       } finally { G.onLog = L0; }
     } },
     { id: "crests", name: "나라 깃발 · 마을 휘장: 같은 시드면 같고 시드마다 다르며, 나라끼리 색 · 그림이 겹치지 않고, 그림은 모두 있다", run(t) {
@@ -3988,10 +3997,10 @@
       const g = S.missionGoal(W, m);
       t.check(g && /공동 밭/.test(g.label), `길 안내: ${g && g.label}`);
       e.farm = e.farm || {}; e.farm["9999"] = { crop: "turnip", owner: p.id, watered: W.day };
-      const g0 = p.gold; S.storyTick(W);
+      const g0 = p.gold; (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 1 && p.gold > g0 && /공동 밭/.test(S.missionTitle(W, m)), `내 씨앗을 심으면 다음은 지금 철 공동 밭 거들기 → ${S.missionTitle(W, m)}`);
       e.tally = e.tally || {}; e.tally.work = (e.tally.work || 0) + 1; // 공동 밭 일을 한 번 했다
-      S.storyTick(W);
+      (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 2 && /수확/.test(S.missionTitle(W, m)), `다음 단계: ${S.missionTitle(W, m)}`);
       delete e.farm["9999"];
       // 사냥터: 짐승 한 마리가 아니라 그 짐승이 사는 넓은 땅
@@ -4082,29 +4091,29 @@
       // 경비병
       e.missions = []; p.job = "guard"; let m = S.beginStory(W);
       t.check(/순찰 돌기 해 보기/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
-      e.tally = e.tally || {}; e.tally.wk = e.tally.wk || {}; e.tally.wk.patrol = 1; S.storyTick(W);
+      e.tally = e.tally || {}; e.tally.wk = e.tally.wk || {}; e.tally.wk.patrol = 1; (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 1 && /수상한 일/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
-      e.met = e.met || {}; for (const n of t.npcs((x) => A.isAdult(x)).slice(0, 3)) e.met[n.id] = W.day; S.storyTick(W);
+      e.met = e.met || {}; for (const n of t.npcs((x) => A.isAdult(x)).slice(0, 3)) e.met[n.id] = W.day; (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 2 && /밤 순찰/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
-      e.tally.wk.patrol = 2; S.storyTick(W); t.check(m.step === 2, "낮 순찰로는 밤 순찰이 끝나지 않는다");
+      e.tally.wk.patrol = 2; (S.storyTick(W), S.storyReport(W)); t.check(m.step === 2, "낮 순찰로는 밤 순찰이 끝나지 않는다");
       W.clock = (21 - 6) * 60; p.energy = 100; const gp = G.MAP.places.find((q) => q.town === p.town && G.buildingMenu(W, q).some((o) => o.id === "wk:patrol"));
-      G.finishWork(W, gp, "patrol", null); S.storyTick(W);
+      G.finishWork(W, gp, "patrol", null); (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 3, `밤 9시 순찰 → ${S.missionTitle(W, m)}`);
       const crook = t.npcs((x) => A.isAdult(x))[0]; W.record("theft", `${crook.name}이 남의 집 서랍을 뒤졌다`, { actor: crook.id, town: p.town, imp: 3 });
       W.remember(p, W.events[W.events.length - 1], true); const ttl = S.missionTitle(W, m);
       t.check(new RegExp(crook.name).test(ttl), `아는 범인이 있으면 이름이 나온다: ${ttl}`);
-      e.tally.arrest = (e.tally.arrest || 0) + 1; S.storyTick(W);
+      e.tally.arrest = (e.tally.arrest || 0) + 1; (S.storyTick(W), S.storyReport(W));
       t.check(m.done, "체포하면 첫 걸음을 마친다");
       // 사제
       e.missions = e.missions.filter((x) => x.type !== "arc"); p.job = "priest"; A.learn(p, "letters"); m = S.beginStory(W);
       t.check(/축복 기도/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
-      e.tally.wk.bless = 1; S.storyTick(W);
+      e.tally.wk.bless = 1; (S.storyTick(W), S.storyReport(W));
       const sick = t.npcs((x) => A.isAdult(x))[1]; sick.health = 3;
       t.check(m.step === 1 && /아픈 이웃 돌보기/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
-      e.tally.heal = (e.tally.heal || 0) + 1; S.storyTick(W);
+      e.tally.heal = (e.tally.heal || 0) + 1; (S.storyTick(W), S.storyReport(W));
       const pupil = t.npcs((x) => A.isAdult(x) && !A.knows(x, "letters"))[0];
       t.check(m.step === 2 && (!pupil || /글 가르치기/.test(S.missionTitle(W, m))), S.missionTitle(W, m));
-      if (pupil) { const tk = S.talk(W, pupil.id); const o = S.findOpt(tk, (x) => x.label.startsWith("내가 아는 걸 알려 줄게요")); o && o.go(); const o2 = tk.options.find((x) => /글/.test(x.label)); o2 && o2.go(); S.endTalk(W, tk); S.storyTick(W);
+      if (pupil) { const tk = S.talk(W, pupil.id); const o = S.findOpt(tk, (x) => x.label.startsWith("내가 아는 걸 알려 줄게요")); o && o.go(); const o2 = tk.options.find((x) => /글/.test(x.label)); o2 && o2.go(); S.endTalk(W, tk); (S.storyTick(W), S.storyReport(W));
         t.check(A.knows(pupil, "letters") && m.step === 3, `${pupil.name}에게 글을 가르쳤다 → ${S.missionTitle(W, m)}`); }
     } },
     { id: "workev", name: "일터의 작은 일: 구경꾼의 팁, 손님의 주문, 잘 풀리는 날, 연장 말썽, 옆자리 소문 — 같은 것이 연달아 나오지 않는다", run(t) {
@@ -4170,17 +4179,17 @@
         .sort((a, b) => Math.hypot(G.TOWN_POS[a][0] - G.TOWN_POS[home][0], G.TOWN_POS[a][1] - G.TOWN_POS[home][1]) - Math.hypot(G.TOWN_POS[b][0] - G.TOWN_POS[home][0], G.TOWN_POS[b][1] - G.TOWN_POS[home][1]));
       for (const x of Object.keys(W.towns)) W.towns[x].stock = x === home ? { salve: 40 } : {};
       for (const x of Object.keys(W.towns)) W.towns[x].ask = x === home ? { salve: 3 } : { salve: 12 };   /* 값은 파는 사람이 부른다(021): 넘치는 마을은 싸게, 없는 마을은 비싸게 부른다 */
-      const r = G.doBuilding(W, pl(home, "tavern"), "prices"); S.storyTick(W);
+      const r = G.doBuilding(W, pl(home, "tavern"), "prices"); (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 1 && /여행자/.test(r.text) && /연고/.test(r.text), `주점: ${r.text}`);
       const title = S.missionTitle(W, m), d = m.deal;
       t.check(d && d.id === "salve" && d.buy * d.n <= p.gold && d.sell > d.buy, `가진 돈으로 살 수 있는 거래: ${title}`);
       for (let i = 0; i < d.n; i++) G.doBuilding(W, pl(home, "market"), "buy:salve");
-      S.storyTick(W);
+      (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 2 && (S.missionGoal(W, m) || {}).label === `${W.towns[d.to].name} 시장`, `다음: ${S.missionTitle(W, m)} → ${(S.missionGoal(W, m) || {}).label}`);
       t.check(S.STARTS.merchant[2].done(W, { soldAway: 0 }, m) === false, "집 마을에서 팔아서는 안 끝난다");
-      p.town = d.to; const g0 = p.gold; G.doBuilding(W, pl(d.to, "market"), "sell:salve"); S.storyTick(W);
+      p.town = d.to; const g0 = p.gold; G.doBuilding(W, pl(d.to, "market"), "sell:salve"); (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 3 && p.gold - g0 >= d.n * d.buy, `${W.towns[d.to].name}에서 팔았다 (금화 +${Math.round(p.gold - g0)}) → ${S.missionTitle(W, m)}`);
-      e.tally.sellGold += 30; S.storyTick(W);
+      e.tally.sellGold += 30; (S.storyTick(W), S.storyReport(W));
       t.check(m.done, "장사로 금화 20닢을 남기면 첫 걸음을 마친다");
       p.town = home;
     } },
@@ -4207,7 +4216,7 @@
     { id: "arc", name: "두 번째 이야기 '마을에 자리 잡기': 첫 걸음이 끝나면 목표 넷이 이어지고, 아무것부터 해도 되고, 다 하면 마을이 알아준다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       e.missions = []; p.gold = 0; const m = S.beginStory(W);
-      m.step = S.STARTS.farmer.length - 1; m.base = { ...m.base, soldMade: -1 }; S.storyTick(W);
+      m.step = S.STARTS.farmer.length - 1; m.base = { ...m.base, soldMade: -1 }; (S.storyTick(W), S.storyReport(W));
       const a = e.missions.find((x) => x.type === "arc" && !x.done);
       t.check(m.done && a && e.nav === a.id && /^자리 잡기 1\/4/.test(S.missionTitle(W, a)), `첫 걸음 뒤: ${a && S.missionTitle(W, a)}`);
       t.check(a && a.goals.includes("craft") && !a.goals.includes("beast"), `농부의 목표: ${a && a.goals.join(", ")}`);
@@ -4235,7 +4244,7 @@
       const m = S.beginStory(W);
       t.check((e.board[p.town] || []).length > 0, "새 삶 첫날에도 길드 게시판에 의뢰가 있다");
       m.step = 3; m.base = { ...m.base, soldMade: 0, sold: 0, quests: 0 };
-      const mk = t.placeOf("market"); G.give(W, "bread", 2, "선물"); G.doBuilding(W, mk, "sell:bread"); S.storyTick(W);
+      const mk = t.placeOf("market"); G.give(W, "bread", 2, "선물"); G.doBuilding(W, mk, "sell:bread"); (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 3 && !m.done, "받은 빵을 팔아서는 '만든 것 팔기'가 끝나지 않는다");
       e.inv.axe = 1; delete (e.made || {}).axe;
       t.check(!G.buildingMenu(W, mk).some((o) => o.id === "sell:axe"), "손에 쥔(만들지 않은) 연장은 시장 목록에 없다");
@@ -4244,7 +4253,7 @@
       G.finishWork(W, fg, "forge_axe", null);
       const so = G.buildingMenu(W, mk).find((o) => o.id === "sell:axe");
       t.check(so && /×1/.test(so.label), `내가 만든 도끼만 판다: ${so && so.label}`);
-      G.doBuilding(W, mk, "sell:axe"); S.storyTick(W);
+      G.doBuilding(W, mk, "sell:axe"); (S.storyTick(W), S.storyReport(W));
       t.check(m.done && e.inv.axe === 1, `만든 도끼를 팔아 첫 걸음을 마쳤고 쓰던 도끼는 남았다 (도끼 ${e.inv.axe})`);
       p.job = "jeweler"; delete e.inv.rough_gem;
       const jw = G.MAP.places.find((q) => q.town === p.town && G.buildingMenu(W, q).some((o) => o.id === "wk:cut_gem"));
@@ -4700,7 +4709,7 @@
       t.check(dBody.work.steps.map((s) => s.do + (s.mg ? ":" + s.mg : "")).join("→") === "visit→craft:rhythm" && dBody.work.steps[0].n === 2, `몸 분야 새 직업: ${dBody.work.steps.map((s) => A.stepView(s).name).join(" → ")}`);
       W.defs = W.defs || { jobs: [], works: [] }; W.defs.jobs.push(dBody.job); W.defs.works.push(dBody.work); A.applyDefs(W);
       A.setJob(p, dBody.job.id); e.missions = e.missions.filter((m) => m.type !== "story");
-      const ms = S.beginStory(W, true);
+      const ms = S.beginStory(W, true); S.storyReport(W);
       t.check(!!ms && new RegExp(dBody.work.name).test(S.missionTitle(W, ms)), `새 직업 첫 걸음 자동 생성: ${ms && S.missionTitle(W, ms)}`);
     } },
     { id: "worksteps", name: "일 단계: 행동 목록·할 거리 없으면 못 함·손맛 둘까지·새 직업 틀과 체계·건넨 도구 돌려받기·세상에서 씨뿌리기·맡기기는 손맛에만", run(t) {
