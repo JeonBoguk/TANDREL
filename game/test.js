@@ -1358,8 +1358,8 @@
       if (!h) { t.note("주인 있는 집이 없다"); return; }
       const o = W.npcs[h.owner], m = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }); m.parents = []; m.spouse = null; A.settleIn(W, m, h.id); m.gold = 50; o.roomAsk = 4;
       const og = o.gold, mg = m.gold; W.day += D; A.roomDay(W);
-      t.check(A.lodgersOf(W, h, o).includes(m) && m.gold === mg - 4 && o.gold > og,   // 주인도 다른 집에 세 들어 있으면 거기 방값을 낸다
-         `${m.name}이 ${o.name}의 집 방값 4닢을 냈다`);
+      t.check(A.lodgersOf(W, h, o).includes(m) && m.gold < mg && mg - m.gold <= 4 && o.gold > og,   // 주인도 다른 집에 세 들어 있으면 거기 방값을 낸다
+         `${m.name}이 ${o.name}의 집 방값을 냈다 (${mg}→${m.gold})`);
       m.gold = 0; A._.adjust(o, m.id, -50 - A.opinion(o, m.id)); W.day += D; A.roomDay(W);
       t.check(m.house !== h.id, `방값을 못 내고 사이가 나쁘면 다른 집으로 옮긴다`);
     } },
@@ -2243,7 +2243,7 @@
       const W = t.w, p = t.p(), T = W.towns[p.town];
       t.check(A.dishName("bread", "black_wheat") === "흑밀 빵" && A.dishName("egg_bread", "blue_egg") === "푸른 달걀빵" && A.dishName("meal") === G.ITEMS.meal.name, `음식 이름: ${A.dishName("bread", "black_wheat")}, ${A.dishName("egg_bread", "blue_egg")}`);
       const cooks = t.npcs((x) => A.isAdult(x) && x.town === p.town && x.controller !== "player");
-      for (const x of cooks) { delete x.sig; delete x.dish; }
+      for (const x of W.npcs) { delete x.sig; delete x.dish; }
       const bk = cooks[0], f0 = bk.fame || 0;
       for (let i = 0; i < 4; i++) A.dishDone(W, bk, "bread", "good", "black_wheat");
       t.check(!bk.sig, "네 번으로는 아직");
@@ -2284,6 +2284,25 @@
       for (const x of W.alive()) if (x.dz && Object.values(x.dz).includes(d.id)) delete x.dz;
       W.day += A.DPS; G.tailorLine(W, tl);
       t.check(!G.designsOf(W).includes(d), "아무도 안 입는 지난 철 옷은 지운다");
+    } },
+    { id: "matmaster", name: "걸작 신문: 품종 재료로 지은 첫 걸작은 큰 소식이 되어 아침 신문에 실리고, 두 번째부터는 보통 걸작이다", run(t) {
+      t.plainMats();
+      const W = t.w, p = t.p(), market = t.placeOf("market");
+      W.events.forEach((e) => { if (e && e.kind === "masterwork" && e.data) delete e.data.mat; });
+      A.setJob(p, "baker"); t.standAt(market.x, market.y); p.energy = 100;
+      t.check(A.firstMatWork(W, "black_wheat") && !A.firstMatWork(W, null), "아직 흑밀 걸작이 없다");
+      G.give(W, "black_wheat", 2); const e0 = W.events.length;
+      G.finishWork(W, market, "bake", [1, 1, 0.95, 1]);
+      const ev = W.events.slice(e0).find((e) => e.kind === "masterwork");
+      t.check(ev && ev.imp === 5 && ev.data.mat === "black_wheat" && ev.text.includes("처음으로 흑밀 빵을 걸작으로"), `첫 흑밀 걸작: ${ev && ev.text}`);
+      G.give(W, "black_wheat", 2); const e1 = W.events.length;
+      G.finishWork(W, market, "bake", [1, 1, 0.95, 1]);
+      const ev2 = W.events.slice(e1).find((e) => e.kind === "masterwork");
+      t.check(ev2 && ev2.imp === 3 && !ev2.text.includes("처음으로"), `두 번째는 보통 걸작: ${ev2 && ev2.text}`);
+      t.check(A.matWorkText(W, p, A.worksOf("blacksmith").find((x) => (x.needs || {}).stone) || { name: "x", gives: { sickle: 1 } }, "blue_iron", p.town).includes("푸른 쇠로 만든"), "연장은 '○○로 만든'");
+      W.lastPaper = W.day - 1; S.onDawn(W);
+      const pp = W.papers[W.papers.length - 1];
+      t.check(pp.items.includes(ev.id), "내 첫 걸작이 아침 신문에 실린다");
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();

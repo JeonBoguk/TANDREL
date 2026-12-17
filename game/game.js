@@ -5002,7 +5002,8 @@
     if (root.Story && root.Story.onWork) root.Story.onWork(w, wk.id, town && town.id);
     if (g.id === "master") {
       p.fame += 1;
-      w.record("masterwork", `${jo(p.name, "이/가")} ${wk.name}에서 걸작을 내놓았다`, { actor: p.id, town: town.id, imp: 3, wr: 0.2, data: { work: wk.id, q: Math.round(q * 100) / 100 } });
+      const fm = A.firstMatWork(w, mat);   // 품종 재료로 지은 첫 걸작은 신문에 실린다
+      w.record("masterwork", fm ? A.matWorkText(w, p, wk, mat, town.id) : `${jo(p.name, "이/가")} ${wk.name}에서 걸작을 내놓았다`, { actor: p.id, town: town.id, imp: fm ? 5 : 3, wr: fm ? 0.4 : 0.2, data: { work: wk.id, q: Math.round(q * 100) / 100, ...(mat ? { mat } : {}) } });
     }
     const text = `${wk.name}${auto || autoTag ? "(손에 익은 대로)" : ""}: ${g.name} 솜씨${client ? `, 손님 ${client.name}` : ""}. ${got.length ? `${got.join(", ")}를 만들었다.` : ""}${fx.length ? ` ${fx.join(", ")}.` : got.length ? "" : "일을 마쳤다."}`.replace(/\s+/g, " ").trim();
     if (pl) { const ev = workEvent(w, wk, town, g); return finish(w, text + ev.text, wk.mins + ev.mins, wk.energy); }

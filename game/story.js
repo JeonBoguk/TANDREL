@@ -31,7 +31,7 @@
   // ================================================================ 아침
   const PUBLIC = new Set(["war_start", "victory", "fall", "raid", "liberation", "node_taken", "node_lost", "oracle", "hero", "refuse", "deed", "fallen", "death", "murder", "exile",
     "caught", "marriage", "career", "treasure", "drought", "duel", "revenge", "return", "adulthood", "arrival", "reconcile", "lovers", "arrest", "assault", "report",
-    "border_clash", "envoy", "ties", "natwar_start", "conquest", "natwar_repelled", "natwar_peace", "natwar_truce", "truce_refused", "lord_watch", "mediate", "desert", "chief", "festival", "caravan", "plague", "plague_heal", "bandits_beaten", "bandits_won", "dream_done", "nation_founded", "job_born", "founding", "follow_founder"]);
+    "border_clash", "envoy", "ties", "natwar_start", "conquest", "natwar_repelled", "natwar_peace", "natwar_truce", "truce_refused", "lord_watch", "mediate", "desert", "chief", "festival", "caravan", "plague", "plague_heal", "bandits_beaten", "bandits_won", "dream_done", "nation_founded", "job_born", "founding", "follow_founder", "masterwork"]);
   function onDawn(w) {
     G.farmDawn(w);
     G.renoDawn(w);
@@ -46,7 +46,7 @@
       const e = w.events[i];
       if (!e) continue;
       if (e.day < w.lastPaper) break; // 지난 신문 이후의 일 (이미 실린 일은 p.known으로 걸러진다)
-      if (!PUBLIC.has(e.kind) || e.imp < 4 || p.known.has(e.id) || (e.kind === "deed" && e.imp < 6)) continue;
+      if (!PUBLIC.has(e.kind) || e.imp < 4 || (p.known.has(e.id) && !(e.kind === "masterwork" && e.actor === p.id)) || (e.kind === "deed" && e.imp < 6)) continue;
       items.push(e);
     }
     items.sort((a, b) => b.imp - a.imp || b.id - a.id);
