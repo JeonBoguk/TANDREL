@@ -4424,7 +4424,7 @@
     const e = ext(w), nd = e.ws && e.ws.wid === wk.id && e.ws.took ? e.ws.took : matNeeds(w, wk), nb = Object.keys(nd).map(mixBase);
     const out = Object.entries(nd).map(([id, n]) => ({ id, n, need: true }));
     for (const [id, n] of Object.entries(e.inv)) if (n > 0 && ITEMS[id] && MIX_RAW.includes(mixBase(id)) && !nb.includes(mixBase(id))) out.push({ id, n: Math.min(n, 3) });
-    return out.slice(0, 8);
+    return out;
   }
   /** 더 넣은 것(요리법 밖의 재료)으로 나오는 음식. 없으면 null, 안 맞는 짝이면 멀건 국 */
   function mixOut(wk, extras) {

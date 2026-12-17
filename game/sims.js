@@ -197,7 +197,7 @@
       if (w === B.W && h === B.H) return;
       dpr = Math.min(2, root.devicePixelRatio || 1); B.W = w; B.H = h; c.width = w * dpr; c.height = h * dpr; c.style.width = w + "px"; c.style.height = h + "px";
       B.P = Math.max(2, Math.floor(Math.min(w / 100, h / 52)));
-      B.floor = h - 5 * B.P; B.cx = Math.round(w * 0.56); B.top = 11 * B.P;
+      B.floor = h - 5 * B.P; B.cx = Math.round(w * (B.cxK || (B.kind === "pot" ? 0.5 : 0.56)));   /* 솥은 가운데 (재료 넣기는 선반 때문에 오른쪽) */ B.top = 11 * B.P;
     };
     B.size();
     /** 그림 한 장: (x, y) 왼쪽 위 */
@@ -508,33 +508,42 @@
   const HANDS = {
     // ---------------------------------------------------------------- 재료 넣기 (솥 옆 선반에서 솥으로. 요리법에 없는 것도 넣을 수 있다)
     drop: { name: "재료 넣기", how: "선반의 재료를 눌러 솥에 넣는다. 다 넣었으면 Enter", play(ctx) {
-      const B = bbox(ctx), shelf = (ctx.shelf || []).slice(0, 8).map((x) => ({ ...x, left: x.n })), fly = [];
+      const B = bbox(ctx), shelf = (ctx.shelf || []).map((x) => ({ ...x, left: x.n })), fly = [];
+      B.cxK = 0.68; B.cx = Math.round(B.W * B.cxK);
       const need = shelf.filter((x) => x.need).length, put = new Set();
-      let end = 0;
-      /* 선반: 판 높이에 맞춰 칸을 키운다. 낮은 판(휴대폰)은 한 줄로 */
-      const lay = () => { const P = B.P, n = Math.max(1, shelf.length), wide = B.cx - 18 * P, tall = B.floor - B.top - 12 * P;
-        let best = null; for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), s = Math.min(Math.max(13 * P, 30), tall / r - 3 * P, wide / c - 3 * P); if (!best || s > best.s + 0.5 || (s >= best.s - 0.5 && r < best.r)) best = { c, r, s }; } return best; };
-      const slot = (i) => { const P = B.P, L = lay(); return [5 * P + (i % L.c) * (L.s + 3 * P), B.top + Math.floor(i / L.c) * (L.s + 3 * P), L.s]; };
-      const doneBtn = () => { const P = B.P, L = lay(); return [5 * P, B.top + L.r * (L.s + 3 * P), Math.max(30 * P, Math.min(L.c, shelf.length) * (L.s + 3 * P) - 3 * P), 8 * P]; };
+      let end = 0, pg = 0;
+      /* 선반: 칸 크기는 그대로, 판에 들어가는 만큼만 한 쪽에. 넘치면 ◀ ▶로 쪽을 넘긴다 (스크롤 없음, 한 쪽에 여덟까지) */
+      const lay = () => { const P = B.P, s = Math.max(13 * P, 30), g = 3 * P, wide = B.cx - 20 * P, tall = B.floor - B.top - 12 * P;
+        const c = Math.max(1, Math.floor((wide + g) / (s + g))), r = Math.max(1, Math.floor((tall + g) / (s + g)));
+        const per = Math.min(8, c * r), pages = Math.max(1, Math.ceil(shelf.length / per)), cc = Math.min(c, per);
+        return { s, g, c: cc, r: Math.ceil(Math.min(per, shelf.length) / cc) || 1, per, pages }; };
+      const vis = () => { const L = lay(); pg = Math.min(pg, L.pages - 1); return shelf.map((it, i) => [it, i]).slice(pg * L.per, (pg + 1) * L.per); };
+      const slot = (j) => { const P = B.P, L = lay(); return [5 * P + (j % L.c) * (L.s + L.g), B.top + Math.floor(j / L.c) * (L.s + L.g), L.s]; };
+      const rowY = () => { const L = lay(); return B.top + L.r * (L.s + L.g); };
+      const doneBtn = () => { const P = B.P, L = lay(), w0 = Math.max(30 * P, L.c * (L.s + L.g) - L.g), ar = L.pages > 1 ? 9 * P : 0; return [5 * P + ar, rowY(), w0 - 2 * ar, 8 * P]; };
+      const arrows = () => { const P = B.P, L = lay(); if (L.pages < 2) return []; const [bx, by, bw2] = doneBtn(); return [[-1, bx - 9 * P, by], [1, bx + bw2 + P, by]]; };
+      const flip = (d) => { const L = lay(), n = clamp(pg + d, 0, L.pages - 1); if (n !== pg) { pg = n; SOUND.tick(); } };
       const mouth = () => [B.cx, B.floor - 3 * B.P - bh("pot") * B.P];
       const drop = (i) => {
         const it = shelf[i]; if (!it || it.left <= 0 || end) return;
         it.left--; if (it.need) put.add(it.id);
-        const [x, y, s] = slot(i); fly.push({ id: it.id, im: iconImg(it.id), x, y, s, t: 0 });
+        const j = vis().findIndex(([, k]) => k === i), [x, y, s] = slot(Math.max(0, j)); fly.push({ id: it.id, im: iconImg(it.id), x, y, s, t: 0 });
         ctx.prog(need ? put.size / need : 1); SOUND.tick();
       };
       const finish = () => { if (end) return; end = 1; SOUND.done(); setTimeout(() => ctx.done(need ? put.size / need : 1), 250); };
-      ctx.num((k) => drop(k - 1)); ctx.onEnter(finish);
+      ctx.num((k) => { const v = vis()[k - 1]; if (v) drop(v[1]); }); ctx.onEnter(finish); ctx.side((d) => (d === "L" ? flip(-1) : d === "R" ? flip(1) : null));
       const tap = (e) => {
         const r = B.c.getBoundingClientRect(), k = B.W / (r.width || B.W), x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
         const [bx, by, bw2, bh2] = doneBtn(); if (x >= bx && x <= bx + bw2 && y >= by && y <= by + bh2) return finish();
-        shelf.forEach((_, i) => { const [sx, sy, s] = slot(i); if (x >= sx && x <= sx + s && y >= sy && y <= sy + s) drop(i); });
+        for (const [d, ax, ay] of arrows()) if (x >= ax && x <= ax + 8 * B.P && y >= ay && y <= ay + 8 * B.P) return flip(d);
+        vis().forEach(([, i], j) => { const [sx, sy, s] = slot(j); if (x >= sx && x <= sx + s && y >= sy && y <= sy + s) drop(i); });
       };
       B.c.addEventListener("pointerdown", tap);
+      if (lay().pages > 1 && !touchy()) ctx.keys([["1~8", "넣기"], ["← →", "넘기기"], ["Enter", "다 넣었다"]]);
       const stop = B.loop((dt, t) => {
         const P = B.P;
         drawKind(B, 0, { heat: 0.2, zone: [0.4, 0.7], t, level: 0.7 });
-        shelf.forEach((it, i) => {
+        vis().forEach(([it], i) => {
           const [x, y, s] = slot(i), im = iconImg(it.id);
           B.frame(x, y, s, s, it.left > 0 ? WHITE : FAINT, Math.max(1, P / 2));
           if (im && it.left > 0) B.g.drawImage(im, 0, 0, 16, 16, Math.round(x + P), Math.round(y + P), Math.round(s - 2 * P), Math.round(s - 2 * P));
@@ -542,6 +551,9 @@
           if (!touchy()) B.text(String(i + 1), x + P, y + 3.4 * P, Math.max(10, 3 * P), DIM);
         });
         const [bx, by, bw2, bh2] = doneBtn(); B.frame(bx, by, bw2, bh2, WHITE, Math.max(1, P / 2)); B.text("다 넣었다", bx + bw2 / 2, by + bh2 - 2.4 * P, Math.max(11, 3.2 * P), WHITE, "center", true);
+        const L = lay();
+        for (const [d, ax, ay] of arrows()) { const on = d < 0 ? pg > 0 : pg < L.pages - 1, c = on ? WHITE : FAINT;   /* ◀ ▶ 삼각형 */
+          for (let k = 0; k < 4; k++) B.rect(ax + P + (d < 0 ? k : 3 - k) * P, ay + 4 * P - (k + 1) * P, P, 2 * (k + 1) * P, c); }
         const [mx, my] = mouth();
         for (let i = fly.length - 1; i >= 0; i--) {
           const f = fly[i]; f.t += dt * 2.6;
