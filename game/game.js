@@ -4963,6 +4963,7 @@
     for (const [id, n] of Object.entries(nd)) take(w, id, n);
     const got = [];
     for (const [id, n] of Object.entries(wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${mt ? jo(mt.word, "으로/로") + " 만든 " : ""}${ITEMS[id].name} ${k}개`);
+      { const sg = A.dishDone(w, p, id, g.id, mat); if (sg) log(w, `내 ${jo(sg.dish, "이/가")} 이름났다. 사람들이 찾아온다.`); }   // 대표 음식
       if ((g.at >= 0.7 || mt) && ITEMS[id].tool) for (let i = 0; i < k; i++) (e.named = e.named || []).push(mt ? { id, by: p.id, q: g.id, mat } : { id, by: p.id, q: g.id }); }   // 좋은 · 걸작 연장, 품종 재료로 만든 연장에는 내 이름이 적힌다   // 좋은 · 걸작 연장에는 내 이름이 적힌다 (3단계)
     const gB = p.gold, hp = handPay(w, town);
     const fx0 = wk.effects ? A.applyEffects(w, p, wk, q, client) : [];
@@ -5262,7 +5263,7 @@
       add({ id: "market:open", label: "물건 보기", min: 0, e: 0, hint: "시장 수첩을 펼친다" });
       const tw = w.towns[pl.town], st = tw.stock || {}; seeSrc(w, tw);
       for (const id of Object.keys(st).filter((id) => ITEMS[id] && !["hoe", "axe"].includes(id) && st[id] > 0).sort((a, b) => st[b] - st[a]).slice(0, 6)) {
-        const pr = buyPrice(w, tw, id); add({ id: "buy:" + id, label: `${ITEMS[id].name} 사기 (금화 ${pr})`, min: 0, e: 0, hint: `이 마을 재고 ${st[id]}개${(tw.veins || []).includes(id) ? " · 이 마을에서 난다" : ""}`, ok: p.gold >= pr, why: "금화가 모자라다" });
+        const pr = buyPrice(w, tw, id); add({ id: "buy:" + id, label: `${ITEMS[id].name} 사기 (금화 ${pr})`, min: 0, e: 0, hint: `이 마을 재고 ${st[id]}개${(tw.veins || []).includes(id) ? " · 이 마을에서 난다" : ""}${A.sigOf(w, tw.id, id) ? ` · ${A.sigOf(w, tw.id, id).name}네 것이 이름났다` : ""}`, ok: p.gold >= pr, why: "금화가 모자라다" });
       }
       if (!(st.bread > 0)) add({ id: "soldout:bread", label: "빵 (품절)", ok: false, why: "빵집에서 아직 굽지 않았다" });
       if (!e.inv.rope) add({ id: "buy:rope", label: `밧줄 사기 (금화 ${ITEMS.rope.price})`, min: 0, e: 0, hint: ITEMS.rope.hint, ok: p.gold >= ITEMS.rope.price, why: "금화가 모자라다" });
@@ -5294,7 +5295,8 @@
     }
     if (pl.kind === "tavern") {
       { const tm = A.tavernOffer(w, pl.town, p);   /* 주점 밥: 그날 일한 요리사가 부르는 값 (주민과 같은 길, 지시서 022) */
-        add({ id: "meal", label: `따뜻한 식사 (금화 ${tm ? tm.price : "-"})`, min: 40, e: 0, hint: "끼니 하나 · 기력 +30", ok: !!tm, why: tm ? "" : "오늘은 밥을 지을 요리사가 없다" }); }
+        const sg = tm && tm.cook.sig;   // 요리사네 대표 음식이면 그것이 나온다
+        add({ id: "meal", label: sg ? `${tm.cook.name}네 ${sg.dish} (금화 ${tm.price})` : `따뜻한 식사 (금화 ${tm ? tm.price : "-"})`, min: 40, e: 0, hint: sg ? "끼니 하나 · 기력 +40 · 이름난 음식" : "끼니 하나 · 기력 +30", ok: !!tm, why: tm ? "" : "오늘은 밥을 지을 요리사가 없다" }); }
       add({ id: "cook", label: "고기 스튜 만들어 달라기 (고기 2, 금화 2)", min: 30, e: 0, hint: "든든한 스튜를 얻는다", ok: has(w, "meat", 2) && p.gold >= 2, why: "고기 2개와 금화 2닢이 필요하다" });
       add({ id: "drink", label: "술 한 잔 (금화 2)", min: 60, e: 2, hint: "옆자리 사람에게 소문을 듣는다", ok: p.gold >= 2 });
       add({ id: "prices", label: "여행자에게 다른 마을 시세 묻기 (금화 2)", min: 30, e: 1, hint: "가까운 두 마을의 넉넉한 것·모자란 것", ok: p.gold >= 2, why: "금화가 모자라다" });
@@ -5569,7 +5571,7 @@
       if (smh) { const v = A.fixAsk(smh); p.gold -= v; A.gotPaid(w, smh, v); smh.fixSold = (smh.fixSold || 0) + 1; }
       e.wear = 0; text = smh ? `${jo(smh.name, "이/가")} 연장을 벼려 주었다. 날이 다시 선다.` : "숫돌에 연장 날을 다시 세웠다.";
     } else if (id === "sharpen") { p.gold -= 10; e.sharp = true; text = "대장장이가 무기를 날카롭게 벼려 주었다."; }
-    else if (id === "meal") { const tm = A.tavernOffer(w, town.id, p); if (!tm) return { text: "오늘은 밥을 사 먹을 수 없다." }; const pr = A.tavernServe(w, tm.cook, p, tm.price); if (pr === "refuse") return { text: `${tm.cook.name}${jo(tm.cook.name, "이/가").slice(tm.cook.name.length)} 돈이 없으면 밥을 줄 수 없다고 했다.` }; if (pr !== "paid") log(w, pr === "free" ? `${tm.cook.name}${jo(tm.cook.name, "이/가").slice(tm.cook.name.length)} 오늘은 그냥 먹으라고 했다.` : `${tm.cook.name}에게 밥값 ${tm.price}닢을 외상으로 달았다. 열흘 안에 갚는다.`); A.ateMeal(w, p, hour(w)); p.hunger = 0; p.energy = Math.min(100, p.energy + 30); text = `${tm.cook.name}이 지은 따끈한 스튜와 빵으로 배를 채웠다.`; }
+    else if (id === "meal") { const tm = A.tavernOffer(w, town.id, p); if (!tm) return { text: "오늘은 밥을 사 먹을 수 없다." }; const pr = A.tavernServe(w, tm.cook, p, tm.price); if (pr === "refuse") return { text: `${tm.cook.name}${jo(tm.cook.name, "이/가").slice(tm.cook.name.length)} 돈이 없으면 밥을 줄 수 없다고 했다.` }; if (pr !== "paid") log(w, pr === "free" ? `${tm.cook.name}${jo(tm.cook.name, "이/가").slice(tm.cook.name.length)} 오늘은 그냥 먹으라고 했다.` : `${tm.cook.name}에게 밥값 ${tm.price}닢을 외상으로 달았다. 열흘 안에 갚는다.`); A.ateMeal(w, p, hour(w)); p.hunger = 0; const sg = tm.cook.sig; p.energy = Math.min(100, p.energy + (sg ? 40 : 30)); text = sg ? `${tm.cook.name}네 이름난 ${jo(sg.dish, "으로/로")} 배를 채웠다.` : `${tm.cook.name}이 지은 따끈한 스튜와 빵으로 배를 채웠다.`; }
     else if (id === "cook") { take(w, "meat", 2); p.gold -= 2; give(w, "meal", 1, "여관에 요리 맡기기", town.name); text = "주인장이 고기 스튜를 끓여 주었다."; }
     else if (id === "prices") { p.gold -= 2; text = hearPrices(w, pl.town); }
     else if (id === "drink") {

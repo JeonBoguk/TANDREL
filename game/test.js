@@ -849,9 +849,9 @@
       A.ensureLeases(W, town);
       const kind = A.ownKind(n2.job) || "plot"; if (!A.ownKind(n2.job)) A.setJob(n2, "farmer");
       const a = A.freeLease(W, town, kind); if (a) { n2.gold = 50; A.takeLease(W, n2, a); }
-      T.treasury = 100; n2.gold = 0; W.debts = W.debts.filter((x) => x.to !== n2.id);
+      T.treasury = 100; n2.gold = 0; W.debts = W.debts.filter((x) => x.to !== n2.id && x.from !== n2.id);   // 빌려준 돈을 돌려받아도 돈이 생긴다
       const d2 = A.borrow(W, n2, 20, "시험연체");
-      W.day = d2.due + A.DPS; n2.gold = 0; A.debtLife(W);
+      W.day = d2.due + A.DPS; n2.gold = 0; W.droughtUntil = -1; A.debtLife(W);
       t.check(d2.late === 2 && W.events.some((e) => e && e.kind === "debt_default" && e.actor === n2.id), "두 철 넘기면 debt_default 기록");
       if (a) t.check(a.owner !== n2.id, "빚을 못 갚으면 빌린 일터 반납");
       const w2 = A.World.deserialize(W.serialize());
@@ -1358,7 +1358,8 @@
       if (!h) { t.note("주인 있는 집이 없다"); return; }
       const o = W.npcs[h.owner], m = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }); m.parents = []; m.spouse = null; A.settleIn(W, m, h.id); m.gold = 50; o.roomAsk = 4;
       const og = o.gold, mg = m.gold; W.day += D; A.roomDay(W);
-      t.check(A.lodgersOf(W, h, o).includes(m) && m.gold === mg - 4 && o.gold >= og + 4, `${m.name}이 ${o.name}의 집 방값 4닢을 냈다`);
+      t.check(A.lodgersOf(W, h, o).includes(m) && m.gold === mg - 4 && o.gold > og,   // 주인도 다른 집에 세 들어 있으면 거기 방값을 낸다
+         `${m.name}이 ${o.name}의 집 방값 4닢을 냈다`);
       m.gold = 0; A._.adjust(o, m.id, -50 - A.opinion(o, m.id)); W.day += D; A.roomDay(W);
       t.check(m.house !== h.id, `방값을 못 내고 사이가 나쁘면 다른 집으로 옮긴다`);
     } },
@@ -2027,7 +2028,7 @@
       t.check(near(G.O.COMPOST), `들인 거름 더미가 빌린 밭 울타리 밖 모서리에 놓인다 (${PL ? PL.slot : "밭 없음"})`);
       const forge = t.placeOf("forge"); let sm = W.residents(town, true).find((x) => x.job === "blacksmith" && x.controller !== "player");
       if (!sm) { sm = t.npcs((x) => A.isAdult(x) && x.town === town && x.job !== "farmer")[0]; sm.job = "blacksmith"; }
-      Object.assign(sm, { trip: null, away: false, jail: 0, life: { day: W.day, act: "work" } });
+      for (const x of [sm, ...W.residents(town, true).filter((y) => y.job === "blacksmith" && y.controller !== "player")]) { Object.assign(x, { trip: null, away: false, jail: 0, life: { day: W.day, act: "work" } }); G.walkers.delete(x.id); const dd = A.dayOf(x, W); if (dd) dd.intent = "work"; }   // 가장 이름난 대장장이에게 맡기니 모두 일하는 중으로
       const po = G.buildingMenu(W, forge).find((o) => o.id === "gear:order:plow"); t.check(po && po.ok, `대장간에 찾아가 일하는 대장장이에게 쟁기를 맞춘다: ${po && (po.ok ? po.hint : po.why)}`);
       a.gear.push("plow"); G.rebuildMap(W); p.energy = 100;
       const r = G.doBuilding(W, fields, "wk:field_sow"), s = G.wsNow(W);
@@ -2236,6 +2237,28 @@
       const tr = W.events.filter((x) => x && x.kind === "trend").pop();
       t.check(G.wearers(W, sd.id) >= 5 && tr && /유행이다/.test(tr.text) && (p.fame || 0) === f0 + 1, `다섯이 입으면 유행: ${tr && tr.text} (입은 사람 ${G.wearers(W, sd.id)})`);
       A.setJob(p, job0);
+    } },
+    { id: "sigdish", name: "대표 음식: 같은 음식을 좋게 다섯 번 지으면 그 사람네 음식으로 이름나고, 주점 밥 · 시장 줄에 그 이름이 나온다", run(t) {
+      t.plainMats();
+      const W = t.w, p = t.p(), T = W.towns[p.town];
+      t.check(A.dishName("bread", "black_wheat") === "흑밀 빵" && A.dishName("egg_bread", "blue_egg") === "푸른 달걀빵" && A.dishName("meal") === G.ITEMS.meal.name, `음식 이름: ${A.dishName("bread", "black_wheat")}, ${A.dishName("egg_bread", "blue_egg")}`);
+      const cooks = t.npcs((x) => A.isAdult(x) && x.town === p.town && x.controller !== "player");
+      for (const x of cooks) { delete x.sig; delete x.dish; }
+      const bk = cooks[0], f0 = bk.fame || 0;
+      for (let i = 0; i < 4; i++) A.dishDone(W, bk, "bread", "good", "black_wheat");
+      t.check(!bk.sig, "네 번으로는 아직");
+      A.dishDone(W, bk, "bread", "good", "black_wheat");
+      const ev = W.events.filter((x) => x && x.kind === "signature" && x.actor === bk.id).pop();
+      t.check(bk.sig && bk.sig.dish === "흑밀 빵" && (bk.fame || 0) === f0 + 1 && ev && /네 흑밀 빵이 이름났다/.test(ev.text), `이름났다: ${ev && ev.text}`);
+      W.player.known.delete(ev.id); const tp = S.topicsOf(W, bk).find((x) => x.e === ev);
+      t.check(tp && /흑밀 빵을 먹으러/.test(tp.line), `그 사람이 이야기한다: ${tp && tp.line}`);
+      A.stockAdd(T, "bread", 500); const mk = t.placeOf("market"); t.standAt(mk.x, mk.y);
+      const row = G.buildingMenu(W, mk).find((x) => x.id === "buy:bread");
+      t.check(row && row.hint.includes(`${bk.name}네 것이 이름났다`), `시장 줄: ${row && row.hint}`);
+      t.check(!A.dishDone(W, bk, "bread", "plain"), "보통 솜씨는 세지 않는다");
+      const tm = A.tavernOffer(W, p.town, p);
+      if (tm) { tm.cook.sig = { item: "meal", dish: "멧돼지 고기 스튜" }; const tv = t.placeOf("tavern"); t.standAt(tv.x, tv.y);
+        const mr = G.buildingMenu(W, tv).find((x) => x.id === "meal"); t.check(mr && mr.label.startsWith(`${tm.cook.name}네 멧돼지 고기 스튜`) && /기력 \+40/.test(mr.hint), `주점 밥: ${mr && mr.label}`); delete tm.cook.sig; }
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
