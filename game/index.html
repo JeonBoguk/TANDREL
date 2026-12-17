@@ -1372,7 +1372,10 @@ canvas[data-p2d="1"] { image-rendering: auto !important; }
   .tl1 { font-size: 45px; font-family: "Galmuri14", var(--pix); }
   .ttbox > :last-child { flex: 0 0 280px; }
   .ttbox.sub > :last-child { flex: 0 0 360px; max-height: calc(100dvh - 32px); overflow-y: auto; }
-  .titlescreen .tbtn { min-height: 40px; }
+  .titlescreen .tbtn { min-height: 34px; padding: 3px 12px; font-size: 15px; }   /* 휴대폰은 화면이 촘촘해 15px 굵게도 번지지 않는다 */
+  .titlescreen .tpanel h3 { font-size: 15px; }
+  .ttbox > :last-child { flex: 0 0 220px; }
+  .tmenu { gap: 6px; }
 }
 
 .touch .mail { bottom: auto; top: calc((var(--dot) * 98px + 76px) * var(--ui-zoom, 1) + env(safe-area-inset-top, 0px)); }   /* 수첩 단추는 --ui-zoom으로 커지고 봉투는 아니다: 그만큼 곱한다 */   /* 태블릿: 봉투는 달력 아래로 (오른쪽 아래는 큰 단추 자리) */
