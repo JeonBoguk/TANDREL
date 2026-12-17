@@ -173,7 +173,7 @@
 - **기록**: 해 본 짝은 도감(음식 쪽)에 남는다. 남이 보는 소식(신문 · 소문)은 세상 쪽 일이라 그대로 둔다.
 - 농사(접붙이기)도 같다: 밭에서 두 품종의 씨를 번갈아 심어 두면, 가을걷이 때 거둔 것이 달라져 있다.
 
-**만든 것 (1단계)**: 스튜 · 우유 스튜에 `drop` 단계(sims.js `HANDS.drop`). 짝은 일 데이터의 `mix`(content.js, `{ 더 넣은 재료: 나오는 음식 }`), 없는 짝은 `thin_soup`. 선반 · 결과는 game.js `mixShelf` · `mixOut` · `mixLook`, 해 본 짝은 `ext.mixed["일:재료"]`.
+**만든 것 (1단계)**: 스튜 · 우유 스튜에 `drop` 단계(sims.js `HANDS.drop`). 짝은 일 데이터의 `mix`(content.js, `{ 더 넣은 재료: 나오는 음식 }`), 없는 짝은 `thin_soup`. 넣는 때(2단계): 짝 값이 `{ early, late }`이면 재료 넣기 동안 솥이 끓기 전(early) · 끓은 뒤(late) 넣은 것으로 갈린다(여럿이면 모두 끓을 때 넣었어야 late). 그르친 음식은 아이템의 `flop`. 선반 · 결과는 game.js `mixShelf` · `mixOut` · `mixLook`, 해 본 짝은 `ext.mixed["일:재료"]`.
 
 그림(장면 위에 글을 덧댄 첫 시안, 글은 빼고 장면만 참고): ![넣기](newmix/1_drop.png) ![젓기](newmix/2_stir.png)
 

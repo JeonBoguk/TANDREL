@@ -2310,7 +2310,7 @@
       t.plainMats();
       const W = t.w, p = t.p(), tav = t.placeOf("tavern"), inv = G.ext(W).inv;
       A.setJob(p, "cook"); t.standAt(tav.x, tav.y); p.energy = 100;
-      for (const id of ["meat", "turnip", "mushroom", "berry", "wheat"]) inv[id] = 0;
+      for (const id of ["meat", "turnip", "mushroom", "berry", "wheat", "herb", "potato"]) inv[id] = 0;
       G.give(W, "meat", 2); G.give(W, "turnip", 2); G.give(W, "mushroom", 1); G.give(W, "berry", 1); G.give(W, "wheat", 1);
       const wk = A.worksOf("cook").find((x) => x.id === "stew");
       t.check(wk.steps.some((s) => s.mg === "drop") && Sims.HANDS.drop, "스튜에 재료 넣기 단계가 있다");
@@ -2322,6 +2322,12 @@
       G.finishWork(W, tav, "stew", [1, 1, 0.8, 0.8], null, null, null, ["berry"]);
       t.check(inv.thin_soup > 0 && !inv.berry, "산딸기는 멀건 국");
       t.check(G.ext(W).mixed["stew:mushroom"] === "mushroom_stew" && G.ext(W).mixed["stew:berry"] === "thin_soup", "해 본 짝이 남는다");
+      // 넣는 때: 약초는 끓을 때 넣어야 약초 스튜, 처음부터 넣으면 쓴 약초국. 버섯 · 감자를 함께 넣으면 다른 음식
+      t.check(G.mixOut(wk, [{ id: "herb", late: true }]) === "herb_stew" && G.mixOut(wk, ["herb"]) === "bitter_soup" && G.mixLook(wk, ["herb"]).bad, "약초는 끓을 때");
+      t.check(G.mixOut(wk, ["mushroom", "potato"]) === "forest_stew" && G.mixOut(wk, [{ id: "mushroom", late: true }, { id: "potato", late: true }]) === "hard_stew", "버섯 · 감자 함께");
+      G.give(W, "meat", 1); G.give(W, "turnip", 1); G.give(W, "herb", 1);
+      G.finishWork(W, tav, "stew", [1, 1, 0.8, 0.8], null, null, null, [{ id: "herb", late: true }]);
+      t.check(inv.herb_stew > 0 && G.ext(W).mixed["stew:herb|late"] === "herb_stew", "끓을 때 넣은 약초가 남는다");
       G.give(W, "meat", 1); G.give(W, "turnip", 1); const ml = inv.meal || 0;
       G.finishWork(W, tav, "stew", null);
       t.check(inv.meal > ml && inv.wheat === 1, "맡기면 요리법대로");

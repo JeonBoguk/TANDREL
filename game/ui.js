@@ -2053,7 +2053,7 @@ function codexDetail(key) {   /* 오른쪽 쪽: 큰 아이콘 · 이름 · 분�
     (() => { const vs = Object.keys(A.MATS).filter((v) => A.MATS[v].base === id && (e.codex || {})[v]); return vs.length ? [h("h3", null, "얻어 본 품종"), h("div", { class: "lines" }, vs.map((v) => h("button", { type: "button", class: "linkbtn", onclick: () => { codexSel = v; renderWin(); } }, G.ITEMS[v].name)))] : null; })(),
     ent.ways.length ? [h("h3", null, "얻은 방법"), h("div", { class: "lines" }, ent.ways.map((wy) => h("div", { class: "line" }, h("span", { class: "d" }, wy.how), h("span", { class: "t" }, wy.at.join(", ")))))] : null,
     (() => { const ws = A.CONTENT.works.filter((x) => x.mix && (x.gives || {})[id]), mx = Object.entries(e.mixed || {}).filter(([k, o]) => o === id || ws.some((x) => k.startsWith(x.id + ":")));   /* 솥에 더 넣어 본 것 */
-      return mx.length ? [h("h3", null, "솥에 더 넣어 본 것"), h("div", { class: "lines" }, mx.map(([k, o]) => h("div", { class: "line" }, h("span", { class: "d" }, k.split(":")[1].split("+").map((b) => G.ITEMS[b].name).join(" · ")), h("span", { class: "t" }, G.ITEMS[o].name))))] : null; })(),
+      return mx.length ? [h("h3", null, "솥에 더 넣어 본 것"), h("div", { class: "lines" }, mx.map(([k, o]) => h("div", { class: "line" }, h("span", { class: "d" }, (([b, t]) => b.split("+").map((x) => G.ITEMS[x].name).join(" · ") + (t ? (t === "late" ? " (끓을 때)" : " (끓기 전)") : ""))(k.split(":")[1].split("|"))), h("span", { class: "t" }, G.ITEMS[o].name))))] : null; })(),
     makes.length ? [h("h3", null, "재료"), ...makes.map((r) => needRows(Object.entries(r.needs))), makes.some((r) => r.station === "workbench") ? h("p", { class: "faint" }, "집 작업대에서 만든다.") : null] : null,
     uses.length ? [h("h3", null, "쓰이는 곳"), rgrid(uses)] : null];
 }

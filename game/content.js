@@ -169,7 +169,13 @@
       spice_stew: { name: "향신료 고기 스튜", food: 5, energy: 40, sell: 20, art: ["bowl", "#b04a2a"] },
       cheese_soup: { name: "치즈 감자 수프", food: 5, energy: 32, sell: 16, art: ["bowl", "#e0c060"] },
       mushroom_soup: { name: "버섯 우유 수프", food: 4, energy: 30, sell: 14, art: ["bowl", "#c8b090"] },
-      thin_soup: { name: "멀건 국", food: 1, energy: 6, sell: 1, art: ["bowl", "#b8b0a0"] },
+      thin_soup: { name: "멀건 국", food: 1, energy: 6, sell: 1, flop: true, art: ["bowl", "#b8b0a0"] },
+      forest_stew: { name: "버섯 감자 고기 스튜", food: 7, energy: 38, sell: 18, art: ["bowl", "#8a6034"] },
+      cheese_mushroom_soup: { name: "치즈 버섯 수프", food: 5, energy: 36, sell: 19, art: ["bowl", "#d8b868"] },
+      // 넣는 때를 그르친 것: 끓을 때 넣은 감자는 설고, 처음부터 넣은 약초는 쓰고, 처음부터 넣은 치즈는 눌어붙는다
+      hard_stew: { name: "설익은 감자 스튜", food: 3, energy: 14, sell: 4, flop: true, art: ["bowl", "#a88850"] },
+      bitter_soup: { name: "쓴 약초국", food: 2, energy: 10, heal: 1, sell: 3, flop: true, art: ["bowl", "#56603a"] },
+      scorched_soup: { name: "눌어붙은 수프", food: 2, energy: 10, sell: 2, flop: true, art: ["bowl", "#8a7a5a"] },
       // 바깥 상단이 들여오는 것 (지시서 023)
       iron_bar: { name: "쇠막대", sell: 8, art: ["blade", "#8a8f98"], hint: "바깥 상단이 들여온다" },
       blue_iron: { name: "푸른 쇠", sell: 2, art: ["rock", "#5a7a9a"], hint: "대장간에서 돌 대신 쓴다. 단단해 다루기 어렵지만 날이 오래 간다 (찾은 마을에서 난다)" },
@@ -263,14 +269,15 @@
         steps: [{ do: "craft", name: "반죽하기", mg: "rhythm", p: { beats: 8, bpm: 80 } },
           { do: "craft", name: "화덕에서 꺼내기", mg: "timing", p: { zone: [0.6, 0.74], speed: 0.8, label: "꺼낼 때" }, w: 1.5 }] },
       { id: "stew", job: "cook", name: "스튜 끓이기", mins: 90, energy: 6, needs: { meat: 1, turnip: 1 }, gives: { meal: 2 }, skill: "cooking", hint: "고기와 순무로 스튜를 끓인다",
-        mix: { mushroom: "mushroom_stew", potato: "potato_stew", herb: "herb_stew", spice: "spice_stew" },   /* 더 넣은 것 → 나오는 음식. 없는 짝은 멀건 국 */
+        mix: { mushroom: "mushroom_stew", potato: { early: "potato_stew", late: "hard_stew" }, herb: { early: "bitter_soup", late: "herb_stew" }, spice: "spice_stew",
+          "mushroom+potato": { early: "forest_stew", late: "hard_stew" } },   /* 더 넣은 것 → 나오는 음식 ({ early: 끓기 전에, late: 끓을 때 }). 없는 짝은 멀건 국 */
         steps: [{ do: "carry", name: "재료 나르기", at: "pot" },
           { do: "craft", name: "재료 넣기", mg: "drop", w: 0.5 },
           { do: "craft", name: "불 맞추기", mg: "gauge", p: { zone: [0.45, 0.65], secs: 6, label: "불 세기" }, w: 1.5 },
           { do: "craft", name: "간 맞추기", mg: "measure", p: { target: 0.45, speed: 0.4, label: "소금" } }] },
       /* 목축 산물로 하는 일 (docs/RANCH.md 6) */
       { id: "milk_stew", job: "cook", name: "우유 스튜 끓이기", mins: 80, energy: 6, needs: { milk: 1, potato: 2 }, gives: { milk_stew: 2 }, skill: "cooking", hint: "우유와 감자로 뭉근하게 끓인다",
-        mix: { cheese: "cheese_soup", mushroom: "mushroom_soup" },
+        mix: { cheese: { early: "scorched_soup", late: "cheese_soup" }, mushroom: "mushroom_soup", "cheese+mushroom": { early: "scorched_soup", late: "cheese_mushroom_soup" } },
         steps: [{ do: "carry", name: "재료 나르기", at: "pot" },
           { do: "craft", name: "재료 넣기", mg: "drop", w: 0.5 },
           { do: "craft", name: "불 맞추기", mg: "gauge", p: { zone: [0.4, 0.6], secs: 6, label: "불 세기" }, w: 1.5 },

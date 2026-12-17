@@ -4426,14 +4426,19 @@
     for (const [id, n] of Object.entries(e.inv)) if (n > 0 && ITEMS[id] && MIX_RAW.includes(mixBase(id)) && !nb.includes(mixBase(id))) out.push({ id, n: Math.min(n, 3) });
     return out;
   }
-  /** 더 넣은 것(요리법 밖의 재료)으로 나오는 음식. 없으면 null, 안 맞는 짝이면 멀건 국 */
-  function mixOut(wk, extras) {
-    if (!wk.mix || !extras.length) return null;
-    const nb = Object.keys(wk.needs || {}), key = [...new Set(extras.map(mixBase))].filter((b) => !nb.includes(b)).sort().join("+");
-    return key ? wk.mix[key] || "thin_soup" : null;
+  /* 솥에 넣은 것 하나: "id"(끓기 전) 또는 { id, late }(끓을 때) */
+  const addOf = (a) => (typeof a === "string" ? { id: a, late: false } : a);
+  /** 더 넣은 것(요리법 밖의 재료)과 넣은 때 → { out, key }. 다 끓을 때 넣었으면 late. 없는 짝은 멀건 국 */
+  function mixPick(wk, added) {
+    const nb = Object.keys(wk.needs || {}), ex = (added || []).map(addOf).filter((a) => ITEMS[a.id] && !nb.includes(mixBase(a.id)));
+    if (!wk.mix || !ex.length) return null;
+    const bases = [...new Set(ex.map((a) => mixBase(a.id)))].sort().join("+"), late = ex.every((a) => a.late), v = wk.mix[bases];
+    const out = !v ? "thin_soup" : typeof v === "string" ? v : v[late ? "late" : "early"] || "thin_soup";
+    return { out, key: bases + (v && typeof v !== "string" ? (late ? "|late" : "|early") : ""), ids: ex.map((a) => a.id) };
   }
-  /** 솥 장면의 국물 빛 */
-  const mixLook = (wk, added) => { const o = mixOut(wk, added); return o ? { col: (ITEMS[o].art || [])[1] || "#b8b0a0", bad: o === "thin_soup" } : null; };
+  const mixOut = (wk, added) => (mixPick(wk, added) || {}).out || null;
+  /** 솥 장면의 국물 빛 (그르친 것은 김이 탁하다) */
+  const mixLook = (wk, added) => { const o = mixOut(wk, added); return o ? { col: (ITEMS[o].art || [])[1] || "#b8b0a0", bad: !!ITEMS[o].flop } : null; };
   function matNeeds(w, wk) { const e = ext(w), out = {}; for (const [id, n] of Object.entries(wk.needs || {})) { const v = A.matsOf(id, wk.job).find((m) => (e.inv[m] || 0) >= n); out[v || id] = n; } return out; }
   function workCond(w, p, wk) {
     const e = ext(w), mat = A.matIn(e.ws && e.ws.wid === wk.id ? e.ws.took : matNeeds(w, wk));
@@ -4954,7 +4959,7 @@
     const g0 = p.gold;
     e.roundNight = !!ws.night; /* 밤에 시작한 일은 밤일로 센다 (경비병의 밤 순찰) */
     const quiet = ws.steps.some((s) => s.skip), wk2 = quiet && wk.effects ? { ...wk, effects: { ...wk.effects, record: undefined, fame: undefined } } : wk;   /* 일이 일어나지 않았으면 기록 · 명성도 없다 */
-    const r = finishWork(w, pl, ws.took ? { ...wk2, needs: undefined, mat: A.matIn(ws.took) } : wk2, scores, null, null, ws.auto, (ws.added || []).filter((id) => !(ws.took || {})[id]));   /* 재료는 시작할 때 이미 가져갔다 (옛 저장의 일은 끝에서 가져간다) */
+    const r = finishWork(w, pl, ws.took ? { ...wk2, needs: undefined, mat: A.matIn(ws.took) } : wk2, scores, null, null, ws.auto, (ws.added || []).filter((a) => !(ws.took || {})[addOf(a).id]));   /* 재료는 시작할 때 이미 가져갔다 (옛 저장의 일은 끝에서 가져간다) */
     if (ws.took && r.q !== undefined) ws.took = null;   /* 만들었으면 재료는 쓰였다. 못 만들었으면 아래에서 돌려받는다 */
     let text = r.text || "";
     if (ws.bare && p.gold > g0) { const cut = Math.max(1, Math.round((p.gold - g0) * 0.2)); p.gold -= cut; text += ` 맨손이라 품삯에서 ${cut}닢이 빠졌다.`; }
@@ -5000,8 +5005,8 @@
     const client = wk.client ? A.workClient(w, p, wk) : null;
     if (wk.client && !client) return { text: "손님이 없다" };
     for (const [id, n] of Object.entries(nd)) take(w, id, n);
-    const extras = (added || []).filter((id) => !(id in nd) && ITEMS[id]), mo = extras.length ? mixOut(wk, extras) : null;   /* 솥에 더 넣은 것 */
-    if (mo) { for (const id of extras) take(w, id, 1); const mk = `${wk.id}:${[...new Set(extras.map(mixBase))].sort().join("+")}`; (e.mixed = e.mixed || {})[mk] = mo; }
+    const mp = mixPick(wk, (added || []).map(addOf).filter((a) => !(a.id in nd) && has(w, a.id, 1))), mo = mp && mp.out;   /* 솥에 더 넣은 것 */
+    if (mp) { for (const id of mp.ids) take(w, id, 1); (e.mixed = e.mixed || {})[`${wk.id}:${mp.key}`] = mo; }
     const got = [];
     for (const [id, n] of Object.entries(mo ? { [mo]: Object.values(wk.gives || {})[0] || 1 } : wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${mt ? jo(mt.word, "으로/로") + " 만든 " : ""}${ITEMS[id].name} ${k}개`);
       { const sg = A.dishDone(w, p, id, g.id, mat); if (sg) log(w, `내 ${jo(sg.dish, "이/가")} 이름났다. 사람들이 찾아온다.`); }   // 대표 음식

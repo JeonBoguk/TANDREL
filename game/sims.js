@@ -275,6 +275,8 @@
   const soilOf = (s, wk) => { const t = `${s.do || ""} ${s.name || ""} ${(wk && wk.name) || ""}`; return /reap|거두|볏단|가을걷이|베기/.test(t) ? "reap" : /weed|잡초/.test(t) ? "weed" : /plant|심|씨/.test(t) ? "plant" : /water|물 주/.test(t) ? "water" : "till"; };
   /** 이 일이 내놓는 물건 (새로 생긴 일은 그 물건 그림을 다듬어 간다) */
   const giveOf = (wk) => (wk && wk.gives ? Object.keys(wk.gives)[0] : null);
+  /** 16칸 그림을 상자 안에 정수 배로만 (늘이면 칸이 고르지 않다) */
+  const iconAt = (B, im, x, y, box) => { if (!im) return; const z = 16 * Math.max(1, Math.floor(box / 16)); B.g.drawImage(im, 0, 0, 16, 16, Math.round(x + (box - z) / 2), Math.round(y + (box - z) / 2), z, z); };
   function iconImg(id) { try { return id && root.itemIcon ? root.itemIcon(id, 16) : null; } catch (e) { return null; } }
 
   const DRAW = {
@@ -511,7 +513,7 @@
       const B = bbox(ctx), shelf = (ctx.shelf || []).map((x) => ({ ...x, left: x.n })), fly = [];
       B.cxK = 0.75; B.cx = Math.round(B.W * B.cxK);   /* 왼쪽 반은 선반, 오른쪽 반 가운데에 솥 */
       const need = shelf.filter((x) => x.need).length, put = new Set();
-      let end = 0, pg = 0;
+      let end = 0, pg = 0, heat = 0.12, hissed = false;   /* 솥은 처음엔 미지근하고 점점 끓는다. 끓기 전에 넣느냐 끓을 때 넣느냐도 맛이다 */
       /* 선반: 왼쪽 반의 가운데에 한 덩어리(칸 + 다 넣었다 줄)로, 위아래도 가운데. 넘치면 ◀ ▶로 쪽을 넘긴다 (스크롤 없음, 한 쪽에 여덟까지) */
       const lay = () => { const P = B.P, g = 3 * P, bh2 = 8 * P, half = B.W / 2, wide = half - 16 * P, tall = B.H - 16 * P - bh2 - g;
         const n = Math.max(1, shelf.length), s = Math.min(Math.max(14 * P, 34), tall - g);
@@ -543,11 +545,12 @@
       if (lay().pages > 1 && !touchy()) ctx.keys([["1~8", "넣기"], ["← →", "넘기기"], ["Enter", "다 넣었다"]]);
       const stop = B.loop((dt, t) => {
         const P = B.P;
-        drawKind(B, 0, { heat: 0.2, zone: [0.4, 0.7], t, level: 0.7 });
+        heat = Math.min(0.72, heat + dt * 0.075); if (heat >= 0.4 && !hissed) { hissed = true; SOUND.hiss(); }
+        drawKind(B, 0, { heat, zone: [0.4, 0.7], t, level: 0.7 });
         vis().forEach(([it], i) => {
           const [x, y, s] = slot(i), im = iconImg(it.id);
           B.frame(x, y, s, s, it.left > 0 ? WHITE : FAINT, Math.max(1, P / 2));
-          if (im && it.left > 0) B.g.drawImage(im, 0, 0, 16, 16, Math.round(x + P), Math.round(y + P), Math.round(s - 2 * P), Math.round(s - 2 * P));
+          if (it.left > 0) iconAt(B, im, x + P, y + P, s - 2 * P);
           B.text(String(it.left), x + s - P, y + s - P, Math.max(10, 3 * P), it.left > 0 ? WHITE : DIM, "right", true);
           if (!touchy()) B.text(String(i + 1), x + P, y + 3.4 * P, Math.max(10, 3 * P), DIM);
         });
@@ -559,8 +562,8 @@
         for (let i = fly.length - 1; i >= 0; i--) {
           const f = fly[i]; f.t += dt * 2.6;
           const a = Math.min(1, f.t), x = lerp(f.x, mx - f.s / 2, a), y = lerp(f.y, my - f.s, a) - Math.sin(a * Math.PI) * 14 * P;
-          if (f.im) B.g.drawImage(f.im, 0, 0, 16, 16, Math.round(x), Math.round(y), Math.round(f.s * (1 - a * 0.4)), Math.round(f.s * (1 - a * 0.4)));
-          if (a >= 1) { fly.splice(i, 1); B.cond.mix = ctx.put(f.id) || B.cond.mix; B.hit(0.4, mx, my); B.puff(mx, my - P, WHITE, 3); }   /* 풍덩: 국물 빛이 바뀐다 */
+          iconAt(B, f.im, x, y, f.s - 2 * P);
+          if (a >= 1) { fly.splice(i, 1); B.cond.mix = ctx.put(f.id, heat >= 0.4) || B.cond.mix; B.hit(0.4, mx, my); B.puff(mx, my - P, WHITE, 3); }   /* 풍덩: 국물 빛이 바뀐다 */
         }
       });
       return () => { stop(); B.c.removeEventListener("pointerdown", tap); };
@@ -1147,7 +1150,7 @@
       const lvEase = ease * ([1.25, 1, 0.8][(s.p || {}).level ?? 1] || 1); // 단계 난이도(직업 만들기에서 고른 것)
       st.cleanup = hand.play({ box, p: s.p || {}, lv, ease: lvEase, client, vocab: extra.vocab || null, held: st.held, scene: kind, me: extra.me || null, wk, step: s,
         cond: { ...(extra.cond || {}), burst: Math.random() < 0.2 },   /* 한 판의 형편 (game.workCond). 돌발은 다섯 판에 한 번쯤 */
-        shelf: extra.shelf, put: (id) => { st.added.push(id); const lk = extra.mixLook ? extra.mixLook(st.added) : null; extra.cond = { ...(extra.cond || {}), mix: lk }; return lk; },   /* 솥에 넣은 것 */
+        shelf: extra.shelf, put: (id, late) => { st.added.push(late ? { id, late: true } : id); const lk = extra.mixLook ? extra.mixLook(st.added) : null; extra.cond = { ...(extra.cond || {}), mix: lk }; return lk; },   /* 솥에 넣은 것 */
         full, count: full ? count : null, keys: showKeys, prog: (x) => { st.part = clamp(x, 0, 1); showPct(); },
         press: (cb) => { st.pressCb = cb; }, num: (cb) => { st.numCb = cb; }, side: (cb) => { st.sideCb = cb; }, onEnter: (cb) => { st.enterCb = cb; },
         pressNow: () => st.pressCb && st.pressCb(true), sideNow: (s) => st.sideCb && st.sideCb(s),
@@ -1172,7 +1175,7 @@
       let k = 0; SOUND.done();
       stopShow = B.loop((dt) => {
         k = Math.min(1, k + dt * 2.2);
-        const P = B.P, s = Math.max(3, Math.floor(Math.min(B.W, B.H) / 40)) * (0.6 + 0.4 * k), size = 16 * s, y = lerp(B.floor - size * 0.6, B.H / 2 - size / 2 + 3 * P, k);
+        const P = B.P, s = Math.max(3, Math.floor(Math.min(B.W, B.H) / 40)) * (0.6 + 0.4 * k), size = 16 * Math.max(1, Math.round(s)),   /* 커지는 동안에도 정수 배로 */ y = lerp(B.floor - size * 0.6, B.H / 2 - size / 2 + 3 * P, k);
         if (im) B.g.drawImage(im, 0, 0, 16, 16, Math.round(B.W / 2 - size / 2), Math.round(y), Math.round(size), Math.round(size));
         if (k >= 1) B.text(title, B.W / 2, Math.min(B.H / 2 - size / 2 - 2 * P, 14 * P), Math.max(18, 6 * P), WHITE, "center", true);
       });
