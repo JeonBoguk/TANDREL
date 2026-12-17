@@ -2147,7 +2147,7 @@
         const near = pp && Math.hypot(e.x - pp[0], e.y - pp[1]) < 40;
         const hov = this.hover && this.hover.npc === e.npc;
         if (e.mark && !(e.k.sayT > 0 && e.k.say)) {   /* 그 사람이 말하는 동안은 말풍선만 */   /* 할 말이 있는 사람: 흰 말풍선 느낌표, 이름표 위로 띄운다 (도트, 1칸씩 까딱인다) */
-          const S = Math.max(1, Math.round(this.px)), bob = Math.sin(this.t * 4) > 0 ? S : 0, ox = Math.round(sx - 4.5 * S), oy = Math.round(sy - 17 * S - bob);
+          const S = Math.max(1, Math.round(this.px)), bob = Math.sin(this.t * 4) > 0 ? S : 0, ox = Math.round(sx - 4.5 * S), oy = Math.round(sy - 14.5 * S - bob);
           MARK.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const c = MARK_C[row[i]]; if (c) { ctx.fillStyle = c; ctx.fillRect(ox + i * S, oy + j * S, S, S); } } });
         }
         else if (e.k.gazeEnd > Date.now() && e.k.gazeAt !== undefined && w.npcs[e.k.gazeAt]) { const b = thoughtBubble(w.npcs[e.k.gazeAt]), q = Math.max(1, Math.round(this.px / 2)); ctx.imageSmoothingEnabled = false; ctx.drawImage(b, Math.round(sx - 10 * q), Math.round(sy - 2 - b.height * q), b.width * q, b.height * q); }   /* 032 눈치: 마음에 둔 사람 얼굴 */
