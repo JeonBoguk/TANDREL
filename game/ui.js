@@ -139,7 +139,7 @@ function frame(now) {
     }
     if (playing() && !busy()) { const a = G.gearAskNow(W); if (a) { deal = { ...a, v: a.ask + 10, step: "ask" }; path = []; keys.clear(); renderTalk(); } }   /* 주민이 설비를 맞추러 왔다 */
     if (playing() && !busy() && e.ws) { const g = G.wsTakeGame(W); if (g) { thinkT = 0; $("#think").hidden = true; bmenu = { pl: g.pl, pick: "sim", sim: g.wk, result: null, anywhere: true }; path = []; keys.clear(); renderTalk(); } }   /* 일 단계: 미니게임 차례 (손맛은 일터 앞에서) */
-    const marks = new Set([...W.episodes.map((x) => x.who), ...e.missions.filter((m) => !m.done).flatMap((m) => [m.to, m.b, m.target])].filter((x) => x !== null && x !== undefined));
+    const marks = new Set([...W.episodes.map((x) => x.who), ...e.missions.filter((m) => !m.done).flatMap((m) => [m.to, m.b, m.target, m.tell ? m.mentor : null])].filter((x) => x !== null && x !== undefined));
     const navM = playing() && e.nav ? e.missions.find((m) => m.id === e.nav && !m.done) : null;
     if (e.nav && !navM) e.nav = null; // 끝난 미션의 길 안내는 멈춘다
     const rGoal = playing() ? G.roundGoal(W) || G.wsGoal(W) : null;
