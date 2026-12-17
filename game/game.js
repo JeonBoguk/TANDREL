@@ -3551,7 +3551,7 @@
     if (id === "t_give") {
       const n = pu.carry || 0; if (!n) return "넘길 표본이 없다.";
       pu.samples += n; pu.carry = 0; const g = n * 2; p.gold += g; A.addXp(p, k, n * 2); if (L) adjust(L, p.id, n);
-      return `${jo(lord, "이/가")} 표본 ${n}개를 하나씩 들여다보고 장부에 적었다. 품삯 금화 ${g}닢 (표본 ${Math.min(pu.samples, PUPIL.samples)}/${PUPIL.samples}).${pupilReady(pu) ? " “이만하면 수습을 마쳐도 되겠어요.”" : ""}`;
+      return `${jo(lord, "이/가")} 표본 ${n}개를 장부에 적었다. 금화 ${g}닢 (표본 ${Math.min(pu.samples, PUPIL.samples)}/${PUPIL.samples}).${pupilReady(pu) ? " “이만하면 수습을 마쳐도 되겠어요.”" : ""}`;
     }
     if (id === "t_grad") {
       if (!pupilReady(pu)) return "아직 수습을 마칠 때가 아니다.";
@@ -3560,7 +3560,7 @@
       const m = ms(); if (m) m.done = true;
       w.record("career", `${jo(p.name, "이/가")} ${E.tower}의 수습을 마치고 어엿한 마법사가 되었다`, { actor: p.id, target: L ? L.id : null, town: pl.town, imp: 4, wr: 0.4, data: { from: pu.from, to: "mage", tower: el } });
       if (e.pupilStory && root.Story) { delete e.pupilStory; root.Story.beginStory(w, true); } // 마을에서 마법사로 첫 걸음
-      return `${jo(lord, "이/가")} 탑의 문장이 새겨진 지팡이 끈을 매어 주었다. 이제 나는 ${E.tower}의 마법사다. 마을에서는 신전 곁방에서 등불·결계 일을 맡는다.`;
+      return `${jo(lord, "이/가")} 탑의 문장이 새겨진 지팡이 끈을 매어 주었다. 이제 나는 ${E.tower}의 마법사다.`;
     }
     if (id === "t_quit") {
       const back = JOBS[pu.from] && pu.from !== "mage" ? pu.from : "farmer";

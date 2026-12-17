@@ -3,7 +3,7 @@
 .mirbox { position: relative; flex: 1; min-height: 0; display: flex; }
 .mirfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mirfoot .wbtn.gold { min-width: 120px; }
-.mirback { width: 40px; height: 36px; padding: 0; background: none; border: 0; font-family: "Galmuri14", var(--pix); font-size: 30px; font-weight: 700; line-height: 1; color: #3a2416; cursor: pointer; }
+.mirback { width: 40px; height: 36px; padding: 0; background: none; border: 0; font-family: var(--pix); font-size: 30px; font-weight: 700; line-height: 1; color: #3a2416; cursor: pointer; }
 .mirback:hover { color: #6b3f10; }
 .dicebtn { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; background: none; border: 0; cursor: pointer; }
 .dicebtn:hover img { transform: rotate(-12deg); }
@@ -211,7 +211,7 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .slot[aria-pressed="true"] { border: 2px solid var(--accent); }
 .slot .k { position: absolute; top: 1px; left: 3px; font-size: 12px; color: var(--text-3); font-family: var(--pix); }
 .hotbar .sep { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--line); flex: none; }
-.slot.skill .sk { font-family: "Galmuri14", var(--pix); font-size: 15px; font-weight: 700; }
+.slot.skill .sk { font-family: var(--pix); font-size: 15px; font-weight: 700; }
 .skillkeys { display: grid; gap: 4px; }
 .slot .n { position: absolute; bottom: 0; right: 3px; font-size: 12px; font-variant-numeric: tabular-nums; font-family: var(--pix); }
 .slot .n.can { bottom: 3px; right: 3px; padding: 0 3px; border-radius: 3px; background: #f3e7c8; border: 1px solid #6b5a44; color: #3a2a20; font-weight: 700; font-size: 12px; line-height: 13px; font-family: var(--pix); }   /* 물뿌리개 남은 물: 잘 보이게 작은 딱지 */
@@ -367,7 +367,7 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .win .title { font-size: 15px; color: var(--text); padding: 6px 12px; font-family: "Galmuri14", var(--pix); }
 .win .x { background: none; border: 0; color: var(--text-2); min-height: var(--tap); padding: 0 6px; }
 .win .body { flex: 1 1 auto; min-height: 0; padding: 12px 14px; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.win h3 { font-size: 15px; font-weight: 700; margin: 12px 0 6px; font-family: "Galmuri14", var(--pix); }
+.win h3 { font-size: 15px; font-weight: 700; margin: 12px 0 6px; font-family: var(--pix); }
 .tabs { flex: none; display: flex; gap: 2px; padding: 6px 10px 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .tab { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 10px; min-height: var(--tap); color: var(--text-2); display: flex; gap: 6px; align-items: center; font-size: 12px; font-family: var(--pix); }
 .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
@@ -634,7 +634,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 .spread .page { background: url(ui/ruled.png) 0 8px / 4px 24px repeat; }
 .pghead { text-align: center; font-family: var(--pix); font-size: 24px; font-weight: 700; line-height: 1.3; color: #3a2416; border-bottom: 2px solid #3a2416; padding: 6px 0 4px; margin: 0 8px 12px; position: relative; }
 .pghead > span + * { position: absolute; right: 0; bottom: 6px; font-size: 12px; font-weight: 400; font-family: var(--pix); }
-.win .wbtn { font-family: "Galmuri14", var(--pix); font-size: 15px; font-weight: 700; min-height: 44px; padding: 0 12px; border: 10px solid transparent; border-image: url(ui/btn.png) 5 fill / 10px stretch; border-radius: 0; background: none; color: #3a2416; image-rendering: pixelated; }
+.win .wbtn { font-family: var(--pix); font-size: 15px; font-weight: 700; min-height: 44px; padding: 0 12px; border: 10px solid transparent; border-image: url(ui/btn.png) 5 fill / 10px stretch; border-radius: 0; background: none; color: #3a2416; image-rendering: pixelated; }
 .win .wbtn.gold, .win .wbtn.primary { color: #3a2416; border-image-source: url(ui/btn_on.png); }
 .win .wbtn.danger { color: var(--danger); }
 .win .wbtn:active { transform: translateY(1px); }
@@ -1056,7 +1056,7 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .cxdetail .needs { display: flex; flex-wrap: wrap; gap: 4px; }
 .cxhead { display: flex; gap: 10px; align-items: center; }
 .cxhead canvas { image-rendering: pixelated; }
-.cxhead .nm { font-size: 15px; font-weight: 700; font-family: "Galmuri14", var(--pix); }
+.cxhead .nm { font-size: 15px; font-weight: 700; font-family: var(--pix); }
 @media (max-width: 760px) and (min-height: 501px) {
   .codex { grid-template-columns: minmax(0, 1fr); }
   .cxdetail { order: -1; position: static; }
@@ -1341,7 +1341,7 @@ canvas[data-p2d="1"] { image-rendering: auto !important; }
 .touch .slot[aria-pressed="true"] { border-width: 12px; border-image-width: 12px; }
 .touch .slot canvas { width: 32px !important; height: 32px !important; }
 .touch .slot .n { font-size: 12px; bottom: -10px; right: -8px; font-family: var(--pix); }
-.touch .slot.more { font-family: "Galmuri14", var(--pix); font-size: 15px; font-weight: 700; color: #6b4528; line-height: 1; }
+.touch .slot.more { font-family: var(--pix); font-size: 15px; font-weight: 700; color: #6b4528; line-height: 1; }
 .touch.fighting .hotbar { display: none; }
 .touch .book { top: calc(var(--dot) * 98px + 18px + env(safe-area-inset-top, 0px)); bottom: auto; right: max(10px, env(safe-area-inset-right, 0px)); width: 52px; height: 50px; }
 .rotate { display: none; }
@@ -1356,16 +1356,16 @@ canvas[data-p2d="1"] { image-rendering: auto !important; }
 .titlescreen { display: flex; background: radial-gradient(ellipse at center, rgba(20, 12, 6, 0.15), rgba(20, 12, 6, 0.65)); padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
 .ttbox { margin: auto; width: min(420px, 100%); display: flex; flex-direction: column; align-items: stretch; gap: 22px; }
 .tlogo { text-align: center; }
-.tl1 { font-family: "Galmuri14", var(--pix); font-size: 60px; font-weight: 700; letter-spacing: 0.06em; line-height: 1.1; color: #f4e6c4; text-shadow: 0 4px 0 #3a2416, 3px 0 0 #3a2416, -3px 0 0 #3a2416, 0 -3px 0 #3a2416, 3px 3px 0 #3a2416, -3px 3px 0 #3a2416; }
+.tl1 { font-family: var(--pix); font-size: 60px; font-weight: 700; letter-spacing: 0.06em; line-height: 1.1; color: #f4e6c4; text-shadow: 0 4px 0 #3a2416, 3px 0 0 #3a2416, -3px 0 0 #3a2416, 0 -3px 0 #3a2416, 3px 3px 0 #3a2416, -3px 3px 0 #3a2416; }
 .tl0 { font-family: var(--pix); font-size: 12px; letter-spacing: 0.5em; color: #e0c98f; margin-top: 6px; text-shadow: 0 2px 0 #3a2416; }
 .tl2 { font-family: var(--pix); font-size: 12px; color: #fff4dc; margin-top: 8px; text-shadow: 0 1px 0 #3a2416, 1px 0 0 #3a2416, -1px 0 0 #3a2416; }
 .tmenu { gap: 8px; width: min(280px, 100%); margin: 0 auto; }
-.titlescreen .tbtn { min-height: 46px; padding: 6px 16px; border: 8px solid transparent; border-image: url(ui/btn.png) 6 fill / 8px stretch; border-radius: 0; background: none; image-rendering: pixelated; font-family: "Galmuri14", var(--pix); font-size: 15px; font-weight: 700; color: #3a2416; align-items: center; text-align: center; }
+.titlescreen .tbtn { min-height: 46px; padding: 6px 16px; border: 8px solid transparent; border-image: url(ui/btn.png) 6 fill / 8px stretch; border-radius: 0; background: none; image-rendering: pixelated; font-family: var(--pix); font-size: 24px; font-weight: 700; color: #3a2416; align-items: center; text-align: center; }
 .titlescreen .tbtn:hover, .titlescreen .tbtn:focus-visible { border-image-source: url(ui/btn_on.png); }
 .titlescreen .tbtn.gold { border-image-source: url(ui/btn_on.png); color: #3a2416; }
 .titlescreen .tbtn small, .titlescreen .tbtn.gold small { font-size: 12px; font-weight: 400; color: #6b4528; font-family: var(--pix); }
 .titlescreen .tpanel { border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; border-radius: 0; background: none; image-rendering: pixelated; color: #3a2416; max-height: none; overflow: visible; padding: 14px 18px; }
-.titlescreen .tpanel h3 { font-family: "Galmuri14", var(--pix); font-size: 15px; }
+.titlescreen .tpanel h3 { font-family: var(--pix); font-size: 24px; }
 @media (max-height: 500px) {
   .ttbox { width: min(720px, 100%); flex-direction: row; align-items: center; gap: 36px; }
   .tlogo { flex: 1; }

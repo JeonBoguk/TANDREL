@@ -2572,7 +2572,7 @@ function winBorn() {
   }
   if (iv.step === "look") return winMirror(say, back);
   // 5) 마무리: 당장 일을 정하지 않는다. 며칠 이것저것 거들어 보고 고른다 (마법사는 여기서 고르는 일이 아니다: 마탑에서)
-  return [say(`먹고살 일은 차차 정합시다. 처음 온 사람이 무엇이 맞는지 어찌 알겠소. 며칠 마을 일을 이것저것 거들어 보시오. 내가 이어 주리다. 여관에 방 하나를 내주겠소. 오늘부터 ${iv.name}${jo(iv.name, "은/는").slice(iv.name.length)} ${T.name} 사람이오.`),
+  return [say(`먹고살 일은 며칠 거들어 보고 정합시다. 방은 여관에 내주겠소. 오늘부터 ${iv.name}${jo(iv.name, "은/는").slice(iv.name.length)} ${T.name} 사람이오.`),
     h("button", { class: "wbtn gold full", type: "button", onclick: () => { const o = { name: iv.name, race: iv.race, job: "hand", town: iv.town, gender: iv.gender, look: iv.look }; iv = null; birth(o); } }, `${T.name}에서 살기 시작하기`), back];
 }
 /* 일손이 제 일을 정하는 창: 거들어 본 일이 먼저 나온다. 마법사는 없다(마탑에서 된다) */
