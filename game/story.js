@@ -448,16 +448,16 @@
     say = say || ((k, t) => { if (k !== "me") G.log(w, k === "npc" ? `${who}: “${t}”` : t, "good"); });
     if (m.tell === "begin") { m.tell = null; m.base = tallyOf(w); say("npc", m.first); return true; }
     m.tell = null; if (!st) return false;
-    p.gold += st.reward; m.step += 1; m.base = tallyOf(w); say("sys", `금화 ${st.reward}닢을 받았다.`);
+    p.gold += st.reward; m.step += 1; m.base = tallyOf(w);
     const next = steps[m.step];
     if (next && next.kit) for (const [id, k] of Object.entries(next.kit)) G.give(w, id, k, "받기", who);
     if (next && next.pick) EX(w).jobPick = true; // 직업 고르는 창을 띄운다 (ui)
-    if (next) say("npc", next.say);
+    if (next) { say("npc", next.say); say("sys", `금화 ${st.reward}닢을 받았다.`); }
     else {
       m.done = true; p.fame += 2;
       w.record("quest", `${jo(p.name, "이/가")} ${w.towns[p.town].name}에서 ${(A.JOBS[m.job] || {}).name || ""}로서 첫 걸음을 뗐다`, { actor: p.id, target: m.mentor, town: p.town, imp: 3, sent: 3, wr: 0.2 });
       if (m.mentor !== null && w.npcs[m.mentor]) adjust(w.npcs[m.mentor], p.id, 10);
-      say("npc", "이제 제 몫을 하는구먼. 한 주쯤 지나면 마을 사람들이 너를 어떻게 볼지 정해져."); say("sys", "첫 걸음을 다 마쳤다 (명성 +2)");
+      say("npc", "이제 제 몫을 하는구먼. 한 주쯤 지나면 마을 사람들이 너를 어떻게 볼지 정해져."); say("sys", `첫 걸음을 다 마쳤다 (금화 ${st.reward}, 명성 +2)`);
       beginArc(w, m.mentor);
     }
     return true;
@@ -733,6 +733,7 @@
     for (const ap of (w.appts || []).filter((a) => a.state === "planned" && (a.a === p.id || a.b === p.id))) {
       const n = w.npcs[ap.a === p.id ? ap.b : ap.a], m = e.missions.find((x) => !x.done && x.type === "appt" && x.appt === ap.id);
       const late = w.day > ap.day || (w.day === ap.day && h >= ap.hour + 2);
+      if (m && w.day === ap.day && !ap.rung && h >= ap.hour - 0.5 && h < ap.hour) { ap.rung = true; G.log(w, `30분 뒤 ${ap.hour}시, ${A.apptText(ap)} 약속 · ${n.name}`, "good", `remind:${m.id}`); }   /* 약속 30분 전 알림 (설정에서 끌 수 있다) */
       const k = G.walkers.get(n.id), near = k && w.day === ap.day && h >= ap.hour && Math.hypot(k.x - w.ppos.x, k.y - w.ppos.y) < 5;
       if (near) {
         ap.state = "kept"; adjust(n, p.id, 8); p.fame += 0;
@@ -3024,7 +3025,7 @@
     return out.sort((a, b) => b.e.imp - a.e.imp || b.e.day - a.e.day).slice(0, n);
   }
 
-  const Story = { engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, earlyVisits, storyTick, storyReport, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
+  const Story = { engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, earlyVisits, storyTick, storyReport, checkAppts, apptMission, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
     onKill, onItem, onWork, onHitNPC, onArrest, onEnterTown, talk, toMenu, findOpt, talksOf, topicsOf, talky, valueOf, repOf, repGroups, endTalk, tone, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
     onEpisode: null, onOpenTalk: null, onMission: null };
   root.Story = Story;

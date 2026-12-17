@@ -2332,6 +2332,17 @@
       G.finishWork(W, tav, "stew", null);
       t.check(inv.meal > ml && inv.wheat === 1, "맡기면 요리법대로");
     } },
+    { id: "apptremind", name: "약속 30분 전 알림: 한 번만, 길 안내가 그 약속으로", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), logs = [], L0 = G.onLog; G.onLog = (x, tone, kind) => logs.push([x, tone, kind]);
+      try {
+        const n = t.npcs((x) => A.isAdult(x) && x.town === p.town)[0]; W.appts = (W.appts || []).filter((a) => a.a !== p.id && a.b !== p.id && a.a !== n.id && a.b !== n.id);
+        W.clock = (17 - 6) * 60; const ap = A.makeAppt(W, n, p, { act: "meal", day: W.day, hour: 18 }), m = S.apptMission(W, n, ap);
+        S.checkAppts(W); t.check(!logs.some(([, , k]) => /^remind/.test(k || "")), "한 시간 전엔 아직 울리지 않는다");
+        W.clock = (17.6 - 6) * 60; S.checkAppts(W); S.checkAppts(W);
+        const r = logs.filter(([, , k]) => /^remind/.test(k || ""));
+        t.check(r.length === 1 && r[0][2] === `remind:${m.id}` && /18시/.test(r[0][0]) && r[0][0].includes(n.name), `30분 전에 한 번: ${r[0] && r[0][0]}`);
+      } finally { G.onLog = L0; }
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
@@ -2795,7 +2806,7 @@
         G.faint(W, "시험 중 쓰러졌다."); t.check(logs.some(([x, , k]) => k === "life" && x.includes("쓰러졌다")), "쓰러지면 삶을 바꾸는 일(화면을 어둡게)");
         const e = G.ext(W); e.wanted.level = 1; e.wanted.lastSeen = G.absMin(W) - 999; e.wanted.town = p.town; G.tick(W, 1);
         t.check(logs.some(([x, , k]) => k === "mail:green" && x.includes("수배가 풀렸다")), "수배가 풀리면 초록 봉투");
-        t.check(logs.every(([, , k]) => !k || k === "life" || k === "tell" || /^mail:(red|gold|blue|green)$/.test(k)), "알림 종류는 봉투 네 색·삶의 일·선배의 한 줄뿐");
+        t.check(logs.every(([, , k]) => !k || k === "life" || k === "tell" || /^mail:(red|gold|blue|green)$/.test(k) || /^remind:\d+$/.test(k)), "알림 종류는 봉투 네 색·삶의 일·선배의 한 줄뿐");
         let placed = null; G.onPlace = (nm) => { placed = nm; }; p.outside = true; G.move(W, 0.01, 0, 0.05, false);
         t.check(!G.townAt || placed === null || placed === W.towns[p.town].name, "마을에 들어서면 장소 띠로 이름을 알린다");
         if (placed === null) t.note("이 자리에서는 마을 경계를 넘지 않아 장소 띠는 확인하지 못했다");

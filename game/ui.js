@@ -84,7 +84,7 @@ function loadAuto() { // 옛 자동 저장을 저장 칸 하나로 옮긴다
 }
 // ---- 설정 (이 브라우저에만 저장)
 const SETTINGS_KEY = "asteria.settings.v1";
-let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1, keys: 2, ctlV: 2, stickFixed: 0, clockMap: 0 };   /* keys 2: 마우스(오른쪽 클릭 하나로 걷기 · 하기 · 공격, Q·W·E 마법, 롤 방식), 0: 방향키 + A·S·D 마법, 1: WASD + J·K·L 마법 */
+let settings = { speed: 1, autosave: 90, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1, keys: 2, ctlV: 2, stickFixed: 0, clockMap: 0, remind: 1 };   /* keys 2: 마우스(오른쪽 클릭 하나로 걷기 · 하기 · 공격, Q·W·E 마법, 롤 방식), 0: 방향키 + A·S·D 마법, 1: WASD + J·K·L 마법 */
 try { Object.assign(settings, JSON.parse(store.get(SETTINGS_KEY)) || {}); } catch (e) {}
 if (settings.ctlV !== 2) { settings.keys = 2; settings.ctlV = 2; }   /* 2026-12-08 PC 조작을 마우스 방식으로 (사용자 결정): 예전에 저장한 설정도 한 번 옮긴다. 키보드 방식은 설정에서 다시 고른다 */
 const mouseMode = () => settings.keys === 2;
@@ -2702,6 +2702,7 @@ window.addEventListener("pagehide", () => { if (W) autosave(); });   /* 사파�
 G.onLog = (text, tone, kind) => {   /* 엔진이 붙인 kind로 모양을 고른다 (game.js log) */
   if (tone === "quiet" || !text) return;
   if (!kind && sayNear(text)) return;   /* 가까이 있는 사람의 짧은 말은 머리 위 말풍선 */
+  if (kind && kind.startsWith("remind")) { if (settings.remind === 0) return; G.ext(W).nav = +kind.split(":")[1]; sfx("bell"); tellLine(text); return; }   /* 약속 30분 전: 아래 한 줄 + 종소리, 길 안내를 약속으로 */
   if (kind === "life") lifeFromLog(text, tone); else if (kind === "tell") tellLine(text); else if (kind && kind.startsWith("mail")) post({ t: text, seal: kind.split(":")[1] || "blue" }); else toast(text, tone);
 };
 G.onPlace = (name) => placeBand(name);
@@ -2718,7 +2719,9 @@ function sfx(kind) {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume();
     const t = AC.currentTime, out = AC.createGain(); out.connect(AC.destination);
     const noise = (dur) => { const n = AC.createBuffer(1, Math.floor(AC.sampleRate * dur), AC.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = AC.createBufferSource(); s.buffer = n; return s; };
-    if (kind === "whoosh") {   /* 바람: 걸러 낸 잡음이 높은 데서 낮은 데로 */
+    if (kind === "bell") {   /* 약속 알림: 맑은 두 음 */
+      [0, 0.18].forEach((d, i) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = i ? 1320 : 990; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.14, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.5); o.connect(g); g.connect(AC.destination); o.start(t + d); o.stop(t + d + 0.52); });
+    } else if (kind === "whoosh") {   /* 바람: 걸러 낸 잡음이 높은 데서 낮은 데로 */
       const s = noise(0.16), f = AC.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.2; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.15);
       out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.16, t + 0.03); out.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
       s.connect(f); f.connect(out); s.start(t); s.stop(t + 0.17);
@@ -3038,6 +3041,7 @@ function renderTitle() {
       row("화면 흔들림", sel("shake", [[1, "보통"], [0.5, "약하게"], [0, "끄기"]])),
       row("번쩍임", sel("flash", [[1, "켜기"], [0, "끄기"]])),
       row("소리", sel("sound", [[1, "켜기"], [0, "끄기"]])),
+      row("약속 30분 전 알림", sel("remind", [[1, "켜기"], [0, "끄기"]])),
       row("조작", sel("keys", [[2, "마우스 우클릭으로 걷기 · 하기 · Q W E 마법"], [0, "방향키로 걷기 · A S D 마법"], [1, "WASD로 걷기 · J K L 마법"]])),
       row("휴대폰 막대", sel("stickFixed", [[0, "누른 곳에 생기기"], [1, "한 자리에 두기"]])),
       h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."));
