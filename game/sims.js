@@ -509,19 +509,20 @@
     // ---------------------------------------------------------------- 재료 넣기 (솥 옆 선반에서 솥으로. 요리법에 없는 것도 넣을 수 있다)
     drop: { name: "재료 넣기", how: "선반의 재료를 눌러 솥에 넣는다. 다 넣었으면 Enter", play(ctx) {
       const B = bbox(ctx), shelf = (ctx.shelf || []).map((x) => ({ ...x, left: x.n })), fly = [];
-      B.cxK = 0.68; B.cx = Math.round(B.W * B.cxK);
+      B.cxK = 0.75; B.cx = Math.round(B.W * B.cxK);   /* 왼쪽 반은 선반, 오른쪽 반 가운데에 솥 */
       const need = shelf.filter((x) => x.need).length, put = new Set();
       let end = 0, pg = 0;
-      /* 선반: 칸 크기는 그대로, 판에 들어가는 만큼만 한 쪽에. 넘치면 ◀ ▶로 쪽을 넘긴다 (스크롤 없음, 한 쪽에 여덟까지) */
-      const lay = () => { const P = B.P, s = Math.max(13 * P, 30), g = 3 * P, wide = B.cx - 20 * P, tall = B.floor - B.top - 12 * P;
-        const c = Math.max(1, Math.floor((wide + g) / (s + g))), r = Math.max(1, Math.floor((tall + g) / (s + g)));
-        const per = Math.min(8, c * r), pages = Math.max(1, Math.ceil(shelf.length / per)), cc = Math.min(c, per);
-        return { s, g, c: cc, r: Math.ceil(Math.min(per, shelf.length) / cc) || 1, per, pages }; };
+      /* 선반: 왼쪽 반의 가운데에 한 덩어리(칸 + 다 넣었다 줄)로, 위아래도 가운데. 넘치면 ◀ ▶로 쪽을 넘긴다 (스크롤 없음, 한 쪽에 여덟까지) */
+      const lay = () => { const P = B.P, g = 3 * P, bh2 = 8 * P, half = B.W / 2, wide = half - 16 * P, tall = B.H - 16 * P - bh2 - g;
+        const n = Math.max(1, shelf.length), s = Math.min(Math.max(14 * P, 34), tall - g);
+        const c = Math.max(1, Math.min(4, Math.floor((wide + g) / (s + g)))), r = Math.max(1, Math.min(2, Math.floor((tall + g) / (s + g))));
+        const per = Math.min(8, c * r), pages = Math.max(1, Math.ceil(n / per)), cc = Math.min(c, n), rr = Math.ceil(Math.min(per, n) / cc);
+        const gw = Math.max(cc * (s + g) - g, 34 * P), gh = rr * (s + g) + bh2;
+        return { s, g, c: cc, r: rr, per, pages, bh2, x0: Math.round((half - gw) / 2), y0: Math.round((B.H - gh) / 2), gw }; };
       const vis = () => { const L = lay(); pg = Math.min(pg, L.pages - 1); return shelf.map((it, i) => [it, i]).slice(pg * L.per, (pg + 1) * L.per); };
-      const slot = (j) => { const P = B.P, L = lay(); return [5 * P + (j % L.c) * (L.s + L.g), B.top + Math.floor(j / L.c) * (L.s + L.g), L.s]; };
-      const rowY = () => { const L = lay(); return B.top + L.r * (L.s + L.g); };
-      const doneBtn = () => { const P = B.P, L = lay(), w0 = Math.max(30 * P, L.c * (L.s + L.g) - L.g), ar = L.pages > 1 ? 9 * P : 0; return [5 * P + ar, rowY(), w0 - 2 * ar, 8 * P]; };
-      const arrows = () => { const P = B.P, L = lay(); if (L.pages < 2) return []; const [bx, by, bw2] = doneBtn(); return [[-1, bx - 9 * P, by], [1, bx + bw2 + P, by]]; };
+      const slot = (j) => { const L = lay(), cw = L.c * (L.s + L.g) - L.g; return [L.x0 + (L.gw - cw) / 2 + (j % L.c) * (L.s + L.g), L.y0 + Math.floor(j / L.c) * (L.s + L.g), L.s]; };
+      const doneBtn = () => { const P = B.P, L = lay(), ar = L.pages > 1 ? 10 * P : 0; return [L.x0 + ar, L.y0 + L.r * (L.s + L.g), L.gw - 2 * ar, L.bh2]; };
+      const arrows = () => { const P = B.P, L = lay(); if (L.pages < 2) return []; const [, by] = doneBtn(); return [[-1, L.x0, by], [1, L.x0 + L.gw - 8 * P, by]]; };
       const flip = (d) => { const L = lay(), n = clamp(pg + d, 0, L.pages - 1); if (n !== pg) { pg = n; SOUND.tick(); } };
       const mouth = () => [B.cx, B.floor - 3 * B.P - bh("pot") * B.P];
       const drop = (i) => {
