@@ -7,15 +7,18 @@
   const { T, O, MAP, MW, MH } = G;
   const RGT = (x, y) => { const t = MAP.getT(x, y); return t === T.BRIDGE && G.creekCross && G.creekCross(x, y) ? T.WATER : t; };   /* 마을 곁 냇물 건너는 자리는 물로 그리고 그 위에 징검돌 · 다리 그림을 얹는다 (docs/TOWN_GROWTH.md 13) */
   const TS = 16, RES = 2;
-  /* 할 말 표시: 작은 흰 말풍선 안 붉은 느낌표 (7×7, 테두리 · 아래 꼬리) */
+  /* 할 말 표시: 흰 말풍선 안 붉은 느낌표 (9×10, 둘레 여백 · 테두리 · 아래 꼬리) */
   const MARK = [
-    ".#####.",
-    "#wwrww#",
-    "#wwrww#",
-    "#wwwww#",
-    "#wwrww#",
-    ".##w##.",
-    "...#...",
+    ".#######.",
+    "#wwwwwww#",
+    "#wwwrwww#",
+    "#wwwrwww#",
+    "#wwwrwww#",
+    "#wwwwwww#",
+    "#wwwrwww#",
+    "#wwwwwww#",
+    ".###w###.",
+    "....#....",
   ];
   const MARK_C = { "#": "#2a2226", w: "#fff8ec", r: "#c0402a" };
 
@@ -2143,8 +2146,8 @@
         const [sx, sy] = P(e.x, e.y - 30);
         const near = pp && Math.hypot(e.x - pp[0], e.y - pp[1]) < 40;
         const hov = this.hover && this.hover.npc === e.npc;
-        if (e.mark) {   /* 할 말이 있는 사람: 흰 말풍선 느낌표, 이름표 위로 띄운다 (도트, 1칸씩 까딱인다) */
-          const S = Math.max(1, Math.round(this.px)), bob = Math.sin(this.t * 4) > 0 ? S : 0, ox = Math.round(sx - 3.5 * S), oy = Math.round(sy - 15 * S - bob);
+        if (e.mark && !(e.k.sayT > 0 && e.k.say)) {   /* 그 사람이 말하는 동안은 말풍선만 */   /* 할 말이 있는 사람: 흰 말풍선 느낌표, 이름표 위로 띄운다 (도트, 1칸씩 까딱인다) */
+          const S = Math.max(1, Math.round(this.px)), bob = Math.sin(this.t * 4) > 0 ? S : 0, ox = Math.round(sx - 4.5 * S), oy = Math.round(sy - 17 * S - bob);
           MARK.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const c = MARK_C[row[i]]; if (c) { ctx.fillStyle = c; ctx.fillRect(ox + i * S, oy + j * S, S, S); } } });
         }
         else if (e.k.gazeEnd > Date.now() && e.k.gazeAt !== undefined && w.npcs[e.k.gazeAt]) { const b = thoughtBubble(w.npcs[e.k.gazeAt]), q = Math.max(1, Math.round(this.px / 2)); ctx.imageSmoothingEnabled = false; ctx.drawImage(b, Math.round(sx - 10 * q), Math.round(sy - 2 - b.height * q), b.width * q, b.height * q); }   /* 032 눈치: 마음에 둔 사람 얼굴 */
