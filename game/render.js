@@ -2331,7 +2331,7 @@
     iconCache.set(id, c);
     return c;
   }
-  root.itemIcon = (id, size = 24) => { const src = itemIconCanvas(id), c = document.createElement("canvas"); c.width = 16; c.height = 16; c.getContext("2d").drawImage(src, 0, 0); c.className = "icon"; c.style.width = size + "px"; c.style.height = size + "px"; c.setAttribute("aria-hidden", "true"); return c; };
+  root.itemIcon = (id, size = 24) => { const src = itemIconCanvas(id), c = document.createElement("canvas"); c.width = 16; c.height = 16; c.getContext("2d").drawImage(src, 0, 0); c.className = "icon"; const z = 16 * Math.max(1, Math.round(size / 16)); c.style.width = z + "px"; c.style.height = z + "px";   /* 16칸 그림은 정수 배로만 */ c.setAttribute("aria-hidden", "true"); return c; };
   root.WorldView = View;
   /* 나라 깃발 · 마을 휘장 (docs/UI_TOWN_PICK.md): 칸에 색을 찍고 둘레에 짙은 외곽선. 그림은 Art16.CHARGES(12×12) */
   function pxCanvas(w, hh, paint, scale) {
@@ -2365,7 +2365,7 @@
   root.drawPerson = (n, dir, scale, isPlayer) => { const L = lookOf(n, isPlayer), big = ART && ART.personFrame32, src = big ? person32(n, L, dir || "down", 0) : person16(n, L, dir || "down", 0), c = document.createElement("canvas");
     const [sx, sy, sw, sh] = big && src.width >= 88 ? [24, 18, 40, 62] : [0, 0, src.width, src.height];   /* 32×48 그림 둘레의 빈 칸을 잘라 사람만 */
     c.width = sw; c.height = sh; c.getContext("2d").drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh); c.style.width = sw * (scale || 1) + "px"; c.style.height = sh * (scale || 1) + "px"; c.style.imageRendering = "pixelated"; return c; };
-  root.drawPortrait = (n, size, isPlayer) => { if (root.Portrait2D && root.Portrait2D.enabled) { const L = lookOf(n, isPlayer); return root.Portrait2D.renderCanvas(n, L, look32(n, L), size, portrait(n, isPlayer)); } const src = portrait(n, isPlayer), c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); c.style.width = size + "px"; c.style.height = size + "px"; c.style.imageRendering = "pixelated"; return c; };
+  root.drawPortrait = (n, size, isPlayer) => { if (root.Portrait2D && root.Portrait2D.enabled) { const L = lookOf(n, isPlayer); return root.Portrait2D.renderCanvas(n, L, look32(n, L), size, portrait(n, isPlayer)); } const src = portrait(n, isPlayer), c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); const u = src.width / 2, z = u * Math.max(1, Math.round(size / u)); c.style.width = z + "px"; c.style.height = z + "px";   /* 얼굴 그림(28칸 · 두 배)은 정수 배로만 */ c.style.imageRendering = "pixelated"; return c; };
   /* 마을 발전 그림 (docs/TOWN_GROWTH.md 7): 16px 칸 하나, 빛은 왼쪽 위, 굵은 외곽선. R(x, y, w, h, 색)은 칸 왼쪽 위 기준 */
   function devPaint(R, kind, t) {
     const INKc = "#26180f";
