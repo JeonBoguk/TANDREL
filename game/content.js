@@ -162,6 +162,14 @@
     ],
     items: {
       dish: { name: "특선 요리", icon: "🥘", food: 6, energy: 35, sell: 18 },
+      // 솥에 재료를 더 넣어 나온 음식 (요리 섞기, docs/WORK_LOOP.md 7-4). 이름은 넣은 재료에서
+      mushroom_stew: { name: "버섯 고기 스튜", food: 5, energy: 34, sell: 13, art: ["bowl", "#7a5a3a"] },
+      potato_stew: { name: "감자 고기 스튜", food: 7, energy: 32, sell: 13, art: ["bowl", "#c08a40"] },
+      herb_stew: { name: "약초 고기 스튜", food: 5, energy: 30, heal: 2, sell: 14, art: ["bowl", "#6a7a3a"] },
+      spice_stew: { name: "향신료 고기 스튜", food: 5, energy: 40, sell: 20, art: ["bowl", "#b04a2a"] },
+      cheese_soup: { name: "치즈 감자 수프", food: 5, energy: 32, sell: 16, art: ["bowl", "#e0c060"] },
+      mushroom_soup: { name: "버섯 우유 수프", food: 4, energy: 30, sell: 14, art: ["bowl", "#c8b090"] },
+      thin_soup: { name: "멀건 국", food: 1, energy: 6, sell: 1, art: ["bowl", "#b8b0a0"] },
       // 바깥 상단이 들여오는 것 (지시서 023)
       iron_bar: { name: "쇠막대", sell: 8, art: ["blade", "#8a8f98"], hint: "바깥 상단이 들여온다" },
       blue_iron: { name: "푸른 쇠", sell: 2, art: ["rock", "#5a7a9a"], hint: "대장간에서 돌 대신 쓴다. 단단해 다루기 어렵지만 날이 오래 간다 (찾은 마을에서 난다)" },
@@ -255,12 +263,16 @@
         steps: [{ do: "craft", name: "반죽하기", mg: "rhythm", p: { beats: 8, bpm: 80 } },
           { do: "craft", name: "화덕에서 꺼내기", mg: "timing", p: { zone: [0.6, 0.74], speed: 0.8, label: "꺼낼 때" }, w: 1.5 }] },
       { id: "stew", job: "cook", name: "스튜 끓이기", mins: 90, energy: 6, needs: { meat: 1, turnip: 1 }, gives: { meal: 2 }, skill: "cooking", hint: "고기와 순무로 스튜를 끓인다",
+        mix: { mushroom: "mushroom_stew", potato: "potato_stew", herb: "herb_stew", spice: "spice_stew" },   /* 더 넣은 것 → 나오는 음식. 없는 짝은 멀건 국 */
         steps: [{ do: "carry", name: "재료 나르기", at: "pot" },
+          { do: "craft", name: "재료 넣기", mg: "drop", w: 0.5 },
           { do: "craft", name: "불 맞추기", mg: "gauge", p: { zone: [0.45, 0.65], secs: 6, label: "불 세기" }, w: 1.5 },
           { do: "craft", name: "간 맞추기", mg: "measure", p: { target: 0.45, speed: 0.4, label: "소금" } }] },
       /* 목축 산물로 하는 일 (docs/RANCH.md 6) */
       { id: "milk_stew", job: "cook", name: "우유 스튜 끓이기", mins: 80, energy: 6, needs: { milk: 1, potato: 2 }, gives: { milk_stew: 2 }, skill: "cooking", hint: "우유와 감자로 뭉근하게 끓인다",
+        mix: { cheese: "cheese_soup", mushroom: "mushroom_soup" },
         steps: [{ do: "carry", name: "재료 나르기", at: "pot" },
+          { do: "craft", name: "재료 넣기", mg: "drop", w: 0.5 },
           { do: "craft", name: "불 맞추기", mg: "gauge", p: { zone: [0.4, 0.6], secs: 6, label: "불 세기" }, w: 1.5 },
           { do: "craft", name: "간 맞추기", mg: "measure", p: { target: 0.5, speed: 0.4, label: "소금" } }] },
       { id: "cheese", job: "cook", name: "치즈 만들기", specName: "치즈 장인", mins: 100, energy: 6, needs: { milk: 3 }, gives: { cheese: 1 }, skill: "cooking", hint: "우유를 데워 굳히고 눌러 짠다",

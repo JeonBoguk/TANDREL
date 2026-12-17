@@ -149,6 +149,7 @@
   function sceneOf(s, wk) {
     if (s.tool === "react") return "thief";
     if (s.tool === "trace") return "paper";
+    if (s.tool === "drop") return "pot";
     if (s.tool === "grind") return /빻|찧|으깨/.test(s.name || "") ? "mortar" : "whet";
     if (SCENE_DO[s.do]) return SCENE_DO[s.do];
     for (const t of [s.name, (s.p || {}).label, wk && wk.name]) if (t) for (const [k, re] of SCENE_RULES) if (re.test(t)) return k;   /* 단계 이름이 먼저, 업무 이름은 나중 */
@@ -351,15 +352,15 @@
       B.hx = tx; B.hy = y - P;
     },
     pot(B, k, o) {   /* 장작불 위 솥: 불꽃은 불 세기, 끓는 모양은 알맞은지, 채우기는 옆 눈금 */
-      const P = B.P, heat = o.heat ?? 0.4, z = o.zone || [0, 1], [liq, hi] = liquidOf(B.wk);
+      const P = B.P, heat = o.heat ?? 0.4, z = o.zone || [0, 1], mx = B.cond.mix, [liq, hi] = mx ? [mx.col, mx.bad ? COL.d : WHITE] : liquidOf(B.wk);   /* 더 넣은 재료가 국물 빛을 바꾼다 */
       const fy = B.floor, py = fy - 3 * P - bh("pot") * P, px = B.cx - 10 * P;
       B.rect(B.cx - 7 * P, fy - 2 * P, 14 * P, 2 * P, COL.H);   /* 장작 */
       const fh = 1 + heat * 7;
       for (let i = 0; i < 7; i++) { const hh = Math.max(1, Math.round(fh * (0.6 + 0.4 * Math.sin(o.t * 13 + i * 1.9)) * (1 - Math.abs(i - 3) / 5))); B.rect(B.cx - 7 * P + i * 2 * P, fy - 2 * P - hh * P, 2 * P, hh * P, HEAT[0]); if (hh > 2) B.rect(B.cx - 7 * P + i * 2 * P, fy - 2 * P - Math.ceil(hh * 0.6) * P, 2 * P, Math.ceil(hh * 0.6) * P, HEAT[1]); if (hh > 4) B.rect(B.cx - 7 * P + i * 2 * P, fy - 2 * P - Math.ceil(hh * 0.3) * P, 2 * P, Math.ceil(hh * 0.3) * P, HEAT[2]); }
       B.spr("pot", px, py);
-      const lvl = o.level ?? 0.75; B.rect(px + 2 * P, py + P, 16 * P, P, o.over ? BAD : lvl > 0.02 ? liq : INK);
+      const lvl = o.level ?? 0.75; B.rect(px + 2 * P, py + P, 16 * P, mx ? 2 * P : P, o.over ? BAD : lvl > 0.02 ? liq : INK);
       const boil = heat >= z[0], burn = heat > z[1] + 0.08;
-      if (boil) { for (let i = 0; i < 4; i++) if (Math.sin(o.t * (burn ? 18 : 8) + i * 2.3) > 0.4) B.rect(px + (4 + i * 4) * P, py, 2 * P, P, hi); if (Math.random() < (burn ? 0.35 : 0.12)) B.puff(px + (5 + Math.random() * 10) * P, py - P, burn ? COL.d : WHITE); }
+      if (boil) { for (let i = 0; i < 4; i++) if (Math.sin(o.t * (burn ? 18 : 8) + i * 2.3) > 0.4) B.rect(px + (4 + i * 4) * P, py, 2 * P, P, hi); if (Math.random() < (burn ? 0.35 : 0.12)) B.puff(px + (5 + Math.random() * 10) * P, py - P, burn || (mx && mx.bad) ? COL.d : WHITE); }   /* 안 맞는 짝: 김이 탁하다 */
       if (o.target !== undefined) {   /* 채우는 양: 솥 오른쪽 눈금 */
         const rx = px + 24 * P, rh = 16 * P, ry = fy - rh, f = clamp(o.level, 0, 1.05);
         B.frame(rx, ry, 5 * P, rh, WHITE, P); B.rect(rx + P, ry + rh - P - (rh - 2 * P) * Math.min(1, f), 3 * P, (rh - 2 * P) * Math.min(1, f), o.over ? BAD : liq);
@@ -499,12 +500,58 @@
   }
   const KEY_RHYTHM = { dough: "치대기" };
   /* 누를 키: 문장 대신 키 모양과 한두 낱말 */
-  const KEYS = { gauge: [["Space", "누르고 있기"]], rhythm: [["Space", "내리치기"]], timing: [["Space", "멈추기"]], measure: [["Space", "붓기"], ["Enter", "그만 붓기"]], grind: [["← →", "번갈아 갈기"]],
+  const KEYS = { drop: [["1~8", "넣기"], ["Enter", "다 넣었다"]], gauge: [["Space", "누르고 있기"]], rhythm: [["Space", "내리치기"]], timing: [["Space", "멈추기"]], measure: [["Space", "붓기"], ["Enter", "그만 붓기"]], grind: [["← →", "번갈아 갈기"]],
     react: [["← → ↓", "피하기"], ["Space", "붙잡기"]], trace: [["끌기", "따라 긋기"]], battle: [["방향키", "움직이기"], ["Space", "특기"]],
     observe: [["방향키", "돋보기"], ["Space", "살피기"]], memory: [["← →", "고르기"], ["Space", "켜기"]], match: [["1~4", "고르기"]] };
-  const KEYS_TOUCH = { gauge: [["누르고 있기", ""]], rhythm: [["누르기", "내리치기"]], timing: [["누르기", "멈추기"]], measure: [["누르고 있기", "붓기"]], grind: [["왼쪽 · 오른쪽", "번갈아 갈기"]], react: [["누른 쪽", "피하기"], ["누르기", "붙잡기"]], battle: [["끌기", "움직이기"]],
+  const KEYS_TOUCH = { drop: [["누르기", "넣기"]], gauge: [["누르고 있기", ""]], rhythm: [["누르기", "내리치기"]], timing: [["누르기", "멈추기"]], measure: [["누르고 있기", "붓기"]], grind: [["왼쪽 · 오른쪽", "번갈아 갈기"]], react: [["누른 쪽", "피하기"], ["누르기", "붙잡기"]], battle: [["끌기", "움직이기"]],
     observe: [["누르기", "살피기"]], memory: [["누르기", "켜기"]], match: [["누르기", "고르기"]] };
   const HANDS = {
+    // ---------------------------------------------------------------- 재료 넣기 (솥 옆 선반에서 솥으로. 요리법에 없는 것도 넣을 수 있다)
+    drop: { name: "재료 넣기", how: "선반의 재료를 눌러 솥에 넣는다. 다 넣었으면 Enter", play(ctx) {
+      const B = bbox(ctx), shelf = (ctx.shelf || []).slice(0, 8).map((x) => ({ ...x, left: x.n })), fly = [];
+      const need = shelf.filter((x) => x.need).length, put = new Set();
+      let end = 0;
+      /* 선반: 판 높이에 맞춰 칸을 키운다. 낮은 판(휴대폰)은 한 줄로 */
+      const lay = () => { const P = B.P, n = Math.max(1, shelf.length), wide = B.cx - 18 * P, tall = B.floor - B.top - 12 * P;
+        let best = null; for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), s = Math.min(Math.max(13 * P, 30), tall / r - 3 * P, wide / c - 3 * P); if (!best || s > best.s + 0.5 || (s >= best.s - 0.5 && r < best.r)) best = { c, r, s }; } return best; };
+      const slot = (i) => { const P = B.P, L = lay(); return [5 * P + (i % L.c) * (L.s + 3 * P), B.top + Math.floor(i / L.c) * (L.s + 3 * P), L.s]; };
+      const doneBtn = () => { const P = B.P, L = lay(); return [5 * P, B.top + L.r * (L.s + 3 * P), Math.max(30 * P, Math.min(L.c, shelf.length) * (L.s + 3 * P) - 3 * P), 8 * P]; };
+      const mouth = () => [B.cx, B.floor - 3 * B.P - bh("pot") * B.P];
+      const drop = (i) => {
+        const it = shelf[i]; if (!it || it.left <= 0 || end) return;
+        it.left--; if (it.need) put.add(it.id);
+        const [x, y, s] = slot(i); fly.push({ id: it.id, im: iconImg(it.id), x, y, s, t: 0 });
+        ctx.prog(need ? put.size / need : 1); SOUND.tick();
+      };
+      const finish = () => { if (end) return; end = 1; SOUND.done(); setTimeout(() => ctx.done(need ? put.size / need : 1), 250); };
+      ctx.num((k) => drop(k - 1)); ctx.onEnter(finish);
+      const tap = (e) => {
+        const r = B.c.getBoundingClientRect(), k = B.W / (r.width || B.W), x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+        const [bx, by, bw2, bh2] = doneBtn(); if (x >= bx && x <= bx + bw2 && y >= by && y <= by + bh2) return finish();
+        shelf.forEach((_, i) => { const [sx, sy, s] = slot(i); if (x >= sx && x <= sx + s && y >= sy && y <= sy + s) drop(i); });
+      };
+      B.c.addEventListener("pointerdown", tap);
+      const stop = B.loop((dt, t) => {
+        const P = B.P;
+        drawKind(B, 0, { heat: 0.2, zone: [0.4, 0.7], t, level: 0.7 });
+        shelf.forEach((it, i) => {
+          const [x, y, s] = slot(i), im = iconImg(it.id);
+          B.frame(x, y, s, s, it.left > 0 ? WHITE : FAINT, Math.max(1, P / 2));
+          if (im && it.left > 0) B.g.drawImage(im, 0, 0, 16, 16, Math.round(x + P), Math.round(y + P), Math.round(s - 2 * P), Math.round(s - 2 * P));
+          B.text(String(it.left), x + s - P, y + s - P, Math.max(10, 3 * P), it.left > 0 ? WHITE : DIM, "right", true);
+          if (!touchy()) B.text(String(i + 1), x + P, y + 3.4 * P, Math.max(10, 3 * P), DIM);
+        });
+        const [bx, by, bw2, bh2] = doneBtn(); B.frame(bx, by, bw2, bh2, WHITE, Math.max(1, P / 2)); B.text("다 넣었다", bx + bw2 / 2, by + bh2 - 2.4 * P, Math.max(11, 3.2 * P), WHITE, "center", true);
+        const [mx, my] = mouth();
+        for (let i = fly.length - 1; i >= 0; i--) {
+          const f = fly[i]; f.t += dt * 2.6;
+          const a = Math.min(1, f.t), x = lerp(f.x, mx - f.s / 2, a), y = lerp(f.y, my - f.s, a) - Math.sin(a * Math.PI) * 14 * P;
+          if (f.im) B.g.drawImage(f.im, 0, 0, 16, 16, Math.round(x), Math.round(y), Math.round(f.s * (1 - a * 0.4)), Math.round(f.s * (1 - a * 0.4)));
+          if (a >= 1) { fly.splice(i, 1); B.cond.mix = ctx.put(f.id) || B.cond.mix; B.hit(0.4, mx, my); B.puff(mx, my - P, WHITE, 3); }   /* 풍덩: 국물 빛이 바뀐다 */
+        }
+      });
+      return () => { stop(); B.c.removeEventListener("pointerdown", tap); };
+    } },
     // ---------------------------------------------------------------- 불 지키기 (솥 · 촛불 아래 불꽃이 커졌다 작아졌다)
     gauge: { name: "불 세기", how: "누르고 있으면 불이 세지고, 떼면 약해진다. 바늘을 흰 괄호 안에 둔다", play(ctx) {
       const B = bbox(ctx), c = ctx.cond || {}, secs = ctx.p.secs || 5, hot = HOT[B.kind];
@@ -1018,7 +1065,7 @@
   const register = (id, impl) => { HANDS[id] = impl; G.registerHand(id, impl); };
   // ================================================================ 진행기: 단계를 차례로
   /* 상자 그림으로 하는 손 (나머지는 상자 안 글 판에서) */
-  const SCENE_TOOLS = new Set(["gauge", "rhythm", "timing", "measure", "grind", "react", "observe", "memory", "match"]);
+  const SCENE_TOOLS = new Set(["drop", "gauge", "rhythm", "timing", "measure", "grind", "react", "observe", "memory", "match"]);
   let cur = null, lastWk = null;
   const touchy = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   /** 업무를 시작한다. host 안에 그린다. onEnd({scores} | {auto:true} | null)
@@ -1028,7 +1075,7 @@
     const steps = wk.steps, scores = [];
     const ease = 1 + 0.18 * (Math.max(1, lv) - 1);
     const full = !!(host.closest && host.closest(".craft"));
-    const st = { wk, i: 0, cleanup: null, pressCb: null, sideCb: null, enterCb: null, keyDown: null, keyUp: null, onEnd, held: { L: false, R: false, U: false, D: false }, part: 0 };
+    const st = { wk, i: 0, cleanup: null, pressCb: null, sideCb: null, enterCb: null, keyDown: null, keyUp: null, onEnd, added: [], held: { L: false, R: false, U: false, D: false }, part: 0 };
     const dirOf = (e) => (/^(arrowleft|a)$/i.test(e.key) ? "L" : /^(arrowright|d)$/i.test(e.key) ? "R" : /^(arrowup|w)$/i.test(e.key) ? "U" : /^(arrowdown|s)$/i.test(e.key) ? "D" : null);
     cur = st; lastWk = wk;
     /* 이 일의 모든 단계 (세상에서 한 단계 포함). wk.all이 없으면 이 판의 단계들 */
@@ -1087,16 +1134,17 @@
       const lvEase = ease * ([1.25, 1, 0.8][(s.p || {}).level ?? 1] || 1); // 단계 난이도(직업 만들기에서 고른 것)
       st.cleanup = hand.play({ box, p: s.p || {}, lv, ease: lvEase, client, vocab: extra.vocab || null, held: st.held, scene: kind, me: extra.me || null, wk, step: s,
         cond: { ...(extra.cond || {}), burst: Math.random() < 0.2 },   /* 한 판의 형편 (game.workCond). 돌발은 다섯 판에 한 번쯤 */
+        shelf: extra.shelf, put: (id) => { st.added.push(id); const lk = extra.mixLook ? extra.mixLook(st.added) : null; extra.cond = { ...(extra.cond || {}), mix: lk }; return lk; },   /* 솥에 넣은 것 */
         full, count: full ? count : null, keys: showKeys, prog: (x) => { st.part = clamp(x, 0, 1); showPct(); },
         press: (cb) => { st.pressCb = cb; }, num: (cb) => { st.numCb = cb; }, side: (cb) => { st.sideCb = cb; }, onEnter: (cb) => { st.enterCb = cb; },
         pressNow: () => st.pressCb && st.pressCb(true), sideNow: (s) => st.sideCb && st.sideCb(s),
-        done: (score) => { if (finished || cur !== st) return; finished = true; if (st.cleanup) st.cleanup(); scores[st.i] = clamp(score, 0, 1); st.part = 0; st.i++; showPct(); if (st.i >= steps.length) { chips(); end({ scores }); } else setTimeout(() => cur === st && begin(), 350); } });
+        done: (score) => { if (finished || cur !== st) return; finished = true; if (st.cleanup) st.cleanup(); scores[st.i] = clamp(score, 0, 1); st.part = 0; st.i++; showPct(); if (st.i >= steps.length) { chips(); end({ scores, added: st.added }); } else setTimeout(() => cur === st && begin(), 350); } });
     }
     function end(res) { if (cur !== st) return; stop(); onEnd(res); }
     begin();
   }
   /** 일이 끝난 뒤 같은 상자 안에 다 된 물건이 떠오른다. 아래에 결과 글. 닫으면(단추 · Space · Enter · Esc) onClose */
-  function finish(host, text, onClose) {
+  function finish(host, text, onClose, made) {
     for (const x of host.querySelectorAll(".simfoot, .simline, .simstop")) x.remove();
     const close = () => { root.removeEventListener("keydown", key, true); stopShow(); onClose(); };
     const key = (e) => { if ([" ", "Enter", "Escape"].includes(e.key) || e.code === "Space") { e.preventDefault(); e.stopImmediatePropagation(); close(); } };
@@ -1106,7 +1154,7 @@
     const body = host.querySelector(".simbody");
     if (body && host.classList.contains("full")) {
       body.className = "simbody stage"; body.replaceChildren();
-      const B = bbox({ box: body, full: true, scene: "bench", wk: lastWk }), id = giveOf(lastWk), im = iconImg(id), it = id && G.ITEMS && G.ITEMS[id];
+      const B = bbox({ box: body, full: true, scene: "bench", wk: lastWk }), id = made || giveOf(lastWk), im = iconImg(id), it = id && G.ITEMS && G.ITEMS[id];
       const title = it ? it.name : (lastWk && lastWk.name) || "";
       let k = 0; SOUND.done();
       stopShow = B.loop((dt) => {

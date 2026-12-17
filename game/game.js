@@ -4416,6 +4416,24 @@
   }
   const needText = (needs) => Object.entries(needs).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(", ");
   /* 재료 성질: 가방에 같은 갈래의 품종 재료(푸른 쇠 · 참나무)가 넉넉하면 그것을 쓴다 */
+  /* 요리 섞기 (docs/WORK_LOOP.md 7-4): 솥 옆 선반에 놓이는 재료. 요리법 재료 + 가방에 있는 먹을거리 */
+  const MIX_RAW = ["meat", "turnip", "potato", "milk", "egg", "cheese", "mushroom", "herb", "berry", "apple", "strawberry", "pumpkin", "wheat", "salt", "spice"];
+  const mixBase = (id) => (A.MATS[id] ? A.MATS[id].base : id);
+  function mixShelf(w, wk) {
+    if (!wk || !wk.mix) return null;
+    const e = ext(w), nd = e.ws && e.ws.wid === wk.id && e.ws.took ? e.ws.took : matNeeds(w, wk), nb = Object.keys(nd).map(mixBase);
+    const out = Object.entries(nd).map(([id, n]) => ({ id, n, need: true }));
+    for (const [id, n] of Object.entries(e.inv)) if (n > 0 && ITEMS[id] && MIX_RAW.includes(mixBase(id)) && !nb.includes(mixBase(id))) out.push({ id, n: Math.min(n, 3) });
+    return out.slice(0, 8);
+  }
+  /** 더 넣은 것(요리법 밖의 재료)으로 나오는 음식. 없으면 null, 안 맞는 짝이면 멀건 국 */
+  function mixOut(wk, extras) {
+    if (!wk.mix || !extras.length) return null;
+    const nb = Object.keys(wk.needs || {}), key = [...new Set(extras.map(mixBase))].filter((b) => !nb.includes(b)).sort().join("+");
+    return key ? wk.mix[key] || "thin_soup" : null;
+  }
+  /** 솥 장면의 국물 빛 */
+  const mixLook = (wk, added) => { const o = mixOut(wk, added); return o ? { col: (ITEMS[o].art || [])[1] || "#b8b0a0", bad: o === "thin_soup" } : null; };
   function matNeeds(w, wk) { const e = ext(w), out = {}; for (const [id, n] of Object.entries(wk.needs || {})) { const v = A.matsOf(id, wk.job).find((m) => (e.inv[m] || 0) >= n); out[v || id] = n; } return out; }
   function workCond(w, p, wk) {
     const e = ext(w), mat = A.matIn(e.ws && e.ws.wid === wk.id ? e.ws.took : matNeeds(w, wk));
@@ -4918,8 +4936,9 @@
     return sub && pl ? { wk: sub, pl } : null;
   }
   /** 미니게임 판이 끝났다. scores: 직접 한 점수, null이면 손에 익은 대로(자동, 조금 서툴다) */
-  function wsGameDone(w, scores) {
+  function wsGameDone(w, scores, added) {
     const ws = ext(w).ws, wk = wsWork(w); if (!ws || !wk) return { text: "" };
+    if (added && added.length) ws.added = [...(ws.added || []), ...added];   /* 솥에 넣은 것: 끝낼 때 쓴다 */
     const sub = wsGameWork(w); if (!sub) return { text: "" };
     const auto = !scores;
     const sc = auto ? A.autoScores(w.player, sub, w.rng, 0.12) : scores;
@@ -4935,7 +4954,7 @@
     const g0 = p.gold;
     e.roundNight = !!ws.night; /* 밤에 시작한 일은 밤일로 센다 (경비병의 밤 순찰) */
     const quiet = ws.steps.some((s) => s.skip), wk2 = quiet && wk.effects ? { ...wk, effects: { ...wk.effects, record: undefined, fame: undefined } } : wk;   /* 일이 일어나지 않았으면 기록 · 명성도 없다 */
-    const r = finishWork(w, pl, ws.took ? { ...wk2, needs: undefined, mat: A.matIn(ws.took) } : wk2, scores, null, null, ws.auto);   /* 재료는 시작할 때 이미 가져갔다 (옛 저장의 일은 끝에서 가져간다) */
+    const r = finishWork(w, pl, ws.took ? { ...wk2, needs: undefined, mat: A.matIn(ws.took) } : wk2, scores, null, null, ws.auto, (ws.added || []).filter((id) => !(ws.took || {})[id]));   /* 재료는 시작할 때 이미 가져갔다 (옛 저장의 일은 끝에서 가져간다) */
     if (ws.took && r.q !== undefined) ws.took = null;   /* 만들었으면 재료는 쓰였다. 못 만들었으면 아래에서 돌려받는다 */
     let text = r.text || "";
     if (ws.bare && p.gold > g0) { const cut = Math.max(1, Math.round((p.gold - g0) * 0.2)); p.gold -= cut; text += ` 맨손이라 품삯에서 ${cut}닢이 빠졌다.`; }
@@ -4957,7 +4976,7 @@
   /** 하던 일을 접는다 */
   function wsCancel(w) { const ws = ext(w).ws; if (!ws) return { text: "" }; ext(w).ws = null; return { text: `${ws.name}${jo(ws.name, "을/를").slice(ws.name.length)} 접었다.${wsReturn(w, ws)}` }; }
   /** 업무를 마친다. scores: 단계별 점수(직접 조작) 또는 null(맡기기 → 자동, 조금 서툴다). grade를 직접 주면 단계 없이 그 품질로 */
-  function finishWork(w, pl, wk, scores, grade, townArg, autoTag) {
+  function finishWork(w, pl, wk, scores, grade, townArg, autoTag, added) {
     const wid = typeof wk === "string" ? wk : wk && wk.id;
     if (wid === "skirmish" || wid === "frontline") return finishBattle(w, pl, wid, scores);
     const p = w.player, town = townArg || w.towns[pl.town];
@@ -4981,8 +5000,10 @@
     const client = wk.client ? A.workClient(w, p, wk) : null;
     if (wk.client && !client) return { text: "손님이 없다" };
     for (const [id, n] of Object.entries(nd)) take(w, id, n);
+    const extras = (added || []).filter((id) => !(id in nd) && ITEMS[id]), mo = extras.length ? mixOut(wk, extras) : null;   /* 솥에 더 넣은 것 */
+    if (mo) { for (const id of extras) take(w, id, 1); const mk = `${wk.id}:${[...new Set(extras.map(mixBase))].sort().join("+")}`; (e.mixed = e.mixed || {})[mk] = mo; }
     const got = [];
-    for (const [id, n] of Object.entries(wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${mt ? jo(mt.word, "으로/로") + " 만든 " : ""}${ITEMS[id].name} ${k}개`);
+    for (const [id, n] of Object.entries(mo ? { [mo]: Object.values(wk.gives || {})[0] || 1 } : wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${mt ? jo(mt.word, "으로/로") + " 만든 " : ""}${ITEMS[id].name} ${k}개`);
       { const sg = A.dishDone(w, p, id, g.id, mat); if (sg) log(w, `내 ${jo(sg.dish, "이/가")} 이름났다. 사람들이 찾아온다.`); }   // 대표 음식
       if ((g.at >= 0.7 || mt) && ITEMS[id].tool) for (let i = 0; i < k; i++) (e.named = e.named || []).push(mt ? { id, by: p.id, q: g.id, mat } : { id, by: p.id, q: g.id }); }   // 좋은 · 걸작 연장, 품종 재료로 만든 연장에는 내 이름이 적힌다   // 좋은 · 걸작 연장에는 내 이름이 적힌다 (3단계)
     const gB = p.gold, hp = handPay(w, town);
@@ -5006,8 +5027,8 @@
       w.record("masterwork", fm ? A.matWorkText(w, p, wk, mat, town.id) : `${jo(p.name, "이/가")} ${wk.name}에서 걸작을 내놓았다`, { actor: p.id, town: town.id, imp: fm ? 5 : 3, wr: fm ? 0.4 : 0.2, data: { work: wk.id, q: Math.round(q * 100) / 100, ...(mat ? { mat } : {}) } });
     }
     const text = `${wk.name}${auto || autoTag ? "(손에 익은 대로)" : ""}: ${g.name} 솜씨${client ? `, 손님 ${client.name}` : ""}. ${got.length ? `${got.join(", ")}를 만들었다.` : ""}${fx.length ? ` ${fx.join(", ")}.` : got.length ? "" : "일을 마쳤다."}`.replace(/\s+/g, " ").trim();
-    if (pl) { const ev = workEvent(w, wk, town, g); return finish(w, text + ev.text, wk.mins + ev.mins, wk.energy); }
-    return { text, q, grade: g };
+    if (pl) { const ev = workEvent(w, wk, town, g); return { ...finish(w, text + ev.text, wk.mins + ev.mins, wk.energy), ...(mo ? { made: mo } : {}) }; }
+    return { text, q, grade: g, ...(mo ? { made: mo } : {}) };
   }
 
   // ================================================================ 직업 만들기 (플레이어가 직업·업무를 짠다)
@@ -5920,7 +5941,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, mixShelf, mixOut, mixLook, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

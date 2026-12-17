@@ -987,26 +987,26 @@ function renderMenu() {
     const wk = bmenu.sim, host = h("div", { class: "simwrap" }), cr = $("#craft");
     cr.replaceChildren(host); cr.hidden = false;
     /* 끝나면 같은 화면 가운데에 결과 판. 닫으면 마을로 (건물 메뉴에서 시작했으면 그 메뉴로) */
-    const showResult = (text, anywhere) => {
+    const showResult = (text, anywhere, made) => {
       bmenu.showing = true;
       Sims.finish(host, text, () => { if (!bmenu) return craftOff(); bmenu.showing = false; bmenu.pick = null; bmenu.sim = null; craftOff();
-        if (anywhere) closeMenu(); else { bmenu.result = text; renderTalk(); } renderAll(); refocus(); });
+        if (anywhere) closeMenu(); else { bmenu.result = text; renderTalk(); } renderAll(); refocus(); }, made);
     };
     Sims.mute = settings.sound === 0;
     Sims.run(host, wk, A.workLv(p, wk), (res) => {
       if (!bmenu) return;
       const anywhere = !!bmenu.anywhere;
       if (wk.ws) {   /* 일 단계의 미니게임 판: 끝나면 다음 단계로 (그만두면 일을 접는다) */
-        const r = res ? G.wsGameDone(W, res.auto ? null : res.scores) : G.wsCancel(W);
+        const r = res ? G.wsGameDone(W, res.auto ? null : res.scores, res.added) : G.wsCancel(W);
         renderHotbar(true); renderHud();
-        if (r.done && r.text) return showResult(r.text, anywhere);   /* 일 전체가 끝났다 */
+        if (r.done && r.text) return showResult(r.text, anywhere, r.made);   /* 일 전체가 끝났다 */
         bmenu.pick = null; bmenu.sim = null; closeMenu(); if (r.text) toast(r.text, "good"); renderAll(); return;   /* 다음 단계는 지도에서 */
       }
-      if (res) { const r = G.finishWork(W, pl, wk.id, res.auto ? null : res.scores); renderHotbar(true); renderHud(); return showResult(r.text, anywhere); }
+      if (res) { const r = G.finishWork(W, pl, wk.id, res.auto ? null : res.scores, null, null, null, res.added); renderHotbar(true); renderHud(); return showResult(r.text, anywhere, r.made); }
       bmenu.pick = null; bmenu.sim = null; craftOff();
       if (anywhere) { closeMenu(); return; }
       renderTalk(); renderHotbar(true); renderHud(); refocus();
-    }, { client: wk.client ? A.workClient(W, p, wk) : null, vocab: wk.skill ? A.KNOW(wk.skill).vocab : null, me: p, cond: G.workCond(W, p, wk) });
+    }, { client: wk.client ? A.workClient(W, p, wk) : null, vocab: wk.skill ? A.KNOW(wk.skill).vocab : null, me: p, cond: G.workCond(W, p, wk), shelf: G.mixShelf(W, wk), mixLook: (added) => G.mixLook(wk, added) });
     return;
   }
   const inv = pl.kind === "house" ? G.inviteAt(W, G.MAP.buildings[pl.b]) : null;
@@ -2052,6 +2052,8 @@ function codexDetail(key) {   /* 오른쪽 쪽: 큰 아이콘 · 이름 · 분�
       h("h3", null, "나는 곳"), (() => { const k = G.srcKnown(W, id); return k.length ? h("p", null, k.join(", ")) : h("p", { class: "faint" }, "아직 모른다. 시장이나 소식에서 알게 된다"); })()] : null,
     (() => { const vs = Object.keys(A.MATS).filter((v) => A.MATS[v].base === id && (e.codex || {})[v]); return vs.length ? [h("h3", null, "얻어 본 품종"), h("div", { class: "lines" }, vs.map((v) => h("button", { type: "button", class: "linkbtn", onclick: () => { codexSel = v; renderWin(); } }, G.ITEMS[v].name)))] : null; })(),
     ent.ways.length ? [h("h3", null, "얻은 방법"), h("div", { class: "lines" }, ent.ways.map((wy) => h("div", { class: "line" }, h("span", { class: "d" }, wy.how), h("span", { class: "t" }, wy.at.join(", ")))))] : null,
+    (() => { const ws = A.CONTENT.works.filter((x) => x.mix && (x.gives || {})[id]), mx = Object.entries(e.mixed || {}).filter(([k, o]) => o === id || ws.some((x) => k.startsWith(x.id + ":")));   /* 솥에 더 넣어 본 것 */
+      return mx.length ? [h("h3", null, "솥에 더 넣어 본 것"), h("div", { class: "lines" }, mx.map(([k, o]) => h("div", { class: "line" }, h("span", { class: "d" }, k.split(":")[1].split("+").map((b) => G.ITEMS[b].name).join(" · ")), h("span", { class: "t" }, G.ITEMS[o].name))))] : null; })(),
     makes.length ? [h("h3", null, "재료"), ...makes.map((r) => needRows(Object.entries(r.needs))), makes.some((r) => r.station === "workbench") ? h("p", { class: "faint" }, "집 작업대에서 만든다.") : null] : null,
     uses.length ? [h("h3", null, "쓰이는 곳"), rgrid(uses)] : null];
 }

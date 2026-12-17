@@ -229,6 +229,7 @@
     ["memory", 0.08, ["knowledge", "language", "magic", "social"]], ["match", 0.07, ["language", "knowledge", "magic"]],
     ["react", 0.08, ["body", "war"], "bravery"],
   ]) registerTool(id, baseAuto(hard, trait), doms);
+  registerTool("drop", () => 1);   /* 재료 넣기: 맡기면 요리법대로만 넣는다. 분야가 없어 새 직업에는 붙지 않는다 */
   /** 품질 단계: 점수(0~1) → 이름·결과 배수 */
   const GRADES = [{ id: "rough", name: "거친", at: 0, mult: 0.5 }, { id: "plain", name: "보통", at: 0.4, mult: 1 }, { id: "good", name: "좋은", at: 0.7, mult: 1.25 }, { id: "master", name: "걸작", at: 0.9, mult: 1.5 }];
   const gradeOf = (q) => GRADES.filter((g) => q >= g.at).pop();
@@ -247,7 +248,7 @@
     if (tool) tool = { ...tool, n: tool.n || (tool.from === "given" ? n : 1) };
     return { ...s, name: s.name || a.name || s.do, at: s.at || a.at || "here", tool, n, mo: a.mo || "none", craft: s.do === "craft", game: stepGame(s), p: s.p || {} };
   }
-  const craftCount = (wk) => stepsOf(wk).filter(isCraft).length;
+  const craftCount = (wk) => stepsOf(wk).filter((s) => isCraft(s) && stepGame(s) !== "drop").length;   /* 재료 넣기는 손맛으로 세지 않는다 (솜씨가 아니라 고르기) */
   const toolsOf = (wk) => [...new Set(stepsOf(wk).map(stepGame))];
   /** 이 업무에 쓰는 솜씨 단계: 업무의 기술, 없으면 직업 기술 중 가장 높은 것 */
   function workLv(n, wk) {

@@ -2017,7 +2017,8 @@
       A.setJob(p, "farmer"); p.gold = 300; p.energy = 100; p.asleep = false; e.ws = null; e.round = null;
       W.day = Math.floor(W.day / A.DPY) * A.DPY + A.SEASONS.indexOf("봄") * A.DPS + 5; W.clock = 8 * 60;
       const old = A.leaseOf(W, p); if (old) A.endLease(W, old);
-      A.ensureLeases(W, town); let a = A.freeLease(W, town, "plot"); if (!a) { a = Object.values(W.assets).find((y) => y.town === town && y.kind === "plot"); if (a.lessor === "town") A.endLease(W, a); else { a.lessor = "town"; a.owner = null; } }
+      A.ensureLeases(W, town); const onMap = (y) => (G.MAP.plots[town] || []).some((q) => q.slot === y.slot);   // 지도에 그려진 밭 자리만 (세계마다 자리 수가 다르다)
+      let a = A.freeLease(W, town, "plot"); if (a && !onMap(a)) a = null; if (!a) { a = Object.values(W.assets).find((y) => y.town === town && y.kind === "plot" && onMap(y)); if (a.lessor === "town") A.endLease(W, a); else { a.lessor = "town"; a.owner = null; } }
       t.check(A.takeLease(W, p, a), "농부가 밭 자리를 빌렸다");
       t.standAt(fields.x, fields.y);
       e.inv.wood = 3; e.inv.fiber = 4;
@@ -2264,7 +2265,8 @@
       const W = t.w, p = t.p();
       let tl = t.npcs((x) => x.job === "tailor" && x.controller !== "player")[0];
       if (!tl) { tl = t.npcs((x) => A.isAdult(x) && x.town === p.town && x.controller !== "player")[0]; A.setJob(tl, "tailor"); }
-      const ppl = t.npcs((x) => A.isAdult(x) && x.town === tl.town && x !== tl && x.controller !== "player").slice(0, 6);
+      tl.ill = null; tl.jail = 0;   // 아프거나 갇힌 재봉사는 옷을 짓지 않는다
+      const ppl = t.npcs((x) => A.isAdult(x) && x.town === tl.town && x !== tl && x.controller !== "player" && !x.at_war && !x.trip && !x.away && !(x.jail > 0)).slice(0, 6);
       t.check(ppl.length >= 5, `손님 ${ppl.length}명`);
       for (const x of ppl) { delete x.dz; x.wear = 3; x.gold = 500; }
       A.wearDay(W);
@@ -2303,6 +2305,26 @@
       W.lastPaper = W.day - 1; S.onDawn(W);
       const pp = W.papers[W.papers.length - 1];
       t.check(pp.items.includes(ev.id), "내 첫 걸작이 아침 신문에 실린다");
+    } },
+    { id: "potmix", name: "요리 섞기: 스튜 솥에 버섯을 더 넣으면 버섯 고기 스튜가 나오고, 안 맞는 산딸기는 멀건 국이 되며, 해 본 짝은 남는다", run(t) {
+      t.plainMats();
+      const W = t.w, p = t.p(), tav = t.placeOf("tavern"), inv = G.ext(W).inv;
+      A.setJob(p, "cook"); t.standAt(tav.x, tav.y); p.energy = 100;
+      for (const id of ["meat", "turnip", "mushroom", "berry", "wheat"]) inv[id] = 0;
+      G.give(W, "meat", 2); G.give(W, "turnip", 2); G.give(W, "mushroom", 1); G.give(W, "berry", 1); G.give(W, "wheat", 1);
+      const wk = A.worksOf("cook").find((x) => x.id === "stew");
+      t.check(wk.steps.some((s) => s.mg === "drop") && Sims.HANDS.drop, "스튜에 재료 넣기 단계가 있다");
+      const sh = G.mixShelf(W, wk), ids = sh.map((x) => x.id);
+      t.check(sh.filter((x) => x.need).map((x) => x.id).sort().join() === "meat,turnip" && ids.includes("mushroom") && ids.includes("berry"), `선반: ${ids}`);
+      t.check(!G.mixLook(wk, ["meat"]) && !G.mixLook(wk, ["mushroom"]).bad && G.mixLook(wk, ["berry"]).bad, "넣은 것대로 국물 빛이 바뀐다");
+      const m0 = inv.mushroom_stew || 0, r = G.finishWork(W, tav, "stew", [1, 1, 0.8, 0.8], null, null, null, ["meat", "turnip", "mushroom"]);
+      t.check(inv.mushroom_stew > m0 && !inv.mushroom && r.made === "mushroom_stew", `버섯 고기 스튜: ${r.text}`);
+      G.finishWork(W, tav, "stew", [1, 1, 0.8, 0.8], null, null, null, ["berry"]);
+      t.check(inv.thin_soup > 0 && !inv.berry, "산딸기는 멀건 국");
+      t.check(G.ext(W).mixed["stew:mushroom"] === "mushroom_stew" && G.ext(W).mixed["stew:berry"] === "thin_soup", "해 본 짝이 남는다");
+      G.give(W, "meat", 1); G.give(W, "turnip", 1); const ml = inv.meal || 0;
+      G.finishWork(W, tav, "stew", null);
+      t.check(inv.meal > ml && inv.wheat === 1, "맡기면 요리법대로");
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();

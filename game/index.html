@@ -338,7 +338,7 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .simwrap.full .simresult p { margin: 0; font-size: 16px; line-height: 1.5; }
 .touch:has(#craft:not([hidden])) .pad { display: none; }
 @media (max-height: 500px) {
-  .craft { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: calc(100% - 16px); height: 62dvh; }   /* 휴대폰 대화창과 같은 자리 · 높이 */
+  .craft { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: min(680px, 76%); height: 62dvh; }   /* PC처럼 좌우에 마을이 보이게 여백을 둔다 */
   .craft .simwrap.full { gap: 6px; padding: 6px 10px; }
   .simwrap.full .simwho b { font-size: 16px; } .simwrap.full .simwho small { font-size: 12px; }
   .simwrap.full .simsteps { font-size: 13px; gap: 6px; }
