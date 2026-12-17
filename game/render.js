@@ -2365,7 +2365,7 @@
   root.drawPerson = (n, dir, scale, isPlayer) => { const L = lookOf(n, isPlayer), big = ART && ART.personFrame32, src = big ? person32(n, L, dir || "down", 0) : person16(n, L, dir || "down", 0), c = document.createElement("canvas");
     const [sx, sy, sw, sh] = big && src.width >= 88 ? [24, 18, 40, 62] : [0, 0, src.width, src.height];   /* 32×48 그림 둘레의 빈 칸을 잘라 사람만 */
     c.width = sw; c.height = sh; c.getContext("2d").drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh); c.style.width = sw * (scale || 1) + "px"; c.style.height = sh * (scale || 1) + "px"; c.style.imageRendering = "pixelated"; return c; };
-  root.drawPortrait = (n, size, isPlayer) => { const src = portrait(n, isPlayer), c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); c.style.width = size + "px"; c.style.height = size + "px"; c.style.imageRendering = "pixelated"; return c; };
+  root.drawPortrait = (n, size, isPlayer) => { if (root.Portrait2D && root.Portrait2D.enabled) { const L = lookOf(n, isPlayer); return root.Portrait2D.renderCanvas(n, L, look32(n, L), size, portrait(n, isPlayer)); } const src = portrait(n, isPlayer), c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); c.style.width = size + "px"; c.style.height = size + "px"; c.style.imageRendering = "pixelated"; return c; };
   /* 마을 발전 그림 (docs/TOWN_GROWTH.md 7): 16px 칸 하나, 빛은 왼쪽 위, 굵은 외곽선. R(x, y, w, h, 색)은 칸 왼쪽 위 기준 */
   function devPaint(R, kind, t) {
     const INKc = "#26180f";

@@ -1,0 +1,24 @@
+{
+  "version": 3.2,
+  "size": 320,
+  "face_rig": {
+    "cx": 512.0,
+    "head_top": 204.0,
+    "chin_y": 703.5,
+    "face_w": 364.0,
+    "brow_y": 437.0,
+    "brow_w": 278,
+    "eye_y": 505.0,
+    "eye_w": 306,
+    "nose_y": 570.0,
+    "mouth_y": 626.0,
+    "mouth_w": 94
+  },
+  "features": [
+    "front_back_hair",
+    "collar_back_3layer",
+    "lpc_hat_crown_mask",
+    "dedicated_nose",
+    "dwarf_native_outfits"
+  ]
+}

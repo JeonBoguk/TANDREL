@@ -1211,6 +1211,7 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .thead { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding-right: 22px; }
 .tpanel .tface { border: 2px solid #a88458; background: #e8d7b0; line-height: 0; }
 .tpanel .tface canvas { width: 64px !important; height: 64px !important; image-rendering: pixelated; }
+canvas[data-p2d="1"] { image-rendering: auto !important; }
 .tinfo .tn { display: flex; align-items: baseline; gap: 8px; font-family: var(--pix); }
 .tinfo .tn b { font-size: 15px; }
 .tinfo .tn small { font-size: 11px; color: #7a5a38; }
@@ -1516,6 +1517,7 @@ html, body, .game { touch-action: manipulation; }
 <script src="fx.js"></script>
 <script type="module" src="spellfx.js"></script>
 <script src="render.js"></script>
+<script src="portrait2d.js"></script>
 <script src="ui.js"></script>
 
 </body></html>

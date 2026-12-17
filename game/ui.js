@@ -2462,7 +2462,7 @@ function winMirror(say, back) {
       h("button", { class: "wbtn gold", type: "button", onclick: () => { iv.step = "done"; renderWin(); } }, "확인"))];
   const thumb = (patch, face, eyes, slot) => { if (slot) { const id = patch[slot]; return id == null ? h("span", { class: "mirnone" }) : itemPic(L, slot, id); }   /* 옷은 그 옷만 */
     const n = mirPerson({ ...L, ...(face && !("hat" in patch) ? { hat: null } : {}), ...patch });
-    if (eyes) { const src = window.drawPortrait(n, 56, true), c = document.createElement("canvas"); c.width = 28; c.height = 14; c.getContext("2d").drawImage(src, 14, 28, 28, 14, 0, 0, 28, 14); c.style.width = "56px"; c.style.height = "28px"; c.style.imageRendering = "pixelated"; return c; }   /* 눈·눈썹은 눈가만 크게 */
+    if (eyes) { const src = window.drawPortrait(n, 112, true), c = document.createElement("canvas"); if (src.dataset && src.dataset.p2d === "1") { c.width = 112; c.height = 56; const g = c.getContext("2d"), sw = src.width; g.imageSmoothingEnabled = true; g.drawImage(src, sw * 0.22, sw * 0.36, sw * 0.56, sw * 0.28, 0, 0, 112, 56); c.style.width = "56px"; c.style.height = "28px"; c.style.imageRendering = "auto"; c.dataset.p2d = "1"; return c; } c.width = 28; c.height = 14; c.getContext("2d").drawImage(src, 14, 28, 28, 14, 0, 0, 28, 14); c.style.width = "56px"; c.style.height = "28px"; c.style.imageRendering = "pixelated"; return c; }   /* 눈·눈썹은 눈가만 크게 */
     return face ? window.drawPortrait(n, 56, true) : window.drawPerson(n, "down", 2, true); };   /* 얼굴 칸은 모자를 벗겨 보인다 */
   const colorRow = (s) => {
     const cur = L[s.color] || "#888888", [hh, ss, ll] = hexHsl(cur), sw = A.swatchesFor(iv.race, s.swatch || s.color);
