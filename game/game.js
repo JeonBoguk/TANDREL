@@ -1171,7 +1171,7 @@
     const ds = T.shelf.map((id) => designOf(id, w)).filter(Boolean);
     if (!ds.length) return out;
     for (let k = 0; k < days; k++) {
-      const ppl = w.alive().filter((n) => n.town === p.town && n !== p && A.isAdult(n) && !(n.dz && Object.keys(n.dz).length));
+      const ppl = w.alive().filter((n) => n.town === p.town && n !== p && A.isAdult(n) && !(n.dz && Object.values(n.dz).some((id) => { const d = designOf(id, w); return d && d.line === undefined; })));   // 다른 재봉사 옷을 입은 사람도 산다
       const day = (T.shelfDay0 || w.day - days) + k + 1;
       for (let c = 0; c < Math.floor(racksOf(w, p.town) / 3) && ppl.length; c++) {
         if (w.rng.next() < 0.4) continue;
@@ -1183,6 +1183,26 @@
       }
     }
     return out;
+  }
+  /** 주민 재봉사의 이번 철 옷: 재봉사마다 철에 한 벌, 이름은 색 · 무늬 · 틀 ("물빛 줄 셔츠"). 아무도 안 입는 지난 철 옷은 지운다 */
+  function tailorLine(w, t) {
+    const sn = Math.floor(w.day / A.DPS), ds = designsOf(w), had = ds.find((d) => d.line === t.id && d.sn === sn); if (had) return had;
+    const e = ext(w); e.designs = ds.filter((d) => d.line === undefined || wearers(w, d.id) > 0);
+    const h = (k) => Math.abs((t.id * 73856093) ^ (sn * 19349663) ^ (k * 83492791)), bases = ["shirt", "tunic", "vest", "apron", "skirt"], pats = Object.keys(PATTERNS);
+    const ci = Object.keys(COLOR_WORD).map(Number), c1 = ci[h(1) % ci.length], c2 = [0, 1, 7][h(2) % 3], pat = pats[h(3) % pats.length], base = bases[h(4) % bases.length];
+    const d = makeDesign(w, { base, pat, c1: DESIGN_PAL[c1], c2: DESIGN_PAL[c2], by: t.name, seed: t.id });
+    d.name = `${COLOR_WORD[c1]} ${d.name}`; d.line = t.id; d.sn = sn;
+    return d;
+  }
+  /** 하루 끝: 재봉사에게 옷을 새로 산 주민이 그 재봉사의 이번 철 옷을 입는다. 다섯이 입으면 유행 */
+  function tailorLines(w) {
+    for (const n of w.alive()) {
+      if (n.clothBy === undefined) continue;
+      const t = w.npcs[n.clothBy]; delete n.clothBy; if (!t || !t.alive || t.job !== "tailor") continue;
+      const d = tailorLine(w, t); dressNpc(n, d);
+      w.record("dressed", `${jo(n.name, "이/가")} ${jo(t.name, "이/가")} 지은 '${d.name}'${jo(d.name, "을/를").slice(d.name.length)} 사 입었다`, { actor: n.id, town: n.town, imp: 1, wr: 0.1, data: { name: d.name, maker: t.id, mk: t.name } });
+      if (!d.trend && wearers(w, d.id) >= 5) { d.trend = true; t.fame = (t.fame || 0) + 1; w.record("trend", `${jo(t.name, "이/가")} 지은 '${d.name}'${jo(d.name, "이/가").slice(d.name.length)} ${w.towns[t.town].name}에서 유행이다`, { actor: t.id, town: t.town, imp: 4, wr: 0.5, data: { name: d.name } }); }
+    }
   }
   /** 이레 동안 한 벌도 안 팔린 도안은 저절로 내려 빈 걸이를 만든다 (도안은 옷장에 남는다) */
   function unhangStale(w) {
@@ -2529,7 +2549,7 @@
   function tick(w, mins) {
     if (w.player && w.player.alive && (!w.__spellChk || w.__spellChk !== w.day * 100 + Math.floor(w.clock / 60))) { w.__spellChk = w.day * 100 + Math.floor(w.clock / 60); ensureSpell(w); }
     const p = w.player;
-    const d0 = w.day; A.advance(w, mins); if (w.day !== d0) { syncRests(w); gearDay(w); }   /* 장례·큰 일은 하루 끝에 기록된다 */
+    const d0 = w.day; A.advance(w, mins); if (w.day !== d0) { syncRests(w); gearDay(w); tailorLines(w); }   /* 장례·큰 일은 하루 끝에 기록된다 */
     // 배고픔: 깨어 있는 동안 조금씩 찬다 (반나절에 1). 먹으면 준다. 하루 끝에는 그날 먹은 끼니 수로 정산한다(셋 −2 · 둘 −1 · 하나 그대로 · 없음 +1, 저녁을 거르면 돈이 있을 때 집밥). 4가 넘으면 몸이 상한다
     if (p && p.alive && !p.at_war && !p.asleep) { p.hunger = Math.min(6, (p.hunger || 0) + mins / 720); if (p.hunger >= 3) p.energy = Math.max(0, p.energy - mins * 0.03); }
     if (p && p.alive && !p.at_war && p.jail === 0 && afterMidnight(w)) {
@@ -5899,7 +5919,7 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,

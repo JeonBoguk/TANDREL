@@ -934,7 +934,7 @@
       if (n.controller === "player" || n.at_war || n.trip || n.away || n.jail > 0) continue;
       if (n.wear >= 3) {   // 옷을 새로: 재봉사가 부르는 값. 재봉사가 없으면 집에서 기워 입는다(조금만 나아진다)
         const tl = tradeIn(w, n.town, "tailor", n), tlr = tl.length ? w.rng.choice(tl) : null;
-        if (tlr && needCash(w, n) >= clothAsk(tlr)) { const v = clothAsk(tlr); n.gold -= v; gotPaid(w, tlr, v); tlr.clothSold = (tlr.clothSold || 0) + 1; n.wear = 0; }
+        if (tlr && needCash(w, n) >= clothAsk(tlr)) { const v = clothAsk(tlr); n.gold -= v; gotPaid(w, tlr, v); tlr.clothSold = (tlr.clothSold || 0) + 1; n.wear = 0; if (tlr.controller !== "player") n.clothBy = tlr.id; }   // 누가 지은 옷인지 (game.js tailorLines가 그 재봉사의 이번 철 옷을 입힌다)
         else if (!tlr) n.wear = 2;
       }
       if ((n.toolWear || 0) >= TOOL_LIFE && w.rng.next() < 0.3) {   // 무딘 연장: 대장장이가 벼려 준다. 부러졌으면 새로 산다 (11-1)

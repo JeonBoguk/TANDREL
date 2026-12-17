@@ -2260,6 +2260,31 @@
       if (tm) { tm.cook.sig = { item: "meal", dish: "멧돼지 고기 스튜" }; const tv = t.placeOf("tavern"); t.standAt(tv.x, tv.y);
         const mr = G.buildingMenu(W, tv).find((x) => x.id === "meal"); t.check(mr && mr.label.startsWith(`${tm.cook.name}네 멧돼지 고기 스튜`) && /기력 \+40/.test(mr.hint), `주점 밥: ${mr && mr.label}`); delete tm.cook.sig; }
     } },
+    { id: "tailorline", name: "재봉사 옷 이름: 주민 재봉사가 철마다 이름 있는 옷 한 벌을 짓고, 산 사람이 입으며 다섯이 입으면 유행이다", run(t) {
+      const W = t.w, p = t.p();
+      let tl = t.npcs((x) => x.job === "tailor" && x.controller !== "player")[0];
+      if (!tl) { tl = t.npcs((x) => A.isAdult(x) && x.town === p.town && x.controller !== "player")[0]; A.setJob(tl, "tailor"); }
+      const ppl = t.npcs((x) => A.isAdult(x) && x.town === tl.town && x !== tl && x.controller !== "player").slice(0, 6);
+      t.check(ppl.length >= 5, `손님 ${ppl.length}명`);
+      for (const x of ppl) { delete x.dz; x.wear = 3; x.gold = 500; }
+      A.wearDay(W);
+      t.check(ppl.some((x) => x.clothBy !== undefined), "재봉사에게 옷을 사면 누가 지었는지 남는다");
+      for (const x of ppl) x.clothBy = tl.id;
+      const f0 = tl.fame || 0, e0 = W.events.length;
+      G.tailorLines(W);
+      const d = G.designOf(ppl[0].dz && Object.values(ppl[0].dz)[0], W);
+      t.check(d && d.line === tl.id && d.by === tl.name && Object.values(G.COLOR_WORD).includes(d.name.split(" ")[0]), `이번 철 옷: ${d && d.name}`);
+      t.check(ppl.every((x) => Object.values(x.dz || {}).includes(d.id)), "산 사람이 모두 그 옷을 입는다");
+      const ev = W.events.slice(e0);
+      t.check(ev.some((e) => e.kind === "dressed" && e.data.mk === tl.name && e.text.includes(d.name)), "누가 지은 옷인지 소식에 남는다");
+      t.check(ev.some((e) => e.kind === "trend" && e.actor === tl.id) && tl.fame === f0 + 1 && d.trend, `다섯이 입으면 유행 (명성 ${f0}→${tl.fame})`);
+      t.check(G.tailorLine(W, tl) === d, "한 철에는 같은 옷");
+      W.day += A.DPS; const d2 = G.tailorLine(W, tl);
+      t.check(d2 !== d && d2.line === tl.id, `다음 철엔 새 옷: ${d2.name}`);
+      for (const x of W.alive()) if (x.dz && Object.values(x.dz).includes(d.id)) delete x.dz;
+      W.day += A.DPS; G.tailorLine(W, tl);
+      t.check(!G.designsOf(W).includes(d), "아무도 안 입는 지난 철 옷은 지운다");
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
