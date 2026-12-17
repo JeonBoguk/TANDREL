@@ -205,7 +205,7 @@
     /** 바닥 가운데에 세운다. 돌려주는 값은 그림의 위쪽 y */
     B.stand = (name, cx, re, bottom = B.floor) => { const y = bottom - bh(name) * B.P; B.spr(name, cx - (bw(name) * B.P) / 2, y, re); return y; };
     B.rect = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
-    B.text = (s, x, y, size, col, align = "left", bold = false) => { g.font = `${bold ? 700 : 400} ${size}px Galmuri11, sans-serif`; g.fillStyle = col; g.textAlign = align; g.textBaseline = "alphabetic"; g.fillText(s, Math.round(x), Math.round(y)); };
+    B.text = (s, x, y, size, col, align = "left", bold = false) => { size = size >= 30 ? 36 : size >= 18 ? 24 : 12; g.font = `${bold ? 700 : 400} ${size}px Galmuri11, sans-serif`; g.fillStyle = col; g.textAlign = align; g.textBaseline = "alphabetic"; g.fillText(s, Math.round(x), Math.round(y)); };
     B.frame = (x, y, w, h, col, th) => { B.rect(x, y, w, th, col); B.rect(x, y + h - th, w, th, col); B.rect(x, y, th, h, col); B.rect(x + w - th, y, th, h, col); };
     /** 맞음: 흔들림 · 번쩍임 · 불똥 · 소리. q = 0~1 잘한 정도 */
     B.hit = (q, x = B.hx, y = B.hy) => {

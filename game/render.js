@@ -2096,7 +2096,7 @@
     // 화면 해상도로 그리는 것: 이름, 말풍선, 마크, 표지
     overlay(ctx, w, state) {
       const P = (bx, by) => [bx * this.px, by * this.px];
-      const font = (sz) => `500 ${sz}px "Noto Sans KR", system-ui, sans-serif`;
+      const font = (sz) => `700 ${sz >= 18 ? 24 : 12}px Galmuri11, sans-serif`;   /* 세상 위 글자도 도트 글꼴로, 또렷한 12 · 24px만 */
       if (state.nav && w.ppos) this.navMark(ctx, w, state.nav, P, font);
       const outline = (text, x, y, sz, fill) => { ctx.font = font(sz); ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.85)"; ctx.strokeText(text, x, y); ctx.fillStyle = fill; ctx.fillText(text, x, y); };
       // 건물 간판 글자
@@ -2190,7 +2190,7 @@
       const ch = w.war && w.war.active && G.ensureChain && G.ensureChain(w);
       if (ch) for (const nd of [...ch.nodes, { ...ch.castle, kind: "castle" }]) { if (!G.realmSeen(w, nd.x, nd.y - 1)) continue; const [a, c] = pt(nd.x, nd.y - 1), r = full ? 5 : 3; ctx.fillStyle = "#2a2226"; ctx.fillRect(a - r - 1, c - r - 1, r * 2 + 2, r * 2 + 2); ctx.fillStyle = nd.taken ? "#526a80" : "#8a6a94"; ctx.fillRect(a - r, c - r, r * 2, r * 2); }
     }
-    ctx.font = `500 ${full ? 14 : 11}px "Noto Sans KR", system-ui, sans-serif`; ctx.textAlign = "center";
+    ctx.font = "700 12px Galmuri11, sans-serif"; ctx.textAlign = "center";
     if (A.gateTowns) {   /* 바깥 길 (지시서 023): 가장자리 마을에서 지도 끝으로 난 길과 그 끝의 표지. 바깥 상단이 이 길로 들고 난다 */
       const ps = Object.values(G.TOWN_POS), cx = ps.reduce((a, p) => a + p[0], 0) / ps.length, cy = ps.reduce((a, p) => a + p[1], 0) / ps.length;
       for (const g of A.gateTowns(w)) {
@@ -2215,7 +2215,7 @@
         ctx.fillStyle = m.color; ctx.strokeStyle = "#3a2a1c"; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(sx - r, sy - 1); ctx.lineTo(sx, sy - r - 2); ctx.lineTo(sx + r, sy - 1); ctx.lineTo(sx + r - 1, sy - 1); ctx.lineTo(sx + r - 1, sy + r); ctx.lineTo(sx - r + 1, sy + r); ctx.lineTo(sx - r + 1, sy - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
       } else { ctx.fillStyle = m.color; ctx.beginPath(); ctx.arc(sx, sy, m.r || (full ? 4 : 2.5), 0, Math.PI * 2); ctx.fill(); }
-      if (m.label && full) { ctx.font = '500 12px "Noto Sans KR", system-ui, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.8)"; ctx.strokeText(m.label, sx, sy - 7); ctx.fillStyle = "#fff"; ctx.fillText(m.label, sx, sy - 7); }
+      if (m.label && full) { ctx.font = "700 12px Galmuri11, sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.8)"; ctx.strokeText(m.label, sx, sy - 7); ctx.fillStyle = "#fff"; ctx.fillText(m.label, sx, sy - 7); }
     }
     if (w.ppos) {
       const [sx, sy] = pt(w.ppos.x, w.ppos.y);

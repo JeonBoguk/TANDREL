@@ -4477,7 +4477,7 @@
     },
     gossip(w, wk, town) {
       const p = w.player, n = pick(w, w.residents(town.id, true).filter((x) => x.controller !== "player" && A.isAdult(x) && x.job === p.job && !x.trip && !x.away)); if (!n) return null;
-      const news = n.mem.filter((m) => !p.known.has(m.e) && w.events[m.e] && w.events[m.e].imp >= 3 && !/평온한/.test(w.events[m.e].text)); if (!news.length) return null; // 들을 만한 일만
+      const news = n.mem.filter((m) => !p.known.has(m.e) && w.events[m.e] && w.events[m.e].imp >= 3); if (!news.length) return null; // 들을 만한 일만
       const ev = w.events[maxBy(news, (m) => w.events[m.e].imp * m.s).e]; w.remember(p, ev, false, n.id); adjust(n, p.id, 1);
       return `옆에서 같이 일하던 ${jo(n.name, "이/가")} 들려준 이야기: “${ev.text}”`;
     },

@@ -1998,7 +1998,7 @@
       n.job = "cook"; n.gold = 2000; n.trip = null; n.away = false;
       const na = grab(A.ownKind("cook"), a);
       t.check(A.takeLease(W, n, na), "요리사가 일터를 빌렸다");
-      W.clock = 12 * 60; const op0 = A.opinion(n, p.id);
+      W.clock = 12 * 60; p.town = town; p.asleep = false; const op0 = A.opinion(n, p.id);
       e.gearAsk = { from: n.id, gid: "pot", day: W.day, round: 0 };
       const ask = G.gearAskNow(W); t.check(ask && ask.ask > 0 && /금화/.test(ask.say), `주문이 대화창으로: ${ask && ask.say}`);
       const r1 = G.gearAnswer(W, "offer", ask.ask * 4);
@@ -4660,9 +4660,9 @@
       t.standAt(gp.x, gp.y); W.clock = (21 - 6) * 60;
       /* 순찰의 도둑은 주사위가 아니라 이 마을에서 실제로 훔치고 아직 안 잡힌 사람이다 */
       W.day = Math.max(W.day, ...W.events.filter(Boolean).map((ev) => ev.day || 0)) + 30;   /* 예전 도둑질은 철 지난 일로 */
-      const plantThief = () => { const th = W.residents(p.town).find((n) => n.controller !== "player" && A.isAdult(n) && !(n.jail > 0)); W.record("theft_unknown", "누군가 장터에서 물건을 훔쳤다", { town: p.town, secret: th.id, imp: 2 }); return th; };
+      const plantThief = () => { const th = W.residents(gp.town).find((n) => n.controller !== "player" && A.isAdult(n) && !(n.jail > 0)); W.record("theft_unknown", "누군가 장터에서 물건을 훔쳤다", { town: gp.town, secret: th.id, imp: 2 }); return th; };
       const thief = plantThief();
-      t.check(G.thiefAtLarge(W, p.town) === thief, `잡히지 않은 도둑: ${thief.name}`);
+      t.check(G.thiefAtLarge(W, gp.town) === thief, `잡히지 않은 도둑: ${thief.name}`);
       const sr = G.doBuilding(W, gp, "wk:patrol");
       const vs = G.wsNow(W);
       t.check(!!sr.round && !!e.ws && vs && vs.do === "visit" && vs.spots.length === 3 && !!G.wsGoal(W), `순찰 시작: ${sr.text}`);
@@ -4680,9 +4680,9 @@
       t.check(!!rd2 && rd2.wk.steps.length === 1 && rd2.wk.steps[0].tool === "react", "잘 찾아내면 제압하기가 이어진다");
       G.wsGameDone(W, [0.9]);
       t.check((e.tally.wk.patrol || 0) === p0 + 1 && (e.tally.night || 0) === n0 + 1 && !e.ws, "순찰 마무리로 순찰 횟수와 밤 순찰이 함께 오른다");
-      t.check(thief.jail > 0 && G.thiefAtLarge(W, p.town) !== thief, `제압하면 그 도둑이 갇힌다 (${thief.name}, 옥살이 ${thief.jail}일)`);
+      t.check(thief.jail > 0 && G.thiefAtLarge(W, gp.town) !== thief, `제압하면 그 도둑이 갇힌다 (${thief.name}, 옥살이 ${thief.jail}일)`);
       // 조용한 순찰: 훔친 사람이 없으면 세 곳만 돌고 끝, 명성 · 기록 없음 (그새 다른 주민이 훔쳤을 수 있으니 다 가둬 두고 본다)
-      for (let o, k = 0; (o = G.thiefAtLarge(W, p.town)) && k < 50; k++) o.jail = 5;
+      for (let o, k = 0; (o = G.thiefAtLarge(W, gp.town)) && k < 50; k++) o.jail = 5;
       p.energy = 100; t.standAt(gp.x, gp.y); G.doBuilding(W, gp, "wk:patrol");
       const f0 = p.fame; for (const sp of G.wsNow(W).spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
       t.check(!e.ws && p.fame === f0 && (e.tally.wk.patrol || 0) === p0 + 2, `조용한 순찰은 세 곳을 돌면 끝난다 (명성 ${f0} → ${p.fame})`);
@@ -4691,7 +4691,7 @@
       for (const sp of G.wsNow(W).spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
       const se2 = G.wsNow(W), dig2 = (k) => { W.ppos.x = se2.spots[k].x; W.ppos.y = se2.spots[k].y; const a = G.wsHere(W, Math.floor(W.ppos.x), Math.floor(W.ppos.y), null); if (a) a.run(); };
       se2.spots.forEach((q, k) => { if (k !== se2.hid) dig2(k); }); dig2(se2.hid);
-      t.check(se2.spots.length < 4 || (!e.ws && (e.tally.wk.patrol || 0) === p0 + 3 && G.thiefAtLarge(W, p.town) === thief2), "다 헛짚고 마지막에 찾으면 도둑이 눈치채 달아나고 순찰이 끝난다");
+      t.check(se2.spots.length < 4 || (!e.ws && (e.tally.wk.patrol || 0) === p0 + 3 && G.thiefAtLarge(W, gp.town) === thief2), "다 헛짚고 마지막에 찾으면 도둑이 눈치채 달아나고 순찰이 끝난다");
       // 3. 새 직업(makeJobDef): 분야별 자연스러운 순서 + 몸 분야는 현장 돌기(route) + 첫 걸음 자동 생성
       const kHeat = { id: "t_kiln", name: "가마 굽기", noun: "가마", domain: ["heat"], makes: { needs: { stone: 2 }, gives: { basket: 1 } } };
       const kBody = { id: "t_watch", name: "성벽 살피기", noun: "성벽", domain: ["body"] };

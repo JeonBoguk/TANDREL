@@ -4658,7 +4658,7 @@
       const name = dreamName(n);
       n.fame += 1; n.traits.ambition = clamp(n.traits.ambition - 0.05, 0, 1);
       if (d.complete) { const dream = n.dream; n.dream = null; d.complete(n, w, dream); return; }
-      w.record("dream_done", d.done ? d.done(n, w, n.dream) : `${jo(n.name, "이/가")} 오랜 꿈이었던 ‘${name}’을 이뤘다`, { actor: n.id, town: n.town, imp: 5, sent: 2, wr: 0.5 });
+      w.record("dream_done", d.done ? d.done(n, w, n.dream) : `${jo(n.name, "이/가")} 오랜 꿈이었던 ‘${name}’을 이뤘다`, { actor: n.id, town: n.town, imp: d.imp || 5, sent: 2, wr: 0.5 });
       n.dream = null;
       return;
     }

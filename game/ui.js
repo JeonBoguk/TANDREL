@@ -913,7 +913,15 @@ function renderTalk() {
   talkBox(x.name, `${A.RACES[x.race].name} ${A.careerName ? A.careerName(W, x) : W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts, null, endSession);
 }
 /** 지금 보여 줄 말들: 마지막으로 고른 뒤에 나온 말(내 말 되풀이는 뺀다). 한 쪽에 한 마디 */
-function talkPages() { const L = session.lines.slice(session.mark || 0).filter((l) => l.who !== "me"); return L.length ? L : session.lines.filter((l) => l.who !== "me").slice(-1); }
+function talkPages() { const L = session.lines.slice(session.mark || 0).filter((l) => l.who !== "me"); return (L.length ? L : session.lines.filter((l) => l.who !== "me").slice(-1)).flatMap((l) => sayChunks(l.text).map((t) => ({ ...l, text: t }))); }
+/** 긴 말은 한 쪽에 두 문장(60자)까지 나눠 넘긴다: 한 번에 글이 너무 많이 나오지 않게 */
+function sayChunks(t) {
+  if (typeof t !== "string" || t.length <= 60) return [t];
+  const out = []; let cur = "", n = 0;
+  for (const sn of t.split(/(?<=[.!?…])\s+/)) { if (cur && (n >= 2 || cur.length + sn.length > 60)) { out.push(cur); cur = ""; n = 0; } cur = cur ? cur + " " + sn : sn; n++; }
+  if (cur) out.push(cur);
+  return out;
+}
 function talkNext() { if (session && (session.pg || 0) < talkPages().length - 1) { session.pg = (session.pg || 0) + 1; renderTalk(); return true; } return false; }
 /** 대화 판 (docs/TALK_CHOICES.md 12): 테두리는 판 하나. 얼굴 · 이름 · 말 · 닫기는 판 안에 테 없이, 고를 말은 판 안의 글줄.
  *  고른 줄만 연두 띠와 ▶. '다른 말…' · '잘 있어요' · '처음 말로'는 아래 작은 줄. '다른 말…' 안은 무리(묻기 · 주고받기 · 마음 · 거친 말)마다 한 칸씩.
@@ -1874,7 +1882,7 @@ function winRel() {   /* 왼쪽 쪽: 관계도(가족 포함), 오른쪽 쪽: �
     const [x, y] = pos[n.id], sel = selId === n.id;
     const grp = s("g", { class: "node", tabindex: 0, role: "button", "aria-label": `${n.name} 관계 보기` }, s("circle", { cx: x, cy: y, r: sel ? 21 : 18, fill: sel ? "#e2edcf" : "#f4eedd", stroke: col(n.theirs), "stroke-width": sel ? 4 : 3 }),
       s("text", { x, y: y + 4.5, "text-anchor": "middle", "font-family": "Galmuri11, sans-serif", "font-size": 12, fill: "#3a2416" }, n.name.length > 3 ? n.name.slice(0, 3) : n.name),
-      n.tag ? s("text", { x, y: y + 34, "text-anchor": "middle", "font-size": 11, "font-family": "Galmuri11, sans-serif", fill: "#6b3f10" }, n.tag) : null);
+      n.tag ? s("text", { x, y: y + 34, "text-anchor": "middle", "font-size": 12, "font-family": "Galmuri11, sans-serif", fill: "#6b3f10" }, n.tag) : null);
     const pk = () => { graphSel = n.id; renderWin(); };
     grp.addEventListener("click", pk); grp.addEventListener("keydown", (e) => { if (e.key === "Enter") pk(); });
     g.push(grp);

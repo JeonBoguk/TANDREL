@@ -409,7 +409,7 @@
         weight: (n) => (1 - n.traits.ambition) * 0.7 + (n.traits.bravery < 0.4 ? 0.3 : 0),
         progress: (n, w, d) => (w.day - d.since) / 120,
         bias: { rest: 1.6, social: 1.2, war: 0.2, travel: 0.4, steal: 0.5 },
-        text: () => "큰일 없이 하루하루를 소중히 보내고 싶어 한다",
+        text: () => "큰일 없이 하루하루를 소중히 보내고 싶어 한다", imp: 1, // 아무 일 없던 것은 소식이 아니다
         done: (n, w) => `${jo(n.name, "은/는")} ${w.towns[n.town].name}에서 큰 탈 없이 평온한 한 해를 보냈다` },
     ],
 

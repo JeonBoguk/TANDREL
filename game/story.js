@@ -105,7 +105,7 @@
       const e = w.events[i];
       if (!e) continue;
       if (e.day < since) break;
-      if (!LOCAL.has(e.kind) || !towns.has(e.town) || skip.has(e.id) || p.known.has(e.id) || e.secret !== null || e.actor === p.id || e.target === p.id || seen.has(e.text)) continue;
+      if (!LOCAL.has(e.kind) || e.imp < 2 || !towns.has(e.town) || skip.has(e.id) || p.known.has(e.id) || e.secret !== null || e.actor === p.id || e.target === p.id || seen.has(e.text)) continue;
       seen.add(e.text); out.push(e);
     }
     return out.reverse();
