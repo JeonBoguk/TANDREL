@@ -7,6 +7,19 @@
   const { T, O, MAP, MW, MH } = G;
   const RGT = (x, y) => { const t = MAP.getT(x, y); return t === T.BRIDGE && G.creekCross && G.creekCross(x, y) ? T.WATER : t; };   /* 마을 곁 냇물 건너는 자리는 물로 그리고 그 위에 징검돌 · 다리 그림을 얹는다 (docs/TOWN_GROWTH.md 13) */
   const TS = 16, RES = 2;
+  /* 할 말 표시: 작은 금빛 마름모 안 흰 느낌표 (7×9, 테두리 · 빛은 왼쪽 위) */
+  const MARK = [
+    "...#...",
+    "..#y#..",
+    ".#yhy#.",
+    "#yyhyy#",
+    "#yyhyy#",
+    "#yyyyy#",
+    ".#yhy#.",
+    "..#y#..",
+    "...#...",
+  ];
+  const MARK_C = { "#": "#2a2226", y: "#f0c040", h: "#fff4d0" };
 
   const SEASON = {
     봄: { g: ["#78c04f", "#6fb648", "#82c95a"], g2: "#5e9e3d", floor: ["#4f9a46", "#55a04b"], leaf: ["#3e8f3e", "#4ea24a", "#2f7a34"], blossom: "#f2a7c3" },
@@ -1101,6 +1114,10 @@
         for (let i = 0; i < n; i++) { if (i % 5 === 4) continue; const a = (i / n) * Math.PI * 2, x = Math.round(mx + Math.cos(a) * rx), y = Math.round(my + Math.sin(a) * ry); b.fillStyle = "#2a2226"; b.fillRect(x, y + 1, 1, 1); b.fillStyle = "#b8e070"; b.fillRect(x, y, 1, 1); }
         b.fillStyle = "#e8f8c8"; b.fillRect(Math.round(mx), Math.round(my), 1, 1); b.restore();
       }
+      if (G.holdMark) {   /* 꾹 누르기: 그 칸 위 도트 고리가 시계 방향으로 찬다 */
+        const M = G.holdMark, [mx, my] = this.toBuf(M.x, M.y - 0.9), n = 16, on = Math.floor(M.p * n);
+        for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI * 2, x = Math.round(mx + Math.cos(a) * 5), y = Math.round(my + Math.sin(a) * 5); b.fillStyle = "#2a2226"; b.fillRect(x - 1, y - 1, 3, 3); b.fillStyle = i < on ? "#f4e6a0" : "#6b5a48"; b.fillRect(x, y, 1, 1); }
+      }
       if (state.target && w.ppos) { const [sx, sy] = this.toBuf(state.target[0], state.target[1]); b.strokeStyle = "rgba(255,240,150,0.9)"; b.lineWidth = 1; b.strokeRect(sx + 0.5, sy + 0.5, TS - 1, TS - 1); }
       // 빛과 날씨 (fx.js의 PFX): 실제 버퍼 픽셀 좌표로 그린다
       const DBG = root.FXDEBUG || null;
@@ -1874,6 +1891,10 @@
           }
           if (p > 0.78 && (Math.floor(this.t * 24) & 1)) continue;
           b.drawImage(itemIconCanvas(pop.id), Math.round(sx - 6), dy, 12, 12);
+        } else if (pop.kind === "heart") {   /* 쓰다듬기: 도트 하트가 떠오르다 깜빡이며 사라진다 */
+          if (p > 0.7 && (Math.floor(this.t * 20) & 1)) continue;
+          const hx = Math.round(sx - 3), hy = Math.round(sy - 20 - p * 8);
+          [".##.##.", "#rr#rr#", "#rrrrr#", ".#rrr#.", "..#r#..", "...#..."].forEach((row, j) => { for (let i = 0; i < 7; i++) { const c = row[i] === "#" ? "#2a2226" : row[i] === "r" ? (j === 1 && (i === 1 || i === 4) ? "#f4a0a8" : "#d8506a") : null; if (c) { b.fillStyle = c; b.fillRect(hx + i, hy + j, 1, 1); } } });
         } else if (pop.kind === "heal" && root.PFX && root.PFX.heal) {
           b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
           root.PFX.heal(b, sx * RES, sy * RES, p, pop.seed || 1);
@@ -2124,7 +2145,10 @@
         const [sx, sy] = P(e.x, e.y - 30);
         const near = pp && Math.hypot(e.x - pp[0], e.y - pp[1]) < 40;
         const hov = this.hover && this.hover.npc === e.npc;
-        if (e.mark) { const k = Math.sin(this.t * 5) * 2; outline("!", sx, sy - 14 + k, 20, "#ffd75a"); }
+        if (e.mark) {   /* 할 말이 있는 사람: 금빛 마름모 느낌표 (도트, 1칸씩 까딱인다) */
+          const S = Math.max(1, Math.round(this.px)), bob = Math.sin(this.t * 4) > 0 ? S : 0, ox = Math.round(sx - 3.5 * S), oy = Math.round(sy - 11 * S - bob);
+          MARK.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const c = MARK_C[row[i]]; if (c) { ctx.fillStyle = c; ctx.fillRect(ox + i * S, oy + j * S, S, S); } } });
+        }
         else if (e.k.gazeEnd > Date.now() && e.k.gazeAt !== undefined && w.npcs[e.k.gazeAt]) { const b = thoughtBubble(w.npcs[e.k.gazeAt]), q = Math.max(1, Math.round(this.px / 2)); ctx.imageSmoothingEnabled = false; ctx.drawImage(b, Math.round(sx - 10 * q), Math.round(sy - 2 - b.height * q), b.width * q, b.height * q); }   /* 032 눈치: 마음에 둔 사람 얼굴 */
         if (e.k.chase) outline("★", sx, sy - 14, 14, "#ff6a5a");
         if (near || hov) outline(e.n.name, sx, sy, 13, "#ffffff");
