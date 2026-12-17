@@ -62,6 +62,19 @@
 
 처음 넣을 것은 메인 화면, 탄드렐 마을, 밤, 싸움 넷이다. 나머지는 이 넷이 자리를 잡은 뒤 더한다.
 
+### 탄드렐 주제와 처음 넷 (2026-12-17)
+
+탄드렐 주제는 D장조 8마디다. 첫 마디에 낮은 D에서 높은 d로 한 번에 뛰어오른다(실 한 가닥이 걸리는 모양). 3마디의 내린 7음(=c)이 옛 민요 느낌을 낸다. 네 곡 모두 16마디(주제 두 번)라 `loop_cut.py --bars 16`으로 자른다.
+
+| 파일 | 빠르기 | 악기 | 짜임 | Flow Music에 적을 글 |
+|---|---|---|---|---|
+| `audio/src/title.abc` | 72 | 첼로 · 현악 · 하프 | 첼로가 주제를 낮게, 두 번째에 현악이 높게 받는다. 하프가 내내 펼친다 | `slow orchestral fantasy overture, warm strings, solo cello, harp arpeggios, storybook, hopeful, 72 BPM, instrumental` |
+| `audio/src/tandrel_town.abc` | 112 | 피리 · 류트 · 탬버린 · 북 | 피리가 주제, 류트가 펼침화음 | `medieval fantasy village market, lute, recorder, tambourine, frame drum, cheerful, folk, 112 BPM, instrumental` |
+| `audio/src/tandrel_night.abc` | 112 | 플루트 · 류트 | 마을 곡과 빠르기 · 길이 · 화음 자리가 같다. 류트는 반 마디에 한 번, 플루트는 앞 8마디만 | `quiet medieval village at night, soft flute, sparse plucked lute, calm, gentle, 112 BPM, instrumental` |
+| `audio/src/battle.abc` | 152 | 현악 · 금관 · 첼로 · 팀파니 · 북 | 같은 주제를 D단조로. 첼로가 8분음으로 몰고 두 번째에 금관이 더해진다 | `fast fantasy battle, driving strings, brass, timpani, war drums, tense, heroic, 152 BPM, instrumental` |
+
+Flow Music에 올리고 나서 빠르기가 바뀌었으면 `loop_cut.py`의 `--bpm`을 바뀐 빠르기로 준다. 밤 판은 마을 곡과 같은 빠르기로 나와야 같은 자리에서 넘어간다.
+
 ### 트는 법
 
 - 곳이 바뀌면 1초 동안 겹쳐 바꾼다. 같은 곡이면 끊지 않는다.
@@ -111,7 +124,7 @@ ElevenLabs는 길이에 따라 크레딧을 쓴다. 소리 70개 × 세 벌 × 1
 ## 6. 정할 것
 
 1. ~~ElevenLabs Starter를 쓸지~~ → 정함(2026-12-08): 처음에는 무료로 품질만 들어 본다. 무료로 만든 소리는 상업 이용 권리가 없어서 게임에 넣지 않는다. 유료로 바꾼 뒤에 다시 만든 것만 넣는다(유료 기간에 만든 소리만 권리가 있다).
-2. 주제 선율을 누가 쓸지. 사용자가 흥얼거린 것을 받아 적을지, 내가 ABC로 써서 들려 드릴지.
+2. ~~주제 선율을 누가 쓸지~~ → 정함(2026-12-17): AI가 ABC로 쓰고 사용자가 들어 보고 고친다.
 3. 처음 넷(메인 화면 · 탄드렐 마을 · 밤 · 싸움)으로 시작해도 될지.
 4. 계절마다 곡을 바꿀지. 바꾸면 곡이 네 배가 된다. 이 시안은 바꾸지 않는다.
 

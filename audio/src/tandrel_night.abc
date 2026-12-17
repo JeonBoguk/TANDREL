@@ -1,0 +1,17 @@
+X:1
+T:탄드렐 마을 밤
+C:탄드렐 주제
+M:4/4
+L:1/8
+Q:1/4=112
+K:D
+V:1 name=플루트
+%%MIDI program 플루트
+%%MIDI control 7 70
+D2A2 d3c | B2A2 F2E2 | D2F2 A2=c2 | B4 A4 | d2f2 e2d2 | c2A2 B2c2 | d2A2 F2E2 | D8 |
+z8 | z8 | z8 | z8 | z8 | z8 | z8 | z8 |
+V:2 name=류트
+%%MIDI program 류트
+%%MIDI control 7 80
+[D,A,]4 [D,A,]4 | [G,D]4 [D,A,]4 | [D,A,]4 [=C,G,]4 | [G,D]4 [A,E]4 | [D,A,]4 [A,E]4 | [A,E]4 [A,E]4 | [D,A,]4 [A,E]4 | [D,A,]4 [D,A,]4 |
+[D,A,]4 [D,A,]4 | [G,D]4 [D,A,]4 | [D,A,]4 [=C,G,]4 | [G,D]4 [A,E]4 | [D,A,]4 [A,E]4 | [A,E]4 [A,E]4 | [D,A,]4 [A,E]4 | [D,A,]4 [D,A,]4 |

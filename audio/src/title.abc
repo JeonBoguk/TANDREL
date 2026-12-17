@@ -1,0 +1,20 @@
+X:1
+T:메인 화면
+C:탄드렐 주제
+M:4/4
+L:1/8
+Q:1/4=72
+K:D
+V:1 name=현악
+%%MIDI program 현악
+z8 | z8 | z8 | z8 | z8 | z8 | z8 | z8 |
+D2A2 d3c | B2A2 F2E2 | D2F2 A2=c2 | B4 A4 | d2f2 e2d2 | c2A2 B2c2 | d2A2 F2E2 | D8 |
+V:2 name=첼로
+%%MIDI program 첼로
+D,2A,2 D3C | B,2A,2 F,2E,2 | D,2F,2 A,2=C2 | B,4 A,4 | D2F2 E2D2 | C2A,2 B,2C2 | D2A,2 F,2E,2 | D,8 |
+D,4 D,4 | G,4 D,4 | D,4 =C,4 | G,4 A,,4 | D,4 A,,4 | A,,4 A,,4 | D,4 A,,4 | D,4 D,4 |
+V:3 name=하프
+%%MIDI program 하프
+%%MIDI control 7 75
+D,A,DF D,A,DF | G,DGB D,A,DF | D,A,DF =C,G,=CE | G,DGB A,EAc | D,A,DF A,EAc | A,EAc A,EAc | D,A,DF A,EAc | D,A,DF D,A,DF |
+D,A,DF D,A,DF | G,DGB D,A,DF | D,A,DF =C,G,=CE | G,DGB A,EAc | D,A,DF A,EAc | A,EAc A,EAc | D,A,DF A,EAc | D,A,DF D,A,DF |
