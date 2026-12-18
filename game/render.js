@@ -577,9 +577,29 @@
   }
   // ---------------------------------------------------------------- 건물 둘레 장식 (game/tex/decor: Gemini로 그려 격자를 다듬은 것)
   // 지도의 O.DECOR 칸(건물 앞 모서리 옆, game.js buildMap)에 옆 건물 종류에 어울리는 것을 놓는다. 겨울엔 꽃을 뺀다
-  const DECOR = { meta: null, img: {} };
-  if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/decor/decor.json").then((r) => r.json()).then((m) => {
-    for (const k of Object.keys(m)) { const im = new Image(); im.onload = () => { DECOR.img[k] = im; if (Object.keys(DECOR.img).length === Object.keys(m).length) DECOR.meta = m; }; im.src = `tex/decor/${k}.png`; }
+  /* tex/<dir>/<dir>.json 의 그림을 모두 받으면 meta를 채운다 */
+  function texSet(dir) {
+    const T = { meta: null, img: {} };
+    if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch(`tex/${dir}/${dir}.json`).then((r) => r.json()).then((m) => {
+      for (const k of Object.keys(m)) { const im = new Image(); im.onload = () => { T.img[k] = im; if (Object.keys(T.img).length === Object.keys(m).length) T.meta = m; }; im.src = `tex/${dir}/${k}.png`; }
+    }).catch(() => {});
+    return T;
+  }
+  const DECOR = texSet("decor"), FURN = texSet("furn"), CROPT = texSet("crop");   /* 가구 · 작물 (docs/PIXEL_RULES.md) */
+  /* 아이템 아이콘 20×20: 받기 전에 만든 아이콘 캔버스는 wait에 두었다가 받으면 다시 그린다 */
+  const ITEM_TEX = { img: {}, files: null, wait: new Map() }, ITEM_ALIAS = { spear: "stone_spear" };
+  if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/item/item.json").then((r) => r.json()).then((m) => {
+    ITEM_TEX.files = m.files;
+    for (const [k, f] of Object.entries(m.files)) {
+      const im = new Image();
+      im.onload = () => {
+        ITEM_TEX.img[k] = im;
+        for (const [id, c] of iconCache) if ((ITEM_ALIAS[id] || id) === k) iconCache.delete(id);
+        for (const c of ITEM_TEX.wait.get(k) || []) { c.width = c.height = im.width; c.getContext("2d").drawImage(im, 0, 0); }
+        ITEM_TEX.wait.delete(k);
+      };
+      im.src = `tex/item/${f}`;
+    }
   }).catch(() => {});
   const DECOR_KIND = { house: ["planter", "pot", "shrub", "bucket", "barrel", "woodpile", "basket", "haybale", "wheelbarrow"], inn: ["bench", "barrel", "pot", "planter", "lamppost", "table", "shrub"],
     tavern: ["barrels", "bench", "table", "lamppost", "barrel", "crates", "bucket"], forge: ["anvil", "grindstone", "woodpile", "crates", "bucket", "barrel", "sacks"],
@@ -1418,6 +1438,8 @@
     crop(b, w, x, y, f) {
       const [sx, sy] = this.toBuf(x, y), c = G.CROPS[f.crop.type], cx = sx + 8, by = sy + 13;
       const st = f.crop.town ? f.crop.g : f.crop.dead ? -1 : Math.min(3, Math.floor((f.crop.g / c.days) * 3 + (f.crop.g >= c.days ? 1 : 0)));
+      const ck = st < 0 ? "dead" : `${f.crop.type}_${st}`;
+      if (CROPT.meta && CROPT.meta[ck]) { const m = CROPT.meta[ck], dw = m.w / RES, dh = m.h / RES; b.drawImage(CROPT.img[ck], Math.round((cx - dw / 2) * RES) / RES, by + 2 - dh, dw, dh); return; }
       if (root.Spr16) {
         const s = root.Spr16.crop(f.crop.type, st);
         b.drawImage(s.c, cx - s.ax, by + 2 - s.ay);
@@ -1596,6 +1618,14 @@
     /** 가구 한 칸 (타일 좌표) */
     furniture(b, x, y, type) {
       const [sx, sy] = this.toBuf(x, y), R = (ox, oy, w2, h2, c) => { b.fillStyle = (ART && FMAP[c]) || c; b.fillRect(sx + ox, sy + oy, w2, h2); };
+      const T = FURN.meta && FURN.meta[type] ? FURN : DECOR.meta && DECOR.meta[type] ? DECOR : null;
+      if (T) {   /* 그림이 있으면 그림: 바닥에 붙는 깔개 · 내려가는 계단은 칸 가운데, 나머지는 칸 아래에 세운다 */
+        const m = T.meta[type], dw = m.w / RES, dh = m.h / RES, flat = type === "rug" || type === "stairs_down";
+        const dx = Math.round((sx + 8 - dw / 2) * RES) / RES, dy = Math.round((flat ? sy + 8 - dh / 2 : sy + 14 - dh) * RES) / RES;
+        if (!flat) { b.fillStyle = C.shadow; b.fillRect(dx + 1, sy + 12, Math.max(4, dw - 2), 3); }
+        b.drawImage(T.img[type], dx, dy, dw, dh);
+        return;
+      }
       const ol = (ox, oy, w2, h2) => R(ox - 1, oy - 1, w2 + 2, h2 + 2, "#26180f");
       switch (type) {
         case "bed": ol(1, -2, 14, 17); R(1, -2, 14, 17, "#8a5a32"); R(2, -1, 12, 4, "#f4efe4"); R(2, 3, 12, 11, "#c04a4a"); R(2, 3, 12, 2, "#d86a6a"); break;
@@ -2287,6 +2317,8 @@
   const iconCache = new Map();
   function itemIconCanvas(id) {
     if (iconCache.has(id)) return iconCache.get(id);
+    const tex = ITEM_TEX.img[ITEM_ALIAS[id] || id];
+    if (tex) { const c = pixelCanvas(tex.width, tex.height, () => {}); c.getContext("2d").drawImage(tex, 0, 0); iconCache.set(id, c); return c; }
     if (ITEM_PX[id]) { const [pal, g] = ITEM_PX[id], c = pixelCanvas(16, 16, (R) => g.split("/").forEach((row, y) => [...row].forEach((ch, x) => R(x, y, 1, 1, pal[ch])))); iconCache.set(id, c); return c; }
     const it = G.ITEMS[id] || {}, [shape, col] = it.art || ITEM_ART[id] || ["box", "#9a8a70"];
     const d = shade(col, -0.3), l = shade(col, 0.3);
@@ -2356,7 +2388,7 @@
     iconCache.set(id, c);
     return c;
   }
-  root.itemIcon = (id, size = 24) => { const src = itemIconCanvas(id), c = document.createElement("canvas"); c.width = 16; c.height = 16; c.getContext("2d").drawImage(src, 0, 0); c.className = "icon"; const z = 16 * Math.max(1, Math.round(size / 16)); c.style.width = z + "px"; c.style.height = z + "px";   /* 16칸 그림은 정수 배로만 */ c.setAttribute("aria-hidden", "true"); return c; };
+  root.itemIcon = (id, size = 24) => { const key = ITEM_ALIAS[id] || id, src = itemIconCanvas(id), c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); if (!ITEM_TEX.img[key] && (!ITEM_TEX.files || ITEM_TEX.files[key])) { if (!ITEM_TEX.wait.has(key)) ITEM_TEX.wait.set(key, []); ITEM_TEX.wait.get(key).push(c); } c.className = "icon"; const z = c.width * Math.max(1, Math.round(size / c.width)); c.style.width = z + "px"; c.style.height = z + "px";   /* 도트 그림은 정수 배로만 */ c.setAttribute("aria-hidden", "true"); return c; };
   root.WorldView = View;
   /* 나라 깃발 · 마을 휘장 (docs/UI_TOWN_PICK.md): 칸에 색을 찍고 둘레에 짙은 외곽선. 그림은 Art16.CHARGES(12×12) */
   function pxCanvas(w, hh, paint, scale) {
