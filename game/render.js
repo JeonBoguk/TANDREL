@@ -1619,8 +1619,8 @@
     furniture(b, x, y, type) {
       const [sx, sy] = this.toBuf(x, y), R = (ox, oy, w2, h2, c) => { b.fillStyle = (ART && FMAP[c]) || c; b.fillRect(sx + ox, sy + oy, w2, h2); };
       const T = FURN.meta && FURN.meta[type] ? FURN : DECOR.meta && DECOR.meta[type] ? DECOR : null;
-      if (T) {   /* 그림이 있으면 그림: 바닥에 붙는 깔개 · 내려가는 계단은 칸 가운데, 나머지는 칸 아래에 세운다. 1.5배: 사람 키에 맞춤 */
-        const m = T.meta[type], dw = m.w / RES * 1.5, dh = m.h / RES * 1.5, flat = type === "rug" || type === "stairs_down";
+      if (T) {   /* 그림이 있으면 그림: 바닥에 붙는 깔개 · 내려가는 계단은 칸 가운데, 나머지는 칸 아래에 세운다. 1.5배로 키우되 한 칸(15) 너비를 넘지 않게: 옆 가구 · 벽과 겹치지 않도록 */
+        const m = T.meta[type], k = Math.min(1.5, 15 * RES / m.w), dw = m.w / RES * k, dh = m.h / RES * k, flat = type === "rug" || type === "stairs_down";
         const dx = Math.round((sx + 8 - dw / 2) * RES) / RES, dy = Math.round((flat ? sy + 8 - dh / 2 : sy + 14 - dh) * RES) / RES;
         if (!flat) { b.fillStyle = C.shadow; b.fillRect(dx + 1, sy + 12, Math.max(4, dw - 2), 3); }
         b.drawImage(T.img[type], dx, dy, dw, dh);
