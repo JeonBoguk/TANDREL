@@ -3168,7 +3168,7 @@
       } finally { Math.random = R0; }
     } },
     { id: "roads", name: "길: 마을이 번영하면 주민들이 돈을 모아 길을 깔고(흙길→자갈길→돌길→마찻길), 마차가 빨라지며, 버려지면 낡는다", run(t) {
-      const W = t.w, T0 = W.towns[t.town()], T = /^f\d+$/.test(T0.id) ? Object.values(W.towns).find((u) => !/^f\d+$/.test(u.id) && !u.fallen) || T0 : T0;   // 이 세계에서 새로 선 마을(f1…)은 지도에 길을 다시 긋지 않아 옛 마을로 본다
+      const W = t.w, T = W.towns[t.town()];   // 새로 선 마을(f1…)도 그대로 본다 (예전엔 지도에 길을 다시 긋지 않아 옛 마을로 바꿔 보았다)
       const B = Object.values(W.towns).filter((u) => u !== T && !u.fallen && A.routeOf(W, T.id, u.id) && A.routeOf(W, T.id, u.id).path.length === 2)[0];
       if (!B) { t.note("곧장 이어진 이웃 마을이 없다"); return; }
       W.roads = null;
@@ -3191,6 +3191,10 @@
       const [bx, by] = [B.x, B.y], mx = Math.round((cx + bx) / 2), my = Math.round((cy + by) / 2);
       let paved = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.getT(mx + dx, my + dy) === G.T.PAVE) paved++;
       t.check(paved >= 3, `두 마을 가운데 길에 돌이 깔렸다 (${paved}칸)`);
+      { const F = Object.values(W.towns).find((u) => /^f\d+$/.test(u.id) && !u.fallen), fd = F && A.allTownDefs(W).find((d) => d.id === F.id), O = fd && fd.roads && W.towns[fd.roads[0]];   /* 새로 선 마을의 길도 지도에 다시 그어진다 */
+        if (O) { const R = (W.roads = W.roads || { t: {}, l: {}, work: {}, last: {} }), key = F.id < O.id ? `${F.id}|${O.id}` : `${O.id}|${F.id}`, g0 = R.l[key]; R.l[key] = 3; G.rebuildMap(W);
+          const fx = Math.round((F.x + O.x) / 2), fy = Math.round((F.y + O.y) / 2); let fp = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.getT(fx + dx, fy + dy) === G.T.PAVE) fp++;
+          t.check(fp >= 3, `새로 선 ${F.name}과 ${O.name} 사이에도 돌이 깔린다 (${fp}칸)`); if (g0 === undefined) delete R.l[key]; else R.l[key] = g0; G.rebuildMap(W); } }
       // 버려지면 낡는다
       for (const n of W.residents(B.id, true)) n.gold = 0;
       for (const n of W.residents(B.id, true).slice(4)) W.die(n, "돌림병으로");
