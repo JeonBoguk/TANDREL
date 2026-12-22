@@ -2372,6 +2372,22 @@
       t.check(!far || A._.mixCopy(W, far, wk) === null, "다른 마을 요리사는 아직 모른다");
       e.mixed = {};
     } },
+    { id: "baggrain", name: "가방 밀이 나갈 길: 빵집이 농부에게서 사고, 짐꾼이 모자란 마을에 실어 가고, 쌓아 두면 줄어든다", run(t) {
+      const W = t.w, p = t.p(), T = W.towns[p.town], rs = W.residents(T.id, true).filter((n) => n.controller !== "player" && A.isAdult(n));
+      for (const n of W.residents(T.id, true)) if (n.inv) n.inv.wheat = 0;
+      const f = rs[0], b = rs[1]; f.inv = f.inv || {}; f.inv.wheat = 50; const g0 = f.gold;
+      const got = A._.buyBagGrain(W, T, 10, 2, () => {}, b);
+      t.check(got === 10 && f.inv.wheat === 40 && Math.abs(f.gold - g0 - 20) < 1e-6, `빵집이 사면 값은 농부에게: ${got}섬, ${f.gold - g0}닢`);
+      f.inv.wheat = 5; t.check(A._.buyBagGrain(W, T, 10, 2, () => {}, b) === 2, "사흘 먹을 셋은 남긴다");
+      const x = Object.values(W.towns).find((o) => o !== T && !o.fallen), car = rs.find((n) => A._.hauler && A._.hauler(n) === "goods") || rs[2];
+      const job0 = car.job; if (!(A._.hauler && A._.hauler(car) === "goods")) car.job = "merchant";
+      const f0 = x.food, tr0 = x.treasury; x.food = 0; x.treasury = 1000; f.inv.wheat = 60;
+      A._.bagExport(W, T);
+      t.check(x.food > 0 && f.inv.wheat < 60 && x.treasury < 1000, `모자란 마을에 실어 간다: ${x.food}섬`);
+      x.food = f0; x.treasury = tr0; car.job = job0; f.inv.wheat = 200; A.granaryDay(W);
+      t.check(f.inv.wheat < 200, `헛간에 쌓아 둔 밀은 줄어든다: ${f.inv.wheat}`);
+      f.inv.wheat = 0;
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
