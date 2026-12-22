@@ -886,7 +886,7 @@
       if (otherG) t.check(!G.buildingMenu(W, otherG).some((x) => x.id.startsWith("lease:") || x.id.startsWith("debt:")), "다른 마을 길드에서는 일터·빚 메뉴 미표시");
     } },
     { id: "plotmap", name: "빌린 밭을 지도에: 마을마다 자리 넷까지(겹치지 않고 그 마을 땅), 빌리면 울타리 밭과 이름, 주인만 갈고 공동 밭 일엔 빠짐, 돌려주면 풀밭과 심은 것 지움, 같은 시드면 같은 자리", run(t) {
-      const W = t.w, p = t.p(), town = p.town, T = W.towns[town], M = G.MAP;
+      const W = t.w, p = t.p(), town = p.town, M = G.MAP, T = W.towns[town];
       const inside = (pl, x, y) => x >= pl.x0 - 1 && x <= pl.x1 + 1 && y >= pl.y0 - 1 && y <= pl.y1 + 1;
       let bad = [];
       for (const tid of Object.keys(G.TOWN_POS)) { const list = (M.plots || {})[tid] || []; if (!list.length) bad.push(tid + ":없음"); if (list.length > A.LEASE_SLOTS.plot) bad.push(tid + ":넘침");
@@ -895,6 +895,10 @@
           const pen = (M.pens || {})[tid]; if (pen && pl.x0 - 1 <= pen.x1 + 1 && pl.x1 + 1 >= pen.x0 - 1 && pl.y0 - 1 <= pen.y1 + 1 && pl.y1 + 1 >= pen.y0 - 1) bad.push(tid + ":우리"); } }
       const fd = Object.keys(G.TOWN_POS).filter((x) => /^f/.test(x)), dense = Object.keys(G.TOWN_POS).filter((x) => fd.includes(x) || fd.some((f) => Math.hypot(G.TOWN_POS[f][0] - G.TOWN_POS[x][0], G.TOWN_POS[f][1] - G.TOWN_POS[x][1]) < 60)), base = bad.filter((b) => !dense.some((d) => b.startsWith(d + ":없음")));
       t.check(!base.length, `자리: 마을마다 있고 겹치지 않으며 그 마을 땅 (${base.slice(0, 4).join(" ") || "ok"})`);
+      { const ps = W.land.plotSites, keep = ps[town], own = Object.values(W.assets).filter((a) => a.kind === "plot" && a.town === town).map((a) => [a, a.owner, a.lessor]);
+        A.ensureLeases(W, town); for (const a of Object.values(W.assets)) if (a.kind === "plot" && a.town === town) { a.owner = null; a.lessor = "town"; }
+        delete ps[town]; const none = A.freeLease(W, town, "plot"); ps[town] = [[0, 0]]; const one = A.freeLease(W, town, "plot"); t.check(!none && one && one.slot === 1, "지도에 자리가 없는 밭은 빌려주지 않는다");
+        if (keep) ps[town] = keep; else delete ps[town]; for (const [a, o, l] of own) { a.owner = o; a.lessor = l; } }
       const sig0 = JSON.stringify(M.plots);
       A.setJob(p, "farmer"); p.gold = 200;
       const old = A.leaseOf(W, p); if (old) A.endLease(W, old, "시험");
@@ -1101,8 +1105,8 @@
           let U = null; for (let k = 0; k < 8 && !U; k++) { W.lastGenesis = -999; A.genesis(W, true); U = A.CONTENT.jobs.find((j) => j.gen && /고리대금/.test(j.name)); }   /* 한 번에 하나씩 생기니 몇 번 */
           t.check(!!U, `고리대금업자가 생긴다 (${U ? U.name : "없음"} · 직업 ${rich.job} · 앎 ${A.knows(rich, K.id)} · 수요 ${A.demandMet(W, K.demand)} · 생긴 직업 ${A.CONTENT.jobs.filter((j) => j.gen).map((j) => j.name).join("/")})`);
           const usr = W.npcs.find((n) => U && n.job === U.id);
-          if (usr) { t.check(A.isUsurer(usr), "고리대금업자로 알아본다"); usr.gold = 500; const vic = ppl[3] || other; vic.gold = 0; W.debts = W.debts.filter((x) => x.to !== vic.id); A._.adjust(usr, vic.id, -80 - A.opinion(usr, vic.id)); for (const m of ppl) if (m !== usr) A._.adjust(m, vic.id, -A.opinion(m, vic.id));
-            const dv = A.needLoan(W, vic, 20, "시험"); t.check(dv && dv.from === usr.id && dv.interest === 0.15, "친한 이가 없으면 고리대금업자가 사이와 상관없이 15%로"); }
+          if (usr) { t.check(A.isUsurer(usr), "고리대금업자로 알아본다"); usr.gold = 500; const vic = ppl[3] || other; usr.town = vic.town; vic.gold = 0; W.debts = W.debts.filter((x) => x.to !== vic.id); A._.adjust(usr, vic.id, -80 - A.opinion(usr, vic.id)); for (const m of ppl) if (m !== usr) A._.adjust(m, vic.id, -A.opinion(m, vic.id));
+            const dv = A.needLoan(W, vic, 20, "시험"); t.check(dv && dv.from === usr.id && dv.interest === 0.15, `친한 이가 없으면 고리대금업자가 사이와 상관없이 15%로`); }
         }
         /* 플레이어 */
         const fr = ppl.find((m) => m !== rich && m !== poor); A._.adjust(fr, p.id, 40 - A.opinion(fr, p.id)); fr.gold = 200; W.debts = W.debts.filter((x) => x.to !== p.id); const pg = p.gold;
@@ -2413,6 +2417,23 @@
       t.check(h.gold < 100, `가축 먹이 밀을 산다 (${100 - h.gold}닢)`);
       h.gold = g0; h.job = job0;
     } },
+    { id: "aleuse", name: "밀술 쓸 곳: 잔치 · 혼례 · 다른 마을 · 바깥 상단, 술이 없으면 모자람으로 남는다", run(t) {
+      const W = t.w, T = W.towns[t.p().town], rs = W.residents(T.id, true).filter((n) => n.controller !== "player" && A.isAdult(n)), n = rs[0];
+      const day0 = W.day, rites0 = W.rites; W.rites = []; for (const x of Object.values(W.towns)) if (x.short) delete x.short.ale;
+      T.stock = T.stock || {}; const ale0 = T.stock.ale; T.ask = T.ask || {}; T.ask.ale = 5;
+      Object.assign(n, { gold: 5000, earn30: 3000, mood: 1, today: null });
+      delete T.stock.ale; T.missed = {}; t.check(!A._.drinkAle(W, n, T) && T.missed.ale === 1, "술이 없으면 못 산 것으로 남는다");
+      n.today = null; T.stock.ale = 3; t.check(A._.drinkAle(W, n, T) && T.stock.ale === 2 && !A._.drinkAle(W, n, T), "하루에 한 병만 마신다");
+      W.day = Math.floor(day0 / 30) * 30 + 20; const calm = A._.brewCap(W, T); W.day = Math.floor(day0 / 30) * 30 + 11; const feast = A._.brewCap(W, T);
+      t.check(calm === 2 && feast === Math.max(2, Math.ceil(rs.concat(t.p()).filter((x) => x.town === T.id && A.isAdult(x)).length / 3)), `잔치 앞에는 더 빚는다 (${calm} → ${feast})`);
+      const X = Object.values(W.towns).find((x) => x !== T && !x.fallen); X.short = { ...(X.short || {}), ale: 3 }; t.check(A._.brewCap(W, T) > feast, "모자란 다른 마을이 있으면 실어 보낼 몫도 빚는다"); delete X.short.ale;
+      const [a, b] = [rs.find((x) => x.spouse === null && x !== n), rs.filter((x) => x.spouse === null && x !== n)[1]];
+      if (a && b) { a.gold = 5000; T.stock.ale = 9; a.at_war = b.at_war = false; const keep = [a.away, b.away]; a.away = b.away = null;
+        W.rites = [{ id: 9999, kind: "wedding", town: T.id, day: W.day, hour: 14, a: a.id, b: b.id, place: "square", text: "잔치를 열었다", state: "planned", far: [] }];
+        for (const g of rs) if (g !== a && g !== b) (g.relations = g.relations || {}, A._.adjust(g, a.id, 60)); const ev0 = W.events.length; A._.riteDay(W);
+        const ev = W.events.slice(ev0).find((e) => e && e.kind === "marriage"); t.check(ev && /밀술 \d+병을 나눠 마셨다/.test(ev.text) && T.stock.ale < 9, `혼례 술: ${ev && ev.text.slice(-40)}`); [a.away, b.away] = keep; }
+      W.day = day0; W.rites = rites0; if (ale0) T.stock.ale = ale0; else delete T.stock.ale;
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
@@ -3363,6 +3384,9 @@
       const json = t.w.serialize(), w2 = A.World.deserialize(json);
       t.check(w2.alive().length === t.w.alive().length && w2.day === t.w.day, `주민 ${w2.alive().length}명, ${w2.date()}`);
       t.check(JSON.stringify(w2.founded || []) === JSON.stringify(t.w.founded || []) && w2.player.name === t.p().name, "나라와 내 인물이 그대로다");
+      const txt = (o) => JSON.stringify(o), T = t.w.towns[t.town()]; Object.assign(T, { veins: ["pine"], sow: 0.8, named: [{ id: "axe", by: 1, q: "good" }] });
+      const w3 = A.World.deserialize(t.w.serialize()), lost = Object.keys(t.w.towns).flatMap((k) => Object.keys(t.w.towns[k]).filter((f) => txt(t.w.towns[k][f]) !== txt(w3.towns[k][f])).map((f) => `${k}.${f}`));
+      t.check(!lost.length, `마을의 모든 칸이 그대로다${lost.length ? ` (사라짐: ${lost.slice(0, 6).join(", ")})` : ""}`);
       t.check(json.length < 4.5e6, `저장 크기 ${(json.length / 1024).toFixed(0)}KB`);
     } },
     { id: "houses", name: "집은 사는 사람과 주인이 있는 자산이다", run(t) {
@@ -4887,8 +4911,8 @@
         const w = A.World.deserialize(base);
         G.setup(w);
         if (w.player && w.player.alive) w.player.controller = "ai"; // 원래 인물은 NPC로 돌리고
-        // 시험은 사람이 가장 많은 마을에서 (세계의 흐름에 따라 마을 하나가 작아져도 흔들리지 않게)
-        const home = Object.values(w.towns).filter((x) => !x.fallen && !x.border).sort((a, b) => w.residents(b.id, true).length - w.residents(a.id, true).length)[0];
+        // 시험은 밭 자리가 있고 사람이 가장 많은 마을에서 (세계의 흐름에 따라 마을 하나가 작아져도 흔들리지 않게, 땅이 좁은 새 마을에는 밭 자리가 없을 수 있다)
+        const home = Object.values(w.towns).filter((x) => !x.fallen && !x.border && (G.MAP.plots[x.id] || []).length).sort((a, b) => w.residents(b.id, true).length - w.residents(a.id, true).length)[0];
         G.newLife(w, { name: "테스터", race: "human", job: "farmer", town: home.id });
         const t = { w, ...helpers(w), check: (ok, msg) => checks.push({ ok: !!ok, msg }), note: (msg) => notes.push(msg) };
         sc.run(t);
