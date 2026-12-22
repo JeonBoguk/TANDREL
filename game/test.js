@@ -950,6 +950,7 @@
         let d0 = W.day; while (!A.seeksHand(W, boss) && W.day < d0 + 200) W.day += 10;
         t.check(A.seeksHand(W, boss), `일손을 구하는 때가 온다 (${W.day - d0}일 뒤)`);
         W.day++; while (!A.seeksHand(W, boss) && W.day < d0 + 400) W.day++;   /* 같은 열흘 안 다른 날 (말한 기록이 겹치지 않게) */
+        for (const x of W.alive()) if (x.at_war && x !== boss) x.at_war = false;   /* 식구가 전선에 나가 있으면 그 걱정부터 말한다 */
         const s1 = S.talk(W, boss.id), how = S.findOpt(s1, (x) => x.label === "요즘 어때요?");
         t.check(!!how, '"요즘 어때요?"'); if (!how) return;
         how.go();
@@ -2387,6 +2388,16 @@
       x.food = f0; x.treasury = tr0; car.job = job0; f.inv.wheat = 200; A.granaryDay(W);
       t.check(f.inv.wheat < 200, `헛간에 쌓아 둔 밀은 줄어든다: ${f.inv.wheat}`);
       f.inv.wheat = 0;
+    } },
+    { id: "sowless", name: "덜 심기: 곳간이 넘치고 밀 값이 바닥이면 밭을 묵히고, 모자라면 다시 늘린다", run(t) {
+      const W = t.w, T = W.towns[t.p().town], s0 = T.sow, f0 = T.food, a0 = (T.ask || {}).wheat;
+      T.ask = T.ask || {}; T.ask.wheat = A.priceFloor("wheat"); T.sow = 1; T.food = 10 * 50;
+      for (let i = 0; i < 40; i++) A._.sowDay(W, T, 10);
+      t.check(T.sow < 0.85 && T.sow >= 0.7, `넘치면 덜 심는다: ${T.sow.toFixed(2)}`);
+      t.check(W.events.some((e) => e && e.kind === "sow_less"), "묵히기 시작하면 소식 한 줄");
+      T.food = 10 * 10; for (let i = 0; i < 60; i++) A._.sowDay(W, T, 10);
+      t.check(T.sow > 1, `모자라면 더 심는다: ${T.sow.toFixed(2)}`);
+      T.sow = s0; T.food = f0; T.ask.wheat = a0;
     } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();

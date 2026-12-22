@@ -1083,7 +1083,8 @@
     if (job.war_bonus && w.war.active) earn *= 1 + job.war_bonus;
     if (job.food) {   // 농사는 그 마을의 농법만큼 더 거둔다. 공동 밭은 곳간으로, 빌린 밭 · 제 밭(plot)은 그 농부 가방 곡식으로 (지시서 022)
       const L = leaseOf(w, n), got = job.food * scale * (job.seasonal ? w.harvestMult() * farmMult(town) * weatherWork(w, job) : 1) * (L && L.kind === ownKind(n.job) ? 1.25 : 1);
-      if (!keepGrain(w, n, got)) town.food += got;
+      const own = ((n.inv || {})[GRAIN] || 0) > BAG_FULL ? 0.5 : 1;   // 제 헛간이 가득하면 제 밭은 반만 심는다
+      if (!keepGrain(w, n, got * (job.seasonal ? (town.sow ?? 1) * own : 1))) town.food += got * (job.seasonal ? town.sow ?? 1 : 1);
     }
     if (job.trader) {
       const open = Object.values(w.towns).filter((t) => !t.fallen);
@@ -1834,7 +1835,7 @@
    *  끼니마다 가방 먹을거리 → 집밥 → 가게 빵 → 주점 밥(그날 일한 요리사가 있을 때) 가운데 값과 쓸 돈으로 고른다.
    *  쓸 돈 = 가진 돈 − 사흘 끼니 값(025 전까지). 모자라면 아침 → 점심 차례로 거르고, 저녁은 돈이 있으면 먹는다.
    *  집밥 값은 곳간 주머니(t.granPot)에 모였다가 하루 끝에 그날 공동 밭 · 우리에서 일한 농부 · 목동에게 일한 만큼 나뉜다. */
-  const GRAIN = "wheat", MEAL_SLOT = (h) => (h < 10 ? "B" : h < 15 ? "L" : "D");
+  const GRAIN = "wheat", BAG_FULL = 60, MEAL_SLOT = (h) => (h < 10 ? "B" : h < 15 ? "L" : "D");
   const mealPrice = (w, t) => Math.max(0.25, Math.round(askOf(w, t, GRAIN) / 3 * 100) / 100);
   const granPay = (t, g) => { t.granPot = (t.granPot || 0) + g; };
   const cookOf = (w, town, not) => w.residents(town, true).find((m) => m.job === "cook" && m !== not && m.today && m.today.day === w.day && m.today.worked > 0) || null;
@@ -1898,9 +1899,19 @@
       const adults = Math.max(1, w.residents(t.id, true).filter((m) => isAdult(m)).length);
       if (t.food < adults * 15) movePrice(w, t, GRAIN, 1); else if (t.food > adults * 30) movePrice(w, t, GRAIN, -1);   // 곳간 15일 치 아래면 오르고 40일 치 위면 내린다 (8)
       if (t.food > adults * 60) t.food -= (t.food - adults * 60) * 0.01;   // 넘치는 곡식은 썩는다 (8 나)
+      sowDay(w, t, adults);
       if (t.food > adults * 30) grainExport(w, t, adults);
       bagExport(w, t);
     }
+  }
+  /** 덜 심기 · 더 심기: 곳간이 40일 치를 넘고 밀 값이 바닥이면 농부들이 밭을 조금씩 묵히고(일곱 할까지), 20일 치 아래면 다시 늘린다(1.2배까지). 날마다 1푼씩 */
+  function sowDay(w, t, adults) {
+    const s0 = t.sow ?? 1, low = askOf(w, t, GRAIN) <= priceFloor(GRAIN) * 1.05;
+    let s = s0;
+    if (t.food > adults * 40 && low) s -= 0.01; else if (t.food < adults * 20) s += 0.01; else s += (1 - s) * 0.01;
+    t.sow = clamp(s, 0.7, 1.2);
+    if (s0 >= 0.85 && t.sow < 0.85) w.record("sow_less", `${t.name} 곳간이 넘치고 밀 값이 떨어져 농부들이 밭 일부를 묵히기 시작했다`, { town: t.id, imp: 2, wr: 0.2 });
+    if (s0 < 0.85 && t.sow >= 0.85) w.record("sow_more", `${t.name} 농부들이 묵혀 두던 밭을 다시 갈기 시작했다`, { town: t.id, imp: 2, wr: 0.2 });
   }
   /** 곳간이 넘치면 모자란 마을(어른당 15일 치 아래)에 실어 가 그 마을 금고가 산다. 돈은 짐꾼 · 상인 1할, 나머지는 곳간 주머니(농부에게) */
   function grainExport(w, t, adults) {
@@ -5167,7 +5178,7 @@
     return n;
   }
 
-  const _ = { inviteOne, choresDay, kidsHome, RNG, maxBy, clamp, adjust, power, related, rWork, rJob, uJob, betterJob, granaries, settleWork, mixCopy, bagExport, buyBagGrain, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent, expectedIncome, jobFit, stockDecay, rotRate, resellPrice, giveGift, weddingRing, buyGoods, luxIn, toolItem, wed, newTool, smithFor };
+  const _ = { inviteOne, choresDay, kidsHome, RNG, maxBy, clamp, adjust, power, related, rWork, rJob, uJob, betterJob, granaries, settleWork, mixCopy, bagExport, sowDay, buyBagGrain, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent, expectedIncome, jobFit, stockDecay, rotRate, resellPrice, giveGift, weddingRing, buyGoods, luxIn, toolItem, wed, newTool, smithFor };
   root.Asteria = { crushRumor, firstMatWork, matWorkText, dishDone, dishName, sigOf, MATS, VEIN, matsOf, matIn, supplyRaw, buyInputs, gearWorth, buyGoods, isNamed, trimNamed, nameBonus, namedText, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, resolveFinal, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);
