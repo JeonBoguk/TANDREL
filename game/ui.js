@@ -313,11 +313,15 @@ function actionAt() {
   const inHouse = G.insideBuilding(W) && G.insideBuilding(W).kind === "house"; // 초대받은 집 안: 바로 앞 사람과만 말하고, 아니면 집 안에서 할 일을 연다
   const gt = G.objAt(W, tx, ty) === G.O.GATE ? G.gateTown(tx, ty) : null;   /* 우리 문 (docs/RANCH.md 4-1): 바로 앞이 문이면 곁의 사람 · 가축보다 먼저 */
   if (gt !== null) return { at: [tx + 0.5, ty + 0.5, 14], label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", run: () => { toast(G.toggleGate(W, gt)); renderHud(); } };
-  const n = G.npcAtTile(W, tx, ty) || (inHouse || nearPlace() ? null : nearestNPC(1.6)); // 건물 앞에서는 바로 앞 칸 사람에게만 말을 건다 (붐비는 곳에서도 메뉴가 열리게)
+  const fm0 = (e.farm || {})[tx + "," + ty], fo0 = G.objAt(W, tx, ty);   /* 앞 칸에 칸 대상이 있으면 곁의 사람 · 짐승보다 먼저 (tasks/033): 그 칸 위에 선 사람 · 짐승만 앞선다 */
+  const tileHas = !!(G.devSignAt(W, tx, ty) || G.stallAt(W, tx, ty) || G.monumentAt(W, tx, ty) || G.restAt(W, tx, ty).length || fo0 === G.O.TROUGH || fo0 === G.O.COOP
+    || (item === "hand" && ((fm0 && fm0.crop && (fm0.crop.dead || fm0.crop.g >= (G.CROPS[fm0.crop.type] || {}).days)) || G.forageReady(W, tx, ty) || (G.sampleSpot && G.sampleSpot(W, tx, ty))))
+    || (item === "can" && G.canSource(W, tx, ty)));
+  const n = G.npcAtTile(W, tx, ty) || (tileHas || inHouse || nearPlace() ? null : nearestNPC(1.6)); // 건물 앞에서는 바로 앞 칸 사람에게만 말을 건다 (붐비는 곳에서도 메뉴가 열리게)
   const wa = G.wsHere(W, tx, ty, n ? n.id : null);   /* 일 단계: 금빛 칸·맡은 사람 앞이면 큰 단추가 그 행동(갈기·심기·건네기…)이 된다 */
   if (wa) return { label: wa.label, at: wa.at, run: () => wsRun(wa) };
   if (n) { const k = G.walkers.get(n.id); if ((it.weapon || (it.act === "spell" && G.ext(W).spell !== "light")) && k && (k.fight || k.chase)) return { label: it.weapon ? "공격" : "마법 쏘기", run: () => useTool(tx, ty) }; return { label: "말 걸기", run: () => openTalk(n.id), at: k ? [k.x, k.y, 40] : null }; }
-  const an = G.animals.find((a) => Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1);
+  const an = G.animals.find((a) => Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1 && (!tileHas || (Math.floor(a.x) === tx && Math.floor(a.y) === ty)));
   if (an && an.out && !an.lead && !an.carry) return { at: [an.x, an.y, 16], label: an.type === "chicken" ? "안기" : "목줄 걸기", run: () => toast(G.leadAnimal(W, an)) };
   const fo = G.objAt(W, tx, ty), fp = fo === G.O.TROUGH || fo === G.O.COOP ? G.penOfObj(tx, ty) : null;   /* 여물통 · 닭장 (docs/RANCH.md 4 · 6) */
   if (fp && fo === G.O.TROUGH) return { at: [tx + 0.5, ty + 0.5, 14], label: "여물 주기", run: () => { toast(G.feedTrough(W, fp.key)); renderHotbar(true); } };
@@ -512,13 +516,14 @@ function useTool(tx, ty, now) {
 /** 그 칸 앞에 서서 그 칸을 보고 E와 같은 일(actionAt)을 한다: 문 · 표지판 · 노점 · 비석 · 가축처럼 앞에 서야 하는 것 */
 const actFacing = (tx, ty) => () => { G.face(W, tx, ty); interactFront(); };
 /** 우리 문: 두 칸 안이면 바로 여닫고, 멀면 문에 닿는 칸 가운데 가장 가까이 걸어갈 수 있는 곳까지 가서 여닫는다 (문 아래 칸이 울타리여도) */
-function gateGo(tx, ty, gt) {
-  const toggle = () => { toast(G.toggleGate(W, gt)); renderHud(); };
-  if (Math.hypot(tx + 0.5 - W.ppos.x, ty + 0.5 - W.ppos.y) < 2.2) return toggle();
+/** (tx, ty) 칸에 닿는 둘레 칸 가운데 가장 가까이 걸어갈 수 있는 칸으로 가서 f. 앞이 울타리 · 벽 · 물로 막혀도 다른 쪽으로 돈다 */
+function walkNear(tx, ty, f) {
+  if (Math.hypot(tx + 0.5 - W.ppos.x, ty + 0.5 - W.ppos.y) < 2.2) return f();
   const spots = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]].map(([dx, dy]) => [tx + dx, ty + dy]).filter(([x, y]) => G.walkable(W, x, y))
     .map(([x, y]) => [x, y, G.findPath(W, W.ppos.x, W.ppos.y, x, y, 20000)]).filter((q) => q[2]).sort((a, b) => a[2].length - b[2].length);
-  if (spots.length) walkTo(spots[0][0], spots[0][1], toggle, true); else toast("문까지 갈 수 없다.");
+  if (spots.length) walkTo(spots[0][0], spots[0][1], f, true); else toast("갈 수 없는 곳이다.");
 }
+const gateGo = (tx, ty, gt) => walkNear(tx, ty, () => { toast(G.toggleGate(W, gt)); renderHud(); });
 /** 마법 겨눌 것: 야생 짐승, 덤벼드는 사람. 가축 · 평범한 주민은 겨누지 않는다(빛 마법은 치료라 사람에게 그대로) */
 const SPELL_R = 6;
 function spellTarget(tool, hit) {
@@ -527,7 +532,7 @@ function spellTarget(tool, hit) {
   if (hit.k && (hit.k.fight || hit.k.chase) && G.ext(W).spell !== "light") return hit.k;
   return null;
 }
-function goDo(x, y, r, f) { if (Math.hypot(x - W.ppos.x, y - W.ppos.y) < r) f(); else walkTo(Math.floor(x), Math.floor(y), f, true); }
+function goDo(x, y, r, f, at) { if (Math.hypot(x - W.ppos.x, y - W.ppos.y) < r) f(); else if (walkTo(Math.floor(x), Math.floor(y), f, true) === false) walkNear(at ? at[0] : Math.floor(x), at ? at[1] : Math.floor(y), f); }   /* at: 설 자리가 막히면 그 대상 칸 둘레로 */
 /** 장소 판(밭 · 진지)은 그 자리(pl.x, pl.y)에서 3칸 넘게 떨어지면 저절로 닫힌다(frame): 넓은 밭 끝을 눌러도 판 앞으로 가서 연다 */
 function menuAt(pl) { const go = () => openMenu(pl); if (Math.hypot(pl.x + 0.5 - W.ppos.x, pl.y + 0.5 - W.ppos.y) < 2.5) go(); else if (walkTo(pl.x, pl.y + 1, go, true) === false && walkTo(pl.x, pl.y, go, true) === false) toast("갈 수 없는 곳이다."); }
 function foeAt(wx, wy) {
@@ -563,9 +568,12 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
       if (k >= 0) { const sp = s.spots[k]; return { snap: true, label: s.do === "search" ? "뒤지기" : s.name, at: [sp.x, sp.y, 20], run: () => goDo(sp.x, sp.y + 1, 1.2, () => { const wa = G.wsHere(W, Math.floor(sp.x), Math.floor(sp.y), null); if (wa) wsRun(wa); }) }; }
     }
   }
-  if (G.objAt(W, tx, ty) === G.O.GATE && G.gateTown(tx, ty) !== null) { const gt = G.gateTown(tx, ty); return { snap: true, label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", at: [tx + 0.5, ty + 0.5, 22], run: () => gateGo(tx, ty, gt) }; }   /* 문 칸을 가리키면 문간의 가축보다 문 먼저 */
   { const tg = spellTarget(tool, hit); if (tg) return { label: "마법 쏘기", at: [tg.x, tg.y, 18], run: () => goDo(tg.x, tg.y, SPELL_R, () => useTool(Math.floor(tg.x), Math.floor(tg.y))) }; }
   if (tool && tool.act === "throw" && hit && hit.animal) { const a = hit.animal; return { label: "던지기", at: [a.x, a.y, 18], run: () => { const r = G.throwAt(W, a.x, a.y, item); if (r) toast(r); renderHotbar(true); renderHud(); } }; }
+  if (hit && (hit.k || hit.animal)) {   /* 가리킨 칸에 칸 대상(문 · 표지판 · 노점 · 작물 · 작업대 …)이 있고 잡힌 사람 · 짐승의 발이 그 칸 밖이면 칸 대상 먼저 (tasks/033) */
+    const b = hit.k || hit.animal;
+    if (!(Math.floor(b.x) === tx && Math.floor(b.y) === ty)) { const ti = clickIntent({ wx, wy, tx, ty, hit: null }); if (ti) return ti; }
+  }
   if (hit && hit.npc !== undefined && hit.k) {
     const k = hit.k, n = hit.npc;
     if (tool && tool.weapon && (k.fight || k.chase)) return { label: "공격", at: [k.x, k.y, 34], run: () => goDo(k.x, k.y, 1.7, () => useTool(Math.floor(k.x), Math.floor(k.y))) };
@@ -578,13 +586,13 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     return { label: tool && tool.weapon ? "공격" : "잡기", at: [a.x, a.y, 18], run: () => goDo(a.x, a.y, 1.6, () => useTool(Math.floor(a.x), Math.floor(a.y))) };
   }
   const st = G.stationPlaces(W).find((q) => q.x === tx && (q.y === ty || q.y - 1 === ty));
-  if (st) return { snap: true, label: st.name || "할 일 보기", at: [st.x + 0.5, st.y + 0.5, 26], run: () => goDo(st.x + 0.5, st.y + 1.5, 1.6, () => openMenu(st)) };
+  if (st) return { snap: true, label: st.name || "할 일 보기", at: [st.x + 0.5, st.y + 0.5, 26], run: () => goDo(st.x + 0.5, st.y + 1.5, 1.6, () => openMenu(st), [st.x, st.y]) };
   const inB = G.insideBuilding(W);
   if (inB) {   /* 건물 안: 내 가구 → 쓰기, 안쪽 벽 → 할 일 보기, 바닥 → 걷기 (예전엔 바닥을 누르면 맨손 쓰기가 되어 바깥 풀을 뜯었다) */
     const furn = ((e.furn || {})[inB.id] || []).some((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
     if (furn) return { snap: true, label: "쓰기", at: [tx + 0.5, ty + 0.5, 20], run: () => goDo(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) };
     const pl = G.MAP.places.find((q) => q.b === inB.id), mf = mainFurn(inB), m = pl && mf.find((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
-    if (m) { const fx = inB.x + m.rx, fy = inB.y + m.ry; return { snap: true, label: "할 일 보기", at: [fx + 0.5, fy + 0.5, 22], run: () => goDo(fx + 0.5, fy + 1.5, 1.6, () => { G.face(W, fx, fy); openMenu(pl); }) }; }
+    if (m) { const fx = inB.x + m.rx, fy = inB.y + m.ry; return { snap: true, label: "할 일 보기", at: [fx + 0.5, fy + 0.5, 22], run: () => goDo(fx + 0.5, fy + 1.5, 1.6, () => { G.face(W, fx, fy); openMenu(pl); }, [fx, fy]) }; }
     if (pl && !mf.length && hit && hit.building && hit.building.id === inB.id && ty <= inB.y) return { label: "할 일 보기", at: [tx + 0.5, inB.y + 1, 18], run: () => openMenu(pl) };
     if (hit && hit.building && hit.building.id === inB.id) return null;
   }
@@ -597,8 +605,8 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
   }
   const o = G.objAt(W, tx, ty);
   if (o === G.O.GATE) { const gt = G.gateTown(tx, ty); if (gt !== null) return { snap: true, label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", at: [tx + 0.5, ty + 0.5, 22], run: () => gateGo(tx, ty, gt) }; }
-  if (G.devSignAt(W, tx, ty) || G.monumentAt(W, tx, ty) || (G.restAt(W, tx, ty) || []).length) return { snap: true, label: "읽기", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) };
-  if (G.stallAt(W, tx, ty)) return { snap: true, label: G.stallOpen(W) ? "장 보기" : "노점", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty)) };
+  if (G.devSignAt(W, tx, ty) || G.monumentAt(W, tx, ty) || (G.restAt(W, tx, ty) || []).length) return { snap: true, label: "읽기", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty), [tx, ty]) };
+  if (G.stallAt(W, tx, ty)) return { snap: true, label: G.stallOpen(W) ? "장 보기" : "노점", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty), [tx, ty]) };
   if (o === G.O.SIGN) { const pl = G.MAP.places.find((q) => q.kind === "fields" && Math.abs(q.x - tx) <= 2 && Math.abs(q.y - ty) <= 2); if (pl) return { snap: true, label: "밭 보기", at: [tx + 0.5, ty + 0.5, 22], run: () => menuAt(pl) }; }
   if (o === G.O.TENT) { const pl = G.placeOf(G.FRONT, "camp"); if (pl) return { snap: true, label: "진지", at: [tx + 0.5, ty + 0.5, 26], run: () => menuAt(pl) }; }
   const fm = (e.farm || {})[tx + "," + ty], useHere = (label) => ({ label, at: [tx + 0.5, ty + 0.5, 16], run: () => goDo(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) });
@@ -2759,6 +2767,7 @@ S.onMission = () => renderQuests();
 
 window.asteriaWorld = () => W; // 디버그·모드용: 지금 세계
 window.asteriaView = () => view; // 디버그: 화면 (peek = {x,y}로 카메라만 옮겨 보기)
+window.asteriaIntent = (a) => { const it = intentNear(a); return it && it.label; }; // 디버그 · 점검(tasks/033): 그 곳을 누르면 무엇을 하나
 
 // ------------------------------------------------------------ 터치 조작 (휴대폰·태블릿)
 /* 왼쪽 아래 막대로 걷고, 오른쪽 아래 행동 버튼(글자가 지금 할 일)과 무기를 들었을 때의 공격 버튼. 화면을 누르면 그곳으로 걸어간다. */
