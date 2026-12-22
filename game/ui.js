@@ -2081,6 +2081,8 @@ function codexDetail(key) {   /* 오른쪽 쪽: 큰 아이콘 · 이름 · 분�
     ent.ways.length ? [h("h3", null, "얻은 방법"), h("div", { class: "lines" }, ent.ways.map((wy) => h("div", { class: "line" }, h("span", { class: "d" }, wy.how), h("span", { class: "t" }, wy.at.join(", ")))))] : null,
     (() => { const ws = A.CONTENT.works.filter((x) => x.mix && (x.gives || {})[id]), mx = Object.entries(e.mixed || {}).filter(([k, o]) => o === id || ws.some((x) => k.startsWith(x.id + ":")));   /* 솥에 더 넣어 본 것 */
       return mx.length ? [h("h3", null, "솥에 더 넣어 본 것"), h("div", { class: "lines" }, mx.map(([k, o]) => h("div", { class: "line" }, h("span", { class: "d" }, (([b, t]) => b.split("+").map((x) => G.ITEMS[x].name).join(" · ") + (t ? (t === "late" ? " (끓을 때)" : " (끓기 전)") : ""))(k.split(":")[1].split("|"))), h("span", { class: "t" }, G.ITEMS[o].name))))] : null; })(),
+    G.mixDish(id) ? [h("h3", null, "이름 짓기"), h("div", { class: "ordrow" }, h("input", { class: "field", maxlength: 12, value: (e.dishName || {})[id] || "", placeholder: G.ITEMS[id].name0 || G.ITEMS[id].name, "aria-label": "음식 이름",   /* 솥에서 찾아낸 맛: 내가 이름을 붙인다 (비우면 원래 이름) */
+      onchange: (ev) => { if (G.nameDish(W, id, ev.target.value)) { renderWin(); renderHotbar(true); } } }))] : null,
     makes.length ? [h("h3", null, "재료"), ...makes.map((r) => needRows(Object.entries(r.needs))), makes.some((r) => r.station === "workbench") ? h("p", { class: "faint" }, "집 작업대에서 만든다.") : null] : null,
     uses.length ? [h("h3", null, "쓰이는 곳"), rgrid(uses)] : null];
 }

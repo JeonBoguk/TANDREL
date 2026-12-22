@@ -2353,6 +2353,25 @@
         t.check(G.popups.filter((q) => q.kind === "lvup").length === 1 && logs.length === 1 && logs[0].includes(K.name) && /능숙/.test(logs[0]), `능숙에 오르면 한 번: ${logs[0]}`);
       } finally { G.onLog = L0; G.popups.length = 0; }
     } },
+    { id: "mixname", name: "요리 섞기 다음: 찾아낸 음식에 이름을 지어 붙이고, 내 마을 요리사도 그 짝을 따라 짓는다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), wk = A.CONTENT.works.find((x) => x.mix && x.mix.mushroom), out = wk.mix.mushroom, old = G.ITEMS[out].name;
+      t.check(G.mixDish(out) && !G.mixDish("bread"), "솥에서 나오는 음식만 이름을 지을 수 있다");
+      t.check(!G.nameDish(W, out, "숲의 국"), "아직 못 본 음식은 못 짓는다");
+      G.note(W, out, "만들기", "", true);
+      t.check(G.nameDish(W, out, "  숲의   국 ") && G.ITEMS[out].name === "숲의 국", `이름을 지으면 어디서나 그 이름: ${G.ITEMS[out].name}`);
+      G.setup(A.World.deserialize(JSON.parse(W.serialize()))); t.check(G.ITEMS[out].name === "숲의 국", "저장해도 남는다"); G.setup(W);
+      G.nameDish(W, out, ""); t.check(G.ITEMS[out].name === old, "비우면 원래 이름");
+      const cook = W.alive().find((n) => n.town === p.town && n.controller !== "player" && A.isAdult(n));
+      t.check(A._.mixCopy(W, cook, wk) === null, "내가 찾아낸 짝이 없으면 따라 하지 않는다");
+      e.mixed = { [`${wk.id}:mushroom`]: out, [`${wk.id}:herb|early`]: "bitter_soup" };
+      let got = []; for (let i = 0; i < 40; i++) got.push(A._.mixCopy(W, cook, wk));
+      const c = got.filter((x) => x === out).length;
+      t.check(c > 3 && c < 25 && !got.includes("bitter_soup"), `열에 셋쯤 좋은 짝만 따라 짓는다 (${c}/40)`);
+      t.check(W.events.filter((x) => x && x.kind === "dish_copy").length === 1, "처음 내놓은 날만 소식 한 줄");
+      const far = W.alive().find((n) => n.town !== p.town && n.town !== p.home && n.controller !== "player");
+      t.check(!far || A._.mixCopy(W, far, wk) === null, "다른 마을 요리사는 아직 모른다");
+      e.mixed = {};
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
