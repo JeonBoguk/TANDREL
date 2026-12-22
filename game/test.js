@@ -2399,6 +2399,20 @@
       t.check(T.sow > 1, `모자라면 더 심는다: ${T.sow.toFixed(2)}`);
       T.sow = s0; T.food = f0; T.ask.wheat = a0;
     } },
+    { id: "wheatuse", name: "밀 쓸 곳: 요리사가 밀술을 빚고 주점 손님이 마신다, 목동은 가축 먹이로 밀을 산다, 봄 첫날 씨앗 몫을 뗀다", run(t) {
+      const W = t.w, p = t.p(), T = W.towns[p.town], brew = A.CONTENT.works.find((x) => x.id === "brew");
+      t.check(brew && brew.needs.wheat === 4 && brew.gives.ale === 3 && brew.steps.length === 2 && G.ITEMS.ale, "밀술 빚기: 밀 넷 → 밀술 셋, 손으로도 빚는다");
+      const f0 = T.food; T.food = 1000;
+      const farmers = W.residents(T.id, true).filter((n) => (A.JOBS[n.job] || {}).seasonal && A.isAdult(n)).length;
+      for (const n of W.residents(T.id, true)) if (n.inv) n.inv.wheat = 0;
+      const k = A._.seedGrain(W, T);
+      t.check(k === farmers * Math.round(5 * (T.sow ?? 1)) && T.food < 1000, `씨앗 몫: 농부 ${farmers}명 · ${k}섬`);
+      T.food = f0;
+      const h = W.residents(T.id, true).find((n) => n.controller !== "player" && A.isAdult(n)), job0 = h.job, g0 = h.gold;
+      h.gold = 100; T.food = Math.max(T.food, 5); A.buyInputs(W, h, T, { needs: { wheat: 1 } });
+      t.check(h.gold < 100, `가축 먹이 밀을 산다 (${100 - h.gold}닢)`);
+      h.gold = g0; h.job = job0;
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
@@ -3679,8 +3693,8 @@
       /* 요리사: 고기 · 순무가 시장에 있고 돈이 있으면 사서 스튜를 끓인다. 없으면 못 끓인다 */
       const cook = W.spawn(T.id, { race: "human", job: "cook", ageYears: 30 }); cook.gold = 300; cook.inv = {};
       T.stock = T.stock || {}; const keep = { ...T.stock }; for (const id of ["meat", "turnip", "milk", "potato", "egg"]) delete T.stock[id];
-      const tries = (k) => { const ids = []; for (let i = 0; i < k; i++) { cook.lastWork = null; A._.rWork(cook, W, 1); if (cook.lastWork) ids.push(cook.lastWork.id); } return ids; };
-      const none = tries(20);
+      const t0f = T.food, w0 = T.stock.wheat, bags = W.residents(T.id, true).map((n) => [n, (n.inv || {}).wheat || 0]); T.food = 0; delete T.stock.wheat; for (const [n] of bags) if (n.inv) n.inv.wheat = 0; const tries = (k) => { const ids = []; for (let i = 0; i < k; i++) { cook.lastWork = null; A._.rWork(cook, W, 1); if (cook.lastWork) ids.push(cook.lastWork.id); } return ids; };
+      const none = tries(20); T.food = t0f; if (w0) T.stock.wheat = w0; for (const [n, k] of bags) if (k) n.inv.wheat = k;   /* 밀(곳간)도 비워야 밀술을 못 빚는다 */
       t.check(!none.length, `재료가 없으면 요리사는 만들지 못한다 (${none.join(" · ") || "없음"})`);
       T.stock.meat = 5; T.stock.turnip = 5; const g0 = cook.gold; const made2 = tries(20);
       t.check(made2.includes("stew") && (T.stock.meat || 0) < 5 && cook.gold < g0, `고기 · 순무를 사서 스튜를 끓인다 (고기 ${T.stock.meat || 0}/5 · 금화 ${Math.round(g0)} → ${Math.round(cook.gold)} · ${[...new Set(made2)].join(",")})`);

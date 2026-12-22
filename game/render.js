@@ -587,7 +587,7 @@
   }
   const DECOR = texSet("decor"), FURN = texSet("furn"), CROPT = texSet("crop");   /* 가구 · 작물 (docs/PIXEL_RULES.md) */
   /* 아이템 아이콘 20×20: 받기 전에 만든 아이콘 캔버스는 wait에 두었다가 받으면 다시 그린다 */
-  const ITEM_TEX = { img: {}, files: null, wait: new Map() }, ITEM_ALIAS = { spear: "stone_spear" };
+  const ITEM_TEX = { img: {}, files: null, wait: new Map() }, ITEM_ALIAS = { spear: "stone_spear", ale: "mead" };
   if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/item/item.json").then((r) => r.json()).then((m) => {
     ITEM_TEX.files = m.files;
     for (const [k, f] of Object.entries(m.files)) {
