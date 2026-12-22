@@ -410,6 +410,24 @@
       else dot(ctx, px0, py0, i % 2 ? "#72d864" : "#b8f29e", 2);
     }
   }
+  /** 솜씨가 오름: 발밑 금빛 고리가 퍼지고, 빛기둥 점이 솟고, 머리 위에서 별 하나가 터진다 */
+  function lvup(ctx, x, y, p, sd = 1) {
+    const X = Math.round(x), Y = Math.round(y), e = 1 - (1 - p) * (1 - p);
+    if (p < 0.55) {   /* 발밑 고리 */
+      const r = 10 + (p / 0.55) * 30;
+      for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2; dot(ctx, X + Math.cos(a) * r, Y + Math.sin(a) * r * 0.35, i % 2 ? "#fff3c4" : "#f2b33a", 2); }
+    }
+    for (let i = 0; i < 14; i++) {   /* 몸을 따라 오르는 점 */
+      const ox = (hash(sd, i, 31) - 0.5) * 40, sp = 0.6 + hash(sd, i, 32) * 0.6, py0 = Y - 4 - Math.min(1, e * sp * 1.3) * 100;
+      if (1 - p * 0.9 <= bay(Math.round(X + ox), Math.round(py0))) continue;
+      dot(ctx, X + ox, py0, i % 3 ? "#f2b33a" : "#fff3c4", i % 4 ? 2 : 3);
+    }
+    if (p > 0.3 && p < 0.92) {   /* 머리 위 별 */
+      const q = (p - 0.3) / 0.62, sy = Y - 112 - q * 10;
+      cross(ctx, X, sy, q < 0.5 ? 6 : 4, "#f2b33a", "#ffffff");
+      if (q < 0.65) for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, r = 9 + q * 22; dot(ctx, X + Math.cos(a) * r, sy + Math.sin(a) * r, i % 2 ? "#fff3c4" : "#f2b33a", 2); }
+    }
+  }
   /** 굴뚝 연기: 4×4 바이어 디더 + 3톤 명암 덩어리 */
   function smoke(ctx, x, y, t, sd, count, dense) {
     const cL = dense ? "#aeb4bc" : "#dce0e6", cM = dense ? "#828892" : "#aeb4be", cD = dense ? "#565c66" : "#7e8590";
@@ -423,6 +441,6 @@
     }
   }
 
-  root.PFX = { stamp, night, flicker, flame, torch, campfire, rain, snow, fog, rays, fireflies, bay, hit, pickup, heal, smoke,
+  root.PFX = { stamp, night, flicker, flame, torch, campfire, rain, snow, fog, rays, fireflies, bay, hit, pickup, heal, lvup, smoke,
     _: { px, dot, seg, cross, puff, hash, bay, noise } };   /* 마법 효과(spellfx.js)가 같은 붓을 쓴다 */
 })(typeof window !== "undefined" ? window : globalThis);

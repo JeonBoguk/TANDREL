@@ -114,7 +114,7 @@ function frame(now) {
         carry += dt * 1 * speed + G.pendingMins; G.pendingMins = 0; // 현실 1초 = 게임 1분 (×2·×4로 빠르게)
         if (W.autoDays > 0 || G.blockedReason(W)) carry += dt * 60 * speed;
         const whole = Math.floor(carry);
-        if (whole >= 1) { carry -= whole; const d0 = W.day; G.tick(W, whole); if (W.day !== d0) onNewDay(); }
+        if (whole >= 1) { carry -= whole; const d0 = W.day; G.tick(W, whole); if (W.day !== d0) onNewDay(); G.lvCheck(W); }
         walking = moveStep(dt); if (walking) { didCard("walk"); if (keys.has("run")) didCard("run"); }
         { const gdt = G.hitStop > 0 ? 0 : dt; G.updateWalkers(W, gdt); G.updateAnimals(W, gdt); G.updateFight(W, gdt); sandboxCheck(); } // 멈춤(hit-stop) 동안 사람·짐승·싸움이 선다. 내 걸음과 화면은 돈다
       } else if ((session || bmenu) && speed !== 0 && !document.hidden && !titleOpen && !win) { // 대화·건물 메뉴 중: 시간은 멈추지만 둘레 사람들은 가던 길을 마저 간다 (말 건 상대만 멈춘다)

@@ -1286,6 +1286,19 @@
   const knownRecipes = (w) => A.CONTENT.recipes.filter((r) => !r.know || (w.player && A.knows(w.player, r.know)));
   const MAX_FX = 60;
   function pushFx(list, item) { if (list.length >= MAX_FX) list.shift(); list.push(item); }
+  /* 솜씨 단계(능숙 · 숙련 · 명인)에 오르면 발밑에서 금빛이 솟는다: 말풍선 대신 효과, 기록은 한 줄 */
+  function lvCheck(w) {
+    const p = w && w.player; if (!p || !p.skills || !w.ppos) return;
+    if (!G._lvSeen || G._lvSeen.id !== p.id) G._lvSeen = { id: p.id, lv: Object.fromEntries(Object.entries(p.skills).map(([k, s]) => [k, s.lv])) };
+    const seen = G._lvSeen.lv;
+    for (const [k, s] of Object.entries(p.skills)) {
+      const was = seen[k]; seen[k] = s.lv;
+      if (was === undefined || s.lv <= was || s.lv < 2) continue;
+      pushFx(G.popups, { kind: "lvup", x: w.ppos.x, y: w.ppos.y, t: 1.1, max: 1.1, seed: Math.floor(Math.random() * 9999) });
+      const K = A.CONTENT.knowledge.find((q) => q.id === k);
+      log(w, `${K ? K.name : k} 솜씨가 ‘${A.SKILL_LV_NAME[s.lv]}’에 올랐다.`, "quiet");   /* 글은 하루 기록에만 (머리 위 말풍선 없이) */
+    }
+  }
   function popHeal(w) { if (w && w.ppos) pushFx(G.popups, { kind: "heal", x: w.ppos.x, y: w.ppos.y, t: 0.65, max: 0.65, seed: Math.floor(Math.random() * 9999) }); }
   /* 타격감 단계 (.claude/skills/game-feel): 사건마다 흔들림(trauma)과 멈춤(hit-stop)을 정해진 크기로 준다.
    *  흔들림 세기 = trauma의 제곱, trauma는 초당 1.6씩 준다(작은 일은 금방, 큰 일은 길게). 멈춤 동안 세계는 서고 화면·입력은 돈다 */
@@ -2420,7 +2433,7 @@
     if (!w.dayOpen) A.beginDay(w);
     ensureTowerLords(w); towerWorldDay(w); lordDay = w.day;
     ensureTailors(w); ensureHerders(w);
-    walkers.clear(); animals.length = 0; G.shake = 0; G.trauma = 0; G.hitStop = 0; G.meFlash = 0; G.popups.length = 0; G.worldFx.length = 0;
+    walkers.clear(); animals.length = 0; G.shake = 0; G.trauma = 0; G.hitStop = 0; G._lvSeen = null; G.meFlash = 0; G.popups.length = 0; G.worldFx.length = 0;
   }
   function placeIn(w, town, kind) {
     const pl = placeOf(town, kind) || placeOf(town, "square");
@@ -5952,7 +5965,7 @@
     setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,
     buildingMenu, srcKnown, seeSrc, workCond, doBuilding, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, lvCheck, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;

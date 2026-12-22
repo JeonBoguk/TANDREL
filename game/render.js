@@ -1926,9 +1926,9 @@
           if (p > 0.7 && (Math.floor(this.t * 20) & 1)) continue;
           const hx = Math.round(sx - 3), hy = Math.round(sy - 20 - p * 8);
           [".##.##.", "#rr#rr#", "#rrrrr#", ".#rrr#.", "..#r#..", "...#..."].forEach((row, j) => { for (let i = 0; i < 7; i++) { const c = row[i] === "#" ? "#2a2226" : row[i] === "r" ? (j === 1 && (i === 1 || i === 4) ? "#f4a0a8" : "#d8506a") : null; if (c) { b.fillStyle = c; b.fillRect(hx + i, hy + j, 1, 1); } } });
-        } else if (pop.kind === "heal" && root.PFX && root.PFX.heal) {
+        } else if ((pop.kind === "heal" || pop.kind === "lvup") && root.PFX && root.PFX[pop.kind]) {
           b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
-          root.PFX.heal(b, sx * RES, sy * RES, p, pop.seed || 1);
+          root.PFX[pop.kind](b, sx * RES, sy * RES, p, pop.seed || 1);
           b.restore();
         }
       }

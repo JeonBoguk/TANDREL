@@ -2343,6 +2343,16 @@
         t.check(r.length === 1 && r[0][2] === `remind:${m.id}` && /18시/.test(r[0][0]) && r[0][0].includes(n.name), `30분 전에 한 번: ${r[0] && r[0][0]}`);
       } finally { G.onLog = L0; }
     } },
+    { id: "lvup", name: "솜씨 단계가 오르면 금빛 효과와 한 줄: 처음 보는 기술 · 기초는 조용히", run(t) {
+      const W = t.w, p = t.p(), logs = [], L0 = G.onLog; G.onLog = (x) => logs.push(x);
+      try {
+        const K = A.CONTENT.knowledge[0]; G._lvSeen = null; G.popups.length = 0; p.skills = { [K.id]: { lv: 1, xp: 100 } }; G.lvCheck(W);
+        t.check(!G.popups.some((q) => q.kind === "lvup"), "처음 볼 때는 울리지 않는다");
+        p.skills.cook = { lv: 1, xp: 0 }; G.lvCheck(W); t.check(!G.popups.some((q) => q.kind === "lvup"), "새로 익힌 기술(기초)은 조용히");
+        A.addXp(p, K.id, 150); G.lvCheck(W); G.lvCheck(W);
+        t.check(G.popups.filter((q) => q.kind === "lvup").length === 1 && logs.length === 1 && logs[0].includes(K.name) && /능숙/.test(logs[0]), `능숙에 오르면 한 번: ${logs[0]}`);
+      } finally { G.onLog = L0; G.popups.length = 0; }
+    } },
     { id: "fieldfight", name: "지도 위 싸움: 적이 속성대로 쏘고, 맞으면 체력이 줄고, Space 공격·마법 칸 특기·속성, 멀리 벗어나면 물러나고, 끝나면 전선이 움직인다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       W.natWar = null; W.war.active = true; p.at_war = true; W.war.front = 50; p.health = 10; p.energy = 100;
