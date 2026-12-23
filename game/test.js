@@ -1105,7 +1105,7 @@
           let U = null; for (let k = 0; k < 8 && !U; k++) { W.lastGenesis = -999; A.genesis(W, true); U = A.CONTENT.jobs.find((j) => j.gen && /고리대금/.test(j.name)); }   /* 한 번에 하나씩 생기니 몇 번 */
           t.check(!!U, `고리대금업자가 생긴다 (${U ? U.name : "없음"} · 직업 ${rich.job} · 앎 ${A.knows(rich, K.id)} · 수요 ${A.demandMet(W, K.demand)} · 생긴 직업 ${A.CONTENT.jobs.filter((j) => j.gen).map((j) => j.name).join("/")})`);
           const usr = W.npcs.find((n) => U && n.job === U.id);
-          if (usr) { t.check(A.isUsurer(usr), "고리대금업자로 알아본다"); usr.gold = 500; const vic = ppl[3] || other; usr.town = vic.town; vic.gold = 0; W.debts = W.debts.filter((x) => x.to !== vic.id); A._.adjust(usr, vic.id, -80 - A.opinion(usr, vic.id)); for (const m of ppl) if (m !== usr) A._.adjust(m, vic.id, -A.opinion(m, vic.id));
+          if (usr) { t.check(A.isUsurer(usr), "고리대금업자로 알아본다"); usr.gold = 500; usr.away = false; usr.trip = null; usr.jail = 0; const vic = ppl[3] || other; usr.town = vic.town; vic.gold = 0; W.debts = W.debts.filter((x) => x.to !== vic.id); A._.adjust(usr, vic.id, -80 - A.opinion(usr, vic.id)); for (const m of ppl) if (m !== usr) A._.adjust(m, vic.id, -A.opinion(m, vic.id));
             const dv = A.needLoan(W, vic, 20, "시험"); t.check(dv && dv.from === usr.id && dv.interest === 0.15, `친한 이가 없으면 고리대금업자가 사이와 상관없이 15%로`); }
         }
         /* 플레이어 */
@@ -1398,6 +1398,15 @@
       const g0 = poor.gold, r0 = W.rng.next; W.rng.next = () => 0.01; A.almsDay(W); W.rng.next = r0;
       others.forEach((m, i) => { m.gold = og[i]; });
       t.check(poor.gold > g0 && rich.gold < 600, `끼니가 모자란 ${poor.name}이 손을 벌리자 ${rich.name}이 건넸다 (${g0} → ${poor.gold.toFixed(1)})`);
+    } },
+    { id: "grainprice", name: "밀 값: 곳간에 남은 날 수를 보고 부른다. 곳간에 밀이 있으면 팔려도 뛰지 않고, 모자라도 끝없이 오르지 않는다 (docs/ECONOMY.md 12)", run(t) {
+      const W = t.w, T = W.towns[t.town()], ad = W.residents(T.id, true).filter((n) => A.isAdult(n)).length; T.stock = T.stock || {};
+      const days = (k, n, sold, stock = 0) => { for (let i = 0; i < n; i++) { T.food = ad * k; T.stock.wheat = stock; T.sold = sold ? { wheat: 5 } : {}; A.priceDay(W); T.food = ad * k; T.stock.wheat = stock; A.granaryDay(W); } return T.ask.wheat; };
+      const v20 = days(20, 60), sold = days(20, 60, true); t.check(Math.abs(sold - v20) < 0.01, `곳간에 스무 날 치가 있으면 날마다 팔려도 그대로다 (${v20.toFixed(1)} → ${sold.toFixed(1)})`);
+      const v10 = days(10, 90, true); t.check(v10 > v20 * 1.6 && v10 < v20 * 2.6, `열흘 치만 남으면 두 배쯤에서 멈춘다 (${v10.toFixed(1)})`);
+      const one = days(20, 1); t.check(one < v10 && one > v10 * 0.9, `값은 하루 한 걸음씩 돌아온다 (${one.toFixed(1)})`);
+      const v90 = days(90, 90); t.check(v90 <= A.priceFloor("wheat") + 0.01, `넘치면 바닥값까지 내린다 (${v90.toFixed(1)})`);
+      days(20, 60); const dump = days(20, 60, false, ad * 20); t.check(dump < v20 * 0.7, `시장에 밀을 쏟아부으면 값이 내린다 (${dump.toFixed(1)})`);
     } },
     { id: "wear", name: "닳기: 옷 · 괭이 · 집이 닳고, 닳으면 재봉사 · 대장장이 · 목수에게 값을 치러 바꾸고 고친다. 플레이어 옷도 닳는다 (지시서 025)", run(t) {
       const W = t.w, town = t.town(), p = t.p();
@@ -1986,7 +1995,7 @@
       for (const x of W.residents(town, true).filter((x) => x.job === "builder")) x.life = { day: W.day, act: "rest" };
       const off = G.buildingMenu(W, guild).find((o) => o.id === "gear:order:whetstone");
       t.check(off && !off.ok && /일하고 있지 않다/.test(off.why), `목수가 일하는 중이 아니면 맞출 수 없다: ${off && off.why}`);
-      for (const x of W.residents(town, true).filter((x) => x.job === "builder")) x.life = { day: W.day, act: "work" };
+      for (const x of W.residents(town, true).filter((x) => x.job === "builder")) { x.life = { day: W.day, act: "work" }; A.dayOf(x, W).intent = "work"; G.walkers.delete(x.id); }   /* 오늘 볼일이 있거나 걷던 자리가 남아 있으면 일터 밖으로 본다 */
       const pg = p.gold; G.doBuilding(W, guild, "gear:order:whetstone");
       t.check(pg - p.gold === 60 && W.residents(town, true).some((x) => x.job === "builder" && (A.dayOf(x, W).earned || 0) >= 60) && p.gold === pg - 60 && e.gearOrders.length === 1, "숫돌은 목수에게 맞추고 값은 목수에게 간다");
       W.day += 3; G.gearArrive(W); t.check(a.gear.includes("whetstone") && !e.gearOrders.length, "사흘 뒤 일터에 들어온다");
@@ -2565,7 +2574,7 @@
       } finally { Math.random = R0; }
     } },
     { id: "withfriend", name: "'친구와 함께'는 그 친구가 실제로 같은 곳에 함께 있을 때만", run(t) {
-      const W = t.w, T = t.town(), ns = W.residents(T, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.towerLord && !x.towerApprentice && !x.trip && !x.away && !x.going && !A.illOf(x)).slice(0, 2);
+      const W = t.w, T = t.town(), ns = W.residents(T, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.towerLord && !x.towerApprentice && !x.trip && !x.away && !x.going && !(x.jail > 0) && !A.illOf(x)).slice(0, 2);
       if (ns.length < 2) { t.note("어른 주민이 둘 없다"); return; }
       const [a, b] = ns;
       a.life = { act: "social", until: 9e9, day: W.day, place: "tavern", with: b.id, host: a.id };

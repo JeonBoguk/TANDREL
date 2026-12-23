@@ -1936,7 +1936,9 @@
       for (const n of w.residents(t.id, true)) { const g = (n.inv && n.inv[GRAIN]) || 0; if (g > 30 && n.controller !== "player") invTake(n, GRAIN, Math.ceil((g - 30) * 0.02)); }   // 헛간에 쌓아 둔 곡식은 쥐 · 곰팡이로 줄어든다: 서른 섬 넘는 몫이 날마다 2푼
       if (t.granPot > 0 && hrs > 0) { for (const m of work) gotPaid(w, m, t.granPot * m.today.worked / hrs); t.granPot = 0; }
       const adults = Math.max(1, w.residents(t.id, true).filter((m) => isAdult(m)).length);
-      if (t.food < adults * 15) movePrice(w, t, GRAIN, 1); else if (t.food > adults * 30) movePrice(w, t, GRAIN, -1);   // 곳간 15일 치 아래면 오르고 40일 치 위면 내린다 (8)
+      /* 밀 값은 남은 날 수로 부른다: 어른당 스무 날 치면 평소 값(처음 값과 같은 1.5배), 열흘 치면 그 두 배, 마흔 날 치면 절반. 하루 한 걸음(8%)씩 따라간다 (docs/ECONOMY.md 12) */
+      const want = itemVal(GRAIN) * 1.5 * 20 * adults / Math.max(1, t.food + ((t.stock || {})[GRAIN] || 0)), ask = askOf(w, t, GRAIN);
+      if (ask < want / (1 + PRICE_STEP)) movePrice(w, t, GRAIN, 1); else if (ask > want * (1 + PRICE_STEP)) movePrice(w, t, GRAIN, -1);
       if (t.food > adults * 60) t.food -= (t.food - adults * 60) * 0.01;   // 넘치는 곡식은 썩는다 (8 나)
       sowDay(w, t, adults);
       if (w.day % DPY === 0) seedGrain(w, t);
@@ -3716,7 +3718,7 @@
       const adults = w.residents(t.id, true).filter((n) => isAdult(n)).length;
       const reps = marketDay(w, t.id) ? 2 : 1;
       for (const id of new Set([...Object.keys(st), ...Object.keys(sold), ...Object.keys(missed)])) {
-        if (!itemOf(id)) continue;
+        if (!itemOf(id) || id === GRAIN) continue;   // 밀은 곳간을 보고 부른다 (granaryDay)
         const s = st[id] || 0;
         /* 못 산 사람만 있고 판 것이 없으면(아무도 안 판다) 처음 값의 두 배까지만 오른다: 들여올 사람에게 알리는 값 */
         const up = (sold[id] > 0 && s <= 0) || (missed[id] > 0 && askOf(w, t, id) < itemVal(id) * 3);
