@@ -538,9 +538,6 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 .tbar { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .tbar .tbig { flex: 1; min-height: 44px; font-size: 15px; font-family: "Galmuri14", var(--pix); }
 .tbar .field { flex: 1; min-width: 0; }
-.tfile { display: flex; gap: 8px; }
-.tfile .wbtn { flex: 1; min-height: 36px; }
-.tnote { margin: 0; padding: 2px 4px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; text-align: center; color: #3a2416; font: 12px/1.4 var(--pix); }
 .tbarq { flex: 1; }
 .ticon { flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 4px; cursor: pointer; }
 .ticon:hover:not(:disabled) { background: rgba(107, 63, 16, 0.08); }
@@ -1363,6 +1360,8 @@ canvas[data-p2d="1"] { image-rendering: auto !important; }
 .titlescreen .tbtn { min-height: 46px; padding: 6px 16px; border: 8px solid transparent; border-image: url(ui/btn.png) 6 fill / 8px stretch; border-radius: 0; background: none; image-rendering: pixelated; font-family: var(--pix); font-size: 24px; font-weight: 700; color: #3a2416; align-items: center; text-align: center; }
 .titlescreen .tbtn:hover, .titlescreen .tbtn:focus-visible { border-image-source: url(ui/btn_on.png); }
 .titlescreen .tbtn.gold { border-image-source: url(ui/btn_on.png); color: #3a2416; }
+.titlescreen .tbtn:disabled { border-image-source: url(ui/btn.png); }   /* 세계를 빚는 동안 화면이 멈춘다: 이미 떠 있는 그림을 쓴다 (밝은 그림을 그때 받으면 배경이 빈다) */
+.titlescreen::after { content: url(ui/btn_on.png) url(ui/slot_sel.png); position: absolute; visibility: hidden; pointer-events: none; }   /* 누를 때 바뀌는 그림을 미리 받는다 */
 .titlescreen .tbtn small, .titlescreen .tbtn.gold small { font-size: 12px; font-weight: 400; color: #6b4528; font-family: var(--pix); }
 .titlescreen .tpanel { border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; border-radius: 0; background: none; image-rendering: pixelated; color: #3a2416; max-height: none; overflow: visible; padding: 14px 18px; }
 .titlescreen .tpanel h3 { font-family: var(--pix); font-size: 24px; }

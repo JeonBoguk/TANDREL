@@ -1,7 +1,7 @@
-"""브라우저로 한 번 돌려 보는 시험: 새 게임 → 걷기 → 닫고 다시 열기 → 그리기 오류 → 파일로 주고받기 → 두 탭.
+"""브라우저로 한 번 돌려 보는 시험: 새 게임 → 걷기 → 닫고 다시 열기 → 그리기 오류 → 두 탭.
 python tools/test_browser.py [game 폴더]   (pip install playwright · playwright install chromium, 사파리 엔진은 BROWSER=webkit)
 하나라도 틀리면 실패로 끝난다. 배포 앞에서도 돈다(.github/workflows/pages.yml)."""
-import sys, os, json, threading, functools, tempfile, time
+import sys, os, threading, functools, time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright
 sys.stdout.reconfigure(encoding='utf8')
@@ -47,8 +47,11 @@ def born(p):
 with sync_playwright() as pw:
     b = getattr(pw, os.environ.get('BROWSER', 'chromium')).launch()
     try:
-        cx = b.new_context(viewport={'width': 1280, 'height': 800}, accept_downloads=True); errs = []
-        p = tab(cx, errs); born(p); check('새 게임으로 태어난다', p.evaluate('!!asteriaWorld().player'))
+        cx = b.new_context(viewport={'width': 1280, 'height': 800}); errs = []
+        p = tab(cx, errs)
+        p.evaluate("() => { const f = Asteria.freshWorld; Asteria.freshWorld = (...a) => { const b = document.querySelector('.tbtn:disabled'); window.__btn = b && getComputedStyle(b).borderImageSource; return f(...a); }; }")
+        born(p); check('새 게임으로 태어난다', p.evaluate('!!asteriaWorld().player'))
+        check('세계를 빚는 동안 단추 배경이 남는다', '/btn.png' in (p.evaluate('window.__btn') or ''), str(p.evaluate('window.__btn')))   # 밝은 그림을 그때 받으면 화면이 멈춘 동안 배경이 빈다
         a = p.evaluate('[asteriaWorld().ppos.x, asteriaWorld().ppos.y]')
         for x, y in ((760, 400), (520, 400), (640, 520), (640, 280)): p.mouse.click(x, y, button='right'); p.wait_for_timeout(500)
         check('오른쪽 클릭으로 걷는다', p.evaluate(f'Math.hypot(asteriaWorld().ppos.x - {a[0]}, asteriaWorld().ppos.y - {a[1]}) > 0.3'))
@@ -61,24 +64,18 @@ with sync_playwright() as pw:
         n = len(errs)
         p.evaluate("() => { const v = asteriaView(), d = v.draw; window.__n = 0; v.draw = function (...a) { if (++window.__n <= 3) throw new Error('일부러 낸 오류'); return d.apply(this, a); }; }")
         check('그리기 오류가 나도 계속 돈다', until(lambda: p.evaluate('window.__n') > 10, 3), f"{p.evaluate('window.__n')}장"); del errs[n:]
-        # 파일로 받기 · 열기
+        # 두 탭: 같은 세계를 또 열 때만 한 번 묻는다. 이어하면 먼저 탭은 물러나고 저장하지 않는다
         try:
-            setgold(p, 2000); p.click('#bookBtn', timeout=5000); p.click('.mbtn:has-text("메뉴")', timeout=5000); p.click('.tbtn:has-text("불러오기")')
-            with p.expect_download(timeout=8000) as dl: p.click('button:has-text("파일로 받기")', timeout=5000)
-            f = os.path.join(tempfile.mkdtemp(), 'w.json'); dl.value.save_as(f); d = json.load(open(f, encoding='utf8'))
-            check('세계를 파일로 받는다', d['format'] == 'asteria-world' and any(x.get('gold') == 2000 for x in d['npcs']))
-            next(x for x in d['npcs'] if x['id'] == d['playerId'])['gold'] = 3000; json.dump(d, open(f, 'w', encoding='utf8'))
-            g = f + '.txt'; open(g, 'w').write('{"a": 1}'); p.set_input_files('#importIn', g); p.wait_for_timeout(500)
-            check('엉뚱한 파일은 알리고 그대로 둔다', p.locator('.tmsg').count() == 1 and list(stored(p).values()) == [2000], str(stored(p)))
-            p.set_input_files('#importIn', f); p.wait_for_selector('#title', state='detached', timeout=15000)
-            check('파일의 세계는 새 칸에 열린다', gold(p) == 3000 and until(lambda: sorted(stored(p).values()) == [2000, 3000]), str(stored(p)))
-        except Exception as e: check('파일로 주고받기', False, str(e).split('\n')[0])
-        # 두 탭: 나중에 연 탭이 이어받고, 먼저 탭은 저장하지 않는다
-        try:
-            q = tab(cx, errs); cont(q); check('먼저 탭이 물러난다', until(lambda: p.locator('.tnote').count() == 1))
+            setgold(p, 2000); q = tab(cx, errs); ask = '.tpanel:has-text("다른 탭에 열려 있다")'
+            q.click('.tbtn.gold'); q.wait_for_selector(ask, timeout=5000); q.click('.tpanel .link'); p.wait_for_timeout(300)
+            check('같은 세계를 또 열면 묻고, 취소하면 먼저 탭이 계속한다', q.locator('.tmenu').count() == 1 and p.locator('#title').count() == 0)
+            q.click('.tbtn.gold'); q.click('.tpanel .wbtn.gold'); q.wait_for_selector('#title', state='detached', timeout=15000)
+            check('이어하면 먼저 탭이 물러난다', until(lambda: p.locator('#title').count() == 1))
             setgold(p, 1); setgold(q, 4000); q.evaluate("dispatchEvent(new Event('pagehide'))"); p.evaluate("dispatchEvent(new Event('pagehide'))"); p.wait_for_timeout(600)
-            check('옛 탭이 새 놀이를 덮지 않는다', 4000 in stored(q).values() and 1 not in stored(q).values(), str(stored(q)))
-            p.click('.tbtn.gold', timeout=5000); check('먼저 탭에서 다시 이어받는다', until(lambda: gold(p) == 4000) and until(lambda: q.locator('.tnote').count() == 1))
+            check('옛 탭이 새 놀이를 덮지 않는다', list(stored(q).values()) == [4000], str(stored(q)))
+            p.click('.tbtn:has-text("새 게임")'); p.wait_for_selector('#title', state='detached', timeout=40000); check('다른 세계는 묻지 않고 함께 한다', until(lambda: len(stored(p)) == 2) and q.locator('#title').count() == 0)
+            q.close(); p.close(); p = tab(cx, errs); p.click('.tbtn:has-text("불러오기")'); p.locator('.wrow', has_text='하늘').click(); p.click('.tbig'); p.wait_for_selector('#title', state='detached', timeout=15000)
+            check('먼저 탭을 닫았으면 묻지 않는다', gold(p) == 4000, f'{gold(p)}닢')
         except Exception as e: check('두 탭', False, str(e).split('\n')[0])
         check('페이지 오류가 없다', not errs, str(errs[:3]))
     finally: b.close()
