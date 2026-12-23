@@ -1408,6 +1408,42 @@
       const v90 = days(90, 90); t.check(v90 <= A.priceFloor("wheat") + 0.01, `넘치면 바닥값까지 내린다 (${v90.toFixed(1)})`);
       days(20, 60); const dump = days(20, 60, false, ad * 20); t.check(dump < v20 * 0.7, `시장에 밀을 쏟아부으면 값이 내린다 (${dump.toFixed(1)})`);
     } },
+    { id: "fedwork", name: "밥값이 없는 사람: 가까운 이웃이 한 끼를 내주거나, 곳간 밥을 먹고 이튿날 밭일로 갚는다. 곳간이 비면 굶는다 (docs/ECONOMY.md 13-1)", run(t) {
+      const W = t.w, T = W.towns[t.town()], r0 = W.rng.next; T.food = 500; T.stock = {};
+      for (const m of W.residents(T.id, true)) if (m.controller !== "player") m.gold = 0;
+      const n = W.spawn(T.id, { race: "human", job: "jeweler", ageYears: 30 }); Object.assign(n, { gold: 0, inv: {}, hunger: 0, health: 8, ill: null });
+      const money = () => W.alive().reduce((a, m) => a + (m.gold || 0), 0) + Object.values(W.towns).reduce((a, x) => a + (x.treasury || 0) + (x.granPot || 0), 0);
+      try {
+        W.rng.next = () => 0.1; const m0 = money(), f0 = T.food;
+        t.check(!A.eatMeal(W, n, 12, "home") && !n.owe, "배가 덜 고프면 점심은 거른다");
+        t.check(A.eatMeal(W, n, 19, "home") && n.owe === 1 && Math.abs(f0 - T.food - 1 / 3) < 1e-6, `저녁은 곳간 밥을 먹고 한 시간을 빚진다 (${n.owe})`);
+        n.today = null; n.hunger = 3; t.check(A.eatMeal(W, n, 12, "home") && n.owe === 2, "많이 고프면 점심도 먹는다");
+        t.check(Math.abs(money() - m0) < 1e-6, "돈은 생기지도 사라지지도 않는다");
+        const w2 = A.World.deserialize(W.serialize()); t.check(w2.npcs[n.id].owe === 2, "저장했다 열어도 밥값은 남는다");
+        W.day++; W.clock = 180; n.life = null; A.liveHour(W, n, 9, W.day * 1440 + W.clock);
+        t.check(n.life.act === "help" && n.owe === 1 && /거드는/.test(G.activity(W, n)), `이튿날 밭일을 거들어 갚는다: ${G.activity(W, n)}`);
+        const r = W.spawn(T.id, { race: "human", job: "tailor", ageYears: 40 }); r.gold = 500; r.traits.kindness = 1; A._.adjust(r, n.id, 60 - A.opinion(r, n.id)); n.owe = 0; n.today = null; n.fedDay = undefined;
+        t.check(A.eatMeal(W, n, 19, "home") && !n.owe && r.gold < 500 && W.events.some((e) => e && e.kind === "help" && e.actor === r.id && e.target === n.id), `가까운 이웃이 있으면 밥을 나눠 준다 (${r.name} ${(500 - r.gold).toFixed(1)}닢)`);
+        T.food = 0; n.gold = 0; n.today = null; t.check(!A.eatMeal(W, n, 19, "home"), "곳간이 비면 먹지 못한다");
+      } finally { W.rng.next = r0; }
+    } },
+    { id: "finedinner", name: "부자의 저녁: 주점에서 요리를 사 먹고, 요리사는 손님을 보고 더 받는다. 남으면 값이 내리고, 요리사는 재료를 날로 먹지 않는다 (docs/ECONOMY.md 13-2)", run(t) {
+      const W = t.w, T = W.towns[t.town()], r0 = W.rng.next; T.food = 500; T.ask = T.ask || {};
+      for (const m of W.residents(T.id, true)) if (m.job === "cook" && m.controller !== "player") A.setJob(m, "farmer");
+      const c = W.spawn(T.id, { race: "human", job: "cook", ageYears: 35 }); c.today = { day: W.day, worked: 5, ate: {}, with: [] }; c.traits.greed = 1; c.gold = 5; c.inv = {};
+      const eater = (gold) => { const n = W.spawn(T.id, { race: "human", job: "merchant", ageYears: 40 }); Object.assign(n, { gold, inv: { bread: 1 }, mood: 0.6, hunger: 0, ill: null, dream: null }); n.traits.greed = 0; return n; };
+      try {
+        W.rng.next = () => 0.9; T.stock = { meal: 1 }; T.ask.meal = 12;
+        const p1 = eater(20); A.eatMeal(W, p1, 19, "tavern"); t.check(T.stock.meal === 1 && !p1.inv.bread, "형편이 안 되면 가방의 빵을 먹는다");
+        const r1 = eater(1000), cg = c.gold; A.eatMeal(W, r1, 19, "tavern"); const v = 1000 - r1.gold;
+        t.check(!T.stock.meal && r1.inv.bread === 1 && v > 12 && c.gold > cg, `부자는 가방에 빵이 있어도 요리를 먹고, 요리사는 부르는 값 12닢보다 더 받는다 (${v.toFixed(0)}닢)`);
+        T.missed = {}; T.stock = {}; T.ask.meal = T.ask.milk_stew = 12; A.eatMeal(W, eater(1000), 19, "tavern"); t.check(Object.keys(T.missed).some((id) => A.isDish(id)), `요리가 없으면 못 산 것으로 남는다 (${Object.keys(T.missed).join(" · ")})`);
+        T.missed = {}; T.sold = {}; T.stock = { meal: 1 }; T.ask.meal = 25; A.priceDay(W); t.check(T.ask.meal < 25, `하루 안 팔린 요리는 값을 내린다 (25 → ${T.ask.meal.toFixed(1)})`);
+        c.inv = { meat: 1 }; c.hunger = 0; t.check(!A.useOwn(W, c, "meal") && c.inv.meat === 1, "요리사는 요리할 고기를 날로 먹지 않는다");
+        c.hunger = 3; t.check(A.useOwn(W, c, "meal") === "meat", "배를 곯으면 먹는다");
+        W.rng.next = () => 0.4; T.stock = { ale: 60 }; c.gold = 0; c.inv = {}; W.debts = []; c.lastWork = null; A._.rWork(c, W); t.check(!W.debts.some((d) => d.to === c.id) && !(c.lastWork && c.lastWork.id === "brew"), "술독이 차 있으면 밀술 밑천을 빌리지 않는다");
+      } finally { W.rng.next = r0; }
+    } },
     { id: "wear", name: "닳기: 옷 · 괭이 · 집이 닳고, 닳으면 재봉사 · 대장장이 · 목수에게 값을 치러 바꾸고 고친다. 플레이어 옷도 닳는다 (지시서 025)", run(t) {
       const W = t.w, town = t.town(), p = t.p();
       const tl = W.spawn(town, { race: "human", job: "tailor", ageYears: 35 }), sm = W.spawn(town, { race: "human", job: "blacksmith", ageYears: 35 });
@@ -3098,7 +3134,7 @@
       W.day = day0; W.weather = wx;
       // 주민: 마을 재고의 달걀이 있을 때만 달걀빵
       const T = W.towns[t.town()], baker = W.alive().find((n) => n.town === T.id && n.job === "baker" && n !== p) || (() => { const n = W.residents(T.id, true).find((x) => x !== p && A.isAdult(x)); A.setJob(n, "baker"); return n; })();
-      T.stock = T.stock || {}; delete T.stock.egg; baker.gold = 2000; T.food = Math.max(T.food, 200);   // 재료는 사서 쓴다 (docs/ECONOMY.md 9 가)
+      T.stock = T.stock || {}; delete T.stock.egg; delete T.stock.egg_bread; baker.gold = 2000; T.food = Math.max(T.food, 200);   // 재료는 사서 쓴다 (docs/ECONOMY.md 9 가)
       const done = (k) => { const ids = []; for (let i = 0; i < k; i++) { baker.lastWork = null; A._.rWork(baker, W, 1); if (baker.lastWork) ids.push(baker.lastWork.id); } return ids; };
       const noEgg = done(30);
       t.check(noEgg.length > 0 && !noEgg.includes("egg_bread"), `재고에 달걀이 없으면 달걀빵을 굽지 않는다 (${[...new Set(noEgg)].join(" · ")})`);
@@ -3274,7 +3310,9 @@
       grade(2); const homes = lay(), yard2 = count((i) => M.yard[i]), n2 = Object.keys(M.lines).length;
       t.check(!yard2 && !n2, "돌길 마을에는 곧은 길도 돌마당도 아직 없다");
       grade(3); const keys = Object.keys(M.lines), links = A.roadLinks(W).filter((k) => k.split("|").every((id) => G.TOWN_POS[id]));
-      t.check(keys.length && keys.length === links.length, `마찻길 ${keys.length}/${links.length}개가 모두 곧게 났다`);
+      /* 마을과 밭이 벽처럼 늘어서 세 칸 폭이 지날 틈이 없으면 옛길을 그대로 둔다: 그 길로 두 마을이 이어져 있어야 한다 */
+      const rest = links.filter((k) => !M.lines[k]), joined = (k) => { const [a, b] = k.split("|").map((id) => G.TOWN_POS[id]), road = [T.DIRT, T.GRAVEL, T.PAVE, T.BRIDGE], see = new Set([M.I(...a)]), Q = [a]; for (let h = 0; h < Q.length; h++) { const [x, y] = Q[h]; if (Math.hypot(x - b[0], y - b[1]) < 4) return true; for (const [u, v] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { const j = M.I(u, v); if (M.inb(u, v) && !see.has(j) && road.includes(M.tile[j])) { see.add(j); Q.push([u, v]); } } } return false; };
+      t.check(keys.length > links.length * 0.7 && rest.every(joined), `마찻길 ${keys.length}/${links.length}개가 곧게 났고, 틈이 없는 ${rest.length}개는 옛길로 이어져 있다`);
       let bent = 0, shut = 0, cart = 0;
       const step = (P, f) => { for (let k = 0; k + 1 < P.length; k++) { const [ax, ay] = P[k], [bx, by] = P[k + 1], n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)); if (ax !== bx && ay !== by) bent++; for (let q = 0; q <= n; q++) f(ax + Math.sign(bx - ax) * q, ay + Math.sign(by - ay) * q); } };
       for (const k of keys) { step(M.lines[k], (x, y) => { if (!G.walkable(W, x, y)) shut++; }); const [a, b] = k.split("|"); step(A.roadLineOf(W, a, b), (x, y) => { if (!G.walkable(W, x, y)) cart++; }); }
@@ -3799,11 +3837,11 @@
       t.check(["baker", "cook", "tailor"].every((j) => !A.JOBS[j].food) && A.JOBS.farmer.food > 0, "곡식은 농부 · 목동만 만든다 (빵집 · 요리사 · 재봉사는 곳간을 채우지 않는다)");
       /* 요리사: 고기 · 순무가 시장에 있고 돈이 있으면 사서 스튜를 끓인다. 없으면 못 끓인다 */
       const cook = W.spawn(T.id, { race: "human", job: "cook", ageYears: 30 }); cook.gold = 300; cook.inv = {};
-      T.stock = T.stock || {}; const keep = { ...T.stock }; for (const id of ["meat", "turnip", "milk", "potato", "egg"]) delete T.stock[id];
+      T.stock = T.stock || {}; const keep = { ...T.stock }; for (const id of [...["meat", "turnip", "milk", "potato", "egg"], ...Object.keys(T.stock).filter(A.isDish)]) delete T.stock[id];   /* 안 팔린 요리가 남아 있으면 더 짓지 않는다 (13-2) */
       const t0f = T.food, w0 = T.stock.wheat, bags = W.residents(T.id, true).map((n) => [n, (n.inv || {}).wheat || 0]); T.food = 0; delete T.stock.wheat; for (const [n] of bags) if (n.inv) n.inv.wheat = 0; const tries = (k) => { const ids = []; for (let i = 0; i < k; i++) { cook.lastWork = null; A._.rWork(cook, W, 1); if (cook.lastWork) ids.push(cook.lastWork.id); } return ids; };
       const none = tries(20); T.food = t0f; if (w0) T.stock.wheat = w0; for (const [n, k] of bags) if (k) n.inv.wheat = k;   /* 밀(곳간)도 비워야 밀술을 못 빚는다 */
       t.check(!none.length, `재료가 없으면 요리사는 만들지 못한다 (${none.join(" · ") || "없음"})`);
-      T.stock.meat = 5; T.stock.turnip = 5; const g0 = cook.gold; const made2 = tries(20);
+      T.stock.meat = 5; T.stock.turnip = 5; cook.inv = {}; const g0 = cook.gold; const made2 = tries(20);
       t.check(made2.includes("stew") && (T.stock.meat || 0) < 5 && cook.gold < g0, `고기 · 순무를 사서 스튜를 끓인다 (고기 ${T.stock.meat || 0}/5 · 금화 ${Math.round(g0)} → ${Math.round(cook.gold)} · ${[...new Set(made2)].join(",")})`);
       T.stock = keep;
       /* 주점 밥: 곳간 곡식 한 끼를 쓰고, 곡식 값은 곳간 주머니로 */

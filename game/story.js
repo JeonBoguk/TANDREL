@@ -1300,6 +1300,7 @@
     if (L && L.act === "rite") { const R = (w.rites || []).find((x) => x.id === L.rite); if (R) { const a = w.npcs[R.a]; return R.kind === "wedding" ? ([R.a, R.b].includes(n.id) ? pick(w, ["오늘 제 혼례날이에요! 와 줘서 고마워요.", "떨려서 아무 말도 안 나와요."]) : pick(w, [`${jo(a.name, "과/와")} ${w.npcs[R.b].name} 혼례예요. 둘이 참 잘 어울리죠?`, "오늘은 다 같이 축하해 주는 날이에요."])) : pick(w, [`${a.name}… 좋은 사람이었어요.`, `${a.name}을 보내러 왔어요. 아직 믿기지가 않네요.`.replace(`${a.name}을`, jo(a.name, "을/를"))]); } }
     if (L && L.act === "school") return pick(w, [`글방에서 ${A.knows(n, "letters") ? "셈" : "글"} 배우는 중이에요!`, "사제님이 오늘은 받아쓰기를 시킨대요.", "이거 다 외워야 집에 갈 수 있어요…"]);
     if (n.apprentice && w.npcs[n.apprentice.master] && w.rng.next() < 0.5) { const ms = w.npcs[n.apprentice.master]; return pick(w, [`${ms.name} 밑에서 ${(A.JOBS[n.job] || {}).name || "일"} 일을 배우는 중이에요. 아직 혼나는 날이 더 많아요.`, `${jo(ms.name, "은/는")} 엄하지만 솜씨는 정말 좋아요.`]); }
+    if (L && L.act === "help" && A.isAdult(n)) return pick(w, ["밥을 얻어먹었으니 밭일로 갚아야죠.", "돈이 떨어져서요. 밭일을 거들고 밥을 먹어요."]);
     if (L && L.act === "help") { const par = w.npcs[L.with]; return pick(w, [`${par ? jo(par.name, "을/를") : "엄마 아빠를"} 돕고 있어요. 저도 커서 ${(A.JOBS[L.job] || {}).name || "이 일"} 할 거예요.`, "일 배우는 중이에요. 어렵지만 재밌어요."]); }
     if (n.retired && (!L || L.act !== "work") && w.rng.next() < 0.5) return pick(w, ["일은 이제 젊은 사람들 몫이죠. 저는 쉬엄쉬엄 지내요.", "평생 일했으니 이젠 좀 쉬어도 되겠지요.", n.children.length ? "애들이 잘 챙겨 줘서 걱정 없어요." : "모아 둔 걸로 그럭저럭 지내요."]);
     if (!L || w.rng.next() > 0.75) return "";
