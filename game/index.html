@@ -493,9 +493,6 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 @media (max-width: 560px) { .jmstep { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr); } .jmstep > b { grid-row: span 2; } }
 .born label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); font-family: var(--pix); }
 .born .full { grid-column: 1 / -1; }
-.slots { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.sslot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: var(--r1); padding: 8px 10px; }
-.sslot.cur { border-color: var(--accent); }
 
 /* 메인 화면 */
 .titlescreen { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--scrim); padding: 16px; overflow-y: auto; }
@@ -541,6 +538,9 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 .tbar { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .tbar .tbig { flex: 1; min-height: 44px; font-size: 15px; font-family: "Galmuri14", var(--pix); }
 .tbar .field { flex: 1; min-width: 0; }
+.tfile { display: flex; gap: 8px; }
+.tfile .wbtn { flex: 1; min-height: 36px; }
+.tnote { margin: 0; padding: 2px 4px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; text-align: center; color: #3a2416; font: 12px/1.4 var(--pix); }
 .tbarq { flex: 1; }
 .ticon { flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 4px; cursor: pointer; }
 .ticon:hover:not(:disabled) { background: rgba(107, 63, 16, 0.08); }

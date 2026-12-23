@@ -32,8 +32,29 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+  # 시험이 깨지면 배포하지 않는다. 씨앗마다 따로 나란히 돌린다
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        seed: [1, 2, 3, 5, 7, 8, 11, 42]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: SEEDS=${{ matrix.seed }} node tools/runtests.js
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: python tools/test_browser.py
   deploy:
-    needs: build
+    needs: [build, test, browser]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

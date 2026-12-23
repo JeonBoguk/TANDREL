@@ -17,3 +17,4 @@ for (const seed of (process.env.SEEDS ? process.env.SEEDS.split(",").map(Number)
   for (const x of r) if (!x.ok) console.log(seed, x.name, x.checks.filter((c) => !c.ok).map((c) => c.msg), x.error && x.error.split('\n').slice(0, 2).join(' | '));
 }
 console.log('pass', ok + '/' + all);
+process.exitCode = ok === all ? 0 : 1;   // 실패를 실패로 알린다: 배포(.github/workflows/pages.yml)가 이것을 보고 멈춘다
