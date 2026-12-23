@@ -3240,7 +3240,7 @@
       const inPen = (x, y) => x >= a.pen.x0 + 0.2 && x <= a.pen.x1 + 0.8 && y >= a.pen.y0 + 0.35 && y <= a.pen.y1 + 0.9;   /* 가축은 우리 안에서만. 빠져나온 것은 그 마을 땅 안에서 */
       if (a.pen && herdMove(w, a, def, dt, inPen)) continue;
       const okA = (x, y) => walkable(w, Math.floor(x), Math.floor(y)) && MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] < 0 && (a.pen ? (a.out ? townAt(x, y) === a.pen.town : inPen(x, y)) : (def.town || !townAt(x, y) || a.state === "chase") && (!def.town || townAt(x, y) === a.town)); // 짐승은 건물(마탑 포함) 안으로 들어오지 않는다
-      const bx = !okA(nx, a.y), by = !okA(a.x, ny);
+      const bx = !okA(nx, a.y), by = !okA(bx ? a.x : nx, ny);   /* 가로로 간 자리에서 세로를 본다: 모서리에 대각선으로 파고들지 않게 */
       if (!bx) a.x = nx; if (!by) a.y = ny;
       if (bx || by) {   // 막혔다: 되튀어 같은 구석으로 다시 박지 않게, 트인 쪽으로 몸을 돌려 잠깐 그 길로 간다 (쫓기 · 달아나기도 그동안은 벽을 따라 돈다)
         const sp = Math.hypot(a.vx, a.vy) || def.speed, base = Math.atan2(a.vy, a.vx), side = Math.random() < 0.5 ? 1 : -1;
@@ -4639,7 +4639,7 @@
     gossip(w, wk, town) {
       const p = w.player, n = pick(w, w.residents(town.id, true).filter((x) => x.controller !== "player" && A.isAdult(x) && x.job === p.job && !x.trip && !x.away)); if (!n) return null;
       const news = n.mem.filter((m) => !p.known.has(m.e) && w.events[m.e] && w.events[m.e].imp >= 3); if (!news.length) return null; // 들을 만한 일만
-      const ev = w.events[maxBy(news, (m) => w.events[m.e].imp * m.s).e]; w.remember(p, ev, false, n.id); adjust(n, p.id, 1);
+      const ev = w.events[maxBy(news, (m) => w.events[m.e].imp * A.memS(w, m)).e]; w.remember(p, ev, false, n.id); adjust(n, p.id, 1);
       return `옆에서 같이 일하던 ${jo(n.name, "이/가")} 들려준 이야기: “${ev.text}”`;
     },
   };
@@ -5664,7 +5664,7 @@
         adjust(host, p.id, 6); adjust(p, host.id, 4);
         const news = host.mem.filter((m) => !p.known.has(m.e) && w.events[m.e] && w.events[m.e].imp >= 2);
         if (host.dream && w.rng.next() < 0.5) { e.dreams = e.dreams || {}; e.dreams[host.id] = host.dream.id + "@" + host.dream.since; text = `따뜻한 차를 마시며 ${jo(host.name, "이/가")} 털어놓았다. "사실 나는… ‘${A.dreamName(host)}’, 그게 꿈이에요."`; }
-        else if (news.length) { const ev = w.events[maxBy(news, (m) => w.events[m.e].imp * m.s).e]; w.remember(p, ev, false, host.id); text = `찻잔을 사이에 두고 ${jo(host.name, "이/가")} 조용히 말했다. "${ev.text}… 아무한테도 말하지 마요."`; }
+        else if (news.length) { const ev = w.events[maxBy(news, (m) => w.events[m.e].imp * A.memS(w, m)).e]; w.remember(p, ev, false, host.id); text = `찻잔을 사이에 두고 ${jo(host.name, "이/가")} 조용히 말했다. "${ev.text}… 아무한테도 말하지 마요."`; }
         else text = `${jo(host.name, "과/와")} 차를 마시며 시시콜콜한 이야기를 나눴다. 시간 가는 줄 몰랐다.`;
       } else if (what === "meal") {
         inv.ate = true; A.ateMeal(w, p, hour(w)); p.hunger = 0; p.energy = Math.min(100, p.energy + 25); host.gold = Math.max(0, host.gold - 2); adjust(host, p.id, 5);
@@ -5789,7 +5789,7 @@
       if (x) {
         adjust(x, p.id, 2);
         const news = x.mem.filter((m) => !p.known.has(m.e) && w.events[m.e] && w.events[m.e].imp >= 2);
-        if (news.length) { const ev = w.events[maxBy(news, (m) => w.events[m.e].imp * m.s).e]; w.remember(p, ev, false, x.id); text = `옆자리의 ${jo(x.name, "이/가")} 취해서 털어놓았다. "${ev.text}"`; }
+        if (news.length) { const ev = w.events[maxBy(news, (m) => w.events[m.e].imp * A.memS(w, m)).e]; w.remember(p, ev, false, x.id); text = `옆자리의 ${jo(x.name, "이/가")} 취해서 털어놓았다. "${ev.text}"`; }
         else text = `${jo(x.name, "과/와")} 잔을 부딪쳤다.`;
       } else text = "혼자 조용히 마셨다. 주점이 한산하다.";
     } else if (id === "treat") {

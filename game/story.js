@@ -1518,7 +1518,7 @@
   function needsOf(w, n) {
     const out = [], I = A.illOf(n);
     if (I) out.push({ ref: "ill", imp: 4, line: I.hurt ? "일하다 다쳐서 며칠째 쉬고 있어요." : `${jo(I.name, "이/가")} 들어서 좀 앓고 있어요.`, cue: { kind: "fetch", item: "herb", n: 3, why: I.hurt ? "다친 데 바를 약초가 좀 있었으면 좋겠어요." : "몸이 안 좋아서 달여 마실 약초가 필요해요." } });
-    if (n.gold < 5 || n.hunger >= 2) out.push({ ref: "poor", imp: 4, line: "요즘 끼니 잇기도 힘들어요…", cue: null, poor: true });
+    if ((n.gold < 5 && A.isAdult(n)) || n.hunger >= 2) out.push({ ref: "poor", imp: 4, line: "요즘 끼니 잇기도 힘들어요…", cue: null, poor: true });
     const sh = shortOf(w, n);
     if (sh) out.push({ ref: "short:" + sh, imp: 3, line: `요즘 ${jo(G.ITEMS[sh].name, "이/가")} 동나서 다들 찾아요. 만드는 손이 모자라요.`, cue: { kind: "short", item: sh } });
     const fn = fieldNeed(w, n);
@@ -1591,10 +1591,15 @@
     const p = w.player, out = [], tr = tier(w, n), near = NEAR.includes(tr), tk = talky(n), fam = family(n);
     const friend = (id) => id !== null && id !== undefined && id !== p.id && (fam.has(id) || opinion(n, id) >= 30);
     const warmth = tr === "stranger" ? 0.6 : tr === "hostile" ? 0.3 : near ? 1.3 : 1;
+    { /* 물려받은 옛이야기 하나 (9.4): 아직 안 들려준 것 가운데 가장 큰 일 */
+      const m = maxBy(n.mem.filter((x) => x.t && w.day - w.events[x.e].day > 60 && !p.known.has(x.e)), (x) => w.events[x.e].imp), e = m && w.events[m.e];
+      if (e) out.push({ e, m, mood: newsKind(e), ref: "e" + e.id, key: "e" + e.id, kind: "tale", score: ((w.day + n.id) % 4 ? 2 : 7) * warmth * (0.6 + tk * 0.6) /* 며칠에 한 번은 먼저 꺼낸다 */, hook: "옛날이야기 하나 해 주세요.",
+        line: `${n.parents.includes(m.v) ? "부모님이 들려주신" : n.parents.some((q) => w.npcs[q].parents.includes(m.v)) ? "집안 어른께 들은" : "스승님이 들려주신"} 얘긴데, ${speak(w, n, e.text, "heard")}` });
+    }
     for (const m of n.mem) {
       const e = w.events[m.e];
       if (!e || (e.imp < 2 && e.kind !== "crush_rumor") || w.day - e.day > 60 || e.kind === "theft_unknown" || e.secret === n.id) continue;
-      const rec = (m.s || 1) * Math.max(0.3, 1 - (w.day - e.day) / 60), mood = newsKind(e);
+      const rec = A.memS(w, m) * Math.max(0.3, 1 - (w.day - e.day) / 60), mood = newsKind(e);
       const base = { e, m, mood, ref: "e" + e.id, key: "e" + e.id };
       if (e.actor === p.id && e.target !== n.id) { /* 나에 대한 소문 */
         if (!PLAYER_KINDS.has(e.kind) || toldRef(w, n.id, base.ref)) continue;
@@ -1668,6 +1673,7 @@
     const e = tp.e, cause = e && e.cause !== null ? w.events[e.cause] : null;
     if (cause && n.known.has(cause.id)) { w.remember(p, cause, false, n.id); return `그게 다… ${speak(w, n, cause.text)}`; }
     const actor = e && e.actor !== null && e.actor !== p.id && e.actor !== n.id ? w.npcs[e.actor] : null, target = e && e.target !== null && e.target !== p.id && e.target !== n.id ? w.npcs[e.target] : null;
+    if (tp.kind === "tale") return "오래전 일이라 저도 거기까지만 들었어요.";
     if (tp.kind === "self") return tp.mood === "joy" ? "다 덕분이죠. 고마운 사람이 많아요." : "그냥… 그렇게 됐어요.";
     return detailLine(w, n, tp.mood, actor, target, e ? e.kind : "");
   }
@@ -1694,8 +1700,9 @@
       return R.length >= 2 ? [...R, pass] : [...R, more, pass];
     }
     if (tp.kind === "other") return [more, pass];
-    const sym = tp.mood === "joy" ? ["잘됐네요!", react(n, "thanks"), 2] : tp.mood === "woe" ? ["안됐네요…", tp.kind === "self" ? react(n, "thanks") : "그러게요. 다들 마음이 안 좋아요.", 2] : tp.mood === "wrong" ? ["정말요? 믿기 어려운데요", tone(n) === "bold" || tone(n) === "proud" ? "내 말을 못 믿겠다는 거예요?" : "저도 처음엔 그랬어요.", 0] : null;
+    const sym = tp.mood === "joy" ? ["잘됐네요!", react(n, "thanks"), 2] : tp.mood === "woe" ? ["안됐네요…", tp.kind === "self" || tp.kind === "tale" ? react(n, "thanks") : "그러게요. 다들 마음이 안 좋아요.", 2] : tp.mood === "wrong" ? ["정말요? 믿기 어려운데요", tone(n) === "bold" || tone(n) === "proud" ? "내 말을 못 믿겠다는 거예요?" : "저도 처음엔 그랬어요.", 0] : null;
     if (sym) R.push(O(sym[0], "", done(sym[0], sym[1], sym[2])));
+    else if (tp.kind === "tale") R.push(O("재밌는 이야기네요", "", done("재밌는 이야기네요.", react(n, "thanks"), 2)));
     R.push(more, pass);
     return R.slice(0, 3);
   }

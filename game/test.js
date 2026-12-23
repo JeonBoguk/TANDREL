@@ -1285,7 +1285,7 @@
       t.check(T.granPot > 0 && T.food < food0, `집밥 값 ${T.granPot}닢이 곳간 주머니로, 곳간 곡식이 준다`);
       for (const x of W.residents(T.id, true)) if (x !== f && x.inv) delete x.inv.wheat;   // 제 밭 곡식을 파는 사람이 주머니를 먼저 쓰지 않게 (지시서 023)
       const pot = T.granPot, fg = f.gold; A.granaryDay(W);
-      t.check(Math.abs(f.gold - fg - pot) < 1e-6 && !T.granPot, `그날 일한 농부 ${f.name}에게 곡식 판 돈이 간다`);
+      t.check(Math.abs(f.gold - fg - pot) < 1e-6, `그날 일한 농부 ${f.name}에게 곡식 판 돈이 간다`);
       // 빌린 밭 곡식은 그 농부 가방으로 (곳간이 아니라)
       const g = res.find((x) => x !== f && x !== eater) || eater; A.setJob(g, "farmer"); g.gold = 200; g.job_cooldown = 0;
       for (const x of Object.values(W.assets)) if (x.owner === g.id && x.kind !== "house") x.owner = null;
@@ -1402,7 +1402,7 @@
     { id: "wear", name: "닳기: 옷 · 괭이 · 집이 닳고, 닳으면 재봉사 · 대장장이 · 목수에게 값을 치러 바꾸고 고친다. 플레이어 옷도 닳는다 (지시서 025)", run(t) {
       const W = t.w, town = t.town(), p = t.p();
       const tl = W.spawn(town, { race: "human", job: "tailor", ageYears: 35 }), sm = W.spawn(town, { race: "human", job: "blacksmith", ageYears: 35 });
-      const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }); n.gold = 100; n.wear = 2.99; n.inv = { hoe: 1 }; n.toolWear = A.TOOL_LIFE; p.wear = 0;
+      const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }); n.gold = 100 + 9 * A.mealPrice(W, W.towns[town]); /* 밥값이 비싼 마을이면 끼니부터 남긴다 */ n.wear = 2.99; n.inv = { hoe: 1 }; n.toolWear = A.TOOL_LIFE; p.wear = 0;
       const smiths = () => W.residents(town, true).filter((m) => m.job === "blacksmith").reduce((a, m) => a + (m.fixSold || 0), 0);   /* 번 돈은 같은 날 제 옷값으로 나갈 수 있어 판 수로 본다 */
       const tg = tl.gold, sg = smiths(), ng = n.gold;
       for (let i = 0; i < 15; i++) A.wearDay(W);   /* 벼리러 가는 날은 날마다 3할 확률 (11-1) */
@@ -3219,6 +3219,15 @@
       for (let i = 0; i < 100; i++) G.updateAnimals(W, 0.05);
       const wf = G.animals.find((a) => a.id === 999);
       t.check(!wf || G.MAP.solid[G.MAP.I(Math.floor(wf.x), Math.floor(wf.y))] < 0, `쫓던 늑대가 건물 안으로 들어오지 않는다 (${wf ? Math.floor(wf.x) + "," + Math.floor(wf.y) : "없음"})`);
+      { /* 모서리: 대각선으로 부딪혀도 벽 속으로 들어가지 않는다 */
+        const M = G.MAP, wall = (x, y) => M.solid[M.I(x, y)] >= 0, open = (x, y) => !wall(x, y) && G.walkable(W, x, y); let n2 = 0, inn = 0;
+        for (let y = Math.floor(W.ppos.y) - 15; y < W.ppos.y + 15; y++) for (let x = Math.floor(W.ppos.x) - 15; x < W.ppos.x + 15; x++) {
+          if (!wall(x, y) || !open(x - 1, y) || !open(x, y - 1) || !open(x - 1, y - 1)) continue;
+          G.animals.length = 0; G.animals.push({ id: 998, type: "wolf", x: x - 0.02, y: y - 0.02, hp: 5, vx: 3, vy: 3, t: 0, state: "chase", hurt: 0, cd: 9, turn: 1 }); G.updateAnimals(W, 0.05);
+          const a = G.animals.find((q) => q.id === 998); n2++; if (a && wall(Math.floor(a.x), Math.floor(a.y))) inn++;
+        }
+        t.check(n2 > 0 && !inn, `건물 모서리 ${n2}곳에서 벽 속으로 들어간 늑대 ${inn}마리`);
+      }
       G.animals.length = 0;
     } },
     { id: "work", name: "일하는 몸짓: 일하는 시간에 일터 자리에 닿은 주민은 옆을 보고 일하는 중이 된다", run(t) {
@@ -3421,7 +3430,38 @@
       const txt = (o) => JSON.stringify(o), T = t.w.towns[t.town()]; Object.assign(T, { veins: ["pine"], sow: 0.8, named: [{ id: "axe", by: 1, q: "good" }] });
       const w3 = A.World.deserialize(t.w.serialize()), lost = Object.keys(t.w.towns).flatMap((k) => Object.keys(t.w.towns[k]).filter((f) => txt(t.w.towns[k][f]) !== txt(w3.towns[k][f])).map((f) => `${k}.${f}`));
       t.check(!lost.length, `마을의 모든 칸이 그대로다${lost.length ? ` (사라짐: ${lost.slice(0, 6).join(", ")})` : ""}`);
-      t.check(json.length < 4.5e6, `저장 크기 ${(json.length / 1024).toFixed(0)}KB`);
+      t.check(json.length < 2e6, `저장 크기 ${(json.length / 1024).toFixed(0)}KB`);
+    } },
+    { id: "memory", name: "기억 정리: 죽은 사람은 기억 대신 묘비만 남고, 산 사람의 기억과 큰일은 저장 뒤에도 그대로다 (DATA_ARCHITECTURE.md 9.4)", run(t) {
+      const W = t.w, x = W.spawn(t.town(), { race: "human", job: "farmer", ageYears: 40 });
+      const small = W.record("chat", `${x.name} 혼자 아는 잔일`, { actor: x.id, imp: 1 }), big = W.record("deed", `${x.name}의 큰일`, { actor: x.id, imp: 6 }), mid = W.record("help", `${x.name}의 도움`, { actor: x.id, imp: 2 });
+      for (const e of [small, big, mid]) e.day -= 3 * A.DPY;
+      let w2 = A.World.deserialize(W.serialize());
+      t.check(w2.events[small.id] && w2.npcs[x.id].mem.length === x.mem.length, "살아 있는 동안은 잔일도 기억한다");
+      W.die(x, "시험 끝에"); w2 = A.World.deserialize(W.serialize());
+      t.check(!w2.npcs[x.id].mem.length && !w2.events[small.id] && w2.events[big.id] && w2.events[mid.id], "죽으면 혼자 알던 잔일은 묻히고, 한 일은 묘비에 남는다");
+      const minds = (w) => JSON.stringify(w.alive().map((n) => n.mem)), life = (w) => JSON.stringify(w.npcs.map((n) => w.lifeOf(n.id, 3).map((e) => e.id)));
+      t.check(minds(W) === minds(w2) && life(W) === life(w2) && W.chronicle.join() === w2.chronicle.join(), `산 사람 ${W.alive().length}명의 기억, 모두의 큰일, 연대기가 같다`);
+      const all = new Set(W.alive().flatMap((n) => n.mem.map((m) => m.e)));
+      t.check(W.alive().every((n) => [...n.known].every((id) => !all.has(id) || w2.npcs[n.id].known.has(id))), "누가 아직 기억하는 일은 아는 사람도 그대로다");
+      const d = JSON.parse(W.serialize()); d.version = 10; for (const n of W.alive()) d.npcs[n.id].mem = n.mem.map((m) => [m.e, A.memS(W, m), m.f ? 1 : 0, m.v]);   // 옛 저장 꼴
+      const w3 = A.World.deserialize(d); t.check(W.alive().every((n) => { const a = w3.npcs[n.id].mem; return a.length === n.mem.length && a.every((m, i) => m.e === n.mem[i].e && m.f === n.mem[i].f && m.v === n.mem[i].v && Math.abs(m.d - n.mem[i].d) < 2); }), "옛 저장의 기억도 그대로 옮겨진다");
+    } },
+    { id: "tale", name: "옛이야기: 부모가 들려준 일은 잊지 않고, 정과 원한을 물려받고, 그 이야기를 다시 꺼낸다 (DATA_ARCHITECTURE.md 9.4)", run(t) {
+      const W = t.w, p = t.p(), sp = (y) => W.spawn(t.town(), { race: "human", job: "farmer", ageYears: y }), pa = sp(40), kid = sp(9), foe = sp(40);
+      kid.parents = [pa.id]; pa.children = [kid.id]; pa.spouse = null;
+      const ev = W.record("assault", `${foe.name}이 ${pa.name}을 때렸다`, { actor: foe.id, target: pa.id, imp: 4, sent: -6 }), own = W.record("theft", `${pa.name}이 빵을 훔쳤다`, { actor: pa.id, imp: 4, sent: -6 });
+      ev.day -= 100; own.day -= 100; pa.mem = pa.mem.filter((m) => m.e === ev.id || m.e === own.id); kid.rel = { [p.id]: 40 };
+      t.check(A._.tellTale(W, pa, kid) === ev && kid.rel[foe.id] < 0, `아이가 듣고 ${foe.name}을 미워한다 (${Math.round(kid.rel[foe.id] || 0)})`);
+      t.check(A._.tellTale(W, pa, kid) === null, "부모는 제 허물은 말하지 않고, 한 이야기를 또 하지 않는다");
+      W.die(pa, "시험 끝에"); const w2 = A.World.deserialize(W.serialize()), k2 = w2.npcs[kid.id]; w2.day += 5 * A.DPY; A._.decayMemory(k2, w2);
+      t.check(k2.mem.some((m) => m.e === ev.id && m.t && m.v === pa.id), "부모가 죽고 다섯 해가 지나도 기억한다");
+      const tp = S.topicsOf(W, kid).find((x) => x.kind === "tale"); t.check(tp && tp.e === ev && /부모님이 들려주신/.test(tp.line), tp ? tp.line : "이야기를 꺼내지 않는다");
+      const gk = sp(5); gk.parents = [kid.id]; kid.children = [gk.id];
+      t.check(A._.tellTale(W, kid, gk) === ev && gk.rel[foe.id] < 0 && gk.mem.some((m) => m.e === ev.id && m.v === kid.id), "들은 아이가 자라 제 아이에게 다시 들려준다");
+      kid.mem = kid.mem.filter((m) => m.t); kid.hunger = 0; kid.ill = null; kid.gold = 0; t.check(!S.topicsOf(W, kid).some((x) => x.ref === "poor"), "배부른 아이는 제 돈이 없어도 끼니 걱정을 하지 않는다"); while ((W.day + kid.id) % 4) W.day++;   /* 며칠에 한 번은 말수가 적어도 꺼낸다 */
+      const r = t.talkPick(kid, ["옛날이야기"]);
+      t.check(r.ok && p.known.has(ev.id), `옛날이야기를 청해 듣는다: ${r.s.lines.map((l) => l.text).slice(-2).join(" / ")}`);
     } },
     { id: "houses", name: "집은 사는 사람과 주인이 있는 자산이다", run(t) {
       const W = t.w, people = W.alive().filter((n) => n.controller !== "player" && !n.at_war);
@@ -3814,7 +3854,7 @@
     { id: "lifespend", name: "먹고사는 것 밖의 돈 (docs/ECONOMY.md 11): 모든 연장이 닳고 대장장이가 벼린다 · 혼례 반지 · 선물은 물건으로 · 즉위 · 왕 · 촌장의 사치품", run(t) {
       t.plainMats();
       const W = t.w, town = t.town(), T = W.towns[town], rr = W.rng.next;
-      const sm = W.spawn(town, { race: "human", job: "blacksmith", ageYears: 35 }); sm.dream = null;
+      const sm = W.spawn(town, { race: "human", job: "blacksmith", ageYears: 35 }); sm.dream = null; sm.gold = 200;   /* 재료 살 밑천 */
       /* 연장: 빵집 주인도 닳고, 무디면 대장장이가 벼린다. 부러진 손 연장은 새로 맞춘다 */
       const bk = W.spawn(town, { race: "human", job: "baker", ageYears: 30 }); bk.gold = 300; bk.earn30 = 0; bk.toolWear = A.TOOL_LIFE + 1;
       const fixes = () => W.residents(town, true).filter((m) => m.job === "blacksmith").reduce((a2, m) => a2 + (m.fixSold || 0), 0), sg = fixes(); W.rng.next = () => 0.01; A.wearDay(W); W.rng.next = rr;

@@ -340,7 +340,7 @@
   // ================================================================ 저장 형식의 버전과 이전
   /* 저장 형식을 바꿀 때: SAVE_VERSION을 올리고, 옛 버전 → 새 버전으로 바꾸는 함수를 MIGRATIONS에 더한다.
    * deserialize는 저장된 버전부터 차례로 적용한다. 저장 키(asteria.*)와 format 문자열은 바꾸지 않는다. */
-  const SAVE_VERSION = 10;
+  const SAVE_VERSION = 11;
   /* 플레이어로 살며 생기는 상태가 어디에 사는가 (game.js의 ext()가 이 표대로 나눠 담는다)
    *  land: 세계에 남는 흔적 · session: 화면·조작 · 나머지: 그 인물의 것(n.ext). 인물이 바뀌어도 인물의 것은 그 인물에게 남는다 */
   const EXT_STORE = { closet: "land", designs: "land", racks: "land", townDev: "land", /* 옷장은 세계에 묶인다 (사람이 바뀌어도 이 세계에 남고, 다른 세계로는 가지 않는다) */ farm: "land", picked: "land", removed: "land", looted: "land", mw: "land", respread: "land", board: "land", chickenGone: "land", penGate: "land", strays: "land", strayDay: "land", herdGone: "land", v: "land",
@@ -448,7 +448,18 @@
           races: { halfling: 0.8, human: 0.2 }, job_bias: { cook: 3, farmer: 2, beekeeper: 3 }, founder: null, day: 0 });
       return { ...d, defs, founded, version: 10 };
     },
+    // v10 → v11: 기억을 [사건, 세기, 직접, 들려준 이]에서 packMem 꼴로. 세기는 안 날로 되돌린다
+    10: (d) => ({ ...d, version: 11, npcs: d.npcs.map((n) => ({ ...n, mem: n.mem.filter((m) => !Array.isArray(m) || d.events[m[0]]).map((m) => {
+      if (!Array.isArray(m) || m.length !== 4 || m[1] > 1) return m;   // 이미 새 꼴
+      const [e, s, f, v] = m, lag = Math.max(0, d.day - d.events[e][0] - Math.round(Math.log(s) / Math.log(f ? 0.995 : 0.985)));
+      return f ? (lag < 2 ? e : [e, lag]) : [e, lag, v];
+    }) })) }),
   };
+  /* 기억 { e 사건, d 안 날, f 직접, v 들려준 이 }. 저장할 때는 겪은 날 안 일은 사건 번호만, 뒤에 안 일은 [사건, 며칠 뒤], 들은 일은 [사건, 며칠 뒤, 들려준 이], 물려받은 옛이야기(t)는 그 끝에 1 */
+  const packMem = (w, m) => { const lag = m.d - w.events[m.e].day; return m.t ? [m.e, lag, m.v, 1] : !m.f ? [m.e, lag, m.v] : lag ? [m.e, lag] : m.e; };
+  const readMem = (w, m) => { const [e, lag, v, t] = Array.isArray(m) ? m : [m, 0], ev = w.events[e]; return ev ? { e, d: ev.day + lag, f: v === undefined, v: v ?? null, ...(t ? { t } : {}) } : null; };
+  /** 기억의 세기: 직접 본 일과 옛이야기는 하루 0.5%, 들은 일은 1.5%씩 흐려진다 */
+  const memS = (w, m) => (m.f || m.t ? 0.995 : 0.985) ** (w.day - m.d);
   function migrate(d) {
     let v = d.version || 2;
     while (v < SAVE_VERSION) {
@@ -627,7 +638,7 @@
     remember(n, ev, firsthand, via = null, src = null) {
       if (!n.alive || n.known.has(ev.id)) return false;
       n.known.add(ev.id);
-      n.mem.push({ e: ev.id, s: 1, f: firsthand, v: via });
+      n.mem.push({ e: ev.id, d: this.day, f: firsthand, v: via });
       if (ev.actor !== null && ev.actor !== n.id && ev.sent !== 0) {
         const w = firsthand ? 1 : 0.6;
         let d;
@@ -729,8 +740,11 @@
       for (const j of this.journal) keep.add(j.e);
       for (const p of this.papers) for (const id of p.items) keep.add(id);
       for (const ep of this.episodes) if (ep.ev !== null && ep.ev !== undefined) keep.add(ep.ev);
+      /* 죽은 사람은 기억 대신 묘비를 남긴다: 한 일 가운데 큰 것 열둘. 그 사람만 알던 잔일은 함께 묻힌다 (플레이어로 살다 간 사람의 기억은 남긴다) */
+      const minds = new Set(this.npcs.filter((n) => n.alive || n.controller === "player"));
       for (const n of this.npcs) {
-        for (const m of n.mem) keep.add(m.e);
+        if (minds.has(n)) for (const m of n.mem) keep.add(m.e);
+        else for (const e of this.lifeOf(n.id, 2).sort((a, b) => b.imp - a.imp || b.day - a.day).slice(0, 12)) keep.add(e.id);
         if (n.goal) { keep.add(n.goal.origin); if (n.goal.vow !== null) keep.add(n.goal.vow); }
       }
       const recent = this.day - 2 * DPY;
@@ -741,14 +755,22 @@
         const e = this.events[stack.pop()];
         if (e && e.cause !== null && !keep.has(e.cause)) { keep.add(e.cause); stack.push(e.cause); }
       }
-      const events = this.events.map((e) => (e && keep.has(e.id)
-        ? (e.data ? [e.day, e.kind, e.text, e.actor, e.target, e.town, e.imp, e.sent, e.cause, e.secret ?? null, e.data] : [e.day, e.kind, e.text, e.actor, e.target, e.town, e.imp, e.sent, e.cause, e.secret ?? null]) : 0));
-      const memIds = new Set();
-      for (const n of this.npcs) for (const m of n.mem) memIds.add(m.e);
+      const events = this.events.map((e) => {
+        if (!e || !keep.has(e.id)) return 0;
+        const a = [e.day, e.kind, e.text, e.actor, e.target, e.town, e.imp, e.sent, e.cause, e.secret ?? null, e.data || null];
+        while (a[a.length - 1] === null) a.pop();   // 끝의 빈칸은 적지 않는다
+        return a;
+      });
+      /* 아는 일: 누가 아직 기억하는 일과 플레이어가 겪은 일만 (잊은 일을 다시 새 소식으로 듣지 않게). 제 기억에 있는 것은 두 번 적지 않는다 */
+      const p = this.player, live = new Set(), mine = (e) => e && (e.actor === p.id || e.target === p.id);
+      for (const n of minds) for (const m of n.mem) live.add(m.e);
+      if (p) for (const id of p.known) if (mine(this.events[id])) live.add(id);
       // 숫자는 반올림하지 않는다: 불러온 세계가 저장하지 않은 세계와 똑같이 이어지도록
-      const npcs = this.npcs.map((n) => ({ ...n,
-        mem: n.mem.map((m) => [m.e, m.s, m.f ? 1 : 0, m.v]),
-        known: [...n.known].filter((id) => memIds.has(id)), flags: [...n.flags] }));
+      const npcs = this.npcs.map((n) => {
+        if (!minds.has(n)) return { ...n, mem: [], known: [], flags: [...n.flags] };
+        const own = new Set(n.mem.map((m) => m.e)), of = n === p ? keep : live;
+        return { ...n, mem: n.mem.map((m) => packMem(this, m)), known: [...n.known].filter((id) => of.has(id) && !own.has(id)), flags: [...n.flags] };
+      });
       /* 마을: 정의에서 오는 칸만 빼고 모두 적는다. 적을 칸을 하나씩 고르던 때 품종 산지 · 이름난 연장 · 셋값 · 여관 값이 빠져 불러올 때마다 사라졌다 (2026-12-22) */
       const towns = Object.fromEntries(Object.entries(this.towns).map(([k, { id, name, border, races, job_bias, start_pop, x, y, founded, founder, ...t }]) => [k, { ...t, seeded: true }]));
       return JSON.stringify({
@@ -775,10 +797,10 @@
       w.nations = { ...w.nations, ...(d.nations || {}) };
       for (const t of Object.values(w.towns)) ensureNation(w, t.nation); // 콘텐츠 팩이 새로 더한 나라
       w.events = d.events.map((e, id) => (e === 0 || e === null ? null : {
-        id, day: e[0], kind: e[1], text: e[2], actor: e[3], target: e[4], town: e[5], imp: e[6], sent: e[7], cause: e[8], secret: e[9] ?? null, data: e[10] ?? null }));
+        id, day: e[0], kind: e[1], text: e[2], actor: e[3], target: e[4], town: e[5], imp: e[6], sent: e[7], cause: e[8] ?? null, secret: e[9] ?? null, data: e[10] ?? null }));
       w.reindexEvents();
-      w.npcs = d.npcs.map((n) => ({ lover: null, outside: false, dream: null, stat: { help: 0, towns: [n.town] }, ...n, known: new Set(n.known), flags: new Set(n.flags),
-        mem: n.mem.map((m) => ({ e: m[0], s: m[1], f: !!m[2], v: m[3] })).filter((m) => w.events[m.e]) }));
+      w.npcs = d.npcs.map((n) => ({ lover: null, outside: false, dream: null, stat: { help: 0, towns: [n.town] }, ...n, flags: new Set(n.flags), mem: n.mem.map((m) => readMem(w, m)).filter(Boolean) }));
+      for (const n of w.npcs) n.known = new Set([...n.known, ...n.mem.map((m) => m.e)]);
       for (const n of w.npcs) if (n.goal && !w.events[n.goal.origin]) n.goal = null;
       w.chronicle = d.chronicle.filter((id) => w.events[id]);
       w.war = { ...d.war, refused: new Set(d.war.refused || []) };
@@ -1178,7 +1200,7 @@
     { const ck = cookOf(w, n.town, n); if (ck && n.gold >= 0.5) { n.gold -= 0.5; gotPaid(w, ck, 0.5); } }   // 어울리며 쓴 돈은 주점 요리사에게 (없으면 안 쓴다)
     const news = n.mem.filter((x) => !m.known.has(x.e) && w.events[x.e] && w.events[x.e].imp >= 3);
     if (news.length) {
-      const mem = maxBy(news, (x) => w.events[x.e].imp * x.s * w.rng.next());
+      const mem = maxBy(news, (x) => w.events[x.e].imp * memS(w, x) * w.rng.next());
       w.remember(m, w.events[mem.e], false, n.id);
     }
     // 배운 지식은 친한 사람에게 조금씩 퍼진다
@@ -1755,6 +1777,7 @@
     stockDecay(w);
     shortDay(w);
     riteDay(w);
+    taleDay(w);
     upkeep(w);
     lifeCourse(w);
     influenceDay(w);
@@ -2005,10 +2028,28 @@
     immigration(w);
   }
 
+  /** 옛이야기: 부모와 집안 어른은 아이에게, 스승은 견습생에게 제가 겪은 일을 들려준다(다정할수록 자주).
+   *  들은 이야기(m.t)는 잊지 않고, 들으면 그 일을 한 사람을 보는 눈도 달라진다(remember). 정과 원한이 세대를 넘는 길 (DATA_ARCHITECTURE.md 9.4) */
+  function taleDay(w) {
+    for (const n of w.alive()) {
+      const kid = !isAdult(n);
+      if (kid ? n.age_days < 4 * DPY : !n.apprentice) continue;
+      const olds = (kid ? n.parents.flatMap((q) => [q, ...w.npcs[q].parents]) : [n.apprentice.master]).map((q) => w.npcs[q]).filter((x) => x && x.alive && x.town === n.town && !x.at_war && !x.trip && !x.away);
+      if (!olds.length) continue;
+      const o = w.rng.choice(olds);
+      if (w.rng.next() < 0.02 * o.traits.kindness) tellTale(w, o, n);
+    }
+  }
+  function tellTale(w, o, n) {
+    const kin = family(o).add(o.id);
+    const m = maxBy(o.mem.filter((x) => { const e = w.events[x.e]; return e && !n.known.has(e.id) && w.day - e.day > 30 && e.imp >= 3 && (e.imp >= 5 || kin.has(e.actor) || kin.has(e.target)) && !e.secret && !(e.actor === o.id && e.sent < 0); }), (x) => w.events[x.e].imp * w.rng.next());   // 제 허물은 말하지 않는다
+    if (!m || !w.remember(n, w.events[m.e], false, o.id)) return null;
+    n.mem[n.mem.length - 1].t = 1;
+    return w.events[m.e];
+  }
   function decayMemory(n, w) {
-    for (const m of n.mem) m.s *= m.f ? 0.995 : 0.985;
     const keep = n.goal ? new Set([n.goal.origin, n.goal.vow]) : new Set();
-    n.mem = n.mem.filter((m) => m.s > 0.1 || (w.events[m.e] && w.events[m.e].imp >= 7) || keep.has(m.e));
+    n.mem = n.mem.filter((m) => m.t || memS(w, m) > 0.1 || (w.events[m.e] && w.events[m.e].imp >= 7) || keep.has(m.e));
     if (w.day % 10 === 0) {
       const fam = family(n);
       for (const k of Object.keys(n.rel)) {
@@ -5222,7 +5263,7 @@
     return n;
   }
 
-  const _ = { inviteOne, choresDay, kidsHome, RNG, maxBy, clamp, adjust, power, related, rWork, rJob, uJob, betterJob, granaries, settleWork, mixCopy, bagExport, sowDay, seedGrain, drinkAle, brewCap, buyBagGrain, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent, expectedIncome, jobFit, stockDecay, rotRate, resellPrice, giveGift, weddingRing, buyGoods, luxIn, toolItem, wed, newTool, smithFor };
-  root.Asteria = { crushRumor, firstMatWork, matWorkText, dishDone, dishName, sigOf, MATS, VEIN, matsOf, matIn, supplyRaw, buyInputs, gearWorth, buyGoods, isNamed, trimNamed, nameBonus, namedText, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, roadLineOf, roadLinks, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  const _ = { decayMemory, taleDay, tellTale, inviteOne, choresDay, kidsHome, RNG, maxBy, clamp, adjust, power, related, rWork, rJob, uJob, betterJob, granaries, settleWork, mixCopy, bagExport, sowDay, seedGrain, drinkAle, brewCap, buyBagGrain, shortDay, haulHour, rTravel, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent, expectedIncome, jobFit, stockDecay, rotRate, resellPrice, giveGift, weddingRing, buyGoods, luxIn, toolItem, wed, newTool, smithFor };
+  root.Asteria = { memS, crushRumor, firstMatWork, matWorkText, dishDone, dishName, sigOf, MATS, VEIN, matsOf, matIn, supplyRaw, buyInputs, gearWorth, buyGoods, isNamed, trimNamed, nameBonus, namedText, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, roadLineOf, roadLinks, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, resolveFinal, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);
