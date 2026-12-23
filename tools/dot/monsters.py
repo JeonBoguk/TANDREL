@@ -12,4 +12,4 @@ if __name__=='__main__':
         if n in ARMY: ARMY[n]()
         else: cuts,a=BEAST[n](); G.save_beast(n,cuts,a,meta)
         print(n)
-    if meta: json.dump({k:meta[k] for k in sorted(meta)},open(f,'w'))
+    if meta: json.dump({k:meta[k] for k in sorted(meta)},open(f,'w',encoding='utf8'),ensure_ascii=False,indent=1)

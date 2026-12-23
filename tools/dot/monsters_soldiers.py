@@ -63,10 +63,8 @@ def shear(l,n,y0,y1):
     """윗줄일수록 n칸까지 옆으로 민다 (몸을 기울인다)"""
     return L({(x+int(round(n*(y1-y)/max(1,y1-y0))),y):c for (x,y),c in l.items()})
 def s_spear():
-    I=pic('r','s_spear','idle0',10); A0=pic('r','s_spear','atk0',12); A1=pic('r','s_spear','atk1',15)
-    HF=box(I,10,25,5,0,15,10); HF[(5,-20)]=INK; HF[(5,-19)]=INK; HF[(5,-18)]=INK
+    I=pic('r','s_spear','idle0',10); H=seal(box(I,10,25,5,0,15,10))      # 머리는 서기 얼굴 한 장으로 모든 컷을 그린다
     TF=box(I,10,25,6,11,15,19)
-    H=box(A0,12,25,6,0,16,10); HL=box(A1,15,25,8,0,19,10).drop(lambda x,y:x<-3 and y>=-16).ol(sides='l').drop(lambda x,y:x<-3 and y>=-15)
     T=art(["#hbacaahi#","#eaddhech#","#cbedhiha#",".#cehdbe#.",".#bebbba#.",".#bbeeba#.",".#ceaabb#.","#eeacaahe#","#ca#aa#ac#"],SP,-5,-14)
     NP,FP=SPL,far(SPL)
     def arm_(s,e,h): return arm(s,e,h,SP['e'],SP['b'],SP['m'])
@@ -74,7 +72,7 @@ def s_spear():
     # 서기: 가슴이 먼저 내려가고 머리가 따라간다. 창끝은 땅을 짚은 채
     legs=box(I,10,25,7,19,13,24); NK=art(['#kik#'],SP,-2,-14)
     for n,(b,h,sw) in {'idle0':(0,0,0),'idle1':(0,1,0),'idle2':(1,1,1),'idle3':(1,0,1)}.items():
-        C(n,legs,NK,TF.mv(0,b),arm_((-4,-12+b),(-5,-10+b),(-7,-10)),HF.mv(0,h),spear((-7,-10),100,15,sw),L({(-7,-10):SP['m'],(-6,-10):SP['k']}))
+        C(n,legs,NK,TF.mv(0,b),arm_((-4,-12+b),(-5,-10+b),(-7,-10)),H.mv(0,h),spear((-7,-10),100,15,sw),L({(-7,-10):SP['m'],(-6,-10):SP['k']}))
     # 걷기
     bob=[1,1,0,0]*2; hd=[0,1,0,0]*2
     for k in range(8):
@@ -83,25 +81,23 @@ def s_spear():
         C('walk%d'%k, leg(k+4,FP,1), leg(k,NP,-2),
           T.mv(0,b), arm_((3,-12+b),(4,-10+b),(4+2*s,-8+b)), arm_((-4,-12+b),(-5,-10+b),(gx,gy)), H.mv(0,b+hd[k]-0), spear((gx,gy),106+[0,-3,-3,0,3,3,0,0][k],20,[0,1,1,0,0,-1,-1,0][k]), L({(gx,gy):SP['m'],(gx+1,gy):SP['k']}))
     # 공격: 끌어당겨 웅크리기 → 내지르기 → 거두기
-    def pose(n,bx,b,nf,ff,g,ang,front,far_,head=H,hd=(0,0),lean=0,ne=None,fe=None,sw=0,drop=1,bend=(-1,1),toe=(1,1),nk=None,mid=None):
+    def pose(n,bx,b,nf,ff,g,ang,front,far_,hd=(0,0),lean=0,ne=None,fe=None,sw=0,drop=1,bend=(-1,1),toe=(1,1),nk=None,mid=None):
         c,s=math.cos(math.radians(ang)),-math.sin(math.radians(ang)); q=(int(round(g[0]+c*far_)),int(round(g[1]+s*far_))) if far_ else (5+bx,-8+b)
         S1,S2=(-4+bx+lean,-12+b),(3+bx+lean,-12+b)
         ne=ne or ((S1[0]+g[0])//2-1,max(S1[1],g[1])+1); fe=fe or ((S2[0]+q[0]+1)//2,max(S2[1],q[1])+1)
         C(n, stand((1+bx,-7+b),(ff[0],-3+ff[1]),FP,bend=bend[1],toe=toe[1]), stand((-2+bx,-7+b),(nf[0],-3+nf[1]),NP,bend=bend[0],toe=toe[0]),
-          shear(T,lean,-14,-6).mv(bx,b), spear(g,ang,front,sw,drop), head.mv(bx+lean+hd[0],b+hd[1]), arm_(S2,fe,q), arm_(S1,ne,g), L({g:SP['m'],(g[0]+1,g[1]):SP['k'],q:SP['m'],(q[0]+1,q[1]):SP['k']}))
-    G=H.swap({A0[(-1,-18)]:SP['g'],A0[(2,-18)]:SP['g'],A0[(3,-18)]:SP['g']})
-    pose('atk0a',-1,0,(-4,0),(3,0),(-5,-10),48,17,6)
-    pose('atk0b',-2,1,(-6,0),(3,0),(-8,-10),14,17,8,hd=(0,1),sw=-1)
-    pose('atk0',-4,2,(-8,0),(4,0),(-11,-9),5,17,9,G,hd=(1,1),lean=-1,sw=1,bend=(-1,1))
-    pose('atk1a',1,1,(-6,0),(6,-1),(-5,-10),3,20,9,G,hd=(1,1),lean=1,drop=0)
-    pose('atk1',4,1,(-4,0),(10,0),(3,-10),0,21,7,HL,hd=(1,0),lean=2,drop=0,bend=(-1,1))
-    pose('atk1b',4,0,(-5,-2),(9,-2),(3,-11),0,21,7,HL,hd=(1,0),lean=2,drop=0,bend=(-1,1))
-    pose('atk2',3,2,(-4,0),(9,0),(0,-9),-12,20,8,H,hd=(1,1),lean=2,sw=1)
-    pose('atk2b',1,1,(-5,0),(6,0),(-4,-10),22,18,7,H,hd=(0,1),lean=0,sw=-1)
-    pose('atk2c',0,0,(-4,0),(3,0),(-7,-11),82,18,0,H,sw=0)
+          shear(T,lean,-14,-6).mv(bx,b), spear(g,ang,front,sw,drop), H.mv(bx+lean+hd[0],b+hd[1]), arm_(S2,fe,q), arm_(S1,ne,g), L({g:SP['m'],(g[0]+1,g[1]):SP['k'],q:SP['m'],(q[0]+1,q[1]):SP['k']}))
+    pose('atk0a',-1,0,(-4,0),(3,0),(-5,-10),48,17,4)
+    pose('atk0b',-2,1,(-6,0),(3,0),(-8,-10),14,17,8,sw=-1)
+    pose('atk0',-4,2,(-8,0),(4,0),(-11,-9),5,17,9,hd=(1,1),lean=-1,sw=1,bend=(-1,1))
+    pose('atk1a',1,1,(-6,0),(6,-1),(-5,-10),3,20,9,hd=(1,1),lean=1,drop=0)
+    pose('atk1',4,1,(-4,0),(10,0),(3,-10),0,21,7,hd=(1,0),lean=2,drop=0,bend=(-1,1))
+    pose('atk1b',4,0,(-5,-2),(9,-2),(3,-11),0,21,7,hd=(1,0),lean=2,drop=0,bend=(-1,1))
+    pose('atk2',3,2,(-4,0),(9,0),(0,-9),-12,20,8,hd=(1,1),lean=2,sw=1)
+    pose('atk2b',1,1,(-5,0),(6,0),(-4,-10),14,18,7,sw=-1)
+    pose('atk2c',0,0,(-4,0),(3,0),(-7,-11),82,18,0,sw=0)
     # 맞음
-    SH=H.swap({A0[(-1,-18)]:SP['a'],A0[(2,-18)]:SP['a'],A0[(3,-18)]:SP['a']})
-    C('hurt',spear((-10,-11),128,15,1),stand((0,-7),(5,-4),FP,bend=1),stand((-3,-7),(-4,-3),NP,bend=1),shear(T,-2,-14,-6).mv(-2,0),SH.mv(-5,0),arm_((-8,-12),(-10,-9),(-10,-11)),arm_((0,-12),(3,-12),(5,-15)),L({(-10,-11):SP['m'],(-9,-11):SP['k']}))
+    C('hurt',spear((-10,-11),128,15,1),stand((0,-7),(5,-4),FP,bend=1),stand((-3,-7),(-4,-3),NP,bend=1),shear(T,-2,-14,-6).mv(-2,0),H.mv(-5,0),arm_((-8,-12),(-10,-9),(-10,-11)),arm_((0,-12),(3,-12),(5,-15)),L({(-10,-11):SP['m'],(-9,-11):SP['k']}))
     save_realm('s_spear',cuts,{'idle':[('idle0',.5),('idle1',.12),('idle2',.5),('idle3',.12)],'walk':[('walk%d'%k,.078) for k in range(8)],
         'wind':[('atk0a',.1),('atk0b',.12),('atk0',.5)],'swing':[('atk1a',.05),('atk1',.09),('atk1b',.2)],'rec':[('atk2',.2),('atk2b',.18),('atk2c',.2)],'hurt':[('hurt',.25)]})
     return cuts
@@ -129,10 +125,9 @@ def arrow(p,ang,n=12):
     for i,k in enumerate(q): r[k]=AR['l'] if i==0 else AR['j'] if i<len(q)-3 else AR['i'] if i==len(q)-3 else AR['o']
     o=r.ol(); return L({k:c for k,c in o.items() if k in r or k[0]>=4 or k[1]>p[1]})
 def s_archer():
-    I=pic('r','s_archer','idle0',9); A0=pic('r','s_archer','atk0',13); A1=pic('r','s_archer','atk1',14)
-    BD=I.drop(lambda x,y:(x>=6 and y>=-13) or (x>=5 and y>=-9)); HF=box(I,9,25,3,0,14,9); LG=box(I,9,25,5,19,13,24)
-    H=box(A0,13,25,6,0,16,9).drop(lambda x,y:y==-16 and (x<-4 or x>2) or y==-17 and x<-4 or y==-18 and x<-6)
-    H1=box(A1,14,25,6,0,17,9).drop(lambda x,y:y>=-17 and x<-4 or y==-16 and x>1)
+    I=pic('r','s_archer','idle0',9); BD=I.drop(lambda x,y:(x>=6 and y>=-13) or (x>=5 and y>=-9) or y<=-17 or (y==-16 and -3<=x<=2))
+    # 머리는 서기 얼굴 한 장(턱 줄과 턱 그늘까지)으로 모든 컷을 그린다
+    H=box(I,9,25,3,0,14,9)+art(['annnna','.aaaa.'],AR,-3,-16)
     T=art(["..#aaaa#..",".#ebbbae#.","#eebaeeab#","#ebbabbba#",".#bbbhbe#.",".#abeabb#.",".#ffhhfa#.",".#bbabbb#.","#bbbaabeb#","#badaaaba#","#aab##bac#"],AR,-5,-16)
     NP,FP=ARL,far(ARL); cuts=[]; C=lambda n,*ls:cuts.append((n,tidy(comp(*ls)))); CP=(AR['c'],AR['e'],AR['h'])
     def arm_(s,e,h): return arm(s,e,h,AR['e'],AR['b'],AR['n'])
@@ -140,30 +135,31 @@ def s_archer():
     def capelet(sw,b=0,bx=0): return cloth(-15+b,-9+b,-4+bx,-2+bx,-8-sw+bx,-4-sw+bx,CP,[(0.3,2),(0.7,0)],(1,0,1,0),1.3)
     # 서기
     for n,(b,h,tl) in {'idle0':(0,0,0),'idle1':(0,1,0),'idle2':(1,1,3),'idle3':(1,0,3)}.items():
-        g=(8,-10+b); bd=SINK(BD.drop(lambda x,y:y<=-17),-6,b) if b else BD.drop(lambda x,y:y<=-17); hd=HF.keep(lambda x,y:y<=-16)
-        C(n,art(['aaaa','aaaa'],AR,-2,-16),bd,bw(g,4+tl),hd.mv(0,h),arm_((4,-14+b),(6,-12+b),g))
+        g=(8,-10+b); bd=SINK(BD,-6,b) if b else BD
+        C(n,art(['aaaa','aaaa'],AR,-2,-16),bd,bw(g,4+tl),H.mv(0,h),arm_((4,-14+b),(6,-12+b),g))
     bob=[1,1,0,0]*2; hdy=[0,1,0,0]*2
     for k in range(8):
         b=bob[k]; s=[1,1,0,-1,-1,-1,0,1][k]; g=(8+(k in(3,4,5)),-10+b)
         C('walk%d'%k,capelet([0,1,2,1,0,1,2,1][k],b),leg(k+4,FP,1),leg(k,NP,-2),bw(g,[16,13,10,10,13,16,19,19][k]),T.mv(0,b),arm_((3,-13+b),(5,-11+b),g),
           H.mv(0,b+hdy[k]),arm_((-4,-13+b),(-5-(s>0),-10+b),(-4-2*s,-8+b-(s!=0))))
-    def pose(n,bx,b,nf,ff,g,ba,hand,ar=None,head=H,hd=(0,0),lean=0,pull=0,sw=0,string=True,el=None,bend=(-1,1),fe=None):
-        S1,S2=(-4+bx+lean,-13+b),(3+bx+lean,-13+b); st,wd=bow(g,ba,pull,hand if string else None)
-        el=el or ((S1[0]+hand[0])//2-3,(S1[1]+hand[1])//2+1)
-        C(n,capelet(sw,b,bx),stand((1+bx,-7+b),(ff[0],-3+ff[1]),FP,bend=bend[1]),stand((-2+bx,-7+b),(nf[0],-3+nf[1]),NP,bend=bend[0]),shear(T,lean,-16,-6).mv(bx,b),head.mv(bx+lean+hd[0],b+hd[1]),
-          st,wd,arrow(*ar) if ar else None,arm_(S2,fe or ((S2[0]+g[0])//2,(S2[1]+g[1])//2),g),arm_(S1,el,hand))
-    pose('atk0a',0,0,(-4,0),(3,0),(8,-10),-20,(3,-11),((3,-11),-22,14),sw=1)
-    pose('atk0b',0,0,(-4,0),(4,0),(9,-14),-4,(3,-15),((3,-15),0,15),pull=1,sw=1,el=(-3,-13))
-    pose('atk0',-1,1,(-5,0),(4,0),(9,-12),2,(-4,-13),((-4,-13),2,17),H1,pull=3,lean=-1,sw=0,el=(-9,-14),hd=(1,-1))
-    pose('atk1',0,0,(-5,0),(5,0),(10,-13),-2,(-8,-15),((7,-13),0,17),H1,pull=0,string=False,lean=0,sw=2,el=(-8,-13),hd=(1,0))
-    pose('atk1b',1,1,(-5,0),(5,0),(10,-13),-14,(-8,-13),None,H1,pull=0,string=False,lean=1,sw=3,el=(-8,-12))
-    pose('atk2',0,1,(-5,0),(4,0),(9,-11),-24,(-6,-9),None,H,string=False,sw=1,el=(-7,-11),hd=(0,1))
-    pose('atk2b',0,0,(-4,0),(3,0),(8,-11),6,(-6,-9),None,H,string=False,sw=0,el=(-6,-11))
-    SH=H.swap({A0[k]:AR['a'] for k in ((-2,-19),(-1,-19),(0,-19),(1,-19)) if k in A0 and False}|{AR['g']:AR['a']})
-    ey={k:AR['a'] for k in H if k[1]==-18 and H[k][0]>110 and H[k][1]<75}
-    C('hurt',capelet(-3,0,-2),stand((0,-7),(5,-4),FP),stand((-3,-7),(-4,-3),NP),shear(T,-2,-16,-6).mv(-2,0),(H+L(ey)).mv(-5,0),bw((7,-16),-30),arm_((0,-13),(3,-13),(7,-16)),arm_((-8,-13),(-10,-11),(-12,-13)))
+    def pose(n,bx,b,nf,ff,g,ba,hand,ar=None,hd=(0,0),lean=0,pull=0,sw=0,nock=None,el=None,back=False):
+        """nock = 시위가 꺾이는 자리(쥐고 있으면 손, 튕기는 중이면 활 쪽, None이면 곧은 시위). back = 활이 머리 뒤"""
+        S1,S2=(-4+bx+lean,-13+b),(3+bx+lean,-13+b); st,wd=bow(g,ba,pull,nock); ar=arrow(*ar) if ar else L(); hd_=H.mv(bx+lean+hd[0],b+hd[1])
+        C(n,capelet(sw,b,bx),stand((1+bx,-7+b),(ff[0],-3+ff[1]),FP),stand((-2+bx,-7+b),(nf[0],-3+nf[1]),NP,bend=-1),shear(T,lean,-16,-6).mv(bx,b),st,wd if back else None,hd_,
+          None if back else wd,ar,arm_(S2,((S2[0]+g[0])//2,(S2[1]+g[1])//2),g),ar.drop(lambda x,y:ar[(x,y)]==INK),arm_(S1,el,hand))   # 화살은 활 쥔 손 위에 얹힌다
+    # 메김 → 반쯤 당김 → 끝까지 당겨 버팀(두 컷이 떨린다) → 놓음(화살 없음, 시위가 활 쪽으로 튕김) → 활이 앞으로 꺾임 → 내림 → 숨 내쉼 → 숨 들이쉼
+    pose('atk0a',0,0,(-4,0),(3,0),(8,-10),-20,(3,-11),((3,-11),-22,14),sw=1,nock=(3,-11),el=(-4,-10))
+    pose('atk0b',0,0,(-4,0),(4,0),(9,-13),-6,(0,-14),((0,-14),0,16),pull=1.5,sw=1,nock=(0,-14),el=(-6,-12))
+    pose('atk0',-1,1,(-5,0),(4,0),(9,-12),2,(-4,-13),((-4,-13),0,18),pull=3,lean=-1,nock=(-4,-13),el=(-9,-13),hd=(1,-1))
+    pose('atk0c',-1,1,(-5,0),(4,0),(9,-12),4,(-5,-13),((-5,-13),0,18),pull=3.4,lean=-1,sw=1,nock=(-5,-13),el=(-10,-13),hd=(1,-1))
+    pose('atk1',0,0,(-5,0),(5,0),(10,-13),-6,(-8,-14),sw=2,nock=(8,-13),el=(-8,-12),hd=(1,0))
+    pose('atk1b',1,1,(-5,0),(5,0),(11,-12),-24,(-8,-11),lean=1,sw=3,nock=(5,-10),el=(-8,-12))
+    pose('atk2',0,1,(-5,0),(4,0),(9,-10),-12,(-6,-9),sw=2,el=(-7,-11))
+    pose('atk2b',0,1,(-4,0),(3,0),(8,-9),2,(-5,-7),sw=1,el=(-7,-10),hd=(0,1),back=True)
+    pose('atk2c',0,0,(-4,0),(3,0),(8,-10),6,(-6,-8),sw=0,el=(-7,-11),back=True)
+    C('hurt',capelet(-3,0,-2),stand((0,-7),(5,-4),FP),stand((-3,-7),(-4,-3),NP),shear(T,-2,-16,-6).mv(-2,0),H.mv(-5,0),bw((7,-16),-30),arm_((0,-13),(3,-13),(7,-16)),arm_((-8,-13),(-10,-11),(-12,-13)))
     save_realm('s_archer',cuts,{'idle':[('idle0',.55),('idle1',.12),('idle2',.5),('idle3',.12)],'walk':[('walk%d'%k,.09) for k in range(8)],
-        'wind':[('atk0a',.12),('atk0b',.12),('atk0',.4)],'swing':[('atk1',.09),('atk1b',.15)],'rec':[('atk2',.25),('atk2b',.25)],'hurt':[('hurt',.25)]})
+        'wind':[('atk0a',.12),('atk0b',.12),('atk0',.08),('atk0c',.06),('atk0',.06),('atk0c',.06),('atk0',.3)],'swing':[('atk1',.08),('atk1b',.14)],'rec':[('atk2',.12),('atk2b',.13),('atk2c',.13)],'hurt':[('hurt',.25)]})
     return cuts
 
 # ── 방패병 ─────────────────────────────────────
@@ -171,10 +167,8 @@ SH_=P('a=2b2429 b=51232a c=3f373c d=68373a e=4d4c50 f=8f3533 g=874d49 h=616263 i
 SHL={'T':SH_['e'],'K':SH_['k'],'S':SH_['h'],'B':SH_['c'],'b':SH_['i']}
 def s_shield():
     # 원래 서 있는 그림을 좌우로 뒤집는다: 방패가 늘 앞(오른쪽)에 와서 걷기 · 공격과 손이 바뀌지 않는다
-    I=pic('r','s_shield','idle0',11).flip(); A0=pic('r','s_shield','atk0',14); A1=pic('r','s_shield','atk1',18)
-    q=lambda x:11-x        # 뒤집은 그림에서 칸 번호 → x
-    HF=I.keep(lambda x,y:-6<=x<=6 and y<=-16); 
-    H=box(A0,14,27,8,0,18,9)+box(A0,14,27,10,10,16,12)+art(['#'],SH_,3,-17); H1=box(A1,18,27,12,0,22,9)+box(A1,18,27,16,10,20,12)+art(['#'],SH_,-3,-17)+art(['#'],SH_,-3,-16)
+    I=pic('r','s_shield','idle0',11).flip(); A0=pic('r','s_shield','atk0',14)
+    H=seal(I.keep(lambda x,y:-6<=x<=6 and y<=-16 or y==-15 and -1<=x<=2))     # 머리는 서기 얼굴 한 장(턱까지)으로 모든 컷을 그린다
     shield=box(A0,14,27,16,10,23,24).drop(lambda x,y:(x+14,y+27) in((16,10),(16,22),(16,23),(17,24),(16,24),(18,24),(17,23))); shield=L({k:c for k,c in shield.items() if c!=INK}).ol()
     T=art(["..#bbddba#..",".#ckhffbhh#.","#aieccikhie#","#ehcaeheeha#",".#ceheeheh#.",".#aeeceece#.","..#bbffbb#..",".#cebffbec#.",".#hehfgheh#.",".#eccffccie#","..#c#fg#ic#."],SH_,-6,-15)
     NP,FP=SHL,far(SHL,.35); cuts=[]; C=lambda n,*ls:cuts.append((n,tidy(comp(*ls)))); CP=(SH_['b'],SH_['d'],SH_['f'])
@@ -183,28 +177,27 @@ def s_shield():
     def cape(sw,b=0,bx=0,ln=0): return cloth(-13+b,-3+b-ln,-5+bx,1+bx,-8-sw+bx,-1+bx,CP,[(0.2,2),(0.45,0),(0.7,2)],(1,0,2,0,1,0),1.4)
     legs=I.keep(lambda x,y:y>=-3)
     for n,(b,h) in {'idle0':(0,0),'idle1':(0,1),'idle2':(1,1),'idle3':(1,0)}.items():
-        up=I.keep(lambda x,y:-15<=y<-3); hd=HF
-        C(n,legs,art(['#bab#','#bab#'],SH_,-2,-16),SINK(up,-5,b) if b else up,hd.mv(0,h))
+        up=I.keep(lambda x,y:-15<=y<-3)+art(['bbbb'],SH_,-1,-15)
+        C(n,legs,art(['#bab#','#bab#'],SH_,-2,-16),SINK(up,-5,b) if b else up,H.mv(0,h))
     bob=[1,1,0,0]*2; hdy=[0,1,0,0]*2
     for k in range(8):
         b=bob[k]; s=[1,1,0,-1,-1,-1,0,1][k]; g=(-7-(s>0),-8+b)
-        C('walk%d'%k,cape([0,1,2,1,0,1,2,1][k],b),leg(k+4,FP,1),leg(k,NP,-3),T.mv(0,b),H.mv(0,b+hdy[k]),sword(g,[216,214,208,202,198,202,208,214][k]),arm_((-5,-13+b),(-7,-10+b),g),shield.mv(2,-2+b-(k in(2,6))+(k in(1,5))))
-    def pose(n,bx,b,nf,ff,g,ang,shd,head=H,hd=(0,0),lean=0,sw=0,ln=0,el=None,arc=None,front=False,bend=(-1,1)):
+        C('walk%d'%k,cape([0,1,2,1,0,1,2,1][k],b),leg(k+4,FP,1),leg(k,NP,-3),T.mv(0,b),H.mv(0,b+hdy[k]),sword(g,[216,214,208,202,198,202,208,214][k]),arm_((-5,-13+b),(-7,-10+b),g),shield.mv(3,b+(k in(1,5))))
+    def pose(n,bx,b,nf,ff,g,ang,shd,hd=(0,0),lean=0,sw=0,ln=0,el=None,arc=None,front=False,bend=(-1,1)):
         S1=(-5+bx+lean,-13+b); el=el or ((S1[0]+g[0])//2-1,(S1[1]+g[1])//2)
         w=sword(g,ang); body=[shear(T,lean,-15,-5).mv(bx,b)]
         C(n,cape(sw,b,bx,ln),stand((2+bx,-7+b),(ff[0],-3+ff[1]),FP,bend=bend[1]),stand((-3+bx,-7+b),(nf[0],-3+nf[1]),NP,bend=bend[0]),
-          None if front else w,*body,shield.mv(*shd) if front else None,head.mv(bx+lean+hd[0],b+hd[1]),arc,w if front else None,arm_(S1,el,g),None if front else shield.mv(*shd))
+          None if front else w,*body,shield.mv(*shd) if front else None,H.mv(bx+lean+hd[0],b+hd[1]),arc,w if front else None,arm_(S1,el,g),None if front else shield.mv(*shd))
     slash=(SH_['o'],SH_['n'],SH_['l'],SH_['k'])
-    pose('atk0a',-1,0,(-5,0),(4,0),(-9,-13),118,(1,0),sw=0)
-    pose('atk0b',-1,1,(-6,0),(4,0),(-10,-18),108,(2,0),hd=(1,0),sw=1,el=(-10,-15))
-    pose('atk0',-3,2,(-8,0),(3,0),(-11,-19),142,(2,1),H1,hd=(1,0),lean=-1,sw=2,el=(-12,-15))
-    pose('atk1a',1,1,(-6,0),(6,-1),(-2,-23),52,(1,0),H1,hd=(1,1),lean=1,sw=3,ln=1,el=(-6,-20),front=True)
-    pose('atk1',4,2,(-5,0),(10,0),(10,-10),-10,(-3,2),H1,hd=(1,0),lean=2,sw=4,ln=2,el=(3,-10),arc=smear(3,-11,14,19,100,-6,slash),front=True)
-    pose('atk1b',4,3,(-5,0),(10,0),(9,-7),-42,(-1,3),H1,hd=(1,1),lean=2,sw=2,ln=1,el=(4,-10),front=True)
-    pose('atk2',2,2,(-5,0),(8,0),(2,-7),-60,(1,2),H,hd=(1,1),lean=1,sw=1,front=True)
-    pose('atk2b',0,1,(-5,0),(5,0),(-7,-8),236,(2,1),H,hd=(0,0),sw=0)
-    ey={k:SH_['a'] for k,c in H.items() if k[1]==-18 and c[0]>c[1]*1.6}
-    C('hurt',cape(-2,0,-2),stand((1,-7),(5,-4),FP),stand((-4,-7),(-5,-3),NP),sword((-13,-10),160),shear(T,-2,-15,-5).mv(-2,0),(H+L(ey)).mv(-5,0),arm_((-9,-13),(-11,-11),(-13,-10)),shield.mv(2,-2))
+    pose('atk0a',-1,0,(-5,0),(4,0),(-9,-13),118,(3,0),sw=0)
+    pose('atk0b',-1,1,(-6,0),(4,0),(-10,-18),108,(3,1),hd=(1,0),sw=1,el=(-10,-15))
+    pose('atk0',-3,2,(-8,0),(3,0),(-11,-19),142,(2,1),hd=(1,0),lean=-1,sw=2,el=(-12,-15))
+    pose('atk1a',1,1,(-6,0),(6,-1),(-5,-23),52,(1,0),hd=(1,1),lean=1,sw=3,ln=1,el=(-8,-19),front=True)
+    pose('atk1',4,2,(-5,0),(10,0),(10,-10),-10,(-3,2),hd=(1,0),lean=2,sw=4,ln=2,el=(3,-10),arc=smear(3,-11,14,19,100,-6,slash),front=True)
+    pose('atk1b',4,3,(-5,0),(10,0),(9,-7),-42,(-1,3),hd=(1,1),lean=2,sw=2,ln=1,el=(4,-10),front=True)
+    pose('atk2',2,2,(-5,0),(8,0),(2,-7),-60,(1,2),hd=(1,1),lean=1,sw=1,front=True)
+    pose('atk2b',0,1,(-5,0),(5,0),(-7,-8),236,(3,1),hd=(0,0),sw=0)
+    C('hurt',cape(-2,0,-2),stand((1,-7),(5,-4),FP),stand((-4,-7),(-5,-3),NP),sword((-13,-10),160),shear(T,-2,-15,-5).mv(-2,0),H.mv(-5,0),arm_((-9,-13),(-11,-11),(-13,-10)),shield.mv(2,-2))
     save_realm('s_shield',cuts,{'idle':[('idle0',.6),('idle1',.12),('idle2',.6),('idle3',.12)],'walk':[('walk%d'%k,.112) for k in range(8)],
         'wind':[('atk0a',.1),('atk0b',.12),('atk0',.4)],'swing':[('atk1a',.05),('atk1',.09),('atk1b',.1)],'rec':[('atk2',.25),('atk2b',.3)],'hurt':[('hurt',.25)]})
     return cuts
@@ -216,9 +209,10 @@ STAFF={90:((2,5),[".#..#.","#f##f#","#g..g#","#fxxf#",".#ff#.","..tt.."]),45:((0
 STAFF={90:((2,5),["f..f","g..g","fxxf",".ff.",".t.."]),45:((0,4),[".gg..","f..g.","fxx.g","tfxf.","t.f.."]),0:((0,1),[".fg.","tx..","tx..",".fg."])}
 FAM=[["#....#","de..ed","dee#ee",".dhbh.","..bb..","..b..."],["......","......","eedbee","ddhbhd","d.bb.d","..b..."],["......",".dbbd.","edhbhe","eebbee","d....d","......"]]   # 어깨 위를 나는 검은 날짐승: 날개 위 · 가운데 · 아래
 def s_shaman():
-    I=pic('r','s_shaman','idle0',10); A0=pic('r','s_shaman','atk0',13); A1=pic('r','s_shaman','atk1',11)
-    HF=box(I,10,26,5,0,15,11); H=box(A1,11,28,5,1,15,12).drop(lambda x,y:x<-5 or y>=-16 and x<-4)
-    BD=box(I,10,26,5,11,16,25)
+    I=pic('r','s_shaman','idle0',10)
+    # 머리는 서기 얼굴 한 장(턱까지)으로 모든 컷을 그린다. 원본 서기는 살짝 왼쪽을 보므로 뒤집는다. x -5 줄은 지팡이와 겹친 자리라 외곽선으로 새로 막는다
+    H=seal(box(I,10,26,5,0,15,11).drop(lambda x,y:x==-5 and y>=-20).flip())
+    BD=box(I,10,26,5,11,16,25).drop(lambda x,y:x<-4 and y>-10)+art(['bbbb'],SM,-2,-15)
     cuts=[]; C=lambda n,*ls:cuts.append((n,tidy(comp(*ls)))); RB=(SM['b'],SM['d'],SM['e']); IN=(SM['a'],SM['b'],SM['d'])
     BT={'T':SM['a'],'K':SM['b'],'S':SM['a'],'B':SM['c'],'b':SM['f']}
     def arm_(s,e,h): return arm(s,e,h,SM['e'],SM['d'],SM['l'],2)
@@ -236,28 +230,27 @@ def s_shaman():
         return cloth(-12+b,-3,-4+bx,3+bx,-6-l[0]+sw+bx,5+l[1]+sw+bx,RB,[(0.18,2),(0.4,0),(0.62,2),(0.82,0)],hem,1.3,bow=bow)
     top=art(["..#bbbb#...",".#deaaed#..","#eedbbdee#.","#ebddddbe#.",".#bfaafb#..",".#ccffcc#.."],SM,-5,-16)
     for n,(b,h,f,gm,hs) in {'idle0':(0,0,0,0,0),'idle1':(0,1,1,0,1),'idle2':(1,1,2,1,2),'idle3':(1,0,1,0,1)}.items():
-        g=(-6,-11); C(n,fam(7,-15-[0,1,1,0][hs],f),art(['aaaa','aaaa'],SM,-2,-15),SINK(BD.drop(lambda x,y:x<-4 and y>-10),-5,b) if b else BD.drop(lambda x,y:x<-4 and y>-10),HF.drop(lambda x,y:x<-4 and y>=-19).mv(0,h),staff(g,92,8,gm),arm_((-4,-13+b),(-5,-11+b),g))
+        g=(-8,-11); C(n,fam(7,-15-[0,1,1,0][hs],f),art(['aaaa','aaaa'],SM,-2,-15),SINK(BD,-5,b) if b else BD,H.mv(0,h),staff(g,92,8,gm),arm_((-4,-13+b),(-6,-11+b),g))
     bob=[1,1,0,0]*2; hdy=[0,1,0,0]*2
     for k in range(8):
-        b=bob[k]; s=[1,1,0,-1,-1,-1,0,1][k]; g=(-6-(s<0),-11+b)
+        b=bob[k]; s=[1,1,0,-1,-1,-1,0,1][k]; g=(-8-(s<0),-11+b)
         lf=[(1,1),(0,2),(0,1),(1,0),(2,1),(2,0),(1,0),(0,1)][k]; sw=[0,-1,-1,0,0,-1,-1,0][k]
         C('walk%d'%k,fam(7,-16+[0,1,1,0,-1,-1,0,0][k],[0,1,2,1,0,1,2,1][k]),leg(k+4,far(BT,.2),1),leg(k,BT,-2),robe(b,0,lf,sw,[(0,1,0,1,0,1,0),(1,0,1,0,1,0,1),(0,1,1,0,0,1,0),(1,0,0,1,1,0,1)][k%4]),top.mv(0,b),
           arm_((3,-13+b),(4,-11+b),(4+s,-9+b)),H.mv(0,b+hdy[k]),staff(g,98+[0,-3,-3,0,3,3,0,0][k],10,0),arm_((-4,-13+b),(-6,-11+b),g))
-    def pose(n,bx,b,g,ang,front,gm,fm,head=H,hd=(0,0),lean=0,l=(1,1),sw=0,far_=None,el=None,two=None,feet=((-4,0),(3,0)),behind=False,hem=(0,1,0,1,0,1,0),fx=None):
+    def pose(n,bx,b,g,ang,front,gm,fm,hd=(0,0),lean=0,l=(1,1),sw=0,far_=None,el=None,two=None,feet=((-4,0),(3,0)),behind=False,hem=(0,1,0,1,0,1,0),fx=None):
         S1,S2=(-4+bx+lean,-13+b),(3+bx+lean,-13+b); st=staff(g,ang,front,gm); q=far_ or (5+bx,-9+b)
         C(n,fam(*fm),stand((1+bx,-7+b),(feet[1][0],-3),far(BT,.2)),stand((-2+bx,-7+b),(feet[0][0],-3),BT),robe(b,bx,l,sw,hem),shear(top,lean,-16,-8).mv(bx,b),
-          st if behind else None,head.mv(bx+lean+hd[0],b+hd[1]),None if behind else st,arm_(S2,((S2[0]+q[0]+1)//2,max(S2[1],q[1])),q),arm_(S1,el or ((S1[0]+g[0])//2-1,(S1[1]+g[1])//2+1),g),fx)
+          st if behind else None,H.mv(bx+lean+hd[0],b+hd[1]),None if behind else st,arm_(S2,((S2[0]+q[0]+1)//2,max(S2[1],q[1])),q),arm_(S1,el or ((S1[0]+g[0])//2-1,(S1[1]+g[1])//2+1),g),fx)
     glow=lambda x,y,k:art([[".m.","mnm",".m."],["..m..",".n.n.","m.o.m",".n.n.","..m.."]][k],SM,x,y)
     pose('atk0a',0,0,(-7,-13),100,9,1,(8,-17,0),sw=0,el=(-7,-11))
     pose('atk0b',-1,0,(-8,-16),96,9,1,(8,-20,1),hd=(0,0),l=(2,2),el=(-8,-13),far_=(6,-13))
-    pose('atk0',-2,1,(-8,-19),84,9,2,(8,-22,0),hd=(-1,-1),lean=-1,l=(3,3),sw=0,far_=(5,-16),el=(-10,-15),feet=((-6,0),(3,0)),hem=(1,0,1,0,0,1,0),behind=True)
-    pose('atk1a',1,1,(0,-18),48,10,2,(12,-22,1),hd=(1,1),lean=1,l=(3,0),sw=-1,far_=(4,-14),el=(-3,-15),feet=((-5,0),(5,0)),behind=True)
-    pose('atk1',3,1,(8,-13),0,8,2,(13,-26,0),hd=(1,1),lean=2,l=(4,0),sw=-2,far_=(12,-13),el=(3,-11),feet=((-5,0),(9,0)),hem=(1,0,1,0,1,0,0),fx=L())
-    pose('atk1b',3,2,(8,-11),-4,8,1,(13,-27,1),hd=(1,1),lean=2,l=(3,1),sw=-1,far_=(12,-11),el=(3,-9),feet=((-5,0),(9,0)))
-    pose('atk2',1,1,(3,-11),62,8,0,(11,-23,2),hd=(0,1),lean=0,l=(1,2),sw=1,far_=(6,-13),el=(-2,-10),feet=((-4,0),(6,0)))
-    pose('atk2b',0,0,(-6,-11),98,9,0,(7,-17,1),l=(1,1))
-    ey={k:SM['a'] for k,c in H.items() if k[1]==-19 and c[0]>c[1]*1.5 and c[0]>90}
-    C('hurt',fam(8,-21,0),stand((0,-7),(4,-4),far(BT,.2)),stand((-3,-7),(-4,-3),BT),robe(0,-1,(1,3),1,(0,1,0,1,0,1,1)),shear(top,-2,-16,-8).mv(-2,0),(H+L(ey)).mv(-5,0),staff((-9,-12),118,9,0),arm_((0,-13),(3,-13),(6,-15)),arm_((-8,-13),(-10,-11),(-9,-12)))
+    pose('atk0',-2,1,(-11,-19),84,9,2,(8,-22,0),hd=(-1,-1),lean=-1,l=(3,3),sw=0,far_=(5,-16),el=(-12,-15),feet=((-6,0),(3,0)),hem=(1,0,1,0,0,1,0),behind=True)
+    pose('atk1a',1,1,(-5,-20),48,10,2,(12,-22,1),hd=(1,0),lean=1,l=(3,0),sw=-1,far_=(7,-12),el=(-7,-16),feet=((-5,0),(5,0)),behind=True)
+    pose('atk1',3,1,(8,-12),0,8,2,(13,-26,0),hd=(1,0),lean=2,l=(4,0),sw=-2,far_=(12,-12),el=(3,-11),feet=((-5,0),(9,0)),hem=(1,0,1,0,1,0,0),fx=L())
+    pose('atk1b',3,2,(8,-10),-4,8,1,(13,-27,1),hd=(1,0),lean=2,l=(3,1),sw=-1,far_=(12,-10),el=(3,-9),feet=((-5,0),(9,0)))
+    pose('atk2',1,1,(4,-10),45,8,0,(12,-26,2),hd=(0,1),lean=0,l=(1,2),sw=1,far_=(7,-13),el=(-2,-9),feet=((-4,0),(6,0)))
+    pose('atk2b',0,0,(-8,-11),96,9,0,(7,-17,1),l=(1,1))
+    C('hurt',fam(8,-21,0),stand((0,-7),(4,-4),far(BT,.2)),stand((-3,-7),(-4,-3),BT),robe(0,-1,(1,3),1,(0,1,0,1,0,1,1)),shear(top,-2,-16,-8).mv(-2,0),H.mv(-5,0),staff((-9,-12),118,9,0),arm_((0,-13),(3,-13),(6,-15)),arm_((-8,-13),(-10,-11),(-9,-12)))
     save_realm('s_shaman',cuts,{'idle':[('idle0',.45),('idle1',.3),('idle2',.45),('idle3',.3)],'walk':[('walk%d'%k,.09) for k in range(8)],
         'wind':[('atk0a',.1),('atk0b',.12),('atk0',.4)],'swing':[('atk1a',.05),('atk1',.09),('atk1b',.1)],'rec':[('atk2',.25),('atk2b',.3)],'hurt':[('hurt',.25)]})
     return cuts

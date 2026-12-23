@@ -15,8 +15,8 @@
   const FRONT = (A.CONTENT.towns.find((t) => t.border) || A.CONTENT.towns[0]).id; // 마왕군과 맞닿은 국경 마을
   const MW = Math.max(300, ...A.CONTENT.towns.map((t) => t.pos[0] + 22)), MH = Math.max(200, ...A.CONTENT.towns.map((t) => t.pos[1] + 22));
   const T = { GRASS: 0, DIRT: 1, SAND: 2, WATER: 3, DEEP: 4, CLIFF: 5, FLOOR: 6, PAVE: 7, FIELD: 8, WASTE: 9, BRIDGE: 10, GRAVEL: 11 };
-  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14, DECOR: 15, REST: 16, MONUMENT: 17, WELL: 18, FOUNTAIN: 19, STALL: 20, STALL2: 21, PALI: 22, STONEW: 23, SITE: 24, DEVSIGN: 25, PALIV: 26, STONEWV: 27, TROUGH: 28, COOP: 29, GATE: 30, PLOW: 31, COMPOST: 32 };   /* 31~32: 빌린 밭의 농부 설비 (docs/WORK_LOOP.md 5) */   /* 18~25: 마을 발전 (docs/TOWN_GROWTH.md) */   /* REST·MONUMENT: 잠든 곳·기념비 (U7) */
-  const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN, O.DECOR, O.WELL, O.FOUNTAIN, O.STALL, O.STALL2, O.PALI, O.STONEW, O.SITE, O.DEVSIGN, O.PALIV, O.STONEWV, O.TROUGH, O.COOP, O.GATE, O.PLOW, O.COMPOST]);
+  const O = { NONE: 0, OAK: 1, PINE: 2, APPLE: 3, BUSH: 4, ROCK: 5, HERB: 6, SHROOM: 7, FENCE: 8, FLOWER: 9, STUMP: 10, TENT: 11, SIGN: 12, RUIN: 13, MOUND: 14, DECOR: 15, REST: 16, MONUMENT: 17, WELL: 18, FOUNTAIN: 19, STALL: 20, STALL2: 21, PALI: 22, STONEW: 23, SITE: 24, DEVSIGN: 25, PALIV: 26, STONEWV: 27, TROUGH: 28, COOP: 29, GATE: 30, PLOW: 31, COMPOST: 32, BED: 33 };   /* 31~32: 빌린 밭의 농부 설비 (docs/WORK_LOOP.md 5) */   /* 18~25: 마을 발전 (docs/TOWN_GROWTH.md) */   /* REST·MONUMENT: 잠든 곳·기념비 (U7) */
+  const BLOCK_OBJ = new Set([O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.FENCE, O.TENT, O.SIGN, O.RUIN, O.DECOR, O.WELL, O.FOUNTAIN, O.STALL, O.STALL2, O.PALI, O.STONEW, O.SITE, O.DEVSIGN, O.PALIV, O.STONEWV, O.TROUGH, O.COOP, O.GATE, O.PLOW, O.COMPOST, O.BED]);
   const TOWN_BOX = { x0: -17, x1: 16, y0: -11, y1: 16 };
   const BUILD_DEF = [
     { kind: "tavern", name: "주점", x: 4, y: -8, w: 7, h: 5 },
@@ -42,6 +42,10 @@
   const PEN_SITES = [{ x0: -8, x1: -2, y0: 18, y1: 22 }, { x0: 2, x1: 7, y0: 18, y1: 22 }, { x0: -10, x1: -6, y0: 12, y1: 16 }];
   /* 사람이 늘면 새로 짓는 집 자리 (hid 6부터). 앞의 셋은 마을 안 빈터, 뒤(wide)는 울타리 밖으로 마을을 넓혀 짓는 자리.
    * 지형(물·절벽·밭)이나 다른 건물과 겹치는 자리는 그 마을에선 쓰지 않는다 (houseSlots) */
+  /* 가장 발전한 마을(길 3등급)의 돌마당 [x0, y0, x1, y1]과 화단 [x, y, w, h, 심은 것] (마을 가운데에서).
+   *  밭 쪽 아래 땅과 네 모서리(신전 뒤뜰 · 새 집 자리)는 풀밭으로 남긴다. 심은 것: h 둥근 나무 · a b c 꽃 (render.js bed_*) */
+  const YARDS = [[-13, -9, 11, -2], [-17, -5, 16, -2], [-17, 2, 16, 7], [-11, 8, 10, 9]];
+  const BEDS = [[-12, -3, 2, 1, "ha"], [-7, -3, 2, 1, "ah"], [-5, -8, 2, 3, "hacbah"], [9, -2, 3, 1, "bhb"], [3, 6, 2, 3, "habcah"], [11, 6, 3, 1, "aha"], [-13, 7, 2, 1, "bh"], [11, -6, 1, 3, "hbh"]];
   const EXTRA_HOUSES = [
     { hid: 6, x: 9, y: 12 }, { hid: 7, x: -15, y: 12 }, { hid: 8, x: 12, y: -10 }, // 6: 밭 옆 집(1번)의 문 앞을 막지 않게 한 줄 띄운다
     { hid: 9, x: 19, y: -4, wide: true }, { hid: 10, x: 19, y: 4, wide: true }, { hid: 11, x: -23, y: -4, wide: true },
@@ -65,6 +69,7 @@
     for (const k of Object.keys(TOWN_POS)) delete TOWN_POS[k];
     for (const t of defs) TOWN_POS[t.id] = t.pos;
     const tile = new Uint8Array(MW * MH), obj = new Uint8Array(MW * MH), solid = new Int16Array(MW * MH).fill(-1);
+    const yard = new Uint8Array(MW * MH);    /* 발전한 마을의 돌마당: 1 마당 · 2 나무나 비석을 두른 풀 칸 · 3~6 화단(둥근 나무 · 꽃 셋) */
     const block = new Uint8Array(MW * MH);   /* 3등급 길(넓힌 큰길 · 마찻길 · 그 마을 광장)이 깔린 칸: 돌길과 같은 칸인데 네모 블록으로 그린다 */
     const I = (x, y) => y * MW + x;
     const inb = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH;
@@ -121,7 +126,7 @@
     }
     /** 길 긋기. 등급(grade) 0 흙길 · 1 자갈길 · 2 돌길 · 3 세 칸 폭 마찻길 */
     const isWet = (x, y) => { const c = getT(x, y); return c === T.WATER || c === T.DEEP || c === T.BRIDGE; };
-    const onRoad = new Uint8Array(MW * MH), lay = new Uint8Array(MW * MH); let layId = 0;   /* 이 칸에 마지막으로 길을 그은 차례 (옛 흙길 자리를 가려낸다) */
+    const onRoad = new Uint8Array(MW * MH), lay = new Uint8Array(MW * MH); let layId = 0, mark = null; const kept = new Uint8Array(MW * MH);   /* mark: 지금 긋는 길이 지나간 칸을 적을 곳 (곧은 새 길이 나면 걷어 낼 옛길을 가려낸다) */   /* 이 칸에 마지막으로 길을 그은 차례 (옛 흙길 자리를 가려낸다) */
     const road = (x0, y0, x1, y1, grade = 0, depth = 0) => {
       const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
       const fill = grade === 1 ? T.GRAVEL : grade >= 2 ? T.PAVE : T.DIRT, foot = grade >= 3 ? [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1]] : [[0, 0], [1, 0], [0, 1]];
@@ -131,7 +136,7 @@
         if (depth < 8 && isWet(x0, y0) && !(x0 === x1 && y0 === y1)) {
           const vert = Math.abs(y1 - y0) >= Math.abs(x1 - x0), stx = vert ? 0 : Math.sign(x1 - x0), sty = vert ? Math.sign(y1 - y0) : 0;
           let n = 0;
-          while (n < 40 && isWet(x0, y0) && inb(x0, y0)) { setT(x0, y0, T.BRIDGE); setT(x0 + (vert ? 1 : 0), y0 + (vert ? 0 : 1), isWet(x0 + (vert ? 1 : 0), y0 + (vert ? 0 : 1)) ? T.BRIDGE : fill); x0 += stx; y0 += sty; n++; }
+          while (n < 40 && isWet(x0, y0) && inb(x0, y0)) { if (mark) { const g1 = Math.min(3, grade + 1); for (const [p, q] of [[0, 0], vert ? [1, 0] : [0, 1]]) if (inb(x0 + p, y0 + q)) mark[I(x0 + p, y0 + q)] = Math.max(mark[I(x0 + p, y0 + q)], g1); } setT(x0, y0, T.BRIDGE); setT(x0 + (vert ? 1 : 0), y0 + (vert ? 0 : 1), isWet(x0 + (vert ? 1 : 0), y0 + (vert ? 0 : 1)) ? T.BRIDGE : fill); x0 += stx; y0 += sty; n++; }
           return road(x0, y0, x1, y1, grade, depth + 1);
         }
         for (const [ox, oy] of foot) {
@@ -139,7 +144,7 @@
           if (c === T.WATER || c === T.DEEP || c === T.BRIDGE) { if (depth >= 8) setT(x0 + ox, y0 + oy, T.BRIDGE); } // 길 가장자리 칸이 물이면 그대로 둔다 (다리는 위의 곧은 건너기만)
           else if (c !== T.PAVE && c !== T.FIELD && !(fill === T.DIRT && c === T.GRAVEL)) setT(x0 + ox, y0 + oy, fill);
           if (inb(x0 + ox, y0 + oy) && grade >= 3) block[I(x0 + ox, y0 + oy)] = block[I(x0 + ox, y0 + oy)] || 2;   /* 2 = 마을 밖 */
-          if (inb(x0 + ox, y0 + oy)) lay[I(x0 + ox, y0 + oy)] = layId;
+          if (inb(x0 + ox, y0 + oy)) { lay[I(x0 + ox, y0 + oy)] = layId; if (mark) mark[I(x0 + ox, y0 + oy)] = Math.max(mark[I(x0 + ox, y0 + oy)], Math.min(3, grade + 1)); }
           if (inb(x0 + ox, y0 + oy)) onRoad[I(x0 + ox, y0 + oy)] = 1;   /* 우리 자리가 길을 끊지 않게 (흙길과 맨땅은 같은 흙이라 따로 적는다) */
         }
         if (x0 === x1 && y0 === y1) break;
@@ -152,7 +157,9 @@
     const gateOf = (a, b) => { const [cx, cy] = TOWN_POS[a], [tx, ty] = TOWN_POS[b], G = [[cx + TOWN_BOX.x0, cy], [cx + TOWN_BOX.x1, cy], [cx, cy + TOWN_BOX.y0], [cx, cy + 10]];
       return G.reduce((p, q) => (dist(...q, tx, ty) < dist(...p, tx, ty) ? q : p)); };
     const gradeOf = (a, b) => RG.l[a < b ? `${a}|${b}` : `${b}|${a}`] || 0;
-    for (const good of [true, false]) for (const [a, b] of ROADS) if (gradeOf(a, b) >= 2 === good) { const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; layId = good ? 1 : 2; road(x0, y0, x1, y1); }   // 처음엔 모두 흙길로. 건물·탑 자리는 이 길로 정한다 (예전 세계와 같은 자리): 탑 자리 등은 이것을 기준으로 정해 길 공사로 건물이 옮겨지지 않는다
+    const base = tile.slice(), old = {}, stubs = {};   /* base: 길을 긋기 전 땅. old[길]: 3등급 길의 옛 비스듬한 자리 (곧은 길을 내면 걷는다) */
+    const lk = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`), markOf = (a, b) => (gradeOf(a, b) >= 3 ? (old[lk(a, b)] = old[lk(a, b)] || new Uint8Array(MW * MH)) : kept);
+    for (const good of [true, false]) for (const [a, b] of ROADS) if (gradeOf(a, b) >= 2 === good) { mark = markOf(a, b); const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; layId = good ? 1 : 2; road(x0, y0, x1, y1); }   // 처음엔 모두 흙길로. 건물·탑 자리는 이 길로 정한다 (예전 세계와 같은 자리): 탑 자리 등은 이것을 기준으로 정해 길 공사로 건물이 옮겨지지 않는다
     // 건물
     const buildings = [], places = [];
     const inTown = (x, y) => Object.values(TOWN_POS).some(([cx, cy]) => x >= cx + TOWN_BOX.x0 - 1 && x <= cx + TOWN_BOX.x1 + 1 && y >= cy + TOWN_BOX.y0 - 1 && y <= cy + TOWN_BOX.y1 + 1);
@@ -168,9 +175,9 @@
         buildings.push(bd);
         for (let y = by; y < by + b.h; y++) for (let x = bx; x < bx + b.w; x++) solid[I(x, y)] = bd.id;
         const [dx, dy] = bd.door;
-        setT(dx, dy, T.PAVE);
+        setT(dx, dy, T.PAVE); kept[I(dx, dy)] = 3;
         // 문 앞길: 문에서 큰길(가운데 가로줄)까지 곧게 한 줄 돌길 (예전엔 ㄱ자 흙길이라 마을에 흙 얼룩이 넓게 퍼졌다)
-        for (let y = dy; y !== cy; y += dy < cy ? 1 : -1) { const c = getT(dx, y); if (c === T.PAVE || c === T.GRAVEL) break; if (c === T.GRASS || c === T.DIRT) setT(dx, y, T.PAVE); }
+        for (let y = dy; y !== cy; y += dy < cy ? 1 : -1) { const c = getT(dx, y); if (c === T.PAVE || c === T.GRAVEL) break; if (c === T.GRASS || c === T.DIRT) { setT(dx, y, T.PAVE); kept[I(dx, y)] = 3; } }
         places.push({ town, kind: b.kind, name: b.name, x: dx, y: dy, b: bd.id });
       }
       places.push({ town, kind: "square", name: "광장", x: cx, y: cy });
@@ -249,17 +256,17 @@
       bd.id = buildings.length; buildings.push(bd);
       for (let yy = by - 3; yy <= by + 8; yy++) for (let xx = bx - 3; xx <= bx + 6; xx++) if (inb(xx, yy) && solid[I(xx, yy)] < 0) { clear[I(xx, yy)] = 1; if (getT(xx, yy) === T.FLOOR) setT(xx, yy, T.GRASS); } // 탑 둘레 빈터
       for (let yy = by; yy < by + 4; yy++) for (let xx = bx; xx < bx + 4; xx++) solid[I(xx, yy)] = bd.id;
-      setT(bd.door[0], bd.door[1], T.PAVE);
+      setT(bd.door[0], bd.door[1], T.PAVE); mark = kept; mark[I(bd.door[0], bd.door[1])] = 3;
       const [tx, ty] = TOWN_POS[bd.town], side = tx < bx ? bx - 2 : bx + 5; road(bd.door[0], bd.door[1] + 1, side, bd.door[1] + 1); road(side, bd.door[1] + 1, tx, ty); // 문에서 옆으로 돌아 마을로
       places.push({ town: bd.town, kind: "tower", el: el, name: E.tower, x: bd.door[0], y: bd.door[1], b: bd.id });
     });
     // 마을 안 흙길 정리: 마을 가운데까지 비스듬히 들어온 길(마을 사이·탑 길)은 지우고, 상대 쪽 큰길 끝(어귀)에서 잇는다.
     // 자리 정하기가 끝난 뒤라 건물·탑 자리는 바뀌지 않는다
     for (const [cx, cy] of Object.values(TOWN_POS)) for (let y = cy + TOWN_BOX.y0; y <= cy + TOWN_BOX.y1; y++) for (let x = cx + TOWN_BOX.x0; x <= cx + TOWN_BOX.x1; x++) if (getT(x, y) === T.DIRT) setT(x, y, T.GRASS);
-    layId = 3; for (const [a, b] of ROADS) { const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1); }
-    for (const q of places) if (q.kind === "tower") { const bd = buildings[q.b], [tx, ty] = TOWN_POS[bd.town], side = tx < bd.x ? bd.x - 2 : bd.x + 5, G = [[tx + TOWN_BOX.x0, ty], [tx + TOWN_BOX.x1, ty], [tx, ty + TOWN_BOX.y0], [tx, ty + 10]].reduce((p, r) => (dist(...r, side, bd.door[1] + 1) < dist(...p, side, bd.door[1] + 1) ? r : p)); road(side, bd.door[1] + 1, G[0], G[1]); }
+    layId = 3; for (const [a, b] of ROADS) { mark = markOf(a, b); const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1); }
+    mark = kept; for (const q of places) if (q.kind === "tower") { const bd = buildings[q.b], [tx, ty] = TOWN_POS[bd.town], side = tx < bd.x ? bd.x - 2 : bd.x + 5, G = [[tx + TOWN_BOX.x0, ty], [tx + TOWN_BOX.x1, ty], [tx, ty + TOWN_BOX.y0], [tx, ty + 10]].reduce((p, r) => (dist(...r, side, bd.door[1] + 1) < dist(...p, side, bd.door[1] + 1) ? r : p)); road(side, bd.door[1] + 1, G[0], G[1]); }
     // 길 등급을 덮어 그린다 (자갈·돌·넓힌 마찻길). 건물 자리는 이미 정해졌다
-    for (const [a, b] of ROADS) { const g = gradeOf(a, b); if (g > 0) { const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1, g); } }
+    for (const [a, b] of ROADS) { const g = gradeOf(a, b); if (g > 0) { mark = markOf(a, b); const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1, g); } }
     for (let i = 0; i < lay.length; i++) if (lay[i] === 1 && tile[i] === T.DIRT && solid[i] < 0) tile[i] = T.GRASS;   /* 돌을 깐 길 곁에 남은 옛 흙길(마을 한가운데끼리 이은 줄)은 풀밭으로 */
     // 벼랑 부스러기 정리: 마을 터를 네모로 닦고 길을 내며 잘려 남은 가는 벼랑 띠(한두 칸 폭)와 마을 둘레 네 칸 안의 벼랑은 풀밭으로
     for (const [cx, cy] of Object.values(TOWN_POS)) for (let y = cy + TOWN_BOX.y0 - 5; y <= cy + TOWN_BOX.y1 + 5; y++) for (let x = cx + TOWN_BOX.x0 - 5; x <= cx + TOWN_BOX.x1 + 5; x++) if (getT(x, y) === T.CLIFF && solid[I(x, y)] < 0) setT(x, y, T.GRASS);
@@ -310,10 +317,10 @@
           if (!inb(x, y) || getT(x, y) !== T.CLIFF || solid[I(x, y)] >= 0) continue; const cc = (dx, dy) => getT(x + dx, y + dy) === T.CLIFF;
           if ((!cc(-1, 0) && !cc(1, 0)) || (!cc(0, -1) && !cc(0, 1))) { setT(x, y, T.GRASS); n2++; } }
         if (!n2) break; }   /* 건너는 자리 둘레: 큰 나무가 다리를 가리지 않게 비우고 풀밭으로 */
-      creeks[town] = { side, X, y: cy };
+      creeks[town] = { side, X, y: cy, fx: side > 0 ? X + 6 : X - 4, ends: [ja ? null : ya, jb ? null : yb], wob };
       const gx = side > 0 ? cx + TOWN_BOX.x1 : cx + TOWN_BOX.x0;
       const fx = side > 0 ? X + 6 : X - 4;   /* 건너편 둑: 다리 끝(그림이 둑으로 한 칸 반쯤 올라선다) 너머 */
-      road(gx, cy, fx, cy, 1);   /* 어귀에서 냇물 건너까지 큰길: 물 칸은 곧은 다리(T.BRIDGE)가 된다 */
+      mark = kept; road(gx, cy, fx, cy, 1);   /* 어귀에서 냇물 건너까지 큰길: 물 칸은 곧은 다리(T.BRIDGE)가 된다 */
       { /* 건너편 길은 가까운 길(마을 사이 길 등)로 잇는다: 다리 끝에서 길이 끊기지 않게. 가는 길에 물(못 · 냇물)이 있으면 그 길은 고르지 않는다(다리가 또 생긴다).
          *  이을 길이 없으면 곧게 여덟 칸, 물 앞에서 멈춘다 */
         const wetT = (x, y) => { const c = getT(x, y); return c === T.WATER || c === T.DEEP || c === T.BRIDGE; };
@@ -321,6 +328,7 @@
         const sx0 = fx + side * 3; let tgt = null, bd = 1e9;
         if (dry(fx, cy, sx0, cy)) for (let dy = -14; dy <= 14; dy++) for (let dx = 2; dx <= 16; dx++) { const x = fx + side * dx, y = cy + dy, c = getT(x, y);
           if (!inb(x, y) || inBox(x, y) || !(c === T.DIRT || c === T.GRAVEL || c === T.PAVE)) continue; const dd = dx + Math.abs(dy) * 1.5; if (dd < bd && dry(sx0, cy, x, y)) { bd = dd; tgt = [x, y]; } }
+        mark = new Uint8Array(MW * MH); stubs[town] = { on: mark, tgt };
         if (tgt) { road(fx, cy, sx0, cy, 1); road(sx0, cy, tgt[0], tgt[1], 1); }
         else { let ex = fx; while (Math.abs(ex - fx) < 8 && inb(ex + side, cy) && !wetT(ex + side, cy) && !wetT(ex + side, cy + 1)) ex += side; if (ex !== fx) road(fx, cy, ex, cy, 1); } }
       const xs = []; for (let x = X - 2; x <= X + 4; x++) if (getT(x, cy) === T.BRIDGE) xs.push(x);
@@ -411,6 +419,124 @@
         if ((shut(x - 1, y) && shut(x + 1, y)) || (shut(x, y - 1) && shut(x, y + 1))) { obj[I(x, y)] = 0; again = true; }
       }
     }
+    /* ---------------------------------------------------------------- 곧은 길 (docs/TOWN_GROWTH.md 14): 마차가 엇갈려 다닐 만큼 넓힌 길(3등급)은 마을 밖에서도 일자로 낸다.
+     *  어귀에서 곧게 나가 꼭 필요할 때만 직각으로 꺾는다. 건물 · 집터 · 밭 · 우리 자리가 다 정해진 뒤에 내므로 그 자리들은 그대로다. 옛 비스듬한 길은 걷고 밑땅을 되돌린다.
+     *  한 번 낸 길은 세계에 적어 두고(mods["#lines"]) 그대로 쓴다. 자리가 막혔을 때만 다시 찾는다 */
+    const lines = {}, SL = [...new Set(ROADS.filter(([a, b]) => gradeOf(a, b) >= 3).map(([a, b]) => lk(a, b)))];
+    if (SL.length) {
+      const N = MW * MH, no = new Uint8Array(N), crk = new Uint8Array(N), fast = new Uint8Array(N);   /* no: 2 절대 못 지나는 칸 · 1 되도록 비우는 칸 */
+      const box = (x0, y0, x1, y1, v) => { for (let y = Math.max(0, y0); y <= Math.min(MH - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(MW - 1, x1); x++) no[I(x, y)] = Math.max(no[I(x, y)], v); };
+      box(0, 0, MW - 1, 3, 2); box(0, MH - 4, MW - 1, MH - 1, 2); box(0, 0, 3, MH - 1, 2); box(MW - 4, 0, MW - 1, MH - 1, 2);
+      for (const [cx, cy] of Object.values(TOWN_POS)) { box(cx + TOWN_BOX.x0 - 1, cy + TOWN_BOX.y0 - 1, cx + TOWN_BOX.x1 + 1, cy + TOWN_BOX.y1 + 1, 1);
+        for (const e of EXTRA_HOUSES) if (e.wide) box(cx + e.x, cy + e.y - 1, cx + e.x + e.w - 1, cy + e.y + e.h - (e.y < 0 ? 1 : 0), 1); }
+      for (const b of buildings) { box(b.x, b.y, b.x + b.w - 1, b.y + b.h - 1, 2); if (b.kind === "tower") box(b.x - 2, b.y - 3, b.x + b.w + 1, b.y + b.h + 2, 1); }
+      for (const p of Object.values(pens)) box(p.x0 - 2, p.y0 - 2, p.x1 + 2, p.y1 + 2, 2);
+      for (const L of Object.values(plots)) for (const q of L) box(q.x0 - 2, q.y0 - 2, q.x1 + 2, q.y1 + 2, 2);
+      box(gx - 7, gy - 23, gx + 7, gy - 15, 2);   /* 전선 진지 */
+      for (const c of Object.values(creeks)) for (let y = c.y - 14; y <= c.y + 14; y++) for (let k = -1; k <= 3; k++) { const x = c.X + c.wob(y) + k; if (inb(x, y)) crk[I(x, y)] = 1; }
+      const gnd = tile.slice(); for (const k of SL) if (old[k]) { const m = old[k]; for (let i = 0; i < N; i++) if (m[i] && !kept[i]) gnd[i] = base[i]; }
+      const ground = (i) => gnd[i];
+      const wet = (i) => { const c = ground(i); return c === T.WATER || c === T.DEEP || c === T.BRIDGE; };
+      const lot = new Uint8Array(N), wat = new Uint8Array(N);   /* 세 칸 폭 길의 가운데로 삼을 수 있는가 (둘레 3×3의 가장 나쁜 값) · 둘레에 물이 있는가 */
+      for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) { let m = 0, w = 0; for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const i = I(x + p, y + q); if (no[i] > m) m = no[i]; if (!w && wet(i)) w = 1; } lot[I(x, y)] = m; wat[I(x, y)] = w; }
+      /* 어귀: 동 · 서 · 북 (남쪽은 밭이라 옆으로 나가 돌아간다). 옆 마을 넓힐 집터를 지날 때까지, 냇물 쪽은 다리를 건널 때까지 곧게 나간다 */
+      const gates = (town) => { const [cx, cy] = TOWN_POS[town], c = creeks[town], out = [];
+        for (const [dx, dy, x0, y0, run] of [[1, 0, cx + TOWN_BOX.x1, cy, 9], [-1, 0, cx + TOWN_BOX.x0, cy, 9], [0, -1, cx, cy + TOWN_BOX.y0, 3]]) {
+          const byCreek = !!c && dx === c.side && !!dx, far = byCreek ? Math.max(run, Math.abs(c.fx - x0) + 1) : run; let x = x0, y = y0, n = 0, hit = false;
+          while (n < far) { const nx = x + dx, ny = y + dy; if (!inb(nx, ny) || lot[I(nx, ny)] === 2 || Object.entries(TOWN_POS).some(([id, [ox, oy]]) => id !== town && nx >= ox + TOWN_BOX.x0 - 3 && nx <= ox + TOWN_BOX.x1 + 3 && ny >= oy + TOWN_BOX.y0 - 3 && ny <= oy + TOWN_BOX.y1 + 3)) { hit = true; break; } x = nx; y = ny; n++; }
+          if ((hit && n < 2) || (byCreek && n < far) || (!byCreek && wat[I(x, y)])) continue;
+          out.push({ x, y, dx, dy, x0, y0, cost: byCreek ? 0 : c ? 14 : 0 }); }   /* 다리를 놓을 수 있는 마을은 되도록 그 다리로 나간다 */
+        return out; };
+      const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1], dirOf = (dx, dy) => DX.findIndex((v, k) => v === dx && DY[k] === dy);
+      /** 가장 싼 직각 길 (다익스트라). 꺾을 때마다 값을 크게 매겨 되도록 곧게 간다 */
+      const trace = (from, goalAt, x0, y0, x1, y1) => {
+        const D = new Float32Array(N * 4).fill(1e9), P = new Int32Array(N * 4).fill(-1), hk = [], hv = [];
+        const push = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
+        const pop = () => { const v = hv[0], k = hk.pop(), u = hv.pop(), n = hk.length; if (n) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= n) break; if (c + 1 < n && hk[c + 1] < hk[c]) c++; if (hk[c] >= k) break; hk[i] = hk[c]; hv[i] = hv[c]; i = c; } hk[i] = k; hv[i] = u; } return v; };
+        for (const g of from) { const s = I(g.x, g.y) * 4 + dirOf(g.dx, g.dy); if (g.cost < D[s]) { D[s] = g.cost; push(g.cost, s); } }
+        let end = -1;
+        while (hk.length) { const key = hk[0], s = pop(), i = s >> 2, d = s & 3; if (key > D[s] + 1e-3) continue;
+          if (goalAt(i, d)) { end = s; break; }
+          const x = i % MW, y = (i / MW) | 0;
+          for (let e = 0; e < 4; e++) { if (e === ((d + 2) & 3)) continue; const turn = e !== d; if (turn && wat[i]) continue;
+            const nx = x + DX[e], ny = y + DY[e]; if (nx < x0 || ny < y0 || nx > x1 || ny > y1) continue; const j = I(nx, ny), goal = goalAt(j, e); if (lot[j] && !goal) continue;
+            const g = ground(j), c = key + (turn ? 12 : 0) + (fast[j] === 1 ? 0.25 : crk[j] ? 30 : wet(j) ? 5 : g === T.CLIFF ? 2 : 1) + (fast[j] === 2 ? 1.5 : 0), t = j * 4 + e;
+            if (c < D[t] - 1e-3) { D[t] = c; P[t] = s; push(c, t); } } }
+        if (end < 0) return null;
+        const pts = []; let pd = -1; for (let s = end; s >= 0; s = P[s]) { const i = s >> 2, d = s & 3; if (d !== pd || P[s] < 0) pts.unshift([i % MW, (i / MW) | 0]); pd = d; }
+        const last = [(end >> 2) % MW, ((end >> 2) / MW) | 0]; if (pts[pts.length - 1][0] !== last[0] || pts[pts.length - 1][1] !== last[1]) pts.push(last);
+        return pts; };
+      /** 꺾이는 점만 남긴다 */
+      const corners = (P) => P.filter((q, i) => { const a = P[i - 1], b = P[i + 1]; return (!a || a[0] !== q[0] || a[1] !== q[1]) && (!a || !b || !((a[0] === q[0] && b[0] === q[0]) || (a[1] === q[1] && b[1] === q[1]))); });
+      const along = (P, f) => { for (let k = 0; k + 1 < P.length; k++) { const [ax, ay] = P[k], [bx, by] = P[k + 1], n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)), ux = Math.sign(bx - ax), uy = Math.sign(by - ay); for (let q = 0; q <= n; q++) if (f(ax + ux * q, ay + uy * q) === false) return false; } return true; };
+      const near4 = (P) => { along(P, (x, y) => { for (let q = -5; q <= 5; q++) for (let p = -5; p <= 5; p++) if (inb(x + p, y + q) && !fast[I(x + p, y + q)]) fast[I(x + p, y + q)] = 2; }); along(P, (x, y) => { fast[I(x, y)] = 1; }); };   /* 1 이미 낸 길 · 2 그 바로 곁(나란히 가지 않게 비싸다) */
+      /** 세 칸 폭 블록 길을 깐다. 물은 같은 폭 돌다리로 건넌다 (마을 곁 냇물 자리는 다리 그림이 따로 있어 그대로 둔다) */
+      const lay3 = (P) => { near4(P); for (let k = 0; k + 1 < P.length; k++) { const [ax, ay] = P[k], [bx, by] = P[k + 1], hor = ay === by, n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)), ux = Math.sign(bx - ax), uy = Math.sign(by - ay);
+        for (let q = -1; q <= n + 1; q++) { if ((q < 0 && !k) || (q > n && k + 2 === P.length)) continue; const x = ax + ux * q, y = ay + uy * q, row = [-1, 0, 1].map((d) => (hor ? [x, y + d] : [x + d, y])).filter(([u, v]) => inb(u, v));
+          const ford = row.some(([u, v]) => getT(u, v) === T.BRIDGE && kept[I(u, v)] && crk[I(u, v)]), deep = !ford && row.some(([u, v]) => isWet(u, v));
+          for (const [u, v] of row) { const i = I(u, v); if (solid[i] >= 0 || tile[i] === T.FIELD || (ford && isWet(u, v))) continue; tile[i] = deep ? T.BRIDGE : T.PAVE; block[i] = block[i] || 2; }
+          for (let e = -2; e <= (hor ? 5 : 2); e++) for (let f = -2; f <= 2; f++) { const u = hor ? x + f : x + e, v = hor ? y + e : y + f; if (inb(u, v) && solid[I(u, v)] < 0) clear[I(u, v)] = 1; } } } };   /* 길섶에는 나무를 두지 않는다. 남쪽은 넉넉히 (나무 갓이 길을 덮는다) */
+      const saved = mods["#lines"] || {}, found = {};
+      /* 두 번 돈다: 둘째 번에는 다른 길이 다 난 뒤에 다시 골라, 나란히 가던 두 길이 하나로 합쳐진다 */
+      for (const key of [...SL, ...SL]) {
+        const again = found[key]; if (again && again === saved[key]) continue;
+        if (again) { delete found[key]; fast.fill(0); for (const Q of Object.values(found)) near4(Q); }
+        const [a, b] = key.split("|"), A2 = TOWN_POS[a], B2 = TOWN_POS[b], mine = (x, y, [cx, cy]) => x >= cx + TOWN_BOX.x0 - 2 && x <= cx + TOWN_BOX.x1 + 2 && y >= cy + TOWN_BOX.y0 - 2 && y <= cy + TOWN_BOX.y1 + 2;
+        const S = saved[key], atGate = (p, [cx, cy]) => (p[1] === cy && (p[0] === cx + TOWN_BOX.x0 || p[0] === cx + TOWN_BOX.x1)) || (p[0] === cx && p[1] === cy + TOWN_BOX.y0);
+        let P = S && S.length > 1 && atGate(S[0], A2) && atGate(S[S.length - 1], B2) && S.every((p, i) => !i || p[0] === S[i - 1][0] || p[1] === S[i - 1][1]) && along(S, (x, y) => inb(x, y) && (mine(x, y, A2) || mine(x, y, B2) || (lot[I(x, y)] < 2 && !Object.entries(TOWN_POS).some(([id, c]) => id !== a && id !== b && mine(x, y, c))))) ? S : null;
+        if (!P) {
+          const ga = gates(a), gb = gates(b), to = new Map(gb.map((g) => [I(g.x, g.y) * 4 + dirOf(-g.dx, -g.dy), g]));
+          const t = ga.length && gb.length ? trace(ga, (i, d) => to.has(i * 4 + d), Math.max(4, Math.min(A2[0], B2[0]) - 45), Math.max(4, Math.min(A2[1], B2[1]) - 40), Math.min(MW - 5, Math.max(A2[0], B2[0]) + 45), Math.min(MH - 5, Math.max(A2[1], B2[1]) + 40)) : null;
+          if (t) { const s = ga.find((g) => g.x === t[0][0] && g.y === t[0][1]), z = t[t.length - 1], e = gb.find((g) => g.x === z[0] && g.y === z[1]); if (s && e) P = corners([[s.x0, s.y0], ...t, [e.x0, e.y0]]); }
+        }
+        if (P || again) { found[key] = P || again; near4(found[key]); }   /* 다음 길은 이미 낸 길에 붙는 편이 싸다 */
+      }
+      /* 옛길을 걷는다: 남은 길 · 문 앞길 · 새 길이 쓰지 않는 칸만 밑땅으로 */
+      const lift = (m) => { for (let i = 0; i < N; i++) if (m[i] && kept[i]) { if (block[i] === 2 && tile[i] === T.PAVE) { block[i] = 0; tile[i] = [T.DIRT, T.GRAVEL, T.PAVE][kept[i] - 1]; } } else if (m[i] && solid[i] < 0 && [T.DIRT, T.GRAVEL, T.PAVE, T.BRIDGE].includes(tile[i])) { const c = base[i]; tile[i] = c === T.CLIFF || (clear[i] && c === T.FLOOR) ? T.GRASS : c; block[i] = tile[i] === T.PAVE ? block[i] : 0; } };
+      for (const key of SL) if (!found[key]) { const m = old[key]; for (let i = 0; i < N; i++) if (m[i]) kept[i] = 3; }   /* 곧게 낼 자리가 없는 길은 예전 그대로 둔다 */
+      const keep3 = SL.filter((k) => !found[k]).map((k) => old[k]);
+      for (const key of Object.keys(found)) { const m = old[key]; if (keep3.length) for (let i = 0; i < N; i++) if (m[i] && keep3.some((q) => q[i])) m[i] = 0; lift(m); }
+      for (const P of Object.values(found)) lay3(P);
+      /* 냇물 다리: 큰길이 지나지 않는 다리도 건너편을 가까운 새 길에 곧게 잇는다 (멀면 예전 자갈길 그대로) */
+      const isRoad = (x, y) => [T.DIRT, T.GRAVEL, T.PAVE].includes(getT(x, y));
+      for (const [town, st] of Object.entries(stubs)) { const c = creeks[town]; if (!c || !SL.some((k) => found[k] && k.split("|").includes(town))) continue;
+        const cx = TOWN_POS[town][0], from = c.side > 0 ? cx + TOWN_BOX.x1 : cx + TOWN_BOX.x0; let Q = null;
+        if (Object.values(found).every((P) => along(P, (x, y) => !(x === c.fx && y === c.y)))) {
+          const t = trace([{ x: c.fx, y: c.y, dx: c.side, dy: 0, cost: 0 }], (i) => fast[i] === 1, Math.max(4, c.fx - 45), Math.max(4, c.y - 45), Math.min(MW - 5, c.fx + 45), Math.min(MH - 5, c.y + 45));
+          if (t && t.reduce((n, p, i) => n + (i ? Math.abs(p[0] - t[i - 1][0]) + Math.abs(p[1] - t[i - 1][1]) : 0), 0) <= 40) Q = corners([[from, c.y], ...t]); else if (!st.tgt || kept[I(...st.tgt)]) continue; else Q = [[from, c.y], [c.fx + c.side * 6, c.y]]; }
+        for (let i = 0; i < N; i++) if (st.on[i] && !kept[i] && !block[i] && tile[i] === T.GRAVEL) tile[i] = base[i] === T.CLIFF || (clear[i] && base[i] === T.FLOOR) ? T.GRASS : base[i];
+        if (Q) lay3(Q); }
+      /* 옛길 밑으로 흘러들던 냇물 끝이 드러났으면 둥글게 오므린다 */
+      for (const c of Object.values(creeks)) c.ends.forEach((y, k) => { if (y === null) return; const s = k ? 1 : -1, over = [0, 1, 2].some((q) => isRoad(c.X + c.wob(y) + q, y + s) || getT(c.X + c.wob(y) + q, y + s) === T.WATER); if (over) return;
+        for (const [r, L] of [[0, [0, 2]], [1, [2]]]) for (const q of L) { const x = c.X + c.wob(y - s * r) + q, yy = y - s * r; if (getT(x, yy) === T.WATER) setT(x, yy, T.GRASS); } });
+      for (const [key, P] of Object.entries(found)) { lines[key] = P;
+        key.split("|").forEach((id, k) => { const [cx, cy] = TOWN_POS[id], g = k ? P[P.length - 1] : P[0]; if (g[0] === cx && g[1] < cy) for (let y = g[1]; y <= cy - 4; y++) if (obj[I(cx + 3, y)] === O.DECOR) obj[I(cx + 3, y)] = O.NONE; });   /* 북쪽 길은 대장간 옆 틈으로 드나든다: 그 자리의 살림살이는 치운다 */
+        for (const c of Object.values(creeks)) if (!along(P, (x, y) => !(x === c.fx && y === c.y))) c.cart = true; }   /* 마찻길이 지나는 냇물에는 적어도 나무다리가 있다 */
+    }
+    /* ---------------------------------------------------------------- 돌마당과 화단: 가장 발전한 마을은 건물 둘레까지 돌을 깔고, 남는 풀은 테두리 돌을 두른 화단으로 가꾼다 */
+    for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
+      if ((RG.t[town] === undefined ? 2 : RG.t[town]) < 3) continue;
+      const green = new Set((mods["#green"] || {})[town] || []), hold = (x, y) => EXTRA_HOUSES.some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);
+      for (const [x0, y0, x1, y1] of YARDS) for (let y = cy + y0; y <= cy + y1; y++) for (let x = cx + x0; x <= cx + x1; x++) { const i = I(x, y);
+        if (!inb(x, y) || block[i] || yard[i] || (hold(x, y) && y < cy - 6)) continue;
+        if (solid[i] >= 0) { if (tile[i] === T.GRASS) { tile[i] = T.PAVE; yard[i] = 1; } continue; }   /* 건물 발치도 마당으로 */
+        if (tile[i] === T.PAVE) { yard[i] = 1; continue; }   /* 문 앞길도 마당에 묻힌다 */
+        if (tile[i] !== T.GRASS) continue;
+        tile[i] = T.PAVE; yard[i] = obj[i] === O.APPLE || green.has(x + "," + y) ? 2 : 1; if (obj[i] === O.FLOWER) obj[i] = O.NONE; }
+      const open = (x, y) => inb(x, y) && solid[I(x, y)] < 0 && !BLOCK_OBJ.has(obj[I(x, y)]) && ![T.WATER, T.DEEP, T.CLIFF].includes(getT(x, y));
+      const doorway = (x, y) => buildings.some((o) => Math.abs(o.door[0] - x) <= 1 && y >= o.door[1] && y <= o.door[1] + 1);
+      for (const [bx, by, bw, bh, what] of BEDS) { const X = cx + bx, Y = cy + by, cells = [];
+        for (let y = Y; y < Y + bh; y++) for (let x = X; x < X + bw; x++) cells.push([x, y]);
+        if (!cells.every(([x, y]) => yard[I(x, y)] === 1 && solid[I(x, y)] < 0 && !obj[I(x, y)] && !doorway(x, y))) continue;   /* 넓힌 집에는 자리를 내준다 */
+        /* 둘레 길을 끊지 않는가: 두 칸 안의 디딜 칸들이 화단을 놓은 뒤에도 서로 이어져야 한다 */
+        const comps = () => { const seen = new Set(); let n = 0; for (let y = Y - 2; y < Y + bh + 2; y++) for (let x = X - 2; x < X + bw + 2; x++) { if (seen.has(I(x, y)) || !open(x, y)) continue; n++; const q = [[x, y]]; seen.add(I(x, y));
+          while (q.length) { const [u, v] = q.pop(); for (const [p, r] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const m = u + p, z = v + r; if (m < X - 2 || z < Y - 2 || m >= X + bw + 2 || z >= Y + bh + 2 || seen.has(I(m, z)) || !open(m, z)) continue; seen.add(I(m, z)); q.push([m, z]); } } } return n; };
+        const before = comps(); for (const [x, y] of cells) obj[I(x, y)] = O.BED;
+        if (comps() > before) {   /* 곁의 살림살이에 막히면 그것을 치우고, 그래도 막히면 화단을 두지 않는다 */
+          const junk = []; for (let y = Y - 1; y <= Y + bh; y++) for (let x = X - 1; x <= X + bw; x++) if (obj[I(x, y)] === O.DECOR) { junk.push(I(x, y)); obj[I(x, y)] = O.NONE; }
+          if (!junk.length || comps() > before) { for (const i of junk) obj[i] = O.DECOR; for (const [x, y] of cells) obj[I(x, y)] = O.NONE; continue; } }
+        cells.forEach(([x, y], k) => { yard[I(x, y)] = 3 + "habc".indexOf(what[k % what.length]); }); }
+    }
     // 마계 (docs/FIGHT_LAYOUT.md 4-2): 진지 너머 북쪽 땅. 재 · 바위 땅이고, 처음엔 가려져 있다(ext.realmSeen)
     REALM.gx = gx; REALM.gy = gy; REALM.y1 = gy - 23;   /* 진지 바로 너머부터 */
     for (let y = 0; y <= REALM.y1; y++) for (let x = gx - 46; x <= gx + 46; x++) {
@@ -433,7 +559,7 @@
       else if (t === T.WASTE) obj[i] = r < 0.03 ? O.ROCK : 0;
       else if (t === T.SAND) obj[i] = r < 0.01 ? O.ROCK : 0;
     }
-    return { tile, obj, solid, block, buildings, places, I, getT, inb, creeks, pens, plots, sig: defs.map((t) => t.id).join(",") };
+    return { tile, obj, solid, block, yard, lines, buildings, places, I, getT, inb, creeks, pens, plots, sig: defs.map((t) => t.id).join(",") };
   }
   const REALM = { gx: 0, gy: 0, y1: -1 };   /* 마계 땅의 자리 (buildMap이 채운다) */
   const MAP = buildMap(A.CONTENT.towns);
@@ -481,6 +607,8 @@
     const td = w && w.land && w.land.townDev; if (td) { const dv = {}; for (const [t, d] of Object.entries(td)) dv[t] = { ...d.lv, site: d.proj && d.proj.started ? d.proj.fac : null, stalls: stallWant(w, t) }; out["#dev"] = dv; }   // 마을 발전 단계
     const rd = w && w.roads; if (rd && (Object.keys(rd.t || {}).length || Object.keys(rd.l || {}).length)) out["#roads"] = { t: { ...rd.t }, l: { ...rd.l } };   // 길 등급 (엔진 roadLife)
     if (w && w.land && w.land.plotSites) out["#plotSites"] = w.land.plotSites;
+    if (w && w.land && w.land.roadLines && Object.keys(w.land.roadLines).length) out["#lines"] = w.land.roadLines;   // 곧게 낸 길: 한 번 낸 자리 그대로
+    if (w && w.land && rd) for (const r of [...(w.land.rests || []), ...(w.land.monuments || [])]) if (r.x !== undefined && r.town && (rd.t || {})[r.town] >= 3) ((out["#green"] = out["#green"] || {})[r.town] = out["#green"][r.town] || []).push(r.x + "," + r.y);   // 돌마당 안의 무덤 · 비석은 풀 한 칸을 남긴다
     for (const a of Object.values((w && w.assets) || {})) if (a.kind === "plot" && !a.pen && a.owner !== null && a.owner !== undefined && (a.gear || []).some((g) => g === "plow" || g === "compost")) ((out["#plotGear"] = out["#plotGear"] || {})[a.town] = (out["#plotGear"] || {})[a.town] || {})[a.slot] = a.gear.filter((g) => g === "plow" || g === "compost");   // 빌린 밭에 들인 농부 설비 (지도에 놓인다)
     for (const a of Object.values((w && w.assets) || {})) if (a.kind === "plot" && a.pen && a.owner !== null && a.owner !== undefined) ((out["#plotPens"] = out["#plotPens"] || {})[a.town] = (out["#plotPens"] || {})[a.town] || {})[a.slot] = 1;   // 우리로 고친 빌린 밭
     for (const a of Object.values((w && w.assets) || {})) if (a.kind === "plot" && a.owner !== null && a.owner !== undefined) { const n = w.npcs[a.owner]; (out["#plots"] = out["#plots"] || {})[a.town] = { ...(out["#plots"] || {})[a.town], [a.slot]: n ? n.name : "" }; }   // 빌린 밭 (지시서 015)
@@ -663,6 +791,8 @@
     MAP.ver = (MAP.ver || 0) + 1;
     walkers.clear(); if (w.land) stampRests(w);
     if (w.land) { const ps = w.land.plotSites = w.land.plotSites || {}; let add = false;
+      { const rl = w.land.roadLines = w.land.roadLines || {}, now = JSON.stringify(MAP.lines); if (JSON.stringify(rl) !== now) { w.land.roadLines = JSON.parse(now); add = true; }
+        for (const [town, c] of Object.entries(MAP.creeks || {})) { const d = c.cart && (w.land.townDev || {})[town]; if (d && (d.lv.bridge || 1) < 2 && !(d.proj && d.proj.fac === "bridge")) { d.lv.bridge = 2; add = true; } } }   /* 마찻길을 낼 때 나무다리도 놓았다 */
       for (const [town, list] of Object.entries(MAP.plots || {})) if (!ps[town]) { ps[town] = list.map((q) => q.rel); add = true; }
       if (add) MAP.sig = defs.map((t) => t.id).join(",") + JSON.stringify(homeMods(w)); }   /* 그림은 같다: 서명만 새로 */
     { const farm = w.ext && w.ext.farm; if (farm) for (const [town, list] of Object.entries(MAP.plots || {})) for (const pl of list) {   /* 돌려주거나 넘긴 밭: 심어 둔 것은 두고 간다 */
@@ -2349,7 +2479,7 @@
   /** 공사 표지판 칸이면 그 마을 */
   /* 장날 노점 (docs/TOWN_GROWTH.md 13): 이레마다(day % 7 === 0) 8시~18시. 2단계는 이 마을 것을 조금 싸게, 3단계 뒤 두 노점은 다른 마을 물건 */
   /* 냇물 건너는 자리 (13절 다리): 1 징검돌은 느리게(0.55), 2 나무다리는 제 빠르기, 3 돌다리는 장날에 다른 마을 장수가 온다 */
-  const bridgeLevelAt = (w, town) => (devOf(w, town).lv.bridge || 1);
+  const bridgeLevelAt = (w, town) => Math.max(devOf(w, town).lv.bridge || 1, ((MAP.creeks || {})[town] || {}).cart ? 2 : 1);
   function creekAt(x, y) { for (const [town, c] of Object.entries(MAP.creeks || {})) if (c.x0 !== undefined && x >= c.x0 && x <= c.x1 && y >= (c.r0 ?? c.y) && y <= (c.r1 ?? c.y + 1)) return town; return null; }   /* 건너는 줄: r0~r1 (둑의 길 폭) */
   const creekCross = (x, y) => MAP.getT(x, y) === T.BRIDGE && creekAt(x, y) !== null;
   const onStones = (w) => { const x = Math.floor(w.ppos.x), y = Math.floor(w.ppos.y), t = creekCross(x, y) ? creekAt(x, y) : null; return t !== null && bridgeLevelAt(w, t) < 2; };
@@ -2514,20 +2644,22 @@
   const MONUMENT_KINDS = { victory: "승리", liberation: "해방", nation_founded: "나라를 세움", hero: "용사", bandits_beaten: "산적을 물리침", independence: "홀로 섬" };
   function restKindOf(n) { const r = A.RACES[n.race] || {}; return REST_RACE[n.race] || REST_RACE[r.base] || (r.culture && REST_VALUE[r.culture.value]) || "stone"; }
   const RESTS = (w) => (w.land.rests = w.land.rests || []), MONS = (w) => (w.land.monuments = w.land.monuments || []);
-  function freeSpot(w, town, ax, ay, taken) {   /* 앞 칸 둘레에서 풀밭 빈 칸 (길·건물·나무 위가 아닌 곳) */
+  function freeSpot(w, town, ax, ay, taken, paved) {   /* 앞 칸 둘레에서 풀밭 빈 칸 (길·건물·나무 위가 아닌 곳). paved면 돌마당도 된다 */
+    const yd = (i) => !!MAP.yard && MAP.yard[i] === 1, doorNear = (x, y) => MAP.buildings.some((b) => Math.abs(b.door[0] - x) <= 1 && y >= b.door[1] && y <= b.door[1] + 2);
     for (let r = 0; r <= 9; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
       const x = ax + dx, y = ay + dy; if (!MAP.inb(x, y)) continue;
       const i = MAP.I(x, y), t = MAP.tile[i];
-      if ((t !== T.GRASS && t !== T.DIRT) || MAP.solid[i] >= 0 || MAP.obj[i] !== O.NONE || taken.has(i) || townAt(x, y) !== town) continue;
-      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([u, v]) => MAP.inb(x + u, y + v) && MAP.tile[MAP.I(x + u, y + v)] === T.PAVE)) continue;   // 길가는 비운다
+      if ((t !== T.GRASS && t !== T.DIRT && !(paved && yd(i) && !doorNear(x, y))) || MAP.solid[i] >= 0 || MAP.obj[i] !== O.NONE || taken.has(i) || townAt(x, y) !== town) continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([u, v]) => MAP.inb(x + u, y + v) && MAP.tile[MAP.I(x + u, y + v)] === T.PAVE && !(paved && yd(MAP.I(x + u, y + v))))) continue;   // 길가는 비운다
       return [x, y];
     }
-    return null;
+    return paved === false ? freeSpot(w, town, ax, ay, taken, true) : null;   /* 무덤은 풀밭 먼저, 없으면 마당에 */
   }
   function stampRests(w) {   /* 지도를 다시 지을 때마다 잠든 곳·기념비를 지도 칸에 다시 놓는다 (걸을 수는 있다) */
     for (const r of RESTS(w)) if (r.x !== undefined && MAP.inb(r.x, r.y) && MAP.obj[MAP.I(r.x, r.y)] === O.NONE) MAP.obj[MAP.I(r.x, r.y)] = O.REST;
     for (const m of MONS(w)) if (MAP.inb(m.x, m.y) && MAP.obj[MAP.I(m.x, m.y)] === O.NONE) MAP.obj[MAP.I(m.x, m.y)] = O.MONUMENT;
+    if (MAP.yard) { let n = 0; for (const r of [...RESTS(w), ...MONS(w)]) if (r.x !== undefined && MAP.inb(r.x, r.y) && MAP.yard[MAP.I(r.x, r.y)] === 1) { MAP.yard[MAP.I(r.x, r.y)] = 2; n++; } if (n) MAP.ver = (MAP.ver || 0) + 1; }   /* 돌마당에 선 것은 테두리 돌을 두른 풀 한 칸 */
   }
   function epitaphOf(w, n) {   /* 한 줄: 그 사람 삶에서 가장 큰 일 (죽음·장례 말고) */
     const SKIP = new Set(["death", "murder", "fallen", "burial", "funeral", "ill", "injury", "enlist", "travel", "return", "arrival", "journey", "caught", "arrest", "theft", "quarrel", "insult", "gossip"]);   /* 떠남·다툼·병 같은 일은 묘비에 새기지 않는다 */
@@ -2546,7 +2678,7 @@
       if (a) {
         const pole = kind === "pole" && RESTS(w).find((r) => r.town === e.town && r.kind === "pole" && r.x !== undefined);   /* 바람 장대는 마을에 하나, 천 조각만 늘어난다 */
         const pl = placeOf(e.town, a[0]) || placeOf(e.town, "square");
-        const spot = pole ? [pole.x, pole.y] : pl ? freeSpot(w, e.town, pl.x + a[1], pl.y + a[2], taken) : null;
+        const spot = pole ? [pole.x, pole.y] : pl ? freeSpot(w, e.town, pl.x + a[1], pl.y + a[2], taken, false) : null;
         if (spot) { rec.x = spot[0]; rec.y = spot[1]; taken.add(MAP.I(spot[0], spot[1])); }
       }
       RESTS(w).push(rec); have.add(n.id);
@@ -2554,7 +2686,7 @@
     for (const e of w.events) {   /* 기념비 */
       if (!e || !MONUMENT_KINDS[e.kind] || !w.towns[e.town] || MONS(w).some((m) => m.e === e.id) || MONS(w).filter((m) => m.town === e.town).length >= 3) continue;
       const sq = placeOf(e.town, "square"); if (!sq) continue;
-      const spot = freeSpot(w, e.town, sq.x + 2, sq.y - 3, taken); if (!spot) continue;
+      const spot = freeSpot(w, e.town, sq.x + 2, sq.y - 3, taken, true); if (!spot) continue;
       const names = [e.actor, e.target].filter((id) => id !== null && id !== undefined && w.npcs[id]).map((id) => w.npcs[id].name);
       MONS(w).push({ e: e.id, town: e.town, x: spot[0], y: spot[1], title: `${w.towns[e.town].name}의 ${MONUMENT_KINDS[e.kind]}`, line: e.text.replace(/\.$/, ""), when: w.date(e.day).replace(/ \d+일$/, ""), names });
       taken.add(MAP.I(spot[0], spot[1]));

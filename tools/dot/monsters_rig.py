@@ -134,6 +134,13 @@ def raster(l,S=1):
     for (x,y),c in l.items():
         if y<0: a[y-y0,x-x0]=(*c,255)
     return a if S==1 else a.repeat(S,0).repeat(S,1)
+def seal(l):
+    """색 있는 칸이 바깥과 바로 닿는 자리만 윤곽선으로 막는다(이미 있는 선은 두껍게 하지 않는다)"""
+    r=L(l)
+    for (x,y),c in l.items():
+        if c!=INK:
+            for q in ((x+1,y),(x-1,y),(x,y+1),(x,y-1)): r.setdefault(q,INK)
+    return r
 def save_realm(name,cuts,anims):
     """cuts: [(이름, 층)…]. 칸 바닥 = 땅. 2×2 묶음으로 저장"""
     R=[(n,raster(l,2),-l.bb()[0]) for n,l in cuts]; W=sum(a.shape[1]+2 for _,a,_ in R); H=max(a.shape[0] for _,a,_ in R)
@@ -141,7 +148,7 @@ def save_realm(name,cuts,anims):
     for n,a,cx in R:
         h,w=a.shape[:2]; sh[H-h:,x:x+w]=a; F.append({'name':n,'w':w,'h':h,'ax':cx*2+1,'ay':h,'x':x,'y':H-h}); x+=w+2
     d=os.path.join(OUT,'tex','realm','anim'); os.makedirs(d,exist_ok=True); Image.fromarray(sh).save(os.path.join(d,name+'.png'))
-    json.dump({'frames':F,'anims':{k:[[n,t] for n,t in v] for k,v in anims.items()}},open(os.path.join(d,name+'.json'),'w'))
+    json.dump({'frames':F,'anims':{k:[[n,t] for n,t in v] for k,v in anims.items()}},open(os.path.join(d,name+'.json'),'w',encoding='utf8'),ensure_ascii=False,indent=1)   # game/tex와 같은 꼴(한 칸 들여쓰기, 줄 끝은 그 컴퓨터 방식)
 def save_beast(name,cuts,a,meta,maxw=2000):
     """cuts: [(층, 뜬 높이)…]. 뜬 만큼 ay를 h보다 크게"""
     F=[]; R=[]

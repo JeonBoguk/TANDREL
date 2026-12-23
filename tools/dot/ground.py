@@ -182,6 +182,29 @@ def block():
     return t
 
 
+# ------------------------------------------------------------------ 돌마당 (발전한 마을의 건물 둘레)
+YARD = ['#a29380', '#ab9c88', '#998a77', '#8a7c6a', '#b6a893', '#7f7262']      # 바탕 셋 · 줄눈 · 왼쪽 위 모 · 짙은 줄눈
+def yard():
+    """작은 네모 돌을 벽돌처럼 어긋나게 깐다. 큰길의 큰 판돌보다 작고 한 톤 어두워, 길이 먼저 읽힌다"""
+    t = Tile(128, 128, YARD, 3); rng = np.random.RandomState(11)
+    for r in range(16):
+        x = (r % 2) * 5 + int(rng.randint(0, 3)); end = x + 128; L = []
+        while end - x > 13: w = int(rng.choice([8, 9, 10, 11, 12])); w = w if end - x - w >= 7 else end - x; L.append((x, w)); x += w
+        if end - x: L.append((x, end - x))
+        for x0, w in L:
+            k = rng.choice([0, 1, 2], p=[.5, .25, .25])
+            for v in range(8):
+                for u in range(w):
+                    c = 3 if u == w - 1 or v == 7 else k
+                    if c == k and (v == 0 and 0 < u < w - 2): c = 4 if k == 1 else 1
+                    if c == k and v == 6 and u > 0: c = 2
+                    if (u, v) in ((0, 0), (w - 2, 0), (0, 6), (w - 2, 6)): c = 3      # 닳아 둥근 모서리
+                    t.put(x0 + u, r * 8 + v, c)
+            t.put(x0 + w - 1, r * 8 + 7, 5)
+            if rng.rand() < .16: a = rng.randint(2, max(3, w - 4)); t.put(x0 + a, r * 8 + 3, 2 if k != 2 else 3); t.put(x0 + a + 1, r * 8 + 3, 2 if k != 2 else 3)
+    return t
+
+
 # ------------------------------------------------------------------ 흙길
 DIRT = ['#98704e', '#906a49', '#856044', '#9f7754', '#ab845f']      # 바탕 · 옅은 그늘 · 그늘 · 옅은 밝음 · 밝음
 PEB = [[".441.", "44002", "10022", ".222."], [".44.", "4002", ".22."], ["44.", "402", ".22"], [".4440.", "440002", "400022", ".2222."]]
@@ -353,7 +376,7 @@ def bridge(vert):
     return t
 
 
-ALL = dict(grass=grass, dirt=dirt, gravel=gravel, pave=pave, block=block, field=field, sand=sand, water=water, waste=waste, ash=ash, cliff_top=cliff_top, cliff_face=cliff_face, bridge_h=lambda: bridge(False), bridge_v=lambda: bridge(True))
+ALL = dict(grass=grass, dirt=dirt, gravel=gravel, pave=pave, block=block, yard=yard, field=field, sand=sand, water=water, waste=waste, ash=ash, cliff_top=cliff_top, cliff_face=cliff_face, bridge_h=lambda: bridge(False), bridge_v=lambda: bridge(True))
 def main():
     look = sys.argv[sys.argv.index('--look') + 1] if '--look' in sys.argv else None
     only = [n for n in sys.argv[1:] if n in ALL] or list(ALL); os.makedirs(TEX, exist_ok=True)

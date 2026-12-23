@@ -8,24 +8,18 @@ def legs(k,pal,b,hn=-2,hf=2,hy=-10,fd=.35,on=0,of=0,**kw):
     for o,h,p,ox in ((4,hf,far(pal,fd),of),(0,hn,pal,on)):
         x,u,kd=CGAIT[(k+o)%8]; r.append(cleg((h,hy+b),(h+x-1+ox,-2-u),kd,p,**kw))
     return r
-def chin(l,c=INK):
-    """턱 아래 한 줄: 얼굴 밑이 목과 떨어져 보이지 않게"""
-    m={}
-    for x,y in l: m[x]=max(m.get(x,-99),y)
-    lo=max(m.values()); r=L(l)
-    xs=[x for x,y in m.items() if y>=lo-2]; mid=(min(xs)+max(xs))//2
-    for x,y in m.items():
-        if y>=lo-2 and l[(x,y)]!=c:
-            r[(x,y+1)]=c
-            if abs(x-mid)<=2: r[(x,y+2)]=c
-    return r
-def seal(l):
-    """색 있는 칸이 바깥과 바로 닿는 자리만 윤곽선으로 막는다(이미 있는 선은 두껍게 하지 않는다)"""
-    r=L(l)
-    for (x,y),c in l.items():
-        if c!=INK:
-            for q in ((x+1,y),(x-1,y),(x,y+1),(x,y-1)): r.setdefault(q,INK)
-    return r
+# ── 머리 ───────────────────────────────────────
+# 간부 하나의 머리는 한 장이다: 서 있는 원본 얼굴을 떼어 모든 컷에 쓴다(자리만 옮긴다).
+# 원본 서기는 왼쪽을, 치기는 오른쪽을 보고 있어 바뀔 때 고개가 돌아가 보였다. 치는 쪽(오른쪽)을 보게 뒤집는다
+HEADS={ # 이름: (몸 가운데 칸, 남길 칸, 옮길 칸)
+ 'o_fire':(17,lambda x,y:y<=-22 and -7<=x<=7 and not(y>=-25 and (x<=-7 or x>=6)) and not(y==-24 and x<-5) and not(y>=-23 and x<-4) and not(y==-22 and x<=-4),0),
+ 'o_frost':(18,lambda x,y:(y<=-26 and -8<=x<=7 or -25<=y<=-22 and -10<=x<=6 or y==-21 and (-11<=x<=-3 or -1<=x<=1 or 4<=x<=6) or y==-20 and (-10<=x<=-3 or 4<=x<=6) or y==-19 and -10<=x<=-5),0),
+ 'o_storm':(16,lambda x,y:y<=-22 and -9<=x<=5 and not(y>=-24 and (x<-7 or x>3)) and not(y==-22 and x<=-5),2),
+ 'o_shadow':(17,lambda x,y:y<=-21 and -8<=x<=9 and not(y==-21 and x<-3),-1),
+ 'o_wind':(20,lambda x,y:y<=-24 and -8<=x<=6 and not(y>=-26 and x<=-7) and not(y>=-24 and (x<=-5 or x>=4)),1)}
+def head(n):
+    cx,keep,dx=HEADS[n]; h=pic('r',n,'idle0',cx).flip().keep(keep); big=max(islands(h),key=len)
+    return seal(L({k:h[k] for k in big})).mv(dx,0)
 # ── 불 ────────────────────────────────────────
 FI=P('a=32191f b=43252d c=551e23 d=762124 e=613737 f=922525 g=904436 h=b33326 i=d63a2b j=be5d3a k=f36831 l=d87f50 n=f99438 p=e79b6a q=fcc252 r=f8b478 s=fde782 t=fcf2b5')
 FIL={'T':FI['e'],'t':FI['b'],'K':FI['g'],'S':FI['e'],'s':FI['b'],'B':FI['b'],'b':FI['g']}
@@ -43,11 +37,8 @@ def flame(g,ang,fl=0,n=18,back=2):
     u=n*[.45,.6,.75][fl%3]; k=(R(g[0]+c*u+q[0]*3),R(g[1]+s*u+q[1]*3)); r[k]=FI['k']; r[(R(k[0]-c),R(k[1]-s))]=FI['n']
     return r.ol()
 def o_fire():
-    I=pic('r','o_fire','idle0',17); A1=pic('r','o_fire','atk1',24)
-    H=box(A1,24,40,15,0,31,17).drop(lambda x,y:(x>=5 and y>=-26) or (x<=-7 and y>=-27) or (x>=3 and y>=-24))
-    H=H+art(['##'],FI,3,-24)+art(['#'],FI,-7,-25); H=chin(H)
-    HF=box(I,17,38,10,0,26,17).drop(lambda x,y:(x<-7 and y<-24) and False)
-    BD=box(I,17,38,11,16,24,37)
+    I=pic('r','o_fire','idle0',17)
+    H=head('o_fire'); BD=box(I,17,38,11,16,24,37)
     T=art(["...#ccaac#...","..#dbaacabd#.",".#hbegeebebh#",".#dbaeggeebd#","..#beggeeeb#.","..#beeggeab#.","..#abeeebba#.","..#abeegbba#.","..#gggjgggg#.","..#abdhhdba#.",".#aabdiidbaa#",".#abbdhidbab#",".#ab#dhhd#ba#"],FI,-6,-21)
     W=(FI['d'],FI['f'],FI['h'],FI['b'])
     def wingB(o,b=0,bx=0):   # 왼쪽(가까운) 날개. o 0 접음 … 3 활짝
@@ -62,7 +53,7 @@ def o_fire():
     cuts=[]; C=lambda n,*ls:cuts.append((n,tidy(comp(*ls))))
     for n,(b,h,w,f) in {'idle0':(0,0,1,0),'idle1':(0,1,1,1),'idle2':(1,1,0,2),'idle3':(1,0,1,1)}.items():
         g=(-10,-17+b); bd=BD.drop(lambda x,y:x<-6 and y<-9)
-        C(n,wingB(w,b),wingF(w,b),SINK(bd,-9,b) if b else bd,art(['abba','abba'],FI,-2,-21),HF.mv(0,h),flame(g,102,f),armN((-6,-18+b),(-8,-13+b),g))
+        C(n,wingB(w,b),wingF(w,b),SINK(bd,-9,b) if b else bd,art(['abba','abba'],FI,-2,-21),H.mv(0,h),flame(g,102,f),armN((-6,-18+b),(-8,-13+b),g))
     for k in range(8):
         b=BOB[k]; s=SWG[k]; g=(-9-(s<0),-14+b); w=[1,2,2,1,1,2,2,1][k]
         C('walk%d'%k,wingF(w,b),wingB(w,b),armF((4,-18+b),(6,-14+b),(6+2*s,-11+b-(s!=0))),*legs(k,FIL,b),T.mv(0,b),tab([0,-1,-1,0,1,0,-1,0][k],b),H.mv(0,b+NOD[k]),flame(g,112+[0,-3,-3,0,3,3,0,0][k],k%3),armN((-5,-18+b),(-8,-15+b),g))
@@ -82,20 +73,19 @@ def o_fire():
     pose('atk1b',5,3,(-8,0),(11,0),(10,-11),-36,2,1,hd=(1,1),lean=2,fl=0,ne=(4,-14),sw=-1,fh=(-1,-12),fe=(7,-12),kn=('t','f'))
     pose('atk2',3,3,(-7,0),(9,0),(6,-10),-30,1,1,hd=(1,1),lean=1,fl=1,ne=(0,-13),sw=1)
     pose('atk2b',0,1,(-6,0),(5,0),(-9,-13),150,1,1,fl=2,ne=(-8,-15),sw=0)
-    ey={k:FI['c'] for k in H if k[1] in(-26,) and H[k] in ()}
     C('hurt',wingF(2,-1,-3),wingB(3,-1,-3),armF((0,-18),(4,-17),(7,-20)),cleg((-1,-10),(6,-3),'h',far(FIL,.35)),cleg((-4,-10),(-6,-2),'f',FIL),shear(T,-2,-21,-9).mv(-2,0),tab(2,0,-2),H.mv(-6,1),flame((-14,-14),140,1),armN((-9,-18),(-12,-17),(-14,-14)))
     save_realm('o_fire',cuts,{'idle':[('idle0',.4),('idle1',.2),('idle2',.4),('idle3',.2)],'walk':[('walk%d'%k,.135) for k in range(8)],
         'wind':[('atk0a',.12),('atk0b',.14),('atk0',.12),('atk0c',.12),('atk0',.12),('atk0c',.12),('atk0',.3)],'swing':[('atk1a',.05),('atk1',.12),('atk1b',.1)],'rec':[('atk2',.28),('atk2b',.3)],'hurt':[('hurt',.25)]})
     return cuts
-def poser(C,T,ty,LG,H,back,arms,S=((-5,-18),(4,-18)),hip=((-2,-10),(2,-10)),front=None,sweep=.35,locks=None):
+def poser(C,T,ty,LG,H,back,arms,S=((-5,-18),(4,-18)),hip=((-2,-10),(2,-10)),front=None,sweep=.35,head_of=None):
     """간부 자세 하나를 겹쳐 만드는 함수를 돌려준다. 순서: 뒤(날개 · 망토) → 먼 팔 → 먼 다리 → 가까운 다리 → (뒤로 든 무기) → 몸통 → 앞자락 → 머리 → 자국 → 무기 → 팔
     weapon = 층, g = 가까운 손, q = 먼 손(무기를 두 손으로 쥐면 two)"""
     armN,armF=arms
-    def pose(n,bx,b,nf,ff,g,wp,q=None,two=False,hd=(0,0),lean=0,ne=None,fe=None,kn=('f','f'),bend=(1,1),behind=False,arc=None,st=0,head=None,fw=None,face=1,fback=False):
+    def pose(n,bx,b,nf,ff,g,wp,q=None,two=False,hd=(0,0),lean=0,ne=None,fe=None,kn=('f','f'),bend=(1,1),behind=False,arc=None,st=0,fw=None,face=1,fback=False):
         S1=(S[0][0]+bx+lean,S[0][1]+b); S2=(S[1][0]+bx+lean,S[1][1]+b); q=q or (7+bx,-12+b)
         ne=ne or ((S1[0]+g[0])/2-2,(S1[1]+g[1])/2+1); fe=fe or ((S2[0]+q[0])/2+1,(S2[1]+q[1])/2+1); a1=armN(S1,ne,g); a2=armF(S2,fe,q)
         C(n,*back(bx+lean,b,st),fw if fback else None,None if two else a2,cleg((hip[1][0]+bx,hip[1][1]+b),(ff[0],-2+ff[1]),kn[1],far(LG,sweep),bend=bend[1]),cleg((hip[0][0]+bx,hip[0][1]+b),(nf[0],-2+nf[1]),kn[0],LG,bend=bend[0]),
-          comp(wp,a2 if two else None,a1) if behind else None,shear(T,lean,ty[0],ty[1]).mv(bx,b),front(bx,b,st) if front else None,(head or H).mv(bx+lean+hd[0],b+hd[1]),locks(bx+lean+hd[0],b+hd[1],st) if locks else None,arc,None if behind else wp,None if fback else fw,a2 if two and not behind else None,None if behind else a1)
+          comp(wp,a2 if two else None,a1) if behind else None,shear(T,lean,ty[0],ty[1]).mv(bx,b),front(bx,b,st) if front else None,(head_of(st) if head_of else H).mv(bx+lean+hd[0],b+hd[1]),arc,None if behind else wp,None if fback else fw,a2 if two and not behind else None,None if behind else a1)
     return pose
 def along(g,ang,k): a=math.radians(ang); return (R(g[0]+math.cos(a)*k),R(g[1]-math.sin(a)*k))
 def loc(g,ang,side=1):
@@ -119,11 +109,6 @@ def halberd(g,ang,front,side=1,n=30):
         q=(x+1,y)
         if q not in r and all(k in r for k in ((q[0]+1,y),(q[0],y-1),(q[0],y+1))): r[q]=r[(x,y)]
     return r.ol()
-def hairs(strands,sw,b=0,bx=0,c=None):
-    """긴 머리: 가닥마다 (뿌리, 가운데, 끝, 굵기). 끝으로 갈수록 sw만큼 뒤로 날린다"""
-    c=c or (FR['t'],FR['q'],FR['m']); r=L(); at=lambda p,k:(p[0]+bx-sw*k,p[1]+b-abs(sw)*.35*k)
-    for a,m,e,w in strands: taper(at(a,0),at(m,.4),w,w-1,*c,r=r); taper(at(m,.4),at(e,1),w-1,1,*c,r=r)
-    return r.ol()
 def trim(l,c):
     m={}
     for (x,y),k in l.items():
@@ -132,33 +117,36 @@ def trim(l,c):
     for i,(x,y) in enumerate(sorted(m.items())): r[(x,y)]=c[i%len(c)]
     return r
 def o_frost():
-    I=pic('r','o_frost','idle0',18); A1=pic('r','o_frost','atk1',20); A0=pic('r','o_frost','atk0',19)
-    H=chin(box(A1,20,40,12,0,28,18).drop(lambda x,y:x<=-7 and y>=-29 or (x>=6 and y>=-22)))
-    H=L({k:c for k,c in H.items() if not(k[1]<=-36 and k[0]<0)})+art(['.o.','.o.','jo.'],FR,-6,-39); H=H.ol()
-    H=L({k:FR['a'] if c==INK and k[1]>=-21 and abs(k[0])<=4 else c for k,c in H.items()})                 # 턱 밑은 검은 띠 대신 옷깃 그늘
-    HF=box(I,18,38,11,0,30,20).drop(lambda x,y:(x<=-6 and y>=-19))
-    BD=box(I,18,38,11,18,25,37)
+    I=pic('r','o_frost','idle0',18)
+    H0=head('o_frost'); BD=box(I,18,38,11,18,25,37).flip()
+    def H_(sw):
+        """얼굴은 그대로, 뒤로 흘러내린 머리 끝만 sw칸까지 뒤로 날린다"""
+        if not sw: return H0
+        tail=lambda k,x:k[0]<=x and k[1]>=-25
+        r=L({k:c for k,c in H0.items() if not tail(k,-4 if c==INK else -5)})
+        for y in range(-25,-18):
+            d=R(sw*min(1,(y+26)/5))
+            for x in range(-16,-4):
+                s=(min(-5,x+d),y)
+                if H0.get(s,INK)!=INK: r[(x,y)]=H0[s]
+        return seal(r)
     T=art(["..#mlfjfqm#..",".#lakrhjeal#.",".#sbgrjfhfb#.",".#kbaedfebd#.","..#bcnlcca#..","..#deeeegd#..","..#maafeqh#..","..#baafkke#..",".#dbahjlaad#.",".#dbbjrabdd#.",".#aabgogbaa#.",".#bb#gqg#bb#.","..##.#k#.##.."],FR,-6,-20)
     CP=(FR['b'],FR['d'],FR['h']); FL=[(0.15,2),(0.38,0),(0.6,2),(0.82,0)]
     cape=lambda sw,b=0,bx=0,wd=0,up=0:trim(cloth(-18+b,-5+b-up,-5+bx,5+bx,-10-sw-wd+bx,7-sw//2+wd+bx,CP,FL,(1,0,2,1,0,1,0,2,0),1.5),(FR['r'],FR['s'],FR['t'],FR['r']))
-    # 뒷머리는 등 뒤로, 옆머리 두 가닥은 가슴 앞으로 흘러내린다
-    hair=lambda sw,b=0,bx=0:hairs([((4,-27),(7,-21),(8,-15),4),((-3,-28),(-6,-19),(-7,-11),5),((-4,-28),(-8,-21),(-10,-14),5)],sw,b,bx)
-    LK=[((-5,-24),(-6,-19),(-5,-15),3),((5,-24),(6,-19),(6,-15),3)]                       # 볼에서는 윤곽 없이 잇는다
-    lock=lambda sw,b=0,bx=0:L({k:c for k,c in hairs(LK,sw*.3,b,bx,(FR['t'],FR['q'],FR['i'])).items() if c!=INK or k[1]>-21+b})
     armN=lambda s,e,h:sleeve(s,e,h,(FR['h'],FR['d']),(FR['m'],FR['g']),(FR['t'],FR['m']))
     armF=lambda s,e,h:sleeve(s,e,h,(FR['d'],FR['b']),(FR['g'],FR['d']),(FR['q'],FR['k']))
     cuts=[]; C=lambda n,*ls:cuts.append((n,tidy(comp(*ls))))
     for n,(b,h,s) in {'idle0':(0,0,0),'idle1':(0,1,1),'idle2':(1,1,2),'idle3':(1,0,1)}.items():
-        g=(-10,-15); bd=BD.drop(lambda x,y:x<-7 or x>=7 and y>-14)
-        rc=trim(cloth(-17+b,-6,0,6,2,11+s,CP,FL,[(1,0,2,0,1),(0,1,0,2,0),(1,0,1,0,2)][s],1.3),(FR['r'],FR['s'],FR['t']))
-        C(n,rc,art(['abba','abba'],FR,-2,-21),SINK(bd,-6,b) if b else bd,HF.mv(0,h),halberd(g,96,18,-1),armN((-5,-17+b),(-8,-13+b),g))
+        g=(-10,-15); bd=BD.drop(lambda x,y:x>7 or x<=-6)
+        rc=trim(cloth(-17+b,-6,-6,0,-11-s,-2,CP,FL,[(1,0,2,0,1),(0,1,0,2,0),(1,0,1,0,2)][s],1.3),(FR['r'],FR['s'],FR['t']))
+        C(n,rc,art(['abba','abba'],FR,-2,-21),SINK(bd,-6,b) if b else bd,H_(s//2).mv(0,h),halberd(g,96,18,-1),armN((-5,-17+b),(-8,-13+b),g))
     for k in range(8):
         b=BOB[k]; s=SWG[k]; g=(-9-(s<0),-15+b); sw=[1,2,3,2,1,2,3,2][k]
-        C('walk%d'%k,cape(sw,b,0,0,k%4==2),hair(sw,b+NOD[k]),armF((4,-18+b),(6,-14+b),(6+2*s,-11+b-(s!=0))),*legs(k,FRL,b),T.mv(0,b),H.mv(0,b+NOD[k]),lock(sw,b+NOD[k]),halberd(g,102+[0,-3,-3,0,3,3,0,0][k],19,-1),armN((-5,-18+b),(-8,-15+b),g))
-    pose=poser(C,T,(-20,-8),FRL,H,lambda bx,b,st:(cape(st,b,bx,max(0,st)//2,st//3),hair(st,b,bx)),(armN,armF),locks=lambda bx,b,st:lock(st,b,bx))
+        C('walk%d'%k,cape(sw,b,0,0,k%4==2),armF((4,-18+b),(6,-14+b),(6+2*s,-11+b-(s!=0))),*legs(k,FRL,b),T.mv(0,b),H_([0,1,2,1,0,1,2,1][k]).mv(0,b+NOD[k]),halberd(g,102+[0,-3,-3,0,3,3,0,0][k],19,-1),armN((-5,-18+b),(-8,-15+b),g))
+    pose=poser(C,T,(-20,-8),FRL,None,lambda bx,b,st:(cape(st,b,bx,max(0,st)//2,st//3),),(armN,armF),head_of=lambda st:H_(min(3,(st+1)//2)))
     def P2(n,bx,b,nf,ff,g,ang,fr,k,side=-1,**kw): pose(n,bx,b,nf,ff,g,halberd(g,ang,fr,side),along(g,ang,k),two=True,**kw)
-    P2('atk0a',-1,0,(-6,0),(3,0),(-9,-15),84,18,7,st=1)
-    P2('atk0b',-2,1,(-8,0),(3,0),(-10,-20),112,17,6,st=2,hd=(0,1),ne=(-11,-16))
+    P2('atk0a',-1,0,(-6,0),(3,0),(-11,-16),103,17,-6,st=1)
+    P2('atk0b',-2,1,(-8,0),(3,0),(-10,-20),112,17,-7,st=2,hd=(0,1),ne=(-11,-16))
     A=dict(hd=(1,1),lean=-1,ne=(-13,-22),behind=True)
     P2('atk0',-4,3,(-10,0),(3,0),(-11,-27),138,14,-7,st=0,**A); P2('atk0c',-4,3,(-10,0),(3,0),(-11,-27),138,14,-7,st=1,**A)
     ice=(FR['l'],FR['o'],FR['r'],FR['t'])
@@ -166,8 +154,8 @@ def o_frost():
     P2('atk1',4,2,(-8,0),(11,0),(10,-15),-14,17,-7,side=1,hd=(1,1),lean=2,st=6,ne=(6,-13),fe=(4,-18),arc=smear(7,-15,17,25,100,-12,ice),kn=('t','f'))
     P2('atk1b',4,3,(-8,0),(11,0),(8,-11),-14,18,-7,side=1,hd=(1,1),lean=2,st=3,ne=(4,-9),fe=(3,-15),kn=('t','f'))
     P2('atk2',2,3,(-7,0),(9,0),(5,-11),4,17,-7,side=1,hd=(1,1),lean=1,st=1,ne=(1,-10))
-    P2('atk2b',0,1,(-6,0),(5,0),(-7,-14),76,17,7,st=0,behind=True)
-    C('hurt',cape(-3,0,-3,1),hair(-3,1,-6),armF((0,-18),(4,-17),(7,-20)),cleg((-1,-10),(6,-3),'h',far(FRL,.35)),cleg((-4,-10),(-6,-2),'f',FRL),shear(T,-2,-20,-8).mv(-2,0),H.mv(-6,1),lock(-3,1,-6),halberd((-13,-15),122,17,-1),armN((-9,-18),(-12,-17),(-13,-15)))
+    P2('atk2b',0,1,(-6,0),(5,0),(-10,-15),99,17,-6,st=1)
+    C('hurt',cape(-3,0,-3,1),armF((0,-18),(4,-17),(7,-20)),cleg((-1,-10),(6,-3),'h',far(FRL,.35)),cleg((-4,-10),(-6,-2),'f',FRL),shear(T,-2,-20,-8).mv(-2,0),H_(-1).mv(-6,1),halberd((-13,-15),122,17,-1),armN((-9,-18),(-12,-17),(-13,-15)))
     save_realm('o_frost',cuts,{'idle':[('idle0',.5),('idle1',.25),('idle2',.5),('idle3',.25)],'walk':[('walk%d'%k,.135) for k in range(8)],
         'wind':[('atk0a',.12),('atk0b',.14),('atk0',.16),('atk0c',.16),('atk0',.16),('atk0c',.16),('atk0',.3)],'swing':[('atk1a',.05),('atk1',.12),('atk1b',.1)],'rec':[('atk2',.28),('atk2b',.3)],'hurt':[('hurt',.25)]})
     return cuts
@@ -194,11 +182,8 @@ def bolt(g,ang,front,side=1,fl=0,n=25,hot=0):
     x=Z[-1]; r[(R(x[0]),R(x[1]))]=ST['q']
     return r
 def o_storm():
-    I=pic('r','o_storm','idle0',16); A1=pic('r','o_storm','atk1',19)
-    H=box(A1,19,40,12,0,27,17).drop(lambda x,y:x<=-6 and y>=-24 or x<=-5 and y>=-23)
-    H=chin(seal(H)).mv(0,2)
-    HF=box(I,16,38,10,0,26,16).drop(lambda x,y:x>=9 and y>=-24 or x>=7 and y>=-23)
-    BD=box(I,16,38,11,17,25,37).drop(lambda x,y:x>=8 and y<=-16 or x<=-4 and y>=-17 and y<=-14)
+    I=pic('r','o_storm','idle0',16)
+    H=head('o_storm'); BD=box(I,16,38,11,17,25,37).drop(lambda x,y:x>=8 and y<=-16 or x<=-4 and y>=-17 and y<=-14); BD=L({k:ST['b'] if k[1]==-21 and c!=INK else c for k,c in BD.items()})
     T=art(["...#dbeebd#..",".#ihdbeebdhi#",".#hhcbebbchd#",".#dhcceebchd#","..#chhffhhc#.","..#ahhfhhca#.","..#abhffhba#.","..#cckqmkcc#.",".#abbeeebbaa#",".#bbeeoeebba#",".#ba#eee#bab#","..##.#m#.##.."],ST,-6,-20)
     W=(ST['a'],ST['b'],ST['e'],ST['c'])
     def wing(o,b=0,bx=0,far_=0):
@@ -209,7 +194,7 @@ def o_storm():
     tab=lambda sw,b=0,bx=0:cloth(-10+b,-7+b,-3+bx,2+bx,-4+sw+bx,3+sw+bx,(ST['b'],ST['e'],ST['e']),[(0.2,0),(0.55,2),(0.85,0)],(1,0,1,0,1,0,1),1.2)
     cuts=[]; C=lambda n,*ls:cuts.append((n,tidy(comp(*ls))))
     for n,(b,h,w,f) in {'idle0':(0,0,1,0),'idle1':(0,1,1,1),'idle2':(1,1,0,2),'idle3':(1,0,1,1)}.items():
-        g=(-9,-15); C(n,wing(w,b,0,1),art(['abba','abba'],ST,-2,-22),SINK(BD,-9,b) if b else BD,HF.mv(0,h),bolt(g,98,10,-1,f),armN((-5,-18+b),(-8,-14+b),g))
+        g=(-9,-15); C(n,wing(w,b,0,1),art(['abba','abba'],ST,-2,-22),SINK(BD,-9,b) if b else BD,H.mv(0,h),bolt(g,98,10,-1,f),armN((-5,-18+b),(-8,-14+b),g))
     for k in range(8):
         b=BOB[k]; s=SWG[k]; g=(-9-(s<0),-14+b); w=[1,2,2,1,1,2,2,1][k]
         C('walk%d'%k,wing(w,b,0,1),wing(w,b),armF((4,-18+b),(6,-14+b),(6+2*s,-11+b-(s!=0))),*legs(k,STL,b),T.mv(0,b),tab([0,-1,-1,0,1,0,-1,0][k],b),H.mv(0,b+NOD[k]),bolt(g,106+[0,-3,-3,0,3,3,0,0][k],10,-1,[None,None,0,0,None,None,1,1][k]),armN((-5,-18+b),(-8,-15+b),g))
@@ -246,10 +231,7 @@ def dagger(g,ang,glow=0,n=9):
         r[p]=(SD['s'] if i%3 else SD['t']) if glow else (SD['q'] if i>len(pts)-4 else SD['o'])
     return r.ol()
 def o_shadow():
-    I=pic('r','o_shadow','idle0',17); A1=pic('r','o_shadow','atk1',16)
-    H=box(A1,16,36,6,0,23,16).drop(lambda x,y:x<=-8 and y>=-22 or x<=-6 and y>=-20 or y>=-21 and x<=-7); H=chin(seal(H))
-    HF=box(I,17,36,8,0,25,15)
-    CP=(SD['a'],SD['b'],SD['d']); FL=[(0.1,2),(0.28,0),(0.46,2),(0.62,0),(0.82,2)]
+    H=head('o_shadow'); CP=(SD['a'],SD['b'],SD['d']); FL=[(0.1,2),(0.28,0),(0.46,2),(0.62,0),(0.82,2)]
     HEM=[(0,2,1,0,2,0,1,3,0,1),(1,0,2,1,0,2,0,1,2,0),(2,1,0,2,1,0,3,0,1,1),(1,2,0,1,3,0,1,2,0,2)]
     cloak=lambda l,r,sw=0,b=0,bx=0,hm=0,up=0:cloth(-20+b,-5+b-up,-5+bx,5+bx,-7-l+sw+bx,8+r+sw+bx,CP,FL,HEM[hm%4],1.4)
     clasp=lambda b,bx:art(['.kk.','kmmk','.kk.'],SD,-2+bx,-18+b)
@@ -259,10 +241,10 @@ def o_shadow():
     stand_=(cleg((3,-9),(3,-2),'f',far(SDL,.25)),cleg((-3,-9),(-5,-2),'f',SDL))
     for n,(b,h,w,k) in {'idle0':(0,0,0,0),'idle1':(0,1,1,1),'idle2':(1,1,2,2),'idle3':(1,0,1,3)}.items():
         g=(-9,-10+b); q=(10,-10+b)
-        C(n,*stand_,dagger(q,-38),armF((4,-17+b),(8,-14+b),q),cloak(w-1,w,0,b,0,k),clasp(b,0),HF.mv(0,h),dagger(g,218),armN((-5,-17+b),(-8,-14+b),g))
+        C(n,*stand_,dagger(q,-38),armF((4,-17+b),(8,-14+b),q),cloak(w-1,w,0,b,0,k),clasp(b,0),H.mv(0,h),dagger(g,218),armN((-5,-17+b),(-8,-14+b),g))
     for k in range(8):
         b=BOB[k]+1; s=SWG[k]; g=(-10-s,-10+b); q=(9+s,-11+b)
-        C('walk%d'%k,dagger(q,-30+4*s),armF((5,-17+b),(8,-15+b),q),*legs(k,SDL,b),cloak([1,2,3,2,1,2,3,2][k],-1,-[0,1,2,1,0,1,2,1][k],b,1,k,k%4==2),clasp(b,1),H.mv(2,b+NOD[k]),dagger(g,206+4*s),armN((-4,-17+b),(-8,-15+b),g))
+        C('walk%d'%k,dagger(q,-30+4*s),armF((5,-17+b),(8,-15+b),q),*legs(k,SDL,b),cloak([1,2,3,2,1,2,3,2][k],-1,-[0,1,2,1,0,1,2,1][k],b,1,k,k%4==2),clasp(b,1),H.mv(1,b-1+NOD[k]),dagger(g,206+4*s),armN((-4,-17+b),(-8,-15+b),g))
     def pose(n,bx,b,nf,ff,g,a1,q,a2,l,r,sw,hm,glow=0,hd=(0,0),lean=0,ne=None,fe=None,kn=('f','f'),arc=None,cross=False,up=0):
         S1=(-5+bx+lean,-17+b); S2=(4+bx+lean,-17+b); ne=ne or ((S1[0]+g[0])/2-2,(S1[1]+g[1])/2+1); fe=fe or ((S2[0]+q[0])/2+1,(S2[1]+q[1])/2+1)
         F_=(dagger(q,a2,glow),armF(S2,fe,q)); N_=(dagger(g,a1,glow),armN(S1,ne,g))
@@ -318,11 +300,10 @@ def swirl(cx,cy,ph,k=1):
             a=math.radians(a0+s*(ph+i*2.6)); r[(R(cx+math.cos(a)*17*k),R(cy+math.sin(a)*7*k))]=c[min(4,i//5)]
     return r
 def o_wind():
-    I=pic('r','o_wind','idle0',20); A1=pic('r','o_wind','atk1',24)
-    H=box(A1,24,40,16,3,32,20).drop(lambda x,y:x<=-7 and y<=-35 or x<=-6 and y>=-23 or x>=6 and y>=-21 or x<=-8 or x<=-7 and y>=-26); H=chin(seal(H)).mv(-1,0)
-    HF=box(I,20,38,13,0,29,15).drop(lambda x,y:x>=8 and y>=-24 or x<=-6 and y>=-24 or abs(x)>7 and y>=-26)
+    I=pic('r','o_wind','idle0',20)
+    H=head('o_wind'); H=H+L({(-1,-27):WI['g'],(1,-27):WI['r'],(2,-27):WI['h'],(3,-27):WI['g']})      # 앞머리에 묻힌 눈을 또렷하게
     BD=box(I,20,38,12,16,29,37).drop(lambda x,y:y<=-19 and (x>=7 or x<=-5) or x<=-6 and y>=-15 or x<=-7 or x>=9 and y>=-12)
-    T=art(["..#hgdhhgh#..",".#jhhhhhhgj#.",".#jghhghhgj#.","..#dgchdgcd#.","..#dcadgcab#.","..#cfgeghda#.","..#aehchcca#.","..#flklklfc#.",".#adegggeda#.",".#bbdhghdbb#.",".#ba#hhh#ab#.","..##.#h#.##.."],WI,-6,-20)
+    T=art(["...#ghhg#...","..#ghhhhg#..","..#hgdhhgh#..",".#jhhhhhhgj#.",".#jghhghhgj#.","..#dgchdgcd#.","..#dcadgcab#.","..#cfgeghda#.","..#aehchcca#.","..#flklklfc#.",".#adegggeda#.",".#bbdhghdbb#.",".#ba#hhh#ab#.","..##.#h#.##.."],WI,-6,-22)
     UPS=[[(-14,-20),(-14,-15),(-12,-11),(-9,-9),(-6,-10)],[(-18,-27),(-18,-21),(-15,-16),(-11,-12),(-7,-11)],[(-19,-33),(-20,-27),(-17,-21),(-13,-16),(-8,-13)],[(-17,-38),(-21,-33),(-20,-26),(-16,-20),(-9,-15)]]; WR=[(-9,-23),(-11,-25),(-12,-27),(-12,-30)]
     def wing(o,b=0,bx=0,far_=0):
         s=-1 if far_ else 1; m=lambda p:(p[0]*s+bx+(1 if far_ else 0),p[1]+b); return featherwing(m((-4,-18)),m(WR[o]),[m(q) for q in UPS[o]],far_)
@@ -331,7 +312,7 @@ def o_wind():
     tab=lambda sw,b=0,bx=0:cloth(-9+b,-4+b,-2+bx,2+bx,-3+sw+bx,2+sw+bx,(WI['d'],WI['g'],WI['h']),[(0.5,2)],(1,0,0,1,1),1.2)
     cuts=[]; C=lambda n,*ls:cuts.append((n,tidy(comp(*ls))))
     for n,(b,h,w,f) in {'idle0':(0,0,2,0),'idle1':(0,1,2,1),'idle2':(1,1,1,2),'idle3':(1,0,1,3)}.items():
-        g=(-9,-12+b); C(n,swirl(0,-9,[0,14,28,14][f]),wing(w,b),wing(w,b,0,1),art(['dggd','dggd'],WI,-2,-22),SINK(BD,-9,b) if b else BD,HF.mv(0,h),sabre(g,208,1),armN((-5,-18+b),(-8,-15+b),g))
+        g=(-9,-12+b); C(n,swirl(0,-9,[0,14,28,14][f]),wing(w,b),wing(w,b,0,1),art(['dggd','dggd'],WI,-2,-22),SINK(BD,-9,b) if b else BD,H.mv(0,h),sabre(g,208,1),armN((-5,-18+b),(-8,-15+b),g))
     for k in range(8):
         b=BOB[k]; s=SWG[k]; g=(-9-(s<0),-12+b); w=[1,2,2,1,1,2,2,1][k]
         C('walk%d'%k,wing(w,b,0,1),wing(w,b),armF((4,-18+b),(6,-14+b),(6+2*s,-11+b-(s!=0))),*legs(k,WIL,b),T.mv(0,b),tab([0,-1,-1,0,1,0,-1,0][k],b),H.mv(0,b+NOD[k]),sabre(g,198+[0,3,3,0,-3,-3,0,0][k],1),armN((-5,-18+b),(-8,-15+b),g))

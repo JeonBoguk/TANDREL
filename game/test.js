@@ -3248,6 +3248,36 @@
       if (one) { one.k.seek = () => {}; G.updateWalkers(W, 0.1); t.check(!one.k.work, "말 걸러 다가오는 동안은 일하는 몸짓을 멈춘다"); one.k.seek = null; }
       } finally { Math.random = R0; }
     } },
+    { id: "straight", name: "곧은 길과 돌마당: 가장 넓은 길은 곧게 뻗어 직각으로만 꺾이고, 발전한 마을은 풀 대신 마당과 화단이 들어선다", run(t) {
+      const W = t.w, M = G.MAP, T = G.T, O = G.O, L = (W.land = W.land || {}); L.roadLines = {};
+      const grade = (g) => { W.roads = { t: {}, l: {}, work: {}, last: {} }; for (const d of A.allTownDefs(W)) if (W.towns[d.id]) W.roads.t[d.id] = g; for (const k of A.roadLinks(W)) W.roads.l[k] = g; G.rebuildMap(W); };
+      const lay = () => JSON.stringify([M.buildings.map((b) => [b.town, b.kind, b.hid, b.x, b.y, b.w, b.h, b.door]), Object.keys(M.plots).sort()]);
+      const count = (f) => { let n = 0; for (let i = 0; i < M.tile.length; i++) if (f(i)) n++; return n; };
+      grade(2); const homes = lay(), yard2 = count((i) => M.yard[i]), n2 = Object.keys(M.lines).length;
+      t.check(!yard2 && !n2, "돌길 마을에는 곧은 길도 돌마당도 아직 없다");
+      grade(3); const keys = Object.keys(M.lines), links = A.roadLinks(W).filter((k) => k.split("|").every((id) => G.TOWN_POS[id]));
+      t.check(keys.length && keys.length === links.length, `마찻길 ${keys.length}/${links.length}개가 모두 곧게 났다`);
+      let bent = 0, shut = 0, cart = 0;
+      const step = (P, f) => { for (let k = 0; k + 1 < P.length; k++) { const [ax, ay] = P[k], [bx, by] = P[k + 1], n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)); if (ax !== bx && ay !== by) bent++; for (let q = 0; q <= n; q++) f(ax + Math.sign(bx - ax) * q, ay + Math.sign(by - ay) * q); } };
+      for (const k of keys) { step(M.lines[k], (x, y) => { if (!G.walkable(W, x, y)) shut++; }); const [a, b] = k.split("|"); step(A.roadLineOf(W, a, b), (x, y) => { if (!G.walkable(W, x, y)) cart++; }); }
+      t.check(!bent && !shut, `길은 가로나 세로로만 가고 막힌 칸이 없다 (비스듬 ${bent} · 막힘 ${shut})`);
+      t.check(!cart, `마차가 지나는 선도 건물이나 화단에 걸리지 않는다 (${cart})`);
+      t.check(JSON.parse(homes)[0].length === JSON.parse(lay())[0].length && JSON.stringify(JSON.parse(homes)[0]) === JSON.stringify(JSON.parse(lay())[0]), "집과 가게는 제자리 그대로다");
+      const beds = count((i) => M.obj[i] === O.BED), towns = Object.keys(G.TOWN_POS).length;
+      t.check(count((i) => M.yard[i]) > 200 * towns && beds >= 12 * towns, `마을마다 돌마당 ${Math.round(count((i) => M.yard[i]) / towns)}칸 · 화단 ${Math.round(beds / towns)}칸`);
+      t.check(!count((i) => M.obj[i] === O.BED && M.solid[i] >= 0), "화단은 집 자리를 차지하지 않는다");
+      /* 광장에서 모든 문까지 걸어갈 수 있다 */
+      const [sx, sy] = Object.values(G.TOWN_POS)[0], seen = new Uint8Array(M.tile.length), q = [M.I(sx, sy)]; seen[q[0]] = 1;
+      for (let h = 0; h < q.length; h++) { const x = q[h] % G.MW, y = (q[h] / G.MW) | 0; for (const [p, r] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const j = M.I(x + p, y + r); if (M.inb(x + p, y + r) && !seen[j] && G.walkable(W, x + p, y + r) && G.crossOK(x, y, x + p, y + r)) { seen[j] = 1; q.push(j); } } }
+      const cut = M.buildings.filter((b) => !seen[M.I(b.door[0], b.door[1])]); t.check(!cut.length, `광장에서 모든 문으로 걸어갈 수 있다 (끊긴 문 ${cut.length})`);
+      /* 마차가 길 위에 있다 */
+      const [a, b] = keys[0].split("|"), r = A.routeOf(W, a, b), on = []; if (r.path.length === 2) for (let f = 0.3; f < 0.75; f += 0.1) { const pt = A.tripPoint(W, { path: r.path, len: r.len, t0: 0, t1: 100 }, f * 100); on.push([T.PAVE, T.BRIDGE].includes(M.getT(Math.round(pt[0]), Math.round(pt[1]))) && (pt[2] === 0 || pt[3] === 0)); }
+      t.check(on.every(Boolean), "마차는 새 길을 따라 달린다");
+      /* 한 번 낸 길은 저장하고 다시 불러와도 그 자리 */
+      const was = JSON.stringify(M.lines), sv = JSON.parse(JSON.stringify(L.roadLines)); M.sig = ""; G.rebuildMap(W);
+      t.check(JSON.stringify(sv) === was && JSON.stringify(M.lines) === was, "한 번 낸 길은 다시 그려도 그 자리다");
+      grade(1); t.check(!count((i) => M.yard[i]) && !Object.keys(M.lines).length && !count((i) => M.obj[i] === O.BED), "마을이 쇠하면 마당과 화단도 사라진다");
+    } },
     { id: "roads", name: "길: 마을이 번영하면 주민들이 돈을 모아 길을 깔고(흙길→자갈길→돌길→마찻길), 마차가 빨라지며, 버려지면 낡는다", run(t) {
       const W = t.w, T = W.towns[t.town()];   // 새로 선 마을(f1…)도 그대로 본다 (예전엔 지도에 길을 다시 긋지 않아 옛 마을로 바꿔 보았다)
       const B = Object.values(W.towns).filter((u) => u !== T && !u.fallen && A.routeOf(W, T.id, u.id) && A.routeOf(W, T.id, u.id).path.length === 2)[0];
@@ -3270,14 +3300,14 @@
       const [cx, cy] = [T.x, T.y], M = G.MAP;
       t.check(M.getT(cx + 8, cy - 1) === G.T.PAVE && M.getT(cx + 8, cy + 1) === G.T.PAVE, "넓힌 큰길: 위아래 한 줄씩 더 돌길");
       t.check(M.block[M.I(cx + 8, cy)] === 1 && M.block[M.I(cx + 8, cy - 1)] === 1 && M.block[M.I(cx, cy - 4)] === 1, "넓힌 큰길과 광장은 네모 블록으로 깔린다");
-      const [bx, by] = [B.x, B.y], mx = Math.round((cx + bx) / 2), my = Math.round((cy + by) / 2);
+      const mid = (a, b) => { const r = A.routeOf(W, a, b); return A.tripPoint(W, { path: r.path, len: r.len, t0: 0, t1: 2 }, 1).slice(0, 2).map(Math.round); }, [mx, my] = mid(T.id, B.id);   /* 길을 따라 잰 한가운데 (곧은 길은 꺾여 간다) */
       let paved = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.getT(mx + dx, my + dy) === G.T.PAVE) paved++;
       t.check(paved >= 3, `두 마을 가운데 길에 돌이 깔렸다 (${paved}칸)`);
       { let bl = 0, bad = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.block[M.I(mx + dx, my + dy)]) bl++; for (let i = 0; i < M.block.length; i++) if (M.block[i] && M.tile[i] === G.T.GRAVEL) bad++;
         t.check(bl >= 3 && bad === 0, `마찻길도 블록이고, 자갈길에는 블록이 없다 (${bl}칸 · ${bad}칸)`); }
       { const F = Object.values(W.towns).find((u) => /^f\d+$/.test(u.id) && !u.fallen), fd = F && A.allTownDefs(W).find((d) => d.id === F.id), O = fd && fd.roads && W.towns[fd.roads[0]];   /* 새로 선 마을의 길도 지도에 다시 그어진다 */
         if (O) { const R = (W.roads = W.roads || { t: {}, l: {}, work: {}, last: {} }), key = F.id < O.id ? `${F.id}|${O.id}` : `${O.id}|${F.id}`, g0 = R.l[key]; R.l[key] = 3; G.rebuildMap(W);
-          const fx = Math.round((F.x + O.x) / 2), fy = Math.round((F.y + O.y) / 2); let fp = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.getT(fx + dx, fy + dy) === G.T.PAVE) fp++;
+          const [fx, fy] = A.routeOf(W, F.id, O.id).path.length === 2 ? mid(F.id, O.id) : [Math.round((F.x + O.x) / 2), Math.round((F.y + O.y) / 2)]; let fp = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.getT(fx + dx, fy + dy) === G.T.PAVE) fp++;
           t.check(fp >= 3, `새로 선 ${F.name}과 ${O.name} 사이에도 돌이 깔린다 (${fp}칸)`); if (g0 === undefined) delete R.l[key]; else R.l[key] = g0; G.rebuildMap(W); } }
       // 버려지면 낡는다
       for (const n of W.residents(B.id, true)) n.gold = 0;
