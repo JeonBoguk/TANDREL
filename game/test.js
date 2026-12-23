@@ -503,8 +503,8 @@
         const bd = G.MAP.buildings.find((q) => q.town === p.town && q.kind === kind); if (!bd) continue;
         const x = bd.x + 1.5; W.ppos = { x, y: bd.y - 0.8 };
         for (let k = 0; k < 60; k++) G.move(W, 0, 1, 0.05);
-        const d = W.ppos.y - bd.y;
-        t.check(d > 0.6 && W.ppos.roof === bd.id && !G.insideBuilding(W), `${kind}: 지붕 뒤로 ${d.toFixed(2)}칸 들어가 섰다 (밖으로 친다)`);
+        const d = W.ppos.y - bd.y;   /* 그림이 높을수록 터 안으로는 얕게 들어간다 (어디서나 머리만 지붕 위로 보인다) */
+        t.check(d > 0.4 && W.ppos.roof === bd.id && !G.insideBuilding(W), `${kind}: 지붕 뒤로 ${d.toFixed(2)}칸 들어가 섰다 (밖으로 친다)`);
         t.check(d < bd.h - 1, `${kind}: 문간 줄까지는 못 간다`);
         for (let k = 0; k < 60; k++) G.move(W, 0, -1, 0.05);
         t.check(W.ppos.y < bd.y && W.ppos.roof === undefined, `${kind}: 다시 나오면 지붕 뒤가 풀린다`);
@@ -2769,7 +2769,7 @@
         t.check(F.foes.every((f) => f.sp && has(f.sp)) && F.foes.some((f) => f.sp.startsWith("b_")), `전선의 적은 마왕군 그림 (${F.foes.map((f) => f.sp).join(" · ")})`);
         const all = ["s_spear", "s_archer", "s_shield", "s_shaman", "b_wolf", "b_boar", "b_bat", "b_spider", "b_golem", "o_fire", "o_frost", "o_storm", "o_shadow", "o_wind"];
         t.check(all.every(has) && tex.s_spear_atk && ["rabbit", "chicken", "deer", "boar", "wolf"].every((k) => beast["f_" + k]), "병사 · 마수 · 간부 · 들판 동물 그림이 다 있다 (공격 몸짓 포함)");
-        t.check(typeof require === "undefined" || [["cow", 4], ["sheep", 3], ["sheep_shorn", 3], ["pig", 3]].every(([k, v]) => beast["l_" + k] && beast["l_" + k].f.length === 4 && beast["l_" + k].v === v), "가축 그림(소 · 양 · 털 깎은 양 · 돼지)이 네 칸과 털빛까지 있다 (docs/RANCH.md 10)");
+        t.check(typeof require === "undefined" || [["cow", 4], ["sheep", 3], ["sheep_shorn", 3], ["pig", 3]].every(([k, v]) => beast["l_" + k] && ((b) => b.v === v && b.a && ["idle", "walk", "graze", "chew"].every((c) => (b.a[c] || []).length) && b.a.walk.length === 8 && Object.values(b.a).flat().every((i) => i < b.f.length))(beast["l_" + k])), "가축 그림(소 · 양 · 털 깎은 양 · 돼지)에 걷기 여덟 컷 · 풀 뜯기와 털빛이 다 있다 (docs/RANCH.md 10)");
         for (const f of F.foes) f.cd = 99;
         const sol = F.foes.find((f) => f.role === "shoot" || f.role === "shield");
         if (sol) { W.ppos = { x: sol.x, y: sol.y + 3 }; sol.aim = { x: sol.x, y: sol.y + 3 }; sol.face = sol.face || [0, 1]; sol.wind = 0.01; G.updateFight(W, 0.02); t.check(sol.swing > 0, `병사는 예고가 끝나는 순간 치는 몸짓(swing)이 된다 (${sol.role}, swing ${sol.swing})`); sol.cd = 99; sol.swing = 0; sol.rec = 0; }
@@ -3269,9 +3269,12 @@
       G.rebuildMap ? G.rebuildMap(W) : W.onMapChange && W.onMapChange(true);
       const [cx, cy] = [T.x, T.y], M = G.MAP;
       t.check(M.getT(cx + 8, cy - 1) === G.T.PAVE && M.getT(cx + 8, cy + 1) === G.T.PAVE, "넓힌 큰길: 위아래 한 줄씩 더 돌길");
+      t.check(M.block[M.I(cx + 8, cy)] === 1 && M.block[M.I(cx + 8, cy - 1)] === 1 && M.block[M.I(cx, cy - 4)] === 1, "넓힌 큰길과 광장은 네모 블록으로 깔린다");
       const [bx, by] = [B.x, B.y], mx = Math.round((cx + bx) / 2), my = Math.round((cy + by) / 2);
       let paved = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.getT(mx + dx, my + dy) === G.T.PAVE) paved++;
       t.check(paved >= 3, `두 마을 가운데 길에 돌이 깔렸다 (${paved}칸)`);
+      { let bl = 0, bad = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.block[M.I(mx + dx, my + dy)]) bl++; for (let i = 0; i < M.block.length; i++) if (M.block[i] && M.tile[i] === G.T.GRAVEL) bad++;
+        t.check(bl >= 3 && bad === 0, `마찻길도 블록이고, 자갈길에는 블록이 없다 (${bl}칸 · ${bad}칸)`); }
       { const F = Object.values(W.towns).find((u) => /^f\d+$/.test(u.id) && !u.fallen), fd = F && A.allTownDefs(W).find((d) => d.id === F.id), O = fd && fd.roads && W.towns[fd.roads[0]];   /* 새로 선 마을의 길도 지도에 다시 그어진다 */
         if (O) { const R = (W.roads = W.roads || { t: {}, l: {}, work: {}, last: {} }), key = F.id < O.id ? `${F.id}|${O.id}` : `${O.id}|${F.id}`, g0 = R.l[key]; R.l[key] = 3; G.rebuildMap(W);
           const fx = Math.round((F.x + O.x) / 2), fy = Math.round((F.y + O.y) / 2); let fp = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.getT(fx + dx, fy + dy) === G.T.PAVE) fp++;
@@ -3281,6 +3284,7 @@
       for (const n of W.residents(B.id, true).slice(4)) W.die(n, "돌림병으로");
       for (let d = 0; d < 200 && A.linkRoad(W, T.id, B.id) === 3; d++) { W.day++; A._.roadLife(W); }
       t.check(A.linkRoad(W, T.id, B.id) < 3, `사람이 줄자 길이 ${A.ROAD_NAME[A.linkRoad(W, T.id, B.id)]}로 낡았다`);
+      { G.rebuildMap(W); let bl = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.block[M.I(mx + dx, my + dy)]) bl++; t.check(bl === 0, "낡은 길에서는 블록이 걷힌다"); }
       // 저장해도 남는다
       const w2 = A.World.deserialize(JSON.parse(W.serialize()));
       t.check(A.linkRoad(w2, T.id, B.id) === A.linkRoad(W, T.id, B.id), "불러와도 길 등급이 남는다");
@@ -4897,6 +4901,26 @@
       const fc = (e.farm[fx + "," + fy] || {}).crop, got = ps && ps.tiles.some(([x, y]) => x === fx && y === fy);
       t.check(!got || (fc && fc.g === 1 && !(e.rich || {})[fx + "," + fy]), `거름 편 칸에 심은 곡식은 하루 앞선다: ${fc ? fc.g : "안 심음"} (${sow2.text})`);
       G.wsCancel(W);
+    } },
+    { id: "texsets", name: "그림 묶음 (docs/PIXEL_RULES.md 코드로 찍는 도트): 묶음 표에 적힌 그림이 모두 있고 크기가 맞으며, 방 표가 있는 조각만 부르고 가구 표의 가구는 그림이 있다", run(t) {
+      if (typeof require === "undefined") { t.note("브라우저에서는 건너뜀"); return; }
+      const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "tex"), bad = []; let n = 0;
+      const size = (f) => { const b = fs.readFileSync(f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };   /* PNG 머리의 너비 · 높이 */
+      const sets = { props: "props", decor: "decor", furn: "furn", crop: "crop", dev: "dev", obj: "obj", room: "room", "bld/kind": "kinds", "bld/tower": "tower" }, meta = {};
+      for (const [d, j] of Object.entries(sets)) {
+        const f = path.join(dir, d, j + ".json"); if (!fs.existsSync(f)) { bad.push(d + " 표 없음"); continue; }
+        const m = meta[d] = JSON.parse(fs.readFileSync(f, "utf8"));
+        for (const k of Object.keys(m).filter((k) => k[0] !== "_")) {
+          n++; const p = path.join(dir, d, k + ".png"); if (!fs.existsSync(p)) { bad.push(d + "/" + k + " 그림 없음"); continue; }
+          const [w, h] = size(p); if (w !== m[k].w || h !== m[k].h) bad.push(`${d}/${k} ${w}x${h} ≠ ${m[k].w}x${m[k].h}`);
+        }
+      }
+      t.check(!bad.length && n > 150, `묶음 그림 ${n}장${bad.length ? ": " + bad.slice(0, 6).join(", ") : ""}`);
+      const R = meta.room || {}, miss = [];
+      for (const [kind, q] of Object.entries(R._kinds || {})) for (const k of [q.wall && "wall_" + q.wall, q.floor && "floor_" + q.floor, ...(q.deco || []).map((d) => d[0])]) if (k && !R[k]) miss.push(kind + ":" + k);
+      t.check(R._kinds && R.cap && R.front && R.sill && R.side_l && R.side_r && !miss.length, `방 표가 부르는 조각이 다 있다${miss.length ? ": " + miss.join(", ") : ""}`);
+      const O = meta.obj || {}, need = ["fence_post", "fence_l", "fence_r", "fence_v", "gate_shut", "gate_open", "sign", "herb", "herb_small", "shroom", ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => "flower" + i)].filter((k) => !O[k]);
+      t.check(!need.length, `울타리 · 들풀 그림이 다 있다${need.length ? ": " + need.join(", ") : ""}`);
     } },
   ];
 

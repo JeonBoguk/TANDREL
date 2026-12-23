@@ -13,3 +13,4 @@ tools/art_bld/tower_v1/
 audio/src/*.wav
 audio/src/*.mid
 __pycache__/
+tools/dot/out*/

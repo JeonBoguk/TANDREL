@@ -1,0 +1,457 @@
+{
+ "wall_plaster": {
+  "w": 64,
+  "h": 52
+ },
+ "wall_stone": {
+  "w": 64,
+  "h": 52
+ },
+ "wall_plank": {
+  "w": 64,
+  "h": 52
+ },
+ "wall_log": {
+  "w": 64,
+  "h": 52
+ },
+ "wall_brick": {
+  "w": 64,
+  "h": 52
+ },
+ "floor_flag": {
+  "w": 128,
+  "h": 96
+ },
+ "floor_wood": {
+  "w": 128,
+  "h": 96
+ },
+ "floor_temple": {
+  "w": 128,
+  "h": 96
+ },
+ "cap": {
+  "w": 32,
+  "h": 5
+ },
+ "front": {
+  "w": 32,
+  "h": 9
+ },
+ "sill": {
+  "w": 32,
+  "h": 9
+ },
+ "side_l": {
+  "w": 7,
+  "h": 26
+ },
+ "side_r": {
+  "w": 7,
+  "h": 26
+ },
+ "window": {
+  "w": 32,
+  "h": 28
+ },
+ "toolboard": {
+  "w": 46,
+  "h": 27
+ },
+ "window_c": {
+  "w": 36,
+  "h": 30
+ },
+ "arch_window": {
+  "w": 20,
+  "h": 30
+ },
+ "shelf_bottles": {
+  "w": 56,
+  "h": 32
+ },
+ "mug_rack": {
+  "w": 40,
+  "h": 21
+ },
+ "tapestry": {
+  "w": 28,
+  "h": 37
+ },
+ "banner": {
+  "w": 28,
+  "h": 31
+ },
+ "stained_window": {
+  "w": 48,
+  "h": 38
+ },
+ "map_board": {
+  "w": 52,
+  "h": 31
+ },
+ "notice": {
+  "w": 38,
+  "h": 28
+ },
+ "herb_rack": {
+  "w": 44,
+  "h": 25
+ },
+ "thread_shelf": {
+  "w": 58,
+  "h": 29
+ },
+ "shelf_goods": {
+  "w": 56,
+  "h": 32
+ },
+ "picture": {
+  "w": 28,
+  "h": 22
+ },
+ "clock": {
+  "w": 16,
+  "h": 31
+ },
+ "lantern": {
+  "w": 11,
+  "h": 22
+ },
+ "_kinds": {
+  "inn": {
+   "wall": "plaster",
+   "floor": "wood",
+   "deco": [
+    [
+     "picture",
+     0.5,
+     -11
+    ],
+    [
+     "window_c",
+     2,
+     -13
+    ],
+    [
+     "clock",
+     3.5,
+     -13
+    ]
+   ]
+  },
+  "house": {
+   "wall": "plaster",
+   "floor": "wood",
+   "deco": [
+    [
+     "lantern",
+     0.45,
+     -12
+    ],
+    [
+     "window_c",
+     2,
+     -13
+    ],
+    [
+     "herb_rack",
+     3.3,
+     -12
+    ]
+   ]
+  },
+  "tavern": {
+   "wall": "plank",
+   "floor": "wood",
+   "deco": [
+    [
+     "lantern",
+     0.5,
+     -12
+    ],
+    [
+     "shelf_bottles",
+     2,
+     -12
+    ],
+    [
+     "window",
+     4,
+     -12
+    ],
+    [
+     "mug_rack",
+     5.4,
+     -8
+    ],
+    [
+     "lantern",
+     6.6,
+     -12
+    ]
+   ]
+  },
+  "forge": {
+   "wall": "stone",
+   "floor": "flag",
+   "deco": [
+    [
+     "window",
+     2.6,
+     -12
+    ],
+    [
+     "toolboard",
+     4.1,
+     -12
+    ]
+   ]
+  },
+  "temple": {
+   "wall": "plaster",
+   "floor": "temple",
+   "deco": [
+    [
+     "tapestry",
+     1,
+     -13
+    ],
+    [
+     "arch_window",
+     1.85,
+     -13
+    ],
+    [
+     "stained_window",
+     3,
+     -17
+    ],
+    [
+     "arch_window",
+     4.15,
+     -13
+    ],
+    [
+     "tapestry",
+     5,
+     -13
+    ]
+   ]
+  },
+  "guild": {
+   "wall": "log",
+   "floor": "wood",
+   "deco": [
+    [
+     "banner",
+     0.5,
+     -13
+    ],
+    [
+     "map_board",
+     2,
+     -12
+    ],
+    [
+     "notice",
+     4,
+     -12
+    ],
+    [
+     "banner",
+     5.5,
+     -13
+    ]
+   ]
+  },
+  "market": {
+   "wall": "plank",
+   "floor": "wood",
+   "deco": [
+    [
+     "lantern",
+     0.5,
+     -12
+    ],
+    [
+     "shelf_goods",
+     2,
+     -12
+    ],
+    [
+     "window",
+     4,
+     -12
+    ],
+    [
+     "herb_rack",
+     6,
+     -12
+    ]
+   ]
+  },
+  "tailor": {
+   "wall": "plaster",
+   "floor": "wood",
+   "deco": [
+    [
+     "thread_shelf",
+     2,
+     -13
+    ]
+   ]
+  },
+  "tower": {
+   "wall": "tower",
+   "floor": "tower",
+   "deco": [
+    [
+     "window_tall",
+     0.5,
+     -14
+    ],
+    [
+     "flask_shelf",
+     1.53,
+     -13
+    ],
+    [
+     "star_chart",
+     2.92,
+     -14
+    ]
+   ],
+   "deco_up": [
+    [
+     [
+      "wall_books",
+      1,
+      -13
+     ],
+     [
+      "sconce",
+      2.25,
+      -12
+     ],
+     [
+      "window_tall",
+      2.95,
+      -14
+     ],
+     [
+      "sconce",
+      3.65,
+      -12
+     ]
+    ],
+    [
+     [
+      "astrolabe",
+      0.5,
+      -14
+     ],
+     [
+      "moon_window",
+      2,
+      -17
+     ],
+     [
+      "crystal",
+      3.5,
+      -19
+     ]
+    ]
+   ]
+  }
+ },
+ "floor_tower": {
+  "w": 128,
+  "h": 96
+ },
+ "wall_tower": {
+  "w": 64,
+  "h": 52
+ },
+ "star_chart": {
+  "w": 42,
+  "h": 25
+ },
+ "flask_shelf": {
+  "w": 44,
+  "h": 33
+ },
+ "window_tall": {
+  "w": 20,
+  "h": 31
+ },
+ "wall_books": {
+  "w": 62,
+  "h": 21
+ },
+ "sconce": {
+  "w": 11,
+  "h": 27
+ },
+ "moon_window": {
+  "w": 46,
+  "h": 46
+ },
+ "astrolabe": {
+  "w": 22,
+  "h": 27
+ },
+ "crystal": {
+  "w": 14,
+  "h": 28
+ },
+ "window_tall_fire": {
+  "w": 20,
+  "h": 31
+ },
+ "window_tall_frost": {
+  "w": 20,
+  "h": 31
+ },
+ "window_tall_earth": {
+  "w": 20,
+  "h": 31
+ },
+ "window_tall_wind": {
+  "w": 20,
+  "h": 31
+ },
+ "window_tall_verdant": {
+  "w": 20,
+  "h": 31
+ },
+ "window_tall_light": {
+  "w": 20,
+  "h": 31
+ },
+ "crystal_fire": {
+  "w": 14,
+  "h": 28
+ },
+ "crystal_frost": {
+  "w": 14,
+  "h": 28
+ },
+ "crystal_earth": {
+  "w": 14,
+  "h": 28
+ },
+ "crystal_wind": {
+  "w": 14,
+  "h": 28
+ },
+ "crystal_verdant": {
+  "w": 14,
+  "h": 28
+ },
+ "crystal_light": {
+  "w": 14,
+  "h": 28
+ }
+}

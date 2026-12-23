@@ -1,254 +1,254 @@
 {
-"oak0": {
-"w": 89,
-"h": 116,
-"ax": 44,
-"ay": 114,
-"leaf": true
-},
-"oak1": {
-"w": 66,
-"h": 116,
-"ax": 33,
-"ay": 114,
-"leaf": true
-},
-"oak2": {
-"w": 118,
-"h": 116,
-"ax": 59,
-"ay": 114,
-"leaf": true
-},
-"oak3": {
-"w": 87,
-"h": 116,
-"ax": 43,
-"ay": 114,
-"leaf": true
-},
-"oak4": {
-"w": 106,
-"h": 116,
-"ax": 53,
-"ay": 114,
-"leaf": true
-},
-"oak5": {
-"w": 116,
-"h": 116,
-"ax": 58,
-"ay": 114,
-"leaf": true
-},
-"apple0": {
-"w": 87,
-"h": 112,
-"ax": 43,
-"ay": 110,
-"leaf": true
-},
-"apple1": {
-"w": 88,
-"h": 113,
-"ax": 44,
-"ay": 111,
-"leaf": true
-},
-"apple2": {
-"w": 88,
-"h": 112,
-"ax": 44,
-"ay": 110,
-"leaf": true
-},
-"apple3": {
-"w": 88,
-"h": 113,
-"ax": 44,
-"ay": 111,
-"leaf": true
-},
-"apple4": {
-"w": 88,
-"h": 113,
-"ax": 44,
-"ay": 111,
-"leaf": true
-},
-"apple5": {
-"w": 88,
-"h": 113,
-"ax": 44,
-"ay": 111,
-"leaf": true
-},
-"pine0": {
-"w": 70,
-"h": 120,
-"ax": 35,
-"ay": 118,
-"leaf": true
-},
-"pine1": {
-"w": 66,
-"h": 120,
-"ax": 33,
-"ay": 118,
-"leaf": true
-},
-"pine2": {
-"w": 76,
-"h": 120,
-"ax": 38,
-"ay": 118,
-"leaf": true
-},
-"pine3": {
-"w": 83,
-"h": 120,
-"ax": 41,
-"ay": 118,
-"leaf": true
-},
-"pine4": {
-"w": 68,
-"h": 120,
-"ax": 34,
-"ay": 118,
-"leaf": true
-},
-"pine5": {
-"w": 78,
-"h": 120,
-"ax": 39,
-"ay": 118,
-"leaf": true
-},
-"bush0": {
-"w": 38,
-"h": 36,
-"ax": 19,
-"ay": 34,
-"leaf": true
-},
-"bush1": {
-"w": 38,
-"h": 36,
-"ax": 19,
-"ay": 34,
-"leaf": true
-},
-"bush2": {
-"w": 38,
-"h": 36,
-"ax": 19,
-"ay": 34,
-"leaf": true
-},
-"bush3": {
-"w": 39,
-"h": 36,
-"ax": 19,
-"ay": 34,
-"leaf": true
-},
-"bush4": {
-"w": 38,
-"h": 36,
-"ax": 19,
-"ay": 34,
-"leaf": true
-},
-"bush5": {
-"w": 39,
-"h": 36,
-"ax": 19,
-"ay": 34,
-"leaf": true
-},
-"rock0": {
-"w": 31,
-"h": 28,
-"ax": 15,
-"ay": 26,
-"leaf": true
-},
-"rock1": {
-"w": 31,
-"h": 28,
-"ax": 15,
-"ay": 26,
-"leaf": true
-},
-"rock2": {
-"w": 36,
-"h": 28,
-"ax": 18,
-"ay": 26,
-"leaf": true
-},
-"rock3": {
-"w": 21,
-"h": 29,
-"ax": 10,
-"ay": 27,
-"leaf": true
-},
-"rock4": {
-"w": 32,
-"h": 28,
-"ax": 16,
-"ay": 26,
-"leaf": true
-},
-"rock5": {
-"w": 39,
-"h": 28,
-"ax": 19,
-"ay": 26,
-"leaf": true
-},
-"stump0": {
-"w": 29,
-"h": 26,
-"ax": 14,
-"ay": 24,
-"leaf": false
-},
-"stump1": {
-"w": 29,
-"h": 26,
-"ax": 14,
-"ay": 24,
-"leaf": false
-},
-"stump2": {
-"w": 29,
-"h": 26,
-"ax": 14,
-"ay": 24,
-"leaf": false
-},
-"stump3": {
-"w": 31,
-"h": 26,
-"ax": 15,
-"ay": 24,
-"leaf": false
-},
-"stump4": {
-"w": 31,
-"h": 26,
-"ax": 15,
-"ay": 24,
-"leaf": false
-},
-"stump5": {
-"w": 29,
-"h": 26,
-"ax": 14,
-"ay": 24,
-"leaf": false
-}
+ "oak0": {
+  "w": 94,
+  "h": 117,
+  "ax": 47,
+  "ay": 115,
+  "leaf": true
+ },
+ "oak1": {
+  "w": 66,
+  "h": 115,
+  "ax": 33,
+  "ay": 113,
+  "leaf": true
+ },
+ "oak2": {
+  "w": 122,
+  "h": 116,
+  "ax": 60,
+  "ay": 114,
+  "leaf": true
+ },
+ "oak3": {
+  "w": 90,
+  "h": 116,
+  "ax": 44,
+  "ay": 114,
+  "leaf": true
+ },
+ "oak4": {
+  "w": 110,
+  "h": 117,
+  "ax": 55,
+  "ay": 115,
+  "leaf": true
+ },
+ "oak5": {
+  "w": 112,
+  "h": 116,
+  "ax": 50,
+  "ay": 114,
+  "leaf": true
+ },
+ "apple0": {
+  "w": 89,
+  "h": 115,
+  "ax": 45,
+  "ay": 113,
+  "leaf": true
+ },
+ "apple1": {
+  "w": 81,
+  "h": 117,
+  "ax": 38,
+  "ay": 115,
+  "leaf": true
+ },
+ "apple2": {
+  "w": 97,
+  "h": 114,
+  "ax": 47,
+  "ay": 112,
+  "leaf": true
+ },
+ "apple3": {
+  "w": 90,
+  "h": 114,
+  "ax": 45,
+  "ay": 112,
+  "leaf": true
+ },
+ "apple4": {
+  "w": 92,
+  "h": 117,
+  "ax": 45,
+  "ay": 115,
+  "leaf": true
+ },
+ "apple5": {
+  "w": 92,
+  "h": 116,
+  "ax": 43,
+  "ay": 114,
+  "leaf": true
+ },
+ "pine0": {
+  "w": 74,
+  "h": 120,
+  "ax": 36,
+  "ay": 118,
+  "leaf": true
+ },
+ "pine1": {
+  "w": 65,
+  "h": 120,
+  "ax": 31,
+  "ay": 118,
+  "leaf": true
+ },
+ "pine2": {
+  "w": 77,
+  "h": 120,
+  "ax": 39,
+  "ay": 118,
+  "leaf": true
+ },
+ "pine3": {
+  "w": 87,
+  "h": 120,
+  "ax": 42,
+  "ay": 118,
+  "leaf": true
+ },
+ "pine4": {
+  "w": 66,
+  "h": 120,
+  "ax": 32,
+  "ay": 118,
+  "leaf": true
+ },
+ "pine5": {
+  "w": 81,
+  "h": 120,
+  "ax": 37,
+  "ay": 118,
+  "leaf": true
+ },
+ "bush0": {
+  "w": 42,
+  "h": 33,
+  "ax": 20,
+  "ay": 31,
+  "leaf": true
+ },
+ "bush1": {
+  "w": 40,
+  "h": 34,
+  "ax": 21,
+  "ay": 32,
+  "leaf": true
+ },
+ "bush2": {
+  "w": 41,
+  "h": 32,
+  "ax": 21,
+  "ay": 30,
+  "leaf": true
+ },
+ "bush3": {
+  "w": 42,
+  "h": 33,
+  "ax": 20,
+  "ay": 31,
+  "leaf": true
+ },
+ "bush4": {
+  "w": 40,
+  "h": 34,
+  "ax": 21,
+  "ay": 32,
+  "leaf": true
+ },
+ "bush5": {
+  "w": 41,
+  "h": 32,
+  "ax": 21,
+  "ay": 30,
+  "leaf": true
+ },
+ "rock0": {
+  "w": 31,
+  "h": 27,
+  "ax": 15,
+  "ay": 25,
+  "leaf": true
+ },
+ "rock1": {
+  "w": 31,
+  "h": 27,
+  "ax": 15,
+  "ay": 25,
+  "leaf": true
+ },
+ "rock2": {
+  "w": 37,
+  "h": 27,
+  "ax": 18,
+  "ay": 25,
+  "leaf": true
+ },
+ "rock3": {
+  "w": 21,
+  "h": 28,
+  "ax": 10,
+  "ay": 26,
+  "leaf": true
+ },
+ "rock4": {
+  "w": 32,
+  "h": 26,
+  "ax": 16,
+  "ay": 24,
+  "leaf": true
+ },
+ "rock5": {
+  "w": 39,
+  "h": 27,
+  "ax": 19,
+  "ay": 25,
+  "leaf": true
+ },
+ "stump0": {
+  "w": 30,
+  "h": 25,
+  "ax": 14,
+  "ay": 23,
+  "leaf": false
+ },
+ "stump1": {
+  "w": 30,
+  "h": 27,
+  "ax": 15,
+  "ay": 25,
+  "leaf": false
+ },
+ "stump2": {
+  "w": 30,
+  "h": 26,
+  "ax": 14,
+  "ay": 24,
+  "leaf": false
+ },
+ "stump3": {
+  "w": 30,
+  "h": 25,
+  "ax": 15,
+  "ay": 23,
+  "leaf": false
+ },
+ "stump4": {
+  "w": 30,
+  "h": 24,
+  "ax": 14,
+  "ay": 22,
+  "leaf": false
+ },
+ "stump5": {
+  "w": 30,
+  "h": 26,
+  "ax": 15,
+  "ay": 24,
+  "leaf": false
+ }
 }

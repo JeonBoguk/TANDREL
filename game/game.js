@@ -65,6 +65,7 @@
     for (const k of Object.keys(TOWN_POS)) delete TOWN_POS[k];
     for (const t of defs) TOWN_POS[t.id] = t.pos;
     const tile = new Uint8Array(MW * MH), obj = new Uint8Array(MW * MH), solid = new Int16Array(MW * MH).fill(-1);
+    const block = new Uint8Array(MW * MH);   /* 3등급 길(넓힌 큰길 · 마찻길 · 그 마을 광장)이 깔린 칸: 돌길과 같은 칸인데 네모 블록으로 그린다 */
     const I = (x, y) => y * MW + x;
     const inb = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH;
     const setT = (x, y, t) => { if (inb(x, y)) tile[I(x, y)] = t; };
@@ -105,9 +106,9 @@
     for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
       const g = RG.t[town] === undefined ? 2 : RG.t[town], st = g <= 1 ? T.GRAVEL : T.PAVE, half = g >= 3 ? 1 : 0, sq = g >= 3 ? 4 : 3;
       for (let y = cy + TOWN_BOX.y0 - 1; y <= cy + TOWN_BOX.y1 + 1; y++) for (let x = cx + TOWN_BOX.x0 - 1; x <= cx + TOWN_BOX.x1 + 1; x++) setT(x, y, T.GRASS);
-      for (let x = cx + TOWN_BOX.x0; x <= cx + TOWN_BOX.x1; x++) for (let d = -half; d <= half; d++) setT(x, cy + d, st);
-      for (let y = cy + TOWN_BOX.y0; y <= cy + 10; y++) for (let d = -half; d <= half; d++) setT(cx + d, y, st);
-      for (let y = cy - sq; y <= cy + sq; y++) for (let x = cx - sq; x <= cx + sq; x++) setT(x, y, T.PAVE);
+      for (let x = cx + TOWN_BOX.x0; x <= cx + TOWN_BOX.x1; x++) for (let d = -half; d <= half; d++) { setT(x, cy + d, st); if (g >= 3) block[I(x, cy + d)] = 1; }
+      for (let y = cy + TOWN_BOX.y0; y <= cy + 10; y++) for (let d = -half; d <= half; d++) { setT(cx + d, y, st); if (g >= 3) block[I(cx + d, y)] = 1; }
+      for (let y = cy - sq; y <= cy + sq; y++) for (let x = cx - sq; x <= cx + sq; x++) { setT(x, y, T.PAVE); if (g >= 3) block[I(x, y)] = 1; }
       for (let y = cy + FIELD_BOX.y0; y <= cy + FIELD_BOX.y1; y++) for (let x = cx + FIELD_BOX.x0; x <= cx + FIELD_BOX.x1; x++) setT(x, y, T.FIELD);
     }
     // 마을 사이 길
@@ -120,7 +121,7 @@
     }
     /** 길 긋기. 등급(grade) 0 흙길 · 1 자갈길 · 2 돌길 · 3 세 칸 폭 마찻길 */
     const isWet = (x, y) => { const c = getT(x, y); return c === T.WATER || c === T.DEEP || c === T.BRIDGE; };
-    const onRoad = new Uint8Array(MW * MH);
+    const onRoad = new Uint8Array(MW * MH), lay = new Uint8Array(MW * MH); let layId = 0;   /* 이 칸에 마지막으로 길을 그은 차례 (옛 흙길 자리를 가려낸다) */
     const road = (x0, y0, x1, y1, grade = 0, depth = 0) => {
       const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
       const fill = grade === 1 ? T.GRAVEL : grade >= 2 ? T.PAVE : T.DIRT, foot = grade >= 3 ? [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1]] : [[0, 0], [1, 0], [0, 1]];
@@ -137,6 +138,8 @@
           const c = getT(x0 + ox, y0 + oy);
           if (c === T.WATER || c === T.DEEP || c === T.BRIDGE) { if (depth >= 8) setT(x0 + ox, y0 + oy, T.BRIDGE); } // 길 가장자리 칸이 물이면 그대로 둔다 (다리는 위의 곧은 건너기만)
           else if (c !== T.PAVE && c !== T.FIELD && !(fill === T.DIRT && c === T.GRAVEL)) setT(x0 + ox, y0 + oy, fill);
+          if (inb(x0 + ox, y0 + oy) && grade >= 3) block[I(x0 + ox, y0 + oy)] = block[I(x0 + ox, y0 + oy)] || 2;   /* 2 = 마을 밖 */
+          if (inb(x0 + ox, y0 + oy)) lay[I(x0 + ox, y0 + oy)] = layId;
           if (inb(x0 + ox, y0 + oy)) onRoad[I(x0 + ox, y0 + oy)] = 1;   /* 우리 자리가 길을 끊지 않게 (흙길과 맨땅은 같은 흙이라 따로 적는다) */
         }
         if (x0 === x1 && y0 === y1) break;
@@ -148,7 +151,8 @@
     // 마을 사이 길은 마을 한가운데가 아니라 상대 마을 쪽 큰길 끝(어귀)에서 나간다: 마을 안 풀밭을 비스듬히 가로지르는 흙 띠가 생기지 않게
     const gateOf = (a, b) => { const [cx, cy] = TOWN_POS[a], [tx, ty] = TOWN_POS[b], G = [[cx + TOWN_BOX.x0, cy], [cx + TOWN_BOX.x1, cy], [cx, cy + TOWN_BOX.y0], [cx, cy + 10]];
       return G.reduce((p, q) => (dist(...q, tx, ty) < dist(...p, tx, ty) ? q : p)); };
-    for (const [a, b] of ROADS) { const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; road(x0, y0, x1, y1); }   // 처음엔 모두 흙길로. 건물·탑 자리는 이 길로 정한다 (예전 세계와 같은 자리): 탑 자리 등은 이것을 기준으로 정해 길 공사로 건물이 옮겨지지 않는다
+    const gradeOf = (a, b) => RG.l[a < b ? `${a}|${b}` : `${b}|${a}`] || 0;
+    for (const good of [true, false]) for (const [a, b] of ROADS) if (gradeOf(a, b) >= 2 === good) { const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; layId = good ? 1 : 2; road(x0, y0, x1, y1); }   // 처음엔 모두 흙길로. 건물·탑 자리는 이 길로 정한다 (예전 세계와 같은 자리): 탑 자리 등은 이것을 기준으로 정해 길 공사로 건물이 옮겨지지 않는다
     // 건물
     const buildings = [], places = [];
     const inTown = (x, y) => Object.values(TOWN_POS).some(([cx, cy]) => x >= cx + TOWN_BOX.x0 - 1 && x <= cx + TOWN_BOX.x1 + 1 && y >= cy + TOWN_BOX.y0 - 1 && y <= cy + TOWN_BOX.y1 + 1);
@@ -252,10 +256,11 @@
     // 마을 안 흙길 정리: 마을 가운데까지 비스듬히 들어온 길(마을 사이·탑 길)은 지우고, 상대 쪽 큰길 끝(어귀)에서 잇는다.
     // 자리 정하기가 끝난 뒤라 건물·탑 자리는 바뀌지 않는다
     for (const [cx, cy] of Object.values(TOWN_POS)) for (let y = cy + TOWN_BOX.y0; y <= cy + TOWN_BOX.y1; y++) for (let x = cx + TOWN_BOX.x0; x <= cx + TOWN_BOX.x1; x++) if (getT(x, y) === T.DIRT) setT(x, y, T.GRASS);
-    for (const [a, b] of ROADS) { const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1); }
+    layId = 3; for (const [a, b] of ROADS) { const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1); }
     for (const q of places) if (q.kind === "tower") { const bd = buildings[q.b], [tx, ty] = TOWN_POS[bd.town], side = tx < bd.x ? bd.x - 2 : bd.x + 5, G = [[tx + TOWN_BOX.x0, ty], [tx + TOWN_BOX.x1, ty], [tx, ty + TOWN_BOX.y0], [tx, ty + 10]].reduce((p, r) => (dist(...r, side, bd.door[1] + 1) < dist(...p, side, bd.door[1] + 1) ? r : p)); road(side, bd.door[1] + 1, G[0], G[1]); }
     // 길 등급을 덮어 그린다 (자갈·돌·넓힌 마찻길). 건물 자리는 이미 정해졌다
-    for (const [a, b] of ROADS) { const g = RG.l[a < b ? `${a}|${b}` : `${b}|${a}`] || 0; if (g > 0) { const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1, g); } }
+    for (const [a, b] of ROADS) { const g = gradeOf(a, b); if (g > 0) { const [x0, y0] = gateOf(a, b), [x1, y1] = gateOf(b, a); road(x0, y0, x1, y1, g); } }
+    for (let i = 0; i < lay.length; i++) if (lay[i] === 1 && tile[i] === T.DIRT && solid[i] < 0) tile[i] = T.GRASS;   /* 돌을 깐 길 곁에 남은 옛 흙길(마을 한가운데끼리 이은 줄)은 풀밭으로 */
     // 벼랑 부스러기 정리: 마을 터를 네모로 닦고 길을 내며 잘려 남은 가는 벼랑 띠(한두 칸 폭)와 마을 둘레 네 칸 안의 벼랑은 풀밭으로
     for (const [cx, cy] of Object.values(TOWN_POS)) for (let y = cy + TOWN_BOX.y0 - 5; y <= cy + TOWN_BOX.y1 + 5; y++) for (let x = cx + TOWN_BOX.x0 - 5; x <= cx + TOWN_BOX.x1 + 5; x++) if (getT(x, y) === T.CLIFF && solid[I(x, y)] < 0) setT(x, y, T.GRASS);
     for (let pass = 0; pass < 3; pass++) {
@@ -428,7 +433,7 @@
       else if (t === T.WASTE) obj[i] = r < 0.03 ? O.ROCK : 0;
       else if (t === T.SAND) obj[i] = r < 0.01 ? O.ROCK : 0;
     }
-    return { tile, obj, solid, buildings, places, I, getT, inb, creeks, pens, plots, sig: defs.map((t) => t.id).join(",") };
+    return { tile, obj, solid, block, buildings, places, I, getT, inb, creeks, pens, plots, sig: defs.map((t) => t.id).join(",") };
   }
   const REALM = { gx: 0, gy: 0, y1: -1 };   /* 마계 땅의 자리 (buildMap이 채운다) */
   const MAP = buildMap(A.CONTENT.towns);
@@ -675,13 +680,13 @@
   /* 발자국: 막히는 것들이 칸 전체가 아니라 실제로 그려진 땅 위 자리만 막도록 [x0, x1, y0, y1] (칸 안 비율). 그림의 픽셀 크기에서 잰 것.
    *  나무는 줄기, 덤불·바위는 아랫부분, 표지판은 기둥, 울타리는 가로대(세로로 이어지면 기둥 줄), 가구는 그려진 몸통. 없는 것(침대·화덕·천막·유적)은 칸 전체 */
   const OBJ_FOOT = { [O.OAK]: [0.3, 0.7, 0.55, 1], [O.APPLE]: [0.3, 0.7, 0.55, 1], [O.PINE]: [0.36, 0.64, 0.55, 1], [O.BUSH]: [0.12, 0.88, 0.4, 1], [O.ROCK]: [0.1, 0.9, 0.5, 1], [O.SIGN]: [0.38, 0.62, 0.55, 1] };
-  const FURN_FOOT = { bench: [0, 1, 0.38, 0.82], chest: [0.12, 0.88, 0.45, 0.9], barrel: [0.18, 0.82, 0.45, 0.9], counter: [0, 1, 0.4, 0.9], table: [0.06, 0.94, 0.4, 0.82], anvil: [0.12, 0.88, 0.5, 0.85], rack: [0.12, 0.88, 0.25, 0.65], altar: [0, 1, 0.35, 0.9], desk: [0, 1, 0.4, 0.82], crate: [0.12, 0.88, 0.4, 0.9], chair: [0.25, 0.75, 0.4, 0.85], pot: [0.3, 0.7, 0.5, 0.85], basket: [0.18, 0.82, 0.4, 0.85], loom: [0.06, 0.94, 0.35, 0.9], dress: [0.25, 0.75, 0.55, 0.9], mirror: [0.18, 0.82, 0.55, 0.9], sewtable: [0.06, 0.94, 0.4, 0.82], clothrack: [0.06, 0.94, 0.45, 0.85] };
+  const FURN_FOOT = { bench: [0, 1, 0.38, 0.82], chest: [0.12, 0.88, 0.45, 0.9], barrel: [0.18, 0.82, 0.45, 0.9], counter: [0, 1, 0.4, 0.9], table: [0.06, 0.94, 0.4, 0.82], anvil: [0.12, 0.88, 0.5, 0.85], rack: [0.12, 0.88, 0.25, 0.65], staffrack: [0.12, 0.88, 0.25, 0.65], altar: [0, 1, 0.35, 0.9], desk: [0, 1, 0.4, 0.82], crate: [0.12, 0.88, 0.4, 0.9], crate_veg: [0.12, 0.88, 0.4, 0.9], quench: [0.12, 0.88, 0.4, 0.9], chair: [0.25, 0.75, 0.4, 0.85], pot: [0.3, 0.7, 0.5, 0.85], basket: [0.18, 0.82, 0.4, 0.85], loom: [0.06, 0.94, 0.35, 0.9], dress: [0.25, 0.75, 0.55, 0.9], mirror: [0.18, 0.82, 0.55, 0.9], sewtable: [0.06, 0.94, 0.4, 0.82], clothrack: [0.06, 0.94, 0.45, 0.85] };
   /** 막힌 칸의 막는 부분들: [] = 디딜 수 있음, null = 칸 전체가 막힘 */
-  /* 지붕 뒤: 건물 통 그림(game/tex/bld/kind, 두 배 해상도) [그림 높이, 처마 윗변, 지붕 아랫변(열 넷 중 셋은 지붕이 여기까지 내려온다)].
+  /* 지붕 뒤: 건물 통 그림(game/tex/bld/kind, 두 배 해상도) [그림 높이, 처마 윗변, 지붕 아랫변(열 넷 중 셋은 지붕이 여기까지 내려온다)] (여관은 2층집이라 2층 벽 아랫변까지).
    *  밖에서 걸어 들어온 사람은 지붕 아랫변까지 터 안으로 들어갈 수 있다(지붕 뒤에 가린다). 문간 줄(맨 아랫줄)에는 닿지 않는다.
    *  문으로 들어온 사람(건물 안)과는 ppos.roof(지붕 뒤에 선 건물 id)로 가른다. 집은 그림 둘 중 render.js kindSprite와 같은 식으로 고른다 */
-  const BLD_ART = { house_a: [111, 18, 66], house_b: [105, 3, 70], inn: [106, 12, 65], tavern: [130, 17, 40], forge: [135, 10, 56], temple: [156, 40, 57], guild: [149, 0, 51], market: [129, 0, 40] };
-  const BLD_NAMES = { house: ["house_a", "house_b"], inn: ["inn"], tavern: ["tavern"], forge: ["forge"], temple: ["temple"], guild: ["guild"], market: ["market"] };
+  const BLD_ART = { house_a: [116, 13, 56], house_b: [112, 11, 54], inn: [122, 9, 72], tavern: [142, 12, 54], forge: [138, 21, 73], temple: [174, 63, 102], guild: [156, 35, 87], market: [140, 17, 56], tailor: [116, 11, 56] };
+  const BLD_NAMES = { house: ["house_a", "house_b"], inn: ["inn"], tavern: ["tavern"], forge: ["forge"], temple: ["temple"], guild: ["guild"], market: ["market"], tailor: ["tailor"] };
   /** 밖에서 이 건물 터 안으로 들어갈 수 있는 깊이(칸, 터 윗변에서). 0이면 못 들어간다 */
   const roofDepth = (bd) => {
     const ns = BLD_NAMES[bd.kind]; if (!ns) return 0;
@@ -752,12 +757,12 @@
   const FURN = {
     inn: [[0, 1, "bed"], [3, 1, "chest"]],
     tavern: [[0, 1, "barrel"], [1, 1, "counter"], [2, 1, "counter"], [6, 1, "barrel"], [1, 3, "table"], [5, 3, "table"]],
-    forge: [[0, 1, "furnace"], [3, 2, "anvil"], [4, 1, "rack"]],
+    forge: [[0, 1, "furnace"], [1, 1, "hold"], [2, 1, "quench"], [3, 1, "workbench"], [4, 1, "hold"], [3, 2, "anvil"], [0, 3, "crate"]],   /* hold: 옆 칸의 두 칸짜리 가구가 차지한 자리 (걸을 수 없다) */
     temple: [[2, 1, "altar"], [3, 1, "altar"], [1, 3, "bench"], [4, 3, "bench"], [1, 4, "bench"], [4, 4, "bench"]],
     guild: [[1, 2, "desk"], [2, 2, "desk"], [5, 1, "rack"]],
-    market: [[1, 1, "counter"], [2, 1, "counter"], [4, 1, "crate"], [5, 1, "crate"], [0, 2, "barrel"]],
+    market: [[1, 1, "counter"], [2, 1, "counter"], [4, 1, "crate_veg"], [5, 1, "crate"], [0, 2, "barrel"]],
     house: [[0, 1, "bed"], [3, 1, "chest"], [3, 2, "table"]],
-    tower: [[0, 1, "rack"], [1, 1, "desk"], [3, 1, "stairs_up"]],
+    tower: [[0, 1, "staffrack"], [1, 1, "desk"], [3, 1, "stairs_up"]],
     tailor: [[0, 1, "loom"], [1, 1, "dress"], [2, 1, "dress"], [3, 1, "mirror"], [0, 2, "sewtable"], [3, 2, "clothrack"]],   /* 재봉 가게: 베틀 · 마네킹 둘 · 거울 · 재봉 탁자 · 옷걸이 */
   };
   /* 층: FLOORS[건물 종류] = [층마다 { name, furn }]. 0층의 가구는 FURN이다. 같은 자리(건물 칸) 위에 층마다 다른 가구를 그린다.

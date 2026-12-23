@@ -1,1 +1,94 @@
-{"barrel": {"w": 16, "h": 22}, "barrels": {"w": 25, "h": 22}, "crate": {"w": 16, "h": 18}, "crates": {"w": 31, "h": 30}, "planter": {"w": 26, "h": 15}, "pot": {"w": 13, "h": 16}, "bench": {"w": 23, "h": 18}, "woodpile": {"w": 26, "h": 20}, "sacks": {"w": 19, "h": 18}, "shrub": {"w": 21, "h": 20}, "basket": {"w": 14, "h": 14}, "bucket": {"w": 11, "h": 14}, "anvil": {"w": 16, "h": 18}, "grindstone": {"w": 17, "h": 18}, "haybale": {"w": 16, "h": 14}, "wheelbarrow": {"w": 21, "h": 15}, "table": {"w": 19, "h": 17}, "lamppost": {"w": 13, "h": 30}, "noticeboard": {"w": 25, "h": 26}, "dummy": {"w": 16, "h": 26}, "chest": {"w": 15, "h": 15}, "pumpkins": {"w": 17, "h": 13}, "candles": {"w": 11, "h": 15}}
+{
+ "barrel": {
+  "w": 18,
+  "h": 27
+ },
+ "barrels": {
+  "w": 31,
+  "h": 28
+ },
+ "crate": {
+  "w": 20,
+  "h": 21
+ },
+ "crates": {
+  "w": 37,
+  "h": 34
+ },
+ "planter": {
+  "w": 32,
+  "h": 20
+ },
+ "pot": {
+  "w": 16,
+  "h": 21
+ },
+ "bench": {
+  "w": 28,
+  "h": 24
+ },
+ "woodpile": {
+  "w": 29,
+  "h": 24
+ },
+ "sacks": {
+  "w": 23,
+  "h": 22
+ },
+ "shrub": {
+  "w": 26,
+  "h": 23
+ },
+ "basket": {
+  "w": 17,
+  "h": 18
+ },
+ "bucket": {
+  "w": 13,
+  "h": 18
+ },
+ "anvil": {
+  "w": 20,
+  "h": 22
+ },
+ "grindstone": {
+  "w": 21,
+  "h": 23
+ },
+ "haybale": {
+  "w": 20,
+  "h": 16
+ },
+ "wheelbarrow": {
+  "w": 34,
+  "h": 24
+ },
+ "table": {
+  "w": 23,
+  "h": 21
+ },
+ "lamppost": {
+  "w": 16,
+  "h": 37
+ },
+ "noticeboard": {
+  "w": 31,
+  "h": 35
+ },
+ "dummy": {
+  "w": 20,
+  "h": 34
+ },
+ "chest": {
+  "w": 18,
+  "h": 17
+ },
+ "pumpkins": {
+  "w": 21,
+  "h": 17
+ },
+ "candles": {
+  "w": 13,
+  "h": 20
+ }
+}

@@ -274,14 +274,16 @@
   // 버퍼 실제 픽셀(RES배)로 그린다. 칸마다 그 자리(세계 좌표)의 재질 색을 가져오고, 재질 경계는 예전처럼 잡음 섞인 경계로 가른다.
   // 풀은 명암 번호(R)로 저장해 계절 단계로 칠한다(A 254인 칸은 조약돌 등 원래 색).
   const TEXN = ["grass", "dirt", "pave", "pave_ctr", "field", "sand", "water", "waste", "ash", "bld/w_plank", "bld/w_plaster", "bld/w_stone", "bld/w_log", "bld/w_brick", "bld/r_tile", "bld/r_slate", "bld/r_thatch"], TEX = {};
+  const TEXO = ["gravel", "cliff_top", "cliff_face", "bridge_h", "bridge_v", "block"];   /* 있으면 쓰고 없으면 아래 코드 그림 */
   let texLoaded = 0;
-  if (typeof Image !== "undefined" && typeof document !== "undefined") for (const n of TEXN) {
+  if (typeof Image !== "undefined" && typeof document !== "undefined") for (const n of [...TEXN, ...TEXO]) {
     const im = new Image();
     im.onload = () => { const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const x = c.getContext("2d"); x.drawImage(im, 0, 0);
       TEX[n] = { w: im.width, h: im.height, d: x.getImageData(0, 0, im.width, im.height).data }; texLoaded++; };
+    if (TEXO.includes(n)) im.onerror = () => { texLoaded++; };
     im.src = `tex/${n}.png`;
   }
-  const texReady = () => texLoaded === TEXN.length;
+  const texReady = () => texLoaded === TEXN.length + TEXO.length;
   const GRASS32 = {   // [아주 어두움, 그늘(풀잎), 바탕, 밝음] — 참고 그림(B 시안)의 풀처럼 바탕 한 색이 대부분
     봄: ["#5a6630", "#7a7e38", "#9b9540", "#aea654"],
     여름: ["#46592c", "#5e7034", "#78883e", "#8c9a4c"],
@@ -294,15 +296,25 @@
     const R = RES, x0t = ccx * CH - MARG, y0t = ccy * CH - MARG, nT = CH + MARG * 2, W = nT * TS * R, H = W;
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const ctx = c.getContext("2d"), img = ctx.createImageData(W, H), out = img.data;
+    /* 블록 길(MAP.block): 다리는 이어진 것으로 쳐서 다리 앞을 테두리로 막지 않는다 */
+    const isB = (tx, ty) => !!TEX.block && MAP.inb(tx, ty) && MAP.block[MAP.I(tx, ty)] > 0 && RGT(tx, ty) === T.PAVE;
+    /* 블록 길 밑은 둘레의 땅으로 친다: 테두리 밖에 흙이 남지 않게 (흙길·자갈길과 맞닿은 칸은 흙 그대로) */
+    const groundCat = (tx, ty) => { const t = RGT(tx, ty); if (!isB(tx, ty)) return CAT(t);
+      let g = -1; for (let r = 1; r <= 3; r++) for (let q = -r; q <= r; q++) for (let p = -r; p <= r; p++) { if (Math.max(Math.abs(p), Math.abs(q)) !== r || isB(tx + p, ty + q)) continue; const k = CAT(RGT(tx + p, ty + q)); if (k === 1 && r === 1) return 1; if (g < 0 && k !== 1 && k !== 2) g = k === 5 ? 0 : k; }
+      return g < 0 ? 1 : g; };
     const tiles = new Int16Array(nT * nT), cats = new Uint8Array((nT + 2) * (nT + 2));
-    for (let ty = -1; ty <= nT; ty++) for (let tx = -1; tx <= nT; tx++) { const t = RGT(x0t + tx, y0t + ty); cats[(ty + 1) * (nT + 2) + tx + 1] = CAT(t); if (tx >= 0 && ty >= 0 && tx < nT && ty < nT) tiles[ty * nT + tx] = t; }
-    const catAt = (tx, ty) => { tx -= x0t; ty -= y0t; return tx < -1 || ty < -1 || tx > nT || ty > nT ? CAT(RGT(tx + x0t, ty + y0t)) : cats[(ty + 1) * (nT + 2) + tx + 1]; };
+    for (let ty = -1; ty <= nT; ty++) for (let tx = -1; tx <= nT; tx++) { const t = RGT(x0t + tx, y0t + ty); cats[(ty + 1) * (nT + 2) + tx + 1] = groundCat(x0t + tx, y0t + ty); if (tx >= 0 && ty >= 0 && tx < nT && ty < nT) tiles[ty * nT + tx] = t; }
+    const catAt = (tx, ty) => { tx -= x0t; ty -= y0t; return tx < -1 || ty < -1 || tx > nT || ty > nT ? groundCat(tx + x0t, ty + y0t) : cats[(ty + 1) * (nT + 2) + tx + 1]; };
     const smooth = (cc, fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), u = sm3(fx - x0), v = sm3(fy - y0), k = (tx, ty) => (catAt(tx, ty) === cc ? 1 : 0);
       return k(x0, y0) * (1 - u) * (1 - v) + k(x0 + 1, y0) * u * (1 - v) + k(x0, y0 + 1) * (1 - u) * v + k(x0 + 1, y0 + 1) * u * v; };
     // 돌길은 타일 네모 그대로 가르지 않고, 돌길 타일 비중 + 잡음으로 둥글게 (흙 묶음 안에서만)
-    const paveW = (fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), u = sm3(fx - x0), v = sm3(fy - y0), k = (tx, ty) => (RGT(tx, ty) === T.PAVE ? 1 : 0);
+    const paveW = (fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), u = sm3(fx - x0), v = sm3(fy - y0), k = (tx, ty) => (RGT(tx, ty) === T.PAVE && !isB(tx, ty) ? 1 : 0);
       return k(x0, y0) * (1 - u) * (1 - v) + k(x0 + 1, y0) * u * (1 - v) + k(x0, y0 + 1) * (1 - u) * v + k(x0 + 1, y0 + 1) * u * v; };
     const f = new Uint8Array(W * H), pv = new Uint8Array(W * H), gx0 = x0t * TS * R, gy0 = y0t * TS * R;
+    /* 숲 그늘(FLOOR)도 타일 네모로 끊지 않고 흙길처럼 잡음 섞인 경계로 */
+    const anyFloor = tiles.includes(T.FLOOR), shadeF = anyFloor ? new Uint8Array(W * H) : null;
+    const floorW = (fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), u = sm3(fx - x0), v = sm3(fy - y0), k = (tx, ty) => (RGT(tx, ty) === T.FLOOR ? 1 : 0);
+      return k(x0, y0) * (1 - u) * (1 - v) + k(x0 + 1, y0) * u * (1 - v) + k(x0, y0 + 1) * (1 - u) * v + k(x0 + 1, y0 + 1) * u * v; };
     /** 버퍼 픽셀 좌표(세계)의 한 점이 돌길인가: 본 그리기와 같은 규칙 */
     const paveAt = (wx, wy) => {
       const gx = wx / R, gy = wy / R, fx = gx / TS - 0.5, fy = gy / TS - 0.5, n = (ART.fbm(gx / 9, gy / 9, 3) - 0.5) * 0.5;
@@ -319,6 +331,7 @@
       if (smooth(5, fx, fy) + n * 0.6 > 0.5) k = 5;
       if (smooth(2, fx, fy) + n * 0.7 > 0.5) { k = 2; hasWater = true; }
       f[y * W + x] = k;
+      if (anyFloor && k === 0 && floorW(fx, fy) + n > 0.5) shadeF[y * W + x] = 1;
       if (k === 1) { const d1 = smooth(1, fx, fy); if (d1 > 0 && paveW(fx, fy) / d1 + n * 0.4 > 0.5) pv[y * W + x] = 1; }   // 흙 묶음 가운데 돌길 타일 비율로 (흙 띠가 남지 않게)
     }
     const dist = (pred) => { const d = new Int16Array(W * H).fill(99), q = []; for (let i = 0; i < W * H; i++) if (pred(f[i])) { d[i] = 0; q.push(i); }
@@ -341,6 +354,23 @@
       // 틈은 둘레 두 칸 안에 그리는 돌이 있을 때만 (빠진 돌 사이에 틈 줄만 남지 않게)
       for (let i = 0; i < W * H; i++) if (inc[i] === 2) { const x = i % W, y = (i / W) | 0; let k = false; for (let dy = -2; dy <= 2 && !k; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && inc[yy * W + xx] === 1) { k = true; break; } } if (!k) inc[i] = 0; }
     }
+    /* 블록 길 모양: 타일 비중 0.5 선이라 곧은 변은 곧고 모퉁이만 둥글다. bd = 길 끝까지의 거리(1~8): 바깥 줄 · 테두리 돌 · 줄눈 */
+    let bd = null;
+    for (let i = 0; i < nT * nT && !bd; i++) if (tiles[i] === T.PAVE && isB(x0t + (i % nT), y0t + ((i / nT) | 0))) bd = new Uint8Array(W * H);
+    if (bd) {
+      /* 타일마다의 비중. 마을 안은 그대로, 마을 밖 비스듬한 길은 둘레 다섯 칸을 고르게 섞는다 (곧은 길의 폭은 그대로이고 계단진 가장자리만 펴진다) */
+      const N = nT + 2, on = (tx, ty) => (isB(tx, ty) || RGT(tx, ty) === T.BRIDGE ? 1 : 0), F = new Float32Array(N * N);
+      for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) { const tx = x0t + a - 1, ty = y0t + b - 1; let n = 0, town = false, out = false;
+        for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) { n += on(tx + p, ty + q); const m = MAP.inb(tx + p, ty + q) ? MAP.block[MAP.I(tx + p, ty + q)] : 0; if (m === 1) town = true; if (m === 2) out = true; }
+        n /= 25; F[b * N + a] = !town ? n : on(tx, ty) || (out && n > 0.5 ? n : 0); }   /* 마을 어귀: 두 길 사이에 낀 좁은 틈은 메운다 */
+      const k = (tx, ty) => F[(ty - y0t + 1) * N + tx - x0t + 1];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const fx = (gx0 + x + 0.5) / (TS * R) - 0.5, fy = (gy0 + y + 0.5) / (TS * R) - 0.5, a = Math.floor(fx), c0 = Math.floor(fy), u = sm3(fx - a), v = sm3(fy - c0);
+        if (k(a, c0) * (1 - u) * (1 - v) + k(a + 1, c0) * u * (1 - v) + k(a, c0 + 1) * (1 - u) * v + k(a + 1, c0 + 1) * u * v > 0.5) { bd[y * W + x] = 8; inc[y * W + x] = 1; } }
+      const relax = (i, j) => { if (bd[i] > bd[j] + 1) bd[i] = bd[j] + 1; };
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (bd[i]) { relax(i, i - 1); relax(i, i - W); relax(i, i - W - 1); relax(i, i - W + 1); } }
+      for (let y = H - 2; y > 0; y--) for (let x = W - 2; x > 0; x--) { const i = y * W + x; if (bd[i]) { relax(i, i + 1); relax(i, i + W); relax(i, i + W + 1); relax(i, i + W - 1); } }
+    }
+    const KERB = ["#5f554b", "#cabeaa", "#bcae9a", "#bcae9a", "#ae9f8b", "#998b78", "#7c7063"].map(hex2);
     const near = (i, x, y, pred, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && pred(f[yy * W + xx])) return true; } return false; };
     const G = (GRASS32[w.season] || GRASS32.봄).map(hex2), S = TEX;
     const put = (i, r, g, b) => { out[i * 4] = r; out[i * 4 + 1] = g; out[i * 4 + 2] = b; out[i * 4 + 3] = 255; };
@@ -354,6 +384,7 @@
       const i = y * W + x, k = f[i], gx = gx0 + x, gy = gy0 + y, tile = tiles[Math.floor(y / (TS * R)) * nT + Math.floor(x / (TS * R))];
       if (tile === T.BRIDGE) {   // 다리: 물 묶음(CAT 2)에 들지만 물보다 먼저 판자로 그린다
         const vert = RGT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) - 1) === T.BRIDGE || RGT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) + 1) === T.BRIDGE;
+        if (S.bridge_h && S.bridge_v) { samp(vert ? "bridge_v" : "bridge_h", gx, gy, i); continue; }
         const lx = (x >> 1) % TS, ly = (y >> 1) % TS, kk = (vert ? ly : lx) % 4, e = vert ? lx : ly, cw = e === 0 || e === TS - 1 ? Wd[1] : e === 1 || e === TS - 2 ? Wd[3] : kk === 3 ? Wd[2] : kk === 0 ? Wd[6] : Wd[5];
         put(i, cw[0], cw[1], cw[2]); continue;
       }
@@ -366,16 +397,16 @@
         continue;
       }
       if (hasWater && toWater[i] <= 4) { samp("sand", gx, gy, i); if (toWater[i] <= 1) dim(i, 0.8); continue; }   // 물가 모래
-      if (inc[i]) { samp("pave", gx, gy, i); continue; }
-      if (tile === T.FIELD) { samp("field", gx, gy, i); continue; }
-      if (tile === T.BRIDGE) {
-        const vert = RGT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) - 1) === T.BRIDGE || RGT(x0t + Math.floor(x / (TS * R)), y0t + Math.floor(y / (TS * R)) + 1) === T.BRIDGE;
-        const lx = (x >> 1) % TS, ly = (y >> 1) % TS, kk = (vert ? ly : lx) % 4, e = vert ? lx : ly, cw = e === 0 || e === TS - 1 ? Wd[1] : e === 1 || e === TS - 2 ? Wd[3] : kk === 3 ? Wd[2] : kk === 0 ? Wd[6] : Wd[5];
-        put(i, cw[0], cw[1], cw[2]); continue;
+      if (bd && bd[i]) {
+        const d = bd[i]; if (d === 8) { samp("block", gx, gy, i); continue; }
+        const flat = !bd[i - d * W] || !bd[i + d * W], c = d > 1 && d < 7 && ((flat ? gx : gy) % 24 + 24) % 24 === 0 ? KERB[6] : KERB[d - 1]; put(i, c[0], c[1], c[2]); continue;   /* 테두리 돌: 스물네 칸마다 이음매 */
       }
-      if (k === 3) { samp("sand", gx, gy, i); continue; }
-      if (k === 4) { const nn = (ART.fbm(gx / 23, gy / 23, 41) - 0.5) * 6; samp(root.Game.inRealm && root.Game.inRealm(gx / (TS * R) + nn, gy / (TS * R) + nn) ? "ash" : "waste", gx, gy, i); continue; }   /* 마계 땅은 잿빛(tex/ash, tools/art_map/tex_gen.py), 둘레는 잡음으로 섞는다 */
+      if (inc[i]) { samp("pave", gx, gy, i); continue; }
+      if (tile === T.FIELD && k === 1) { samp("field", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); continue; }
+      if (k === 3) { samp("sand", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); continue; }
+      if (k === 4) { const nn = (ART.fbm(gx / 23, gy / 23, 41) - 0.5) * 6; samp(root.Game.inRealm && root.Game.inRealm(gx / (TS * R) + nn, gy / (TS * R) + nn) ? "ash" : "waste", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); continue; }   /* 마계 땅은 잿빛(tex/ash, tools/art_map/tex_gen.py), 둘레는 잡음으로 섞는다 */
       if (k === 1 && tile === T.GRAVEL) {   // 자갈길: 흙 위에 잔돌
+        if (S.gravel) { samp("gravel", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); if (stoneShadow(i, x, y)) dim(i, 0.8); continue; }
         samp("dirt", gx, gy, i); const hh = ART.hash(gx >> 1, gy >> 1, 31);
         if (hh < 0.16) { const pc = TEX.pave, o = ((((gy >> 1) * 7) % pc.h) * pc.w + (((gx >> 1) * 5) % pc.w)) * 4; put(i, hh < 0.05 ? 0x8d : 0xc8, hh < 0.05 ? 0x7c : 0xab, hh < 0.05 ? 0x67 : 0x8b); }
         else if (ART.hash((gx >> 1) - 1, (gy >> 1) - 1, 31) < 0.16) dim(i, 0.85);   // 잔돌 아래 그늘
@@ -384,10 +415,11 @@
       if (k === 1) { samp("dirt", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); if (stoneShadow(i, x, y)) dim(i, 0.8); continue; }   // 흙길: 풀과 닿은 한 칸은 그늘
       if (k === 5) {   // 벼랑: 아래 끝 14칸은 깎아지른 면
         let below = 0; while (below < 16 && y + below + 1 < H && f[(y + below + 1) * W + x] === 5) below++;
+        if (S.cliff_top && S.cliff_face) { if (below < 14) samp("cliff_face", gx, 13 - below, i); else samp("cliff_top", gx, gy, i); if (below && near(i, x, y, (v) => v !== 5, 1)) dim(i, 0.62); continue; }
         const cc = below < 14 ? (below >= 12 ? Cl[4] : below === 0 ? Cl[0] : ART.hash(gx >> 2, gy >> 1, 21) < 0.25 ? Cl[1] : below > 6 ? Cl[3] : Cl[2]) : ART.fbm(gx / 16, gy / 16, 23) > 0.62 ? Cl[5] : Cl[4];
         put(i, cc[0], cc[1], cc[2]); continue;
       }
-      grass(gx, gy, i, tile === T.FLOOR ? 1 : 0);
+      grass(gx, gy, i, anyFloor ? shadeF[i] : 0);
       if (stoneShadow(i, x, y)) dim(i, 0.8);
     }
     ctx.putImageData(img, 0, 0);
@@ -496,7 +528,7 @@
   if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/bld/kind/kinds.json").then((r) => r.json()).then((m) => {
     for (const k of Object.keys(m)) { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const x = c.getContext("2d"); x.drawImage(im, 0, 0); BK.img[k] = x.getImageData(0, 0, im.width, im.height); if (Object.keys(BK.img).length === Object.keys(m).length) BK.meta = m; }; im.src = `tex/bld/kind/${k}.png`; }
   }).catch(() => {});
-  const BK_NAME = { house: ["house_a", "house_b"], inn: ["inn"], tavern: ["tavern"], forge: ["forge"], temple: ["temple"], guild: ["guild"], market: ["market"] };
+  const BK_NAME = { house: ["house_a", "house_b"], inn: ["inn"], tavern: ["tavern"], forge: ["forge"], temple: ["temple"], guild: ["guild"], market: ["market"], tailor: ["tailor"] };
   const SNOW4 = ["#b4c2ca", "#d4dde2", "#eaf0f2", "#ffffff"].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
   /* 건물 그림을 부드럽게: 생성 그림의 검은 테두리·선과 줄이며 남은 검은 점이 바닥의 부드러운 색과 따로 놀았다.
    *  바깥 테두리 → 짙은 갈색 한 색, 안쪽의 아주 어두운 칸 → 둘레 색을 어둡게 한 색, 밝은 칸 사이에 혼자 튀는 어두운 점 → 둘레 색 */
@@ -515,7 +547,8 @@
     }
   }
   function kindSprite(bd, roofKey, snow) {
-    const names = BK_NAME[bd.kind]; if (!BK.meta || !names) return null;
+    if (!BK.meta || !BK_NAME[bd.kind]) return null;
+    const names = BK_NAME[bd.kind].filter((n) => BK.meta[n]); if (!names.length) return null;
     const name = names[(bd.x * 7 + bd.y * 3) % names.length], m = BK.meta[name], d = BK.img[name];
     if (!m || !d) return null;
     const key = `k|${name}|${bd.w}|${roofKey}|${snow ? 1 : 0}`;
@@ -545,7 +578,7 @@
     SPR.set(key, s);
     return s;
   }
-  const CHIMNEY = { house_a: [115.5, 0], house_b: [46, 1], inn: [117, 0], tavern: [199, 0] };   // 그림(game/tex/bld/kind)의 굴뚝 꼭대기 (실제 픽셀)
+  const CHIMNEY = { house_a: [127, 0], house_b: [42.5, 0], inn: [124, 0], tavern: [211.5, 0], tailor: [30.5, 2], forge: [156.5, 1] };   // 그림(game/tex/bld/kind)의 굴뚝 꼭대기 (실제 픽셀)
   /* 해: 시간·날씨로 그림자의 길이·방향·진하기를 정한다. 그림의 명암이 '빛은 왼쪽 위'라 방향은 오른쪽 아래 범위에서만 움직인다.
    * 아침(동쪽 낮은 해)은 오른쪽으로 길게, 한낮은 짧고 진하게, 저녁(서쪽 낮은 해)은 아래로 길게, 해 질 녘엔 보랏빛, 밤과 흐린 날은 옅게.
    * R: 오른쪽으로 뻗는 길이, Dn: 아래로 뻗는 길이(버퍼 픽셀), a: 진하기 배율, dusk: 해 질 녘 정도(0~1), len: 그림자 길이(0 한낮 ~ 1 해 뜰 녘·질 녘) */
@@ -581,11 +614,23 @@
   function texSet(dir) {
     const T = { meta: null, img: {} };
     if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch(`tex/${dir}/${dir}.json`).then((r) => r.json()).then((m) => {
-      for (const k of Object.keys(m)) { const im = new Image(); im.onload = () => { T.img[k] = im; if (Object.keys(T.img).length === Object.keys(m).length) T.meta = m; }; im.src = `tex/${dir}/${k}.png`; }
+      const ks = Object.keys(m).filter((k) => k[0] !== "_");   /* _로 시작하는 열쇠는 그림이 아니라 설정 */
+      for (const k of ks) { const im = new Image(); im.onload = () => { T.img[k] = im; if (Object.keys(T.img).length === ks.length) T.meta = m; }; im.src = `tex/${dir}/${k}.png`; }
     }).catch(() => {});
     return T;
   }
-  const DECOR = texSet("decor"), FURN = texSet("furn"), CROPT = texSet("crop");   /* 가구 · 작물 (docs/PIXEL_RULES.md) */
+  const DECOR = texSet("decor"), FURN = texSet("furn"), CROPT = texSet("crop"), OBJT = texSet("obj"), ROOMT = texSet("room");   /* 가구 · 작물 · 들풀과 울타리 · 방 (docs/PIXEL_RULES.md) */
+  /* 들풀 · 울타리 그림 한 장: 발치 가운데(cx, by)에 세운다. 없으면 false → 예전 그림 */
+  /* 방 그림(tex/room): 벽 · 바닥 · 테두리는 이어 붙이는 조각, _kinds가 건물 종류마다 무엇을 쓰고 벽에 무엇을 거는지 적는다 */
+  const roomOf = (kind) => (ROOMT.meta && ROOMT.meta._kinds && ROOMT.meta._kinds[kind]) || null;
+  const roomPic = (k) => (k && ROOMT.meta && ROOMT.meta[k] ? ROOMT.img[k] : null);
+  function tileFill(b, im, x, y, w, h, ox = x, oy = y) {   /* 그림 im을 (ox, oy)부터 이어 붙여 네모 (x, y, w, h)를 채운다 */
+    const iw = im.width / RES, ih = im.height / RES;
+    b.save(); b.beginPath(); b.rect(x, y, w, h); b.clip();
+    for (let yy = oy; yy < y + h; yy += ih) for (let xx = ox; xx < x + w; xx += iw) if (xx + iw > x && yy + ih > y) b.drawImage(im, xx, yy, iw, ih);
+    b.restore();
+  }
+  const objPic = (b, k, cx, by) => { const m = OBJT.meta && OBJT.meta[k]; if (!m) return false; b.drawImage(OBJT.img[k], Math.round((cx - m.w / RES / 2) * RES) / RES, by - m.h / RES, m.w / RES, m.h / RES); return true; };
   /* 아이템 아이콘 20×20: 받기 전에 만든 아이콘 캔버스는 wait에 두었다가 받으면 다시 그린다 */
   const ITEM_TEX = { img: {}, files: null, wait: new Map() }, ITEM_ALIAS = { spear: "stone_spear", ale: "mead" };
   if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/item/item.json").then((r) => r.json()).then((m) => {
@@ -711,9 +756,9 @@
     wave: [["wave0", 1.8], [0, 2.2], ["wave1", 1.1], [0, 2.6]] };
   const WORK_LEN = Object.fromEntries(Object.entries(WORK_SEQ).map(([k, v]) => [k, v.reduce((a, q) => a + q[1], 0)]));
   const workFrame = (m, t) => { const seq = WORK_SEQ[m]; let x = t % WORK_LEN[m]; for (const [f, d] of seq) { if (x < d) return f; x -= d; } return seq[0][0]; };
-  const WALK8 = [1, "h1", 0, "h3", 3, "h3", 0, "h1"];
-  const RUN4 = ["rA", "rF1", "rB", "rF2"];   // 달리기: 내딛기 A → 뜬 순간 → 내딛기 B → 뜬 순간   // 디딤A → 반걸음A → 서기 → 반걸음B → 디딤B → 반걸음B → 서기 → 반걸음A
-  const TORCHED = ["tavern", "guild", "temple", "tower", "market", "inn", "forge"];   // 밤에 문 양옆에 횃불을 켜는 건물
+  const WALK8 = ["w0", "w1", "w2", "w3", "w4", "w5", "w6", "w7"];   /* 디딤 · 눌림 · 지남 · 올라섬, 그리고 반대 발로 한 번 더 */
+  const RUN8 = ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7"];   /* 디딤 · 눌림 · 밀기 · 뜸, 그리고 반대 발 */
+  const TORCHED = ["temple", "tower"], GLOWS = { tavern: [-0.95, 0.95], guild: [-0.6, 0.6], market: [-0.95, 0.95], inn: [-0.95, 0.95], forge: [-0.6, 2.15] };   /* 밤: 문 양옆 횃불 / 그림에 등 · 화덕이 있는 건물은 그 자리의 빛만 (문에서 칸) */
   const MQ32W = () => { const R = typeof window !== "undefined" ? window : globalThis; return R.MQ32 && R.MQ32.work; };
   function person32(n, L, dir, frame) {
     const key = L.key + "|" + dir + frame;
@@ -898,10 +943,10 @@
       if (ART) this.groundChunks(b, w, x0, x1, y0, y1, e);
       else for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.ground(b, w, x, y, pal, e);
       // 깊이순으로 세울 것들
-      const items = [];
+      const items = [], room = state.showPlayer ? G.insideBuilding(w) : null;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const o = G.objAt(w, x, y);
-        if (o) items.push({ d: y + 0.9, f: () => this.object(b, w, x, y, o, pal) });
+        if (o && !(o === O.DECOR && room && x >= room.x - 1 && x <= room.x + room.w && y >= room.y - 1 && y <= room.y + room.h)) items.push({ d: y + 0.9, f: () => this.object(b, w, x, y, o, pal) });   /* 방 안에서는 그 건물 곁 살림을 그리지 않는다 (벽에 겹친다) */
       }
       // 공동 밭: 마을 농부들이 일한 만큼 이랑이 심기고 자라고 거둬진다 (내가 일군 칸은 내 작물)
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -919,12 +964,12 @@
         items.push({ d: fy + 0.7, f: () => this.crop(b, w, fx, fy, f) });
         if (f.weed) items.push({ d: fy + 0.75, f: () => this.weed(b, fx, fy) });
       }
-      const inBd = state.showPlayer ? G.insideBuilding(w) : null;
+      const inBd = room;
       for (const bd of MAP.buildings) if (bd.x + bd.w >= x0 && bd.x <= x1 && bd.y + bd.h >= y0 && bd.y - 2 <= y1) {
         if (bd === inBd) { // 안에 들어온 건물: 지붕을 걷고 속을 보여 준다
           items.push({ d: -1e9, f: () => this.interior(b, w, bd) });
           items.push({ d: bd.y + 0.02, f: () => this.interior(b, w, bd, true) });
-          for (const f of G.furnitureIn(w, bd)) items.push({ d: f.block ? bd.y + f.ry + 0.8 : -1e8, f: () => this.furniture(b, bd.x + f.rx, bd.y + f.ry, f.type) });
+          for (const f of G.furnitureIn(w, bd)) items.push({ d: f.block ? bd.y + f.ry + 0.8 : f.type === "stairs_up" ? bd.y + 0.03 : -1e8, f: () => this.furniture(b, bd.x + f.rx, bd.y + f.ry, f.type) });
           items.push({ d: bd.y + bd.h + 0.01, f: () => this.frontWall(b, bd, w) });
         } else items.push({ d: bd.y + bd.h - 0.05, f: () => this.building(b, w, bd) });
       }
@@ -1025,7 +1070,7 @@
               const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
               const oflip = w.ppos && w.ppos.x < f.x - 0.1, odir = oflip ? -1 : 1;
               const RP = realmPose(f.sp, { t: this.t, seed: (f.id || 1) * 0.73, mv, flip: oflip, wind: f.wind, swing: f.swing, dash: f.dash, rec: f.rec, hurt: f.hurt, stag: f.stag, rm: f._rm }); f._rm = RP.rm;
-              const n = f.hurt > 0 || f.stag > 0.25 ? "hurt" : f.swing > 0 || f.dash ? "atk1" : f.wind > 0 ? "atk0" : f.rec > 0 ? "atk2" : animAt(mv ? OA.A.walk : OA.A.idle, RP.phase);
+              const n = unitCut(OA.A, f, mv, RP, this.t);
               const frO = OA.F[n] || OA.F.idle0;
               b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 11 * RP.shS, 3, 0, 0, Math.PI * 2); b.fill();
               drawRealmFx(b, f.sp, RP.fx, sx + RP.dx * odir, sy + 1, oflip, this.t, 1);
@@ -1044,7 +1089,7 @@
             const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
             const me = w.ppos, flip = me && me.x < f.x - 0.1, dir = flip ? -1 : 1;
             const P = beastPose(f.sp, { t: this.t, seed: (f.id || f.x || 0) * 1.37, mv, fly: f.fly, flip, wind: f.wind, dash: f.dash, rec: f.rec, hurt: f.hurt, stag: f.stag, bm: f._bm }); f._bm = P.bm;
-            const M = BEASTT.meta[f.sp].f[P.fr], hw = M.w / RES / 2;
+            const M = BEASTT.meta[f.sp].f[BEASTT.meta[f.sp].a ? 0 : P.fr], hw = M.w / RES / 2;
             const rx = Math.max(5, hw * 0.8 * P.shS), ry = f.sp === "b_golem" ? 4 : 3;
             b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, rx, ry - 1, 0, 0, Math.PI * 2); b.fill();
             b.strokeStyle = "rgba(224,72,58,0.85)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy, rx + 2, ry, 0, 0, Math.PI * 2); b.stroke();   /* 적 발밑 붉은 고리 (내 발밑 노란 고리와 짝): 어두운 마계 땅에서 마수가 묻히지 않게 */
@@ -1064,7 +1109,7 @@
             const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
             const me = w.ppos, flip = me && me.x < f.x - 0.1, sdir = flip ? -1 : 1;
             const RP = realmPose(f.sp, { t: this.t, seed: (f.id || 1) * 0.91, mv, flip, wind: f.wind, swing: f.swing, dash: f.dash, rec: f.rec, hurt: f.hurt, stag: f.stag, rm: f._rm }); f._rm = RP.rm;
-            const n = f.hurt > 0 || f.stag > 0.25 ? "hurt" : f.swing > 0 || f.dash ? "atk1" : f.wind > 0 ? "atk0" : f.rec > 0 ? "atk2" : animAt(mv ? AN.A.walk : AN.A.idle, RP.phase);
+            const n = unitCut(AN.A, f, mv, RP, this.t);
             const fr = AN.F[n] || AN.F.idle0;
             b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 1, 6 * RP.shS, 2, 0, 0, Math.PI * 2); b.fill();
             drawRealmFx(b, f.sp, RP.fx, sx + RP.dx * sdir, sy + 1, flip, this.t, 1);
@@ -1158,12 +1203,13 @@
           const dcx = bd.x + bd.w / 2, asleep = bd.kind === "house" && hash(bd.x, bd.y, w.day) > 0.6 && h > 23, [dx, dy] = P(dcx, bd.y + bd.h - 0.2);
           if (!asleep) { lights.push({ x: dx, y: dy, r: bd.kind === "tavern" ? 70 : 38, k: 0.9 * FX.flicker(t * 0.4, bd.x), color: "#ffb860" }); const [mx, my] = P(dcx, bd.y + bd.h - 1.3); lights.push({ x: mx, y: my, r: 30, k: 0.55, color: "#ffc070" }); }
           if (TORCHED.includes(bd.kind)) for (const side of [-1, 1]) { const [tx, ty] = P(dcx + side * 0.95, bd.y + bd.h - 1); this.fires.push([tx / RES, ty / RES + 8, bd.x * 7 + side, "torch"]); }
+          for (const g of GLOWS[bd.kind] || []) { const [tx, ty] = P(dcx + g, bd.y + bd.h - 1); this.fires.push([tx / RES, ty / RES + 8, bd.x * 7 + g, "glow"]); }
         }
         for (const [fx, fy, sd, kind] of this.fires) lights.push({ x: fx * RES, y: fy * RES - (kind ? 16 : 6), r: kind ? 56 : 80, k: FX.flicker(t, sd) * 1.15, color: "#ff8a30" });
         for (const [lx, ly, sd] of this.lamps) lights.push({ x: lx, y: ly, r: 34, k: 0.85 * FX.flicker(t * 0.5, sd), color: "#ffd070" });
         if (this.playerBuf) { const [sx, sy] = this.playerBuf; lights.push({ x: sx * RES, y: sy * RES - 14, r: 56, k: 0.45, color: "#ffb870" }); }
         FX.night(b, RW, RH, dark, lights, "#0e1638");
-        for (const [fx, fy, sd, kind] of this.fires) { if (kind === "torch") FX.torch(b, fx * RES, fy * RES - 14, t, sd); else FX.campfire(b, fx * RES, fy * RES, t, sd); }
+        for (const [fx, fy, sd, kind] of this.fires) { if (kind === "torch") FX.torch(b, fx * RES, fy * RES - 14, t, sd); else if (!kind) FX.campfire(b, fx * RES, fy * RES, t, sd); }
         if (w.season === "여름" && out && dark > 0.25 && !["비", "폭풍"].includes(wk)) FX.fireflies(b, RW, RH, t, ox, oy, dark);
       }
       if (w.day < w.droughtUntil) { b.fillStyle = "rgba(240,170,60,0.08)"; b.fillRect(0, 0, RW, RH); }
@@ -1347,16 +1393,20 @@
             b.drawImage(DECOR.img[it], Math.round((fx - dw / 2) * RES) / RES, Math.round((fy + 1 - dh) * RES) / RES, dw, dh); });
         return;
       }
+      const PIC = { [O.TENT]: "tent", [O.SIGN]: "sign", [O.RUIN]: "ruin", [O.MOUND]: "mound", [O.SHROOM]: "shroom", [O.HERB]: ready ? "herb" : "herb_small", [O.FLOWER]: "flower" + Math.floor(v * 8) }[o];
       const SP = root.Spr16;
       if (SP && [O.HERB, O.SHROOM, O.FLOWER, O.TENT, O.SIGN, O.RUIN, O.MOUND].includes(o)) {
         let s = null;
-        if (o === O.HERB) s = SP.obj(ready ? "herb" : "herbSmall");
+        if ((o === O.SHROOM && !ready) || (o === O.FLOWER && (w.season === "겨울" || !ready))) return;
+        const pic = OBJT.meta && OBJT.meta[PIC];
+        if (pic) s = null;
+        else if (o === O.HERB) s = SP.obj(ready ? "herb" : "herbSmall");
         else if (o === O.SHROOM) { if (!ready) return; s = SP.obj("shroom"); }
         else if (o === O.FLOWER) { if (w.season === "겨울" || !ready) return; s = SP.obj("flower", Math.floor(v * 4)); }
         else s = SP.obj({ [O.TENT]: "tent", [O.SIGN]: "sign", [O.RUIN]: "ruin", [O.MOUND]: "mound" }[o]);
         if (o === O.TENT || o === O.RUIN) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 9, 2.5, 0, 0, Math.PI * 2); b.fill(); }
         if (o === O.TENT) this.fires.push([cx + 13, by + 4, x * 31 + y]);   // 천막 앞 모닥불 (밤에 불을 피운다)
-        b.drawImage(s.c, cx - s.ax, by + 1 - s.ay);
+        if (pic) objPic(b, PIC, cx, by + 2); else b.drawImage(s.c, cx - s.ax, by + 1 - s.ay);
         if (o === O.RUIN) { const lt = G.ext(w).looted || {}; if (lt[MAP.I(x, y)] === undefined && Math.floor(this.t * 2 + x) % 4 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 4, by - 13, 1, 1); b.fillRect(cx + 3, by - 12, 3, 1); b.fillRect(cx + 4, by - 11, 1, 1); } }
         if (o === O.MOUND && Math.floor(this.t * 2 + y) % 3 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 2, by - 7, 1, 1); }
         return;
@@ -1367,7 +1417,9 @@
         b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 8, 2.5, 0, 0, Math.PI * 2); b.fill();
         if (di) { const dw = di.width / RES, dh = di.height / RES; b.drawImage(di, Math.round((cx - dw / 2) * RES) / RES, by + 2 - dh, dw, dh); return; }   /* 장식 그림처럼 RES 2 밀도 */
         devPaint((ox, oy, w2, h2, col) => { b.fillStyle = col; b.fillRect(sx0 + ox, sy0 + oy, w2, h2); }, DEV_OBJ()[o], this.t); return; }   /* 마을 발전 그림 */
+      if (o === O.MONUMENT && OBJT.meta && OBJT.meta.monument) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx + 1, by + 1, 9, 2, 0, 0, Math.PI * 2); b.fill(); objPic(b, "monument", cx, by + 2); return; }
       if (o === O.REST || o === O.MONUMENT) { this.restProp(b, w, x, y, o, cx, by, v); return; }
+      if (o === O.GATE && objPic(b, G.gateOpen(w, G.gateTown(x, y)) ? "gate_open" : "gate_shut", cx, by + 2)) return;
       if (ART && o === O.GATE) {   /* 우리 문 (docs/RANCH.md 4-1): 닫히면 널문, 열리면 문짝이 안쪽으로 젖혀진다 */
         const Wd = ART.RAMP.wood, R = (ox, oy, w2, h2, c) => { b.fillStyle = c; b.fillRect(sx + ox, by + oy, w2, h2); };
         if (!G.gateOpen(w, G.gateTown(x, y))) {
@@ -1380,6 +1432,11 @@
       if (ART && o === O.FENCE) {
         const Wd = ART.RAMP.wood, R = (ox, oy, w2, h2, c) => { b.fillStyle = c; b.fillRect(sx + ox, by + oy, w2, h2); };
         const F = (dx, dy) => [O.FENCE, O.GATE].includes(G.objAt(w, x + dx, y + dy)), up = F(0, -1), dn = F(0, 1), lf = F(-1, 0), rt = F(1, 0), lone = !up && !dn && !lf && !rt;
+        if (OBJT.meta && OBJT.meta.fence_post) {   /* 그림 조각: 왼 가로대 · 오른 가로대 · 남북 가로대 · 기둥 */
+          if (lf || lone) objPic(b, "fence_l", cx - 4, by + 2); if (rt || lone) objPic(b, "fence_r", cx + 4, by + 2);
+          if (dn) objPic(b, "fence_v", cx, by + 2 + TS - 5); else objPic(b, "fence_post", cx, by + 2);   /* 남쪽으로 이어지는 칸은 기둥 머리까지 든 세로 조각 */
+          return;
+        }
         const rail = (x0, w2) => { R(x0, -10, w2, 3, "#2a2226"); R(x0, -5, w2, 3, "#2a2226"); R(x0, -9, w2, 1, Wd[5]); R(x0, -4, w2, 1, Wd[5]); };
         if (lf || lone) rail(0, 8); if (rt || lone) rail(8, 8);   /* 가로대는 이웃 울타리 쪽으로만: 모서리 · 문 옆에서 삐져나오지 않게 */
         if (dn) { R(7, -9, 2, TS, "#2a2226"); R(7.5, -9, 1, TS, Wd[4]); }   /* 남북으로 이어진 칸: 위에서 본 가는 가로대가 다음 기둥까지 (기둥보다 가늘게) */
@@ -1540,6 +1597,13 @@
       this._w = w;
       const sty = G.styleOf(w, bd), [sx, sy] = this.toBuf(bd.x, bd.y), Wd = bd.w * TS, Hd = bd.h * TS, wall = sty.wall || WALL[bd.kind] || WALL.house;
       if (wallOnly) return this.backWall(b, bd, sx, sy, Wd, Hd, wall);
+      const RM = roomOf(bd.kind), fim = RM && roomPic("floor_" + RM.floor);
+      if (fim) {
+        tileFill(b, fim, sx, sy + TS, Wd, Hd - TS);
+        b.fillStyle = "rgba(24,14,16,0.45)"; b.fillRect(sx, sy + TS, Wd, 1); b.fillStyle = "rgba(24,14,16,0.2)"; b.fillRect(sx, sy + TS + 1, Wd, 1.5);   /* 벽 밑 그늘 */
+        const cp = sty.floor && sty.floor[0]; if (cp) { b.fillStyle = INK16; b.fillRect(sx + 7.5, sy + TS + 5.5, Wd - 15, Hd - TS - 11); b.fillStyle = cp; b.fillRect(sx + 8, sy + TS + 6, Wd - 16, Hd - TS - 12); b.fillStyle = shade(cp, 0.25); b.fillRect(sx + 10, sy + TS + 8, Wd - 20, 1); b.fillRect(sx + 10, sy + Hd - 9, Wd - 20, 1); }
+        return;
+      }
       if (ART) { // 널마루(또는 돌바닥): 4px 널 줄, 이음매가 엇갈린다
         const stone = !sty.floor && (bd.kind === "temple" || bd.kind === "forge" || bd.kind === "tower"), R = stone ? ART.RAMP.stone : ART.RAMP.wood, carpet = sty.floor && sty.floor[0];
         for (let y = TS; y < bd.h * TS; y++) for (let k = 0; k < Wd; k++) {
@@ -1555,6 +1619,16 @@
       b.fillStyle = "rgba(0,0,0,0.12)"; for (let ry = 1; ry < bd.h; ry++) b.fillRect(sx, sy + ry * TS, Wd, 1);
     }
     backWall(b, bd, sx, sy, Wd, Hd, wall) {
+      const RM = roomOf(bd.kind), wk = this._w && G.styleOf(this._w, bd).wallKey, wim = RM && RM.wall && (roomPic("wall_" + wk) || roomPic("wall_" + RM.wall));
+      if (wim) {   /* 벽 조각(높이 52) + 벽걸이, 양옆 벽 · 위 테두리 */
+        tileFill(b, wim, sx, sy - 10, Wd, TS + 10);
+        const FL = this._w && G.floorOf ? G.floorOf(this._w, bd) : 0;   /* 위층 벽걸이는 deco_up[층-1] */
+        for (const [k, tx, dy = 0] of (FL ? (RM.deco_up || [])[FL - 1] : RM.deco) || []) { const im = roomPic(k + "_" + bd.el) || roomPic(k); if (im) b.drawImage(im, Math.round((sx + tx * TS - im.width / RES / 2) * RES) / RES, sy + dy / RES, im.width / RES, im.height / RES); }
+        const L = roomPic("side_l"), R2 = roomPic("side_r"), cap = roomPic("cap");
+        if (L) tileFill(b, L, sx - L.width / RES, sy - 10, L.width / RES, Hd + 11); if (R2) tileFill(b, R2, sx + Wd, sy - 10, R2.width / RES, Hd + 11);
+        if (cap) { const e = L ? L.width / RES : 0; tileFill(b, cap, sx - e, sy - 10 - cap.height / RES, Wd + e * 2, cap.height / RES); }
+        return;
+      }
       if (ART) {
         const K = BKIND[bd.kind] || BKIND.house, M = ART.MAT[(this._w && G.styleOf(this._w, bd).wallKey) || K.wall] || ART.MAT.plaster, Tm = ART.MAT.timber, Gl = ART.MAT.glass;
         for (let y = -10; y < TS; y++) for (let k = 0; k < Wd; k++) {
@@ -1603,6 +1677,12 @@
       b.fillStyle = shade(wall, -0.35); b.fillRect(sx - 2, sy - 10, 2, Hd + 12); b.fillRect(sx + Wd, sy - 10, 2, Hd + 12);
     }
     frontWall(b, bd, w) {
+      const RM = roomOf(bd.kind), fr = RM && RM.wall && roomPic("front"), sill = roomPic("sill");
+      if (fr && sill) {   /* 앞벽 윗면 조각과 문지방 */
+        const [fx, fy] = this.toBuf(bd.x, bd.y), W2 = bd.w * TS, y0 = fy + bd.h * TS - 1, e = roomPic("side_l") ? roomPic("side_l").width / RES : 0, h2 = fr.height / RES, d0 = Math.round((W2 - TS) / 2), up = G.floorOf && G.floorOf(w, bd) > 0;
+        tileFill(b, fr, fx - e, y0, W2 + e * 2, h2); if (!up) b.drawImage(sill, fx + d0, y0, sill.width / RES, sill.height / RES);
+        return;
+      }
       if (ART) {
         const [sx, sy] = this.toBuf(bd.x, bd.y), Wd = bd.w * TS, Hd = bd.h * TS, dx = Math.round((Wd - TS) / 2), St = ART.MAT.stone;
         if (G.floorOf && G.floorOf(w, bd) > 0) { b.fillStyle = INK16; b.fillRect(sx - 2, sy + Hd - 3, Wd + 4, 5); b.fillStyle = St[3]; b.fillRect(sx - 2, sy + Hd - 2, Wd + 4, 3); b.fillStyle = St[5]; b.fillRect(sx - 2, sy + Hd - 2, Wd + 4, 1); return; } // 위층: 문이 없는 벽
@@ -1617,12 +1697,14 @@
     }
     /** 가구 한 칸 (타일 좌표) */
     furniture(b, x, y, type) {
+      if (type === "hold") return;   /* 옆 칸의 큰 가구가 차지한 자리 */
       const [sx, sy] = this.toBuf(x, y), R = (ox, oy, w2, h2, c) => { b.fillStyle = (ART && FMAP[c]) || c; b.fillRect(sx + ox, sy + oy, w2, h2); };
       const T = FURN.meta && FURN.meta[type] ? FURN : DECOR.meta && DECOR.meta[type] ? DECOR : null;
       if (T) {   /* 그림이 있으면 그림: 바닥에 붙는 깔개 · 내려가는 계단은 칸 가운데, 나머지는 칸 아래에 세운다. 1.5배로 키우되 한 칸(15) 너비를 넘지 않게: 옆 가구 · 벽과 겹치지 않도록 */
-        const m = T.meta[type], k = Math.min(1.5, 15 * RES / m.w), dw = m.w / RES * k, dh = m.h / RES * k, flat = type === "rug" || type === "stairs_down";
-        const dx = Math.round((sx + 8 - dw / 2) * RES) / RES, dy = Math.round((flat ? sy + 8 - dh / 2 : sy + 14 - dh) * RES) / RES;
-        if (!flat) { b.fillStyle = C.shadow; b.fillRect(dx + 1, sy + 12, Math.max(4, dw - 2), 3); }
+        const m = T.meta[type], k = m.x1 ? 1 : Math.min(1.5, 15 * RES / m.w), dw = m.w / RES * k, dh = m.h / RES * k, flat = type === "rug" || type === "stairs_down";
+        const dx = Math.round((sx + 8 + (m.dx || 0) / RES - dw / 2) * RES) / RES, dy = Math.round((flat ? sy + 8 - dh / 2 : sy + 14 - dh) * RES) / RES;
+        if (!flat && !m.x1) { b.fillStyle = C.shadow; b.fillRect(dx + 1, sy + 12, Math.max(4, dw - 2), 3); }
+        if (!flat && m.x1) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(dx + dw / 2 + 1, sy + 14, dw / 2, 2, 0, 0, Math.PI * 2); b.fill(); }
         b.drawImage(T.img[type], dx, dy, dw, dh);
         return;
       }
@@ -2020,10 +2102,10 @@
       if (this.lamps && !L.kid) { let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); } if (pr === "lantern" || L.held === "lantern") this.lamps.push([sx * RES - 9, sy * RES - 15, n.id]); }
       if (ART && ART.personFrame32) { // 32×48 (판 40×56, 발끝 (20, 55)): 버퍼 해상도 그대로 찍는다
         const busy = isPlayer && (this.castT > 0 || this.swing > 0 || this.actT > 0 || this.pickT > 0);
-        const HP = humanPose({ t: this.t, seed: (n && n.id || 0) * 1.17 + 0.5, moving, running: !!(state && state.running), isPlayer, work: !!(state && state.work && !L.kid), busy, flash: !!(state && state.flash), dir: dir || "down", hm: n && n._hm });
+        const HP = humanPose({ wx: sx + (this.camQx || 0) / RES, wy: sy + (this.camQy || 0) / RES, t: this.t, seed: (n && n.id || 0) * 1.17 + 0.5, moving, running: !!(state && state.running), isPlayer, work: !!(state && state.work && !L.kid), busy, flash: !!(state && state.flash), dir: dir || "down", hm: n && n._hm });
         if (n) n._hm = HP.hm;
         let pDir = HP.dir;
-        let frame = moving ? (state && state.running && MQ32W() ? RUN4[HP.walkIdx % 4] : WALK8[HP.walkIdx % 8]) : 0;   // 연속 위상 걸음 8컷 · 달리기 4컷
+        let frame = moving ? (state && state.running && MQ32W() ? RUN8[HP.walkIdx % 8] : WALK8[HP.walkIdx % 8]) : 0;   // 연속 위상 걸음 8컷 · 달리기 8컷
         if (isPlayer && (pDir === "left" || pDir === "right")) this.lastHDir = pDir;
         if (isPlayer && this.castT > 0 && MQ32W()) {   // 마법 시전: cast0(영창) → cast2(증폭) → cast1(방출)
           const p = Math.max(0, Math.min(1, 1 - this.castT / 0.45));
@@ -2121,7 +2203,7 @@
       if (BEASTT.meta && BEASTT.meta[sn]) {   /* 들판 동물 · 가축 시트: 종별 보행 · 뜀 · 풀 뜯기/쪼기 · 호흡 · 피격 밀림 */
         const mv = Math.abs(a.vx) + Math.abs(a.vy) > 0.2, vr = a.vari ?? a.id, fl = flip < 0, dir = fl ? -1 : 1;
         const P = beastPose(sn, { t: this.t, seed: vr * 1.13, mv, flip: fl, hurt: a.hurt, state: a.state, cd: a.cd, isFarm: !!a.sheet, bm: a._bm }); a._bm = P.bm;
-        const M = BEASTT.meta[sn].f[P.fr];
+        const M = BEASTT.meta[sn].f[BEASTT.meta[sn].a ? 0 : P.fr];
         b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, Math.max(3, M.w / RES / 2.4 * P.shS), 2, 0, 0, Math.PI * 2); b.fill();
         drawBeastFx(b, P.fx, sx + P.dx * dir, sy + 1, fl, this.t);
         drawBeast(b, sn, P.fr, sx + P.dx * dir, sy + 1 + P.dy, fl, a.hurt > 0, vr, this, P.rig);
@@ -2495,6 +2577,15 @@
   if (typeof fetch !== "undefined" && typeof Image !== "undefined") for (const k of ["s_spear", "s_archer", "s_shield", "s_shaman", "o_fire", "o_frost", "o_storm", "o_shadow", "o_wind", "boss_lord"]) fetch(`tex/realm/anim/${k}.json`).then((r) => r.json()).then((m) => {
     const im = new Image(); im.onload = () => { const F = {}; for (const f of m.frames) F[f.name] = f; ANIMT[k] = { im, F, A: m.anims }; }; im.src = `tex/realm/anim/${k}.png`;
   }).catch(() => {});
+  /** 병사 · 간부의 지금 칸 이름. 표에 wind · swing · rec 차례가 있으면 여러 칸으로 잇고(마지막 칸에 머문다) 없으면 atk0 · atk1 · atk2 한 칸씩 */
+  function unitCut(A, f, mv, RP, t) {
+    const k = f.hurt > 0 || f.stag > 0.25 ? "hurt" : f.swing > 0 || f.dash ? "swing" : f.wind > 0 ? "wind" : f.rec > 0 ? "rec" : "", rm = RP.rm || (RP.rm = {});
+    if (rm.cutK !== k) { rm.cutK = k; rm.cutT = t; }
+    if (k === "hurt") return "hurt";
+    if (!k) return animAt(mv ? A.walk : A.idle, RP.phase);
+    const q = A[k]; if (!q) return { swing: "atk1", wind: "atk0", rec: "atk2" }[k];
+    let u = t - rm.cutT; for (const [n, d] of q) { if (u < d) return n; u -= d; } return q[q.length - 1][0];
+  }
   /** 움직임 시트의 칸 하나를 발자리 (fx, fy)에, flip이면 좌우를 뒤집어 (ghostAlpha < 1이면 잔상) */
   function drawAnim(b, AN, fr, fx, fy, flip, flash, view, ghostAlpha) {
     const im = flash ? view.whiteFlash(AN.im) : AN.im, fw = fr.w / RES, fh = fr.h / RES, ox = fr.ax / RES;
@@ -2635,7 +2726,9 @@
 
     /* 연속 보행 · 호흡 위상 (개체별 생체 템포 드리프트 적용) */
     const tempo = isPlayer ? 1.0 : hm.tempoMod;
-    if (moving) hm.walkP = (hm.walkP + dt * (running ? 12 : 10) * tempo) % 1000;
+    if (o.wx !== undefined && dt > 0) { const v = hm.wx === undefined ? 0 : Math.min(8, Math.hypot(o.wx - hm.wx, o.wy - hm.wy) / TS / dt); hm.wx = o.wx; hm.wy = o.wy; hm.spd = moving ? (hm.spd ? hm.spd + (v - hm.spd) * Math.min(1, dt * 6) : v) : 0; }
+    const pace = hm.spd === undefined ? (running ? 16 : 10) : running ? clamp(hm.spd * 3, 13, 17) : clamp(hm.spd * 5.3, 7, 13);   /* 초당 컷: 한 바퀴(8컷)에 걷기 한 칸 반, 달리기 두 칸 반 */
+    if (moving) hm.walkP = (hm.walkP + dt * pace * tempo) % 1000;
     hm.breathP = (hm.breathP + dt * 0.42 * tempo) % 1000;
 
     /* 작업 중 자연스러운 숨고르기 (3~5초 작업 후 0.8~1.5초 휴식) */
@@ -2884,20 +2977,20 @@
     b_bat:         { hx: 0.58, rx: 0.38, ly: 0.72, kind: "fly",    walkHz: 2.8, runHz: 3.6, breathHz: 2.20 },
     b_spider:      { hx: 0.62, rx: 0.32, ly: 0.58, kind: "spider", walkHz: 3.2, runHz: 4.4, breathHz: 0.55 },
     b_golem:       { hx: 0.32, rx: 0.68, ly: 0.65, kind: "biped",  walkHz: 1.25, runHz: 1.7, breathHz: 0.34 },
-    f_wolf:        { hx: 0.62, rx: 0.28, ly: 0.66, kind: "quad",   walkHz: 2.1, runHz: 3.0, breathHz: 0.50 },
-    f_boar:        { hx: 0.64, rx: 0.24, ly: 0.70, kind: "quad",   walkHz: 2.3, runHz: 3.3, breathHz: 0.48 },
-    f_deer:        { hx: 0.58, rx: 0.26, ly: 0.66, kind: "quad",   walkHz: 1.9, runHz: 2.9, breathHz: 0.42 },
+    f_wolf:        { hx: 0.62, rx: 0.28, ly: 0.66, kind: "quad",   walkHz: 2.9, runHz: 3.0, breathHz: 0.50 },
+    f_boar:        { hx: 0.64, rx: 0.24, ly: 0.70, kind: "quad",   walkHz: 2.56, runHz: 3.3, breathHz: 0.48 },
+    f_deer:        { hx: 0.58, rx: 0.26, ly: 0.66, kind: "quad",   walkHz: 2.4, runHz: 2.9, breathHz: 0.42 },
     f_rabbit:      { hx: 0.58, rx: 0.28, ly: 0.72, kind: "hop",    walkHz: 2.0, runHz: 3.0, breathHz: 0.62 },
     f_chicken:     { hx: 0.56, rx: 0.28, ly: 0.74, kind: "bird",   walkHz: 2.3, runHz: 3.4, breathHz: 0.58 },
-    l_cow:         { hx: 0.66, rx: 0.22, ly: 0.68, kind: "quad",   walkHz: 1.35, runHz: 2.1, breathHz: 0.36 },
-    l_sheep:       { hx: 0.66, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 1.75, runHz: 2.6, breathHz: 0.42 },
-    l_sheep_shorn: { hx: 0.64, rx: 0.24, ly: 0.66, kind: "quad",   walkHz: 1.85, runHz: 2.7, breathHz: 0.44 },
-    l_pig:         { hx: 0.64, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 2.0, runHz: 2.9, breathHz: 0.46 },
+    l_cow:         { hx: 0.66, rx: 0.22, ly: 0.68, kind: "quad",   walkHz: 1.0, runHz: 2.1, breathHz: 0.36 },
+    l_sheep:       { hx: 0.66, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 1.4, runHz: 2.6, breathHz: 0.42 },
+    l_sheep_shorn: { hx: 0.64, rx: 0.24, ly: 0.66, kind: "quad",   walkHz: 1.4, runHz: 2.7, breathHz: 0.44 },
+    l_pig:         { hx: 0.64, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 1.6, runHz: 2.9, breathHz: 0.46 },
     /* 새끼 가축: 어미와 같은 몸 비율, 걸음은 조금 잦게 */
     l_chick:       { hx: 0.56, rx: 0.28, ly: 0.74, kind: "bird",   walkHz: 2.8, runHz: 3.8, breathHz: 0.70 },
-    l_calf:        { hx: 0.66, rx: 0.22, ly: 0.68, kind: "quad",   walkHz: 1.7, runHz: 2.6, breathHz: 0.44 },
-    l_lamb:        { hx: 0.66, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 2.1, runHz: 3.0, breathHz: 0.50 },
-    l_piglet:      { hx: 0.64, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 2.4, runHz: 3.3, breathHz: 0.54 },
+    l_calf:        { hx: 0.66, rx: 0.22, ly: 0.68, kind: "quad",   walkHz: 1.33, runHz: 2.6, breathHz: 0.44 },
+    l_lamb:        { hx: 0.66, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 1.87, runHz: 3.0, breathHz: 0.50 },
+    l_piglet:      { hx: 0.64, rx: 0.22, ly: 0.72, kind: "quad",   walkHz: 2.1, runHz: 3.3, breathHz: 0.54 },
   };
   const BEAST_VAR = new Map();
   function beastVariant(im, f, sp, rig) {
@@ -2988,6 +3081,20 @@
     BEAST_VAR.set(key, hit);
     return hit;
   }
+  /** 움직임 표 a에서 지금 컷 번호를 고른다. 되풀이: idle(숨) · walk · run · fly(걸음 위상) · chew(뜯기) · wind(예고). 한 번: look · sniff · swish · shift · threat · graze(숙이기) · strike · settle. 한 장: hurt */
+  function beastCut(A, bm, o) {
+    const loop = (q, u) => q[Math.min(q.length - 1, Math.floor((((u % 1) + 1) % 1) * q.length))], once = (q, u) => q[Math.max(0, Math.min(q.length - 1, Math.floor(u * q.length)))];
+    bm.strT = o.activeStrike ? (bm.strT || 0) + o.dt : 0; bm.winT = bm.windW > 0.18 ? (bm.winT || 0) + o.dt : 0; bm.grzT = bm.grazeW > 0.2 ? (bm.grzT || 0) + o.dt : 0;
+    if (o.isHurt && A.hurt) return A.hurt[0];
+    if (o.activeStrike && A.strike) return once(A.strike, bm.strT / (0.075 * A.strike.length));
+    if (bm.strikeW > 0.18 && A.settle) return once(A.settle, 1 - bm.strikeW);
+    if (bm.windW > 0.18 && A.wind) { const n = Math.floor(bm.winT / 0.1); return n < A.wind.length ? A.wind[n] : A.wind[A.wind.length - 1 - (Math.floor(bm.winT / 0.14) % Math.min(2, A.wind.length))]; }
+    if (o.fly && A.fly) return loop(A.fly, o.gp);
+    if (bm.moveW > 0.3) { if (bm.runW > 0.55 && A.run) return loop(A.run, o.gp); if (A.walk) return loop(A.walk, o.gp); }
+    if (bm.grazeW > 0.2 && A.graze) { const n = Math.floor(bm.grzT / 0.1); return n < A.graze.length ? A.graze[n] : A.chew ? loop(A.chew, (bm.grzT - A.graze.length * 0.1) / (o.chew * A.chew.length)) : A.graze[A.graze.length - 1]; }
+    if (A[bm.idleAct]) return once(A[bm.idleAct], o.actU);
+    return A.idle ? loop(A.idle, bm.breathP) : 0;
+  }
   /** 연속 가중치 · 스프링 기반 모션 믹서: 엔티티 상태(o.bm)를 매 프레임 부드럽게 적분하여 자연스러운 동작 전환과 믹싱을 만든다 */
   function beastPose(sp, o) {
     const t = o.t || 0, seed = o.seed || 0, mv = !!o.mv, fly = !!o.fly || sp === "b_bat";
@@ -3016,7 +3123,7 @@
     const kWind = 1 - Math.exp(-dt * (wind > 0 ? 9.0 : 8.0));
     const activeStrike = dash || rec > 0.28 || (o.state === "chase" && o.cd > 0.55);
     const kStrike = 1 - Math.exp(-dt * (activeStrike ? 14.0 : 5.5));
-    const wantGraze = !mv && !fly && wind <= 0 && !activeStrike && hurt <= 0 && (sp === "f_chicken" || o.isFarm) && Math.floor(t * (o.isFarm ? 0.22 : 0.55) + seed) % 3 === 0;
+    const wantGraze = !mv && !fly && wind <= 0 && !activeStrike && hurt <= 0 && (o.isFarm || ["f_chicken", "f_deer", "f_rabbit", "f_boar"].includes(sp)) && Math.floor(t * (o.isFarm ? 0.22 : 0.55) + seed) % 3 === 0;
     const kGraze = 1 - Math.exp(-dt * (wantGraze ? 4.5 : 6.0));
 
     bm.moveW = lerp(bm.moveW, mv ? 1 : 0, kMove);
@@ -3211,6 +3318,11 @@
     if (rec > 0 && rec <= 0.28 && bm.atkVar === 2 && sp !== "b_golem") { ghost = 1; dy -= 1 * S; hdx = -1; shS = 0.92; }
     if (bm.turnT > 0 && !fly) { tdy = Math.min(2, tdy + 1); hdx = 1; }
 
+    const AT = BEASTT.meta && BEASTT.meta[sp] && BEASTT.meta[sp].a;
+    if (AT) {   /* 컷마다 따로 그린 시트 (docs/PIXEL_RULES.md 움직임 표): 관절을 밀지 않고 컷만 고른다 */
+      const cut = beastCut(AT, bm, { t, dt, gp, actU, fly, isHurt, activeStrike, chew: sp === "f_chicken" ? 0.16 : 0.3 });
+      return { fr: cut, rig: null, dx: Math.round(dx * RES) / RES, dy: fly ? Math.round(dy * RES) / RES : 0, shS: fly ? shS : 1, fx, ghost, atkVar: bm.atkVar, idleAct: bm.idleAct, bm };
+    }
     const rig = [
       clamp(Math.round(hdx), -1, 1),
       clamp(Math.round(hdy), -1, 1),
@@ -3255,7 +3367,7 @@
     const f = M.f[k % M.f.length], vc = rig ? beastVariant(im0, f, name, rig) : null;
     const src = vc ? vc.c : im0, im = flash && view.whiteFlash ? view.whiteFlash(src) : src;
     const sx0 = vc ? 0 : f.x, sy0 = vc ? 0 : f.y, sw = vc ? vc.w : f.w, sh = vc ? vc.h : f.h;
-    const w = sw / RES, h = sh / RES, ox = (vc ? vc.ax : f.ax) / RES, oy = (vc ? vc.ay : f.h) / RES;
+    const w = sw / RES, h = sh / RES, ox = (vc ? vc.ax : f.ax) / RES, oy = (vc ? vc.ay : f.ay) / RES;   /* ay가 h보다 크면 그만큼 떠 있는 컷 (뜀 · 도약) */
     b.save();
     if (ghostAlpha !== undefined && ghostAlpha < 1) b.globalAlpha = ghostAlpha;
     if (flip) { b.translate(Math.round(fx * RES) / RES, 0); b.scale(-1, 1); b.drawImage(im, sx0, sy0, sw, sh, -ox, Math.round((fy - oy) * RES) / RES, w, h); }

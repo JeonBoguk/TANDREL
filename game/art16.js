@@ -883,7 +883,7 @@ const RIG_UV_POSES = {
   crouch0: { hip_dx: -2.6, spine_low: 16, spine_up: 32,  head: 2,  hipR: 62, knR: 98, hipL: 46,  knL: 86, shR: 46,   elR: 8,  shL: 34,   elL: 14, squash: 1.05, hem_lag: 1.2 },
   crouch1: { hip_dx: -2.0, spine_low: 15, spine_up: 28,  head: 0,  hipR: 48, knR: 80, hipL: 34,  knL: 68, shR: 22,   elR: 26, shL: 16,   elL: 24, squash: 1.03, hem_lag: 0.8 },
   wave0:   { hip_dx: 0.0,  spine_low: 2,  spine_up: 3,   head: 0,  hipR: 4,  knR: 6,  hipL: -4,  knL: 6,  shR: 62,   elR: 22, shL: -6,   elL: 12, squash: 1.0,  hem_lag: 0.0 },
-  wave1:   { hip_dx: 0.2,  spine_low: 3,  spine_up: 5,   head: -2, hipR: 6,  knR: 8,  hipL: -4,  knL: 8,  shR: 118,  elR: 48, shL: -8,   elL: 14, squash: 1.0,  hem_lag: 0.0 },
+  wave1:   { hip_dx: 0.2,  spine_low: 3,  spine_up: 5,   head: -2, hipR: 6,  knR: 8,  hipL: -4,  knL: 8,  shR: 74,   elR: 50, shL: -8,   elL: 14, squash: 1.0,  hem_lag: 0.0 },
   pray0:   { hip_dx: -0.4, spine_low: 4,  spine_up: 8,   head: 3,  hipR: 4,  knR: 8,  hipL: -4,  knL: 8,  shR: 42,   elR: 62, shL: 38,   elL: 60, squash: 1.0,  hem_lag: 0.0 },
   pray1:   { hip_dx: -0.6, spine_low: 6,  spine_up: 12,  head: 4,  hipR: 6,  knR: 10, hipL: -4,  knL: 10, shR: 46,   elR: 68, shL: 42,   elL: 66, squash: 1.01, hem_lag: 0.0 },
   read0:   { hip_dx: -0.2, spine_low: 4,  spine_up: 9,   head: 5,  hipR: 4,  knR: 6,  hipL: -4,  knL: 6,  shR: 44,   elR: 48, shL: 40,   elL: 46, squash: 1.0,  hem_lag: 0.0 },
@@ -900,11 +900,199 @@ const RIG_UV_POSES = {
   raise1:  { hip_dx: 0.6,  spine_low: -6, spine_up: -12, head: -3, hipR: 12, knR: 14, hipL: -12, knL: 14, shR: 148,  elR: 14, shL: 132,  elL: 16, squash: 0.97, hem_lag: -0.6 },
 };
 
+// ============================================================ 걸음 8컷(w0~w7) · 달리기 8컷(r0~r7)
+/* 서 있는 조각(마네킹 · 옷 · 머리)을 부위로 나눠 컷마다 옮겨 다시 겹친다. 다리와 옆모습 팔만 아래 글자 그림으로 새로 찍는다. 옷 · 머리 · 모자 · 도안은 서 있는 그림 그대로라 사람이 바뀌지 않는다.
+ * 걸음: 0 디딤 · 1 눌림 · 2 지나감 · 3 솟음, 4~7은 발을 바꿔 되풀이. 달리기: 0 디딤 · 1 눌림 · 2 밀기 · 3 뜸, 4~7은 발을 바꿔 되풀이.
+ * 글자: 4~7 바지(짙음→밝음) · W X Y 신발 · a 안쪽 선 · 0~3 소매 · A~D 살 · g 소맷단. 줄마다 [왼쪽 끝 x, 글자], 빈 줄은 0. 바깥 선은 찍을 때 두른다 */
+const EDGE = "#1c1418", TRIM = "#dcac44";
+// 옆모습 다리 하나의 여덟 자세 (38줄부터). 디딘 발(0~3)은 컷마다 네다섯 칸씩 고르게 뒤로 간다
+const LEG_S = [
+  [[16, "556666"], [16, "556666"], [17, "556666"], [17, "556666"], [18, "556666"], [19, "556666"], [20, "56666"], [21, "56666"], [22, "55666"], [23, "56665"], [23, "55666"], [24, "56666"], [24, "55665"], [25, "55aaYXXY"], [27, "XXXXX"], [26, "WXXXW"], [27, "XX"]],
+  [[16, "556666"], [17, "556666"], [17, "556666"], [18, "556666"], [19, "56666"], [20, "56666"], [21, "56667"], [21, "56667"], [22, "55666"], [22, "55666"], [22, "55666"], [22, "55666"], [22, "55666"], [22, "55555"], 0, [22, "WYYYYX"], [22, "WWXYYYY"]],
+  [[16, "556666"], [16, "556666"], [16, "556666"], [16, "556666"], [17, "56666"], [17, "56666"], [17, "55666"], [17, "55666"], [17, "55666"], [17, "55666"], [17, "55666"], [17, "55666"], [17, "55666"], [17, "55555"], 0, [17, "WYYYYX"], [17, "WWXYYYY"]],
+  [[16, "556666"], [16, "556666"], [16, "56666"], [15, "56666"], [15, "56666"], [15, "56666"], [14, "55666"], [14, "55666"], [14, "55666"], [13, "55666"], [13, "55666"], [12, "55666"], [12, "55555"], 0, [12, "WXXXX"], [12, "WWXXYYX"], [14, "WWXYYX"]],
+  [[16, "556666"], [15, "556666"], [15, "556666"], [15, "55666"], [14, "55666"], [14, "55666"], [13, "55666"], [13, "55666"], [12, "55666"], [11, "555666"], [11, "55566"], [11, "a5556"], [9, "XXa555"], [9, "XXX"], [10, "XXX"], [11, "WXX"], [12, "XXX"]],
+  [[16, "556666"], [16, "556666"], [16, "556666"], [16, "556666"], [16, "556666"], [15, "5566666"], [15, "5566666"], [14, "5556666"], [13, "555666"], [12, "555666"], [11, "55556"], [10, "Xa555"], [9, "XXXa"], [9, "XXXX"], [10, "WXXX"], [12, "WXX"]],
+  [[16, "556666"], [16, "5566666"], [17, "556666"], [17, "5566666"], [18, "5566667"], [18, "5556667"], [19, "555667"], [18, "555666"], [17, "555666"], [16, "555666"], [16, "55566"], [15, "5555"], [14, "Xaaa"], [14, "WXXXYX"], [14, "WWXXXYY"]],
+  [[16, "556666"], [17, "556666"], [17, "5566666"], [18, "556666"], [19, "556666"], [20, "56666"], [21, "56666"], [21, "56667"], [22, "55666"], [22, "55666"], [23, "5566"], [23, "555a.YX"], [24, "55aaYXX"], [25, "XXXXXY"], [25, "WXXXX"], [26, "WWX"]],
+];
+// 정면 다리 하나(보는 사람 왼쪽, 40줄부터). 앞으로 나온 발은 화면 아래, 뒤에 남은 발은 위에. 오른쪽 다리는 x를 40에서 뺀다
+const LEG_D = [
+  [[15, "6665"], [15, "6665"], [15, "6665"], [14, "66665"], [14, "67665"], [14, "67665"], [14, "67665"], [14, "66665"], [14, "66665"], [14, "66665"], [14, "66655"], [14, "55555"], 0, [13, "XYYXXW"], [13, "YYYXXW"]],
+  [[15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [14, "66665"], [14, "67665"], [14, "67665"], [14, "67665"], [14, "66665"], [14, "66665"], [14, "66655"], [14, "55555"], 0, [13, "XXXXWW"], [13, "YYYXXW"]],
+  [[15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "5555"], 0, [14, "XXXW"], [13, "YYYXW"]],
+  [[15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6655"], [15, "5555"], 0, [14, "XXXW"], [14, "YYXW"]],
+  [[15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6655"], [16, "6555"], [16, "5555"], [16, "5554"], [16, "5544"], 0, [15, "XXXW"], [16, "XWW"]],
+  [[15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6655"], [16, "6555"], [16, "5555"], [16, "5554"], [16, "5544"], 0, [16, "XXW"], [16, "XWW"]],
+  [[15, "6665"], [15, "6665"], [15, "6666"], [14, "67665"], [14, "67665"], [14, "67665"], [14, "66655"], [15, "5555"], [15, "5544"], 0, [14, "XXXW"], [14, "YXXW"]],
+  [[15, "6665"], [15, "6665"], [15, "6665"], [14, "66665"], [14, "67665"], [14, "67665"], [14, "66665"], [14, "66665"], [14, "66655"], [14, "55555"], 0, [13, "XYYXXW"], [13, "YYYYXW"], [13, "WXXWW"]],
+];
+// 뒷모습 다리 하나(왼쪽, 40줄부터). 앞으로 간 발은 화면 위로 멀어지고, 뒤에 남은 발은 아래에서 뒤꿈치가 들린다. 오른쪽 다리는 x를 39에서 뺀다
+const LEG_U = [
+  [[14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5665"], [14, "5555"], 0, [13, "WYXWW"], [13, "YXXWW"]],
+  [[14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5665"], [14, "5665"], [14, "5555"], 0, [13, "WYXWW"], [13, "YXXWW"]],
+  [[14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5665"], [14, "5555"], 0, [13, "WYXWW"], [13, "YXXWW"]],
+  [[14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5665"], [14, "5555"], 0, [13, "WYXWW"], [13, "YXXWW"]],
+  [[14, "5666"], [14, "5666"], [14, "56665"], [14, "56665"], [14, "56665"], [14, "56665"], [14, "56665"], [14, "56665"], [14, "56655"], [14, "5555"], 0, [14, "XYXW"], [14, "XXXW"], [14, "WXWW"], [14, "WWW"]],
+  [[14, "5666"], [14, "5666"], [14, "56665"], [14, "56665"], [14, "56665"], [14, "56655"], [14, "55555"], 0, [14, "XYXW"], [14, "XXXW"], [14, "XXXW"], [14, "WWWW"]],
+  [[14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5665"], [14, "5665"], [14, "5555"], 0, [14, "XXXW"], [14, "WWWW"]],
+  [[14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5665"], [14, "5555"], 0, [13, "WYXWW"], [13, "WXXWW"]],
+];
+// 달리는 다리(옆 · 정면 · 뒤). 줄은 몸에 붙어 함께 오르내린다: 0 디딤 · 1 눌림 · 2 밀기 · 3 뜸 · 4 접음 · 5 무릎 내기 · 6 무릎 높이 · 7 뻗음
+const RUN_S = [
+  [[16, "556666"], [17, "556666"], [17, "5566666"], [18, "5566666"], [20, "556666"], [21, "556667"], [22, "556667"], [22, "556667"], [23, "55666"], [23, "55666"], [24, "55666"], [24, "55666"], [24, "55555"], 0, [24, "WYYYYX"], [24, "WWXYYYY"]],
+  [[16, "556666"], [17, "556666"], [18, "5566666"], [19, "5566667"], [20, "5566667"], [20, "5556667"], [20, "555666"], [19, "555666"], [19, "55566"], [18, "55566"], [18, "55566"], [18, "55555"], 0, [18, "WYYYYX"], [18, "WWXYYYY"]],
+  [[16, "556666"], [15, "556666"], [15, "556666"], [15, "55666"], [14, "55666"], [14, "55666"], [13, "55666"], [13, "55666"], [12, "55666"], [11, "555666"], [11, "55566"], [11, "a5556"], [9, "XXa555"], [9, "XXX"], [10, "XXX"], [11, "WXX"], [12, "XXX"]],
+  [[16, "556666"], [15, "556666"], [15, "556666"], [14, "556666"], [14, "55666"], [13, "55666"], [11, "5556666"], [8, "555556666"], [6, "a5555566"], [4, "XXa5555"], [4, "XXXa"], [4, "XXX"], [5, "WXX"], [6, "WX"]],
+  [[16, "556666"], [16, "556666"], [16, "556666"], [16, "556666"], [16, "556667"], [15, "5566667"], [12, "5555566667"], [9, "a55555555666"], [7, "XXa5555555"], [6, "XXXa"], [6, "XXXX"], [7, "WXX"]],
+  [[16, "556666"], [17, "5566666"], [18, "55666666"], [19, "55666667"], [19, "555666667"], [19, "555566667"], [19, "55555666"], [18, "555555"], [17, "55555"], [15, "a5555"], [14, "XXa5"], [13, "XXXXa"], [13, "WXXXX"], [14, "WWXXX"]],
+  [[16, "5566666"], [17, "5566666666"], [18, "55666666667"], [19, "55566666667"], [21, "555566667"], [24, "555666"], [24, "55566"], [24, "55566"], [24, "55566"], [24, "55555"], 0, [24, "WXXYYX"], [24, "WWXXXYY"]],
+  [[16, "556666"], [17, "5566666"], [18, "5566666"], [20, "5566666"], [21, "5566667"], [23, "556667"], [24, "556667"], [25, "55666"], [26, "55666"], [27, "5566"], [27, "5556.YX"], [28, "55aYXX"], [29, "XXXXY"], [29, "WXXX"], [30, "WX"]],
+];
+const RUN_D = [
+  [[15, "6665"], [15, "6665"], [14, "66665"], [14, "67665"], [14, "67665"], [14, "67665"], [14, "66665"], [14, "66665"], [14, "66665"], [14, "66655"], [14, "55555"], 0, [13, "XYYXXW"], [13, "YYYXXW"]],
+  [[15, "6665"], [14, "66665"], [14, "67665"], [14, "67665"], [14, "67665"], [14, "66655"], [15, "6665"], [15, "6665"], [15, "6655"], [15, "5555"], 0, [14, "XXXW"], [13, "YYYXW"]],
+  [[15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "5555"], [15, "5554"], 0, [14, "XXXW"], [15, "XWW"]],
+  [[15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "5555"], [16, "5554"], [16, "5544"], 0, [16, "XWW"], [16, "WWW"]],
+  [[15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6665"], [15, "6655"], [15, "5554"], 0, [15, "WWWW"], [16, "WWW"]],
+  [[15, "6665"], [14, "66665"], [14, "67665"], [14, "67665"], [14, "66665"], [14, "66655"], [15, "5544"], 0, [15, "XXW"], [15, "XWW"]],
+  [[14, "66665"], [14, "67775"], [14, "67775"], [14, "66665"], [14, "55555"], [15, "5554"], [15, "5544"], 0, [14, "XXXW"], [14, "YXXW"], [14, "WWWW"]],
+  [[15, "6665"], [15, "6665"], [14, "66665"], [14, "67665"], [14, "67665"], [14, "67665"], [14, "67665"], [14, "66665"], [14, "55555"], 0, [13, "XYYXXW"], [13, "YYYYXW"], [13, "WXXWW"]],
+];
+const RUN_U = [
+  [[14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5665"], [14, "5555"], 0, [13, "WYXWW"], [13, "YXXWW"]],
+  [[14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5665"], [14, "5555"], 0, [13, "WYXWW"], [13, "YXXWW"]],
+  [[14, "5666"], [14, "5666"], [14, "56665"], [14, "56665"], [14, "56665"], [14, "56665"], [14, "56665"], [14, "56665"], [14, "56655"], [14, "5555"], 0, [14, "XYXW"], [14, "XXXW"], [14, "WXWW"], [14, "WWW"]],
+  [[14, "5666"], [14, "5666"], [14, "56665"], [14, "56665"], [14, "56665"], [14, "55555"], 0, [14, "XYXW"], [14, "XYXW"], [14, "XXXW"], [14, "WWWW"]],
+  [[14, "56665"], [14, "56665"], [14, "56665"], [14, "55555"], 0, [14, "XYXW"], [14, "XYYW"], [14, "XYXW"], [14, "WXXW"], [14, "WWW"]],
+  [[14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5665"], [14, "5555"], 0, [14, "XXXW"], [14, "XXWW"], [14, "WWWW"]],
+  [[14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5555"], 0, [14, "WYXW"], [14, "WWWW"]],
+  [[14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5666"], [14, "5665"], [14, "5555"], 0, [13, "WYXWW"], [13, "WXXWW"]],
+];
+// 옆모습 팔(27줄부터): 뒤로 끝 b2 · 뒤로 반 b1 · 늘어뜨림 n · 앞으로 반 f1 · 앞으로 끝 f2. hand: 쥔 자리
+const ARM_S = {
+  b2: { hand: [10, 38], rows: [[17, "2332"], [16, "123321"], [15, "1233321"], [14, "12333210"], [13, "12333210"], [12, "12332210"], [11, "12332110"], [10, "12322100"], [10, "1222110"], [10, "000010"], [8, "CDD0"], [8, "CDDC"], [8, "BCCC"], [9, "BB"]] },
+  b1: { hand: [15, 40], rows: [[17, "2332"], [17, "123321"], [16, "1233210"], [16, "1233210"], [15, "1233210"], [15, "1233210"], [14, "1233210"], [14, "1233210"], [14, "1232210"], [14, "122210"], [13, "000000"], [13, "CDDC"], [13, "CDDC"], [13, "BCCC"], [14, "BB"]] },
+  n: { hand: [20, 40], rows: [[18, "2332"], [17, "123321"], [17, "123321"], [17, "0123321"], [17, "0123321"], [17, "0123321"], [17, "0123321"], [18, "0123321"], [18, "0123321"], [18, "0122210"], [18, "000000"], [19, "CDDC"], [19, "CDDC"], [19, "BCCC"], [20, "BB"]] },
+  f1: { hand: [25, 39], rows: [[18, "2332"], [17, "123321"], [17, "0123321"], [17, "0123321"], [18, "0123321"], [18, "0123321"], [19, "0123321"], [19, "0123321"], [20, "0123321"], [20, "0012221"], [21, "000110"], [23, "CDDC"], [23, "BDDC"], [23, "BCCC"], [24, "BB"]] },
+  f2: { hand: [28, 38], rows: [[18, "2332"], [17, "1233321"], [17, "0123332"], [18, "0123332"], [19, "0123332"], [20, "0123332"], [21, "0123332"], [22, "0123321"], [23, "012321"], [24, "01100"], [25, "00DDC"], [26, "CDDC"], [26, "BCCC"], [27, "BB"]] },
+};
+// 로브 소매: 넓게 벌어지고 금빛 단
+const ARM_R = {
+  b2: { hand: [9, 38], rows: [[17, "2332"], [16, "123321"], [15, "1233321"], [14, "12333210"], [13, "123333210"], [12, "123333210"], [11, "1233332210"], [10, "12333322100"], [9, "123333221100"], [8, "g12332211000"], [8, "gg122211000"], [7, "CDgg1110"], [7, "CDDCgg0"], [7, "BCCC"], [8, "BB"]] },
+  b1: { hand: [14, 40], rows: [[17, "2332"], [17, "123321"], [16, "1233210"], [16, "1233210"], [15, "12333210"], [14, "123333210"], [13, "1233332210"], [13, "1233332210"], [12, "12333322100"], [12, "12233221100"], [11, "g1222211000"], [11, "gggg110000"], [12, "CDDgggg"], [12, "CDDC"], [13, "BCC"]] },
+  n: { hand: [19, 41], rows: [[18, "2332"], [17, "123321"], [17, "0123321"], [17, "0123321"], [17, "0123321"], [17, "0123321"], [16, "01233321"], [16, "01233321"], [16, "01233321"], [16, "011223321"], [16, "001122210"], [16, "ggggggggg"], [18, "CDDC"], [18, "CDDC"], [19, "BCC"]] },
+  f1: { hand: [25, 40], rows: [[18, "2332"], [17, "123321"], [17, "0123321"], [17, "0123332"], [17, "01233321"], [17, "011233321"], [17, "0112333321"], [18, "0112333321"], [18, "00112333321"], [19, "0011233321"], [19, "0001122221g"], [20, "00011gggg"], [21, "gggg.DC"], [24, "CDDC"], [24, "BCC"]] },
+  f2: { hand: [30, 38], rows: [[18, "2332"], [17, "1233321"], [17, "0123332"], [17, "01233332"], [18, "01233332"], [18, "011233321"], [18, "0011233321"], [19, "001123332g"], [19, "000112332g"], [20, "00011222gD"], [21, "0001122gDDC"], [22, "0001gggCDDC"], [23, "gggg.BCCC"]] },
+};
+// 달리는 팔: 팔꿈치를 굽혀 앞뒤로 친다
+const ARM_Q = {
+  b2: { hand: [17, 36], rows: [[17, "2332"], [14, "12333321"], [12, "1233333210"], [11, "1233332100"], [10, "123332100"], [10, "0233210"], [10, "0123320"], [11, "012332"], [12, "0012DDC"], [13, "000CDC"], [16, "BCB"]] },
+  b1: { hand: [20, 36], rows: [[17, "2332"], [16, "123321"], [15, "1233321"], [14, "1233321"], [13, "1233210"], [12, "1233210"], [12, "1233321"], [12, "01233332"], [13, "001233DDC"], [14, "00011CCB"], [19, "BB"]] },
+  n: { hand: [25, 36], rows: [[18, "2332"], [17, "123321"], [17, "123321"], [16, "0123321"], [16, "0123321"], [16, "0123321"], [16, "0123332"], [16, "01233332"], [17, "0012332DDC"], [19, "00110CCB"], [24, "BB"]] },
+  f1: { hand: [27, 32], rows: [[18, "2332"], [17, "123321"], [17, "0123321"], [17, "0123321"], [18, "0123332.DD"], [19, "0123332DDC"], [20, "012332CCB"], [21, "0011100"]] },
+  f2: { hand: [29, 30], rows: [[18, "2332"], [17, "1233321....DD"], [17, "0123332...1DDC"], [18, "0123332.22DCC"], [19, "012333321CB"], [20, "012333210"], [21, "0112210"], [22, "00110"]] },
+};
+/* 로브로 달릴 때: 같은 팔에 벌어진 소맷단을 단다 */
+const bell = (a) => { const g = a.rows.map((r) => [...".".repeat(r[0]) + r[1]]), top = [...a.rows.keys()].filter((k) => /[A-D]/.test(a.rows[k][1]))[0]; while (g.length < 14) g.push([]);
+  const low = {}; g.forEach((r, k) => r.forEach((c, x) => { if (/[0-3]/.test(c) && k >= top - 1) low[x] = k; }));
+  for (const x in low) { const k = low[x]; for (const [q, c] of [[1, "1"], [2, "g"]]) if (!g[k + q][x] || g[k + q][x] === ".") { while (g[k + q].length <= x) g[k + q].push("."); g[k + q][x] = c; } }
+  return { hand: a.hand, rows: g.map((r) => { const x = r.findIndex((c) => c !== "."); return x < 0 ? 0 : [x, r.slice(x).join("")]; }) }; };
+const ARM_QR = Object.fromEntries(Object.entries(ARM_Q).map(([k, a]) => [k, bell(a)]));
+// 정면 · 뒷모습 팔: 서 있는 팔 그림의 줄을 골라 옮긴다. src 그림 줄(29줄부터 차례로) · dx 안쪽으로. 화면 가까이 나온 팔은 길고 안쪽으로, 멀어진 팔은 짧게
+const ARM_FB = {
+  near2: { src: [29, 30, 31, 32, 33, 34, 35, 35, 36, 37, 38, 39, 40, 41, 42], dx: [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2] },
+  near1: { src: [29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42], dx: [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1] },
+  mid: { src: [29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42], dx: [] },
+  far1: { src: [29, 30, 31, 32, 34, 35, 36, 37, 38, 39, 40, 41, 42], dx: [] },
+  runNear: { src: [29, 30, 31, 32, 37, 38, 39, 40, 41, 42], dx: [0, 0, 1, 1, 2, 3, 3, 3, 3, 3] },
+  runMid: { src: [29, 30, 31, 32, 33, 35, 37, 38, 39, 40, 41, 42], dx: [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1] },
+  farRun: { src: [29, 30, 31, 32, 33, 35, 36, 37], dx: [0, 0, 0, -1, -1, -1, 0, 0] },
+  far2: { src: [29, 30, 31, 33, 35, 36, 37, 38, 39, 40, 41, 42], dx: [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1] },
+};
+/* 컷마다의 자리. 앞의 넷이 반 바퀴, 뒤의 넷은 좌우(가까움 · 멂)를 바꾼 것 */
+const WALK_T = {
+  back: [[0, -1], [-1, -1], [-1, 0], [0, 0]],           // 옆모습 늘어진 머리카락의 위 · 끝이 뒤로 처지는 칸
+  dy: [1, 1, 0, 0, 1, 1, 0, 0],                         // 몸이 내려앉는 칸
+  sway: [0, -1, -1, 0, 0, 1, 1, 0],                     // 정면 · 뒷모습: 디딘 발 쪽으로 무게가 옮아간다
+  armS: ["b2", "b1", "n", "f1", "f2", "f1", "n", "b1"], // 옆모습 가까운 팔 (먼 팔은 네 컷 뒤)
+  armD: ["far2", "far1", "mid", "near1", "near2", "near1", "mid", "far1"],   // 정면 왼팔. 뒷모습은 거꾸로
+  armU: ["near2", "near1", "mid", "far1", "far2", "far1", "mid", "near1"],
+  hemS: [[3, 3, 3], [3, 3, 2], [2, 1, 1], [2, 3, 2]],   // 옆모습 자락이 뒤 · 앞으로 벌어지는 칸, 벌어진 만큼 들리는 줄 (반 바퀴마다 되풀이)
+  hemF: [[1, 2], [1, 2], [1, 1], [2, 1], [2, 1], [2, 1], [1, 1], [1, 2]],   // 정면 · 뒷모습 자락 끝이 왼쪽 · 오른쪽에서 들리는 줄: 앞선 발 쪽은 신발이 보이고 뒤쪽은 비스듬히 더 들린다
+};
+const RUN_T = {
+  back: [[-1, -2], [-1, -1], [-1, -2], [-2, -3]],
+  dy: [1, 2, 0, -1, 1, 2, 0, -1], sway: [0, -1, -1, 0, 0, 1, 1, 0], lean: 2,
+  armS: ["b2", "b1", "n", "f1", "f2", "f1", "n", "b1"],
+  armD: ["farRun", "farRun", "runMid", "runNear", "runNear", "runNear", "runMid", "farRun"],
+  armU: ["runNear", "runNear", "runMid", "farRun", "farRun", "farRun", "runMid", "runNear"],
+  hemS: [[4, 3, 3], [3, 2, 2], [4, 4, 3], [5, 3, 4]],
+  hemF: [[1, 3], [1, 3], [2, 2], [3, 3], [3, 1], [3, 1], [2, 2], [3, 3]],
+};
+function gaitOf(frame, view, L) {
+  const m = typeof frame === "string" && /^([wr])([0-7])$/.exec(frame); if (!m) return null;
+  const run = m[1] === "r", i = +m[2], T = run ? RUN_T : WALK_T, j = (i + 4) % 8, robe = L.top === "robe", carry = !!L.prop;
+  const g = { i, j, run, lean: view === "right" ? T.lean || 0 : 0, dy: T.dy[i], sway: view === "right" ? 0 : T.sway[i], tail: Math.sin((i + 1) / 8 * Math.PI * 2) * 1.2, lag: T.sway[(i + 7) % 8], lag2: T.sway[(i + 6) % 8], back: T.back[i % 4] };
+  if (view === "right") {
+    const arms = run ? (robe ? ARM_QR : ARM_Q) : robe ? ARM_R : ARM_S, soft = { b2: "b1", f2: "f1" };   // 무얼 들고 걸으면 그 팔은 덜 흔든다
+    const long = carry && /hoe|staff|sword|dagger|blade|pitchfork|spear|broom|rod/.test(L.prop);   // 긴 것을 든 팔은 앞에 두고 흔들지 않는다 (자루가 컷마다 흔들려 보이지 않게)
+    g.near = long ? (robe ? ARM_R : ARM_S).f1 : carry ? (robe ? ARM_R : ARM_S)[soft[T.armS[i]] || T.armS[i]] : arms[T.armS[i]]; g.far = arms[T.armS[j]];
+    g.hand = [g.near.hand[0] + g.lean, g.near.hand[1] + g.dy]; g.hem = T.hemS[i % 4];
+  } else {
+    g.hem = view === "down" ? T.hemF[i] : T.hemF[j];
+    const A = view === "down" ? T.armD : T.armU, soft = { near2: "near1", far2: "far1", farRun: "far1" };
+    const own = view === "down" ? A[i] : A[j], held = carry ? soft[own] || own : own;   // 든 손: 정면은 화면 왼쪽, 뒷모습은 화면 오른쪽
+    g.armL = view === "down" ? held : A[i]; g.armR = view === "down" ? A[j] : held;
+    const a = ARM_FB[held], base = view === "down" ? [11, 40] : [10, 42], k = a.src.lastIndexOf(base[1]);
+    g.hand = [base[0] + (a.dx[k] || 0) + (view === "down" ? g.sway : -g.sway), 29 + k + g.dy];
+  }
+  return g;
+}
+/* 옆모습 걸음에 쓰는 옷: 서 있는 그림에서 늘어뜨린 팔이 가리던 자리(허리띠 · 옆구리 · 자락)를 메운 줄 */
+const WALK_PATCH = {
+  tunic: { 36: [16, "agbbbbbcdde"], 37: [16, "dfffffffghe"], 38: [16, "112222221dd"], 39: [16, "112233222id"], 40: [15, "1122333222jd"], 41: [15, "012233322klk0"], 42: [15, "012223331mnd0"] },
+  robe: { 30: [15, "f023332320"], 31: [15, "g23332d023"], 32: [15, "f23332a0331d"], 33: [14, "f133323a1330a"], 34: [14, "g123323g0020a"], 35: [14, "gggggggggggggg"], 36: [14, "f00000000000dg"], 37: [14, "ggggggggggaggi"],
+    38: [14, "d0122333232a0d"], 39: [14, "d0112333232a0d"], 40: [14, "d0113333232a0g"], 41: [14, "g0113332232a0f"], 42: [14, "g0113332232d0g"] },
+  apron: { 38: [22, "e1231c"], 39: [22, "e1233e"], 40: [22, "e1222e"], 41: [22, "e1222e"], 42: [21, "e11122g"] },
+  skirt: { 35: [16, "aaaaaaaaaa"], 36: [16, "0011222200"] },
+};
+function walkRows(id, pt) {
+  if (pt._walk) return pt._walk;
+  const R = pt.rows.map((r) => [...r]), W = WALK_PATCH[id] || {};
+  for (const y in W) { const [x0, s] = W[y]; R[y].fill("."); [...s].forEach((ch, k) => { R[y][x0 + k] = ch; }); }
+  if (id === "shirt") R[38].fill(".");
+  if (id === "skirt") for (let y = 42; y >= 36; y--) { const a = R[y].findIndex((c) => c !== "."), b = R[y].length - 1 - [...R[y]].reverse().findIndex((c) => c !== "."); for (let x = a; x <= b; x++) if (R[y][x] === ".") R[y][x] = R[y + 1][x]; }
+  if (id === "vest" || id === "overalls") for (let y = id === "vest" ? 28 : 34; y <= (id === "vest" ? 37 : 38); y++) { const a = R[y].findIndex((c, x) => x > 18 && c !== "."); for (let x = 17; x < a; x++) R[y][x] = x === 17 ? "1" : x === 18 || y === 34 || y > 36 ? "2" : "3"; }
+  if (id === "apron") { const a = R[36].findIndex((c) => c !== "."); for (let x = 17; x < a; x++) R[36][x] = "1"; }
+  return (pt._walk = R.map((r) => r.join("")));
+}
+/* 뒷모습 옷은 거의 한 색(3)으로 찍혀 있다: 왼쪽 위 어깨만 밝게 두고 등판은 제 색, 어깨뼈 아래와 허리에 주름을 넣는다. 자리는 마네킹 x 11~28, 27줄부터 */
+const BACK_FOLD = ["..23333332222221..", "..33333332222221..", ".2333333222222211.", ".2333332212222211.", "233233322122212211", "232233222122212211", "232223322222112211", "232212332221122211", "232221233211222211", "222222122112222111", "222112211122112111", "222111111111111111"];
+/* 정면 · 뒷모습 옷 그림에 남은 바지 사이 · 자락 밑의 티끌 (판 칸) */
+const junk = (id, view, x, y) => (view === "up" ? x > 13 && x < 28 && ((id === "shirt" && y > 38 && x < 27) || (id === "tunic" && y > 48)) : view === "down" && ((id === "tunic" && y > 48) || (id === "apron" && y > 47 && x < 16)));
+const TUNIC_SKIRT = "3332333221222122";   // 튜닉 뒷자락의 세로 주름 (마네킹 x 12~27)
+/* 밀짚모자 옆모습 그림에는 빨간 머리카락이 함께 찍혀 있다: 머리 자리는 비워 제 머리카락이 보이게 하고, 챙 밑은 짚 그늘로 */
+function strawSide(pt) {
+  if (pt._own) return pt._own;
+  const shade = SYM[pt.pal.indexOf("#8c542c")], red = (c) => { const h = pt.pal[SYM.indexOf(c)]; return h && parseInt(h.slice(1, 3), 16) > 140 && parseInt(h.slice(3, 5), 16) < 60; };
+  return (pt._own = { ...pt, rows: pt.rows.map((r, y) => (y < 15 ? r : [...r].map((c, x) => (x > 12 && x < 26 && y > 15 ? "." : red(c) ? (y > 16 && x > 12 ? "." : shade) : c)).join(""))) });
+}
+function backTone(ch, sx, sy, id) {
+  if (ch !== "3") return ch;
+  if (id === "tunic" && sy > 39) { const c = TUNIC_SKIRT[sx - 12] || "2"; return c === "1" && sy < 42 ? "2" : sy > 46 && c === "3" ? "2" : c; }
+  const r = BACK_FOLD[sy - 27], c = r && r[sx - 11];
+  if (c && c !== ".") return c;
+  return sx < 18 ? "3" : "2";
+}
+
 function personFrameMQ(L, dir, frame, MQ, PT) {
   // 그림판: 사람 좌표(40×56, 발끝 (20, 55))는 그대로, 실제 판은 사방에 여백을 둔 64×72 (긴 괭이·창·높은 모자가 잘리지 않게). 발끝은 판 (32, 71)
   const RUN_LIFT = frame === "rF1" || frame === "rF2" ? -2 : (frame === "h1" || frame === "h3" ? -1 : 0);
+  const G = gaitOf(frame, dir === "left" || dir === "right" ? "right" : dir, L);   // 걸음(w0~w7) · 달리기(r0~r7): 서 있는 조각을 부위별로 옮겨 다시 겹친다
   const PX = 24, PY = 24 + RUN_LIFT, BW = 88, BH = 80;   // 판 40×56 둘레 여백: 길게 뻗은 연장(괭이·지팡이) 끝이 잘리지 않게. 발끝 (PX+20, BH-1), 초상화는 (BW-40)/2·BH-56으로 잰다
-  const B = new Buf(BW, BH), view = dir === "left" || dir === "right" ? "right" : dir, fk = frame === 1 ? 1 : frame === 3 ? 3 : MQ.views[view] && MQ.views[view][frame] ? frame : 0;   // 반걸음 "h1"·"h3"도
+  let B = new Buf(BW, BH);
+  const view = dir === "left" || dir === "right" ? "right" : dir, fk = G ? 0 : frame === 1 ? 1 : frame === 3 ? 3 : MQ.views[view] && MQ.views[view][frame] ? frame : 0;   // 반걸음 "h1"·"h3"도
   const r4 = (r) => [darken(r[0], 0.25), r[0], r[1], r[2]];
   const skin = r4(L.skin), pants = r4(L.pants), boots = L.boots ? [L.boots[0], L.boots[1], lighten(L.boots[1], 0.3)] : ["#3a2620", "#5a3e30", "#8a6a58"];
   let HOX = 0, HOY = 0;   // 머리에 딸린 것(눈·머리카락·모자·귀·뿔)을 옮기는 만큼: 쪼그린 일하는 자세는 머리가 내려간다
@@ -948,7 +1136,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const SWAY = { 1: 1, 3: -1, h1: 0.5, h3: -0.5, rA: 1, rB: -1, rF1: 0.4, rF2: -0.4 };
   const beastTail = (rootOverride = null) => {
     if (!BK) return;
-    const T = BK.tail, sw = (SWAY[fk] || 0) * 0.22;
+    const T = BK.tail, sw = (G ? G.tail : SWAY[fk] || 0) * 0.22;
     const root = rootOverride || (view === "right" ? [14, 37] : [20, 37]);
     if (T.puff) {   // 토끼·곰: 동그란 꼬리 (정면에선 몸에 가린다)
       if (view === "down") return;
@@ -974,49 +1162,51 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   };
   // 조각: 옆모습 걸음 프레임은 걸음 자세에 맞춰 다시 생성한 옷(right1·right3)이 있으면 그것으로
   const pk = (id) => { const p = PT && id && PT[id]; if (!p) return null; return (fk && p.views[view + fk]) || p.views[view] || null; };   // 그 방향 그 컷에 맞춰 다시 입힌 옷(right1·downrA…)이 있으면 그것
-  const lay = (pt, ramp, fromY = 0, D = null) => {
+  const lay = (pt, ramp, fromY = 0, D = null, id = null) => {
     if (!pt) return;
     if (pt.erase) pt.erase.forEach((r, y) => { for (let x = 1; x <= 40 && x < r.length; x++) if (r[x] === "x") B.px[(y + PY + HOY) * BW + x - 1 + PX + HOX] = 0; });
     const dc = D ? designColor(D, pt, view === "up" ? "b" : "f") : null;   /* 옷 도안: 칸마다 도안의 색에 이 칸의 밝기 단계를 얹는다 */
-    pt.rows.forEach((r, y) => { if (y < fromY) return; for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") set(x - 1, y, ch >= "0" && ch <= "3" ? (dc ? dc(x, y, +ch) : ramp[+ch]) : pt.pal[SYM.indexOf(ch)]); } });
+    pt.rows.forEach((r, y) => { if (y < fromY) return; for (let x = 0; x < r.length; x++) { let ch = r[x]; if (id && junk(id, view, x, y)) continue; if (id && view === "up") ch = backTone(ch, x - 1, y, id); if (ch !== ".") set(x - 1, y, ch >= "0" && ch <= "3" ? (dc ? dc(x, y, +ch) : ramp[+ch]) : pt.pal[SYM.indexOf(ch)]); } });
   };
   // 모자: 조각(PARTS32의 hat·hatfix)이 있으면 그것, 없으면 예전 코드 모자. 쓰면 챙(모자에서 가장 넓은 줄)보다 위의 머리카락은 모자 속이라 그리지 않는다. 머리띠·작은 관은 그대로
-  const pHat = hatKey && PT && PT[hatKey] && /^hat/.test(PT[hatKey].kind) ? pk(hatKey) : null, small = ["crown", "circlet", "ribbon", "flower"].includes(hatKey);
+  const pHat = hatKey && PT && PT[hatKey] && /^hat/.test(PT[hatKey].kind) ? (hatKey === "straw" && view === "right" ? strawSide(pk(hatKey)) : pk(hatKey)) : null, small = ["crown", "circlet", "ribbon", "flower"].includes(hatKey);
   const widest = (rows) => rows.reduce((b, r, i) => (r.replace(/\./g, "").length > rows[b].replace(/\./g, "").length ? i : b), 0);
   const HV = !pHat && hatKey && HATS32[hatKey] && !small ? HATS32[hatKey][view === "right" ? "side" : view] || HATS32[hatKey].down : null;
   const hairFrom = small ? 0 : pHat ? widest(pHat.rows) : HV ? HV.y + 5 + widest(HV.rows) : 0;
-  const hand = MQ.hands[view][fk];
+  const hand = G ? G.hand : MQ.hands[view][fk];
   const WK = view === "right" && MQ.work ? MQ.work[fk] || null : (MQ.workv && MQ.workv[view] && MQ.workv[view][fk]) || null;   // 일하는 자세(옆모습): 막대 쥔 자리·방향·주먹 칸·머리 내려감. 정면·뒤 줍기는 머리 내려감만
 
   // ---- 몸 뒤: 꼬리·긴 들것
-  if (BK && view !== "up") beastTail();   // 수인 꼬리는 몸 뒤 (뒷모습은 옷 다음에 몸 앞)
+  if (G) { /* 걸음은 아래에서 부위별로 */ }
+  else if (BK && view !== "up") beastTail();   // 수인 꼬리는 몸 뒤 (뒷모습은 옷 다음에 몸 앞)
   else if (L.tail && TAIL[L.tail] && view !== "up") {   // 꼬리 뿌리: 옆모습은 엉덩이 뒤(판 x 13), 정면은 몸 오른쪽 옆으로 비어져 나온 끝만
     const T = TAIL[L.tail], rows = view === "right" ? T.rows : T.rows.map((r) => [...r].reverse().join(""));
     rows.forEach((r, y) => [...r].forEach((ch, x) => { if (P0[ch]) set((view === "right" ? 8 : 24) + x, 34 + y, P0[ch]); }));
   }
   const drawProp = (flip) => {
     if (!prop) return;
-    const hx = flip ? 39 - MQ.hands.up[fk][0] : hand[0], hy = flip ? MQ.hands.up[fk][1] : hand[1];
+    const hx = flip ? 39 - (G ? hand : MQ.hands.up[fk])[0] : hand[0], hy = flip ? (G ? hand : MQ.hands.up[fk])[1] : hand[1];
     const H = prop.rows.length;
     prop.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch === ".") continue;
       const c = prop.gen ? gp.pal[SYM.indexOf(ch)] : prop.pal[ch], X = flip ? hx + prop.ax - x : hx - prop.ax + x;
       set(X, prop.hang ? hy + (prop.ay - y) : hy - prop.ay + (prop.gen && prop.back ? 3 : 0) + y, c); } });   // 긴 것은 자루 끝 세 칸 위를 쥐고, 짧은 연장은 거꾸로 늘어뜨린다   // 긴 것은 자루 끝 세 칸 위를 쥔다
   };
   // 뒷모습: 긴 것만 몸 뒤로 보인다(오른손은 보는 사람 오른쪽). 옆모습: 오른쪽을 보면 오른손이 가까운 손이라 몸 앞, 왼쪽을 보면 몸 뒤
-  if (prop && prop.back && view === "up") drawProp(true);
+  if (!G && prop && prop.back && view === "up") drawProp(true);
   // 옆모습의 긴 것(검·괭이·지팡이·창): 그 프레임의 손에 쥔 채, 위쪽은 머리 뒤(판 x 9)로 넘어가게 기울인다. 몸 뒤에 그려 손이 자루를 덮는다
   const slung = !WK && prop && prop.gen && prop.back && view === "right";
   const lowBlade = slung && /sword|dagger|blade/.test(L.prop);
   // 앞손에 쥐었으니 몸 앞에 그린다(마네킹·옷 다음). 머리 실루엣 위로는 그리지 않고(머리 뒤로 지나간다), 끝에 주먹을 다시 얹는다
-  const putC = (x, y, c) => { if (y >= 0 && y < 25 && x >= 0 && x < 40 && MQ.views.right[0].rows[y][x] !== ".") return; set(x, y, c); };
+  const HDX = G ? G.lean : 0, HDY = G ? G.dy : 0;   // 걸음마다 머리가 옮겨 간 만큼
+  const isHead = (x, y) => { x -= HDX; y -= HDY; return y >= 0 && y < 25 && x >= 0 && x < 40 && MQ.views.right[0].rows[y][x] !== "."; };
+  const putC = (x, y, c) => { if (!isHead(x, y)) set(x, y, c); };
   const carrySide = () => {
   if (lowBlade) {   // 칼: 앞손에 쥐고 칼날을 위로 세운다. 얼굴(머리 실루엣)에 닿지 않는 가장 작은 앞 기울기를 컷마다 고른다
     const h = prop.rows.length, w = prop.rows[0].length, R0 = Math.ceil(Math.hypot(h, w)), py = prop.ay - 4;
     const px = []; prop.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== ".") px.push([x - prop.ax, y - py, r[x]]); });
-    const head = (x, y) => y >= 0 && y < 25 && x >= 0 && x < 40 && MQ.views.right[0].rows[y][x] !== ".";
     const place = (th) => { const c = Math.cos(th), sn = Math.sin(th); return px.map(([dx, dy, ch]) => [Math.round(hand[0] + c * dx - sn * dy), Math.round(hand[1] + sn * dx + c * dy), ch]); };
     let th = 1.2;
-    for (let t = 0.12; t <= 1.2; t += 0.06) { if (!place(t).some(([x, y]) => head(x, y) || head(x, y + 1) || y < -15)) { th = t; break; } }
+    for (let t = 0.12; t <= 1.2; t += 0.06) { if (!place(t).some(([x, y]) => isHead(x, y) || isHead(x, y + 1) || y < -15)) { th = t; break; } }
     const c = Math.cos(th), sn = Math.sin(th);
     for (let dy = -R0; dy <= R0; dy++) for (let dx = -R0; dx <= R0; dx++) {   // 빈칸 없이 찍으려고 역회전으로 원본 칸을 찾는다
       const sx = Math.round(c * dx + sn * dy + prop.ax), sy = Math.round(-sn * dx + c * dy + py);
@@ -1028,7 +1218,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     prop.rows.forEach((r, y) => { const sh = Math.round((prop.ay - y) * k); for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== ".") putC(hand[0] - prop.ax + x - sh, hand[1] - prop.ay + y, gp.pal[SYM.indexOf(ch)]); } });
   }
   };
-  if (!WK && prop && !prop.gen && view === "right" && (dir === "left" || prop.back)) drawProp(false);   // 예전 코드 그림은 그대로
+  if (!G && !WK && prop && !prop.gen && view === "right" && (dir === "left" || prop.back)) drawProp(false);   // 예전 코드 그림은 그대로
 
   // ---- 마네킹: 피부·바지·신발은 그 사람 색으로
   const M = MQ.views[view][fk];
@@ -1036,11 +1226,12 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const shirtR = r4(L.shirt);   // 'T'·'U'·'V': 마네킹 윗옷 3톤 (어둠·중간·밝음)
   const legR = isCustomAct && top === "robe" ? shirtR : pants;
   const mqc = (ch) => (ch >= "0" && ch <= "3" ? skin[+ch] : ch >= "4" && ch <= "6" ? legR[+ch - 4] : ch === "W" ? boots[0] : ch === "X" ? boots[1] : ch === "Y" ? boots[2] : ch === "T" ? shirtR[0] : ch === "U" ? shirtR[2] : ch === "V" ? shirtR[1] : M.pal[ch.charCodeAt(0) - 97]);
-  M.rows.forEach((r, y) => { for (let x = 0; x < 40; x++) { const ch = r[x]; if (ch !== ".") set(x, y, mqc(ch)); } });
+  if (!G) M.rows.forEach((r, y) => { for (let x = 0; x < 40; x++) { const ch = r[x]; if (ch !== ".") set(x, y, mqc(ch)); } });
 
   // ---- 얼굴: 눈·눈썹·나이·볼
   const HD = WK ? WK.hd || [0, 0] : [0, 0];
   HOX = HD[0]; HOY = HD[1];
+  const drawFace = () => {
   if (view !== "up") {
     const E = EYES32[L.eyeShape] || EYES32.round, iris = L.eye || "#6a4a30";
     const C = { K: INK, W: "#f4eee4", I: iris, i: darken(iris, 0.4), H: "#ffffff", P: "#1e141a" };
@@ -1071,10 +1262,141 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
       : { stripes: [[1, 10], [2, 10], [11, 10], [12, 10], [6, 6], [7, 6], [1, 12], [12, 12]], spots: [[2, 7], [11, 6], [1, 12], [12, 13], [5, 6]], scales: [[1, 11], [2, 12], [11, 11], [12, 12], [1, 13], [12, 13]] };
     for (const [x, y] of MK[L.marks] || []) head([(x + y) % 2 ? "x" : "X"], x, y, 3);
   }
+  };
+  if (!G) drawFace();
 
   // ---- 옷·수염·머리카락 조각 (옆모습은 수염이 머리카락 위, 정면·뒤는 머리카락이 수염 위)
   const pHair = hooded ? null : pk(L.hairStyle32 || "short"), pBeard = L.beard ? pk(L.beardPart || "beard") : null;
-  if (view === "right" && RIG_UV_POSES[fk]) {
+  // 머리카락·수염·귀·뿔·모자·수인 귀 (HOX·HOY만큼 옮긴 자리에)
+  const drawHeadTop = () => {
+    if (view === "right") { lay(pHair, r4(L.hair), hairFrom); lay(pBeard, r4(L.hair)); }
+    else { lay(pBeard, r4(L.hair)); lay(pHair, r4(L.hair), hairFrom); }
+
+    // ---- 귀·뿔
+    if (!BK && L.ears && EARS[L.ears] && (view !== "up" || L.ears === "animal") && !(hooded && L.ears !== "animal")) { const E = EARS[L.ears], v = view === "right" ? "side" : view; if (E[v]) head(E[v], E.x[v] || 0, E.y, L.ears === "animal" ? -3 : 1, L.ears === "animal" || v === "side" ? 1 : 3); }   // 귀는 머리카락 밖으로 나오게 더 벌린다
+    if (L.horns) { const hs = HORN[L.horns] || HORN.long; head(hs[view === "up" ? "down" : view === "right" ? "side" : view], 0, hs.y, -3); }
+
+    // ---- 모자 (조각이 없으면 예전 머리에 맞춘 코드 모자를 새 머리 꼭대기, 세 칸 위로)
+    if (pHat) lay(pHat, r4(L.hatPal || L.shirt));
+    else if (hatKey && HATS32[hatKey]) {
+      const H = HATS32[hatKey], P = { ...H.pal, ...(L.hatPal ? { 1: L.hatPal[0], 2: L.hatPal[1], 3: L.hatPal[2] } : {}) }, v = H[view === "right" ? "side" : view] || H.down;
+      paint(v.rows, v.x + 4, v.y + 8 - 3, P);
+    }
+    // ---- 수인 귀는 모자 위로 (모자를 뚫고 나온다)
+    beastEars();
+  };
+  if (G) {
+    // ---- 걸음 · 달리기: 부위를 뒤에서 앞으로 겹친다
+    const side = view === "right", up = view === "up", shirtT = r4(L.shirt), skirted = bottom === "skirt" || top === "robe";
+    const dy = G.dy, clampT = (t) => (t < 0 ? 0 : t > 3 ? 3 : t);
+    const layer = (fn) => { const keep = B; B = new Buf(BW, BH); fn(); const o = B; B = keep; return o; };
+    /* 조각을 얹는다. rim 0 테두리 없이 · 1 빈자리에만 짙은 선 · 2 뒤의 것 위에도 짙은 선(fromY 줄부터) */
+    const stamp = (src, rim, fromY = 0) => {
+      const e = new Buf(1, 1); e.set(0, 0, EDGE); const ink = e.px[0], s = src.px, d = B.px, y0 = fromY + PY;
+      if (rim) for (let y = Math.max(1, y0); y < BH - 1; y++) for (let x = 1; x < BW - 1; x++) {
+        const k = y * BW + x; if (s[k] || (rim === 1 && d[k])) continue;
+        if (s[k - 1] || s[k + 1] || s[k - BW] || s[k + BW]) d[k] = ink;
+      }
+      for (let k = 0; k < s.length; k++) if (s[k]) d[k] = s[k];
+    };
+    /* 서 있는 몸(마네킹 25줄부터 + 옷)을 map(x, y) → [그림 x, 그림 y, 밝기 더하기]로 옮겨 찍는다 */
+    const wear = [[pk(top), shirtT, L.topD, top]];
+    if (bottom === "skirt") wear.push([pk("skirt"), pants, L.bottomD, "skirt"]);
+    if (over) wear.push([pk(over), r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.overPal || L.pants), L.overD, over]);
+    const cloth = wear.filter((w) => w[0]).map(([pt, ramp, D, id]) => ({ rows: side ? walkRows(id, pt) : ["shirt", "tunic", "apron"].includes(id) ? pt.rows.map((r, y) => (y > 38 ? [...r].map((c, x) => (junk(id, view, x, y) ? "." : c)).join("") : r)) : pt.rows, pal: pt.pal, ramp, erase: pt.erase, dc: D ? designColor(D, pt, up ? "b" : "f") : null, id }));
+    const tcol = (ch, t) => (ch >= "0" && ch <= "3" ? skin[clampT(+ch + t)] : ch >= "4" && ch <= "7" ? pants[clampT(+ch - 4 + t)] : ch === "T" ? shirtT[0] : ch === "U" ? shirtT[clampT(2 + t)] : ch === "V" ? shirtT[clampT(1 + t)] : M.pal[ch.charCodeAt(0) - 97]);
+    const wearAt = (map, y0, y1, only) => {
+      for (let y = y0; y <= y1; y++) for (let x = 0; x < 40; x++) {
+        const m = map(x, y); if (!m) continue; const [sx, sy, t] = m; if (sx < 0 || sx > 39 || sy < 25 || sy > 55) continue;
+        let c = null; const mc = M.rows[sy][sx];
+        if (only !== "cloth" && mc !== "." && !(side && sy > 27) && !(sy > 43 || (sy > 39 && sx > 13 && sx < 26))) c = tcol(mc, t);
+        for (const w of cloth) {
+          if (w.erase && w.erase[sy][sx + 1] === "x") c = null;
+          let ch = w.rows[sy][sx + 1]; if (ch === ".") continue;
+          if (ch >= "0" && ch <= "3") { if (up) ch = backTone(ch, sx, sy, w.id); const k = clampT(+ch + t); c = w.dc ? w.dc(sx + 1, sy, k) : w.ramp[k]; }
+          else c = w.pal[SYM.indexOf(ch)];
+        }
+        if (c) set(x, y, c);
+      }
+    };
+    /* 다리 · 옆모습 팔 글자 그림 */
+    const bootC = { W: boots[0], X: boots[1], Y: boots[2] }, bootF = { W: darken(boots[0], 0.3), X: boots[0], Y: boots[1] };
+    const hid = skirted ? 46 : !side && (top === "tunic" || (over === "apron" && !up)) ? 45 + dy : 0;
+    const glyph = (rows, y0, dxOf, far, flip) => rows.forEach((r, k) => { if (!r) return; const y = y0 + k; for (let q = 0; q < r[1].length; q++) {
+      const ch = r[1][q]; if (ch === ".") continue; if (y < hid) continue; const x = (flip ? flip - r[0] - q : r[0] + q) + dxOf(y);   /* 자락 속 다리는 찍지 않는다 */
+      set(x, y, ch >= "4" && ch <= "7" ? pants[clampT(+ch - 4 - far)] : ch === "a" ? EDGE : (far ? bootF : bootC)[ch]);
+    } });
+    const topC = cloth[0], sleeve = (a, dx, dy, far, fist) => a.rows.forEach((r, k) => { if (!r) return; for (let q = 0; q < r[1].length; q++) {
+      const ch = r[1][q], x = r[0] + q + dx, y = 27 + k + dy; if (ch === "." || (fist && !(ch >= "A" && ch <= "D"))) continue;
+      set(x, y, ch >= "0" && ch <= "3" ? (topC && topC.dc ? topC.dc(18 + q, 27 + k, clampT(+ch - far)) : shirtT[clampT(+ch - far)]) : ch === "g" ? (far ? darken(TRIM, 0.35) : TRIM) : skin[clampT(ch.charCodeAt(0) - 65 - far)]);
+    } });
+    /* 머리: 서 있는 머리 그대로 dx · dy만큼. 어깨 아래로 내려온 머리카락은 한 박자 늦게 따라온다 */
+    const headAt = (dx, dy, lag) => {
+      const hb = layer(() => { for (let y = 0; y <= 25; y++) for (let x = 0; x < 40; x++) { const ch = M.rows[y][x]; if (ch !== "." && !(y === 25 && !(ch >= "0" && ch <= "3"))) set(x, y, tcol(ch, 0)); } drawFace(); drawHeadTop(); });
+      const o = new Buf(BW, BH);
+      for (let Y = 0; Y < BH; Y++) for (let X = 0; X < BW; X++) { const y = Y - dy, x = X - dx - lag(X - dx - PX, y - PY); if (x >= 0 && x < BW && y >= 0 && y < BH) o.px[Y * BW + X] = hb.px[y * BW + x]; }
+      stamp(o, 0);
+    };
+    const tailT = !BK && L.tail && TAIL[L.tail] ? TAIL[L.tail] : null;
+    const oldTail = (x0, y0, flip) => { const rows = flip ? tailT.rows.map((r) => [...r].reverse().join("")) : tailT.rows; rows.forEach((r, y) => { const w = Math.round(Math.sin((G.i - y * 0.8) / 8 * Math.PI * 2) * y / 4); [...r].forEach((ch, x) => { if (P0[ch]) set(x0 + x + w, y0 + y, P0[ch]); }); }); };
+    if (side) {
+      if (BK) beastTail([14, 37 + dy]); else if (tailT) oldTail(8, 34 + dy, false);
+      const LS = G.run ? RUN_S : LEG_S, nearLeg = LS[G.i], farLeg = LS[G.j], still = () => 0, ly = 38 + (G.run ? dy : 0), ln = G.lean;
+      stamp(layer(() => sleeve(G.far, 1 + ln, dy, 1)), 1);
+      stamp(layer(() => glyph(farLeg, ly, (y) => (G.i === 2 && !G.run && y < ly + 9 ? 1 : 0), 1, 0)), 1);
+      stamp(layer(() => glyph(nearLeg, ly, still, 0, 0)), 2);
+      const [hb, hf, hl] = G.hem;
+      const body = layer(() => wearAt((x, y) => {
+        let sy = y - dy; if (sy < 38) return [x - Math.round(ln * (38 - sy) / 10), sy, 0];
+        if (skirted && sy > 43) { sy += hl; if (sy > 52) return null; }
+        /* 자락: 줄마다 서 있을 때의 폭을 다리가 벌어진 만큼 앞뒤로 늘린다. 가까운 다리가 미는 자리는 밝게, 그 뒤 주름은 짙게 */
+        let a = 99, b = -1; for (const w of cloth) for (let q = 0; q < 42; q++) if (w.rows[sy] && w.rows[sy][q] !== ".") { a = Math.min(a, q - 1); b = Math.max(b, q - 1); }
+        if (b < 0) return null; const k = Math.pow((y - 37) / 15, 1.1), strip = cloth.length === 2 && over === "apron" && top === "shirt" && bottom !== "skirt";
+        const xa = Math.round(a - (strip ? -hf : hb) * k), xb = Math.round(b + hf * k); if (x < xa || x > xb) return null;
+        const lr = nearLeg[Math.min(Math.max(0, y - ly), nearLeg.length - 1)] || nearLeg[12] || [18], c = lr[0] + 3, t = skirted && y > 40 && y < 51 ? (Math.abs(x - c) <= 1 ? 1 : x === c - 4 ? -1 : 0) : 0;
+        return [xb === xa ? a : Math.round(a + (x - xa) / (xb - xa) * (b - a)), sy, t];
+      }, 25, 55));
+      stamp(body, skirted || top === "tunic" ? 2 : 1, 28);
+      if (prop && !prop.gen && dir === "left") drawProp(false);
+      stamp(layer(() => sleeve(G.near, ln, dy, 0)), 1);
+      const st = L.hairStyle32, [h1, h2] = G.back;
+      headAt(ln, dy, (x, y) => (st === "pony" ? (x < 12 && y > 10 ? (y > 18 ? h2 : h1) : 0) : y > 27 ? h2 : y > 25 || (y > 20 && x < 19 && st === "long") ? h1 : 0));
+    } else {
+      const sw = G.sway, legs = G.run ? (up ? RUN_U : RUN_D) : up ? LEG_U : LEG_D, ly = 40 + (G.run ? dy : 0), mir = up ? 39 : 40;
+      const leg = (i, flip) => stamp(layer(() => glyph(legs[i], ly, (y) => (y < ly + 4 ? sw : 0), 0, flip ? mir : 0)), 2);
+      const armR = (m) => (a) => { const A = ARM_FB[a], t = a[0] === "f" ? -1 : 0; return (x, y) => { const k = y - dy - 29; if (k < 0 || k >= A.src.length) return null; const sy = A.src[k], d = A.dx[k] || 0, q = m ? 39 - x + sw : x - sw, s = q - d; return s <= (sy <= 37 ? 14 : top === "robe" || sy <= 42 ? 13 : 13) && s >= 0 ? [m ? 39 - s : s, sy, t] : null; }; };
+      const arm = (a, m) => stamp(layer(() => wearAt(armR(m)(a), 25, 55)), 0);
+      if (!up) { if (BK) beastTail([20 + sw, 37 + dy]); else if (tailT) oldTail(24 + sw, 34 + dy, true); }
+      if (prop && prop.back && up) drawProp(true);
+      const behind = [[G.armL, 0], [G.armR, 1]].filter(([a]) => a[0] === "f"), front = [[G.armL, 0], [G.armR, 1]].filter(([a]) => a[0] !== "f");
+      for (const [a, m] of behind) arm(a, m);
+      const back = up ? [0, 1, 2, 7, 6] : [4, 5, 6, 3];
+      if (back.includes(G.i)) { leg(G.i, false); leg(G.j, true); } else { leg(G.j, true); leg(G.i, false); }
+      const torso = layer(() => wearAt((x, y) => {
+        const sy = y - dy; if (sy > 39 && top === "shirt" && bottom !== "skirt" && over !== "apron") return null;
+        const h = sy < 38 ? 0 : sy < 45 ? G.lag - sw : G.lag2 - sw, s = x - sw - h;
+        if ((sy >= 29 && sy <= 37 && (s <= 14 || s >= 25)) || (sy >= 38 && sy <= 42 && (s <= 13 || s >= 26))) return null;
+        /* 자락: 앞선 발 쪽 끝이 한 줄 내려오고, 그 무릎 자리가 밝다 */
+        if (skirted && sy > 45) { const e = G.hem[x < 20 ? 0 : 1], fw = up ? G.i > 3 : G.i < 4, c = fw ? 17 : 23; if (sy + e > 52) return null; return [s, sy + e, Math.abs(s - c) <= 1 && sy < 51 && ![2, 6].includes(G.i) ? 1 : s === 20 ? -1 : 0]; }
+        return [s, sy, 0];
+      }, 25, 55));
+      stamp(torso, 1, 28);
+      for (const [a, m] of front) arm(a, m);
+      const pony = L.hairStyle32 === "pony", tuft = (x, y) => pony && (up ? x > 15 && x < 24 && y > 17 : x > 27 && y > 12);   /* 말총은 머리 옆 · 뒤에서 흔들린다 */
+      headAt(sw, dy, (x, y) => (y > 29 || (pony && y > 21 && tuft(x, y)) ? G.lag2 - sw : y > 25 || tuft(x, y) ? G.lag - sw : 0));
+      if (up) { if (BK) beastTail([20 + sw, 37 + dy]); else if (tailT) oldTail(20 + sw, 35 + dy, true); }
+    }
+    if (prop && !(up && prop.back)) {
+      if (slung) carrySide(); else if (!up && !(side && !prop.gen && dir === "left")) drawProp(false);
+      /* 자루 위에 주먹을 다시 얹는다 */
+      if (side) sleeve(G.near, G.lean, dy, 0, true);
+      else if (!up && !prop.gen) { set(hand[0], hand[1], skin[2]); set(hand[0] + 1, hand[1], skin[2]); }
+      else if (!up && (prop.back || TOOLS.has(L.prop))) for (let v = -1; v <= 1; v++) for (let q = -1; q <= 1; q++) set(hand[0] + q, hand[1] + v, v === 1 || q === 1 ? skin[0] : skin[1]);
+    }
+    B.outline(INK);
+    { const s = B.px.slice(); for (let y = PY + 38; y < BH - 1; y++) for (let x = 1; x < BW - 1; x++) { const k = y * BW + x; const n = !!s[k - 1] + !!s[k + 1] + !!s[k - BW] + !!s[k + BW]; if (!s[k] && n > 2) B.set(x, y, INK);
+      else if (s[k] && n === 1) { const q = s[s[k - 1] ? k - 1 : s[k + 1] ? k + 1 : s[k - BW] ? k - BW : k + BW]; if ((q & 255) < 60 && (q >> 8 & 255) < 50 && (q >> 16 & 255) < 60) B.px[k] = 0; } } }   // 다리 사이 한 칸짜리 구멍은 메우고, 외곽선에 돋은 한 칸 가시는 지운다
+  } else if (view === "right" && RIG_UV_POSES[fk]) {
     B.px.fill(0);
     HOX = HOY = 0;
     const P = RIG_UV_POSES[fk];
@@ -1195,11 +1517,11 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
             if (Math.hypot(x - cx, y - cy) <= 1.85 && y >= 0 && y < H0 && x >= 0 && x < W0 && pBuf[y * W0 + x] === 0) putUV(x, y, 1, 0.5, t, 0);
       }
     };
-    const paintSkirt = () => {
+    const paintSkirt = (len = 99, from = 0) => {   /* len: 튜닉 · 앞치마처럼 허벅지까지만 오는 자락의 줄 수, from: 앞치마는 앞쪽 폭만 */
       const y0 = Math.round(hip[1] - 1), y1 = Math.round(Math.max(ankL[1], ankR[1]) + 0.5);
       if (y1 <= y0 + 2) return;
       const lag = P.hem_lag || 0;
-      for (let y = Math.max(1, y0); y <= Math.min(H0 - 1, y1); y++) {
+      for (let y = Math.max(1, y0); y <= Math.min(H0 - 1, y1, y0 + len); y++) {
         const v = (y - y0) / Math.max(1, y1 - y0);
         const lxL = v < 0.5 ? hip[0] * (1 - v * 2) + knL[0] * (v * 2) : knL[0] * (2 - v * 2) + ankL[0] * (v * 2 - 1);
         const lxR = v < 0.5 ? hip[0] * (1 - v * 2) + knR[0] * (v * 2) : knR[0] * (2 - v * 2) + ankR[0] * (v * 2 - 1);
@@ -1207,7 +1529,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
         const xb = Math.round(Math.min(lxL, lxR, hip[0]) - flare - Math.min(1.4, lag * 0.45) * Math.pow(v, 1.4));
         const xf = Math.round(Math.max(lxL, lxR, hip[0]) + flare * 0.78);
         for (let x = Math.max(1, xb); x <= Math.min(W0 - 1, xf); x++) {
-          const u = (x - xb) / Math.max(1, xf - xb), pl = Math.sin(u * Math.PI * 3) * 0.18;
+          const u = (x - xb) / Math.max(1, xf - xb), pl = Math.sin(u * Math.PI * 3) * 0.18; if (u < from) continue;
           putUV(x, y, 11, u, v, u + pl > 0.68 ? 2 : u + pl > 0.28 ? 1 : 0);
         }
       }
@@ -1217,7 +1539,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     paintLimb(sh, elL, wrL, 3, 5, 2.2, 1.75, 1.85, true, false);
     paintLimb(hip, knL, ankL, 7, 0, 2.8, 2.25, 1.95, true, true);
     paintLimb(hip, knR, ankR, 8, 0, 2.9, 2.35, 2.05, false, true);
-    if (hasSkirt) paintSkirt();
+    if (hasSkirt) paintSkirt(); else if (top === "tunic") paintSkirt(8); else if (over === "apron") paintSkirt(8, 0.5);
     paintTorso(P.squash || 1.0);
 
     const shirtR = r4(L.shirt);
@@ -1268,11 +1590,12 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
         return top === "robe" && v > 0.80 ? "#e2b84a" : col;
       }
       if (pid === 7 || pid === 8) {
-        if (over === "overalls") return dcOver ? sampDC(dcOver, ptOver, u, v, si) : overR0[si];
         if (top === "tunic" && v < 0.28) return dcTop ? sampDC(dcTop, ptTop, u, v, si) : shirtR[si];
         return pants[si];
       }
       if (pid === 11) {
+        if (!hasSkirt && over === "apron" && u > 0.5) return dcOver ? sampDC(dcOver, ptOver, u, 0.6 + v * 0.4, u < 0.6 ? 1 : 2) : overR0[u < 0.6 ? 1 : 2];
+        if (top === "tunic" && !hasSkirt) return dcTop ? sampDC(dcTop, ptTop, u, 0.6 + v * 0.4, si) : shirtR[si];
         if (top === "robe") return v > 0.86 ? "#e2b84a" : v < 0.08 ? "#231826" : (dcTop ? sampDC(dcTop, ptTop, u, v, si) : shirtR[si]);
         if (over === "apron" && u > 0.54 && v < 0.80) return dcOver ? sampDC(dcOver, ptOver, u, v, si) : overR0[si];
         return dcBot ? sampDC(dcBot, ptBot, u, v, si) : pants[si];
@@ -1299,12 +1622,12 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
       const isBottomRim = !pBuf[i + W0] || (pid === 2 && (pBuf[i + W0] === 7 || pBuf[i + W0] === 8 || pBuf[i + W0] === 11));
       const isBackRim = !pBuf[i - 1] || !pBuf[i + 1];
       if (pid === 2 && (pBuf[i + W0] === 7 || pBuf[i + W0] === 8 || pBuf[i + W0] === 11)) {
-        // Crisp eb31501 INK shirt hem separating top from pants/skirt
-        set(x, y, INK);
+        // Crisp eb31501 INK shirt hem separating top from pants/skirt (튜닉은 허리띠)
+        set(x, y, top === "tunic" && !hasSkirt && pBuf[i + W0] === 11 ? "#6c4424" : INK);
         continue;
       }
-      if (pid === 8 && pBuf[i - 1] === 7) {
-        // Crisp eb31501 INK seam between near leg and far leg
+      if ((pid === 8 && pBuf[i - 1] === 7) || ((pid === 7 || pid === 8) && pBuf[i - W0] === 11)) {
+        // Crisp eb31501 INK seam between near leg and far leg (그리고 튜닉 자락 밑)
         set(x, y, INK);
         continue;
       }
@@ -1385,13 +1708,14 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     }
     let hDeg = Math.max(-12, Math.min(14, (P.spine_up || 0) * 0.35 + (P.head || 0)));
     if (Math.abs(hDeg) < 3.5) hDeg = 0;
+    const headAtPx = new Uint8Array(BW * BH);   /* 머리가 놓인 칸: 당겨 쥔 자루 끝은 머리 뒤로 지나간다 */
     const hRad = hDeg * RAD, hCa = Math.cos(hRad), hSa = Math.sin(hRad);
     for (let y = -HPAD; y < H0; y++) for (let x = 0; x < W0; x++) {
       const dx = x - nck[0], dy = y - (nck[1] + 1.5);
       const sx = Math.round(hCa * dx + hSa * dy + 20), sy = Math.round(-hSa * dx + hCa * dy + 24) + HPAD;
       if (sx >= 0 && sx < W0 && sy >= 0 && sy < H0 + HPAD) {
         const cv = HB.px[sy * W0 + sx];
-        if (cv >>> 24 && PY + y >= 0 && PY + y < BH && PX + x >= 0 && PX + x < BW) B.px[(PY + y) * BW + (PX + x)] = cv;
+        if (cv >>> 24 && PY + y >= 0 && PY + y < BH && PX + x >= 0 && PX + x < BW) { B.px[(PY + y) * BW + (PX + x)] = cv; headAtPx[(PY + y) * BW + (PX + x)] = 1; }
       }
     }
 
@@ -1413,16 +1737,19 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
         set(soupX - 1, oy + 2, "#e0a458"); set(soupX + 1, oy + 2, "#e0a458");
       } else {
         const headDown = L.prop === "broom", op = prop.rows.map((r, i) => (/[^.]/.test(r) ? i : -1)).filter((i) => i >= 0);
-        const py = headDown ? Math.min(op[op.length - 1], op[0] + Math.round(WK.butt || 0)) : Math.max(op[0], op[op.length - 1] - Math.round(WK.butt || 0));
+        /* 쥔 자리: 연장 머리가 땅속이나 그림판 밖으로 나가면 그만큼 자루를 당겨 쥔다 (괭이 날 · 빗자루 솔이 보이게) */
+        const gx = Math.round(wrR[0]), gy = Math.round(wrR[1]), tot = op[op.length - 1] - op[0], [ux, uy] = WK.dir, low = L.prop === "hoe" ? 51 : 54;
+        const reach = Math.min(uy > 0.05 ? (low - gy) / uy : 99, ux > 0.05 ? (BW - PX - 5 - gx) / ux : ux < -0.05 ? (gx + PX - 5) / -ux : 99);
+        const butt = Math.max(Math.round(WK.butt || 0), Math.min(tot, Math.round(tot - reach)));
+        const py = headDown ? op[0] + Math.min(tot, butt) : op[op.length - 1] - Math.min(tot, butt);
         const xs = [...prop.rows[py]].map((ch, i) => (ch !== "." ? i : -1)).filter((i) => i >= 0), pxc = xs.length ? (xs[0] + xs[xs.length - 1]) / 2 : prop.ax;
         const th = Math.atan2(WK.dir[0], -WK.dir[1]) + (headDown ? Math.PI : 0), c = Math.cos(th), sn = Math.sin(th);
         const h = prop.rows.length, R0 = Math.ceil(Math.hypot(h, Math.max(...prop.rows.map((r) => r.length)))) + 2;
-        const gx = Math.round(wrR[0]), gy = Math.round(wrR[1]);
         const flipX = L.prop === "hoe";
         for (let dy = -R0; dy <= R0; dy++) for (let dx = -R0; dx <= R0; dx++) {
           const sx = Math.round((flipX ? -1 : 1) * (c * dx + sn * dy) + pxc), sy = Math.round(-sn * dx + c * dy + py);
           if (sy < 0 || sy >= h || sx < 0 || sx >= prop.rows[sy].length) continue; const ch = prop.rows[sy][sx]; if (ch === ".") continue;
-          const X = gx + dx, Y = gy + dy; if (Y > 55) continue;
+          const X = gx + dx, Y = gy + dy; if (Y > 55 || (dx * ux + dy * uy < -2 && headAtPx[(Y + PY) * BW + X + PX])) continue;
           set(X, Y, gp.pal[SYM.indexOf(ch)]);
         }
       }
@@ -1522,14 +1849,19 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
       const sy0 = ty1 - 3, sy1 = 53;
       for (let y = sy0; y <= sy1; y++) {
         const v = (y - sy0) / Math.max(1, sy1 - sy0);
-        const hw = 5.8 + 3.6 * Math.sin(Math.min(1, v * 1.15) * Math.PI * 0.65) + 0.8 * v;
+        const hw = 5.8 + 3.6 * Math.sin(Math.min(1, v * 1.15) * Math.PI * 0.65) + 0.8 * v - (y === sy1 ? 1 : 0);   /* 맨 아랫줄은 모서리를 굴린다 */
         const x0 = Math.round(19.5 - hw), x1 = Math.round(19.5 + hw);
         for (let x = x0; x <= x1; x++) {
           const u = (x - x0) / Math.max(1, x1 - x0);
           const dc = Math.abs(x - 19.5);
-          let s = 1;
-          if (!isUp && v > 0.22 && v < 0.72 && dc >= 3.2 && dc <= 6.8) s = 2;
-          else if (dc < 1.8 || x <= x0 + 1 || x >= x1 - 1) s = 0;
+          /* s: 0 그늘 · 3 어두운 주름 · 1 제 색 · 2 밝은 데. 정면은 두 무릎이 밝고 사이가 골, 뒷모습은 허리에서 퍼지는 주름 */
+          let s = x < 20 && isUp ? 2 : 1;
+          if (y === sy1 || x <= x0 + 1 || x >= x1 - 1) s = 3;
+          else if (isUp) { const k = Math.round((x - 19.5) / hw * 9); if (k === -5 || k === -1 || k === 4 || k === 7) s = v < 0.3 && k !== -1 ? s : 3; else if (k > -1 && k < 1) s = 1; }
+          else if (dc < 1) s = v > 0.35 ? 0 : 3;
+          else if (dc < 2.6) s = 3;
+          else if (v > 0.2 && v < 0.62 && dc >= 3.2 && dc <= 6.8) s = x < 19.5 || dc < 5 ? 2 : 1;
+          else if (v >= 0.62 && Math.abs(dc - 4.6 - v) < 0.6) s = 3;
           putUV(x, y, 11, u, v, s);
         }
       }
@@ -1549,12 +1881,11 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     const shadeLegSkirt = (pid, u, v, s) => {
       const si = Math.min(3, Math.max(0, s));
       if (pid === 7 || pid === 8) {
-        if (over === "overalls") return dcOver ? sampDC(dcOver, u, v, si) : overR0[si];
         if (top === "tunic" && v < 0.25) return dcTop ? sampDC(dcTop, u, v, si) : shirtR[si];
         return pants[si];
       }
       if (pid === 11) {
-        if (top === "robe") return v > 0.82 ? "#e2b84a" : v < 0.10 ? "#231826" : (dcTop ? sampDC(dcTop, u, v, si) : shirtR[si]);
+        if (top === "robe") return v > 0.88 ? "#e2b84a" : v < 0.10 ? "#231826" : (dcTop ? sampDC(dcTop, u, v, si) : shirtR[si]);
         if (over === "apron" && !isUp && u > 0.24 && u < 0.76 && v < 0.80) return dcOver ? sampDC(dcOver, u, v, si) : overR0[si];
         return dcBot ? sampDC(dcBot, u, v, si) : pants[si];
       }
@@ -1579,6 +1910,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
       let si = Math.min(3, sBuf[i] + 1);
       if (!pBuf[i - 1] || !pBuf[i + 1] || !pBuf[i + W0]) si = 0; // bold dark rim
       else if (sBuf[i] === 0) si = 0;
+      else if (pid === 11 && sBuf[i] === 3) si = 1;
       set(x, y, shadeLegSkirt(pid, uBuf[i], vBuf[i], si));
     }
     if (!hasSkirt) drawBootsFB();
@@ -1589,7 +1921,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
 
     // 4. Stamp REAL eb31501 Torso + Sleeves + Overlays (shirt/tunic/robe/vest/apron/overalls) shifted down by headDrop!
     // This guarantees 100% identical eb31501 art style, bold outlines, collar, buttons, belt & folds!
-    const stampTorsoPT = (pt, ramp, D, maxY) => {
+    const stampTorsoPT = (pt, ramp, D, maxY, id) => {
       if (!pt || !pt.rows) return;
       const dc = D ? designColor(D, pt, sideKey) : null;
       for (let sy = 25; sy <= maxY && sy < pt.rows.length; sy++) {
@@ -1597,7 +1929,8 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
         if (dy >= 52) continue;
         const r = pt.rows[sy];
         for (let sx = 0; sx < r.length; sx++) {
-          const ch = r[sx]; if (ch === ".") continue;
+          let ch = r[sx]; if (ch === "." || junk(id, view, sx, sy)) continue;
+          if (isUp) ch = backTone(ch, sx - 1, sy, id);
           const col = ch >= "0" && ch <= "3" ? (dc ? dc(sx, sy, +ch) : ramp[+ch]) : pt.pal[SYM.indexOf(ch)];
           set(sx - 1, dy, col);
         }
@@ -1613,8 +1946,8 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
         set(sx, dy, ch >= "0" && ch <= "3" ? skin[+ch] : ch >= "4" && ch <= "6" ? pants[+ch - 4] : m0.pal[ch.charCodeAt(0) - 97]);
       }
     }
-    stampTorsoPT(ptTop, shirtR, L.topD, top === "tunic" ? 41 : 39);
-    if (ptOver) stampTorsoPT(ptOver, overR0, L.overD, over === "apron" ? 41 : 39);
+    stampTorsoPT(ptTop, shirtR, L.topD, top === "tunic" ? 41 : 39, top);
+    if (ptOver) stampTorsoPT(ptOver, overR0, L.overD, over === "apron" ? 41 : 39, over);
     // Crisp INK hem line separating crouched torso from bent legs
     for (let x = 14; x <= 25; x++) set(x, ty1, INK);
     // Compact hands resting near knees/ground on front view
@@ -1667,27 +2000,12 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   } else {
   HOX = HOY = 0;
   if (!isCustomAct) {
-    lay(pk(top), r4(L.shirt), 0, L.topD);
-    if (bottom === "skirt") lay(pk("skirt"), r4(L.pants), 0, L.bottomD);
-    if (over) lay(pk(over), r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.overPal || L.pants), 0, L.overD);
+    lay(pk(top), r4(L.shirt), 0, L.topD, top);
+    if (bottom === "skirt") lay(pk("skirt"), r4(L.pants), 0, L.bottomD, "skirt");
+    if (over) lay(pk(over), r4(over === "apron" && L.apron ? L.apron : over === "vest" && L.vest ? L.vest : L.overPal || L.pants), 0, L.overD, over);
   }
-  HOX = HD[0]; HOY = HD[1];
-  if (view === "right") { lay(pHair, r4(L.hair), hairFrom); lay(pBeard, r4(L.hair)); }
-  else { lay(pBeard, r4(L.hair)); lay(pHair, r4(L.hair), hairFrom); }
-
-  // ---- 귀·뿔
-  if (!BK && L.ears && EARS[L.ears] && (view !== "up" || L.ears === "animal") && !(hooded && L.ears !== "animal")) { const E = EARS[L.ears], v = view === "right" ? "side" : view; if (E[v]) head(E[v], E.x[v] || 0, E.y, L.ears === "animal" ? -3 : 1, L.ears === "animal" || v === "side" ? 1 : 3); }   // 귀는 머리카락 밖으로 나오게 더 벌린다
-  if (L.horns) { const hs = HORN[L.horns] || HORN.long; head(hs[view === "up" ? "down" : view === "right" ? "side" : view], 0, hs.y, -3); }
-
-  // ---- 모자 (조각이 없으면 예전 머리에 맞춘 코드 모자를 새 머리 꼭대기, 세 칸 위로)
-  if (pHat) lay(pHat, r4(L.hatPal || L.shirt));
-  else if (hatKey && HATS32[hatKey]) {
-    const H = HATS32[hatKey], P = { ...H.pal, ...(L.hatPal ? { 1: L.hatPal[0], 2: L.hatPal[1], 3: L.hatPal[2] } : {}) }, v = H[view === "right" ? "side" : view] || H.down;
-    paint(v.rows, v.x + 4, v.y + 8 - 3, P);
-  }
-  HOX = HOY = 0;
-  // ---- 수인 귀는 모자 위로 (모자를 뚫고 나온다)·뒷모습 꼬리는 몸 앞
-  HOX = HD[0]; HOY = HD[1]; beastEars(); HOX = HOY = 0;
+  HOX = HD[0]; HOY = HD[1]; drawHeadTop(); HOX = HOY = 0;
+  // ---- 뒷모습 꼬리는 몸 앞
   if (BK && view === "up") beastTail();
   else if (L.tail && TAIL[L.tail] && view === "up") {
     const T = TAIL[L.tail], rows = T.rows.map((r) => [...r].reverse().join(""));
@@ -1766,7 +2084,10 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   }
 
   // ---- 키 작은 종족: 허벅지 네 줄을 빼고 윗몸을 내린다
-  if (L.short) { const px = B.px.slice(); B.px.fill(0); for (let y = 4; y < BH; y++) { const sy = y <= 45 + PY ? y - 4 : y; for (let x = 0; x < BW; x++) B.px[y * BW + x] = px[sy * BW + x]; } }
+  if (L.short && G) {   /* 걸음은 다리가 비스듬하니 한 줄 걸러 뺀다: 이어진 네 줄을 빼면 다리가 끊긴다 */
+    const px = B.px.slice(), cut = view === "right" ? (G.run ? [39, 41, 43, 45] : [44, 46, 48, 50]) : [44, 46, 47, 49], dy = G.run ? G.dy : 0; B.px.fill(0);
+    let Y = BH - 1; for (let y = BH - 1; y >= 0; y--) { if (cut.includes(y - PY - dy)) continue; for (let x = 0; x < BW; x++) B.px[Y * BW + x] = px[y * BW + x]; Y--; }
+  } else if (L.short) { const px = B.px.slice(); B.px.fill(0); for (let y = 4; y < BH; y++) { const sy = y <= 45 + PY ? y - 4 : y; for (let x = 0; x < BW; x++) B.px[y * BW + x] = px[sy * BW + x]; } }
   // 공격 베기 궤적 & 마법 시전 이펙트 (pixelfx MIT by Patch, agent-sprite-forge fx_pixelfx.py로 추출·팔레트 스냅)
   if (WK && fk === "atk2") {
     const hasWpn = !!L.prop;
@@ -1867,6 +2188,7 @@ function gpProp(gp, id) {
 function personFrame32(L, dir, frame) {
   const R = typeof window !== "undefined" ? window : globalThis;
   if (R.MQ32 && L.parts !== false) return personFrameMQ(L, dir, frame, R.MQ32, R.PARTS32 || null);
+  if (/^[wr][0-7]$/.test(frame)) frame = [1, 1, 0, 0, 3, 3, 0, 0][+frame[1]];   // 새 마네킹이 없으면 예전 네 컷으로
   const OX = 4, OY = 8, B = new Buf(40, 56), view = dir === "left" || dir === "right" ? "side" : dir;
   const pal = {
     s: L.skin[1], S: L.skin[2], k: L.skin[0], h: L.hair[1], H: L.hair[2], j: L.hair[0],
