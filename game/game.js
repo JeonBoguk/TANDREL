@@ -2393,30 +2393,19 @@
   /** kind: 알림 모양(U4, docs/UI_U4_NOTICE.md). "mail:색" 봉투 · "life" 삶을 바꾸는 일 · "tell" 선배가 일러 주는 다음 할 일(화면 아래 한 줄) · 없으면 머리 위 생각 거품 */
   function log(w, text, tone, kind) { w.todayLog.push({ t: clockText(w), d: w.day, text, tone }); if (w.todayLog.length > 80) w.todayLog.shift(); G.onLog && G.onLog(text, tone, kind); }
 
-  /** 공동 우리마다 목동 하나 (docs/RANCH.md 7). 재봉사처럼, 없으면 그 마을 어른 가운데 가장 흔한 일을 하는 사람 하나가 맡는다 */
-  function ensureHerders(w) {
-    if (!A.JOBS.herder) return;
-    for (const t of Object.keys(MAP.pens || {})) {
-      const ppl = w.alive().filter((n) => n.town === t && n !== w.player && A.isAdult(n));
-      if (!ppl.length || ppl.some((n) => n.job === "herder")) continue;
-      const cnt = {}; for (const n of ppl) cnt[n.job] = (cnt[n.job] || 0) + 1;
-      const free = ppl.filter((n) => !["guard", "priest", "tailor", "towerlord"].includes(n.job) && !n.towerLord), pool = free.filter((n) => cnt[n.job] > 1);
-      const n = (pool.length ? pool : free).sort((a, b) => cnt[b.job] - cnt[a.job] || a.id - b.id)[0]; if (n) A.setJob(n, "herder");
-    }
+  /** 자리마다 한 사람: 비었으면 그 마을 어른 가운데 지금 일보다 그 일이 가장 맞는 사람이 이어받고 한 해는 해 본다 (docs/ECONOMY.md 14-1).
+   *  공동 우리마다 목동(docs/RANCH.md 7), 재봉 가게마다 재봉사(docs/TAILOR.md 6). 하나뿐인 다른 일손은 되도록 빼 오지 않는다 */
+  function fillPost(w, town, job) {
+    const ppl = w.alive().filter((n) => n.town === town && n !== w.player && A.isAdult(n));
+    if (!A.JOBS[job] || !ppl.length || ppl.some((n) => n.job === job)) return;
+    const cnt = {}; for (const n of ppl) cnt[n.job] = (cnt[n.job] || 0) + 1;
+    const free = ppl.filter((n) => !["guard", "priest", "tailor", "herder", "towerlord"].includes(n.job) && !n.towerLord && !n.towerApprentice), pool = free.filter((n) => cnt[n.job] > 1);
+    const fit = (n) => A._.jobFit(w, n, A.JOBS[job], 1) / Math.max(0.01, A._.jobFit(w, n, A.JOBS[n.job], 0));
+    const best = (pool.length ? pool : free).map((n) => [fit(n), n]).sort((x, y) => y[0] - x[0] || x[1].id - y[1].id)[0];
+    if (best) { A.setJob(best[1], job); best[1].job_cooldown = 120; }
   }
-  /** 재봉 가게마다 재봉사 하나 (docs/TAILOR.md 6). 없는 마을은 그 마을 어른 가운데 가장 흔한 일을 하는 사람 하나가 맡는다 (경비·사제는 빼고) */
-  function ensureTailors(w) {
-    if (!A.JOBS.tailor) return;
-    for (const t of Object.keys(w.towns)) {
-      if (!MAP.buildings.some((b) => b.town === t && b.kind === "tailor")) continue;
-      const ppl = w.alive().filter((n) => n.town === t && n !== w.player && A.isAdult(n) && !n.towerLord && !n.towerApprentice);
-      if (!ppl.length || ppl.some((n) => n.job === "tailor")) continue;
-      const cnt = {}; for (const n of ppl) cnt[n.job] = (cnt[n.job] || 0) + 1;
-      const pool = ppl.filter((n) => !["guard", "priest"].includes(n.job) && cnt[n.job] > 1);
-      const n = (pool.length ? pool : ppl).sort((a, b) => cnt[b.job] - cnt[a.job] || a.id - b.id)[0];
-      A.setJob(n, "tailor");
-    }
-  }
+  const ensureHerders = (w) => { for (const t of Object.keys(MAP.pens || {})) fillPost(w, t, "herder"); };
+  const ensureTailors = (w) => { for (const t of Object.keys(w.towns)) if (MAP.buildings.some((b) => b.town === t && b.kind === "tailor")) fillPost(w, t, "tailor"); };
   /* ================================================================ 마을 발전 (docs/TOWN_GROWTH.md): 공사 표지판 · 모금 · 공사 일 · 시설 넷 × 단계 셋 */
   const DEV_FAC = {
     well: { name: "우물", st: ["개울에서 긷기", "우물", "분수"], use: ["", "물뿌리개 채우기", "이틀 적시는 물"], cost: { 2: [200, 6], 3: [500, 12] } },
@@ -2539,6 +2528,7 @@
   const canLeft = (w) => { const e = ext(w); return e.can === undefined ? CAN_MAX : e.can; };
   const canSource = (w, x, y) => { const o = objAt(w, x, y), t = MAP.getT(x, y); return o === O.FOUNTAIN ? "fountain" : o === O.WELL ? "well" : t === T.WATER || t === T.DEEP ? "water" : null; };
   function setup(w) {
+    A.applyDefs(w);   /* 이 세계에서 생긴 직업 · 종족 · 물건으로 맞춘다 (다른 세계를 만들었다가 돌아왔을 수 있다) */
     ext(w); fight = null; curW = w; // 싸움은 저장하지 않는다
     A.syncContent(w); // 저장된 세계에 새로 더해진 마을·인물을 들인다
     rebuildMap(w); applyDishNames(w);

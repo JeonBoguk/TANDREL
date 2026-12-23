@@ -1,6 +1,7 @@
 /* 경제 잴 도구 (tasks/020, docs/ECONOMY.md 2장 · 4-8장)
- * node tools/econ.js [시드…] [--warm 200] [--days 240] [--json]
- * 브라우저 없이 세계를 돌려 직업별 벌이 · 돈 쏠림 · 밥값 · 곳간 · 고용을 재고, 4-8 건강 검사를 찍는다. 게임 코드는 바꾸지 않는다. */
+ * node tools/econ.js [시드…] [--warm 200] [--days 240] [--json] [--engine]
+ * 브라우저 없이 세계를 돌려 직업별 벌이 · 돈 쏠림 · 밥값 · 곳간 · 고용을 재고, 4-8 건강 검사를 찍는다. 게임 코드는 바꾸지 않는다.
+ * 워밍업 뒤에는 실제 게임처럼 지도를 세우고 날마다 우리 · 목동 · 재봉사 · 탑주까지 돌린다. 예전 기준값처럼 엔진만 돌리려면 --engine (docs/ECONOMY.md 14) */
 global.window = globalThis;
 const path = require('path');
 const dir = path.join(__dirname, '../game/');
@@ -8,7 +9,7 @@ for (const f of ['engine', 'content', 'pack-jeweler', 'pack-magic', 'game', 'sim
 const A = Asteria;
 
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? Number(argv[i + 1]) : d; };
-const json = argv.includes('--json'), warm = opt('--warm', 200), days = opt('--days', 240);
+const json = argv.includes('--json'), engineOnly = argv.includes('--engine'), warm = opt('--warm', 200), days = opt('--days', 240);
 const seeds = argv.filter((a, i) => /^\d+$/.test(a) && !['--warm', '--days'].includes(argv[i - 1])).map(Number);
 if (!seeds.length) seeds.push(1, 2, 3, 42);
 
@@ -21,6 +22,7 @@ const t0 = Date.now();
 for (const seed of seeds) {
   const w = A.newWorld(seed, 'econ');
   for (let i = 0; i < warm; i++) A.step(w);
+  if (!engineOnly) Game.setup(w);
   const money = () => (A.worldMoney ? A.worldMoney(w) : w.npcs.filter((n) => n.alive).reduce((s, n) => s + (n.gold || 0), 0));   // 세계 돈 = 소지 + 금고 (+ 곳간 · 공사 · 조합 주머니)
   const treasury = () => Object.values(w.towns).reduce((s, t) => s + (t.treasury || 0), 0);
   const m0 = money(), tr0 = treasury(), since = new Map(), streak = new Map();
@@ -32,7 +34,7 @@ for (const seed of seeds) {
       const res = w.residents(t.id).length; if (!res || t.fallen) continue;
       const p = w.foodPrice(t); prices[p] = (prices[p] || 0) + 1; granary.push(t.food / res);
     }
-    A.step(w);
+    A.step(w); if (!engineOnly) { Game.herdDays(w); Game.updateWalkers(w, 0.05); }
     if (A.priceFloor) for (const t of Object.values(w.towns)) if (!t.fallen) for (const id of Object.keys(t.ask || {})) {   /* 부르는 값 (지시서 021) */
       const k = `${seed}:${t.id}:${id}`, v = t.ask[id], a = asks[k];
       if (!a) asks[k] = { id, v0: v, max: v, min: v, v }; else { a.max = Math.max(a.max, v); a.min = Math.min(a.min, v); a.v = v; }

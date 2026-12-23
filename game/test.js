@@ -1444,6 +1444,33 @@
         W.rng.next = () => 0.4; T.stock = { ale: 60 }; c.gold = 0; c.inv = {}; W.debts = []; c.lastWork = null; A._.rWork(c, W); t.check(!W.debts.some((d) => d.to === c.id) && !(c.lastWork && c.lastWork.id === "brew"), "술독이 차 있으면 밀술 밑천을 빌리지 않는다");
       } finally { W.rng.next = r0; }
     } },
+    { id: "ranchpay", name: "값은 낸 사람에게: 달걀 · 우유 값은 목동이 받고, 누구나 사다 집에서 해 먹는다. 찾는 고기는 사냥 벌이로 셈하고, 빈 목동 자리는 가장 맞는 사람이 잇는다 (docs/ECONOMY.md 14)", run(t) {
+      const W = t.w, T = W.towns[t.town()], r0 = W.rng.next; T.ask = T.ask || {};
+      for (const m of W.residents(T.id, true)) if (["herder", "adventurer"].includes(m.job) && m.controller !== "player") A.setJob(m, "farmer");
+      const one = (job, gold) => { const n = W.spawn(T.id, { race: "human", job, ageYears: 35 }); Object.assign(n, { gold, inv: {}, mood: 0.6, hunger: 0, ill: null, dream: null }); return n; };
+      try {
+        T.stock = { egg: 1 }; T.imp = { egg: 9 }; A._.stockDecay(W); t.check(T.imp.egg <= 1, "금고가 들여온 달걀이 상하면 장부에서도 빠진다"); T.imp = {};
+        const h = one("herder", 0), n = one("jeweler", 50);
+        T.food = 0; T.stock = { egg: 2 }; T.ask.egg = 10; A.eatMeal(W, n, 19, "home"); const v = 50 - n.gold;
+        t.check(T.stock.egg === 1 && v > 0 && h.gold >= v * 0.9 - 0.01, `곳간이 비어도 달걀을 사다 해 먹고, 그 값은 목동이 받는다 (${v} → ${h.gold.toFixed(1)}닢)`);
+        const poor = one("jeweler", 0), ow = poor.owe || 0; T.food = 0; T.stock = { egg: 1 }; const ate = A.eatMeal(W, poor, 19, "home");
+        t.check(ate && !T.stock.egg, `곳간도 주머니도 비었으면 상해 가는 달걀을 얻어먹는다 (${(poor.owe || 0) > ow ? "밭일로 갚는다" : "이웃이 냈다"})`);
+        W.rng.next = () => 0.5; T.missed = {}; T.stock = { milk: 1 }; T.ask.milk = 1; T.ask.meat = 9; A.eatMeal(W, one("jeweler", 2000), 19, "home");
+        t.check(T.missed.meat > 0, "형편이 되는데 고기가 없으면 '구한다'고 남는다"); W.rng.next = r0;
+        T.short = {}; T.ask.meat = 25; const fit = () => A._.jobFit(W, n, A.JOBS.adventurer, 1), f0 = fit(); T.short = { meat: 3 }; const f1 = fit();
+        t.check(f1 > f0 * 1.5, `고기를 찾는 사람이 많으면 사냥이 돈이 되는 줄 안다 (${f0.toFixed(1)} → ${f1.toFixed(1)})`);
+        one("farmer", 0); T.pay = Object.assign({}, T.pay, { herder: 5, farmer: 5 }); const inc = (j, v) => { T.ask.wheat = v; return A._.expectedIncome(W, A.JOBS[j], T.id, 1); };
+        t.check(inc("herder", 40) === inc("herder", 3) && inc("farmer", 40) > inc("farmer", 3), "밀이 귀해지면 밭으로 가지 목동이 늘지는 않는다"); T.ask.wheat = 3;
+        T.missed = {}; T.sold = {}; T.stock = { meat: 1 }; A.priceDay(W); t.check(T.ask.meat < 25, `하루 안 팔린 고기는 값을 내린다 (25 → ${T.ask.meat.toFixed(1)})`);
+        const pen = Object.keys(G.MAP.pens || {}).find((k) => k[0] !== "@" && W.towns[k] && !W.towns[k].fallen);
+        if (pen) {
+          for (const m of W.residents(pen, true)) if (m.job === "herder" && m.controller !== "player") A.setJob(m, "farmer");
+          W.spawn(pen, { race: "human", job: "farmer", ageYears: 30 }); const x = W.spawn(pen, { race: "human", job: "farmer", ageYears: 30 }); x.exp = { "care:beast": 900, "nature:beast": 900 }; x.dream = { job: "herder" }; x.skills = {}; A.learn && A.learn(x, "husbandry", "job");
+          W.day++; try { G.updateWalkers(W, 0.05); } finally { W.day--; }
+          t.check(x.job === "herder" && x.job_cooldown === 120, `빈 목동 자리는 가축을 좋아하는 사람이 이어받는다 (${x.name}: ${x.job})`);
+        } else t.note("공동 우리 없음");
+      } finally { W.rng.next = r0; }
+    } },
     { id: "wear", name: "닳기: 옷 · 괭이 · 집이 닳고, 닳으면 재봉사 · 대장장이 · 목수에게 값을 치러 바꾸고 고친다. 플레이어 옷도 닳는다 (지시서 025)", run(t) {
       const W = t.w, town = t.town(), p = t.p();
       const tl = W.spawn(town, { race: "human", job: "tailor", ageYears: 35 }), sm = W.spawn(town, { race: "human", job: "blacksmith", ageYears: 35 });
@@ -2245,7 +2272,8 @@
       const fm = t.npcs((x) => A.isAdult(x) && x.controller !== "player")[0], TF = W.towns[fm.town];
       for (const x of Object.values(W.towns)) delete x.veins; A.supplyRaw(W, fm, TF, 1);
       const sv = Object.values(W.towns).map((x) => (x.veins || [])[0]);
-      t.check(sv.every(Boolean) && new Set(sv).size === sv.length, `마을마다 처음부터 다른 특산 품종 하나: ${sv.join(", ")}`);
+      const got = sv.filter(Boolean), pool = Object.keys(A.MATS).filter((id) => A.CONTENT.items[id] && !(A.MATS[id].rare < 0.5)).length;
+      t.check(got.length === Math.min(sv.length, pool) && new Set(got).size === got.length, `마을마다 처음부터 다른 특산 품종 하나 (품종 ${pool}가지가 다 나갈 때까지): ${got.join(", ")}`);
       const fj = fm.job; fm.job = "farmer"; for (const x of Object.values(W.towns)) x.veins = [];
       const p0 = A.VEIN.p; A.VEIN.p = 5; A.supplyRaw(W, fm, TF, 1); A.VEIN.p = p0;
       const ev = W.events.filter((x) => x && x.kind === "discovery" && x.data && x.data.item === "moon_herb").pop();
@@ -3312,7 +3340,7 @@
       grade(3); const keys = Object.keys(M.lines), links = A.roadLinks(W).filter((k) => k.split("|").every((id) => G.TOWN_POS[id]));
       /* 마을과 밭이 벽처럼 늘어서 세 칸 폭이 지날 틈이 없으면 옛길을 그대로 둔다: 그 길로 두 마을이 이어져 있어야 한다 */
       const rest = links.filter((k) => !M.lines[k]), joined = (k) => { const [a, b] = k.split("|").map((id) => G.TOWN_POS[id]), road = [T.DIRT, T.GRAVEL, T.PAVE, T.BRIDGE], see = new Set([M.I(...a)]), Q = [a]; for (let h = 0; h < Q.length; h++) { const [x, y] = Q[h]; if (Math.hypot(x - b[0], y - b[1]) < 4) return true; for (const [u, v] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { const j = M.I(u, v); if (M.inb(u, v) && !see.has(j) && road.includes(M.tile[j])) { see.add(j); Q.push([u, v]); } } } return false; };
-      t.check(keys.length > links.length * 0.7 && rest.every(joined), `마찻길 ${keys.length}/${links.length}개가 곧게 났고, 틈이 없는 ${rest.length}개는 옛길로 이어져 있다`);
+      t.check(keys.length > links.length * 0.5 /* 새 마을이 양옆에 붙어 한 마을이 통째로 갇히는 세계도 있다 */ && rest.every(joined), `마찻길 ${keys.length}/${links.length}개가 곧게 났고, 틈이 없는 ${rest.length}개는 옛길로 이어져 있다`);
       let bent = 0, shut = 0, cart = 0;
       const step = (P, f) => { for (let k = 0; k + 1 < P.length; k++) { const [ax, ay] = P[k], [bx, by] = P[k + 1], n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)); if (ax !== bx && ay !== by) bent++; for (let q = 0; q <= n; q++) f(ax + Math.sign(bx - ax) * q, ay + Math.sign(by - ay) * q); } };
       for (const k of keys) { step(M.lines[k], (x, y) => { if (!G.walkable(W, x, y)) shut++; }); const [a, b] = k.split("|"); step(A.roadLineOf(W, a, b), (x, y) => { if (!G.walkable(W, x, y)) cart++; }); }
@@ -4367,8 +4395,8 @@
       W.rng.next = nx;
       t.check(seq.every((k, i) => k === "-" || !seq.slice(Math.max(0, i - 2), i).includes(k)), `최근 두 번 안에 같은 일 없음: ${seq.join(" ")}`);
       t.check(G.WORK_EVENTS.tip(W, wk, town, { id: "rough" }) === null, "거친 솜씨엔 칭찬하는 구경꾼이 없다");
-      e.workEvs = []; const plain = []; for (let i = 0; i < 40; i++) plain.push(G.workEvent(W, wk, town).text ? 1 : 0);
-      const rate = plain.reduce((a, b) => a + b, 0) / 40;
+      e.workEvs = []; const plain = []; for (let i = 0; i < 400; i++) plain.push(G.workEvent(W, wk, town).text ? 1 : 0);
+      const rate = plain.reduce((a, b) => a + b, 0) / 400;
       t.check(rate > 0.05 && rate < 0.6, `평소에는 가끔 (${Math.round(rate * 100)}%)`);
     } },
     { id: "chores", name: "농부의 기다림: 순무가 자라는 동안 아침마다 짧은 일 (감자 더 심기 → 이웃 밭 잡초 뽑기 → 산딸기 따다 주기)", run(t) {
@@ -4801,7 +4829,7 @@
       const offered1 = has(s, /^도울 일/); menu(s);
       t.check(!offered0 && !offered1 && !has(s, /^도울 일|^부탁이 있어요/), "필요가 없는 사람에게는 일거리 말이 없다");
       S.endTalk(W, s);
-      d.ill = { id: "cold", since: W.day, until: W.day + 5 }; d.lover = null; for (const k of Object.keys(d.rel)) if (d.rel[k] >= 50) d.rel[k] = 40;   /* 짝사랑 이야기가 걱정보다 먼저 나오지 않게 */ d.mem = d.mem.filter((m) => !["death", "murder", "fallen", "marriage", "birth", "build_done", "apprentice_done"].includes((W.events[m.e] || {}).kind)); S.talksOf(W, d.id).length = 0;   // 사랑 이야기가 걱정보다 먼저라, 고른 사람에게 짝이 있으면 비운다 (세계 흐름에 따라 바뀐다)
+      d.ill = { id: "cold", since: W.day, until: W.day + 5 }; d.lover = null; for (const k of Object.keys(d.rel)) if (d.rel[k] >= 50) d.rel[k] = 40;   /* 짝사랑 이야기가 걱정보다 먼저 나오지 않게 */ d.mem = d.mem.filter((m) => !["death", "murder", "fallen", "marriage", "birth", "build_done", "apprentice_done"].includes((W.events[m.e] || {}).kind)); for (const x of W.events) if (x && x.kind === "breakup" && (x.actor === d.id || x.target === d.id)) x.day -= 60; S.talksOf(W, d.id).length = 0;   // 사랑 이야기가 걱정보다 먼저라, 고른 사람에게 짝이 있으면 비운다 (세계 흐름에 따라 바뀐다)
       s = S.talk(W, d.id);
       if (!has(s, /^도울 일/)) { o = S.findOpt(s, (x) => x.label === "무슨 걱정 있어요?") || S.findOpt(s, (x) => x.label === "요즘 어때요?"); if (o) o.go(); }
       o = s.options.find((x) => /^도울 일/.test(x.label));
