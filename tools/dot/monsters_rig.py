@@ -62,10 +62,11 @@ def comp(*ls):
     return r
 # ── 원래 그림 읽기 ──────────────────────────────
 _c={}
+SRC=os.path.join(os.path.dirname(os.path.abspath(__file__)),'monsters_src')   # 옛 그림(재료). game/tex는 새 그림으로 덮이므로 거기서 읽지 않는다
 def sheet(kind,name):
     k=(kind,name)
     if k not in _c:
-        d=os.path.join(ROOT,'game','tex','realm','anim') if kind=='r' else os.path.join(ROOT,'game','tex','beast')
+        d=os.path.join(SRC,'realm','anim') if kind=='r' else os.path.join(SRC,'beast')
         a=np.array(Image.open(os.path.join(d,name+'.png')).convert('RGBA'))
         m=json.load(open(os.path.join(d,(name if kind=='r' else 'beast')+'.json'),encoding='utf8'))
         _c[k]=(a,{f['name']:f for f in m['frames']} if kind=='r' else dict(enumerate(m[name]['f'])))

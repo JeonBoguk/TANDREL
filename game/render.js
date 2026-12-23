@@ -1086,9 +1086,11 @@
             return;
           }
           if (foe && f.sp && f.sp.startsWith("b_") && BEASTT.meta && BEASTT.meta[f.sp]) {   /* 마수: 종별 보행 · 도약 · 날갯짓 · 예고 떨림 · 덮치기 여운 · 피격 밀림 */
-            const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001; f.lx = f.x; f.ly = f.y;
+            const mv = f.lx !== undefined && Math.abs(f.x - f.lx) + Math.abs(f.y - f.ly) > 0.001;
+            { const dt = this.t - (f._lt || 0), v = f.lx === undefined || dt <= 0 || dt > 0.3 ? f._v || 0 : Math.hypot(f.x - f.lx, f.y - f.ly) / dt; f._v = (f._v || 0) + (v - (f._v || 0)) * Math.min(1, Math.max(0, dt) * 8); f._lt = this.t; f._fast = mv && f._v > (f._fast ? 1.75 : 2.05); }   /* 빠르기(칸/초): 빨리 다가오면 달리는 컷, 둘레를 맴돌면 걷는 컷 */
+            f.lx = f.x; f.ly = f.y;
             const me = w.ppos, flip = me && me.x < f.x - 0.1, dir = flip ? -1 : 1;
-            const P = beastPose(f.sp, { t: this.t, seed: (f.id || f.x || 0) * 1.37, mv, fly: f.fly, flip, wind: f.wind, dash: f.dash, rec: f.rec, hurt: f.hurt, stag: f.stag, bm: f._bm }); f._bm = P.bm;
+            const P = beastPose(f.sp, { fast: f._fast, t: this.t, seed: (f.id || f.x || 0) * 1.37, mv, fly: f.fly, flip, wind: f.wind, dash: f.dash, rec: f.rec, hurt: f.hurt, stag: f.stag, bm: f._bm }); f._bm = P.bm;
             const M = BEASTT.meta[f.sp].f[BEASTT.meta[f.sp].a ? 0 : P.fr], hw = M.w / RES / 2;
             const rx = Math.max(5, hw * 0.8 * P.shS), ry = f.sp === "b_golem" ? 4 : 3;
             b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, rx, ry - 1, 0, 0, Math.PI * 2); b.fill();
@@ -1906,6 +1908,7 @@
         else if (s.kind === "shade") { const pb = this.playerBuf, d = pb ? Math.hypot(x - pb[0], y - pb[1]) / TS : 9; /* 그림자 탄은 가까이 와야 보인다 */ b.globalAlpha = Math.max(0.12, Math.min(1, 1 - (d - 2) / 5)); drawOrb(b, "shade", x, y, s.vx, s.vy, 4, this.t + s.ox); b.globalAlpha = 1; }
         else if (s.kind === "mine" && s.from === "me" && ORB[s.k]) { const vx = s.target ? s.target.x - s.x : s.vx, vy = s.target ? s.target.y - s.y : s.vy; drawOrb(b, s.k, x, y, vx || 0.01, vy || 0.01, 4, this.t + s.ox); }   /* 내 기본 마법탄: 쫓는 적 쪽을 향한 속성 색 탄 */
         else if (s.from !== "me" && s.from !== "ally" && (s.kind === "fireball" || s.kind === "seek")) drawOrb(b, s.kind, x, y, s.vx, s.vy, s.kind === "fireball" ? 6 : 4, this.t + s.ox);   /* 마왕 · 간부의 불덩이 · 쫓는 탄 */
+        else if (s.kind === "web") drawWeb(b, x, y, s.vx, s.vy, this.t + (s.ox || 0));   /* 거미가 뱉는 거미줄 */
         else { const r = s.kind === "fireball" ? 4 : s.kind === "ember" ? 2 : s.kind === "mine" ? 3 : 2; b.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); b.fillStyle = c; b.fillRect(x - r, y - r, r * 2, r * 2); }
       }
       for (const f of F.fx) {
@@ -2966,6 +2969,22 @@
     const di = ((Math.round(Math.atan2(vy, vx) / (Math.PI * 2) * 16) % 16) + 16) % 16, c = orbSpr(kind, r, di, Math.floor(t * 12) % 2);
     b.drawImage(c, Math.round(x * RES - c.width / 2) / RES, Math.round(y * RES - c.height / 2) / RES, c.width / RES, c.height / RES);
   }
+  /** 거미줄 뭉치: 여덟 갈래 실에 고리 둘. 날면서 펄럭인다(폭이 다른 두 장), 뒤로 실 두 가닥이 끌린다 */
+  const WEBC = [];
+  function drawWeb(b, x, y, vx, vy, t) {
+    const k = Math.floor(t * 9) % 2;
+    if (!WEBC[k]) {
+      const c = WEBC[k] = document.createElement("canvas"); c.width = c.height = 17; const g = c.getContext("2d"), sq = k ? 0.72 : 1;
+      for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) {
+        const ax = Math.abs(i) / sq, ay = Math.abs(j), m = Math.max(ax, ay, (ax + ay) / 1.4), spoke = i === 0 || j === 0 || Math.abs(ax - ay) < 0.55;
+        if (m > 7.6) continue;
+        g.fillStyle = m > 6.6 ? "#2a2226" : spoke || m < 1.6 ? "#f4f0f8" : Math.round(m) === 6 || Math.round(m) === 3 ? "#c2b8d0" : "rgba(42,34,38,0.6)"; g.fillRect(i + 8, j + 8, 1, 1);
+      }
+    }
+    const a = Math.atan2(vy, vx), px = Math.round(x * RES), py = Math.round(y * RES);
+    for (const w of [-3, 3]) for (let q = 8; q < 20; q++) { if (q % 4 === 3) continue; const f = w * (1 - (q - 8) / 14) + Math.sin(t * 14 + q * 0.5 + w); b.fillStyle = q < 14 ? "#c2b8d0" : "#8a8098"; b.fillRect(Math.round(px - Math.cos(a) * q - Math.sin(a) * f) / RES, Math.round(py - Math.sin(a) * q + Math.cos(a) * f) / RES, 1 / RES, 1 / RES); }
+    b.drawImage(WEBC[k], (px - 8) / RES, (py - 8) / RES, 17 / RES, 17 / RES);
+  }
   /** 움직임 표 [[칸, 초]…]에서 t초 때의 칸 이름 */
   const animAt = (seq, t) => { const T = seq.reduce((s, q) => s + q[1], 0); let u = ((t % T) + T) % T; for (const [n, d] of seq) { if (u < d) return n; u -= d; } return seq[0][0]; };
   /* 마수 · 동물 관절 분리 픽셀 합성기 + 연속 가중치 모션 믹서 (V2)
@@ -3099,7 +3118,7 @@
   function beastPose(sp, o) {
     const t = o.t || 0, seed = o.seed || 0, mv = !!o.mv, fly = !!o.fly || sp === "b_bat";
     const wind = o.wind || 0, dash = !!o.dash, rec = o.rec || 0, hurt = o.hurt || 0, stag = o.stag || 0;
-    const run = dash || o.state === "flee" || o.state === "chase";
+    const run = dash || !!o.fast || o.state === "flee" || o.state === "chase";
     const an = BEAST_ANAT[sp] || { kind: "quad", walkHz: 2.0, runHz: 3.0, breathHz: 0.45 };
     const S = 1 / RES;
     const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
