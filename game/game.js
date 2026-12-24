@@ -5110,7 +5110,7 @@
     const g0 = p.gold;
     e.roundNight = !!ws.night; /* 밤에 시작한 일은 밤일로 센다 (경비병의 밤 순찰) */
     const quiet = ws.steps.some((s) => s.skip), wk2 = quiet && wk.effects ? { ...wk, effects: { ...wk.effects, record: undefined, fame: undefined } } : wk;   /* 일이 일어나지 않았으면 기록 · 명성도 없다 */
-    const r = finishWork(w, pl, ws.took ? { ...wk2, needs: undefined, mat: A.matIn(ws.took) } : wk2, scores, null, null, ws.auto, (ws.added || []).filter((a) => !(ws.took || {})[addOf(a).id]));   /* 재료는 시작할 때 이미 가져갔다 (옛 저장의 일은 끝에서 가져간다) */
+    const r = finishWork(w, pl, { ...wk2, who: ws.client, ...(ws.took ? { needs: undefined, mat: A.matIn(ws.took) } : {}) }, scores, null, null, ws.auto, (ws.added || []).filter((a) => !(ws.took || {})[addOf(a).id]));   /* 재료는 시작할 때 이미 가져갔다 (옛 저장의 일은 끝에서 가져간다) */
     if (ws.took && r.q !== undefined) ws.took = null;   /* 만들었으면 재료는 쓰였다. 못 만들었으면 아래에서 돌려받는다 */
     let text = r.text || "";
     if (ws.bare && p.gold > g0) { const cut = Math.max(1, Math.round((p.gold - g0) * 0.2)); p.gold -= cut; text += ` 맨손이라 품삯에서 ${cut}닢이 빠졌다.`; }
@@ -5153,7 +5153,7 @@
     if (auto) scores = A.autoScores(p, wk, w.rng, 0.12);
     const mat = wk.mat || A.matIn(nd), mt = mat && A.MATS[mat];
     const gf = gearFx(w, p, wk) || {}, q = grade ? A.GRADES.find((g) => g.id === grade).at + 0.05 : Math.min(1, A.workQuality(wk, scores) + (gf.finish || 0) + (mt ? mt.q : 0)), g = A.gradeOf(q);   // 좋은 붓: 글씨가 곱다
-    const client = wk.client ? A.workClient(w, p, wk) : null;
+    const client = !wk.client ? null : w.npcs[wk.who] && w.npcs[wk.who].alive ? w.npcs[wk.who] : A.workClient(w, p, wk);   /* 시작할 때 맡은 손님 그대로 */
     if (wk.client && !client) return { text: "손님이 없다" };
     for (const [id, n] of Object.entries(nd)) take(w, id, n);
     const mp = mixPick(wk, (added || []).map(addOf).filter((a) => !(a.id in nd) && has(w, a.id, 1))), mo = mp && mp.out;   /* 솥에 더 넣은 것 */

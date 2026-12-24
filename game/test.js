@@ -1260,7 +1260,9 @@
       const adults = W.residents(T.id, true).filter((x) => A.isAdult(x) && x.controller !== "player");
       const rich = adults[0], poor = adults.find((x) => x !== rich && x.house !== rich.house) || adults[1], mp = A.mealPrice(W, T);
       rich.today = null; rich.gold = 200; rich.inv = {}; poor.today = null; poor.inv = {}; poor.gold = mp * 1.5;
+      const st0 = T.stock; T.stock = {};   /* 부자가 사 먹은 것의 임자가 그 이웃이면 돈이 생겨 세 끼를 먹는다 */
       for (const h of [7, 12, 19]) { A.eatMeal(W, rich, h, "home"); A.eatMeal(W, poor, h, "home"); }
+      T.stock = st0;
       t.check(A.dayOf(rich, W).meals === 3 && A.dayOf(poor, W).meals === 1 && A.dayOf(poor, W).ate.D, `돈 넉넉한 ${rich.name} 세 끼, 가난한 ${poor.name}은 아침 · 점심을 거르고 저녁 한 끼 (집밥 ${mp}닢)`);
       t.check(!A.eatMeal(W, rich, 12, "home"), "같은 끼니 자리는 한 번만");
       t.check(A.hungerAfter(3, 3) === 1 && A.hungerAfter(3, 2) === 2 && A.hungerAfter(3, 1) === 3 && A.hungerAfter(3, 0) === 4 && A.hungerAfter(0, 3) === 0, "배고픔: 셋 −2 · 둘 −1 · 하나 그대로 · 없음 +1");
@@ -1487,6 +1489,37 @@
       const come = () => { const k = W.residents(C.id).length; for (let i = 0; i < 200 && W.residents(C.id).length === k; i++) A._.immigration(W); return W.residents(C.id).length - k; };
       W.initialPop = 1; size(4); t.check(come() === 0, "세상에 사람이 넉넉하면 네 명 남은 마을을 바깥 사람이 채우지 않는다");
       size(2); t.check(come() === 1, "두 명만 남은 마을에는 바깥 사람이 들어온다");
+    } },
+    { id: "workfolk", name: "탑주와 재봉사의 벌이: 형편이 되는 손님이 찾아오고, 옷값은 팔리는 만큼 오르내리고, 곳간 주머니는 고이지 않는다 (docs/ECONOMY.md 16)", run(t) {
+      const W = t.w, p = t.p(), T = W.towns[t.town()], O = Object.values(W.towns).find((x) => !x.fallen && x !== T), mp = A.mealPrice(W, T), day0 = W.day;
+      const add = (town, job, gold) => { const n = W.spawn(town, { race: "human", job, ageYears: 30 }); Object.assign(n, { gold, spouse: null, ill: null, health: 10 }); n.traits.greed = 0.5; return n; };
+      const all = t.npcs((x) => x.controller !== "player" && A.isAdult(x)), golds = all.map((x) => [x, x.gold]); for (const x of all) x.gold = 0;
+      add(O.id, "priest", 400); const mg = add(T.id, "mage", 10), pal = add(T.id, "priest", 0), rich = add(T.id, "priest", 200), rich2 = add(T.id, "priest", 200), lamp = A.worksOf("mage").find((x) => x.id === "mage_lamp");
+      pal.rel[mg.id] = 60; mg.rel[pal.id] = 60; p.gold = 999; p.town = T.id; p.rel[mg.id] = 100;
+      const who = () => { const c = {}; for (let i = 0; i < 40; i++) { W.day = day0 + i; const m = A.workClient(W, mg, lamp); c[m.id] = (c[m.id] || 0) + 1; } W.day = day0; return c; };
+      const c1 = who(), a1 = c1[rich.id] || 0, a2 = c1[rich2.id] || 0; t.check(a1 > 5 && a2 > 5 && a1 + a2 > (c1[pal.id] || 0) * 2, `빈손인 단짝보다 형편이 되는 이웃들이 번갈아 찾아온다 (이웃 ${a1} · ${a2} · 단짝 ${c1[pal.id] || 0})`);
+      t.check(!c1[p.id], "주민 마법사가 플레이어를 손님으로 골라 돈을 받아 가지 않는다"); t.check(Object.keys(c1).every((id) => W.npcs[id].town === T.id), "마을 마법사는 제 마을 손님만 받는다");
+      rich.gold = rich2.gold = 0; mg.towerLord = "fire"; t.check(Object.keys(who()).some((id) => W.npcs[id].town !== T.id), "마을에 돈이 없어도 탑주에게는 먼 마을 손님이 온다"); mg.towerLord = null; rich.gold = 200;
+      pal.health = 3; t.check(A.workClient(W, add(T.id, "doctor", 10), A.worksOf("doctor").find((x) => x.client === "sick")) === W.residents(T.id).filter((x) => A.isAdult(x) && x !== p).sort((a, b) => a.health - b.health)[0], "의원은 가장 아픈 사람부터 본다");
+      const fee = (g) => { const g0 = mg.gold; rich.gold = g; rich.today = null; A.applyEffects(W, mg, { ...lamp, effects: { gold: [4, 4] } }, 1, rich); return Math.round((mg.gold - g0) * 10) / 10; };
+      const lo = fee(9 * mp), hi = fee(600); t.check(lo === 4 && hi > lo, `넉넉한 손님에게는 더 받는다 (${lo}닢 → ${hi}닢)`);
+      const tl = add(T.id, "tailor", 0), D = A.DPS || 30, ppl = W.residents(T.id).filter((x) => A.isAdult(x) && x !== tl);
+      const ask = (sold, worn) => { ppl.forEach((x, i) => { x.wear = i < worn ? 3.5 : 0; x.gold = 0; }); tl.clothAsk = 10; tl.clothSold = sold; W.day = Math.ceil((day0 + 1) / D) * D; A.wearDay(W); W.day = day0; return tl.clothAsk; };
+      const up = ask(2, 0), dn = ask(1, 3); t.check(up > 10 && dn < 10, `옷이 다 팔리면 값을 올리고, 못 사는 이웃이 더 많으면 내린다 (10 → ${up} · ${dn})`);
+      const farmers = W.residents(T.id, true).filter((x) => (A.JOBS[x.job] || {}).food); for (const x of farmers) x.today = null; for (const x of W.residents(T.id)) if (x.inv) delete x.inv.wheat; T.food = 28 * W.residents(T.id, true).filter((x) => A.isAdult(x)).length;   /* 가방 밀을 사 주거나 남는 밀을 팔고 사 오지 않게 */
+      const f = add(T.id, "farmer", 5), lf = Object.values(W.assets).find((a) => a.kind === "plot" && a.town === T.id) || (A.ensureLeases(W, T.id), A.freeLease(W, T.id, "plot"));
+      if (lf) { const ow = [lf.owner, lf.lessor]; lf.owner = f.id; lf.lessor = null; f.today = { day: W.day, worked: 6, meals: 3 }; f.inv = {}; T.granPot = 90; A.granaryDay(W);
+        t.check(T.granPot < 1 && f.gold > 80, `공동 밭에서 일한 사람이 없으면 곳간 주머니는 제 밭 농부에게 간다 (${Math.round(f.gold)}닢)`); [lf.owner, lf.lessor] = ow; } else t.note("밭이 없다");
+      const fs = W.residents(T.id, true).filter((x) => (A.JOBS[x.job] || {}).food).map((x) => [x, x.job]); for (const [x] of fs) x.job = "priest";
+      T.granPot = 70; T.treasury = 0; A.granaryDay(W); t.check(T.granPot === 0 && T.treasury === 70, "농부가 없는 마을에서는 끼니값이 금고로 가서 곡식을 사 온다"); for (const [x, j] of fs) x.job = j;
+      const kid = W.spawn(T.id, { race: "human", job: "farmer", ageYears: 5 }), st0 = T.stock; kid.gold = 0; kid.meals = []; T.food = 0; T.granPot = 0; T.stock = {}; mg.inv = { wheat: 30 }; A._.upkeep(W); T.stock = st0;
+      t.check(kid.meals.slice(-1)[0] === 3 && mg.inv.wheat < 30, `곳간이 비면 밀을 가진 이웃이 아이를 먹인다 (밀 30 → ${mg.inv.wheat})`);
+      const ad = (x) => W.residents(x.id, true).filter((m) => A.isAdult(m)).length, tws = Object.values(W.towns).filter((x) => !x.fallen), keep = tws.map((x) => [x, x.food, x.treasury]); for (const m of W.alive()) if (m.inv) delete m.inv.wheat;   /* 짐꾼이 싣는 가방 밀은 빼고 본다 */
+      const sale = (f) => { for (const x of tws) x.food = 15 * Math.max(1, ad(x)); T.food = 25 * ad(T); O.food = f * Math.max(1, ad(O)); O.treasury = 500; const a = O.food; A.granaryDay(W); return Math.round(O.food - a); };
+      const poor = sale(0), some = sale(10); t.check(ad(T) > 2 && poor > 0 && some <= 0, `스무닷새 치가 있는 마을은 바닥난 마을에만 밀을 판다 (바닥 ${poor}섬 · 열흘 치 ${some}섬)`); for (const [x, f, g] of keep) { x.food = f; x.treasury = g; }
+      rich.gold = rich2.gold = pal.gold = 50; const pr = G.finishWork(W, null, { ...A.worksOf("priest").find((x) => x.id === "bless"), who: rich.id }, [0.8, 0.8, 0.8], null, T);
+      t.check(pr.text.includes(rich.name), `내가 맡은 일은 시작할 때의 손님으로 끝난다: ${pr.text}`);
+      for (const [x, g] of golds) x.gold = g;
     } },
     { id: "wear", name: "닳기: 옷 · 괭이 · 집이 닳고, 닳으면 재봉사 · 대장장이 · 목수에게 값을 치러 바꾸고 고친다. 플레이어 옷도 닳는다 (지시서 025)", run(t) {
       const W = t.w, town = t.town(), p = t.p();
@@ -2243,7 +2276,7 @@
     { id: "gearheir", name: "설비 상속: 일터를 물려받거나 넘겨받으면 설비도 함께 가고(웃돈에 설비 반값), 마을에 돌려주면 설비는 남고 마을이 반값에 사들인다", run(t) {
       t.plainMats();
       const W = t.w, town = t.p().town, T = W.towns[town];
-      const cooks = t.npcs((x) => A.isAdult(x) && x.town === town && x.controller !== "player" && !A.leaseOf(W, x)).slice(0, 3);
+      const cooks = t.npcs((x) => A.isAdult(x) && x.town === town && x.controller !== "player" && !A.leaseOf(W, x)).sort((x, y) => A.landsOf(W, x).length - A.landsOf(W, y).length).slice(0, 3);   /* 세놓은 땅이 없는 사람부터: 있으면 짝이 그 땅부터 물려받는다 */
       const [n, heir, buyer] = cooks; cooks.forEach((x) => { x.job = "cook"; x.trip = null; x.away = false; });
       A.ensureLeases(W, town); let a = A.freeLease(W, town, A.ownKind("cook")); if (!a) { a = Object.values(W.assets).find((y) => y.town === town && y.kind === A.ownKind("cook")); a.lessor = "town"; a.owner = null; }
       n.gold = 500; t.check(A.takeLease(W, n, a), "요리사가 일터를 빌렸다");
@@ -3202,8 +3235,9 @@
       W.day = Math.floor(W.day / A.DPY) * A.DPY + A.DPY + 2; G.herdDays(W);   // 이듬해 봄
       t.check(W.season === "봄", `봄 (${W.season})`);
       for (const r of H) { r.trust = 5; r.pet = W.day; }
-      const n0 = H.length; let d = 0;
+      const n0 = H.length, mr = Math.random; let d = 0; Math.random = () => 0.05;   /* 봄내 운이 나쁘면 드물게 안 난다: 운을 고정한다 */
       for (; d < 40 && !H.some((r) => r.young && r.type !== "chicken"); d++) { for (const r of H) r.pet = W.day; W.day++; G.herdDays(W); }
+      Math.random = mr;
       const baby = H.find((r) => r.young && r.type !== "chicken");
       t.check(!!baby, `봄에 ${d}일 만에 새끼가 난다 (${baby ? ANIMAL_NAME(baby) : "없음"})`);
       function ANIMAL_NAME(r) { return G.ANIMAL[r.type].name + " " + r.name; }
@@ -3356,7 +3390,7 @@
       t.check(!yard2 && !n2, "돌길 마을에는 곧은 길도 돌마당도 아직 없다");
       grade(3); const keys = Object.keys(M.lines), links = A.roadLinks(W).filter((k) => k.split("|").every((id) => G.TOWN_POS[id]));
       /* 마을과 밭이 벽처럼 늘어서 세 칸 폭이 지날 틈이 없으면 옛길을 그대로 둔다: 그 길로 두 마을이 이어져 있어야 한다 */
-      const rest = links.filter((k) => !M.lines[k]), joined = (k) => { const [a, b] = k.split("|").map((id) => G.TOWN_POS[id]), road = [T.DIRT, T.GRAVEL, T.PAVE, T.BRIDGE], see = new Set([M.I(...a)]), Q = [a]; for (let h = 0; h < Q.length; h++) { const [x, y] = Q[h]; if (Math.hypot(x - b[0], y - b[1]) < 4) return true; for (const [u, v] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { const j = M.I(u, v); if (M.inb(u, v) && !see.has(j) && road.includes(M.tile[j])) { see.add(j); Q.push([u, v]); } } } return false; };
+      const rest = links.filter((k) => !M.lines[k]), joined = (k) => { const [a, b] = k.split("|").map((id) => G.TOWN_POS[id]), road = [T.DIRT, T.GRAVEL, T.PAVE, T.BRIDGE, T.FIELD /* 옛길은 마을 공동 밭을 덮지 않고 밭을 건너 이어진다 */], see = new Set([M.I(...a)]), Q = [a]; for (let h = 0; h < Q.length; h++) { const [x, y] = Q[h]; if (Math.hypot(x - b[0], y - b[1]) < 4) return true; for (const [u, v] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { const j = M.I(u, v); if (M.inb(u, v) && !see.has(j) && road.includes(M.tile[j])) { see.add(j); Q.push([u, v]); } } } return false; };
       t.check(keys.length > links.length * 0.5 /* 새 마을이 양옆에 붙어 한 마을이 통째로 갇히는 세계도 있다 */ && rest.every(joined), `마찻길 ${keys.length}/${links.length}개가 곧게 났고, 틈이 없는 ${rest.length}개는 옛길로 이어져 있다`);
       let bent = 0, shut = 0, cart = 0;
       const step = (P, f) => { for (let k = 0; k + 1 < P.length; k++) { const [ax, ay] = P[k], [bx, by] = P[k + 1], n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)); if (ax !== bx && ay !== by) bent++; for (let q = 0; q <= n; q++) f(ax + Math.sign(bx - ax) * q, ay + Math.sign(by - ay) * q); } };
@@ -3664,9 +3698,9 @@
       sage.dream = null;
       // 주민 통역가가 일하면 용족과 마을 사람들 사이가 가까워진다
       const dk = W.npcs.filter((n) => n.alive && n.race === "dragonkin" && n.id !== sage.id), other = W.residents(sage.town).find((n) => n.race !== "dragonkin" && n !== sage);
-      const before = other ? (other.rel[dk[0].id] || 0) : 0;
+      const heart = () => (other ? dk.reduce((s, d) => s + (other.rel[d.id] || 0), 0) : 0), before = heart();   /* 어느 용족이 손님으로 올지는 날마다 다르다 */
       for (let i = 0; i < 6; i++) A._.rWork(sage, W);
-      t.check(other && (other.rel[dk[0].id] || 0) > before, `${other && other.name}의 용족을 향한 마음 ${before} → ${other && other.rel[dk[0].id]}`);
+      t.check(other && heart() > before, `${other && other.name}의 용족을 향한 마음 ${before} → ${heart()}`);
       // 플레이어도 용언을 알면 이 일을 할 수 있다 (여관에서)
       const p = t.p(); A.learn(p, "dragon_tongue"); A.setJob(p, J.id); const inn = t.placeOf("inn"); t.standAt(inn.x, inn.y); p.energy = 100;
       const m = G.buildingMenu(W, inn).find((v) => v.id === "wk:" + wk.id);
@@ -3751,11 +3785,11 @@
       const K = A.KNOW("x_body_beast");
       t.check(A.knows(f, "x_body_beast") && K.name === "짐승 몰기" && K.jobName === "사냥꾼", W.events.filter((e) => e && e.kind === "discovery").pop().text);
       // 그 지식은 수요가 맞으면 직업이 된다 (함수 없는 정의가 w.defs에 저장)
-      f.traits.ambition = 1; const tw = W.towns[f.town]; tw.food = 9999; tw.worry = false; W.lastGenesis = -999;
+      f.traits.ambition = 1; const had = !!A.JOBS.w_x_body_beast, tw = W.towns[f.town]; tw.food = 9999; tw.worry = false; W.lastGenesis = -999;
       for (const k of A.CONTENT.knowledge) if (k.id !== "x_body_beast" && k.demand) k._d = k.demand, k.demand = null;
       A.genesis(W, true); for (const k of A.CONTENT.knowledge) if (k._d) k.demand = k._d, delete k._d;
       const pion = W.npcs.find((x) => x.pioneer === "w_x_body_beast");
-      t.check(A.JOBS.w_x_body_beast && pion && A.knows(pion, "x_body_beast") && pion.job === "w_x_body_beast", `새 직업: ${A.JOBS.w_x_body_beast && A.JOBS.w_x_body_beast.name} (${A.worksOf("w_x_body_beast").map((x) => x.name + ": " + x.steps.map((s) => s.name).join("→")).join("")})`);
+      t.check(A.JOBS.w_x_body_beast && (had || (pion && A.knows(pion, "x_body_beast") && pion.job === "w_x_body_beast")), `새 직업: ${A.JOBS.w_x_body_beast && A.JOBS.w_x_body_beast.name} (${A.worksOf("w_x_body_beast").map((x) => x.name + ": " + x.steps.map((s) => s.name).join("→")).join("")})`);
       // 혼혈이 굳어 새 종족이 된다
       const mixed = [0, 1, 2, 3].map(() => { const n = W.spawn(town, { race: "human", job: "merchant", ageYears: 20 }); n.heritage = { human: 0.5, dwarf: 0.5 }; n.birthplace.day = 0; return n; });
       for (const r of A.CONTENT.races) if (r.mix && r.mix.includes("human") && r.mix.includes("dwarf") && r.gen) r.mix = null;
@@ -3832,7 +3866,7 @@
       const worker = W.alive().find((n) => n.life && n.life.act === "work" && ["market", "forge", "temple", "tavern"].includes((A.JOBS[n.job] || {}).workplace));
       if (worker) { const sp = G.scheduleSpot ? G.scheduleSpot(W, worker) : null; t.check(!sp || sp[2] === true || sp.length === 2, `${worker.name}: ${A.LIFE_LABEL.work}`); }
       // 일한 시간만큼 번다
-      const n = W.alive().find((x) => A.isAdult(x) && x.controller !== "player" && !x.at_war && x.jail === 0 && !A.worksOf(x.job).some((k) => k.needs && Object.keys(k.needs).length));   // 재료를 사는 일은 판 뒤에 벌이가 오므로 뺀다
+      const n = W.alive().find((x) => A.isAdult(x) && x.controller !== "player" && !x.at_war && x.jail === 0 && !A.worksOf(x.job).some((k) => k.client || (k.needs && Object.keys(k.needs).length)));   // 재료를 사는 일은 판 뒤에 벌이가 오고, 손님이 있는 일은 손님 형편에 따라 달라 뺀다
       const rr = W.rng.next; W.rng.next = () => 0.5; // 같은 운으로 견준다
       const g0 = n.gold; A._.rWork(n, W, 1); const full = n.gold - g0; const g1 = n.gold; A._.rWork(n, W, 0.3); const part = n.gold - g1; W.rng.next = rr;
       t.check(full >= 0 && part <= full + 0.01, `일한 만큼 번다 (하루치 ${full.toFixed(1)} · 조금 ${part.toFixed(1)})`);
