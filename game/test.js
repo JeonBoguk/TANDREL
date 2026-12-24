@@ -1464,12 +1464,29 @@
         T.missed = {}; T.sold = {}; T.stock = { meat: 1 }; A.priceDay(W); t.check(T.ask.meat < 25, `하루 안 팔린 고기는 값을 내린다 (25 → ${T.ask.meat.toFixed(1)})`);
         const pen = Object.keys(G.MAP.pens || {}).find((k) => k[0] !== "@" && W.towns[k] && !W.towns[k].fallen);
         if (pen) {
-          for (const m of W.residents(pen, true)) if (m.job === "herder" && m.controller !== "player") A.setJob(m, "farmer");
+          for (const m of W.alive()) if (m.town === pen && m.job === "herder" && m.controller !== "player") A.setJob(m, "farmer");   /* 길 떠난 목동도 자리를 쥐고 있다 */
           W.spawn(pen, { race: "human", job: "farmer", ageYears: 30 }); const x = W.spawn(pen, { race: "human", job: "farmer", ageYears: 30 }); x.exp = { "care:beast": 900, "nature:beast": 900 }; x.dream = { job: "herder" }; x.skills = {}; A.learn && A.learn(x, "husbandry", "job");
           W.day++; try { G.updateWalkers(W, 0.05); } finally { W.day--; }
           t.check(x.job === "herder" && x.job_cooldown === 120, `빈 목동 자리는 가축을 좋아하는 사람이 이어받는다 (${x.name}: ${x.job})`);
         } else t.note("공동 우리 없음");
       } finally { W.rng.next = r0; }
+    } },
+    { id: "movework", name: "배곯는 사람은 일거리가 있는 마을로 떠나고, 바깥 사람은 비어 가는 마을에만 들어온다 (docs/ECONOMY.md 15)", run(t) {
+      const W = t.w, T = W.towns[t.town()], ts = Object.values(W.towns).filter((x) => !x.fallen), B = ts.find((x) => x !== T), C = ts.find((x) => x !== T && x !== B);
+      const n = W.spawn(T.id, { race: "human", job: "tailor", ageYears: 30 }); Object.assign(n, { hunger: 0, goal: null });
+      const rich = (a, b) => { for (const x of ts) { x.treasury = 0; x.worksPot = 0; } T.worksPot = a * W.residents(T.id).length; B.worksPot = b * W.residents(B.id).length; }, want = (k) => { n.meals = [k, k, k, k]; return A._.uTravel(n, W); };
+      rich(1, 50); const full = want(3), low = want(1);
+      t.check(low > full + 0.2, `나흘째 한 끼로 버티면 떠날 마음이 든다 (${full.toFixed(2)} → ${low.toFixed(2)})`);
+      rich(50, 60); t.check(want(1) === full, "다른 마을 형편이 비슷하면 남는다");
+      rich(50, 1); t.check(want(1) === full, "지금 사는 마을이 가장 나으면 떠나지 않는다");
+      rich(1, 50); n.spouse = t.p().id; t.check(want(1) === full, "플레이어의 배우자는 배가 고파도 혼자 떠나지 않는다"); n.spouse = null;
+      rich(1, 50); n.meals = [1, 1, 1, 1]; A._.rTravel(n, W); const g = n.going || {};
+      t.check(g.to === B.id && /일거리/.test(g.reason || ""), `${n.name}: 일거리를 찾아 ${B.name} 쪽으로 떠난다`);
+      if (!C) { t.note("마을이 셋이 안 된다"); return; }
+      const size = (k) => { const L = W.residents(C.id); for (const m of L.slice(k)) if (m.controller !== "player") { m.town = B.id; m.house = null; } while (W.residents(C.id).length < k) W.spawn(C.id); C.food = 200; C.start_pop = 12; };
+      const come = () => { const k = W.residents(C.id).length; for (let i = 0; i < 200 && W.residents(C.id).length === k; i++) A._.immigration(W); return W.residents(C.id).length - k; };
+      W.initialPop = 1; size(4); t.check(come() === 0, "세상에 사람이 넉넉하면 네 명 남은 마을을 바깥 사람이 채우지 않는다");
+      size(2); t.check(come() === 1, "두 명만 남은 마을에는 바깥 사람이 들어온다");
     } },
     { id: "wear", name: "닳기: 옷 · 괭이 · 집이 닳고, 닳으면 재봉사 · 대장장이 · 목수에게 값을 치러 바꾸고 고친다. 플레이어 옷도 닳는다 (지시서 025)", run(t) {
       const W = t.w, town = t.town(), p = t.p();
@@ -3981,9 +3998,9 @@
         const KT = W.towns[(k0 && k0.alive && Object.values(W.towns).some((y) => y.id === k0.town && y.nation === N.id) ? k0 : null) ? k0.town : Object.values(W.towns).find((y) => y.nation === N.id && !y.fallen).id];
         for (const y of Object.values(W.towns)) if (y.nation === N.id) { y.stock = y.stock || {}; y.stock.gem = 3; y.ask = y.ask || {}; y.ask.gem = 20; if (y.imp) delete y.imp.gem;   /* 금고가 들여온 보석이면 판 값이 금고로 돌아온다 */ y.treasury = Math.max(y.treasury || 0, 500); }
         const tr0 = Object.values(W.towns).filter((y) => y.nation === N.id).reduce((s2, y) => s2 + y.treasury, 0);
-        const gems0 = new Map(W.npcs.map((x) => [x.id, (x.inv || {}).gem || 0])); A._.ensureRulers(W);
+        const own = (x) => Object.values(x.inv || {}).reduce((s2, k) => s2 + k, 0), own0 = new Map(W.npcs.map((x) => [x.id, own(x)])); A._.ensureRulers(W);
         const heir = W.npcs[N.ruler], tr1 = Object.values(W.towns).filter((y) => y.nation === N.id).reduce((s2, y) => s2 + y.treasury, 0);
-        t.check(!!heir && ((heir.inv || {}).gem || 0) > gems0.get(heir.id) && tr1 <= tr0, `새 왕 ${heir && heir.name}이 즉위하며 금고가 보석을 들였다 (${Math.round(tr0 - tr1)}닢, 만든 사람이 없으면 판 값은 금고로 돌아온다)`);
+        t.check(!!heir && own(heir) > own0.get(heir.id) && tr1 <= tr0, `새 왕 ${heir && heir.name}이 즉위하며 금고가 보석 · 반지를 들였다 (${Math.round(tr0 - tr1)}닢, 만든 사람이 없으면 판 값은 금고로 돌아온다)`);
       } else t.note("나라가 없다");
       for (const x of [sm, bk, bk2, a, b, c, d, ch]) x.alive = false;
     } },
