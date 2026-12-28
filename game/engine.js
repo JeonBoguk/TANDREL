@@ -1087,9 +1087,9 @@
       }
       t.tSeen = t.treasury; t.tOut = 0;
     }
-    const part = (n) => (n.towerLord ? 2 : 1), all = folk.reduce((s, n) => s + part(n), 0);
+    const part = (n) => (n.towerLord ? 2 : 1), all = folk.reduce((s, n) => s + part(n), 0); for (const n of folk) n.wardPay = 0;
     for (const [nid, v] of Object.entries(tax)) {   // 탑은 어느 나라 것도 아니고 온 세계를 지킨다: 어느 나라 세금이든 모든 탑이 고루 나눈다. 탑주가 두 몫, 수습이 한 몫
-      const k = rulerOf(w, nid); for (const n of folk) n.gold = (n.gold || 0) + v * part(n) / all;
+      const k = rulerOf(w, nid); for (const n of folk) { const g = v * part(n) / all; n.gold = (n.gold || 0) + g; n.wardPay += g; }
       if (v >= 1) w.record("tower_tax", `${jo(k.title || k.name, "이/가")} 세금에서 금화 ${Math.round(v)}닢을 마탑에 보냈다`, { actor: k.id, notify: folk.map((n) => n.id), town: k.town, imp: 2, sent: 2, wr: 0.1, data: { nation: nid, v } });
     }
   }
@@ -5220,17 +5220,25 @@
     if (n.traits.bravery >= 0.45 || w.rng.next() < 0.4) makeHero(n, w); else refuseHero(n, w);
   }
 
+  /* 마탑 결계 (docs/ECONOMY.md 18장): 마왕군은 마법으로도 전선을 때리고, 탑의 결계가 그것을 막는다.
+   * 얼마나 매달리는지는 사람마다 다르다. 용감하고 너그러운 사람은 돈이 안 와도 밤을 새우고, 욕심 많은 사람은 나라에서 받은 돈(n.wardPay, 지난 철)만큼 움직인다. 사흘 치 밥값이면 넉넉하다. 전선이 밀리면 다들 더 매달린다 */
+  const wardWill = (w, n) => { const tr = n.traits || {}, pay = Math.min(1, (n.wardPay || 0) / (mealPrice(w, w.towns[n.town]) * 9)); return clamp((0.3 * ((tr.bravery ?? 0.5) + (tr.kindness ?? 0.5)) + pay * (0.2 + 0.4 * (tr.greed ?? 0.5))) * (w.war.front < 35 ? 1.4 : 1), 0, 1); };
+  const wardFolk = (w) => w.alive().filter((n) => towered(n) && !n.ill && !n.jail && !n.trip && !n.away);
+  /** 결계의 두께 0~1. 솜씨가 좋을수록 두껍고, 수습은 탑주의 절반. 여섯 탑이 온 힘을 다하면 1에 가깝다 */
+  const wardOf = (w, folk = wardFolk(w)) => Math.min(1, folk.reduce((s, n) => s + (n.towerLord ? 1 : 0.5) * (0.8 + 0.2 * skillLv(n, "magic_" + (n.towerLord || n.towerApprentice))) * wardWill(w, n), 0) / 8);
+  const wardWord = (v) => (v > 0.6 ? "두껍다" : v > 0.4 ? "버틸 만하다" : "얇다");
   function warDay(w) {
     tiesDay(w); natWarDay(w);
     const war = w.war;
     ensureRulers(w);
     if (!war.active) { peaceDay(w); return; }
-    const L = lordOf(w), R = realmOf(w), K = kingsMood(w);
+    const L = lordOf(w), R = realmOf(w), K = kingsMood(w), mages = wardFolk(w), ward = wardOf(w, mages);   /* 지도를 세우기 전(탑이 없을 때)에는 마법 공세도 없다 */
     // 전쟁 중의 마계 곳간: 군대를 먹이느라 줄고, 전선을 밀어붙이면 약탈로 찬다. 바닥나면 오만하지 않은 마왕은 군대를 물린다
     R.wealth = clamp(R.wealth - (0.04 + 0.1 * (1 - L.cunning)) + (war.front < 35 ? 0.04 + 0.08 * L.greed : 0), 0, 100); // 교활한 마왕은 군량을 아껴 오래 버틴다
     if (R.wealth <= 0 && L.pride < 0.75 && w.rng.next() < 0.05) {
       war.active = false; war.peace_until = w.day + DPY; war.front = 50; war.hero = null; war.chain = null;
       w.record("truce", `마계의 곳간이 바닥나자 ${jo(L.name, "이/가")} 군대를 물렸다. 싸움은 멎었지만 마왕은 아직 살아 있다`, { imp: 8, wr: 0.8 });
+      if (borderTown(w).fallen) liberate(w, borderTown(w), `마왕군이 물러나자 사람들이 ${jo(borderTown(w).name, "을/를")} 되찾았다`);
       for (const n of w.alive().filter((x) => x.at_war)) returnHome(n, w);
       return;
     }
@@ -5240,22 +5248,31 @@
       if (war.hero_wait <= 0) { chooseHero(w); hero = war.hero !== null ? w.npcs[war.hero] : null; }
     }
     const soldiers = w.alive().filter((n) => n.at_war).length;
+    for (const n of mages) addXp(n, "magic_" + (n.towerLord || n.towerApprentice), wardWill(w, n));   /* 결계를 칠수록 솜씨가 는다 */
     // 전선: 교활한 마왕일수록 밀어붙이고, 마계 곳간이 넉넉하면 군세가 세다. 왕들이 용감하면 버틴다
-    war.front = clamp(war.front + w.rng.gauss(-0.2 - L.cunning * 0.25 - (R.wealth > 60 ? 0.1 : 0), 1.3) + 0.05 * soldiers + (K.resolve - 0.5) * 0.3 + (hero && hero.alive ? 0.3 : 0), 0, 100);
+    war.front = clamp(war.front + w.rng.gauss(-0.2 - L.cunning * 0.25 - (R.wealth > 60 ? 0.1 : 0), 1.3) + 0.05 * soldiers + (K.resolve - 0.5) * 0.3 + (hero && hero.alive ? 0.3 : 0) - (mages.length ? 0.6 * (1 - ward) : 0), 0, 100);
     const bt = borderTown(w), ch = war.chain && war.chain.nodes ? war.chain : null;
     /* 거점 사슬 (docs/FIGHT_LAYOUT.md 4-1): 전선 값은 맞닿은 거점의 기세. 다 차면 그 거점을 빼앗고, 바닥나면 마지막에 얻은 거점을 잃는다 */
     if (ch && war.front >= 100 && ch.at < ch.nodes.length) { const nd = ch.nodes[ch.at++]; nd.taken = true; war.front = 55; w.record("node_taken", `탄드렐 연합군이 ${jo(nd.name, "을/를")} 빼앗았다`, { imp: 7, wr: 0.5 }); }
     if (ch && ch.at > 0 && war.front <= 3) { const nd = ch.nodes[--ch.at]; nd.taken = false; war.front = 45; w.record("node_lost", `마왕군이 ${jo(nd.name, "을/를")} 되찾았다`, { imp: 7, wr: 0.5 }); }
     const atBorder = !ch || ch.at === 0;   /* 국경 마을이 맞는 것은 전선이 국경에 있을 때뿐 */
-    if (atBorder && !bt.fallen && war.front < 35 && w.rng.next() < 0.01 + L.greed * 0.02) raid(w, bt); // 욕심 많은 마왕일수록 자주 약탈한다
-    if (atBorder && !bt.fallen && war.front <= 3) fall(w, bt);
-    if (bt.fallen && war.front >= 60) {
-      bt.fallen = false; bt.food = 60;
-      w.record("liberation", `탄드렐 연합군이 ${jo(bt.name, "을/를")} 되찾았다`, { town: bt.id, imp: 8 });
+    if (atBorder && !bt.fallen && war.front < 35 && w.rng.next() < 0.01 + L.greed * 0.02) {   /* 욕심 많은 마왕일수록 자주 약탈한다. 결계가 두꺼울수록 문 앞에서 막힌다 */
+      const m = mages.length && w.rng.next() < ward ? maxBy(mages, (n) => wardWill(w, n) * w.rng.next()) : null;
+      if (m) { m.fame += 1; w.record("ward", `${jo(bt.name, "을/를")} 덮친 ${lordName(w)}의 군대가 ${m.name}의 결계에 막혀 물러났다`, { actor: m.id, town: bt.id, imp: 6, wr: 0.5 }); } else raid(w, bt);
     }
+    if (atBorder && !bt.fallen && war.front <= 3) fall(w, bt);
+    if (bt.fallen && war.front >= 60) liberate(w, bt, `탄드렐 연합군이 ${jo(bt.name, "을/를")} 되찾았다`);
     if (war.front >= 100) { if (hero && hero.alive && hero.controller !== "player") finalBattle(w, hero); else war.front = 95; }   /* 플레이어 용사는 직접 마왕성으로 간다 */
   }
 
+  /** 되찾은 마을: 피난 갔던 사람 가운데 용감한 사람부터 식구를 데리고 돌아온다. 새 마을에 눌러앉는 사람도 있다 */
+  function liberate(w, t, text) {
+    t.fallen = false; t.food = 60;
+    const away = w.alive().filter((n) => n.fled === t.id); for (const n of away) delete n.fled;
+    for (const n of away) if (isAdult(n) && n.controller !== "player" && n.town !== t.id && !n.at_war && !n.jail && !n.trip && !n.away && w.rng.next() < 0.3 + 0.6 * (n.traits.bravery ?? 0.5)) w.move(n, t.id);
+    const k = away.filter((n) => n.town === t.id).length;
+    w.record("liberation", text + (k ? `. 피난 갔던 ${k}명이 고향으로 돌아왔다` : ""), { town: t.id, imp: 8 });
+  }
   function raid(w, t) {
     t.food *= 0.6; realmOf(w).wealth = Math.min(100, realmOf(w).wealth + 8);
     const cruel = lordOf(w).cruelty;
@@ -5270,9 +5287,10 @@
   function fall(w, t) {
     t.fallen = true;
     w.record("fall", `${jo(t.name, "이/가")} 마왕군에게 함락되었다. 살아남은 사람들은 피난길에 올랐다`, { town: t.id, imp: 10, wr: 0 });
-    const others = Object.values(w.towns).filter((x) => !x.fallen);
-    for (const n of w.residents(t.id)) { n.flags.add("demon_grudge"); n.town = w.rng.choice(others).id; }
-    w.war.front = 25;
+    const others = Object.values(w.towns).filter((x) => !x.fallen), folk = w.residents(t.id);
+    for (const n of folk) { n.flags.add("demon_grudge"); n.fled = t.id; }
+    for (const n of folk) if (n.town === t.id) w.move(n, w.rng.choice(others).id);   /* 식구끼리 함께 피난 가서 그 마을에 집을 얻는다 */
+    w.war.front = 45;   /* 마계 거점을 잃었을 때와 같다: 마을을 차지하느라 마왕군의 기세도 꺾인다 */
   }
 
   function finalBattle(w, hero) {
@@ -5358,6 +5376,6 @@
   }
 
   const _ = { fineClothes, tailorWay, decayMemory, taleDay, tellTale, inviteOne, choresDay, kidsHome, RNG, maxBy, clamp, adjust, power, related, rWork, upkeep, rJob, uJob, betterJob, jobFit, stockDecay, granaries, settleWork, mixCopy, bagExport, sowDay, seedGrain, drinkAle, brewCap, buyBagGrain, shortDay, haulHour, uTravel, rTravel, immigration, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent, expectedIncome, jobFit, stockDecay, rotRate, resellPrice, giveGift, weddingRing, buyGoods, luxIn, toolItem, wed, newTool, smithFor };
-  root.Asteria = { fineAsk, towerTax, memS, crushRumor, firstMatWork, matWorkText, dishDone, dishName, sigOf, MATS, VEIN, matsOf, matIn, supplyRaw, buyInputs, gearWorth, buyGoods, isNamed, trimNamed, nameBonus, namedText, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, isDish, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, roadLineOf, roadLinks, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  root.Asteria = { fineAsk, towerTax, wardOf, wardWill, wardWord, memS, crushRumor, firstMatWork, matWorkText, dishDone, dishName, sigOf, MATS, VEIN, matsOf, matIn, supplyRaw, buyInputs, gearWorth, buyGoods, isNamed, trimNamed, nameBonus, namedText, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, isDish, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, roadLineOf, roadLinks, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, resolveFinal, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

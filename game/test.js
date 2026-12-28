@@ -1537,6 +1537,36 @@
       const ev = W.events.filter((e) => e && e.kind === "tower_tax").pop(); t.check(ev && ev.actor === k.id && folk.some((x) => x.mem.some((m) => m.e === ev.id)), ev && ev.text);
       const r0 = N.ruler; N.ruler = null; t.check(A.towerTax(W, T.nation) === 0, "왕이 없으면 걷지 않는다"); N.ruler = r0; W.war.active = war0;
     } },
+    { id: "towerward", name: "마탑 결계: 마왕군의 마법 공세를 탑의 결계가 막는다. 두께는 탑 사람의 솜씨와 마음, 나라에서 받은 돈이 정하고, 습격도 막아 낸다 (docs/ECONOMY.md 18)", run(t) {
+      const W = t.w, war = W.war, R = W.realm; G.ensureTowerLords(W); const folk = W.alive().filter((x) => x.towerLord || x.towerApprentice), bt = Object.values(W.towns).find((x) => x.border), el = (x) => "magic_" + (x.towerLord || x.towerApprentice);
+      const war0 = { ...war }, rich0 = R.wealth, food0 = bt.food, fell0 = bt.fallen, rn = W.rng.next, rg = W.rng.gauss, nat0 = W.natWar, away = W.alive().filter((x) => x.at_war);
+      const set = (b, k, g, pay) => { for (const x of folk) { Object.assign(x.traits, { bravery: b, kindness: k, greed: g }); x.wardPay = pay; Object.assign(x, { ill: null, jail: 0, trip: null, away: null }); } return A.wardOf(W); };
+      try {
+        const good = set(0.9, 0.9, 0.1, 0), cold = set(0.1, 0.1, 0.9, 0), hired = set(0.1, 0.1, 0.9, 1e4), both = set(0.9, 0.9, 0.5, 1e4);
+        t.check(folk.length > 0 && cold < good && cold < hired && good <= both && both <= 1, `돈이 안 와도 매달리는 사람 ${good.toFixed(2)} · 욕심 많은 사람은 돈이 와야 ${cold.toFixed(2)} → ${hired.toFixed(2)} · 둘 다 ${both.toFixed(2)}`);
+        const x0 = folk[0].skills[el(folk[0])].xp; W.natWar = null; W.rng.gauss = () => 0; W.rng.next = () => 0.999; for (const x of away) x.at_war = false;
+        const day = (front) => { Object.assign(war, { active: true, front, chain: null, hero: null, offer: null, hero_wait: 99, needLord: false }); R.wealth = 50; bt.fallen = false; A._.warDay(W); return war.front - front; };
+        set(0.9, 0.9, 0.5, 1e4); const hi = day(50); t.check(folk[0].skills[el(folk[0])].xp > x0, "결계를 칠수록 솜씨가 는다"); set(0, 0, 0, 0); const lo = day(50); t.check(hi - lo > 0.25, `하루에 전선이 움직이는 만큼: 두꺼운 결계 ${hi.toFixed(2)} · 결계 없음 ${lo.toFixed(2)}`);
+        const ev = (k) => W.events.filter((e) => e && e.kind === k).length; W.rng.next = () => 0.001; bt.food = 100;
+        const r0 = ev("raid"); set(0.9, 0.9, 0.5, 1e4); const w0 = ev("ward"); day(20); const e = W.events.filter((q) => q && q.kind === "ward").pop();
+        t.check(ev("ward") === w0 + 1 && ev("raid") === r0 && bt.food === 100 && folk.some((x) => x.id === e.actor) && root.Story.paperSection("ward") === "전황", e && e.text);
+        const lord = A.lordOf(W), pride0 = lord.pride; lord.pride = 0.2; Object.assign(war, { active: true, front: 50 }); bt.fallen = true; R.wealth = 0; A._.warDay(W); lord.pride = pride0;
+        t.check(!war.active && !bt.fallen, (W.events.filter((q) => q && q.kind === "liberation").pop() || {}).text);
+      } finally { W.rng.next = rn; W.rng.gauss = rg; W.natWar = nat0; Object.assign(war, war0); R.wealth = rich0; bt.food = food0; bt.fallen = fell0; for (const x of away) x.at_war = true; }
+      t.check(["두껍다", "버틸 만하다", "얇다"].includes(A.wardWord(A.wardOf(W))), "나라 창에 적는 결계의 두께");
+    } },
+    { id: "refuge", name: "피난: 국경 마을이 함락되면 식구끼리 함께 떠나 새 집을 얻고, 되찾으면 용감한 사람부터 돌아온다 (docs/ECONOMY.md 18)", run(t) {
+      const W = t.w, war = W.war, R = W.realm, bt = Object.values(W.towns).find((x) => x.border), war0 = { ...war }, rich0 = R.wealth, food0 = bt.food, rn = W.rng.next, rg = W.rng.gauss, nat0 = W.natWar, soldiers = W.alive().filter((x) => x.at_war);
+      const add = (age) => W.spawn(bt.id, { race: "human", job: "farmer", ageYears: age }), a = add(32), b = add(30), c = add(6); a.spouse = b.id; b.spouse = a.id; a.children = [c.id]; b.children = [c.id]; c.parents = [a.id, b.id];
+      const keep = W.alive().map((x) => [x, x.town, x.house, x.flags.has("demon_grudge")]), day = (front) => { Object.assign(war, { active: true, front, chain: null, hero: null, offer: null, hero_wait: 99, needLord: false }); R.wealth = 50; A._.warDay(W); };
+      try {
+        W.natWar = null; W.rng.gauss = () => 0; for (const x of soldiers) x.at_war = false; bt.fallen = false; const folk = W.residents(bt.id).filter((x) => x.controller !== "player"); let i = 0; W.rng.next = () => (i++ % 10) / 10;
+        day(0); t.check(bt.fallen && !W.residents(bt.id).length, "함락되면 모두 떠난다"); t.check(a.town !== bt.id && a.town === b.town && a.town === c.town, `부부와 아이가 함께 ${W.towns[a.town].name}으로`);
+        t.check(folk.every((x) => x.house && W.assets[x.house] && W.assets[x.house].town === x.town), "피난 간 마을에서 집을 얻는다");
+        a.traits.bravery = 1; W.rng.next = () => 0.5; for (const x of folk) if (x !== a) x.traits = { ...x.traits, bravery: 0 };
+        day(80); const e = W.events.filter((x) => x && x.kind === "liberation").pop(); t.check(!bt.fallen && [a, b, c].every((x) => x.town === bt.id) && folk.every((x) => !x.fled), e && e.text);
+      } finally { W.rng.next = rn; W.rng.gauss = rg; W.natWar = nat0; Object.assign(war, war0); R.wealth = rich0; bt.food = food0; bt.fallen = false; for (const x of soldiers) x.at_war = true; for (const [x, tw, h, g] of keep) { x.town = tw; x.house = h; if (!g) x.flags.delete("demon_grudge"); } for (const x of [a, b, c]) x.alive = false; }
+    } },
     { id: "tailorway", name: "재봉사의 두 길: 야망이 크고 이름난 사람은 비싼 옷을 부자에게, 아닌 사람은 싼 옷을 많이. 안 팔리면 길을 바꾼다 (docs/ECONOMY.md 17)", run(t) {
       const W = t.w, T = W.towns[t.town()], O = Object.values(W.towns).find((x) => !x.fallen && x !== T), rr = W.rng.next;
       for (const x of W.alive()) { delete x.fine; if (x.controller !== "player" && x.job === "tailor") A.setJob(x, "farmer"); if (x.controller !== "player") { x.gold = 0; x.wear = 0; } }

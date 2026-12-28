@@ -29,7 +29,7 @@
   }
 
   // ================================================================ 아침
-  const PUBLIC = new Set(["war_start", "victory", "fall", "raid", "liberation", "node_taken", "node_lost", "oracle", "hero", "refuse", "deed", "fallen", "death", "murder", "exile",
+  const PUBLIC = new Set(["war_start", "victory", "fall", "raid", "ward", "liberation", "node_taken", "node_lost", "oracle", "hero", "refuse", "deed", "fallen", "death", "murder", "exile",
     "caught", "marriage", "career", "treasure", "drought", "duel", "revenge", "return", "adulthood", "arrival", "reconcile", "lovers", "arrest", "assault", "report",
     "border_clash", "envoy", "ties", "natwar_start", "conquest", "natwar_repelled", "natwar_peace", "natwar_truce", "truce_refused", "lord_watch", "mediate", "desert", "chief", "festival", "caravan", "plague", "plague_heal", "bandits_beaten", "bandits_won", "dream_done", "nation_founded", "job_born", "founding", "follow_founder", "masterwork"]);
   function onDawn(w) {
@@ -122,7 +122,7 @@
   }
   function paperSection(kind) {
     if (A.CONTENT.eventKinds[kind]) return A.CONTENT.eventKinds[kind];
-    if (["war_start", "victory", "fall", "raid", "liberation", "node_taken", "node_lost", "oracle", "hero", "refuse", "deed", "fallen", "return"].includes(kind)) return "전황";
+    if (["war_start", "victory", "fall", "raid", "ward", "liberation", "node_taken", "node_lost", "oracle", "hero", "refuse", "deed", "fallen", "return"].includes(kind)) return "전황";
     if (["murder", "exile", "caught", "duel", "revenge", "arrest", "assault", "report"].includes(kind)) return "사건·사고";
     if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind", "land_buy", "land_sell", "land_rent", "land_heir", "land_fallow", "union_found", "union_end", "union_head", "union_help", "debt", "debt_paid", "debt_late", "debt_default", "hire", "hire_end", "hand_out", "tailor_way", "tower_tax"].includes(kind)) return "살림·장사";
     return "사람들";
@@ -1287,6 +1287,11 @@
     }
     if (n.towerLord && !n.trip && !n.at_war) { // 탑주: 탑 이야기와, 아직 그 마법을 모르는 손님에게는 거들어 보라는 말
       const E = (root.MAGIC_EL || {})[n.towerLord] || {}, k = "magic_" + n.towerLord, LL = G.lordLandOf(n.towerLord), pupils = G.apprenticesOf(w, n.towerLord);
+      if (w.war.active && w.rng.next() < 0.5) {   /* 결계 이야기 (docs/ECONOMY.md 18장): 돈을 받았는지, 스스로 매달리는지에 따라 */
+        const paid = (n.wardPay || 0) >= A.mealPrice(w, w.towns[n.town]) * 4, will = A.wardWill(w, n) >= 0.5;
+        return pick(w, will ? paid ? ["나라에서 돈이 와서, 요즘은 손님도 덜 받고 결계만 보고 있어요.", "결계는 밤에 가장 얇아져요. 그래서 요즘은 낮에 자요."] : ["나라에서 오는 돈은 밥값도 안 돼요. 그래도 결계는 지켜야죠.", "전선 사람들이 이 결계 하나를 믿고 서 있어요. 쉴 수가 없네요."]
+          : paid ? ["결계를 치고는 있어요. 받은 만큼은 해야죠.", "하루에 한 번은 결계를 살펴요. 그 이상은 저도 힘들어요."] : ["돈은 밥값도 안 보내면서 결계가 얇다고들 하네요.", "손님 받고 남는 시간에만 결계를 봐요. 저도 먹고살아야죠."]);
+      }
       if (!A.knows(w.player, k) && w.rng.next() < 0.6) return pick(w, [`${E.tower}에 온 손님은 오랜만이네요. ${E.name}의 흐름을 재는 일을 거들어 보겠어요? 두어 번이면 기초는 가르쳐 드릴게요.`, `${E.name}의 힘은 이 땅에서 가장 짙어요. 배우고 싶으면 연구부터 거들어 봐요.`]);
       const fr = G.towerFriends(w, n.towerLord), TN = (el) => ((root.MAGIC_EL || {})[el] || {}).tower;
       if (fr.rival && w.rng.next() < 0.3) return pick(w, [`${TN(fr.rival)} 사람들하고는 말이 안 통해요. 셈을 제대로 할 줄 모르거든요.`, `올해 학회에선 ${TN(fr.rival)}을 꼭 꺾어야 해요.`]);

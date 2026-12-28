@@ -5975,7 +5975,7 @@
     if (towerEl && !n.trip && !n.away && !n.at_war && !(n.jail > 0) && !(n.life && n.life.day === w.day && n.life.act === "rite")) { // 탑주·수습 마법사
       const k = walkers.get(n.id), h = hour(w), bd = towerOf(towerEl), who = n.towerLord ? "탑주" : "수습", LL = lordLandOf(towerEl);
       const C = MT(w).cup, cupDay = C && C.day === w.day && h >= 9 && h < 17 && n.towerLord;
-      const what = cupDay ? (C.ents && C.ents.some((x) => x.id === n.id) && !C.done ? "학회 대련에 나옴" : "학회 구경 중") : h >= 22 || h < 6.5 ? "탑에서 자는 중" : k && k.inside && bd ? `${floorName(bd, k.f || 0) || "탑"}에서 ${n.towerLord ? "연구" : "거드는"} 중` : n.towerApprentice && fieldOut(w, n) ? (k && k.path && k.path.length ? "표본 채집하러 가는 중" : `${LL.name}에서 표본 채집`) : "탑으로 돌아가는 중";
+      const what = cupDay ? (C.ents && C.ents.some((x) => x.id === n.id) && !C.done ? "학회 대련에 나옴" : "학회 구경 중") : h >= 22 || h < 6.5 ? "탑에서 자는 중" : k && k.inside && bd ? `${floorName(bd, k.f || 0) || "탑"}에서 ${w.war.active ? "결계 치는" : n.towerLord ? "연구" : "거드는"} 중` : n.towerApprentice && fieldOut(w, n) ? (k && k.path && k.path.length ? "표본 채집하러 가는 중" : `${LL.name}에서 표본 채집`) : "탑으로 돌아가는 중";
       return `${who} · ${what}`;
     }
     { const L = n.life && n.life.day === w.day ? n.life : null, I = A.illOf(n);
