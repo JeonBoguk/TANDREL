@@ -29,7 +29,7 @@
   }
 
   // ================================================================ 아침
-  const PUBLIC = new Set(["war_start", "victory", "fall", "raid", "ward", "liberation", "node_taken", "node_lost", "oracle", "hero", "refuse", "deed", "fallen", "death", "murder", "exile",
+  const PUBLIC = new Set(["war_start", "victory", "fall", "raid", "ward", "liberation", "node_taken", "node_lost", "truce", "tribute", "tribute_refused", "realm_famine", "lord_rise", "oracle", "hero", "refuse", "deed", "fallen", "death", "murder", "exile",
     "caught", "marriage", "career", "treasure", "drought", "duel", "revenge", "return", "adulthood", "arrival", "reconcile", "lovers", "arrest", "assault", "report",
     "border_clash", "envoy", "ties", "natwar_start", "conquest", "natwar_repelled", "natwar_peace", "natwar_truce", "truce_refused", "lord_watch", "mediate", "desert", "chief", "festival", "caravan", "plague", "plague_heal", "bandits_beaten", "bandits_won", "dream_done", "nation_founded", "job_born", "founding", "follow_founder", "masterwork"]);
   function onDawn(w) {
@@ -122,7 +122,7 @@
   }
   function paperSection(kind) {
     if (A.CONTENT.eventKinds[kind]) return A.CONTENT.eventKinds[kind];
-    if (["war_start", "victory", "fall", "raid", "ward", "liberation", "node_taken", "node_lost", "oracle", "hero", "refuse", "deed", "fallen", "return"].includes(kind)) return "전황";
+    if (["war_start", "victory", "fall", "raid", "ward", "liberation", "node_taken", "node_lost", "truce", "tribute", "tribute_refused", "realm_famine", "lord_rise", "oracle", "hero", "refuse", "deed", "fallen", "return"].includes(kind)) return "전황";
     if (["murder", "exile", "caught", "duel", "revenge", "arrest", "assault", "report"].includes(kind)) return "사건·사고";
     if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind", "land_buy", "land_sell", "land_rent", "land_heir", "land_fallow", "union_found", "union_end", "union_head", "union_help", "debt", "debt_paid", "debt_late", "debt_default", "hire", "hire_end", "hand_out", "tailor_way", "tower_tax"].includes(kind)) return "살림·장사";
     return "사람들";

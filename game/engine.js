@@ -5104,7 +5104,7 @@
     endNatWar(w, "truce", `마왕군이 내려오자 ${nA}${jo(nA, "과/와").slice(nA.length)} ${jo(nB, "이/가")} 칼을 거두고 손을 잡았다. 공동의 적 앞에서 휴전이다`, { imp: 8, tie: 10 });
   }
   function initWar(w) {
-    w.war = { active: true, front: 50, lord_index: 0, hero: null, hero_wait: 5, peace_until: null, refused: new Set(), offer: null };
+    w.war = { active: true, front: 50, lord_index: 0, hero: null, hero_wait: 5, peace_until: null, refused: new Set(), offer: null, since: w.day };
     const L = makeLord(w); realmOf(w).wealth = Math.round(w.rng.uniform(10, 60));
     w.record("war_start", `${jo(lordName(w), "이/가")} 북쪽 황무지에서 군세를 일으켰다. 회색탑이 최전선이 되었다`, { imp: 9, data: { lord: { ...L } } });
   }
@@ -5131,14 +5131,13 @@
     // 공물: 너그럽고 신중한 왕들은 공물로 전쟁을 미루려 한다. 욕심 많은 마왕은 받고, 잔혹하거나 오만한 마왕은 받지 않는다
     if (K.kings.length && K.mercy > 0.55 && !war.provoked && w.rng.next() < 0.6) {
       if (L.cruelty < 0.6 && L.pride < 0.7 && w.rng.next() < 0.4 + L.greed * 0.5) {
-        for (const t of Object.values(w.towns)) if (!t.fallen) t.food *= 0.85;
-        R.wealth = Math.min(100, R.wealth + 30); war.peace_until = w.day + w.rng.randint(1, 2) * DPY;
+        payTribute(w); war.peace_until = w.day + w.rng.randint(1, 2) * DPY;
         w.record("tribute", `${K.kings.map((k) => k.name).join("·")} 왕들이 ${L.name}에게 곡식과 금을 공물로 바쳐 전쟁을 미뤘다. 마을마다 곳간이 줄었다`, { imp: 7, wr: 0.8, sent: -2 });
         return;
       }
       w.record("tribute_refused", `왕들이 공물을 보냈지만 ${jo(L.name, "은/는")} 사신을 돌려보냈다`, { imp: 6, wr: 0.6 });
     }
-    war.active = true; war.front = 50; war.refused = new Set(); war.hero_wait = 20; war.chain = null;   /* 거점 사슬은 화면 쪽(game.js ensureChain)이 마왕 성격대로 새로 짠다 */
+    war.active = true; war.front = 50; war.refused = new Set(); war.hero_wait = 20; war.since = w.day; war.starved = false; war.chain = null;   /* 거점 사슬은 화면 쪽(game.js ensureChain)이 마왕 성격대로 새로 짠다 */
     const why = woe > 0.35 && cun > 0.6 ? `인간들이 갈라진 틈을 노린 ${L.name}` : war.provoked ? `왕들의 도발에 분노한 ${L.name}` : R.wealth < 20 ? `마계에 굶주림이 돌자 곡식을 빼앗으려는 ${L.name}` : L.greed > 0.7 ? `땅 욕심에 눈이 먼 ${L.name}` : L.name;
     war.provoked = 0;
     w.record("war_start", `평화는 오래가지 않았다. ${jo(why, "이/가")} 군세를 일으켜 다시 전쟁이 시작되었다`, { imp: 9, data: { lord: { ...L }, realm: Math.round(R.wealth) } });
@@ -5233,14 +5232,16 @@
     ensureRulers(w);
     if (!war.active) { peaceDay(w); return; }
     const L = lordOf(w), R = realmOf(w), K = kingsMood(w), mages = wardFolk(w), ward = wardOf(w, mages);   /* 지도를 세우기 전(탑이 없을 때)에는 마법 공세도 없다 */
-    // 전쟁 중의 마계 곳간: 군대를 먹이느라 줄고, 전선을 밀어붙이면 약탈로 찬다. 바닥나면 오만하지 않은 마왕은 군대를 물린다
+    // 전쟁 중의 마계 곳간: 군대를 먹이느라 줄고, 전선을 밀어붙이면 약탈로 찬다. 바닥나면 오만하지 않은 마왕은 군대를 물리고, 오만한 마왕은 굶는 군대로 버틴다
     R.wealth = clamp(R.wealth - (0.04 + 0.1 * (1 - L.cunning)) + (war.front < 35 ? 0.04 + 0.08 * L.greed : 0), 0, 100); // 교활한 마왕은 군량을 아껴 오래 버틴다
-    if (R.wealth <= 0 && L.pride < 0.75 && w.rng.next() < 0.05) {
-      war.active = false; war.peace_until = w.day + DPY; war.front = 50; war.hero = null; war.chain = null;
-      w.record("truce", `마계의 곳간이 바닥나자 ${jo(L.name, "이/가")} 군대를 물렸다. 싸움은 멎었지만 마왕은 아직 살아 있다`, { imp: 8, wr: 0.8 });
-      if (borderTown(w).fallen) liberate(w, borderTown(w), `마왕군이 물러나자 사람들이 ${jo(borderTown(w).name, "을/를")} 되찾았다`);
-      for (const n of w.alive().filter((x) => x.at_war)) returnHome(n, w);
-      return;
+    const fed = R.wealth > 0;
+    if (!fed && L.pride < 0.75 && w.rng.next() < 0.05) return endWar(w, 1, "truce", `마계의 곳간이 바닥나자 ${jo(L.name, "이/가")} 군대를 물렸다. 싸움은 멎었지만 마왕은 아직 살아 있다`);
+    if (!fed && !war.starved) { war.starved = true; w.record("realm_famine", `마계의 곳간이 바닥났다. 굶주린 마물들이 밤마다 ${L.name}의 진영을 빠져나간다`, { imp: 6, wr: 0.5 }); }
+    // 화친: 한 해 넘게 끌고도 밀리는 왕들은 곡식을 바치고 싸움을 멈추려 한다. 너그러운 왕일수록 먼저 청하고, 오만하거나 잔혹한 마왕일수록 받지 않는다
+    war.since = war.since ?? w.day; const years = (w.day - war.since) / DPY;
+    if (years > 1 && war.front < 50 && K.kings.length && w.rng.next() < 0.004 * Math.min(3, years) * (0.5 + K.mercy)) {
+      if (w.rng.next() < (1 - L.pride) * 1.2 + (L.greed - L.cruelty) * 0.3) { payTribute(w); return endWar(w, w.rng.randint(1, 2), "tribute", `${K.kings.map((k) => k.name).join("·")} 왕들이 ${L.name}에게 곡식을 바치고 화친을 맺었다. ${Math.floor(years)}년 넘게 끌던 싸움이 멎었다`); }
+      w.record("tribute_refused", `지친 왕들이 화친을 청했지만 ${jo(L.name, "은/는")} 사신을 돌려보냈다`, { imp: 6, wr: 0.6 });
     }
     let hero = war.hero !== null ? w.npcs[war.hero] : null;
     if ((!hero || !hero.alive) && war.offer === null) {
@@ -5249,8 +5250,9 @@
     }
     const soldiers = w.alive().filter((n) => n.at_war).length;
     for (const n of mages) addXp(n, "magic_" + (n.towerLord || n.towerApprentice), wardWill(w, n));   /* 결계를 칠수록 솜씨가 는다 */
-    // 전선: 교활한 마왕일수록 밀어붙이고, 마계 곳간이 넉넉하면 군세가 세다. 왕들이 용감하면 버틴다
-    war.front = clamp(war.front + w.rng.gauss(-0.2 - L.cunning * 0.25 - (R.wealth > 60 ? 0.1 : 0), 1.3) + 0.05 * soldiers + (K.resolve - 0.5) * 0.3 + (hero && hero.alive ? 0.3 : 0) - (mages.length ? 0.6 * (1 - ward) : 0), 0, 100);
+    // 전선: 교활한 마왕일수록 밀어붙이고, 마계 곳간이 넉넉하면 군세가 세다. 굶은 마왕군은 밀지 못한다. 왕들이 용감하면 버틴다
+    const push = fed ? 0.2 + L.cunning * 0.25 + (R.wealth > 60 ? 0.1 : 0) + (mages.length ? 0.6 * (1 - ward) : 0) : 0;
+    war.front = clamp(war.front + w.rng.gauss(-push, 1.3) + 0.05 * soldiers + (K.resolve - 0.5) * 0.3 + (hero && hero.alive ? 0.3 : 0), 0, 100);
     const bt = borderTown(w), ch = war.chain && war.chain.nodes ? war.chain : null;
     /* 거점 사슬 (docs/FIGHT_LAYOUT.md 4-1): 전선 값은 맞닿은 거점의 기세. 다 차면 그 거점을 빼앗고, 바닥나면 마지막에 얻은 거점을 잃는다 */
     if (ch && war.front >= 100 && ch.at < ch.nodes.length) { const nd = ch.nodes[ch.at++]; nd.taken = true; war.front = 55; w.record("node_taken", `탄드렐 연합군이 ${jo(nd.name, "을/를")} 빼앗았다`, { imp: 7, wr: 0.5 }); }
@@ -5265,6 +5267,16 @@
     if (war.front >= 100) { if (hero && hero.alive && hero.controller !== "player") finalBattle(w, hero); else war.front = 95; }   /* 플레이어 용사는 직접 마왕성으로 간다 */
   }
 
+  /** 공물: 마을마다 곳간에서 덜어 마계로 보낸다 */
+  function payTribute(w) { for (const t of Object.values(w.towns)) if (!t.fallen) t.food *= 0.85; const R = realmOf(w); R.wealth = Math.min(100, R.wealth + 30); }
+  /** 싸움이 멎는다(마왕은 살아 있다): 빼앗긴 마을이 돌아오고, 싸우러 간 사람들도 집으로 온다 */
+  function endWar(w, years, kind, text) {
+    const war = w.war, bt = borderTown(w);
+    war.active = false; war.peace_until = w.day + years * DPY; war.front = 50; war.hero = null; war.offer = null; war.chain = null;
+    w.record(kind, text, { imp: 8, wr: 0.8 });
+    if (bt.fallen) liberate(w, bt, `마왕군이 물러나자 사람들이 ${jo(bt.name, "을/를")} 되찾았다`);
+    for (const n of w.alive().filter((x) => x.at_war)) returnHome(n, w);
+  }
   /** 되찾은 마을: 피난 갔던 사람 가운데 용감한 사람부터 식구를 데리고 돌아온다. 새 마을에 눌러앉는 사람도 있다 */
   function liberate(w, t, text) {
     t.fallen = false; t.food = 60;

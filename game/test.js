@@ -1544,8 +1544,8 @@
       try {
         const good = set(0.9, 0.9, 0.1, 0), cold = set(0.1, 0.1, 0.9, 0), hired = set(0.1, 0.1, 0.9, 1e4), both = set(0.9, 0.9, 0.5, 1e4);
         t.check(folk.length > 0 && cold < good && cold < hired && good <= both && both <= 1, `돈이 안 와도 매달리는 사람 ${good.toFixed(2)} · 욕심 많은 사람은 돈이 와야 ${cold.toFixed(2)} → ${hired.toFixed(2)} · 둘 다 ${both.toFixed(2)}`);
-        const x0 = folk[0].skills[el(folk[0])].xp; W.natWar = null; W.rng.gauss = () => 0; W.rng.next = () => 0.999; for (const x of away) x.at_war = false;
-        const day = (front) => { Object.assign(war, { active: true, front, chain: null, hero: null, offer: null, hero_wait: 99, needLord: false }); R.wealth = 50; bt.fallen = false; A._.warDay(W); return war.front - front; };
+        const x0 = folk[0].skills[el(folk[0])].xp; W.natWar = null; W.rng.gauss = (m) => m; W.rng.next = () => 0.999; for (const x of away) x.at_war = false;
+        const day = (front) => { Object.assign(war, { active: true, front, chain: null, hero: null, offer: null, hero_wait: 99, needLord: false, since: W.day }); R.wealth = 50; bt.fallen = false; A._.warDay(W); return war.front - front; };
         set(0.9, 0.9, 0.5, 1e4); const hi = day(50); t.check(folk[0].skills[el(folk[0])].xp > x0, "결계를 칠수록 솜씨가 는다"); set(0, 0, 0, 0); const lo = day(50); t.check(hi - lo > 0.25, `하루에 전선이 움직이는 만큼: 두꺼운 결계 ${hi.toFixed(2)} · 결계 없음 ${lo.toFixed(2)}`);
         const ev = (k) => W.events.filter((e) => e && e.kind === k).length; W.rng.next = () => 0.001; bt.food = 100;
         const r0 = ev("raid"); set(0.9, 0.9, 0.5, 1e4); const w0 = ev("ward"); day(20); const e = W.events.filter((q) => q && q.kind === "ward").pop();
@@ -1558,7 +1558,7 @@
     { id: "refuge", name: "피난: 국경 마을이 함락되면 식구끼리 함께 떠나 새 집을 얻고, 되찾으면 용감한 사람부터 돌아온다 (docs/ECONOMY.md 18)", run(t) {
       const W = t.w, war = W.war, R = W.realm, bt = Object.values(W.towns).find((x) => x.border), war0 = { ...war }, rich0 = R.wealth, food0 = bt.food, rn = W.rng.next, rg = W.rng.gauss, nat0 = W.natWar, soldiers = W.alive().filter((x) => x.at_war);
       const add = (age) => W.spawn(bt.id, { race: "human", job: "farmer", ageYears: age }), a = add(32), b = add(30), c = add(6); a.spouse = b.id; b.spouse = a.id; a.children = [c.id]; b.children = [c.id]; c.parents = [a.id, b.id];
-      const keep = W.alive().map((x) => [x, x.town, x.house, x.flags.has("demon_grudge")]), day = (front) => { Object.assign(war, { active: true, front, chain: null, hero: null, offer: null, hero_wait: 99, needLord: false }); R.wealth = 50; A._.warDay(W); };
+      const keep = W.alive().map((x) => [x, x.town, x.house, x.flags.has("demon_grudge")]), day = (front) => { Object.assign(war, { active: true, front, chain: null, hero: null, offer: null, hero_wait: 99, needLord: false, since: W.day }); R.wealth = 50; A._.warDay(W); };
       try {
         W.natWar = null; W.rng.gauss = () => 0; for (const x of soldiers) x.at_war = false; bt.fallen = false; const folk = W.residents(bt.id).filter((x) => x.controller !== "player"); let i = 0; W.rng.next = () => (i++ % 10) / 10;
         day(0); t.check(bt.fallen && !W.residents(bt.id).length, "함락되면 모두 떠난다"); t.check(a.town !== bt.id && a.town === b.town && a.town === c.town, `부부와 아이가 함께 ${W.towns[a.town].name}으로`);
@@ -1566,6 +1566,23 @@
         a.traits.bravery = 1; W.rng.next = () => 0.5; for (const x of folk) if (x !== a) x.traits = { ...x.traits, bravery: 0 };
         day(80); const e = W.events.filter((x) => x && x.kind === "liberation").pop(); t.check(!bt.fallen && [a, b, c].every((x) => x.town === bt.id) && folk.every((x) => !x.fled), e && e.text);
       } finally { W.rng.next = rn; W.rng.gauss = rg; W.natWar = nat0; Object.assign(war, war0); R.wealth = rich0; bt.food = food0; bt.fallen = false; for (const x of soldiers) x.at_war = true; for (const [x, tw, h, g] of keep) { x.town = tw; x.house = h; if (!g) x.flags.delete("demon_grudge"); } for (const x of [a, b, c]) x.alive = false; }
+    } },
+    { id: "warend", name: "전쟁의 끝: 굶은 마왕군은 밀지 못하고, 한 해 넘게 밀린 왕들은 곡식을 바쳐 화친을 청한다 (docs/ECONOMY.md 19)", run(t) {
+      const W = t.w, war = W.war, R = W.realm, bt = Object.values(W.towns).find((x) => x.border), L = A.lordOf(W), war0 = { ...war }, L0 = { ...L }, rich0 = R.wealth, rn = W.rng.next, rg = W.rng.gauss, nat0 = W.natWar, soldiers = W.alive().filter((x) => x.at_war);
+      const towns0 = Object.values(W.towns).map((x) => [x, x.food, x.treasury, x.fallen]), a = W.spawn(bt.id, { race: "human", job: "farmer", ageYears: 30 }), count = (k) => W.events.filter((e) => e && e.kind === k).length, last = (k) => (W.events.filter((e) => e && e.kind === k).pop() || {}).text;
+      const day = (front, wealth, years, o = {}) => { Object.assign(war, { active: true, front, chain: null, hero: null, offer: null, hero_wait: 99, needLord: false, since: W.day - years * A._.DPS * 4, ...o }); R.wealth = wealth; A._.warDay(W); return war.front - front; };
+      try {
+        W.natWar = null; bt.fallen = false; for (const x of soldiers) x.at_war = false; A._.ensureRulers(W); W.rng.gauss = (m) => m; W.rng.next = () => 0.99; Object.assign(L, { pride: 0.95, cruelty: 0.9, greed: 0.5, cunning: 0.5 });
+        const fed = day(50, 50, 0.5), n0 = count("realm_famine"), thin = day(50, 0, 0.5, { starved: false }); day(50, 0, 0.5);
+        t.check(war.active && thin - fed > 0.3, `하루에 전선이 움직이는 만큼: 배부른 마왕군 ${fed.toFixed(2)} · 굶은 마왕군 ${thin.toFixed(2)}. 오만한 마왕은 물러서지 않는다`);
+        t.check(count("realm_famine") === n0 + 1, last("realm_famine"));
+        W.rng.next = () => 0; day(45, 50, 0.9); t.check(war.active, "한 해가 되기 전에는 화친을 청하지 않는다");
+        const no = count("tribute_refused"); L.pride = 1; day(45, 50, 2.5); t.check(war.active && count("tribute_refused") === no + 1, last("tribute_refused"));
+        day(70, 50, 2.5); t.check(war.active && count("tribute_refused") === no + 1, "밀어붙이는 동안에는 청하지 않는다");
+        Object.assign(L, { pride: 0.2, cruelty: 0.2 }); A._.enlist(a, W, 100); const food = Object.values(W.towns).filter((x) => !x.fallen).reduce((s, x) => s + x.food, 0); day(45, 20, 2.5);
+        const left = Object.values(W.towns).filter((x) => !x.fallen).reduce((s, x) => s + x.food, 0); t.check(!war.active && war.peace_until > W.day && Math.abs(left / food - 0.85) < 0.01 && R.wealth > 45, `${last("tribute")} (곳간 ${Math.round(food)} → ${Math.round(left)})`);
+        t.check(a.alive && !a.at_war && a.town === bt.id, "싸우러 간 사람이 집으로 돌아온다"); t.check(["truce", "tribute", "tribute_refused", "realm_famine"].every((k) => root.Story.paperSection(k) === "전황"), "전쟁이 멎은 소식은 조간 전황에 난다");
+      } finally { W.rng.next = rn; W.rng.gauss = rg; W.natWar = nat0; for (const k of Object.keys(war)) if (!(k in war0)) delete war[k]; Object.assign(war, war0); Object.assign(L, L0); R.wealth = rich0; for (const [x, f, g, b] of towns0) { x.food = f; x.treasury = g; x.fallen = b; } for (const x of soldiers) x.at_war = true; a.at_war = false; a.alive = false; }
     } },
     { id: "tailorway", name: "재봉사의 두 길: 야망이 크고 이름난 사람은 비싼 옷을 부자에게, 아닌 사람은 싼 옷을 많이. 안 팔리면 길을 바꾼다 (docs/ECONOMY.md 17)", run(t) {
       const W = t.w, T = W.towns[t.town()], O = Object.values(W.towns).find((x) => !x.fallen && x !== T), rr = W.rng.next;
