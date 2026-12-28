@@ -340,7 +340,7 @@
   // ================================================================ 저장 형식의 버전과 이전
   /* 저장 형식을 바꿀 때: SAVE_VERSION을 올리고, 옛 버전 → 새 버전으로 바꾸는 함수를 MIGRATIONS에 더한다.
    * deserialize는 저장된 버전부터 차례로 적용한다. 저장 키(asteria.*)와 format 문자열은 바꾸지 않는다. */
-  const SAVE_VERSION = 11;
+  const SAVE_VERSION = 12;
   /* 플레이어로 살며 생기는 상태가 어디에 사는가 (game.js의 ext()가 이 표대로 나눠 담는다)
    *  land: 세계에 남는 흔적 · session: 화면·조작 · 나머지: 그 인물의 것(n.ext). 인물이 바뀌어도 인물의 것은 그 인물에게 남는다 */
   const EXT_STORE = { closet: "land", designs: "land", racks: "land", townDev: "land", /* 옷장은 세계에 묶인다 (사람이 바뀌어도 이 세계에 남고, 다른 세계로는 가지 않는다) */ farm: "land", picked: "land", removed: "land", looted: "land", mw: "land", respread: "land", board: "land", chickenGone: "land", penGate: "land", strays: "land", strayDay: "land", herdGone: "land", v: "land",
@@ -454,7 +454,34 @@
       const [e, s, f, v] = m, lag = Math.max(0, d.day - d.events[e][0] - Math.round(Math.log(s) / Math.log(f ? 0.995 : 0.985)));
       return f ? (lag < 2 ? e : [e, lag]) : [e, lag, v];
     }) })) }),
+    // v11 → v12: 죽음의 까닭(death_why)과 행적 장부(ledger). 남아 있는 사건과 문장에서 되살린다 (이미 정리된 사건은 셀 수 없다)
+    11: (d) => {
+      const npcs = d.npcs.map((n) => ({ ...n, ledger: {}, ...(n.alive ? {} : { death_why: (OLD_WHY.find(([re]) => re.test(n.death_cause || "")) || [0, "unknown"])[1] }) }));
+      for (const e of d.events) if (e) tally(npcs, e[1], e[3] ?? null, e[4] ?? null, e[9] ?? null, d.events[e[8]] ? d.events[e[8]][1] : null);
+      return { ...d, npcs, version: 12 };
+    },
   };
+  const OLD_WHY = [[/굶주림/, "starve"], [/천수/, "age"], [/역병/, "plague"], [/고뿔|열병|덧나|노환/, "ill"], [/국경 싸움/, "border"], [/습격 때/, "raid"], [/괴물/, "monster"], [/복수에|반격당해|칼에|마법에/, "murder"], [/마왕|군대/, "war"]];
+  /* 행적 (docs/AFTERLIFE.md S2): 사건은 저장할 때 솎아지지만, 남을 돕거나 해친 일은 그 사람에게 수로 남는다(n.ledger). [무게(해친 일은 음수), 문장]. 무게는 어느 것을 먼저 말할지만 정한다. 점수가 아니다.
+   * 맥락이 다르면 다른 일이다: 사람을 죽여도 살인 · 복수 · 제 몸을 지킨 것은 따로 센다. 들키지 않은 도둑질(hidden)은 본인만 안다 */
+  const DEEDS = {
+    murder: [-40, (k) => `사람을 ${k}명 죽였다`], avenge: [-30, (k) => `원수를 ${k}명 죽였다`], defense: [-10, (k) => `덤벼든 사람을 ${k}명 죽였다`],
+    revenge: [-8, (k) => `원한을 갚으려 ${k}번 덤볐다`], assault: [-5, (k) => `사람을 ${k}번 때렸다`], theft: [-4, (k) => `남의 것에 ${k}번 손댔다`], hidden: [-4, (k) => `아무도 모르게 ${k}번 훔쳤다`],
+    cheat: [-4, (k) => `사랑하는 사람을 ${k}번 속였다`], debt: [-1, (k) => `빚을 ${k}번 못 갚았다`],
+    heal: [10, (k) => `역병이 도는 마을을 ${k}번 돌봤다`], ward: [6, (k) => `마왕군의 습격을 ${k}번 막았다`], deed: [4, (k) => `전장에서 ${k}번 공을 세웠다`], bandits: [4, (k) => `산적을 ${k}번 몰아냈다`], forgive: [3, (k) => `잘못한 사람을 ${k}번 용서했다`],
+    care: [2, (k) => `앓는 사람 곁을 ${k}번 지켰다`], learn: [1, (k) => `아는 것을 ${k}번 가르쳐 주었다`], quest: [1, (k) => `남의 부탁을 ${k}번 들어주었다`], help: [1, (k) => `어려운 이웃을 ${k}번 도왔다`],
+  };
+  const TIMES = ["", "한 ", "두 ", "세 ", "네 ", "다섯 ", "여섯 ", "일곱 ", "여덟 ", "아홉 ", "열 "];
+  const DEED_KEY = { counter: "revenge", caught: "theft", pickpocket: "theft", burglary: "theft", extort: "theft", livestock: "theft", theft_unknown: "hidden", debt_default: "debt", plague_heal: "heal", bandits_beaten: "bandits", reconcile: "forgive" };
+  /** 사건 하나를 그 일을 한 사람의 장부에 적는다. why는 그 일을 부른 사건의 종류 */
+  function tally(npcs, kind, actor, target, secret, why) {
+    const key = kind === "murder" ? (why === "revenge" ? "avenge" : why === "counter" ? "defense" : "murder") : DEED_KEY[kind] || kind;
+    const n = npcs[key === "hidden" ? secret : actor]; if (!n || !DEEDS[key] || (kind === "learn" && target === null)) return;
+    const L = (n.ledger = n.ledger || {}); L[key] = (L[key] || 0) + 1;
+    if (kind === "theft" && why === "theft_unknown" && L.hidden) L.hidden--;   /* 숨긴 도둑질이 드러났다 */
+  }
+  /** 행적을 문장으로, 무거운 것부터. all이면 본인만 아는 일도 */
+  const deedLines = (n, all) => Object.entries(n.ledger || {}).filter(([k, v]) => v > 0 && DEEDS[k] && (all || k !== "hidden")).map(([k, v]) => ({ good: DEEDS[k][0] > 0, w: Math.abs(DEEDS[k][0]) * Math.sqrt(v), text: DEEDS[k][1](TIMES[v] || v) })).sort((a, b) => b.w - a.w);   // 제곱근: 작은 친절을 많이 했다고 살인이 뒤로 숨지 않는다
   /* 기억 { e 사건, d 안 날, f 직접, v 들려준 이 }. 저장할 때는 겪은 날 안 일은 사건 번호만, 뒤에 안 일은 [사건, 며칠 뒤], 들은 일은 [사건, 며칠 뒤, 들려준 이], 물려받은 옛이야기(t)는 그 끝에 1 */
   const packMem = (w, m) => { const lag = m.d - w.events[m.e].day; return m.t ? [m.e, lag, m.v, 1] : !m.f ? [m.e, lag, m.v] : lag ? [m.e, lag] : m.e; };
   const readMem = (w, m) => { const [e, lag, v, t] = Array.isArray(m) ? m : [m, 0], ev = w.events[e]; return ev ? { e, d: ev.day + lag, f: v === undefined, v: v ?? null, ...(t ? { t } : {}) } : null; };
@@ -669,6 +696,7 @@
       const ev = { id: this.events.length, day: this.day, kind, text, actor, target, town, imp, sent, cause, secret, data };
       this.events.push(ev);
       this.indexEvent(ev);
+      tally(this.npcs, kind, actor, target, secret, cause !== null && this.events[cause] ? this.events[cause].kind : null);
       if (imp >= 7) this.chronicle.push(ev.id);
       if (actor !== null && imp >= 2 && this.npcs[actor]) { const a = this.npcs[actor]; a.deed = a.deed || {}; a.deed[town || a.town] = this.day; } // 영향력: 요즘 한 일
       const inv = new Set([actor, target].filter((x) => x !== null));
@@ -690,9 +718,10 @@
         n.goal.vow = vow.id;
       }
     }
-    die(n, how, { killer = null, imp = 4, cause = null, kind = "death", demon = false } = {}) {
+    /** why: 까닭 starve 굶주림 · age 천수 · ill 병 · plague 역병 · war 마왕군과 싸움 · raid 마왕군 습격 · border 나라끼리 싸움 · monster 괴물 · murder 사람 손 */
+    die(n, how, { why = null, killer = null, imp = 4, cause = null, kind = "death" } = {}) {
       if (!n.alive) return null;
-      n.alive = false; n.death_day = this.day; n.death_cause = how;
+      n.alive = false; n.death_day = this.day; n.death_cause = how; n.death_why = why || (killer !== null ? "murder" : "unknown");
       const fam = family(n);
       const mourners = this.alive().filter((m) => opinion(m, n.id) >= 50 || fam.has(m.id)).map((m) => m.id);
       if (n.controller !== "player") mourn(this, n); // 가족의 슬픔 (배우자 기록이 지워지기 전에)
@@ -705,10 +734,9 @@
       planFuneral(this, n); // 이틀 뒤 장례
       passHouses(this, n, ev); // 그 사람이 주인이던 집은 같은 집 식구에게 넘어간다 (배우자 → 자녀 → 다른 식구)
       if (n.controller !== "player") { const s0 = n.spouse; n.spouse = late; estate(this, n, ev); n.spouse = s0; } // 금화·소지품은 배우자 → 자녀
-      if (demon) for (const mid of mourners) { const m = this.npcs[mid]; m.flags.add("demon_grudge"); m.traits.bravery = Math.min(1, m.traits.bravery + 0.1); }
-      if (killer !== null) {
+      if (why === "war" || why === "raid") for (const mid of mourners) { const m = this.npcs[mid]; m.flags.add("demon_grudge"); m.traits.bravery = Math.min(1, m.traits.bravery + 0.1); }
+      if (killer !== null && !(cause !== null && this.events[cause] && this.events[cause].kind === "counter")) {   // 덤벼든 사람을 막다가 죽인 것은 살인죄가 아니다
         const k = this.npcs[killer];
-        k.flags.add("killer");
         const guards = this.residents(k.town, true).filter((g) => JOBS[g.job].guard);
         if (k.alive && guards.length && this.rng.next() < 0.6) {
           const dests = Object.values(this.towns).filter((t) => t.id !== k.town && !t.fallen);
@@ -1157,7 +1185,7 @@
     if (job.risk && w.rng.next() < job.risk) {
       if (w.rng.next() < 0.5) {
         n.health -= w.rng.uniform(3, 7);
-        if (n.health <= 0) w.die(n, "던전 탐험 중 괴물에게 당해", { imp: 5 });
+        if (n.health <= 0) w.die(n, "던전 탐험 중 괴물에게 당해", { why: "monster", imp: 5 });
         else w.record("injury", `${jo(n.name, "이/가")} 모험 중 크게 다쳤다`, { target: n.id, town: n.town, imp: 2 });
       } else {
         // 유적에서 두루마리를 찾기도 한다: 잊힌 지식이 세상에 다시 나온다 (플레이어와 같은 유적 보물표)
@@ -2101,10 +2129,10 @@
       }
       if (n.hunger >= 4) n.health -= 1;
       else if (n.health < healthCap(n) && n.hunger < 2 && !n.ill) n.health = Math.min(healthCap(n), n.health + 0.15);
-      if (n.health <= 0) { w.die(n, "굶주림 끝에", { imp: n.controller === "player" ? 6 : 4 }); continue; }
+      if (n.health <= 0) { w.die(n, "굶주림 끝에", { why: "starve", imp: n.controller === "player" ? 6 : 4 }); continue; }
       // 천수: 수명 가까이 가면 언제든 떠날 수 있다 (수명을 넘기면 하루하루가 덤)
       const lf = lifeFrac(n);
-      if (lf >= 0.88 && w.rng.next() < (lf >= 1 ? 0.02 : 0.0012 * Math.exp((lf - 0.88) * 24) * (n.ill ? 2 : 1))) { w.die(n, "천수를 누리고", { imp: 3 }); continue; }
+      if (lf >= 0.88 && w.rng.next() < (lf >= 1 ? 0.02 : 0.0012 * Math.exp((lf - 0.88) * 24) * (n.ill ? 2 : 1))) { w.die(n, "천수를 누리고", { why: "age", imp: 3 }); continue; }
       n.job_cooldown = Math.max(0, n.job_cooldown - 1);
       decayMemory(n, w);
       checkGoal(n, w);
@@ -2211,7 +2239,7 @@
         }
         n.health -= I.sev * (old ? 1 + (f - 0.75) * 4 : kid ? 1.1 : 0.8) * (n.ill.care ? 0.6 : 1) * (n.hunger >= 2 ? 1.5 : 1);
         n.ill.care = 0;
-        if (n.health <= 0) { w.die(n, I.death, { imp: 3, kind: "death" }); continue; }
+        if (n.health <= 0) { w.die(n, I.death, { why: "ill", imp: 3 }); continue; }
         if (w.day >= n.ill.until) n.ill = null;
       } else {
         const p = 0.0016 * (winter ? 2.5 : 1) * (kid ? 1.4 : 1) * (old ? 1 + (f - 0.75) * 14 : 1) * (n.hunger >= 2 ? 2 : 1);
@@ -4359,7 +4387,7 @@
     for (const t of towns) {
       t.agri = t.agri || { ids: [], breed: 0 };
       const stress = w.events.filter((e) => e && e.town === t.id && w.day - e.day <= DPY && ["food_worry", "granary_open", "food_aid", "drought"].includes(e.kind)).length
-        + w.npcs.filter((n) => !n.alive && n.town === t.id && n.death_day !== null && w.day - n.death_day <= DPY && /굶주림/.test(n.death_cause || "")).length * 2;
+        + w.npcs.filter((n) => !n.alive && n.town === t.id && n.death_day !== null && w.day - n.death_day <= DPY && n.death_why === "starve").length * 2;
       const farmers = w.residents(t.id, true).filter((n) => JOBS[n.job] && JOBS[n.job].seasonal && n.controller !== "player");
       if (!farmers.length) continue;
       const best = maxBy(farmers, (n) => skillLv(n, "farming") + n.traits.ambition), lv = skillLv(best, "farming");
@@ -5070,7 +5098,7 @@
       const pool = w.alive().filter((n) => isAdult(n) && !isElder(n) && !n.at_war && n.controller !== "player" && !isRuler(w, n) && w.towns[n.town] && w.towns[n.town].nation === side);
       const long = w.day - N.since >= 60; // 싸움이 길어지면 탑의 수습도 불려 간다
       const fighters = pool.filter((n) => (JOBS[n.job] || {}).fighter || (JOBS[n.job] || {}).guard || battleMage(n) || (long && n.towerApprentice)), x = w.rng.choice(fighters.length && w.rng.next() < 0.7 ? fighters : pool);
-      if (x) { N.dead[side] = (N.dead[side] || 0) + 1; w.die(x, `${jo(nameOfNation(w, side === N.a ? N.b : N.a), "과/와")}의 국경 싸움에서`, { imp: 5 }); }
+      if (x) { N.dead[side] = (N.dead[side] || 0) + 1; w.die(x, `${jo(nameOfNation(w, side === N.a ? N.b : N.a), "과/와")}의 국경 싸움에서`, { why: "border", imp: 5 }); }
     }
     for (const t of Object.values(w.towns)) if ([N.a, N.b].includes(t.nation) && !t.fallen) t.food *= 0.995;
     const T = w.towns[N.town], nA = nameOfNation(w, N.a), nB = nameOfNation(w, N.b), days = w.day - N.since;
@@ -5172,8 +5200,8 @@
     // 전장은 위험하지만, 싸우러 간 사람 대부분은 살아 돌아온다. 크게 다치면 먼저 집으로 보내진다
     const deathP = (hero ? 0.0006 : 0.0011 + (w.war.front < 30 ? 0.0014 : 0)) * (0.6 + lordOf(w).cruelty * 0.8); // 잔혹한 마왕과의 싸움은 더 많은 목숨을 앗는다
     if (w.rng.next() < deathP) {
-      if (hero) { w.war.hero = null; w.war.hero_wait = 30; w.die(n, `용사로서 ${lordName(w)}의 군대와 싸우다`, { imp: 9, kind: "fallen", demon: true }); }
-      else w.die(n, `${lordName(w)}의 군대와 싸우다 전장에서`, { imp: n.controller === "player" ? 7 : 5, kind: "fallen", demon: true });
+      if (hero) { w.war.hero = null; w.war.hero_wait = 30; w.die(n, `용사로서 ${lordName(w)}의 군대와 싸우다`, { why: "war", imp: 9, kind: "fallen" }); }
+      else w.die(n, `${lordName(w)}의 군대와 싸우다 전장에서`, { why: "war", imp: n.controller === "player" ? 7 : 5, kind: "fallen" });
       return;
     }
     if (w.rng.next() < (hero ? 0.03 : 0.008)) {
@@ -5291,7 +5319,7 @@
     w.record("raid", `${lordName(w)}의 군대가 ${jo(t.name, "을/를")} 습격해 곡식 창고를 불태웠다`, { town: t.id, imp: 6, wr: 0 });
     for (const n of w.residents(t.id)) {
       const r = w.rng.next();
-      if (r < 0.02 + cruel * 0.05) w.die(n, `${t.name} 습격 때`, { imp: 5, demon: true }); // 잔혹한 마왕의 군대는 사람을 더 해친다
+      if (r < 0.02 + cruel * 0.05) w.die(n, `${t.name} 습격 때`, { why: "raid", imp: 5 }); // 잔혹한 마왕의 군대는 사람을 더 해친다
       else if (r < 0.2) { n.health -= 4; n.flags.add("demon_grudge"); }
     }
   }
@@ -5323,7 +5351,7 @@
       }
     } else {
       w.war.hero = null; w.war.hero_wait = 40; w.war.front = 45;
-      w.die(hero, `마왕성에서 ${lord}에게 패하여`, { imp: 10, kind: "fallen", demon: true });
+      w.die(hero, `마왕성에서 ${lord}에게 패하여`, { why: "war", imp: 10, kind: "fallen" });
     }
   }
 
@@ -5388,6 +5416,6 @@
   }
 
   const _ = { fineClothes, tailorWay, decayMemory, taleDay, tellTale, inviteOne, choresDay, kidsHome, RNG, maxBy, clamp, adjust, power, related, rWork, upkeep, rJob, uJob, betterJob, jobFit, stockDecay, granaries, settleWork, mixCopy, bagExport, sowDay, seedGrain, drinkAle, brewCap, buyBagGrain, shortDay, haulHour, uTravel, rTravel, immigration, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent, expectedIncome, jobFit, stockDecay, rotRate, resellPrice, giveGift, weddingRing, buyGoods, luxIn, toolItem, wed, newTool, smithFor };
-  root.Asteria = { fineAsk, towerTax, wardOf, wardWill, wardWord, memS, crushRumor, firstMatWork, matWorkText, dishDone, dishName, sigOf, MATS, VEIN, matsOf, matIn, supplyRaw, buyInputs, gearWorth, buyGoods, isNamed, trimNamed, nameBonus, namedText, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, isDish, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, roadLineOf, roadLinks, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  root.Asteria = { deedLines, fineAsk, towerTax, wardOf, wardWill, wardWord, memS, crushRumor, firstMatWork, matWorkText, dishDone, dishName, sigOf, MATS, VEIN, matsOf, matIn, supplyRaw, buyInputs, gearWorth, buyGoods, isNamed, trimNamed, nameBonus, namedText, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, isDish, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, roadLineOf, roadLinks, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, resolveFinal, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

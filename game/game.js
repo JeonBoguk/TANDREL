@@ -2656,7 +2656,9 @@
     const SKIP = new Set(["death", "murder", "fallen", "burial", "funeral", "ill", "injury", "enlist", "travel", "return", "arrival", "journey", "caught", "arrest", "theft", "quarrel", "insult", "gossip"]);   /* 떠남·다툼·병 같은 일은 묘비에 새기지 않는다 */
     const life = w.lifeOf(n.id, 2).filter((e) => !SKIP.has(e.kind) && (e.sent || 0) >= 0).sort((a, b) => b.imp - a.imp || b.day - a.day);
     if (n.dream && n.dreamDone) return `꿈을 이뤘다: ${A.dreamName ? A.dreamName(n) : ""}`;
-    return life[0] ? life[0].text.replace(/\.$/, "") : `${w.towns[n.home] ? w.towns[n.home].name : "이 땅"}에서 살았다`;
+    const good = A.deedLines(n).find((d) => d.good && d.w >= 4.5);   /* 평생 남을 도운 사람은 그 일이 남는다 (일을 바꾼 것보다) */
+    if (good && !(life[0] && life[0].imp >= 5 && life[0].kind !== "career")) return good.text;
+    return life[0] ? life[0].text.split(". ")[0].replace(/\.$/, "") : `${w.towns[n.home] ? w.towns[n.home].name : "이 땅"}에서 살았다`;
   }
   function syncRests(w) {   /* 장례가 치러진 사람마다 잠든 곳을 하나 (옛 저장은 불러올 때 남아 있는 장례 기록으로) */
     const have = new Set(RESTS(w).map((r) => r.nid)), taken = new Set(RESTS(w).filter((r) => r.x !== undefined).map((r) => MAP.I(r.x, r.y)));

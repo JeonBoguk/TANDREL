@@ -30,7 +30,7 @@ let speed = 1, obsRun = false, obsSpeed = 2;
 let session = null, bmenu = null, win = null, winArg = null, epView = null, deal = null;   /* deal: 주민의 설비 주문과 흥정 (game.js gearAskNow) */
 let keys = new Set(), path = [], pathThen = null, carry = 0, lastT = performance.now(), sinceSave = 0, hudT = 0, miniT = 0, hereT = 0, hereOpen = true;
 let bagSel = null, bagCat = "all", misSel = null, misDone = false, infSel = null, craftSel = null, craftCat = "all", storySel = null, epSel = null, townSel = null, natSel = null, chronSel = null, mapFocus = null;
-let bioId = null, graphSel = null, storyFilter = "all", godView = false, pSearch = "", pMode = "alive";
+let endSeen = null, bioId = null, graphSel = null, storyFilter = "all", godView = false, pSearch = "", pMode = "alive";
 const AUTO_KEY = "asteria.autosave.v3";
 
 const playing = () => !!(W && W.player && W.player.controller === "player" && W.player.alive);
@@ -153,6 +153,7 @@ function frame(now) {
     } else {
       if (obsRun) { for (let i = 0; i < ({ 1: 1, 2: 3, 3: 12 })[obsSpeed]; i++) A.step(W); W.clock = 360; }
       G.updateWalkers(W, dt);
+      if (win === "born") endSeen = W.player; else if (W.player && !W.player.alive && endSeen !== W.player && !busy() && !win && !titleOpen) openWin("born");   /* 삶이 끝나면 한 번 그 화면을 편다 (닫으면 세계를 지켜본다) */
     }
     G.updateProjectiles(dt);
     // 건물 메뉴(업무 창)는 그 자리에 있을 때만: 쓰러져 신전에서 깨거나, 붙잡혀 가거나, 죽거나, 마차를 타면 닫는다
@@ -2192,6 +2193,11 @@ function restCard(n) {   /* 잠든 이의 쪽 맨 위: 겨레 풍습대로 남�
       h("div", { class: "restwhere" }, `${W.towns[r.town] ? W.towns[r.town].name + " · " : ""}${r.where}`,
         here ? h("button", { class: "linkbtn", type: "button", onclick: () => { closeWin(); walkTo(r.x, r.y + 1, null, true); } }, "찾아가기") : null)));
 }
+/** 행적: 살면서 남을 돕거나 해친 일을 무거운 것부터 (AFTERLIFE.md S2). 남이 모르는 일은 본인 쪽에만 보인다 */
+function deedCard(n, title, all) {
+  const ls = A.deedLines(n, all).slice(0, 5);
+  return ls.length ? h("div", { class: "card soft" }, h("div", { class: "ttl" }, title), h("div", { class: "lines" }, ls.map((d) => h("div", { class: "line" }, h("span", { class: "t" }, d.text))))) : null;
+}
 /* 비석을 읽으면 화면 위에 새긴 글 (셀레스테 추모비처럼). 잠시 뒤 사라지고, 누르면 바로 닫힌다 */
 let stoneT = null;
 function showStone(title, lines) {
@@ -2234,7 +2240,7 @@ function bioCard(n) {
       h("div", { style: "min-width:0;flex:1" },
         h("div", { class: "bioname" }, h("span", { class: "nm" }, n.name),   /* 관심 인물은 이름 옆 별 하나 (목록의 별과 같은 것) */
           n.id !== (p && p.id) ? h("button", { class: "starbtn", type: "button", "aria-pressed": String(following(n.id)), "aria-label": `${n.name} 관심 인물`, title: "관심 인물의 소식은 작은 일까지 매일 아침 신문에 실린다", onclick: () => { toggleFollow(n.id); renderWin(); } }, following(n.id) ? "★" : "☆") : null),
-        h("div", { class: "bioline" }, `${A.RACES[n.race].name} ${A.careerName ? A.careerName(W, n) : W.jobName(n)}${n.side && A.JOBS[n.side] && A.isAdult(n) ? `(부업 ${A.JOBS[n.side].name})` : ""} · ${A.age(n)}세 · 명성 ${n.fame}`),
+        h("div", { class: "bioline" }, `${A.RACES[n.race].name} ${A.careerName ? A.careerName(W, n) : W.jobName(n)}${n.side && A.JOBS[n.side] && A.isAdult(n) ? `(부업 ${A.JOBS[n.side].name})` : ""} · ${A.age(n)}세 · 명성 ${Math.round(n.fame)}`),
         h("div", { class: "bioline" }, status),
         n.title ? h("div", { class: "bioline gold" }, n.title) : null,
         n.pioneer ? h("div", { class: "bioline gold" }, `이 세계 최초의 ${A.JOBS[n.pioneer].name}`) : null,
@@ -2243,7 +2249,8 @@ function bioCard(n) {
         h("div", { class: "chips" }, tw.length ? tw.map((t) => h("span", { class: "chip" }, t)) : h("span", { class: "bioline faint" }, pov ? "아직 잘 모르는 사람이다." : ""), n.dream && dreamKnown ? h("span", { class: "chip green" }, "꿈: " + A.dreamName(n)) : null)),
     ),
     !n.alive ? restCard(n) : null,   /* 잠든 이: 풍습대로 남은 자리 (U7) */
-    dreamBox, relBox, memCard(n),   /* 순서: 머리 → (잠든 곳) → 꿈 → 나와의 사이 → 나와의 기억 → 가족 → 내가 아는 일 → 버튼 */
+    !n.alive ? deedCard(n, "살아서 한 일", !pov) : pov ? null : deedCard(n, "지금까지 한 일", true),   /* 산 남의 행적은 '내가 아는 일'로만 안다 */
+    dreamBox, relBox, memCard(n),   /* 순서: 머리 → (잠든 곳) → 행적 → 꿈 → 나와의 사이 → 나와의 기억 → 가족 → 내가 아는 일 → 버튼 */
     (fam.length || mixed) ? h("div", { class: "card soft" }, h("div", { class: "ttl" }, "가족"),
       fam.length ? h("div", { class: "faces" }, fam.map((f) => h("button", { class: "facebtn", type: "button", title: f.x.name, onclick: () => { bioId = f.x.id; renderWin(); } }, h("span", { class: "pface" }, portraitCanvas(f.x, 36)), h("span", { class: "fl" }, f.rel + (f.x.alive ? "" : " (잠듦)"))))) : null,
       mixed ? h("div", { class: "faint" }, `혈통 ${mixed}`) : null) : null,
@@ -2566,7 +2573,7 @@ function winBorn() {
   const explain = !pastLife || iv.step !== "town" ? null : mode === "new"
     ? h("p", { class: "small muted", style: "margin:0 0 8px" }, "새 시드로 세계를 만들고 새 인물로 시작한다. 지금 세계는 불러오기 목록에 남는다.")
     : h("p", { class: "small muted", style: "margin:0 0 8px" }, `‘${W.name}’ ${W.year}년째 · 나라 ${nations}개${born ? ` (그중 ${born}개는 이 세계에서 세워짐)` : ""} · 주민 ${W.alive().length}명. 세계의 역사는 그대로 이어지고, 나는 이 세계의 새로운 사람이 된다.`);
-  const head = p && !p.alive ? h("p", { style: "margin-top:0" }, `${p.name}의 삶이 끝났다. ${W.date(p.death_day)}, ${p.death_cause} 세상을 떠났다.`) : null;
+  const head = p && !p.alive ? h("p", { style: "margin-top:0" }, `${p.name}의 삶이 끝났다. ${W.date(p.death_day)}, ${p.death_cause} 세상을 떠났다.`) : null, lived = p && !p.alive && iv.step === "town" ? h("p", { class: "small" }, A.deedLines(p, true).slice(0, 4).map((d) => d.text).join(" · ")) : null;
   const btn = (label, hint, go, gold) => h("button", { class: "opt" + (gold ? " quest" : ""), type: "button", onclick: go }, h("b", null, label), hint ? h("span", null, hint) : null);
   const next = (patch) => { Object.assign(iv, patch); renderWin(); };
   const peek = (id) => { if (G.TOWN_POS[id]) { const [tx, ty] = G.TOWN_POS[id]; view.cam = { x: tx + 0.5, y: ty + 0.5 }; } };   /* 마을에 손을 올리면 뒤 풍경이 그 마을로 */
@@ -2577,7 +2584,7 @@ function winBorn() {
       h("span", { class: "natl" }, A.CONTENT.nationLines[nid] || "이 세계에서 세운 나라"), h("div", { class: "ntowns" }, ts.map((t) => townBtn(t, () => go(t))))))); };
   // 1) 마을 고르기 (새 세계면 이때 세계를 빚는다)
   if (iv.step === "town") {
-    return [head, choose, explain, h("p", { style: "margin-top:0" }, "빈손으로 길을 나섰다. 가진 것은 빵 한 조각과 금화 8닢. 어느 마을로 갈까?"),
+    return [head, lived, choose, explain, h("p", { style: "margin-top:0" }, "빈손으로 길을 나섰다. 가진 것은 빵 한 조각과 금화 8닢. 어느 마을로 갈까?"),
       natCols((t) => {
         if (iv.busy) return;
         if (mode !== "new") { next({ town: t.id, step: "name" }); return; }

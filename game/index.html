@@ -1445,11 +1445,11 @@ html, body, .game { touch-action: manipulation; }
 .restpic.pole::before { height: 58px; }
 .restpic.pole::after { content: ""; position: absolute; left: 31px; top: 8px; width: 20px; height: 18px; background: repeating-linear-gradient(#c8503c 0 5px, #e0b84a 5px 10px, #4f7ab8 10px 15px); }
 .restpic.mound::before { content: ""; position: absolute; left: 4px; right: 4px; bottom: 4px; height: 26px; background: #6f9a4a; border: 3px solid #2a2226; border-radius: 40px 40px 2px 2px; box-shadow: inset 8px 4px 0 #9cc46a; }
-.stone { position: absolute; left: 50%; top: calc(86px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 6; max-width: min(520px, calc(100% - 24px)); padding: 12px 22px; background: rgba(24, 18, 14, 0.88); color: #f4e6c4; text-align: center; font-family: var(--pix); pointer-events: auto; cursor: pointer; animation: thinkin 0.4s ease-out; }
-.stone b { display: block; font-size: 15px; letter-spacing: 0.08em; margin-bottom: 6px; font-family: "Galmuri14", var(--pix); }
-.stone p { margin: 2px 0; font-size: 12px; color: #dcc59a; font-family: var(--pix); }
-.game.winopen .stone, .game.talking .stone { display: none; }
-@media (max-height: 500px) { .stone { top: calc(56px + env(safe-area-inset-top, 0px)); } }
+#stone { position: absolute; left: 50%; top: calc(86px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 6; max-width: min(520px, calc(100% - 24px)); padding: 12px 22px; background: rgba(24, 18, 14, 0.88); color: #f4e6c4; text-align: center; font-family: var(--pix); pointer-events: auto; cursor: pointer; animation: thinkin 0.4s ease-out; }
+#stone b { display: block; font-size: 15px; letter-spacing: 0.08em; margin-bottom: 6px; font-family: "Galmuri14", var(--pix); }
+#stone p { margin: 2px 0; font-size: 12px; color: #dcc59a; font-family: var(--pix); }
+.game.winopen #stone, .game.talking #stone { display: none; }
+@media (max-height: 500px) { #stone { top: calc(56px + env(safe-area-inset-top, 0px)); } }
 
 /* 연대기 글의 색: 사람(파랑, 누르면 그 사람) · 곳(초록) · 직업(갈색). 소문 줄은 색도 흐리게 */
 .hi { font-weight: 700; }
@@ -1496,7 +1496,7 @@ html, body, .game { touch-action: manipulation; }
   <div class="think" id="think" hidden aria-live="polite"></div>
   <div class="keyhint" id="keyhint" hidden aria-hidden="true"></div>
   <div class="tell" id="tell" hidden aria-live="polite"></div>
-  <div class="stone" id="stone" hidden aria-live="polite"></div>
+  <div id="stone" hidden aria-live="polite"></div>
   <div class="tipbox" id="tip" hidden role="dialog" aria-label="안내"></div>
   <div class="placeband" id="placeband" aria-hidden="true"></div>
   <div class="mail" id="mail" aria-label="편지"></div>

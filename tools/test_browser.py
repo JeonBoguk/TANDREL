@@ -77,6 +77,13 @@ with sync_playwright() as pw:
             q.close(); p.close(); p = tab(cx, errs); p.click('.tbtn:has-text("불러오기")'); p.locator('.wrow', has_text='하늘').click(); p.click('.tbig'); p.wait_for_selector('#title', state='detached', timeout=15000)
             check('먼저 탭을 닫았으면 묻지 않는다', gold(p) == 4000, f'{gold(p)}닢')
         except Exception as e: check('두 탭', False, str(e).split('\n')[0])
+        # 삶이 끝나면: 그 화면이 저절로 뜨고, 한 일이 적힌다. 잠든 사람의 묘비도 보인다
+        p.evaluate("""() => { const W = asteriaWorld(), A = Asteria, q = W.player, x = W.residents(q.town, true).find((n) => n.id !== q.id && n.race === 'human') || W.alive().find((n) => n.race === 'human' && n.id !== q.id); window.__x = x.name;
+          W.record('help', '도움', { actor: q.id, target: x.id, wr: 0 }); W.die(x, '천수를 누리고', { why: 'age' }); W.die(q, '굶주림 끝에', { why: 'starve' }); }""")
+        check('삶이 끝나면 그 화면이 뜬다', until(lambda: '삶이 끝났다' in (p.locator('#win').inner_text() if p.locator('#win').is_visible() else '')) and '도왔다' in p.locator('#win').inner_text())
+        p.keyboard.press('Escape'); p.wait_for_timeout(400); check('닫으면 세계를 지켜본다', not p.locator('#win').is_visible())
+        p.keyboard.press('p'); p.wait_for_timeout(300); p.click('#win button:has-text("잠든 이")'); p.fill('#win input[type=search]', p.evaluate('window.__x')); p.press('#win input[type=search]', 'Enter'); p.wait_for_timeout(300); p.locator('#win .plist > *').first.click(); p.wait_for_timeout(300)
+        check('잠든 사람의 묘비가 보인다', p.locator('#win .restcard').is_visible())
         check('페이지 오류가 없다', not errs, str(errs[:3]))
     finally: b.close()
 print('실패 ' + ', '.join(bad) if bad else '모두 통과'); sys.exit(1 if bad else 0)

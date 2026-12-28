@@ -3653,6 +3653,27 @@
       const d = JSON.parse(W.serialize()); d.version = 10; for (const n of W.alive()) d.npcs[n.id].mem = n.mem.map((m) => [m.e, A.memS(W, m), m.f ? 1 : 0, m.v]);   // 옛 저장 꼴
       const w3 = A.World.deserialize(d); t.check(W.alive().every((n) => { const a = w3.npcs[n.id].mem; return a.length === n.mem.length && a.every((m, i) => m.e === n.mem[i].e && m.f === n.mem[i].f && m.v === n.mem[i].v && Math.abs(m.d - n.mem[i].d) < 2); }), "옛 저장의 기억도 그대로 옮겨진다");
     } },
+    { id: "ledger", name: "죽음과 행적: 까닭이 남고, 한 일은 맥락대로 세어 사건이 솎아져도 남는다 (AFTERLIFE.md S1 · S2)", run(t) {
+      const W = t.w, sp = () => W.spawn(t.town(), { race: "human", job: "farmer", ageYears: 40 }), [a, b, c, d] = [sp(), sp(), sp(), sp()], L = (n) => n.ledger || {}, says = (n, all) => A.deedLines(n, all).map((x) => x.text).join(" / ");
+      for (let i = 0; i < 12; i++) W.record("help", "도움", { actor: a.id, target: b.id, wr: 0 });
+      const secret = W.record("theft_unknown", "누군가 훔쳐 갔다", { target: b.id, secret: a.id, wr: 0 });
+      t.check(L(a).help === 12 && L(a).hidden === 1 && !L(b).help, `도운 사람의 장부에만 적힌다: ${says(a, true)}`);
+      t.check(!/모르게/.test(says(a)) && /모르게/.test(says(a, true)), "들키지 않은 도둑질은 본인만 안다");
+      W.record("theft", "드러났다", { actor: a.id, target: b.id, cause: secret.id, wr: 0 });
+      t.check(L(a).theft === 1 && !L(a).hidden && !/모르게/.test(says(a, true)), "드러나면 모두가 아는 일이 된다");
+      const rv = W.record("revenge", "습격", { actor: a.id, target: c.id, wr: 0 }); W.die(c, `${a.name}의 복수에 쓰러져`, { killer: a.id, cause: rv.id, kind: "murder" });
+      const ct = W.record("counter", "반격", { actor: d.id, target: b.id, wr: 0 }), town = b.town; W.die(d, `${b.name}에게 반격당해`, { killer: b.id, cause: ct.id, kind: "murder" });
+      t.check(L(a).avenge === 1 && L(b).defense === 1 && !L(a).murder && !L(b).murder, `복수와 제 몸을 지킨 것은 다른 일이다: ${says(a)} · ${says(b)}`);
+      t.check(b.town === town && !W.events.some((e) => e && e.kind === "exile" && e.actor === b.id), "덤벼든 사람을 막은 이는 쫓겨나지 않는다");
+      t.check(/^원수를/.test(says(a)), "작은 친절이 많아도 사람을 죽인 일이 먼저 나온다");
+      t.check(c.death_why === "murder" && (W.die(b, "굶주림 끝에", { why: "starve" }), b.death_why === "starve"), "죽은 까닭이 남는다");
+      for (const e of W.events) if (e && e.kind === "help" && e.actor === a.id) e.day -= 9 * A.DPY;
+      W.die(a, "천수를 누리고", { why: "age" }); const s = W.serialize(), w2 = A.World.deserialize(s), a2 = w2.npcs[a.id];
+      t.check(w2.lifeOf(a.id).filter((e) => e.kind === "help" && e.actor === a.id).length < 12 && says(a2) === says(a), "사건이 솎아져도 한 일은 그대로다");
+      const old = JSON.parse(s); old.version = 11; for (const n of old.npcs) { delete n.ledger; delete n.death_why; }
+      const w3 = A.World.deserialize(old), g = (id) => w3.npcs[id];
+      t.check(g(a.id).death_why === "age" && g(b.id).death_why === "starve" && g(c.id).death_why === "murder" && L(g(a.id)).avenge === 1 && L(g(b.id)).defense === 1, "옛 저장은 남은 기록에서 되살린다");
+    } },
     { id: "tale", name: "옛이야기: 부모가 들려준 일은 잊지 않고, 정과 원한을 물려받고, 그 이야기를 다시 꺼낸다 (DATA_ARCHITECTURE.md 9.4)", run(t) {
       const W = t.w, p = t.p(), sp = (y) => W.spawn(t.town(), { race: "human", job: "farmer", ageYears: y }), pa = sp(40), kid = sp(9), foe = sp(40);
       kid.parents = [pa.id]; pa.children = [kid.id]; pa.spouse = null;

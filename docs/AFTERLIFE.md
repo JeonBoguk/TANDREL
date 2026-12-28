@@ -1,6 +1,6 @@
 # 죽음과 사후 세계 설계
 
-> 상태: **설계**. 아직 구현되지 않았다. **확정**은 정해진 요구사항, **미정**은 결정 전이며 대안을 함께 적는다.
+> 상태: **일부 구현**. 죽음의 까닭과 행적 장부(S1 · S2)를 지었다(9장). 심판부터는 아직 설계다. **확정**은 정해진 요구사항, **미정**은 결정 전이며 대안을 함께 적는다.
 > 심판자의 정체, 사후 세계의 종교적·세계관적 구조는 **별도 논의 예정**이다. 이 문서는 그것을 정하지 않은 채로도 구현할 수 있게 짰다.
 
 ## 1. 성격 (확정)
@@ -18,9 +18,9 @@
 
 | 항목 | 근거 |
 |---|---|
-| 단일 사망 입구 | `World.die(n, how, {killer, imp, cause, kind, demon})` (engine.js). 사망 경로 11곳이 모두 이 함수를 쓴다 |
-| 사망 상태 | `n.alive`, `n.death_day`, `n.death_cause`(문장). 사망자는 `w.npcs`에서 지우지 않는다 |
-| 사망의 여파 | 사망 사건, 애도자 통지, 배우자 `spouse = null` + `widowed`, 살인자 `killer`·추방, `demon_grudge` |
+| 단일 사망 입구 | `World.die(n, how, {why, killer, imp, cause, kind})` (engine.js). 죽는 길은 모두 이 함수를 지난다 |
+| 사망 상태 | `n.alive`, `n.death_day`, `n.death_cause`(문장), `n.death_why`(까닭, 9장). 사망자는 `w.npcs`에서 지우지 않는다 |
+| 사망의 여파 | 사망 사건, 애도자 통지, 배우자 `spouse = null` + `widowed` + `lateSpouse`, 살인자 추방, `demon_grudge` |
 | 플레이어 사망 후 | `winBorn`: "새로운 세계에서 처음부터 / 이 세계에서 이어 살기", 창을 닫으면 관전(`obsRun`, 하루 단위) |
 | 장례 | `Story` 에피소드(`funeral`, 복수 다짐) |
 | 행적 사건 | 해악 `murder assault theft theft_unknown(secret) caught arrest insult gossip quarrel duel revenge exile` + `crime()`. 선행 `help gift thanks lend funeral plague_heal bandits_beaten deed bless treat`. 속죄·화해 `forgive reconcile`, 자수, 감옥 |
@@ -28,9 +28,11 @@
 | 가족 | `parents`, `children`은 사후에도 유지 |
 | 지식 계승 수단 | 두루마리 아이템(`teaches`, `readScroll`) |
 
-**부족한 것**: 원인 종류(문장뿐), 맥락·피해 규모, 인물별 행적 집계, 사건 정리 시 유실(중요도 3 미만이고 2년 지나 아무도 기억하지 않으면 버림), 배우자 기록 소실, 유산(금화가 사라짐), 가문, 영혼 연결, 실시간 관전, 이전 세계의 보관 상태.
+**부족한 것**: 피해 규모, 플레이어의 유산, 가문, 영혼 연결, 실시간 관전, 이전 세계의 보관 상태.
 
 ## 3. 데이터 (제안)
+
+`n.death`, `n.ledger`, `ev.data.moral`은 9장처럼 더 작게 지었다. 나머지는 아직 제안이다.
 
 ```js
 n.death = { day, cause: "starve"|"age"|"war"|"murder"|"plague"|"accident"|"raid"|"unknown", killer, event }
@@ -110,8 +112,8 @@ NPC     : arrival → judgment(judge) → [atonement: 규칙표만큼 대기] �
 
 | 단계 | 내용 | 주요 파일 |
 |---|---|---|
-| S1 | 죽음 데이터: `n.death`, 호출 11곳에 원인 종류, `lateSpouse`, `n.after`(기본 rest), `n.soul`, 저장 v4 이전 | engine.js, content.js, game.js, test.js |
-| S2 | 행적 장부: `deed()` 헬퍼, `ev.data.moral`, `ledger`, 정리 대상에서 보호 | engine.js, game.js, story.js |
+| S1 (지음, 9장) | 죽음 데이터: `n.death`, 호출 11곳에 원인 종류, `lateSpouse`, `n.after`(기본 rest), `n.soul`, 저장 v4 이전 | engine.js, content.js, game.js, test.js |
+| S2 (지음, 9장) | 행적 장부: `deed()` 헬퍼, `ev.data.moral`, `ledger`, 정리 대상에서 보호 | engine.js, game.js, story.js |
 | S3 | 유산 1차: 금화, 플레이어 소지품, 유고 두루마리 (주민의 금화·소지품 → 배우자·자녀는 생애 주기 작업에서 했다: engine `estate`. `n.lateSpouse`도 남긴다) | engine.js, game.js, content.js |
 | S4a | 사후 화면 골격: 도착·회고 (기존 데이터만으로) | story.js, ui.js |
 | S5 | 심판: `CONTENT.judgment` + `judge()` + 중립 연출 | engine.js, content.js, story.js |
@@ -124,7 +126,9 @@ NPC     : arrival → judgment(judge) → [atonement: 규칙표만큼 대기] �
 
 권장 순서: S0 → S1 → S2 → S3 → S4a → S5 → S5.5 → S6 → S7 → (S4b·S9 별도) → S8 → S10.
 
-## 8. 저장 호환 (v4)
+## 8. 저장 호환 (첫 설계)
+
+까닭과 장부의 실제 이전은 9장을 본다. 나머지는 그 기능을 지을 때의 저장 버전에 맞춘다.
 
 | 옛 데이터 | 처리 |
 |---|---|
@@ -134,3 +138,47 @@ NPC     : arrival → judgment(judge) → [atonement: 규칙표만큼 대기] �
 | 배우자 기록 소실 | 남아 있는 `marriage` 사건으로 `lateSpouse` 복원 |
 | `ledger` 없음 | 남은 사건으로 한 번 집계 (정리된 사건은 복원 불가) |
 | 시체에 남은 금화 | 그대로 (과거를 바꾸지 않음) |
+
+## 9. 지은 것: 죽음의 까닭과 행적 (S1 · S2, 2026-12-28)
+
+### 죽음의 까닭
+
+`World.die`가 문장(`n.death_cause`)과 함께 까닭을 `n.death_why`에 적는다. 문장은 화면에 보이고, 규칙은 까닭을 읽는다.
+
+| 까닭 | 뜻 | 까닭 | 뜻 |
+|---|---|---|---|
+| `starve` | 굶주림 | `raid` | 마왕군 습격 |
+| `age` | 천수 | `border` | 나라끼리의 싸움 |
+| `ill` | 병과 상처 | `monster` | 던전의 괴물 |
+| `plague` | 역병 | `murder` | 사람 손 |
+| `war` | 마왕군과의 싸움 | `unknown` | 모름 |
+
+새로 죽는 길을 만들면 `die(n, 문장, { why })`로 까닭을 함께 준다. 마왕에게 품는 원한(`demon_grudge`)도 이제 `war`와 `raid`를 보고 정한다.
+
+### 행적 장부
+
+사건은 저장할 때 솎아진다. 9년을 돌린 세계 다섯에서 이웃을 도운 일은 저장 뒤에 절반도 남지 않았다(47%). 그래서 남을 돕거나 해친 일은 그 사람의 장부 `n.ledger`에 수로 따로 남긴다.
+
+- 사건을 적을 때(`record`) 함께 세므로 부르는 쪽은 할 일이 없다. 새 사건 종류를 세고 싶으면 engine.js의 `DEEDS`(문장과 무게)나 `DEED_KEY`(같은 일로 묶기)에 한 줄 더한다.
+- **맥락이 다르면 다른 일이다.** 사람을 죽여도 살인(`murder`), 복수(`avenge`), 덤벼든 사람을 막은 것(`defense`)은 따로 센다. 무엇이 그 일을 불렀는지는 원인 사건(`cause`)이 말해 준다.
+- 들키지 않은 도둑질(`hidden`)은 본인만 안다. 범인으로 드러나면 모두가 아는 일(`theft`)로 옮겨 적는다.
+- 무게는 어느 일을 먼저 말할지만 정한다. 점수로 더하지 않고 화면에도 내지 않는다. 횟수에는 제곱근을 씌워서, 작은 친절을 아무리 많이 해도 사람을 죽인 일이 뒤로 숨지 않는다.
+- 덤벼든 사람을 막다가 죽인 이는 이제 살인죄로 쫓겨나지 않는다. 전에는 맥락을 몰라 열에 여섯은 추방됐다.
+
+### 어디에 보이나
+
+- 잠든 사람의 쪽: '살아서 한 일' 다섯 줄까지. 남이 모르는 일은 나오지 않는다.
+- 내 쪽: '지금까지 한 일'. 나만 아는 일도 나온다.
+- 살아 있는 남의 쪽에는 나오지 않는다. 그 사람의 일은 지금처럼 내가 듣거나 본 것만 안다.
+- 삶이 끝난 화면: 죽은 까닭 아래에 한 줄. 이 화면은 이제 죽으면 저절로 뜬다. 전에는 아무것도 뜨지 않아 수첩에서 '다시 시작'을 찾아 눌러야 했다.
+- 묘비: 평생 이웃을 도운 사람은 직업을 바꾼 일보다 그 일이 새겨진다. 큰일을 한 사람은 그 큰일이 새겨진다.
+
+### 옛 저장 (v11 → v12)
+
+까닭은 문장에서, 장부는 남아 있는 사건에서 되살린다. 복수·드러난 도둑질·전장의 공은 모두 돌아왔고, 이미 솎아진 도움은 47%, 들키지 않은 도둑질은 37%만 돌아왔다(세계 다섯, 9년). 장부는 저장에서 3KB가 안 된다(전체 1.1~1.3MB).
+
+### 짓지 않은 것
+
+- `n.after`, `n.soul`: 심판과 환생이 정해지기 전에는 읽는 곳이 없다. 정해지면 그때 옛 저장을 옮기며 넣는다.
+- 장부의 `victims`, `atoned`, `notable`: 사람을 죽인 일처럼 큰 사건은 연대기에 남아 피해자를 거기서 찾을 수 있다. 용서와 화해는 `forgive`로 센다. 작은 일의 피해자까지 남길지는 심판을 지을 때 정한다.
+- 장부를 보고 사람들이 달리 대하는 것: 지금은 기억과 호감이 그 일을 한다.

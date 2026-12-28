@@ -495,7 +495,7 @@
           const ev = w.record("plague", `${t.name}에 역병이 돌기 시작했다`, { town: t.id, imp: 7, wr: 1 });
           for (const n of w.residents(t.id)) {
             n.health -= c.rng.uniform(1, healers.length ? 4 : 7);
-            if (n.health <= 0) w.die(n, "역병으로", { imp: 5, cause: ev.id });
+            if (n.health <= 0) w.die(n, "역병으로", { why: "plague", imp: 5, cause: ev.id });
           }
           for (const h of healers) {
             h.fame += 2;
