@@ -124,7 +124,7 @@
     if (A.CONTENT.eventKinds[kind]) return A.CONTENT.eventKinds[kind];
     if (["war_start", "victory", "fall", "raid", "ward", "liberation", "node_taken", "node_lost", "truce", "tribute", "tribute_refused", "realm_famine", "lord_rise", "oracle", "hero", "refuse", "deed", "fallen", "return"].includes(kind)) return "전황";
     if (["murder", "exile", "caught", "duel", "revenge", "arrest", "assault", "report"].includes(kind)) return "사건·사고";
-    if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind", "land_buy", "land_sell", "land_rent", "land_heir", "land_fallow", "union_found", "union_end", "union_head", "union_help", "debt", "debt_paid", "debt_late", "debt_default", "hire", "hire_end", "hand_out", "tailor_way", "tower_tax"].includes(kind)) return "살림·장사";
+    if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind", "land_buy", "land_sell", "land_rent", "land_heir", "land_fallow", "union_found", "union_end", "union_head", "union_help", "debt", "debt_paid", "debt_late", "debt_default", "debt_heir", "hire", "hire_end", "hand_out", "tailor_way", "tower_tax"].includes(kind)) return "살림·장사";
     return "사람들";
   }
   function afterTick(w) { matchTick(w); loveTick(w); checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); dreamTick(w); levyTick(w); farmChores(w); choreTick(w); earlyVisits(w); }

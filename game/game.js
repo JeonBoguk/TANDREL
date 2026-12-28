@@ -2582,6 +2582,31 @@
     w.journal = []; w.papers = []; w.episodes = []; w.autoDays = 0; w.todayLog = []; w.lastPaper = w.day;
     for (const k of walkers.values()) { k.chase = false; k.fight = false; k.seek = null; }
   }
+  /** 이 세계의 다른 사람으로 산다. 세상을 떠난 내 가족이면 내가 남긴 것을 그 사람이 모두 잇는다 (유산: engine inheritAs · 집과 수첩: 여기) */
+  const HEIR_ALL = ["home", "furn", "stations", "herds", "trough", "rich", "codex", "dishName", "srcSeen", "realmSeen", "combosSeen"], HEIR_ONE = ["reno", "named", "gearOrders", "herdDay"];
+  function liveAs(w, n) {
+    const old = w.player, kin = old && !old.alive && A.kinList(w, old).some((k) => k.x === n), left = kin ? A.legacyOf(w, old) : [];
+    if (old && old.alive) old.controller = "ai";
+    if (kin) {
+      A.inheritAs(w, old, n);
+      const a = extOf(old), b = extOf(n);
+      for (const k of HEIR_ALL) if (a[k]) { b[k] = { ...a[k], ...b[k] }; delete a[k]; }
+      for (const k of HEIR_ONE) if (a[k]) { b[k] = a[k]; delete a[k]; }
+      if (old.home) n.home = old.home;
+    }
+    n.controller = "player"; n.energy = 100; if (!n.home) n.home = n.town;
+    resetLife(w);
+    w.playerId = n.id; w.ppos = null;
+    const e = ext(w), oc = G.onCodex; G.onCodex = null;
+    for (const [id, k] of Object.entries(n.inv || {})) if (ITEMS[id] && k >= 1) { give(w, id, Math.floor(k)); delete n.inv[id]; }   // 그 사람이 지니던 것 (물려받은 것도 여기 들어 있다)
+    for (const id of ["hand", "hoe", "can", "seed_turnip", "axe", JOBS[n.job].fighter ? "sword" : "dagger", "skill", "bread"]) if (!has(w, id)) give(w, id, id === "seed_turnip" ? 6 : id === "bread" ? 2 : 1);
+    G.onCodex = oc; if (e.named) for (const id of new Set(e.named.map((x) => x.id))) A.trimNamed(e.named, id, e.inv[id] || 0);
+    for (const m of n.mem) if (w.events[m.e]) w.journal.push({ e: m.e, d: w.events[m.e].day, t: 0, s: m.f ? (w.events[m.e].actor === n.id || w.events[m.e].target === n.id ? "self" : "seen") : "told", v: m.v });
+    if (kin && n.home === n.town && !n.at_war) { placeIn(w, n.home, "inn"); w.ppos.y += 0.6; }
+    setup(w);
+    for (const a of Object.values(w.assets || {})) if (a.owner === n.id && a.pending) log(w, `물려받은 ${jo(A.LEASE_NAME[a.kind], "은/는")} 열흘 안에 그 일을 시작해야 지킬 수 있다.`);
+    w.record("takeover", kin ? `${jo(n.name, "이/가")} ${old.name}의 뒤를 이었다${left.length ? `. 남긴 것은 ${left.join(" · ")}` : ""}` : `${jo(n.name, "이/가")} 새로운 마음가짐으로 하루를 시작했다`, { actor: n.id, target: kin ? old.id : null, town: n.town, imp: kin ? 4 : 3, wr: 0 });
+  }
   function newLife(w, opts) {
     resetLife(w);
     const p = A.addPlayer(w, opts);
@@ -6103,7 +6128,7 @@
     CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, mixShelf, mixOut, mixLook, mixDish, nameDish, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
-    setup, newLife, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
+    setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,
     buildingMenu, srcKnown, seeSrc, workCond, doBuilding, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
     fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, lvCheck, shake: 0, meFlash: 0, popups: [], worldFx: [],

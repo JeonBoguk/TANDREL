@@ -3606,6 +3606,49 @@
       t.check(t.e().wanted.level === 0 && !t.e().inv.sword, "‘이 세계에서 이어 살기’를 골라도 내 수배·가방은 이어지지 않는다");
       t.check(new Set(Object.values(t.w.towns).map((x) => x.nation)).size === oldNations, "그때는 세계의 나라가 그대로 남는다");
     } },
+    { id: "legacy", name: "유산과 대물림: 떠난 이의 금화 · 가방 · 집 · 일터 · 빚 · 이름난 음식 · 원한을 뒤를 이은 가족이 잇는다", run(t) {
+      let W = t.w; const p = t.p(), town = p.home = p.town, e = t.e(), T = W.towns[town];
+      const adults = t.npcs((x) => A.isAdult(x) && x.controller !== "player" && !x.at_war && !(x.jail > 0) && !A.leaseOf(W, x) && !x.role);
+      const [kid, foe, lender, friend, little] = adults; for (const x of adults.slice(0, 5)) { x.town = town; x.spouse = null; x.children = []; x.parents = []; }
+      p.spouse = null; p.children = [kid.id, little.id]; kid.parents = [p.id]; little.parents = [p.id]; little.age_days = 5 * A.DPY; little.grown = false; kid.job = p.job; kid.goal = null; delete kid.sig; kid.gold = 7; kid.inv = { egg: 2 };
+      const plot = Object.values(W.assets).find((a) => a.kind === "plot"); plot.owner = p.id; plot.lessor = null; plot.since = W.day; delete plot.pending;
+      W.debts = [{ id: "a", from: "town", town, to: p.id, gold: 30, left: 30, interest: 0.05, due: W.day + 9, since: W.day, late: 1 }, { id: "b", from: lender.id, town, to: p.id, gold: 40, left: 40, interest: 0.05, due: W.day + 9, since: W.day, late: 0 }, { id: "c", from: p.id, town, to: friend.id, gold: 12, left: 12, interest: 0.05, due: W.day + 99, since: W.day, late: 0 }];
+      p.gold = 50; e.inv = { hand: 1, skill: 1, apple: 5 }; e.furn = { x: [{ rx: 1, ry: 1, id: "bed" }] }; e.stations = { workbench: town }; e.codex = { apple: { d: 1 } }; e.dishName = { apple: "할머니 사과" };
+      p.sig = { item: "bread", mat: null, dish: "빵", day: W.day }; p.goal = { type: "revenge", target: foe.id, origin: null, vow: null, wait: 0 }; p.rel[foe.id] = -90; kid.rel[foe.id] = 0; foe.rel[p.id] = -80; friend.rel[p.id] = 80; foe.rel[kid.id] = friend.rel[kid.id] = 0;
+      W.die(p, "시험 끝에");
+      t.check(p.gold === 50 && p.estate === W.day && A.legacyOf(W, p).join(" · ") === `금화 50닢 · 물건 1가지 · ${T.name}의 집 · 밭 · 빵 · 빚 70닢`, `고르기 전에는 그대로 둔다: ${A.legacyOf(W, p).join(" · ")}`);
+      t.check(A.kinList(W, p).slice(0, 2).every((k) => k.rel === "자녀") && A.kinList(W, p).length === 2, `이을 수 있는 가족: ${A.kinList(W, p).map((k) => k.rel + " " + k.x.name).join(", ")}`);
+      const save = W.serialize(), tr0 = T.treasury, lg0 = lender.gold;
+      /* 자식으로 이어 산다 */
+      G.liveAs(W, kid); const k2 = G.ext(W);
+      t.check(W.player === kid && kid.controller === "player" && kid.gold === 7 && T.treasury === tr0 + 30 && lender.gold === lg0 + 20, `남긴 50닢은 빚부터 갚는다 (금고 30 · ${lender.name} 20)`);
+      const d = A.debtsOf(W, kid); t.check(d.length === 1 && d[0].left === 20 && d[0].from === lender.id && d[0].due === W.day + 4 * A.DPS, `${(W.events.filter((x) => x && x.kind === "debt_heir").pop() || {}).text}`);
+      t.check(W.debts.some((x) => x.id === "c" && x.from === kid.id), "받을 빚도 따라온다");
+      t.check(k2.inv.apple === 5 && k2.inv.egg === 2 && k2.inv.hand === 1 && !kid.inv.apple, `가방: 사과 ${k2.inv.apple} · 제 달걀 ${k2.inv.egg}`);
+      t.check(kid.home === town && k2.furn.x.length === 1 && k2.stations.workbench === town && k2.codex.apple && k2.dishName.apple === "할머니 사과" && !p.ext.furn, "집의 가구 · 작업대와 수첩이 따라온다");
+      t.check(plot.owner === kid.id && plot.lessor === null, "밭이 따라온다");
+      t.check(kid.sig && kid.sig.dish === "빵" && A.sigOf(W, town, "bread") === kid && !p.sig, "이름난 음식이 따라온다");
+      t.check(kid.goal && kid.goal.target === foe.id && A.opinion(kid, foe.id) <= -60 && A.opinion(foe, kid.id) <= -25 && A.opinion(friend, kid.id) >= 25, `정과 원한이 따라온다 (${foe.name} ${Math.round(A.opinion(foe, kid.id))} · ${friend.name} ${Math.round(A.opinion(friend, kid.id))})`);
+      const ev = W.events.filter((x) => x && x.kind === "takeover").pop(); t.check(ev.target === p.id && /뒤를 이었다. 남긴 것은 금화 50닢/.test(ev.text), ev.text);
+      friend.children = [kid.id]; friend.gold = 30; friend.inv = { milk: 3 }; W.debts = []; const kg = kid.gold; W.die(friend, "시험 끝에");
+      t.check(kid.gold === kg + 30 && k2.inv.milk === 3, `부모가 떠나면 나도 물려받는다: 금화 ${kid.gold - kg}닢 · 우유 ${k2.inv.milk}`);
+      foe.inv = {}; G.liveAs(W, foe); t.check(W.player === foe && kid.controller === "ai" && kid.ext.inv.apple === 5 && !G.ext(W).inv.apple && !G.ext(W).furn && G.ext(W).inv.hoe === 1 && /새로운 마음가짐/.test(W.events.filter((x) => x && x.kind === "takeover").pop().text), "가족이 아닌 사람으로 살면 아무것도 물려받지 않는다");
+      /* 고르지 않고 세계가 흐르면 규칙대로 나눈다 (저장하고 열어도 같다) */
+      W = A.World.deserialize(save); G.setup(W); const q = W.npcs[p.id], c1 = W.npcs[kid.id], c2 = W.npcs[little.id];
+      t.check(q.estate === W.day && q.gold === 50 && G.ext(W).inv.apple === 5, "저장하고 열어도 유산이 남아 있다"); W.debts = []; const pl = W.assets[plot.id]; A.step(W); A.step(W);
+      t.check(q.estate === undefined && q.gold === 0 && ((c1.inv || {}).apple || 0) >= 1 && W.events.some((x) => x && x.kind === "estate" && x.target === q.id && x.data.heirs.length === 2) && pl.owner === c1.id, `다음 날 자녀에게 나눈다: ${(W.events.find((x) => x && x.kind === "estate" && x.target === q.id) || {}).text}`);
+      const ws = Object.values(W.assets).find((a) => a.kind === "workshop" && a.town === c2.town); ws.owner = q.id; ws.lessor = "town"; delete ws.pending; c2.job = "farmer"; for (const a of Object.values(W.assets)) if (a.owner === c2.id) a.owner = null;
+      c2.grown = true; G.liveAs(W, c2); t.check(G.ext(W).furn.x.length === 1 && c2.home === town, "뒤늦게 자란 아이도 집은 잇는다");
+      const held = ws.owner === c2.id && !!ws.pending; W.day += 10; A.leaseLife(W); t.check(held && c2.job === "farmer" && ws.owner !== c2.id && W.todayLog.some((x) => /공방은 열흘 안에/.test(x.text)), "물려받은 공방은 열흘 안에 그 일을 시작하지 않으면 넘어간다 (직업을 멋대로 바꾸지 않는다)");
+      /* 주민끼리도 같은 규칙: 집을 남기면 빚도 잇고, 남긴 것이 없으면 빚은 사라진다. 이름난 음식은 같은 일을 하는 식구에게, 없으면 손맛으로 */
+      const N = W.alive().filter((x) => A.isAdult(x) && x.controller !== "player" && !A.leaseOf(W, x) && !A.landsOf(W, x).length && !x.role).slice(0, 5), [a, b, c, f, L] = N, H = Object.values(W.assets).filter((x) => x.kind === "house"); W.debts = [];
+      for (const h of H) if (N.some((x) => x.id === h.owner)) h.owner = null; H[0].owner = a.id;
+      for (const [x, y] of [[a, b], [c, f]]) { x.spouse = null; x.children = [y.id]; x.gold = 0; W.debts.push({ id: "z" + x.id, from: L.id, town, to: x.id, gold: 9, left: 9, interest: 0, due: W.day, since: W.day, late: 2 }); }
+      a.sig = { item: "bread", mat: null, dish: "빵", day: 0 }; delete b.sig; delete b.dish; b.town = a.town; b.job = "cook"; a.job = "farmer"; W.die(a, "시험 끝에"); W.die(c, "시험 끝에");
+      t.check(A.debtsOf(W, b).some((x) => x.from === L.id && x.left === 9 && x.late === 0) && !A.debtsOf(W, f).length && !W.debts.some((x) => x.to === c.id), "집을 남기면 빚도 잇고, 남긴 것이 없으면 빚은 사라진다");
+      t.check(!b.sig && b.dish.bread === 4, "다른 일을 하는 자식에게는 손맛이 남는다"); b.town = town; for (const x of W.npcs) if (x !== b) delete x.sig;
+      t.check(!!A.dishDone(W, b, "bread", "good"), "한 번만 잘 지어도 다시 이름난다");
+    } },
     { id: "nation", name: "주민이 새 나라를 세운다", run(t) {
       const n = t.w.alive().find((x) => x.controller !== "player" && A.isAdult(x) && !x.title);
       for (const c of t.w.alive().filter((x) => x !== n && x.controller !== "player" && A.isAdult(x)).slice(0, 3)) c.follows = n.id;

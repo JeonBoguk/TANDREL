@@ -73,7 +73,7 @@ Asteria.extend({
   - `w.session`: 화면·조작 (`facing`, `trail`)
   - 지금 조종하는 인물의 `n.ext`: 그 밖의 모든 것 (가방 `inv`, 단축바 `hot`, 도감 `codex`, 미션 `missions`, 수배 `wanted`, 집 `home`·`furn`·`stations`·`reno`, 데이트 `dates`, 아는 꿈 `dreams` …)
 - 새 값을 ext에 넣을 때 세계 쪽이면 engine.js `EXT_STORE`에 등록한다. 등록하지 않으면 인물 쪽이다.
-- 다시 태어나거나 다른 주민으로 살면 이전 인물의 것은 그 인물의 `n.ext`에 남는다 (상속의 바탕). 지난 삶의 집 공사는 `w.innMods`로 건물에 남는다.
+- 다시 태어나거나 다른 주민으로 살면 이전 인물의 것은 그 인물의 `n.ext`에 남는다. 죽은 뒤 가족으로 이어 살면(`G.liveAs`) 가방 · 집 · 도감이 그 가족의 `n.ext`로 옮겨 간다 (docs/AFTERLIFE.md 10장). 지난 삶의 집 공사는 `w.innMods`로 건물에 남는다.
 - 도감: `give(w, id, n, how, at)`가 얻은 방법·곳을 `codex`에 적는다.
 
 ## 그리기

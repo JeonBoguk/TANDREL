@@ -79,11 +79,16 @@ with sync_playwright() as pw:
         except Exception as e: check('두 탭', False, str(e).split('\n')[0])
         # 삶이 끝나면: 그 화면이 저절로 뜨고, 한 일이 적힌다. 잠든 사람의 묘비도 보인다
         p.evaluate("""() => { const W = asteriaWorld(), A = Asteria, q = W.player, x = W.residents(q.town, true).find((n) => n.id !== q.id && n.race === 'human') || W.alive().find((n) => n.race === 'human' && n.id !== q.id); window.__x = x.name;
+          const y = W.alive().find((n) => n !== q && n !== x && A.isAdult(n) && !n.at_war && !n.role); q.children = [y.id]; y.parents = [q.id]; window.__y = y.id; q.gold = 33; W.debts = []; Game.give(W, 'cheese', 2);
           W.record('help', '도움', { actor: q.id, target: x.id, wr: 0 }); W.die(x, '천수를 누리고', { why: 'age' }); W.die(q, '굶주림 끝에', { why: 'starve' }); }""")
         check('삶이 끝나면 그 화면이 뜬다', until(lambda: '삶이 끝났다' in (p.locator('#win').inner_text() if p.locator('#win').is_visible() else '')) and '도왔다' in p.locator('#win').inner_text())
         p.keyboard.press('Escape'); p.wait_for_timeout(400); check('닫으면 세계를 지켜본다', not p.locator('#win').is_visible())
         p.keyboard.press('p'); p.wait_for_timeout(300); p.click('#win button:has-text("잠든 이")'); p.fill('#win input[type=search]', p.evaluate('window.__x')); p.press('#win input[type=search]', 'Enter'); p.wait_for_timeout(300); p.locator('#win .plist > *').first.click(); p.wait_for_timeout(300)
         check('잠든 사람의 묘비가 보인다', p.locator('#win .restcard').is_visible())
+        p.keyboard.press('Escape'); p.wait_for_timeout(300); p.evaluate("document.querySelector('#menubar .mbtn.primary').click()"); p.wait_for_timeout(300); txt = p.locator('#win').inner_text()
+        check('가족과 남긴 것이 보인다', '남긴 것: 금화 33닢' in txt and '자녀' in txt, txt[:160].replace('\n', ' '))
+        p.click('#win .wbtn.gold'); p.wait_for_timeout(800); r = p.evaluate("() => { const W = asteriaWorld(), n = W.player; return [n.id === __y, n.alive, n.gold >= 33, Game.ext(W).inv.cheese >= 2, document.querySelector('#win').hidden]; }")
+        check('가족으로 이어 살면 유산이 따라온다', all(r), str(r))
         check('페이지 오류가 없다', not errs, str(errs[:3]))
     finally: b.close()
 print('실패 ' + ', '.join(bad) if bad else '모두 통과'); sys.exit(1 if bad else 0)

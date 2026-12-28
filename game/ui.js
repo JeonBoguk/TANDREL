@@ -26,7 +26,7 @@ function toggleFollow(id) { const e = G.ext(W); e.follow = e.follow || []; const
 let lastWin = null; /* Tab이 여는 쪽 */
 let sandbox = null;   /* 싸움 시험(테스트 창): 들어가기 전 세계(직렬화). 싸움이 끝나면 그대로 되돌리고, 그동안 저장하지 않는다 */
 let W = null, view = null, letterOn = null, lifeOn = null, tipOn = null; /* 열린 편지 · 삶을 바꾸는 일 판 (U4) */
-let speed = 1, obsRun = false, obsSpeed = 2;
+let speed = 1, obsRun = false, obsSpeed = 2, waitKid = null;
 let session = null, bmenu = null, win = null, winArg = null, epView = null, deal = null;   /* deal: 주민의 설비 주문과 흥정 (game.js gearAskNow) */
 let keys = new Set(), path = [], pathThen = null, carry = 0, lastT = performance.now(), sinceSave = 0, hudT = 0, miniT = 0, hereT = 0, hereOpen = true;
 let bagSel = null, bagCat = "all", misSel = null, misDone = false, infSel = null, craftSel = null, craftCat = "all", storySel = null, epSel = null, townSel = null, natSel = null, chronSel = null, mapFocus = null;
@@ -123,7 +123,7 @@ window.addEventListener("resize", () => applySettings());
 applySettings();
 function freshWorld(seed, name) { return A.freshWorld(seed, name); }
 function setWorld(w) {
-  W = w; sandbox = null; taken = false; G.setup(W);   /* 시험 싸움 중에 다른 세계를 열면 시험은 버린다 (남겨 두면 시험 전 세계가 새로 연 칸을 덮는다) */
+  W = w; sandbox = null; taken = false; waitKid = null; G.setup(W);   /* 시험 싸움 중에 다른 세계를 열면 시험은 버린다 (남겨 두면 시험 전 세계가 새로 연 칸을 덮는다) */
   session = null; bmenu = null; epView = null; path = []; win = null; $("#win").hidden = true;
   if (W.ppos) view.cam = { x: W.ppos.x, y: W.ppos.y };
   hotSig = ""; $("#menubar").dataset.sig = "";
@@ -151,6 +151,7 @@ function frame(now) {
       }
       renderFight(); aimTick();
     } else {
+      if (waitKid !== null && (!W.npcs[waitKid].alive || A.isAdult(W.npcs[waitKid]))) { waitKid = null; obsRun = false; renderSpeed(); openWin("born"); }   /* 기다리던 아이가 자랐다 */
       if (obsRun) { for (let i = 0; i < ({ 1: 1, 2: 3, 3: 12 })[obsSpeed]; i++) A.step(W); W.clock = 360; }
       G.updateWalkers(W, dt);
       if (win === "born") endSeen = W.player; else if (W.player && !W.player.alive && endSeen !== W.player && !busy() && !win && !titleOpen) openWin("born");   /* 삶이 끝나면 한 번 그 화면을 편다 (닫으면 세계를 지켜본다) */
@@ -2327,19 +2328,8 @@ function winTowns() {   /* 왼쪽 쪽: 마을 줄, 오른쪽 쪽: 한 마을 (�
   return [spread(left, right)];
 }
 function takeOver(n) {
-  const old = W.player;
-  if (old && old.alive) old.controller = "ai";
-  n.controller = "player"; n.energy = 100; if (!n.home) n.home = n.town;
-  G.resetLife(W);
-  W.playerId = n.id; W.autoDays = 0; W.ppos = null; W.journal = [];
-  const e = G.ext(W);
-  const oc = G.onCodex; G.onCodex = null;
-  for (const id of ["hand", "hoe", "can", "seed_turnip", "axe", A.JOBS[n.job].fighter ? "sword" : "dagger", "skill", "bread"]) G.give(W, id, id === "seed_turnip" ? 6 : id === "bread" ? 2 : 1);
-  G.onCodex = oc;
-  for (const m of n.mem) if (W.events[m.e]) W.journal.push({ e: m.e, d: W.events[m.e].day, t: 0, s: m.f ? (W.events[m.e].actor === n.id || W.events[m.e].target === n.id ? "self" : "seen") : "told", v: m.v });
-  G.setup(W);
-  W.record("takeover", `${jo(n.name, "이/가")} 새로운 마음가짐으로 하루를 시작했다`, { actor: n.id, town: n.town, imp: 3, wr: 0 });
-  view.cam = { x: W.ppos.x, y: W.ppos.y }; speed = 1; hotSig = "";
+  G.liveAs(W, n);
+  view.cam = { x: W.ppos.x, y: W.ppos.y }; speed = 1; obsRun = false; waitKid = null; hotSig = ""; $("#bl").dataset.pid = ""; bornMode = null;
   S.welcomePaper(W);
   autosave(); closeWin();
 }
@@ -2463,7 +2453,7 @@ function birth(opts) {
     G.newLife(W, opts);
     if (opts.look) { W.player.gender = opts.gender; W.player.look = { ...(W.player.look || {}), ...opts.look }; W.player.look.sig = lookSig(W.player.look); }   /* 거울에서 고른 생김새 */
     else if (opts.gender) { W.player.gender = opts.gender; const L = W.player.look || {}; const pool = opts.gender === "여자" ? ["long", "pony", "bun", "bob"] : opts.gender === "남자" ? ["short", "spiky", "curly"] : null; if (pool && !pool.includes(L.style)) W.player.look = { ...L, style: pool[Math.floor(Math.random() * pool.length)] }; } // 부를 말에 따라 머리 모양
-    view.cam = { x: W.ppos.x, y: W.ppos.y }; speed = settings.speed; obsRun = false; hotSig = ""; $("#bl").dataset.pid = ""; bornMode = null;
+    view.cam = { x: W.ppos.x, y: W.ppos.y }; speed = settings.speed; obsRun = false; hotSig = ""; $("#bl").dataset.pid = ""; bornMode = null; waitKid = null;
     S.welcomePaper(W); S.beginStory(W); // 직업마다 첫 걸음 이야기 (길 안내가 켜진다)
     autosave(); closeWin(); renderCards();   /* 조작은 왼쪽 위 조작 카드가 알려 준다 (docs/UI_TUTORIAL.md) */
   }
@@ -2556,9 +2546,19 @@ function winMirror(say, back) {
   const right = [h("div", { class: "mirhead" }, h("div", { class: "tabs mirtabs" }, tabs.map((t) => h("button", { class: "tab", type: "button", "aria-selected": String(t === mirTab), onclick: () => { mirTab = t; renderWin(); const pg = $("#win .mirror .page.r"); if (pg) pg.scrollTop = 0; } }, t)))), ...rows];   /* 위 띠는 쪽 너비 가득, 내려도 칸이 비치지 않게 */
   return [spread(left, right, "mirror")];
 }
+/** 가족으로 이어 살기: 어른이면 바로, 아이면 자랄 때까지 세계를 흘려보낸 뒤 다시 이 화면으로 온다 */
+function kinPick(p, kin) {
+  const left = A.legacyOf(W, p), k = kin.find((q) => q.x.id === iv.kin) || kin.find((q) => A.isAdult(q.x)) || kin[0], x = k.x, years = Math.ceil(A.adultAge(x.race) - A.age(x)), T = W.towns[x.town];
+  const grown = A.isAdult(x);
+  return [left.length ? h("p", null, `남긴 것: ${left.join(" · ")}`) : null,
+    h("div", { class: "kinrow" }, h("div", { class: "faces" }, kin.map((q) => h("button", { class: "facebtn" + (q === k ? " on" : ""), type: "button", "aria-pressed": String(q === k), title: `${q.rel} ${q.x.name}`, onclick: () => { iv.kin = q.x.id; renderWin(); } }, h("span", { class: "pface" }, portraitCanvas(q.x, 36)), h("span", { class: "fl" }, q.x.name), h("span", { class: "fl" }, q.rel)))),
+    h("div", { class: "kinof" }, h("b", null, `${x.name}, ${Math.floor(A.age(x))}살`), h("p", null, grown ? `${T ? T.name + "의 " : ""}${A.JOBS[x.job].name}. 남긴 것과 집안의 정, 원한을 모두 잇는다.` : `아직 아이다. ${years}년 뒤에 어른이 된다.`),
+    grown ? h("button", { class: "wbtn gold", type: "button", onclick: () => takeOver(x) }, "이 사람으로 이어 살기")
+      : h("button", { class: "wbtn gold", type: "button", onclick: () => { waitKid = x.id; obsSpeed = 3; obsRun = true; closeWin(); renderSpeed(); toast(`${jo(x.name, "이/가")} 자랄 때까지 세월이 흐른다.`); } }, "자랄 때까지 지켜보기")))];
+}
 function winBorn() {
-  const p = W.player, pastLife = !!p;
-  const mode = pastLife ? bornMode || "new" : "here";
+  const p = W.player, pastLife = !!p, kin = p && !p.alive ? A.kinList(W, p) : [];
+  const mode = pastLife ? bornMode || (kin.length ? "kin" : "new") : "here";
   if (!iv || iv.mode !== mode) iv = { mode, step: "town" };
   const races = mode === "new" ? A.CONTENT.races.filter((r) => !r.hidden && !r.mix) : A.racesInWorld(W);
   const feat = (t) => { const c = A.CONTENT.towns.find((x) => x.id === t.id) || {}; if (c.tag) return [c.tag, c.line]; const j = Object.entries(t.job_bias || c.job_bias || {}).sort((a, b) => b[1] - a[1])[0];   /* 마을 특징: 한 낱말 + 한 줄 (세계에서 세운 마을은 많은 일로) */
@@ -2568,8 +2568,8 @@ function winBorn() {
   const wseed = mode === "new" ? iv.seed : W.seed, crests = A.crestsOf(wseed, [...new Set(towns.map((t) => t.nid))]);
   const nations = new Set(Object.values(W.towns).map((t) => t.nation)).size, born = (W.founded || []).length;
   const choose = pastLife && iv.step === "town" ? h("div", { class: "tabs", style: "padding:0;background:none;border:0;margin:6px 0 10px" },
-    h("button", { type: "button", class: "tab", "aria-selected": String(mode === "new"), onclick: () => { bornMode = "new"; renderWin(); } }, "새로운 세계에서 처음부터"),
-    h("button", { type: "button", class: "tab", "aria-selected": String(mode === "here"), onclick: () => { bornMode = "here"; renderWin(); } }, "이 세계에서 이어 살기")) : null;
+    [kin.length ? ["kin", "가족으로 이어 살기"] : null, ["new", "새로운 세계에서 처음부터"], ["here", "이 세계의 새 사람으로"]].filter(Boolean).map(([m, l]) =>
+      h("button", { type: "button", class: "tab", "aria-selected": String(mode === m), onclick: () => { bornMode = m === "kin" ? null : m; renderWin(); } }, l))) : null;
   const explain = !pastLife || iv.step !== "town" ? null : mode === "new"
     ? h("p", { class: "small muted", style: "margin:0 0 8px" }, "새 시드로 세계를 만들고 새 인물로 시작한다. 지금 세계는 불러오기 목록에 남는다.")
     : h("p", { class: "small muted", style: "margin:0 0 8px" }, `‘${W.name}’ ${W.year}년째 · 나라 ${nations}개${born ? ` (그중 ${born}개는 이 세계에서 세워짐)` : ""} · 주민 ${W.alive().length}명. 세계의 역사는 그대로 이어지고, 나는 이 세계의 새로운 사람이 된다.`);
@@ -2582,6 +2582,7 @@ function winBorn() {
   const natCols = (go) => { const by = new Map(); for (const t of towns) { if (!by.has(t.nid)) by.set(t.nid, []); by.get(t.nid).push(t); }   /* 나라마다 세로 칸: 깃발 · 이름 · 한 줄 · 마을들 */
     return h("div", { class: "nats" }, [...by].map(([nid, ts]) => h("section", { class: "nat" }, window.drawBanner(crests[nid], 3), h("b", { class: "natn" }, ts[0].nation),
       h("span", { class: "natl" }, A.CONTENT.nationLines[nid] || "이 세계에서 세운 나라"), h("div", { class: "ntowns" }, ts.map((t) => townBtn(t, () => go(t))))))); };
+  if (mode === "kin") return [head, lived, choose, ...kinPick(p, kin)];
   // 1) 마을 고르기 (새 세계면 이때 세계를 빚는다)
   if (iv.step === "town") {
     return [head, lived, choose, explain, h("p", { style: "margin-top:0" }, "빈손으로 길을 나섰다. 가진 것은 빵 한 조각과 금화 8닢. 어느 마을로 갈까?"),
