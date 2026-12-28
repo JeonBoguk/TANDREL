@@ -559,6 +559,12 @@
       else if (t === T.WASTE) obj[i] = r < 0.03 ? O.ROCK : 0;
       else if (t === T.SAND) obj[i] = r < 0.01 ? O.ROCK : 0;
     }
+    if (mods["#camp"]) {   /* 국경 마을을 빼앗기면 진지는 남쪽으로 물러난다: 천막 넷이 들어갈 마른 땅 가운데 마을에서 가까운 곳 */
+      const c = places.find((p) => p.kind === "camp"), tents = [[-4, -4], [3, -4], [-4, -1], [4, -1]], wild = new Set([O.NONE, O.OAK, O.PINE, O.APPLE, O.BUSH, O.ROCK, O.HERB, O.FLOWER, O.SHROOM, O.MOUND]), wet = new Set([T.WATER, T.DEEP, T.CLIFF, T.FIELD, T.BRIDGE]);
+      const cells = (x, y, f) => { for (let v = y - 5; v <= y + 4; v++) for (let u = x - 6; u <= x + 6; u++) if (!f(u, v)) return false; return true; }, fit = (x, y) => cells(x, y, (u, v) => inb(u, v) && solid[I(u, v)] < 0 && wild.has(obj[I(u, v)]) && !wet.has(tile[I(u, v)]) && v > gy + 16);
+      let at = null; for (let r = 0; r <= 24 && !at; r++) for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r && !at; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && fit(gx + dx, gy + 24 + dy)) at = [gx + dx, gy + 24 + dy];
+      if (at) { for (const [ox, oy] of tents) obj[I(c.x + ox, c.y + oy)] = 0; cells(at[0], at[1], (u, v) => { obj[I(u, v)] = 0; return true; }); [c.x, c.y] = at; for (const [ox, oy] of tents) obj[I(c.x + ox, c.y + oy)] = O.TENT; }
+    }
     return { tile, obj, solid, block, yard, lines, buildings, places, I, getT, inb, creeks, pens, plots, sig: defs.map((t) => t.id).join(",") };
   }
   const REALM = { gx: 0, gy: 0, y1: -1 };   /* 마계 땅의 자리 (buildMap이 채운다) */
@@ -606,6 +612,7 @@
     if (Object.keys(extra).length) out["#houses"] = extra;
     const td = w && w.land && w.land.townDev; if (td) { const dv = {}; for (const [t, d] of Object.entries(td)) dv[t] = { ...d.lv, site: d.proj && d.proj.started ? d.proj.fac : null, stalls: stallWant(w, t) }; out["#dev"] = dv; }   // 마을 발전 단계
     const rd = w && w.roads; if (rd && (Object.keys(rd.t || {}).length || Object.keys(rd.l || {}).length)) out["#roads"] = { t: { ...rd.t }, l: { ...rd.l } };   // 길 등급 (엔진 roadLife)
+    { const t = w && w.towns && w.towns[FRONT]; if (t && t.fallen && (t.fell ?? -1) < w.day) out["#camp"] = 1; }   // 물러난 진지 (함락된 다음 날부터)
     if (w && w.land && w.land.plotSites) out["#plotSites"] = w.land.plotSites;
     if (w && w.land && w.land.roadLines && Object.keys(w.land.roadLines).length) out["#lines"] = w.land.roadLines;   // 곧게 낸 길: 한 번 낸 자리 그대로
     if (w && w.land && rd) for (const r of [...(w.land.rests || []), ...(w.land.monuments || [])]) if (r.x !== undefined && r.town && (rd.t || {})[r.town] >= 3) ((out["#green"] = out["#green"] || {})[r.town] = out["#green"][r.town] || []).push(r.x + "," + r.y);   // 돌마당 안의 무덤 · 비석은 풀 한 칸을 남긴다
@@ -789,7 +796,8 @@
     Object.assign(MAP, buildMap(defs, mods));
     MAP.sig = sig;
     MAP.ver = (MAP.ver || 0) + 1;
-    walkers.clear(); if (w.land) stampRests(w);
+    for (const [id, k] of walkers) if (k.inside || !walkable(w, Math.floor(k.x), Math.floor(k.y))) walkers.delete(id); else { k.goal = null; k.path = []; }   /* 밖에 있던 사람은 그 자리에서 가던 길을 다시 찾는다 */
+    if (w.land) stampRests(w);
     if (w.land) { const ps = w.land.plotSites = w.land.plotSites || {}; let add = false;
       { const rl = w.land.roadLines = w.land.roadLines || {}, now = JSON.stringify(MAP.lines); if (JSON.stringify(rl) !== now) { w.land.roadLines = JSON.parse(now); add = true; }
         for (const [town, c] of Object.entries(MAP.creeks || {})) { const d = c.cart && (w.land.townDev || {})[town]; if (d && (d.lv.bridge || 1) < 2 && !(d.proj && d.proj.fac === "bridge")) { d.lv.bridge = 2; add = true; } } }   /* 마찻길을 낼 때 나무다리도 놓았다 */
@@ -804,6 +812,7 @@
     if (!MAP.inb(x, y)) return O.NONE;
     const o = MAP.obj[MAP.I(x, y)];
     if ((o === O.OAK || o === O.PINE) && w && w.ext && w.ext.removed[MAP.I(x, y)] !== undefined) return O.STUMP;
+    if ((o === O.FLOWER || o === O.HERB || o === O.SHROOM || o === O.BUSH) && w && scorched(w, x, y)) return O.NONE;   /* 집과 함께 탄 풀 */
     if (o === O.MOUND && w && w.ext && w.ext.looted && w.ext.looted[MAP.I(x, y)] !== undefined) return O.NONE;
     return o;
   }
@@ -975,7 +984,7 @@
     const mine = w && w.ext && w.ext.furn && w.ext.furn[furnKey(bd)] ? w.ext.furn[furnKey(bd)].map((f) => ({ rx: f.rx, ry: f.ry, type: ITEMS[f.id] ? ITEMS[f.id].furniture : "crate", item: f.id, block: !(ITEMS[f.id] && ITEMS[f.id].walk) })) : [];
     return [...base, ...mine];
   }
-  const canEnter = (w, bd) => ENTER.has(bd.kind) || !!inviteAt(w, bd) || !!breakinAt(w, bd);
+  const canEnter = (w, bd) => !shutBd(w, bd) && (ENTER.has(bd.kind) || !!inviteAt(w, bd) || !!breakinAt(w, bd));
   // ================================================================ 침입과 도둑질
   function breakinAt(w, bd) { const b = w && w.ext && w.ext.breakin; return b && bd && b.bd === bd.id && absMin(w) < b.until ? b : null; }
   const residentsOf = (w, bd) => { const id = A.houseId(bd.town, bd.hid); return w.alive().filter((n) => n.house === id && n.controller !== "player" && !n.at_war && n.jail === 0); };
@@ -1576,10 +1585,137 @@
   /** 싸움이 세운 것이 선 칸: 초소 · 불탄 자리, 진지의 치료 천막 */
   function warBlock(w, x, y) {
     if (warPosts(w).some((q) => { const k = q.kind === "post" ? 1 : 0; return y === q.y && x >= q.x - k && x <= q.x + 1 + k; })) return true;   /* 초소 곁의 깃발 · 가시 울타리까지 */
-    const c = w && w.war && w.war.active && TOWN_POS[FRONT]; return !!c && y === c[1] - 19 && Math.abs(x - c[0]) <= 1;
+    if (w && w.towns[FRONT] && w.towns[FRONT].fallen && garrison(w).block.has(x + "," + y)) return true;
+    const c = w && w.war && w.war.active && placeOf(FRONT, "camp"); return !!c && y === c.y - 2 && Math.abs(x - c.x) <= 1;
   }
   /** 초소를 지키는 병사 둘의 모습 (그 나라 사람을 본뜬다) */
   function postGuards(w, q) { const k = `${w.worldId}|${q.side}|${q.i}|${w.day}`; if (q.guards && q.gk === k) return q.guards; q.gk = k; return (q.guards = [0, 1].map((i) => soldierLook(w, q.side, q.i * 5 + i, false))); }
+  // ================================================================ 부서진 마을과 마왕군의 주둔 (docs/DIVERSITY.md 9장)
+  /* t.ruin(무너진 몫 0~1)을 이 지도의 건물로 옮긴다. 타는 차례는 세계와 건물마다 정해져 있고(북쪽부터), 고칠 때는 거꾸로다: 가게가 먼저 털리고 타며, 신전과 여관은 가장 늦게 타고 가장 먼저 선다. 그다음이 살림집, 가게는 마지막이다 */
+  const NOSET = new Set(), ruinC = { w: null, key: {}, list: {}, set: {} }, bkey = (bd) => bd.x + "," + bd.y, burnable = (tid) => MAP.buildings.filter((b) => b.town === tid && BLD_NAMES[b.kind]);
+  function ruinList(w, tid) {
+    const t = w && w.towns && w.towns[tid]; if (!t || !(t.ruin > 0)) return NOSET;
+    if (ruinC.w !== w) Object.assign(ruinC, { w, key: {}, list: {}, set: {} });
+    const key = `${t.ruin}|${MAP.ver}`; if (ruinC.key[tid] === key) return ruinC.set[tid];
+    const all = burnOrder(w, tid), list = all.slice(0, Math.ceil(t.ruin * all.length - 1e-6));
+    ruinC.key[tid] = key; ruinC.list[tid] = list; return (ruinC.set[tid] = new Set(list.map(bkey)));
+  }
+  function burnOrder(w, tid) {
+    const late = (b) => ({ temple: 3, inn: 2, house: 1 }[b.kind] || 0) + h2(b.x + (w.seed % 977), b.y, 5) * 0.6 + (b.y - TOWN_POS[tid][1]) / 40;   /* 적이 오는 북쪽 집부터 */
+    return burnable(tid).sort((a, b) => late(a) - late(b));
+  }
+  const ruined = (w, bd) => ruinList(w, bd.town).has(bkey(bd));
+  /** 이미 불이 휩쓴 건물 (눈앞에서 타는 중이면 불이 제법 번진 뒤부터) */
+  const wrecked = (w, bd) => ruined(w, bd) && !((burnOf(bd) || { t: 99 }).t < 4);
+  /* 불이 번진 땅: 건물 둘레를 따라 타는 게 아니라, 바람을 탄 불길이 풀밭을 가로질러 뻗고(혀) 불티가 떨어진 곳이 따로 탄다(점). 겹치면 한 덩이로 이어진다.
+   * 덩이 하나: 건물 src, 몸(네모 또는 선분), 두께 R, 늦게 붙는 정도 late, 둘레 상자 box (칸 단위) */
+  const fireC = { key: null, L: [] };
+  function fires(w) {
+    const t = w.towns && w.towns[FRONT]; if (!t || !(t.scar > 0)) return null;
+    const key = `${w.worldId}|${t.scar}|${t.ruinDay}|${MAP.ver}`; if (fireC.key === key) return fireC;
+    const all = burnOrder(w, FRONT), L = [], wind = Math.PI * (0.12 + 0.76 * h2(w.seed % 977, t.ruinDay, 9));   /* 적이 북쪽에서 오니 불은 남쪽 어딘가로 번진다 */
+    const add = (src, ax, ay, bx, by, R, late, rect) => L.push({ src, ax, ay, bx, by, R, late, rect, box: [Math.min(ax, bx) - R - 2, Math.min(ay, by) - R - 2, Math.max(ax, bx) + R + 2, Math.max(ay, by) + R + 2] });
+    for (const b of all.slice(0, Math.ceil(t.scar * all.length - 1e-6))) {
+      const r = (k) => h2(b.x * 7 + k, b.y * 5 - k, 11), cx = b.x + b.w / 2, cy = b.y + b.h / 2, go = (a, d) => [cx + Math.cos(a) * (b.w / 2 + d), cy + Math.sin(a) * (b.h / 2 + d)];
+      add(b, b.x + 0.4, b.y + 1.4, b.x + b.w - 0.4, b.y + b.h - 0.3, 0.5 + 0.7 * r(1), 0, true);
+      for (let k = 0; k < 3; k++) if (!k || r(20 + k) < 0.65) { const a = wind + [0, 0.9, -0.9][k] + (r(30 + k) - 0.5) * 0.7; add(b, cx, cy, ...go(a, (k ? 1.5 : 3) + 3.5 * r(40 + k)), 1.1 + 1.1 * r(50 + k), 0.1); }
+      for (let k = 0; k < 4; k++) { const d = 2.5 + 6 * r(60 + k), p = go(wind + (r(70 + k) - 0.5) * 2.4, d), e = r(80 + k) * 1.6; add(b, p[0] - e * Math.cos(wind + 1), p[1] - e * Math.sin(wind + 1) * 0.6, p[0] + e, p[1] + e * 0.3, 0.5 + 1 * r(90 + k), 0.2 + d * 0.05); }
+    }
+    return Object.assign(fireC, { key, L });
+  }
+  /** 그 건물의 불이 번진 정도 0~1과 아직 타는 중인지. 눈앞의 불이 아니면 다 번져 있다 */
+  function fireGrow(b) { const q = burnOf(b); return q ? [clamp((q.t - 1.5) / (BURN.dur - 2), 0, 1), q.t > 1.5 && q.t < BURN.dur - 0.8] : [1, false]; }
+  const wave = (x, y) => { const i = Math.floor(x), j = Math.floor(y), s = (v) => v * v * (3 - 2 * v), u = s(x - i), v = s(y - j), a = h2(i, j, 21), b = h2(i + 1, j, 21), c = h2(i, j + 1, 21); return a + (b - a) * u + (c - a) * v + (a - b - c + h2(i + 1, j + 1, 21)) * u * v; };   /* 부드러운 얼룩 0~1 */
+  /** (x, y)가 얼마나 깊이 탔나 (칸 단위, 0보다 크면 탄 땅). 열흘이 지나면 가장자리부터 풀이 다시 돋는다. out에는 아직 타는 불의 몫인지를 적는다 */
+  function fireAt(w, L, grow, x, y, out) {
+    const n = wave(x / 2.7, y / 2.7) * 0.65 + wave(x / 1.2, y / 1.2) * 0.35 - 0.5, back = Math.max(0, w.day - w.towns[FRONT].ruinDay - 10) / 22; let a = -9, c = -9, hot = false;
+    for (let i = 0; i < L.length; i++) {
+      const q = L[i], g = grow(q.src), k = (g[0] - q.late) / (1 - q.late); if (k <= 0) continue; let d;
+      if (q.rect) d = Math.hypot(Math.max(q.ax - x, 0, x - q.bx), Math.max(q.ay - y, 0, y - q.by));
+      else { const ux = q.bx - q.ax, uy = q.by - q.ay, s = clamp(((x - q.ax) * ux + (y - q.ay) * uy) / (ux * ux + uy * uy || 1), 0, k); d = Math.hypot(x - q.ax - ux * s, y - q.ay - uy * s) + s * 0.5; }
+      const v = q.R * Math.min(1, k * 1.6) - d + n * 3.4 * k; if (v > a) { c = a; a = v; hot = g[1]; } else if (v > c) c = v;
+    }
+    if (out) out.hot = hot; return a + Math.max(0, 1.1 - (a - c)) * 0.4 - back;   /* 가까운 두 불은 사이까지 타서 하나가 된다 */
+  }
+  /** 불에 탄 칸인가 (꽃 · 약초 · 덤불은 없어지고 나무는 숯이 된다) */
+  function scorched(w, x, y) { const F = fires(w); if (!F) return false; const [cx, cy] = TOWN_POS[FRONT]; return Math.abs(x - cx) < 34 && Math.abs(y - cy) < 34 && fireAt(w, F.L, fireGrow, x + 0.5, y + 0.8) > 0.15; }
+  /** 지금 고치고 있는 집이면 얼마나 올렸는지(0~1), 아니면 null (비계를 세운다) */
+  function mending(w, bd) {
+    const t = w.towns[bd.town]; if (t.fallen || !ruined(w, bd)) return null;
+    const L = ruinC.list[bd.town], n = t.ruin * burnable(bd.town).length; return L[L.length - 1] === bd ? clamp(L.length - n, 0, 1) : null;
+  }
+  const shutBd = (w, bd) => !!(w && w.towns && w.towns[bd.town] && BLD_NAMES[bd.kind] && (w.towns[bd.town].fallen || ruined(w, bd)));
+  /** 이곳을 쓸 수 없는 까닭 (쓸 수 있으면 null) */
+  function shutWhy(w, pl) {
+    const t = pl.town && w.towns[pl.town]; if (!t || !(t.fallen || t.ruin > 0) || ["camp", "post", "station", "tower"].includes(pl.kind)) return null;
+    return t.fallen ? "마왕군이 차지했다" : pl.b !== undefined && MAP.buildings[pl.b] && ruined(w, MAP.buildings[pl.b]) ? "무너져서 고치는 중이다" : null;
+  }
+  /** 건물 하나가 더 탄다 (들이친 마왕군이 목책을 넘을 때마다) */
+  function burnNext(w, tid) { const t = w.towns[tid], n = burnable(tid).length; t.ruin = Math.min((n - 2) / n, (Math.ceil((t.ruin || 0) * n - 1e-6) + 1) / n); t.scar = Math.max(t.scar || 0, t.ruin); t.ruinDay = w.day; }
+  /* 눈앞에서 타는 집: 새로 무너진 건물이 가까이 있으면 북쪽 집부터 하나씩 불이 붙는다. t < 0이면 아직 성하고, FALL에서 지붕이 내려앉는다. 저장하지 않는다(다시 열면 이미 무너져 있다) */
+  const BURN = { gap: 1.7, dur: 13, fall: 9 }, burnS = { w: null, seen: {}, list: [] };
+  const burnOf = (bd) => burnS.list.find((q) => q.key === bkey(bd)) || null;
+  function ruinFx(w, dt) {
+    const S = burnS; if (S.w !== w) { Object.assign(S, { w, seen: {}, list: [], fell: undefined }); for (const t of Object.keys(TOWN_POS)) S.seen[t] = ruinList(w, t); }
+    garGrace = Math.max(0, garGrace - dt);
+    { const t = w.towns[FRONT], fell = t && t.fallen ? t.fell : null; if (S.fell !== fell) { const fresh = S.fell !== undefined && fell !== null; S.fell = fell; if (fresh) takeOver(w); } }
+    for (const tid of Object.keys(TOWN_POS)) {
+      const now = ruinList(w, tid), was = S.seen[tid] || NOSET; if (now === was) continue; S.seen[tid] = now;
+      const fresh = MAP.buildings.filter((b) => b.town === tid && now.has(bkey(b)) && !was.has(bkey(b))).sort((a, b) => a.y - b.y), p = w.player, me = w.ppos && insideBuilding(w);
+      if (me && fresh.includes(me)) { w.ppos = { x: me.door[0] + 0.5, y: me.door[1] + 0.6 }; log(w, "불이 번졌다. 밖으로 뛰쳐나왔다.", "warn"); }
+      if (!w.ppos || !p || p.asleep || w.towns[tid].ruinDay !== w.day || dist(w.ppos.x, w.ppos.y, ...TOWN_POS[tid]) > 45) continue;   /* 먼 데 있거나 자고 있었으면 이미 무너져 있다 */
+      const t0 = Math.max(0, ...S.list.filter((q) => q.t < 0).map((q) => -q.t + BURN.gap)); fresh.forEach((b, i) => S.list.push({ key: bkey(b), x: b.x, y: b.y, t: -t0 - i * BURN.gap - 0.01 }));
+    }
+    for (let i = S.list.length - 1; i >= 0; i--) { const q = S.list[i], a = q.t; q.t += dt; if (a < BURN.fall && q.t >= BURN.fall && w.ppos && dist(w.ppos.x, w.ppos.y, q.x, q.y) < 20) feel("medium"); if (q.t >= BURN.dur) S.list.splice(i, 1); }
+    const g = garrison(w); if (!g) return;
+    for (const q of g.guards) {   /* 보초는 제자리를 천천히 오간다. 아직 제자리에 없으면 걸어간다 */
+      if (!q.path) { q.ph += dt; q.x = q.x0 + Math.sin(q.ph * 0.45) * q.span; continue; }
+      if (q.wait > 0) { q.wait -= dt; continue; }
+      const [nx, ny] = q.path[0] || [q.x0, q.y0], d = dist(q.x, q.y, nx, ny), sp = 3.2 * dt; if (d > sp) { q.x += (nx - q.x) / d * sp; q.y += (ny - q.y) / d * sp; } else { q.x = nx; q.y = ny; if (q.path.length) q.path.shift(); else { q.path = null; q.ph = 0; } }
+    }
+    for (const q of g.things) if (!q.on && w.ppos) { const me = dist(q.x, q.y, w.ppos.x, w.ppos.y); if (me > 1.2 && (me > 14 || g.guards.some((u) => dist(u.x, u.y, q.x, q.y) < 2.4))) { q.on = true; if (q.k !== "bones") g.block.add(Math.floor(q.x) + "," + Math.floor(q.y)); if (q === g.flag && me < 14) feel("small"); } }   /* 깃발과 울타리는 보초가 와서 세운다 */
+    if (dt) garrisonCheck(w);
+  }
+  /** 마왕군이 눌러앉은 마을: 광장의 깃발, 길목의 가시 울타리, 보초 여덟. 쓰러뜨린 보초(t.thin)는 며칠 뒤 다시 찬다 */
+  const GUARDS = [["shield", -2, -1], ["shoot", 3, 0], ["pounce", 0, -8], ["charge", -9, 0], ["shoot", 9, 0], ["pounce", 0, 6], ["charge", -4, 6], ["shield", 1, -10]];
+  let garC = null, garGrace = 0;
+  function garrison(w) {
+    const t = w && w.towns && w.towns[FRONT]; if (!t || !t.fallen) return null;
+    const key = `${w.worldId}|${t.fell}|${MAP.ver}`, thin = (t.thin || []).join(), sift = (g) => { if (g.thin !== thin) { g.thin = thin; g.guards = g.all.filter((q) => !(t.thin || []).includes(q.i)); } return g; }; if (garC && garC.key === key) return sift(garC);
+    const [cx, cy] = TOWN_POS[FRONT], used = [], land = (x, y) => { if (!MAP.inb(x, y)) return false; const i = MAP.I(x, y); return MAP.solid[i] < 0 && !BLOCK_OBJ.has(MAP.obj[i]) && ![T.WATER, T.DEEP, T.CLIFF, T.FIELD].includes(MAP.tile[i]); };
+    const spot = (dx, dy, gap = 1.5) => { for (let r = 0; r <= 5; r++) for (let v = -r; v <= r; v++) for (let u = -r; u <= r; u++) { const x = cx + dx + u, y = cy + dy + v; if (Math.max(Math.abs(u), Math.abs(v)) === r && land(x, y) && used.every((q) => dist(q[0], q[1], x, y) >= gap)) { used.push([x, y]); return [x, y]; } } return [cx + dx, cy + dy]; };
+    const things = [["banner_foe", 0, -2], ["spikes", -3, -12], ["spikes", 3, -12], ["spikes", -16, 1], ["spikes", 14, 1], ["spikes", -3, 15], ["spikes", 3, 9], ["stake_broken", 2, -9], ["bones", 4, 2], ["bones", -7, -1], ["stake_broken", -4, 3]].map(([k, dx, dy]) => { const [x, y] = spot(dx, dy, 2); return { k, x: x + 0.5, y: y + 0.8, on: true }; });
+    const all = GUARDS.map(([role, dx, dy], i) => { const [x, y] = spot(dx, dy), q = demonLook({ role, kind: "arrow", i, hp: 1, max: 1, idle: true, id: i + 3, x: x + 0.5, x0: x + 0.5, y: y + 0.7, y0: y + 0.7, ph: i * 1.7 }); q.span = land(x - 1, y) && land(x + 1, y) ? 1.1 : 0; return q; });
+    return sift(garC = { key, flag: things[0], things, all, block: new Set(things.filter((q) => q.k !== "bones").map((q) => Math.floor(q.x) + "," + Math.floor(q.y))) });
+  }
+  /** 눈앞에서 넘어간 마을: 깃발도 보초도 아직 없다. 들이친 적이 그대로, 나머지는 북쪽에서 걸어 들어와 자리를 잡는다 */
+  function takeOver(w) {
+    const p = w.player, g = garrison(w); if (!w.ppos || !p || p.asleep || dist(w.ppos.x, w.ppos.y, ...TOWN_POS[FRONT]) > 45) return;
+    for (const q of g.things) q.on = false; g.block.clear(); regroup(w, g.guards);
+  }
+  /** 싸움이 끝나고 살아남은 적은 그 자리에서 제 보초 자리로 걸어간다. 자리가 남으면 화면 밖 북쪽에서 온다 */
+  function regroup(w, list) {
+    const L = fight ? fight.foes.filter((f) => f.hp > 0 && f.role !== "flag") : [], [cx, cy] = TOWN_POS[FRONT], y0 = Math.min(cy - 14, w.ppos.y - 13); if (fight) fight.foes = fight.foes.filter((f) => !L.includes(f));
+    list.forEach((q, i) => {
+      const f = L.find((u) => u.sp === q.sp); if (f) { L.splice(L.indexOf(f), 1); q.x = f.x; q.y = f.y; q.wait = 0; } else { q.x = cx + (i % 3) - 0.5; q.y = y0 - i * 0.4; for (let r = 0; r < 8 && !walkable(w, Math.floor(q.x), Math.floor(q.y)); r++) q.y -= 1; q.wait = i * 0.7; }
+      q.path = findPath(w, q.x, q.y, q.x0, q.y0, 6000) || [];
+    });
+  }
+  /** 빼앗긴 마을에 들어서면: 깃발 가까이 가면 마을을 건 싸움, 보초 눈에 띄면 그 둘레의 보초들과 */
+  function garrisonCheck(w) {
+    const p = w.player; if (fight || garGrace > 0 || !w.ppos || !p || !p.alive || p.at_war || p.asleep || p.trip) return;
+    const g = garrison(w), d = (x, y) => dist(x, y, w.ppos.x, w.ppos.y); if (g.flag.on && d(g.flag.x, g.flag.y) < 5.5) startFight(w, "assault"); else if (g.guards.some((q) => d(q.x, q.y) < 5.5)) startFight(w, "patrol");
+  }
+  function startPatrol(w) {
+    const g = garrison(w), P = w.ppos, L = g.guards.filter((q) => dist(q.x, q.y, P.x, P.y) < 13).sort((a, b) => dist(a.x, a.y, P.x, P.y) - dist(b.x, b.y, P.x, P.y)).slice(0, 4); if (!L.length) return { ok: false, text: "아무도 없다." };
+    fight = { kind: "patrol", ids: L.map((q) => q.i), arena: [P.x, P.y], foes: [], allies: [], shots: [], warns: [], fx: [], t: 0, dur: 120, hits: 0, maxHit: 5, spec: 0, fire: 0, wall: 0, slow: 0, root: 0, inv: 0, foeName: "마왕군", myEls: myMagic(w), done: null };
+    for (const q of L) { q.path = null; fSpawn(w, fight, q.role, q.x, q.y, foeKinds(w, "demon")); }
+    ensureSpell(w); return { ok: true, text: "보초에게 들켰다." };
+  }
+  const campLost = (w) => { const c = w.towns[FRONT] && w.towns[FRONT].fallen && placeOf(FRONT, "camp"); return !!c && c.y < TOWN_POS[FRONT][1]; };   /* 마을은 넘어갔는데 진지는 아직 북쪽에 있다 (다음 날 옮긴다) */
+  /** 들이치는 때, 그 마을에서 함께 나설 사람: 경비와 싸움꾼, 그리고 겁 없는 사람 */
+  const stormAt = (St) => St.day * 1440 + St.hour * 60;
+  const stormFolk = (w, tid) => w.residents(tid, true).filter((n) => n.controller !== "player" && n.health > 3 && !n.ill && (JOBS[n.job].guard || JOBS[n.job].fighter || n.traits.bravery > 0.7));
   /** 그 군대에 짐을 부릴 곳: 마왕과 싸우는 군대는 전선 진지, 나라 군대는 맨 앞의 제 초소 (다 빼앗겼으면 모이는 마을의 길드) */
   function armySpot(w, id) {
     if (id === "camp") return w.war.active ? placeOf(FRONT, "camp") : null;
@@ -1611,6 +1747,10 @@
     const p = w.player;
     if (kind === "frontline") { const c = placeOf(FRONT, "camp"); return openGround(w, c.x, c.y - 10); }
     const ch = ensureChain(w);
+    const lost = w.towns[FRONT] && w.towns[FRONT].fallen;
+    if (kind === "assault" && lost) { const g = garrison(w).flag; return [g.x, g.y + 3.6]; }   /* 빼앗긴 마을: 광장에 꽂힌 깃발 앞 */
+    if (kind === "defend" && w.war.storm) { const [cx, cy] = TOWN_POS[w.war.storm.town]; return [cx + 6.5, cy - 13.5]; }   /* 들이친 날: 마을 북쪽 문간. 바로 등 뒤로 대장간과 주막 지붕이 보인다 */
+    if (kind === "defend" && lost) { const c = placeOf(FRONT, "camp"); return openGround(w, c.x, c.y - 6); }
     if (kind === "assault") { const nd = ch && ch.nodes[ch.at]; if (nd) return walkable(w, Math.floor(nd.x), Math.floor(nd.y + 4)) ? [nd.x + 0.5, nd.y + 4] : openGround(w, nd.x, nd.y + 4); const c = placeOf(FRONT, "camp"); return openGround(w, c.x, c.y - 12); }   /* 치러 갈 다음 거점 앞 */
     if (kind === "defend") { const nd = ch && ch.at > 0 && ch.nodes[ch.at - 1]; if (nd) return walkable(w, Math.floor(nd.x), Math.floor(nd.y - 5)) ? [nd.x + 0.5, nd.y - 5] : openGround(w, nd.x, nd.y - 5);   /* 우리 거점의 마계 쪽(북쪽): 적은 더 깊은 마계에서 온다 */ const T = TOWN_POS[FRONT]; return openGround(w, T[0], T[1] - 8); }   /* 지킬 곳: 마지막에 얻은 거점, 없으면 국경 마을 목책 앞 */
     const N = w.natWar, T = TOWN_POS[N.town], foeNat = natSide(w) === N.a ? N.b : N.a, q = warPosts(w).find((x) => x.kind === "post" && x.i === Math.min(N.at, 2));
@@ -1645,7 +1785,7 @@
   /** 전장에 나간 사람의 차림 (그림이 lookOf에서 겹쳐 쓴다). 전장에 있지 않으면 null */
   function armyLook(n) {
     const w = curW, nid = n.gear || (n.at_war && w && (w.towns[n.home] || w.towns[n.town] || {}).nation); if (!w || !nid || !w.nations[nid]) return null;
-    const J = JOBS[n.job] || {}, pro = !!(J.fighter || J.guard) || n.role === "hero", mage = n.job === "mage", r = (k, m) => Math.floor(h2(n.id + 7, k, 3) * m), v = pro ? -1 : r(31, 6) > 3 ? 4 : r(31, 6), d = armyDesign(w, nid, v), me = n.controller === "player";
+    const J = JOBS[n.job] || {}, pro = !!(J.fighter || J.guard) || n.role === "hero", mage = n.job === "mage", r = (k, m) => Math.floor(h2((n.look && n.look.no !== undefined ? n.look.no : n.id) + 7, k, 3) * m), v = pro ? -1 : r(31, 6) > 3 ? 4 : r(31, 6), d = armyDesign(w, nid, v), me = n.controller === "player";
     if (mage) return { war: "war" + nid + "|", over: "vest", overC: d.field, overD: null, held: "staff" };
     const hat = me || n.role === "hero" ? {} : [{ hat: "helmet" }, { hat: "helmet" }, { hat: "hood", hatC: "#8a909a" }, pro ? { hat: "helmet" } : { hat: "bandana", hatC: d.field }, pro ? { hat: null } : { hat: "hood", hatC: QUILTS[(v + 1) % 4][1] }, { hat: null }][r(32, 6)];
     return { war: `war${nid}${v}|`, top: "tunic", topD: d, over: null, overD: null, bottom: "pants", bottomD: null, cloth: d.field, apron: null, ...hat, ...(A.healsJob(n) ? {} : { held: pro ? ["sword", "spear", "sword"][r(33, 3)] : ["spear", "spear", "sword"][r(33, 3)] }) };
@@ -1653,8 +1793,8 @@
   function soldierLook(w, nid, i, demon) {
     const pool = w.alive().filter((n) => A.isAdult(n) && n.controller !== "player" && (!nid || (w.towns[n.town] && w.towns[n.town].nation === nid)));
     const base = pool.length ? pool[(i * 7 + 3) % pool.length] : w.alive().find((n) => A.isAdult(n));
-    const n = { ...base, id: -1000 - i - (demon ? 50 : 0), job: demon ? "mercenary" : i % 3 === 0 ? "guard" : "mercenary", role: null, title: null, gear: demon ? null : nid };
-    if (demon) { n.race = A.RACES.dragonkin ? "dragonkin" : base.race; n.look = { ...(base.look || {}), skin: ["#7a5a9a", "#5a4a7a", "#8a4a6a"][i % 3], hair: "#20142a", eye: "#e05040" }; }
+    const n = { ...base, id: -1000 - i - (demon ? 50 : 0), job: demon ? "mercenary" : i % 3 === 0 ? "guard" : "mercenary", role: null, title: null, gear: demon ? null : nid, look: { ...(base.look || {}), no: undefined } };
+    if (demon) { n.race = A.RACES.dragonkin ? "dragonkin" : base.race; n.look = { ...n.look, skin: ["#7a5a9a", "#5a4a7a", "#8a4a6a"][i % 3], hair: "#20142a", eye: "#e05040" }; }
     return n;
   }
   /* 산적: 그 마을 근처에 최근(40일) 산적 소식이 있고 아직 아무도 몰아내지 않았을 때만, 마을 밖을 오래 걸으면 드물게 덮친다 */
@@ -1688,7 +1828,17 @@
   }
   /** 습격 시각: 그 마을에 깨어 있으면 맞서 싸우고, 두 시간이 지나도록 없으면 마을 사람들끼리 맞는다 */
   function raidCheck(w) {
-    const p = w.player; if (fight || !w.raids) return;
+    const p = w.player, St = w.war.storm;
+    if (St && !fight) {
+      const T = w.towns[St.town], at = stormAt(St), now = absMin(w);
+      if (!St.told) { St.told = true; log(w, `북쪽 들판이 까맣다. ${clockText({ clock: St.hour * 60 })}쯤 마왕군이 ${jo(T.name, "으로/로")} 들이친다.`, "warn", "life"); }
+      if (now >= at) {
+        const [tx, ty] = TOWN_POS[St.town], here = p.alive && !p.asleep && !(p.jail > 0) && !p.trip && (p.at_war || dist(w.ppos.x, w.ppos.y, tx, ty) < 32);
+        if (here && !(w.autoDays > 0)) { startFight(w, "defend"); log(w, `마왕군이 ${jo(T.name, "으로/로")} 들이친다!`, "warn"); } else { A.stormEnd(w, false); log(w, `${jo(T.name, "이/가")} 마왕군에게 넘어갔다.`, "warn", "life"); }
+        return;
+      }
+    }
+    if (fight || !w.raids) return;
     for (const [tid, r] of Object.entries(w.raids)) {
       const at = r.day * 1440 + r.hour * 60, now = absMin(w); if (now < at) continue;
       const here = p.alive && !p.asleep && !(p.jail > 0) && !p.trip && !p.at_war && townAt(w.ppos.x, w.ppos.y) === tid;
@@ -1716,6 +1866,7 @@
     if (kind === "duel") return startDuel(w); // 마탑 학회 대련
     if (kind === "bandit") return startBandit(w);
     if (kind === "raid") return startRaid(w);
+    if (kind === "patrol") return startPatrol(w);
     if (kind === "defend" || kind === "assault") return startSiege(w, kind);
     if (kind === "lord") return startLord(w);
     const isFront = kind === "frontline", foeNat = isFront ? "demon" : (natSide(w) === w.natWar.a ? w.natWar.b : w.natWar.a);
@@ -1760,25 +1911,27 @@
   function startSiege(w, kind) {
     const p = w.player, def = kind === "defend", [ax, ay] = arenaFor(w, kind), kinds = foeKinds(w, "demon");
     const my = def ? 3.5 : 2.5; w.ppos = { x: ax, y: ay + my }; if (!walkable(w, Math.floor(ax), Math.floor(ay + my))) w.ppos = { x: ax, y: ay }; ext(w).facing = "up"; p.outside = true;
-    const myNat = (w.towns[p.home] || {}).nation, allies = [];
-    for (let i = 0; i < 3; i++) allies.push({ x: ax + (i - 1) * 2.5, y: ay + 5, hp: 3, cd: 1 + Math.random(), melee: !def, n: soldierLook(w, myNat, i + 10, false) });   /* 치러 갈 때는 병사가 앞에 선다 */
+    const myNat = (w.towns[p.home] || {}).nation, allies = [], storm = def && w.war.storm ? w.war.storm.town : null, lost = !!w.towns[FRONT].fallen;
+    if (storm) [...stormFolk(w, storm).slice(0, 5), ...w.alive().filter((n) => n.at_war && n !== p && !n.ill && n.health > 3).slice(0, 3)].forEach((n, i) => allies.push({ x: ax + (i % 2 ? 1 : -1) * (2.2 + (i >> 1) * 2), y: ay + 3, hp: 4, cd: 1 + Math.random(), melee: i % 2 === 0, n }));   /* 마을이 들이닥친 날: 그 마을에서 나선 사람들과 진지의 병사 셋 */
+    else if (!lost || p.at_war) for (let i = 0; i < 3; i++) allies.push({ x: ax + (i - 1) * 2.5, y: ay + 5, hp: 3, cd: 1 + Math.random(), melee: !def, n: soldierLook(w, myNat, i + 10, false) });   /* 치러 갈 때는 병사가 앞에 선다. 혼자 들어간 마을에서는 혼자다 */
     const S = SIEGE[kind];
-    const ch = ensureChain(w), node = ch ? (def ? (ch.at > 0 ? ch.nodes[ch.at - 1] : null) : ch.nodes[ch.at]) : null;
+    const ch = lost ? null : ensureChain(w), node = ch ? (def ? (ch.at > 0 ? ch.nodes[ch.at - 1] : null) : ch.nodes[ch.at]) : null;
     if (node) { revealRealm(w, { x: node.x, y: node.y - 1 }); revealRealm(w, { x: ax, y: ay }); }   /* 거점 싸움: 거점과 싸움터가 보이게 */
     fight = { kind, arena: [ax, ay], foes: [], allies, shots: [], warns: [], fx: [], t: 0, dur: S.dur, hits: 0, maxHit: 5, spec: 0, fire: 0, wall: 0, slow: 0, root: 0, inv: 0,
       foeName: node && node.officer && !def ? node.officer : "마왕군", node: node ? node.id : null, myEls: myMagic(w), done: null, cover: [] };
     /* 목책 한 줄. 지키기: 내 앞, 처음부터 두 군데가 무너져 있다(E로 고친다). 관문: 적 앞, 가운데가 문 */
     const line = def ? ay + 1.2 : ay - 1.6; fight.line = line;   /* 화면(세로 12칸 남짓)에 깃발까지 들어오게 */
     /* 마을 앞에서 지킬 때는 그 마을 방벽 단계가 버티는 힘 (docs/TOWN_GROWTH.md 13): 2 말뚝 6 · 무너진 곳 없음, 3 말뚝 8 · 뚫림 한도 +1 · 활잡이 둘 */
-    const wl = def && !node && w.natWar ? wallLevelAt(w, w.natWar.town) : 1, smax = wl >= 3 ? 8 : wl >= 2 ? 6 : 4;
-    fight.wallLv = wl; fight.breachMax = SIEGE.defend.breachMax + (wl >= 3 ? 1 : 0);
+    if (storm) Object.assign(fight, { storm, dur: 160 }); if (lost && !def) fight.retake = true;
+    const wl = storm ? wallLevelAt(w, storm) : def && !node && w.natWar ? wallLevelAt(w, w.natWar.town) : 1, smax = wl >= 3 ? 8 : wl >= 2 ? 6 : 4;
+    fight.wallLv = wl; fight.breachMax = SIEGE.defend.breachMax + (wl >= 3 ? 1 : 0) + (storm ? 2 : 0);
     if (wl >= 3) for (const sx of [-5, 5]) allies.push({ x: ax + sx, y: line + 0.9, hp: 4, cd: 0.5 + Math.random(), n: soldierLook(w, myNat, 20 + sx, false) });
     for (let x = -7; x <= 7.01; x += 0.9) {
       const cx = ax + x; if (!walkable(w, Math.floor(cx), Math.floor(line))) continue;
-      if (!def && Math.abs(x) < 1.2) continue;
+      if (!def && (Math.abs(x) < 1.2 || lost)) continue;
       fight.cover.push({ x: cx, y: line, kind: "stake", r: 0.42, max: smax, hp: def ? (wl < 2 && (Math.abs(x + 3.1) < 0.5 || Math.abs(x - 3.2) < 0.5) ? 0 : smax) : -1 });
     }
-    if (def) { fight.waves = S.waves.map((r) => r.slice()); fight.waveN = fight.waves.length; fight.wave = 0; fight.breach = 0; spawnWave(w, fight, fight.waves.shift()); fight.wave = 1; }
+    if (def) { fight.waves = [...S.waves, ...(storm ? [["raider", "charge", "raider", "shoot", "raider", "bat"]] : [])].map((r) => r.slice()); fight.waveN = fight.waves.length; fight.wave = 0; fight.breach = 0; spawnWave(w, fight, fight.waves.shift()); fight.wave = 1; }
     else {
       fight.foes.push({ x: ax, y: ay - 3.6, hp: S.flagHp, max: S.flagHp, kind: "none", role: "flag", face: [0, 1], cd: 99, dir: 1, frozen: 0, rooted: 0, burn: 0, n: null });
       fSpawn(w, fight, "captain", ax, ay - 2.6, node && node.el ? [node.el] : kinds); fight.foes[fight.foes.length - 1].cd = 2.5;   /* 요새 간부는 그 요새의 속성 */
@@ -1786,7 +1939,7 @@
       fight.cover.push(...[[-5.5, 1.0, "rock"], [5, 1.4, "barrel"], [-2.5, 2.2, "crates"]].map(([ox, oy, k]) => ({ x: ax + ox, y: ay + oy, kind: k, r: k === "rock" ? 0.6 : 0.5, hp: k === "rock" ? -1 : 3 })).filter((c) => walkable(w, Math.floor(c.x), Math.floor(c.y))));
     }
     ensureSpell(w);
-    return { ok: true, text: def ? "목책 앞에 섰다." : "관문 앞에 섰다." };
+    return { ok: true, text: def ? "목책 앞에 섰다." : lost ? "광장의 깃발 앞에 섰다." : "관문 앞에 섰다." };
   }
   /** 지키기: 곁(1.6칸)의 상한 말뚝을 고친다. dry면 고칠 것이 있는지만 */
   function fightRepair(w, dry) {
@@ -2198,7 +2351,7 @@
   /** 실시간: 화면이 매 프레임 부른다 */
   function updateFight(w, dt) {
     if (!fight) return; const F = fight, me = w.ppos, p = w.player;
-    if (F.done) { G.meFlash = Math.max(0, G.meFlash - dt); F.doneT -= dt; if (F.doneT <= 0) { fight = null; if (w.player && w.player.at_war && w.player.alive) syncPos(w); } return; } // 전선 복무 중이면 진지로 돌아온다
+    if (F.done) { G.meFlash = Math.max(0, G.meFlash - dt); F.doneT -= dt; if (F.done === "won" && F.kind !== "lord") for (const f of F.foes) if (f.hp > 0 && f.role !== "flag") { f.wind = 0; f.y -= 5.5 * dt; }   /* 이기면 남은 적은 달아난다 */ if (F.doneT <= 0) { fight = null; if (w.player && w.player.at_war && w.player.alive) syncPos(w); } return; } // 전선 복무 중이면 진지로 돌아온다
     if (!p || !p.alive || !me) { fight = null; return; }
     if (F.intro > 0) { F.intro -= dt; return; }   /* 등장 연출 동안은 아무도 움직이지 않는다 */
     F.t += dt; F.inv = Math.max(0, F.inv - dt); F.spec = Math.max(0, F.spec - dt); if (F.specs) for (let i = 0; i < 3; i++) F.specs[i] = Math.max(0, F.specs[i] - dt); F.fire = Math.max(0, F.fire - dt); F.wall = Math.max(0, F.wall - dt);
@@ -2221,7 +2374,7 @@
       if (f.role === "flag") continue;
       if (f.burn > 0) { f.burn -= dt; f.hp -= dt * 0.5; }
       if (F.kind === "defend" && f.y > F.line + 2.5) {   // 목책을 넘어 마을로 들이쳤다
-        f.hp = 0; F.breach = (F.breach || 0) + 1; pushFx(F.fx, { x: f.x, y: f.y, t: 0.4, ring: 1, color: "#e0604a" }); feel("medium");
+        f.hp = 0; F.breach = (F.breach || 0) + 1; if (F.storm) burnNext(w, F.storm); pushFx(F.fx, { x: f.x, y: f.y, t: 0.4, ring: 1, color: "#e0604a" }); feel("medium");
         if (F.breach >= (F.breachMax || SIEGE.defend.breachMax)) { endFight(w, "breached"); return; }
         continue;
       }
@@ -2373,12 +2526,12 @@
     const killed = F.foes.filter((f) => f.hp <= 0).length / F.foes.length;
     let q = clamp(0.55 * killed + 0.45 * (1 - F.hits / F.maxHit) + (how === "won" ? 0.1 : 0) - (how === "fled" ? 0.3 : 0), 0, 1);
     if (how === "breached") q = Math.min(q, 0.3); else if (how === "won" && (F.kind === "defend" || F.kind === "assault")) q = Math.max(q, 0.55);
-    F.done = how; F.doneT = 2.5; root.__battleSpell = fCur(w);
+    F.done = how; F.doneT = 2.5; garGrace = 9; root.__battleSpell = fCur(w);
     const qs = [q]; if (how === "down") qs.down = true;
     const r = finishBattle(w, null, F.kind, qs, true);
-    const head = F.kind === "lord" && how === "won" ? "마왕을 쓰러뜨렸다!" : F.kind === "defend" && how === "won" ? "목책을 지켜 냈다!" : F.kind === "assault" && how === "won" ? "관문의 깃발을 꺾었다!" : { won: "적을 모두 물리쳤다!", time: "싸움이 끝났다.", fled: "싸움터에서 물러났다.", down: "쓰러졌다…", breached: "마왕군이 목책을 넘었다…" }[how];
+    const head = F.kind === "lord" && how === "won" ? "마왕을 쓰러뜨렸다!" : F.kind === "defend" && how === "won" ? "목책을 지켜 냈다!" : F.kind === "assault" && how === "won" ? (F.retake ? "광장의 깃발을 꺾었다!" : "관문의 깃발을 꺾었다!") : { won: "적을 모두 물리쳤다!", time: "싸움이 끝났다.", fled: "싸움터에서 물러났다.", down: "쓰러졌다…", breached: "마왕군이 목책을 넘었다…" }[how];
     log(w, `${head} ${r.text || ""}`, how === "won" ? "good" : "warn");
-    if (how === "down" && w.player.health <= 0 && F.kind !== "lord" && w.player.alive) faint(w, "싸움터에서 쓰러졌다.");
+    if (how === "down" && (w.player.health <= 0 || F.kind === "patrol" || F.retake || F.storm) && F.kind !== "lord" && w.player.alive) faint(w, "싸움터에서 쓰러졌다.");
     G.onFightEnd && G.onFightEnd(how, r.text);
   }
   /* 싸움의 상대가 쏘는 것: 마계는 마법. 나라는 종족·문명에 따라 — 엘프 같은 숲의 나라는 마법과 활, 드워프 같은 대장장이 나라는 화승총, 그 밖엔 활 */
@@ -2412,6 +2565,7 @@
   function finishBattle(w, pl, id, scores, field) {
     const p = w.player, q = scores && scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : TOOL_AUTO_BATTLE(w, p), win = q >= 0.5;
     if (id === "duel") return finishDuel(w, q);
+    if (fight) fight.allies = fight.allies.filter((a) => { const k = a.n && w.npcs[a.n.id] === a.n && walkers.get(a.n.id); if (k) Object.assign(k, { x: a.x, y: a.y, inside: false, goal: null, path: [] }); return !k; });   /* 함께 싸운 주민은 싸우던 자리에서 제 길을 간다 */
     let text;
     if (id === "skirmish") {
       const N = w.natWar, side = natSide(w); if (!N || !side) return finish(w, "싸움은 이미 끝났다.", 0, 0);
@@ -2437,8 +2591,16 @@
       if (win) { A.resolveFinal(w, p, true); text = `${jo(A.lordName(w), "을/를")} 쓰러뜨렸다.`; }
       else if (scores && scores.down) { A.resolveFinal(w, p, false); return { text: "마왕에게 졌다." }; }
       else { w.war.front = clamp(w.war.front - 5, 0, 100); text = "마왕성 앞에서 물러났다."; }
+    } else if (fight && (fight.storm || fight.retake) && (id === "defend" || id === "assault")) {   /* 마을이 걸린 싸움: 막아 내거나 넘어가거나, 되찾거나 */
+      const T = w.towns[FRONT];
+      if (fight.storm) { A.stormEnd(w, win); text = win ? `${jo(T.name, "을/를")} 지켜 냈다. 마왕군이 북쪽으로 물러간다.` : `${jo(T.name, "이/가")} 넘어갔다.`; }
+      else if (win) { w.war.front = Math.max(w.war.front, 60); A.liberate(w, T, `${jo(p.name, "이/가")} 광장의 깃발을 꺾고 ${jo(T.name, "을/를")} 되찾았다`); text = `${jo(T.name, "을/를")} 되찾았다.`; }
+      else { w.war.front = clamp(w.war.front - 3, 0, 100); text = "광장에서 밀려났다."; regroup(w, garrison(w).guards); }
+    } else if (id === "patrol") {   /* 빼앗긴 마을의 보초 */
+      const T = w.towns[FRONT];
+      if (win) { T.thin = [...(T.thin || []), ...fight.ids]; w.war.front = clamp(w.war.front + 1 + 2 * q, 0, 100); text = "보초들을 쓰러뜨렸다."; } else { text = "보초들에게 밀려났다."; regroup(w, garrison(w).guards.filter((g) => fight.ids.includes(g.i))); }
     } else if (id === "defend" || id === "assault") {
-      const big = id === "assault", town = w.towns[FRONT] ? w.towns[FRONT].name : "국경";
+      const big = id === "assault", town = !w.towns[FRONT] ? "국경" : w.towns[FRONT].fallen ? "진지" : w.towns[FRONT].name;
       w.war.front = clamp(w.war.front + (win ? (big ? 6 + 8 * q : 3 + 4 * q) : -(big ? 2 + 2 * (1 - q) : 4 + 4 * (1 - q))), 0, 100);
       text = big ? (win ? "마계 관문의 깃발을 꺾었다. 전선이 크게 밀려 올라갔다." : "관문 앞에서 밀려났다.") : (win ? `${town} 목책을 지켜 냈다.` : `마왕군이 목책을 넘어 ${jo(town, "으로/로")} 들이쳤다.`);
       const ch = ensureChain(w), nd = ch && big && win && ch.at < ch.nodes.length ? ch.nodes[ch.at] : null;
@@ -2552,7 +2714,7 @@
   const STALL_AT = [[-3, -3], [3, -3], [-2, -3], [2, -3], [-4, -3], [4, -3]];   /* 광장(7×7) 윗변 → 그 바깥. 앞에서부터 놓을 수 있는 자리에 */
   /* 장날은 마을마다: 그 마을을 세운 겨레의 장 주기(RACES market, 사람은 오일장). 가게는 날마다 연다 */
   const isMarketDay = (w, town) => A.marketDay(w, town);
-  const stallOpen = (w, town) => isMarketDay(w, town) && w.clock >= 120 && w.clock < 720;
+  const stallOpen = (w, town) => isMarketDay(w, town) && !(town && w.towns[town].fallen) && w.clock >= 120 && w.clock < 720;
   function stallAt(w, x, y) {
     const o = objAt(w, x, y); if (o !== O.STALL && o !== O.STALL2) return null;
     const t = townAt(x + 0.5, y + 0.5); if (t === null || t === undefined || !TOWN_POS[t]) return null; const [cx, cy] = TOWN_POS[t];
@@ -2733,7 +2895,7 @@
   const REST_VALUE = { honor: "stone", wealth: "stone", harmony: "mound", lore: "book", wild: "tree", craft: "cairn" };
   const REST_WHERE = { stone: "신전 뒤뜰에 잠들어 있다", tree: "숲가의 나무가 되었다", cairn: "돌무덤에 이름과 솜씨를 새겼다", pole: "바람이 되었다", mound: "들꽃 언덕에 잠들어 있다", book: "마을 책에 이름이 적혀 있다" };
   const REST_ANCHOR = { stone: ["temple", 0, -1], tree: ["square", -13, 11], cairn: ["square", 9, -7], pole: ["square", 14, 11], mound: ["square", -13, -9] };
-  const MONUMENT_KINDS = { victory: "승리", liberation: "해방", nation_founded: "나라를 세움", hero: "용사", bandits_beaten: "산적을 물리침", independence: "홀로 섬" };
+  const MONUMENT_KINDS = { victory: "승리", liberation: "해방", nation_founded: "나라를 세움", hero: "용사", bandits_beaten: "산적을 물리침", storm_held: "마을을 지킴", independence: "홀로 섬" };
   function restKindOf(n) { const r = A.RACES[n.race] || {}; return REST_RACE[n.race] || REST_RACE[r.base] || (r.culture && REST_VALUE[r.culture.value]) || "stone"; }
   const RESTS = (w) => (w.land.rests = w.land.rests || []), MONS = (w) => (w.land.monuments = w.land.monuments || []);
   function freeSpot(w, town, ax, ay, taken, paved) {   /* 앞 칸 둘레에서 풀밭 빈 칸 (길·건물·나무 위가 아닌 곳). paved면 돌마당도 된다 */
@@ -2849,8 +3011,9 @@
     p.asleep = true; A.advance(w, mins); p.asleep = false; ext(w).round = null;
     p.energy = 45; p.health = Math.max(p.health, 4);
     let text = why;
-    const town = townAt(w.ppos.x, w.ppos.y) || p.town;
-    if (!p.at_war && p.jail === 0 && p.alive) { placeIn(w, town, "temple"); w.ppos.y += 0.6; text += ` ${w.towns[town].name} 신전에서 눈을 떴다.`; }
+    let town = townAt(w.ppos.x, w.ppos.y) || p.town; if (w.towns[town].fallen) town = p.home && !w.towns[p.home].fallen ? p.home : nearTown(w);   /* 빼앗긴 마을에서 쓰러지면 사람들이 업고 나온다 */
+    const hall = placeOf(town, "temple"), bed = hall && hall.b !== undefined && !ruined(w, MAP.buildings[hall.b]) ? "temple" : "square";
+    if (!p.at_war && p.jail === 0 && p.alive) { p.town = town; placeIn(w, town, bed); w.ppos.y += 0.6; text += ` ${w.towns[town].name} ${bed === "temple" ? "신전" : "광장"}에서 눈을 떴다.`; }
     if (w.rng.next() < 0.3) { const lost = Math.round(p.gold * 0.15); p.gold -= lost; if (lost) text += ` 금화 ${lost}닢이 없어졌다.`; }
     log(w, text, "warn", "life");
     if (G.onFaint) G.onFaint(); // 화면: 열려 있던 업무 창·대화를 닫는다
@@ -3402,12 +3565,16 @@
   }
   function scheduleSpot(w, n) {
     if (!n.alive || n.outside || n.controller === "player") return null;
-    if (n.at_war) { const c = placeOf(FRONT, "camp"); const i = n.ill ? A.lying(w).indexOf(n) : -1; return n.ill ? [c.x + [-2, 2, -4, 4][i % 4], c.y + (i > 3 ? 2 : 0)] : [c.x + ((n.id % 7) - 3), c.y + 2 + (n.id % 3)]; }   /* 다친 병사는 치료 천막 앞 */
+    if (n.at_war) { const c = placeOf(FRONT, "camp"), [fx, fy] = TOWN_POS[FRONT], St = w.war.storm;
+      if (campLost(w)) return [fx + (n.id % 9) - 4, fy + 24 + (n.id % 3)];   /* 마을이 넘어간 날: 북쪽 진지를 버리고 남쪽 길로 물러난다 */
+      if (St && St.town === FRONT && !n.ill && absMin(w) >= stormAt(St) - 60) return [fx + (n.id % 2 ? -15 : 13), fy + 1 + (n.id % 3)];   /* 들이치는 때: 셋은 북쪽 문간에서 함께 싸우고(startSiege) 나머지는 동서 길목을 막는다 */
+      const i = n.ill ? A.lying(w).indexOf(n) : -1; return n.ill ? [c.x + [-2, 2, -4, 4][i % 4], c.y + (i > 3 ? 2 : 0)] : [c.x + ((n.id % 7) - 3), c.y + 2 + (n.id % 3)]; }   /* 다친 병사는 치료 천막 앞 */
     if (n.trip) { // 길 위: 짐꾼·마부와 탄 사람들은 길을 따라 움직인다
       const tr = (w.trips || []).find((x) => x.id === n.trip), pt = tr && A.tripPoint(w, tr);
       if (pt) { const i = n.id === tr.by ? 0 : tr.riders.indexOf(n.id) + 1, d = Math.hypot(pt[2], pt[3]) || 1; return [pt[0] - pt[2] / d * i * 0.9, pt[1] - pt[3] / d * i * 0.9 + 0.5, false, undefined, undefined, undefined, "road"]; }
     }
     if (n.away && TOWN_POS[n.away.at]) return awaySpot(w, n);
+    { const St = w.war.storm; if (St && St.town === n.town && !(n.jail > 0) && absMin(w) >= stormAt(St) - 60) { const [sx, sy] = TOWN_POS[n.town]; return stormFolk(w, n.town).includes(n) ? [sx + (n.id % 9) - 4, sy - 11] : [sx + (n.id % 7) - 3, sy + 17 + (n.id % 3)]; } }   /* 나선 사람은 북쪽 문간으로, 나머지는 남쪽 길로 */
     const atRite = n.life && n.life.day === w.day && n.life.act === "rite"; // 혼례·장례에는 탑주도 마을로 내려간다
     if (n.towerLord && !atRite) { const sp = lordSpot(w, n); if (sp) return sp; }
     if (n.towerApprentice && !atRite) { const sp = apprenticeSpot(w, n); if (sp) return sp; }
@@ -3963,7 +4130,10 @@
       if (!spot) continue;
       seen.add(n.id);
       let k = walkers.get(n.id);
-      const [sx, sy, inside, ix, iy, bid, road, fl] = spot;
+      const loc = A.locOf(n), exit = k && !k.road && !k.inside && (n.at_war ? campLost(w) : k.town !== loc && (w.towns[k.town] || {}).fallen) && dist(k.x, k.y, px, py) < 17 ? [TOWN_POS[FRONT][0] + (n.id % 3) - 1, TOWN_POS[FRONT][1] + 26] : null;   /* 함락된 마을에서 눈앞의 사람은 사라지지 않고 남쪽 길로 달아난다 */
+      if (k && k.hold > 0) { k.hold -= dt; if (k.hold <= 0) k.inside = false; continue; }
+      if (k) k.exit = !!exit && dist(k.x, k.y, exit[0] + 0.5, exit[1] + 0.5) > 1.5;
+      const [sx, sy, inside, ix, iy, bid, road, fl] = k && k.exit ? exit : spot;
       const tx = sx + 0.5, ty = sy + 0.5;
       if (road) { // 길 위: 정해진 자리를 부드럽게 따라간다
         k = walkers.get(n.id);
@@ -3973,8 +4143,10 @@
         k.x += ddx * Math.min(1, dt * 3); k.y += ddy * Math.min(1, dt * 3); k.sayT = Math.max(0, k.sayT - dt);
         continue;
       }
-      if (!k || k.road || k.town !== A.locOf(n) || k.war !== n.at_war) {
+      if (!k || k.road || (k.town !== loc && !k.exit) || k.war !== n.at_war) {
+        const T = w.towns[loc], back = k && !k.road && T && T.fell !== undefined && !T.fallen && dist(tx, ty, px, py) < 20;   /* 되찾은 마을로 돌아오는 사람은 남쪽 길로 걸어 들어온다 */
         k = { x: tx, y: ty, town: A.locOf(n), war: n.at_war, path: [], goal: null, inside: !!inside, flee: 0, chase: false, say: null, sayT: 0, dir: "down", hitCd: 0, fight: false };
+        if (back) Object.assign(k, { x: TOWN_POS[loc][0] + 0.5, y: TOWN_POS[loc][1] + 24.5, inside: true, hold: 0.5 + ((n.id * 7) % 17) * 1.3 });   /* 하나씩 들어온다 */
         walkers.set(n.id, k);
       }
       k.sayT = Math.max(0, k.sayT - dt); k.flee = Math.max(0, k.flee - dt); k.hitCd -= dt;
@@ -4028,7 +4200,7 @@
         continue;
       }
       if (k.flee > 0) { const d = Math.max(0.1, dist(k.x, k.y, px, py)); stepToward(w, k, k.x + (k.x - px) / d * 3, k.y + (k.y - py) / d * 3, 4.5 * dt); continue; }
-      if (k.seek && w.ppos) {
+      if (k.seek && w.ppos && !w.war.storm && !fight && !k.exit) {   /* 난리 통에는 인사하러 오지 않는다 */
         stepToward(w, k, px, py, 3.2 * dt);
         if (dist(k.x, k.y, px, py) < 1.3 && w.holdNpc === undefined) { const f = k.seek; k.seek = null; f(); }
         continue;
@@ -4041,7 +4213,7 @@
         else if (!k.path.length && dist(k.x, k.y, tx, ty) < 1.5) enter(); // 이미 문 앞이면 바로 들어간다 (문 앞에서 서성이지 않게)
       }
       if (k.path.length) {
-        const [nx, ny] = k.path[0], d = dist(k.x, k.y, nx, ny), sp = 2.6 * dt;
+        const [nx, ny] = k.path[0], d = dist(k.x, k.y, nx, ny), sp = (k.exit ? 4 : 2.6) * dt;
         k.dir = faceOf(nx - k.x, ny - k.y, k.dir);
         if (d <= sp) { k.x = nx; k.y = ny; k.path.shift(); if (!k.path.length) enter(); }
         else { k.x += (nx - k.x) / d * sp; k.y += (ny - k.y) / d * sp; }
@@ -4076,7 +4248,8 @@
   function visibleNPCs(w) {
     const out = [], here = insideBuilding(w); // 플레이어가 들어간 건물 안의 사람은 보인다
     const hf = here ? floorOf(w, here) : 0;
-    for (const [id, k] of walkers) { if (k.inside && !(here && k.bd === here.id && k.tix !== undefined && (k.f || 0) === hf)) continue; out.push({ n: w.npcs[id], k }); } // 다른 층의 사람은 보이지 않는다
+    const inFight = fight ? fight.allies.map((a) => a.n && a.n.id) : [];   /* 곁에서 싸우는 사람은 싸움 그림으로 한 번만 */
+    for (const [id, k] of walkers) { if (inFight.includes(id)) continue; if (k.inside && !(here && k.bd === here.id && k.tix !== undefined && (k.f || 0) === hf)) continue; out.push({ n: w.npcs[id], k }); } // 다른 층의 사람은 보이지 않는다
     return out;
   }
   function say(id, text, t = 3) { const k = walkers.get(id); if (k) { k.say = text; k.sayT = t; } }
@@ -5447,6 +5620,7 @@
       if (need > 0 && p.energy <= need) { o.ok = false; o.why = p.energy < (o.e || 0) ? "기력이 없다" : "지금 하면 쓰러진다"; }
       v.push(o);
     };
+    const shut = shutWhy(w, pl); if (shut) { add({ id: "shut", label: "들어갈 수 없다", ok: false, why: shut }); return v; }
     armyMenu(w, pl, add);
     if (pl.kind === "camp" || pl.kind === "guild" || pl.kind === "post") { const N = w.natWar, side = natSide(w);
       if (side && (pl.kind === "post" || (pl.kind === "guild" && A.frontTown(N, side) === pl.town))) add({ id: "skirmish", label: "국경 싸움에 출전하기", min: 240, e: 25, hint: `${A.nationName(w, side)} 편 · 상대는 ${battleStyleName(battleStyle(w, side === N.a ? N.b : N.a))}${weaponDmg(w) > 1 ? "" : " · 맨손이다"}`, ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" }); }
@@ -5702,9 +5876,11 @@
     }
     if (pl.kind === "camp" && w.war.active && !p.at_war) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: "전선에서 싸운다" });
     if (pl.kind === "camp" && w.war.active && p.at_war) { const ch = ensureChain(w), fr = w.war.front, next = ch && ch.nodes[ch.at], held = ch && ch.at > 0 && ch.nodes[ch.at - 1];
-      const sid = fr < 35 ? "defend" : fr > 65 && next ? "assault" : null;   /* 전선이 판을 정한다. 거점을 다 빼앗으면 마왕성(4단계) */
+      const lost = w.towns[FRONT].fallen, home = w.towns[FRONT].name;
+      if (lost) add({ id: "assault", label: `${home} 되찾기`, min: 240, e: 25, hint: "광장에 꽂힌 깃발을 꺾는다", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
+      const sid = fr < 35 ? "defend" : fr > 65 && next && !lost ? "assault" : null;   /* 전선이 판을 정한다. 거점을 다 빼앗으면 마왕성(4단계) */
       if (ch && ch.at >= ch.nodes.length && p.role === "hero") add({ id: "lord", label: "마왕성으로", min: 240, e: 25, hint: "지면 돌아오지 못한다", ok: p.health > 5 && !A.illOf(p), why: "몸이 성치 않다" });   /* 거점을 다 빼앗으면 용사만 */
-      if (sid) add({ id: sid, label: sid === "defend" ? `${held ? held.name : (w.towns[FRONT] || {}).name || "국경"} 지키기` : `${next.name} 치러 가기`, min: 240, e: 25, hint: sid === "defend" ? "마왕군이 국경 마을로 몰려온다" : "관문의 깃발을 꺾으면 전선이 크게 오른다", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" }); }
+      if (sid) add({ id: sid, label: sid === "defend" ? `${lost ? "진지" : held ? held.name : home} 지키기` : `${next.name} 치러 가기`, min: 240, e: 25, hint: sid === "defend" ? (lost ? "마왕군이 진지로 몰려온다" : "마왕군이 국경 마을로 몰려온다") : "관문의 깃발을 꺾으면 전선이 크게 오른다", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" }); }
     if (pl.kind === "camp" && w.war.active && p.at_war) add({ id: "frontline", label: "마왕군과 싸우러 나가기", min: 240, e: 25, hint: `상대: ${foeKinds(w, "demon").map((k) => battleStyleName(k)).join("·")}`, ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
     return v;
   }
@@ -6213,7 +6389,7 @@
 
   const G = { boardCoach, rideFare, lifeState,
     CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, mixShelf, mixOut, mixLook, mixDish, nameDish, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, armyLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
-    warPosts, postGuards, armySpot, spotName, MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
+    ruined, wrecked, scorched, fires, fireGrow, fireAt, mending, burnOf, ruinFx, ruinList, shutWhy, garrison, garrisonCheck, BURN, warPosts, postGuards, armySpot, spotName, MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,

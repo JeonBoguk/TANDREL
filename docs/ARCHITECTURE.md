@@ -94,10 +94,13 @@ Asteria.extend({
 - 형식 버전 `Asteria.SAVE_VERSION`(지금 12). 형식을 바꾸면 버전을 올리고 engine.js의 `MIGRATIONS[옛 버전]`에 이전 함수를 더한다. `deserialize`가 차례로 적용한다.
 - `w.nations{id}`: 나라 목록 `{name, since, founder, from(갈라져 나온 나라), ended, revolution}`. 마을은 `town.nation`에 **나라 id**를 가진다. 이름은 `Asteria.nationName(w, id)`. 이 세계에서 생긴 나라는 `n1, n2…`
 - `w.assets{id}`: 자산. 지금은 주민 집 `house:마을:번호` = `{kind, town, hid, owner, style(roof·wall·floor), mods(dx·dw·dh·grown)}`. 인물은 사는 집 `n.house`를 가진다. 배정·승계는 engine.js의 `settleIn`, `joinHousehold`, `pickHouse`, `passHouses`. 마을마다 집 수는 `CONTENT.housesPerTown`(game.js `BUILD_DEF`와 맞출 것)
-- 인물의 혈통·외형: `n.heritage{종족: 비율}`(아이는 부모 평균 `blendHeritage`), `n.look{skin, hair, style, eye}`(태어날 때 정해짐, 아이는 `inheritLook`으로 부모를 닮음. 그림은 `render.js lookOf`가 이 값을 쓴다), `n.birthplace{town, nation, day}`, `n.culture`(나라 id, 어른이 될 때 사는 나라).
+- 인물의 혈통·외형: `n.heritage{종족: 비율}`(아이는 부모 평균 `blendHeritage`), `n.look{skin, hair, style, eye}`(태어날 때 정해짐, 아이는 `inheritLook`으로 부모를 닮음. 그림은 `render.js lookOf`가 이 값을 쓴다. `look.no`는 생김새 번호로 세계 씨앗을 섞어 정하며, 얼굴 · 옷 · 모자를 뽑는 데 쓴다. 없으면(옛 저장) 인물 번호를 쓴다), `n.birthplace{town, nation, day}`, `n.culture`(나라 id, 어른이 될 때 사는 나라).
 - 기술: `n.skills{지식 id: {lv, xp, from}}`. lv 0은 익히는 중, 1 기초·2 능숙·3 숙련·4 명인(`SKILL_LV`의 xp). `knows(n,k)`는 lv ≥ 1. 직업은 `setJob(n, id)`로 바꾼다(teaches를 `from:"job"`으로 익힘, 전직해도 남음). 경험은 `addXp`(일 `rWork`, 혼자 익히기 `practice`). 직업 솜씨는 수입에 `mastery(n)`으로 곱한다. 친한 사람에게 퍼지는 것은 직업 밖에서 익힌 기술뿐(`sharedSkills`).
 - 식량: 마을의 `t.food`(오늘 먹을 것)와 `t.store`(가을에 비축한 곳간). 규칙은 engine.js `granaries`와 `FOOD` 기준(한 사람당 일수). `t.worry`는 겨울 양식 걱정(농부가 밭에 남음, `betterJob`).
-- 어른: 종족의 `adultAge`(기본 16)에 이르면 `comeOfAge`가 `n.grown = true`로 바꾼다. 판정은 `Asteria.isAdult(n)`.
+- 첫날(docs/DIVERSITY.md 8장): 처음 사람 · 식구 · 돈은 engine.js `populate`, 시작 상황과 지난 전쟁은 `initWar` · `oldWars`가 시드로 정한다. 나라는 왕을 세우는 잣대이자 기풍인 `nation.kingBy`(`KING_BY`의 열쇠, 없으면 이름난 사람)를 가진다. 내 출신은 `player.origin`(story.js `ORIGINS`), 첫 걸음의 갈래는 이야기 미션의 `alt`(0이면 본래 과제), 자리 잡기 목표는 `ARC`에서 `fit` 무게로 넷을 뽑는다(`pickGoals`).
+- 무너진 마을(docs/DIVERSITY.md 9장): `t.ruin`(무너진 건물의 몫 0~1), `t.scar`(탄 땅의 몫, 풀이 돋을 때까지 남음), `t.fell`(함락된 날), `t.ruinDay`(마지막으로 불탄 날), `t.thin`(쓰러뜨린 보초 번호), `war.storm{town, day, hour}`(들이치는 날). 규칙은 engine.js `fall` · `raid` · `mendDay` · `stormEnd` · `liberate`. 어느 건물이 무너졌는지는 저장하지 않고 game.js `ruinList`가 몫과 시드로 정한다. 탄 땅은 `fires` · `fireAt`, 눈앞에서 타는 순서는 `ruinFx`(저장하지 않음), 주둔한 마왕군은 `garrison`. 그림은 render.js `burnFrame` · `burntPaint` · `mendFrame`과 `<종류>_ruin.png`
+- 처음 직업은 `settleJobs`, 왕이 된 까닭은 `nation.how`, 세상 이야기는 story.js `worldLines(w, n)`(그 세계에 정말 있는 일만).
+- 어른: 종족의 `adultAge`(기본 18)에 이르면 `comeOfAge`가 `n.grown = true`로 바꾼다. 판정은 `Asteria.isAdult(n)`.
 - `w.worldId`: 세계 식별자(새 세계를 만들 때 정함). 창작물·기록이 어느 세계 것인지 가리킨다.
 - 사건의 `data`: 문장과 별개인 구조화 값. `w.record(kind, text, { …, data: { from, to } })`. 저장 배열의 11번째 칸(있을 때만).
 - 영향력: `n.inf{t:{마을: 값}, n:{나라: 값}}`(0~100, 날마다 `influenceDay`가 목표치로 한 걸음), `n.deed{마을: 날}`(마지막 공적인 일 = imp 2 이상 기록의 주인공). 마을 촌장 `t.chief`(왕이 아닌 어른 가운데 영향력이 가장 큰 사람. 플레이어도 될 수 있다. 왕은 촌장을 겸하지 않는다). 읽기는 `Asteria.influence(n, 마을)`, `nationInfluence(n, 나라)`, 내역은 `infTarget`.

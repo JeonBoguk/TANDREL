@@ -145,9 +145,9 @@ function frame(now) {
         const whole = Math.floor(carry);
         if (whole >= 1) { carry -= whole; const d0 = W.day; G.tick(W, whole); if (W.day !== d0) onNewDay(); G.lvCheck(W); }
         walking = moveStep(dt); if (walking) { didCard("walk"); if (keys.has("run")) didCard("run"); }
-        { const gdt = G.hitStop > 0 ? 0 : dt; G.updateWalkers(W, gdt); G.updateAnimals(W, gdt); G.updateFight(W, gdt); sandboxCheck(); } // 멈춤(hit-stop) 동안 사람·짐승·싸움이 선다. 내 걸음과 화면은 돈다
+        { const gdt = G.hitStop > 0 ? 0 : dt; G.updateWalkers(W, gdt); G.updateAnimals(W, gdt); G.updateFight(W, gdt); G.ruinFx(W, gdt); sandboxCheck(); } // 멈춤(hit-stop) 동안 사람·짐승·싸움이 선다. 내 걸음과 화면은 돈다
       } else if ((session || bmenu) && speed !== 0 && !document.hidden && !titleOpen && !win) { // 대화·건물 메뉴 중: 시간은 멈추지만 둘레 사람들은 가던 길을 마저 간다 (말 건 상대만 멈춘다)
-        W.holdNpc = session ? session.nid : null; G.updateWalkers(W, dt); delete W.holdNpc; /* 찾아오던 이웃은 이 동안 말을 걸지 않는다 (game.js k.seek) */
+        W.holdNpc = session ? session.nid : null; G.updateWalkers(W, dt); G.ruinFx(W, 0); delete W.holdNpc; /* 찾아오던 이웃은 이 동안 말을 걸지 않는다 (game.js k.seek) */
       }
       renderFight(); aimTick();
     } else {
@@ -1253,10 +1253,10 @@ function greetTick() {   /* 곁을 지나는 주민이 하루 한 번 인사한�
   if (!playing() || busy() || !W.ppos || G.isNight(W) || (G.fight && !G.fight.done) || --greetCd > 0) return;
   const p = W.player, hr = 6 + W.clock / 60, wet = /비|눈|폭풍/.test((W.weather || {}).kind || "");
   for (const [id, k] of G.walkers) {
-    const n = W.npcs[id]; if (!n || !n.alive || n === p || k.inside || k.chase || k.fight || k.sayT > 0 || greeted.get(id) === W.day) continue;
+    const n = W.npcs[id]; if (!n || !n.alive || n === p || k.inside || k.chase || k.fight || k.exit || k.flee > 0 || W.war.storm || k.sayT > 0 || greeted.get(id) === W.day) continue;
     if (Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y) > 2.2 || Math.random() > 0.35) continue;
     const t = A.opinion(n, p.id); greeted.set(id, W.day); if (t <= -20) continue;
-    const pool = t >= 20 ? ["또 만났네요!", `${p.name} 씨, 안녕하세요!`] : [hr < 11 ? "좋은 아침이에요" : hr < 17 ? "안녕하세요" : "좋은 저녁이에요", wet ? "날이 궂네요" : "날이 좋네요"];
+    const pool = (W.towns[k.town] || {}).ruin ? ["무사했군요", "다시 지어야죠", t >= 20 ? "살아 있어서 다행이에요" : "다들 고생이 많아요"] : t >= 20 ? ["또 만났네요!", `${p.name} 씨, 안녕하세요!`] : [hr < 11 ? "좋은 아침이에요" : hr < 17 ? "안녕하세요" : "좋은 저녁이에요", wet ? "날이 궂네요" : "날이 좋네요"];
     k.say = pool[Math.floor(Math.random() * pool.length)]; k.sayT = 2.5; greetCd = 4; return;
   }
 }
@@ -1617,6 +1617,7 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
     h("div", { class: "idcard" }, h("div", { class: "pframe" }, portraitCanvas(p, 96)),
       h("div", { class: "idtext" }, h("div", { class: "idname" }, p.name), h("div", { class: "bioline gold" }, W.jobName(p) + (p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : "")),
         h("div", { class: "bioline" }, `${A.RACES[p.race].name} · ${A.age(p)}세 · ${p.home ? `${W.towns[p.home].name}의 집` : "집 없음"}`),
+        p.origin ? h("div", { class: "bioline" }, (S.ORIGINS.find((x) => x.id === p.origin) || {}).name) : null,
         h("div", { class: "idnums" }, h("span", null, icI("coin"), `${Math.floor(p.gold)}닢`)),
         (() => { const L = A.leaseOf && A.leaseOf(W, p); return L ? h("div", { class: "bioline" }, L.lessor === null ? `가진 ${A.LEASE_NAME[L.kind]}` : `제 ${A.LEASE_NAME[L.kind]} · 세 ${L.rent}닢 · 다음 ${L.due}일`) : null; })(),
         (() => { const R = A.landsOf ? A.landsOf(W, p).filter((a) => typeof a.lessor === "number") : []; return R.length ? h("div", { class: "bioline" }, `세 놓은 ${A.LEASE_NAME[R[0].kind]} · 철마다 ${R.reduce((t, a) => t + a.rent, 0)}닢`) : null; })(),
@@ -1794,7 +1795,7 @@ function repSection(p) {
   const T = W.towns[p.town]; if (!T) return [];
   const rows = S.repOf(W, p.town), groups = S.repGroups(W, p.town);
   return [h("h3", null, `${T.name}에서 나는`),
-    rows.length ? h("div", { class: "reprows" }, rows.map((r) => h("div", { class: "reprow" }, h("b", null, r.title), h("small", null, `${r.from} · ${r.spread}`)))) : h("p", { class: "faint" }, "아직 나를 아는 사람이 없다."),
+    rows.length ? h("div", { class: "reprows" }, rows.map((r) => h("div", { class: "reprow" }, h("b", null, r.title), h("small", null, `${r.from} · ${r.spread}`)))) : h("p", { class: "faint" }, "아직 소문난 일이 없다."),
     groups.length ? h("div", { class: "repgroups" }, groups.map((g) => h("div", { class: "repg" }, h("span", null, g.name), h("span", { class: "lead" }), h("b", null, g.word)))) : null];
 }
 const BAG_CATS = [["all", "전체", "bag"], ["food", "먹을 것", "bread"], ["tool", "도구", "axe"], ["stuff", "재료", "stone"]];
@@ -2459,12 +2460,12 @@ function birth(opts) {
     if (opts.look) { W.player.gender = opts.gender; W.player.look = { ...(W.player.look || {}), ...opts.look }; W.player.look.sig = lookSig(W.player.look); }   /* 거울에서 고른 생김새 */
     else if (opts.gender) { W.player.gender = opts.gender; const L = W.player.look || {}; const pool = opts.gender === "여자" ? ["long", "pony", "bun", "bob"] : opts.gender === "남자" ? ["short", "spiky", "curly"] : null; if (pool && !pool.includes(L.style)) W.player.look = { ...L, style: pool[Math.floor(Math.random() * pool.length)] }; } // 부를 말에 따라 머리 모양
     view.cam = { x: W.ppos.x, y: W.ppos.y }; speed = settings.speed; obsRun = false; hotSig = ""; $("#bl").dataset.pid = ""; bornMode = null; waitKid = null;
-    S.welcomePaper(W); S.beginStory(W); // 직업마다 첫 걸음 이야기 (길 안내가 켜진다)
+    S.takeOrigin(W, opts.origin); S.welcomePaper(W); S.beginStory(W); // 직업마다 첫 걸음 이야기 (길 안내가 켜진다)
     autosave(); closeWin(); renderCards();   /* 조작은 왼쪽 위 조작 카드가 알려 준다 (docs/UI_TUTORIAL.md) */
   }
 /* 새 삶: 직업을 고르는 서류 대신, 고른 마을의 촌장과 마주 앉는다. 촌장이 이름·겨레·부를 말·잘하는 일을 묻고,
  * 같은 일 하는 선배가 있으면 그 사람에게, 없으면 자기가 일러 주겠다며 여관 방을 내준다. 새 세계는 마을을 고르는 순간 빚는다 */
-let iv = null; // 면담 { mode, step: town|name|race|gender|job|done, town, name, race, gender, job, busy }
+let iv = null; // 면담 { mode, step: town|name|race|gender|look|origin|done, town, name, race, gender, look, origin, busy }
 const JOB_ASK_WORD = { farmer: "밭을 갈고 곡식을 기르는 일", baker: "반죽하고 빵 굽는 일", blacksmith: "쇠를 두드려 연장을 만드는 일", merchant: "물건을 사고파는 일", guard: "마을을 지키는 일", adventurer: "먼 데를 다니며 모험하는 일", alchemist: "약초로 약을 달이는 일", priest: "기도하고 아픈 이를 돌보는 일", cook: "음식을 만드는 일", jeweler: "보석을 다듬는 일", doctor: "사람을 고치는 일", builder: "집을 짓는 일", courier: "편지와 소식을 나르는 일", mercenary: "칼로 먹고사는 일", herder: "가축을 치고 젖과 털을 얻는 일", tailor: "옷을 짓고 고치는 일" };
 const RACE_WORD = (r) => [r.lifespan ? `${r.lifespan[0]}~${r.lifespan[1]}년을 산다` : "", r.adultAge ? `${r.adultAge}살에 어른이 된다` : "", r.traits && r.traits.bravery > 0.1 ? "용감하다" : r.traits && r.traits.kindness > 0.05 ? "너그럽다" : r.traits && r.traits.greed > 0.05 ? "셈이 밝다" : ""].filter(Boolean).join(" · ");
 /* 거울 (docs/UI_CHARACTER.md): 겨레를 고른 뒤 생김새를 고른다. 자리·고를 거리는 A.CONTENT.lookSlots·wardrobe에서 그리므로
@@ -2482,7 +2483,7 @@ const hslHex = (hh, s2, l) => { const c = (1 - Math.abs(2 * l - 1)) * s2, x = c 
   return "#" + [r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join(""); };
 function mirPerson(L) {   /* 미리보기용 사람 (세계에는 넣지 않는다) */
   const r = A.RACES[iv.race] || {}, look = { ...L }; look.sig = lookSig(look);
-  return { id: 900001, race: iv.race, job: null, grown: true, age_days: ((r.adultAge || 16) + 3) * 120, lifespan: (r.lifespan || [70])[1] || 70, look, controller: "player" };
+  return { id: 900001, race: iv.race, job: null, grown: true, age_days: (A.adultAge(iv.race) + 3) * 120, lifespan: (r.lifespan || [70])[1] || 70, look, controller: "player" };
 }
 const mirHow = (it) => { const f = it.from || ""; if (f.startsWith("job:")) { const j = A.JOBS[f.slice(4)]; return j ? `${j.name}${jo(j.name, "이/가").slice(j.name.length)} 되면` : "일을 하면"; } return f === "hero" ? "영웅이 되면" : f === "shop" ? "가게에서" : "나중에"; };
 const diceBtn = (label, go) => h("button", { class: "dicebtn", type: "button", title: label, "aria-label": label, onclick: go }, h("img", { src: "ui/ic_dice.png", alt: "" }));
@@ -2520,7 +2521,7 @@ function winMirror(say, back) {
   const dice = diceBtn("생김새 새로 뽑기", () => { iv.look = A.randomLook({ race: iv.race }); mirRedraw(); });
   const left = [h("div", { class: "mirbox" }, h("div", { class: "mirstage" }, ...stage()), dice),   /* 주사위는 미리보기 오른쪽 위 그림 단추 */
     h("div", { class: "mirfoot" }, back,
-      h("button", { class: "wbtn gold", type: "button", onclick: () => { iv.step = "done"; renderWin(); } }, "확인"))];
+      h("button", { class: "wbtn gold", type: "button", onclick: () => { iv.step = "origin"; renderWin(); } }, "확인"))];
   const thumb = (patch, face, eyes, slot) => { if (slot) { const id = patch[slot]; return id == null ? h("span", { class: "mirnone" }) : itemPic(L, slot, id); }   /* 옷은 그 옷만 */
     const n = mirPerson({ ...L, ...(face && !("hat" in patch) ? { hat: null } : {}), ...patch });
     if (eyes) { const src = window.drawPortrait(n, 112, true), c = document.createElement("canvas"); if (src.dataset && src.dataset.p2d === "1") { c.width = 112; c.height = 56; const g = c.getContext("2d"), sw = src.width; g.imageSmoothingEnabled = true; g.drawImage(src, sw * 0.22, sw * 0.36, sw * 0.56, sw * 0.28, 0, 0, 112, 56); c.style.width = "56px"; c.style.height = "28px"; c.style.imageRendering = "auto"; c.dataset.p2d = "1"; return c; } c.width = 28; c.height = 14; c.getContext("2d").drawImage(src, 14, 28, 28, 14, 0, 0, 28, 14); c.style.width = "56px"; c.style.height = "28px"; c.style.imageRendering = "pixelated"; return c; }   /* 눈·눈썹은 눈가만 크게 */
@@ -2590,7 +2591,7 @@ function winBorn() {
   if (mode === "kin") return [head, lived, choose, ...kinPick(p, kin)];
   // 1) 마을 고르기 (새 세계면 이때 세계를 빚는다)
   if (iv.step === "town") {
-    return [head, lived, choose, explain, h("p", { style: "margin-top:0" }, "빈손으로 길을 나섰다. 가진 것은 빵 한 조각과 금화 8닢. 어느 마을로 갈까?"),
+    return [head, lived, choose, explain, h("p", { style: "margin-top:0" }, "길을 나섰다. 어느 마을로 갈까?"),
       natCols((t) => {
         if (iv.busy) return;
         if (mode !== "new") { next({ town: t.id, step: "name" }); return; }
@@ -2615,8 +2616,8 @@ function winBorn() {
   if (!T || !ch) { iv = null; return [h("p", null, "그 마을에 맞아 줄 사람이 없다. 다른 마을을 골라 보자.")]; }
   const c = ch.n, cr = A.RACES[c.race] || {};
   const say = (text) => h("div", { class: "row", style: "gap:12px;align-items:flex-start;margin:0 0 12px" }, portraitCanvas(c, 64),
-    h("div", { style: "min-width:0" }, h("div", { class: "small muted" }, `${T.name}의 ${ch.title} ${c.name} · ${cr.name || ""}`), h("p", { style: "margin:4px 0 0" }, text)));
-  const back = h("button", { class: "mirback", type: "button", title: "앞 질문으로", "aria-label": "앞 질문으로", onclick: () => next({ step: { name: "town", race: "name", gender: "race", look: "gender", done: "look" }[iv.step] }) }, "<");   /* 뒤로는 큰 < 하나 */
+    h("div", { style: "min-width:0;flex:1 1 0" }, h("div", { class: "small muted" }, `${T.name}의 ${ch.title} ${c.name} · ${cr.name || ""}`), h("p", { style: "margin:4px 0 0" }, text)));
+  const back = h("button", { class: "mirback", type: "button", title: "앞 질문으로", "aria-label": "앞 질문으로", onclick: () => next({ step: { name: "town", race: "name", gender: "race", look: "gender", origin: "look", done: "origin" }[iv.step] }) }, "<");   /* 뒤로는 큰 < 하나 */
   if (iv.step === "name") {
     if (!iv.name) iv.name = nickName();
     const input = h("input", { class: "field", id: "bName", maxlength: 10, required: true, placeholder: "예: 하늘", value: iv.name });
@@ -2633,9 +2634,11 @@ function winBorn() {
     return [say(`${react} 그리고 실례지만, 어떻게 불러 드리면 되겠소?`), h("div", { class: "opts" }, [["남자", "형씨라고 불러도 좋소"], ["여자", "아가씨라고 불러도 좋소"], ["말하지 않겠다", "이름으로 불러 주시오"]].map(([g, hint]) => btn(g, hint, () => { mirTab = "머리"; next({ gender: g, step: "look", look: iv.look && iv.lookRace === iv.race ? iv.look : (iv.lookRace = iv.race, A.randomLook({ race: iv.race })) }); }))), back];
   }
   if (iv.step === "look") return winMirror(say, back);
+  if (iv.step === "origin") return [say("이 마을에 오기 전에는 어떻게 지내셨소?"), h("div", { class: "opts" }, [...S.ORIGINS, { id: null, name: "말하지 않겠다", line: "지난 일은 묻지 마시오" }].map((o) => btn(o.name, o.line, () => next({ origin: o.id, step: "done" })))), back];
   // 5) 마무리: 당장 일을 정하지 않는다. 며칠 이것저것 거들어 보고 고른다 (마법사는 여기서 고르는 일이 아니다: 마탑에서)
-  return [say(`먹고살 일은 며칠 거들어 보고 정합시다. 방은 여관에 내주겠소. 오늘부터 ${iv.name}${jo(iv.name, "은/는").slice(iv.name.length)} ${T.name} 사람이오.`),
-    h("button", { class: "wbtn gold full", type: "button", onclick: () => { const o = { name: iv.name, race: iv.race, job: "hand", town: iv.town, gender: iv.gender, look: iv.look }; iv = null; birth(o); } }, `${T.name}에서 살기 시작하기`), back];
+  const pals = S.originFriends(W, iv.town, iv.origin), pal = pals.length > 1 ? `${T.name}에 그대를 아는 이가 ${["", "", "둘", "셋"][pals.length]}이나 있구려. ` : pals.length ? `${A.JOBS[pals[0].job].name} ${jo(pals[0].name, "이/가")} 그대를 안다고 하더군. ` : "";
+  return [say(`${pal}먹고살 일은 며칠 거들어 보고 정합시다. 방은 여관에 내주겠소. 오늘부터 ${iv.name}${jo(iv.name, "은/는").slice(iv.name.length)} ${T.name} 사람이오.`),
+    h("button", { class: "wbtn gold full", type: "button", onclick: () => { const o = { name: iv.name, race: iv.race, job: "hand", town: iv.town, gender: iv.gender, look: iv.look, origin: iv.origin, from: (S.ORIGINS.find((x) => x.id === iv.origin) || {}).name }; iv = null; birth(o); } }, `${T.name}에서 살기 시작하기`), back];
 }
 /* 일손이 제 일을 정하는 창: 거들어 본 일이 먼저 나온다. 마법사는 없다(마탑에서 된다) */
 let jobSel = null;   /* 일 고르기: 카드를 고르면 오른쪽에 그 일 옷을 입은 내 모습과 정보판. 정하기는 정보판 단추로 (한 번 눌러 평생 일이 정해지지 않게) */
@@ -2687,7 +2690,7 @@ G.onLog = (text, tone, kind) => {   /* 엔진이 붙인 kind로 모양을 고른
 G.onPlace = (name) => placeBand(name);
 G.onGain = (id) => flyIcon(id);
 G.onFaint = () => { if (session) { S.endTalk(W, session); session = null; } if (bmenu) closeMenu(); };
-G.onFightEnd = (how, text) => { toast(`${{ won: "적을 모두 물리쳤다!", time: "싸움이 끝났다.", fled: "싸움터에서 물러났다.", down: "쓰러졌다…" }[how]} ${text || ""}`, how === "won" ? "good" : "warn"); renderAll(); };
+G.onFightEnd = () => renderAll();   /* 어떻게 끝났는지는 log가 이미 띄웠다 */
 G.onCodex = (id) => { const m = mailbox().find((x) => x.codex && !x.read && x.d === W.day); if (m) { if (!m.codex.includes(id)) m.codex.push(id); renderMail(); } else post({ codex: [id], seal: "blue", go: ["codex", id] }); };   /* 하루치 도감은 봉투 하나에 모은다 */
 G.onHurt = () => { if (settings.flash !== 0) view.hurt = 0.35; };
 /* 공격 느낌: 휘두르면 바람 소리, 맞히면 둔탁한 소리 (WebAudio로 그 자리에서 만든다, 파일 없음). 휴대폰은 짧은 떨림 */

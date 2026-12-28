@@ -61,5 +61,68 @@
   "tiles": 4,
   "tones": 7,
   "crisp": true
+ },
+ "house_a_ruin": {
+  "w": 144,
+  "h": 116,
+  "tiles": 4,
+  "tones": 7,
+  "crisp": true
+ },
+ "house_b_ruin": {
+  "w": 144,
+  "h": 112,
+  "tiles": 4,
+  "tones": 7,
+  "crisp": true
+ },
+ "inn_ruin": {
+  "w": 144,
+  "h": 122,
+  "tiles": 4,
+  "tones": 7,
+  "crisp": true
+ },
+ "tavern_ruin": {
+  "w": 240,
+  "h": 142,
+  "tiles": 7,
+  "tones": 7,
+  "crisp": true
+ },
+ "forge_ruin": {
+  "w": 176,
+  "h": 138,
+  "tiles": 5,
+  "tones": 7,
+  "crisp": true
+ },
+ "temple_ruin": {
+  "w": 208,
+  "h": 174,
+  "tiles": 6,
+  "tones": 7,
+  "crisp": true
+ },
+ "guild_ruin": {
+  "w": 208,
+  "h": 156,
+  "tiles": 6,
+  "tones": 7,
+  "crisp": true
+ },
+ "market_ruin": {
+  "w": 240,
+  "h": 140,
+  "tiles": 7,
+  "tones": 7,
+  "crisp": true
+ },
+ "tailor_ruin": {
+  "w": 144,
+  "h": 116,
+  "tiles": 4,
+  "tones": 7,
+  "crisp": true
  }
 }
