@@ -3113,6 +3113,7 @@
         t.check(!bad.length && /^#[0-9a-f]{6}$/i.test(L.skin) && /^#[0-9a-f]{6}$/i.test(L.hair), `${r.name} 주사위: 목록 안의 모양과 색`);
       }
       t.check(A.lookSlotsFor("beastkin").some((s) => s.id === "beast") && !A.lookSlotsFor("human").some((s) => s.id === "beast"), "귀·꼬리 자리는 수인에게만");
+      t.check(["short", "long"].every((id) => A.wardrobeHas("style", id) && A.wardrobeHas("horns", id)), "짧은 머리 · 긴 머리와 작은 뿔 · 긴 뿔이 서로 덮어쓰지 않는다");
       t.check(!A.wardrobeHas("hat", "없어진모자"), "목록에 없는 id는 쓰지 않는다 (저장이 깨지지 않게)");
       const chef = A.wardrobeFor("hat", { race: "human", job: "farmer" }).find((x) => x.id === "chef");
       t.check(chef && chef.locked && !A.wardrobeFor("hat", { race: "human", job: "baker" }).find((x) => x.id === "chef").locked, "일 모자는 그 일을 해야 열린다");
@@ -5021,6 +5022,12 @@
       const all = (s) => [...s.options, ...(s.options.some((o) => o.more) ? s.more || [] : [])];
       const menu = (s) => { for (let k = 0; k < 4 && !s.options.some((o) => o.label === "잘 있어요"); k++) { const ps = s.options.find((o) => o.pass || /^(그렇군요|곧 할게요)/.test(o.label)); if (!ps) break; ps.go(); } return s; };
       const has = (s, re) => all(s).some((o) => re.test(o.label));
+      { /* 인사말의 조사는 이름과 때의 받침에 맞는다 */
+        const nm = p.name, c0 = W.clock, bad = []; W.clock = 9 * 60; let k = 0;
+        for (const name of ["민준", "하나"]) for (const n of t.npcs((x) => A.isAdult(x))) for (const rel of [20, 80]) { p.name = name; e.met[n.id] = W.day - 1; const r0 = n.rel[p.id]; n.rel[p.id] = rel; for (let i = 0; i < 3; i++) { const s = S.talk(W, n.id), l = s.lines.find((q) => q.who === "npc"); k++; if (l && /오후이에요|민준(구먼|야|가 |랑|라면)|하나(이구먼|아,|이 |이랑|이라면)/.test(l.text)) bad.push(l.text); S.endTalk(W, s); } n.rel[p.id] = r0; }
+        p.name = nm; W.clock = c0; for (const n of t.npcs()) S.talksOf(W, n.id).length = 0;
+        t.check(k > 0 && !bad.length, `인사말 조사 ${k}번: ${bad[0] || "모두 맞음"}`);
+      }
       const calm = (n) => { n.ill = null; n.gold = 50; n.hunger = 0; n.fatigue = 0; n.rel[p.id] = 20; e.met[n.id] = W.day - 1; S.talksOf(W, n.id).length = 0; for (const m of n.mem) p.known.add(m.e); };
       const ns = t.npcs((x) => A.isAdult(x) && !x.trip && !x.away);
       if (ns.length < 4) { t.note("어른 주민이 모자라 건너뜀"); return; }

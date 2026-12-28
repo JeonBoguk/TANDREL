@@ -104,7 +104,7 @@
     for (const t of pack.towns || []) spreadPos(t);
     for (const key of ["races", "jobs", "dreams", "worldEvents", "towns", "recipes", "works", "npcs", "knowledge", "loot", "renovations", "subjects", "innovations", "wardrobe", "lookSlots", "lookSwatches"]) {
       for (const x of pack[key] || []) {
-        const i = CONTENT[key].findIndex((y) => y.id === x.id);
+        const i = CONTENT[key].findIndex((y) => y.id === x.id && y.slot === x.slot);   // 생김새는 자리마다 같은 이름이 있다: 짧은 머리와 작은 뿔
         if (i >= 0) CONTENT[key][i] = { ...CONTENT[key][i], ...x }; else CONTENT[key].push(x);
       }
     }
