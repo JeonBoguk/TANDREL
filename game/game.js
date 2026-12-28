@@ -1175,7 +1175,7 @@
   const tailorOf = (w, town) => w.alive().find((n) => n.town === town && n.job === "tailor") || null;
   /** 솜씨(별 1~3)와 값: 솜씨 좋은 재봉사일수록 비싸다 */
   const tailorStars = (n) => 1 + (n.id % 3);
-  const tailorPrice = (n) => 15 + tailorStars(n) * 10;
+  const tailorPrice = (n) => Math.max(15 + tailorStars(n) * 10, n.fine ? A.fineAsk(n) : 0);   /* 이름을 건 재봉사는 제가 부르는 값 (docs/ECONOMY.md 17) */
   const ordersOf = (w) => { const e = ext(w); if (!e.orders) e.orders = []; return e.orders; };
   /** 제작 의뢰: 틀 · 무늬 · 바탕 색 · 무늬 색을 고르고 돈을 내면 이틀 뒤에 찾는다 */
   function orderOutfit(w, town, spec) {
@@ -1320,22 +1320,23 @@
     return out;
   }
   /** 주민 재봉사의 이번 철 옷: 재봉사마다 철에 한 벌, 이름은 색 · 무늬 · 틀 ("물빛 줄 셔츠"). 아무도 안 입는 지난 철 옷은 지운다 */
-  function tailorLine(w, t) {
-    const sn = Math.floor(w.day / A.DPS), ds = designsOf(w), had = ds.find((d) => d.line === t.id && d.sn === sn); if (had) return had;
+  function tailorLine(w, t, fine = false) {
+    const sn = Math.floor(w.day / A.DPS), ds = designsOf(w), had = ds.find((d) => d.line === t.id && d.sn === sn && !!d.fine === fine); if (had) return had;
     const e = ext(w); e.designs = ds.filter((d) => d.line === undefined || wearers(w, d.id) > 0);
-    const h = (k) => Math.abs((t.id * 73856093) ^ (sn * 19349663) ^ (k * 83492791)), bases = ["shirt", "tunic", "vest", "apron", "skirt"], pats = Object.keys(PATTERNS);
+    const h = (k) => Math.abs((t.id * 73856093) ^ ((sn + (fine ? 5000 : 0)) * 19349663) ^ (k * 83492791)), bases = fine ? ["robe", "tunic", "vest", "skirt"] : ["shirt", "tunic", "vest", "apron", "skirt"], pats = fine ? ["check", "flower", "star"] : ["plain", "stripe", "dots"];   /* 이름을 건 옷은 손이 많이 가는 무늬 */
     const ci = Object.keys(COLOR_WORD).map(Number), c1 = ci[h(1) % ci.length], c2 = [0, 1, 7][h(2) % 3], pat = pats[h(3) % pats.length], base = bases[h(4) % bases.length];
     const d = makeDesign(w, { base, pat, c1: DESIGN_PAL[c1], c2: DESIGN_PAL[c2], by: t.name, seed: t.id });
-    d.name = `${COLOR_WORD[c1]} ${d.name}`; d.line = t.id; d.sn = sn;
+    d.name = `${COLOR_WORD[c1]} ${d.name}`; d.line = t.id; d.sn = sn; if (fine) d.fine = true;
     return d;
   }
   /** 하루 끝: 재봉사에게 옷을 새로 산 주민이 그 재봉사의 이번 철 옷을 입는다. 다섯이 입으면 유행 */
   function tailorLines(w) {
     for (const n of w.alive()) {
       if (n.clothBy === undefined) continue;
-      const t = w.npcs[n.clothBy]; delete n.clothBy; if (!t || !t.alive || t.job !== "tailor") continue;
-      const d = tailorLine(w, t); dressNpc(n, d);
-      w.record("dressed", `${jo(n.name, "이/가")} ${jo(t.name, "이/가")} 지은 '${d.name}'${jo(d.name, "을/를").slice(d.name.length)} 사 입었다`, { actor: n.id, town: n.town, imp: 1, wr: 0.1, data: { name: d.name, maker: t.id, mk: t.name } });
+      const t = w.npcs[n.clothBy], paid = n.clothFine; delete n.clothBy; delete n.clothFine; if (!t || !t.alive || t.job !== "tailor") continue;
+      const d = tailorLine(w, t, !!paid); dressNpc(n, d);
+      if (paid) w.record("dressed", `${jo(n.name, "이/가")} 금화 ${paid}닢을 주고 재봉사 ${t.name}의 '${d.name}'${jo(d.name, "을/를").slice(d.name.length)} 맞춰 입었다`, { actor: n.id, target: t.id, town: n.town, imp: 2, sent: 2, wr: 0.2, data: { name: d.name, maker: t.id, mk: t.name, v: paid } });
+      else w.record("dressed", `${jo(n.name, "이/가")} ${jo(t.name, "이/가")} 지은 '${d.name}'${jo(d.name, "을/를").slice(d.name.length)} 사 입었다`, { actor: n.id, town: n.town, imp: 1, wr: 0.1, data: { name: d.name, maker: t.id, mk: t.name } });
       if (!d.trend && wearers(w, d.id) >= 5) { d.trend = true; t.fame = (t.fame || 0) + 1; w.record("trend", `${jo(t.name, "이/가")} 지은 '${d.name}'${jo(d.name, "이/가").slice(d.name.length)} ${w.towns[t.town].name}에서 유행이다`, { actor: t.id, town: t.town, imp: 4, wr: 0.5, data: { name: d.name } }); }
     }
   }

@@ -1467,7 +1467,7 @@
         const pen = Object.keys(G.MAP.pens || {}).find((k) => k[0] !== "@" && W.towns[k] && !W.towns[k].fallen);
         if (pen) {
           for (const m of W.alive()) if (m.town === pen && m.job === "herder" && m.controller !== "player") A.setJob(m, "farmer");   /* 길 떠난 목동도 자리를 쥐고 있다 */
-          W.spawn(pen, { race: "human", job: "farmer", ageYears: 30 }); const x = W.spawn(pen, { race: "human", job: "farmer", ageYears: 30 }); x.exp = { "care:beast": 900, "nature:beast": 900 }; x.dream = { job: "herder" }; x.skills = {}; A.learn && A.learn(x, "husbandry", "job");
+          W.spawn(pen, { race: "human", job: "farmer", ageYears: 30 }); const x = W.spawn(pen, { race: "human", job: "farmer", ageYears: 42 }); /* 마탑 수습으로 뽑혀 가지 않을 나이 */ x.exp = { "care:beast": 900, "nature:beast": 900 }; x.dream = { job: "herder" }; x.skills = {}; A.learn && A.learn(x, "husbandry", "job");
           W.day++; try { G.updateWalkers(W, 0.05); } finally { W.day--; }
           t.check(x.job === "herder" && x.job_cooldown === 120, `빈 목동 자리는 가축을 좋아하는 사람이 이어받는다 (${x.name}: ${x.job})`);
         } else t.note("공동 우리 없음");
@@ -1515,11 +1515,44 @@
       const kid = W.spawn(T.id, { race: "human", job: "farmer", ageYears: 5 }), st0 = T.stock; kid.gold = 0; kid.meals = []; T.food = 0; T.granPot = 0; T.stock = {}; mg.inv = { wheat: 30 }; A._.upkeep(W); T.stock = st0;
       t.check(kid.meals.slice(-1)[0] === 3 && mg.inv.wheat < 30, `곳간이 비면 밀을 가진 이웃이 아이를 먹인다 (밀 30 → ${mg.inv.wheat})`);
       const ad = (x) => W.residents(x.id, true).filter((m) => A.isAdult(m)).length, tws = Object.values(W.towns).filter((x) => !x.fallen), keep = tws.map((x) => [x, x.food, x.treasury]); for (const m of W.alive()) if (m.inv) delete m.inv.wheat;   /* 짐꾼이 싣는 가방 밀은 빼고 본다 */
-      const sale = (f) => { for (const x of tws) x.food = 15 * Math.max(1, ad(x)); T.food = 25 * ad(T); O.food = f * Math.max(1, ad(O)); O.treasury = 500; const a = O.food; A.granaryDay(W); return Math.round(O.food - a); };
-      const poor = sale(0), some = sale(10); t.check(ad(T) > 2 && poor > 0 && some <= 0, `스무닷새 치가 있는 마을은 바닥난 마을에만 밀을 판다 (바닥 ${poor}섬 · 열흘 치 ${some}섬)`); for (const [x, f, g] of keep) { x.food = f; x.treasury = g; }
+      const sale = (f, cash = 500) => { for (const x of tws) x.food = 15 * Math.max(1, ad(x)); T.food = 25 * ad(T); O.food = f * Math.max(1, ad(O)); O.treasury = cash; const a = O.food; A.granaryDay(W); return Math.round(O.food - a); };
+      const poor = sale(0), some = sale(10); t.check(ad(T) > 2 && poor > 0 && some <= 0, `스무닷새 치가 있는 마을은 바닥난 마을에만 밀을 판다 (바닥 ${poor}섬 · 열흘 치 ${some}섬)`); T.ask = { ...T.ask, wheat: 2 }; O.ask = { ...O.ask, wheat: 20 }; const broke = sale(0, 10); t.check(broke >= 2, `금고에 10닢뿐인 굶는 마을도 흥정해서 ${broke}섬을 산다 (한 섬 20닢 하던 마을)`); for (const [x, f, g] of keep) { x.food = f; x.treasury = g; }
       rich.gold = rich2.gold = pal.gold = 50; const pr = G.finishWork(W, null, { ...A.worksOf("priest").find((x) => x.id === "bless"), who: rich.id }, [0.8, 0.8, 0.8], null, T);
       t.check(pr.text.includes(rich.name), `내가 맡은 일은 시작할 때의 손님으로 끝난다: ${pr.text}`);
       for (const [x, g] of golds) x.gold = g;
+    } },
+    { id: "towertax", name: "마탑 세금: 철이 바뀌면 왕이 마을 금고의 남는 돈에서 떼어 모든 탑에 보낸다. 몫은 왕의 됨됨이가 정하고 마왕군이 내려오면 두 배 (docs/ECONOMY.md 17)", run(t) {
+      const W = t.w, D = A.DPS, T = W.towns[t.town()]; A._.ensureRulers(W); G.ensureTowerLords(W);
+      const N = W.nations[T.nation], k = N && W.npcs[N.ruler]; if (!k || !k.alive) return t.check(false, "왕이 있다");
+      const war0 = W.war.active, rate = (b, kd, g) => { Object.assign(k.traits, { bravery: b, kindness: kd, greed: g }); return A.towerTax(W, T.nation); };
+      W.war.active = false; const hi = rate(0.9, 0.9, 0.1), lo = rate(0.1, 0.1, 0.9); W.war.active = true; const wr = rate(0.5, 0.5, 0.5); W.war.active = false; const pc = rate(0.5, 0.5, 0.5);
+      t.check(hi > pc && pc > lo && lo >= 0, `용감하고 너그러운 왕은 많이, 욕심 많은 왕은 적게 (${Math.round(hi * 100)}% · ${Math.round(pc * 100)}% · ${Math.round(lo * 100)}%)`);
+      t.check(Math.abs(wr - pc * 2) < 1e-9, "마왕군이 내려오면 두 배");
+      const L = W.alive().filter((x) => x.towerLord), P = W.alive().filter((x) => x.towerApprentice), folk = [...L, ...P]; t.check(L.length > 0, `탑주 ${L.length} · 수습 ${P.length}`);
+      for (const x of Object.values(W.towns)) Object.assign(x, { treasury: 0, tSeen: 0, tOut: 0, worksPot: 0, worry: false, food: 1e4 }); Object.assign(T, { treasury: 3000, tSeen: 2900 });
+      const g0 = folk.map((x) => x.gold), m0 = A.worldMoney(W); W.day = Math.ceil((W.day + 1) / D) * D; A.treasuryDay(W);
+      const got = folk.map((x, i) => x.gold - g0[i]), sum = got.reduce((a, b) => a + b, 0);
+      t.check(Math.abs(sum - (sum + T.worksPot) * pc) < 0.1 && got.every((v) => v > 0), `곡식 값 · 공사 돈을 치르고 남은 돈의 ${Math.round(pc * 100)}%, ${Math.round(sum)}닢을 모든 탑이 나눈다`); t.check(!P.length || Math.abs(got[0] - got[L.length] * 2) < 1e-6, "탑주가 두 몫, 수습이 한 몫");
+      t.check(Math.abs(A.worldMoney(W) - m0) < 1e-6, "세상의 돈은 늘지도 줄지도 않는다");
+      const ev = W.events.filter((e) => e && e.kind === "tower_tax").pop(); t.check(ev && ev.actor === k.id && folk.some((x) => x.mem.some((m) => m.e === ev.id)), ev && ev.text);
+      const r0 = N.ruler; N.ruler = null; t.check(A.towerTax(W, T.nation) === 0, "왕이 없으면 걷지 않는다"); N.ruler = r0; W.war.active = war0;
+    } },
+    { id: "tailorway", name: "재봉사의 두 길: 야망이 크고 이름난 사람은 비싼 옷을 부자에게, 아닌 사람은 싼 옷을 많이. 안 팔리면 길을 바꾼다 (docs/ECONOMY.md 17)", run(t) {
+      const W = t.w, T = W.towns[t.town()], O = Object.values(W.towns).find((x) => !x.fallen && x !== T), rr = W.rng.next;
+      for (const x of W.alive()) { delete x.fine; if (x.controller !== "player" && x.job === "tailor") A.setJob(x, "farmer"); if (x.controller !== "player") { x.gold = 0; x.wear = 0; } }
+      const add = (town, job, gold, tr) => { const n = W.spawn(town, { race: "human", job, ageYears: 30 }); Object.assign(n, { gold, spouse: null, ill: null, dream: null, fame: 0, wear: 0 }); Object.assign(n.traits, { ambition: 0.5, greed: 0.5, kindness: 0.5 }, tr); return n; };
+      const star = add(O.id, "tailor", 0, { ambition: 0.9 }), kind = add(T.id, "tailor", 0, { ambition: 0.1, greed: 0.1, kindness: 0.9 }), rich = add(T.id, "farmer", 400, { ambition: 0.8 }), mid = add(T.id, "farmer", 60), poor = add(T.id, "farmer", 5);
+      star.fame = 25; W.rng.next = () => 0.01; A._.tailorWay(W, star); A._.tailorWay(W, kind); t.check(star.fine && !kind.fine, "야망이 크고 이름난 재봉사는 이름을 건 옷, 욕심 없는 재봉사는 싼 옷");
+      const m0 = A.worldMoney(W), g0 = rich.gold, ok = A._.fineClothes(W, rich), v = g0 - rich.gold; W.rng.next = rr;
+      t.check(ok && v >= 12 && Math.abs(star.gold - v) < 1e-6 && Math.abs(A.worldMoney(W) - m0) < 1e-6, `부자는 옷이 멀쩡해도 다른 마을 재봉사에게 ${v}닢짜리 옷을 맞춘다`); t.check(!A._.fineClothes(W, poor) && poor.gold === 5, "가난한 사람은 찾지 않는다");
+      G.tailorLines(W); const d = G.designOf(Object.values(rich.dz || {})[0], W), ev = W.events.filter((e) => e && e.kind === "dressed" && e.actor === rich.id).pop();
+      t.check(d && d.fine && d.line === star.id && d !== G.tailorLine(W, star) && ev && ev.text.includes(`${v}닢`), ev && ev.text);
+      rich.gold = 400; rich.today = null; star.fame = 0; const g1 = rich.gold; A._.fineClothes(W, rich); t.check(g1 - rich.gold < v, `이름이 없으면 덜 받는다 (${v} → ${g1 - rich.gold}닢)`);
+      const buys = (maker) => { mid.gold = 200; mid.wear = 2.3; mid.today = null; const other = maker === star ? kind : star; maker.town = T.id; other.town = O.id; W.rng.next = () => 0.5; A.wearDay(W); W.rng.next = rr; return mid.wear === 0; };
+      t.check(buys(kind) && !buys(star), "싼 옷집에서는 덜 해져도 사 입고, 이름을 건 집에서는 해질 때까지 기다린다");
+      star.fineAsk = 40; star.fineSold = 2; A._.tailorWay(W, star); const up = star.fineAsk; t.check(up > 40 && star.fine, `잘 팔리면 값을 올린다 (40 → ${up})`);
+      W.rng.next = () => 0.99; star.fineSold = 0; star.earn30 = star.wayPay = 50; A._.tailorWay(W, star); t.check(star.fineAsk < up && star.fine, "안 팔리면 값을 내린다. 벌이가 전만 하면 그대로 짓는다"); star.earn30 = 20; A._.tailorWay(W, star); W.rng.next = rr; t.check(!star.fine, "전보다 벌이가 못하면 싼 옷으로 돌아간다");
+      t.check(W.events.filter((e) => e && e.kind === "tailor_way" && e.actor === star.id).length === 2, W.events.filter((e) => e && e.kind === "tailor_way").pop().text);
     } },
     { id: "wear", name: "닳기: 옷 · 괭이 · 집이 닳고, 닳으면 재봉사 · 대장장이 · 목수에게 값을 치러 바꾸고 고친다. 플레이어 옷도 닳는다 (지시서 025)", run(t) {
       const W = t.w, town = t.town(), p = t.p();
@@ -2399,7 +2432,7 @@
       for (const x of ppl) { delete x.dz; x.wear = 3; x.gold = 500; }
       A.wearDay(W);
       t.check(ppl.some((x) => x.clothBy !== undefined), "재봉사에게 옷을 사면 누가 지었는지 남는다");
-      for (const x of ppl) x.clothBy = tl.id;
+      for (const x of ppl) { x.clothBy = tl.id; delete x.clothFine; }
       const f0 = tl.fame || 0, e0 = W.events.length;
       G.tailorLines(W);
       const d = G.designOf(ppl[0].dz && Object.values(ppl[0].dz)[0], W);

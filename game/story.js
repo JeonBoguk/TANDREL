@@ -97,7 +97,7 @@
       });
   }
   /** 우리 동네 단신: 내가 사는 마을과 지금 있는 마을의 작은 삶의 소식 */
-  const LOCAL = new Set(["lovers", "rejected", "friendship", "birth", "travel", "help", "gift", "quarrel", "reconcile", "dream_start", "dream_done", "dream_lost", "career",
+  const LOCAL = new Set(["lovers", "rejected", "friendship", "birth", "travel", "help", "gift", "quarrel", "reconcile", "dream_start", "dream_done", "dream_lost", "career", "tailor_way", "tower_tax",
     "arrival", "festival", "feast", "adulthood", "marriage", "treasure", "caught", "enlist", "return", "injury", "plague_heal", "bandits_beaten"]);
   function localNews(w, since, skip) {
     const p = w.player, towns = new Set([p.home, p.town]), out = [], seen = new Set();   // 같은 문장은 한 번만
@@ -124,7 +124,7 @@
     if (A.CONTENT.eventKinds[kind]) return A.CONTENT.eventKinds[kind];
     if (["war_start", "victory", "fall", "raid", "liberation", "node_taken", "node_lost", "oracle", "hero", "refuse", "deed", "fallen", "return"].includes(kind)) return "전황";
     if (["murder", "exile", "caught", "duel", "revenge", "arrest", "assault", "report"].includes(kind)) return "사건·사고";
-    if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind", "land_buy", "land_sell", "land_rent", "land_heir", "land_fallow", "union_found", "union_end", "union_head", "union_help", "debt", "debt_paid", "debt_late", "debt_default", "hire", "hire_end", "hand_out"].includes(kind)) return "살림·장사";
+    if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind", "land_buy", "land_sell", "land_rent", "land_heir", "land_fallow", "union_found", "union_end", "union_head", "union_help", "debt", "debt_paid", "debt_late", "debt_default", "hire", "hire_end", "hand_out", "tailor_way", "tower_tax"].includes(kind)) return "살림·장사";
     return "사람들";
   }
   function afterTick(w) { matchTick(w); loveTick(w); checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); dreamTick(w); levyTick(w); farmChores(w); choreTick(w); earlyVisits(w); }
@@ -1338,6 +1338,7 @@
     if ((wk === "비" || wk === "폭풍") && J.workplace === "fields") c.push({ text: "비가 와서 밭일이 영 안 돼요. 그래도 물 줄 걱정은 없네요.", cue: null });
     const short = Object.keys(t.short || {}).filter((id) => t.short[id] >= 3 && A.worksOf(n.job).some((x) => x.gives && x.gives[id]));
     if (short.length) c.push({ text: `요즘 ${jo(G.ITEMS[short[0]] ? G.ITEMS[short[0]].name : "물건", "이/가")} 동나서 다들 찾아요. 만드는 손이 모자라네요.`, cue: { kind: "short", item: short[0] } });
+    if (n.job === "tailor") c.push({ text: n.fine ? "제 이름을 걸고 짓는 옷이에요. 다른 마을에서도 맞추러 와요." : "싸게 많이 지어 팔아요. 옷은 누구나 입어야 하니까요.", cue: null });   /* 재봉사마다 고른 길 (docs/ECONOMY.md 17) */
     if (n.fatigue > 0.7) c.push({ text: "오늘은 좀 지쳤어요. 일찍 들어가 쉬려고요.", cue: { kind: "parcel" } });
     const baseCue = n.job === "cook" && w.season === "여름" ? { kind: "fetch", item: "berry", n: 4, why: "시원한 디저트에 올릴 산딸기가 모자라요." }
       : n.job === "cook" && w.season === "겨울" ? { kind: "fetch", item: "meat", n: 3, why: "추운 날 스튜에 넣을 고기가 늘 모자라요." }
