@@ -77,10 +77,17 @@
     const C = A.CONTENT.crests, out = {}, usedF = new Set(), usedC = new Set();
     const pick = (arr, used, key) => { const free = used ? arr.filter((x) => !used.has(x)) : arr, pool = free.length ? free : arr, v = pool[Math.floor(seedRand(seed, key) * pool.length)]; if (used) used.add(v); return v; };
     for (const id of [...nids].sort()) {
-      const field = pick(C.fields, usedF, id + ":f"), n = parseInt(field.slice(1), 16), lum = (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
+      const field = pick(C.fields, usedF, id + ":f"), n = parseInt(field.slice(1), 16); C.fields.forEach((f) => { if (A.nearHue(f, field)) usedF.add(f); });   /* 깃발은 멀리서 빛깔로 알아본다: 비슷한 색은 함께 쓰지 않는다 */
+      const lum = (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
       out[id] = { field, trim: pick(lum > 0.36 ? C.trims : C.trims.slice(0, 3), null, id + ":t"),   /* 검은 그림은 밝은 바탕에만 */ shape: pick(C.shapes, null, id + ":s"), pattern: pick(C.patterns, null, id + ":p"), charge: pick(C.charges, usedC, id + ":c") };
     }
     return out;
+  };
+  A.nearHue = (a, b) => { const v = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), x = v(a), y = v(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 60; };
+  /** 이 세계 어느 나라의 문장. 처음부터 있던 나라들은 시작 화면의 깃발 그대로, 뒤에 세운 나라는 그들과 겹치지 않는 빛깔로 */
+  A.crestIn = function (w, nid) {
+    const old = Object.values(w.nations).filter((n) => !n.since).map((n) => n.id), base = A.crestsOf(w.seed, old); if (base[nid]) return base[nid];
+    const c = A.crestsOf(w.seed, [nid])[nid], clash = (f) => Object.values(base).some((x) => A.nearHue(x.field, f)); return clash(c.field) ? { ...c, field: A.CONTENT.crests.fields.find((f) => !clash(f)) || c.field } : c;
   };
   /** 마을 휘장 그림: 마을 정의의 sigils 가운데 시드로 하나, 없으면(세계에서 세운 마을) 가장 많은 일로 */
   A.sigilOf = function (seed, town) {
@@ -691,7 +698,7 @@
       dream_done: "사람들", dream_lost: "사람들", dream_start: "사람들", feast: "사람들",
       engaged: "사람들", burial: "사람들", rite_off: "사람들", build_start: "마을 소식", build_done: "마을 소식", town_dev: "마을 소식", herd_lost: "사건·사고", herd_born: "마을 소식", apprentice_done: "사람들",
       ill: "사람들", care: "사람들", retire: "사람들", support: "사람들", estate: "살림·장사",
-      ties: "전황", border_clash: "전황", envoy: "전황", natwar_start: "전황", conquest: "전황", natwar_repelled: "전황", natwar_peace: "전황", natwar_truce: "전황", truce_refused: "전황", lord_watch: "전황", mediate: "전황", skirmish: "전황", served: "사람들", dodge: "사람들", desert: "사람들", chief: "마을 소식",
+      ties: "전황", border_clash: "전황", envoy: "전황", natwar_start: "전황", conquest: "전황", natwar_repelled: "전황", natwar_peace: "전황", natwar_truce: "전황", post_taken: "전황", refuge: "전황", supply: "전황", truce_refused: "전황", lord_watch: "전황", mediate: "전황", skirmish: "전황", served: "사람들", dodge: "사람들", desert: "사람들", chief: "마을 소식",
       nation_founded: "전황", follow_founder: "사람들", granary_open: "마을 소식", food_aid: "살림·장사", food_worry: "마을 소식", job_born: "살림·장사", founding: "전황",
     },
   });

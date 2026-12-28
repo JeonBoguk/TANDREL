@@ -504,6 +504,7 @@ const pick1 = (arr) => arr[Math.floor(Math.random() * arr.length)];
 function nearestNPC(r) { let best = null, bd = r; for (const { n, k } of G.visibleNPCs(W)) { const d = Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y); if (d < bd) { bd = d; best = n; } } return best; }
 function nearPlace() {
   const px = W.ppos.x, py = W.ppos.y, t = G.townAt(px, py);
+  const wp = G.warPosts(W).find((q) => q.kind === "post" && Math.hypot(q.x + 1 - px, q.y + 1 - py) < 2.2); if (wp) return wp;
   const st = G.stationPlaces(W).find((p) => Math.hypot(p.x + 0.5 - px, p.y + 0.5 - py) < 1.6);
   if (st) return st;
   const inB = G.insideBuilding(W);
@@ -638,6 +639,9 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
   if (G.devSignAt(W, tx, ty) || G.monumentAt(W, tx, ty) || (G.restAt(W, tx, ty) || []).length) return { snap: true, label: "읽기", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty), [tx, ty]) };
   if (G.stallAt(W, tx, ty)) return { snap: true, label: G.stallOpen(W) ? "장 보기" : "노점", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty), [tx, ty]) };
   if (o === G.O.SIGN) { const pl = G.MAP.places.find((q) => q.kind === "fields" && Math.abs(q.x - tx) <= 2 && Math.abs(q.y - ty) <= 2); if (pl) return { snap: true, label: "밭 보기", at: [tx + 0.5, ty + 0.5, 22], run: () => menuAt(pl) }; }
+  const wp = G.warPosts(W).find((q) => Math.abs(wx - q.x - 1) < 1.2 && wy > q.y - (q.kind === "post" ? 2.4 : 0.6) && wy < q.y + 1.2);   /* 국경 초소 · 불탄 자리 */
+  if (wp) return wp.kind === "post" ? { label: wp.name, at: [wp.x + 1, wp.y + 1, 56], run: () => menuAt(wp) }
+    : { label: "살펴보기", at: [wp.x + 1, wp.y + 1, 28], run: () => goDo(wp.x + 1, wp.y + 2, 2, () => toast(`${A.jo(A.nationName(W, wp.a), "과/와")} ${A.jo(A.nationName(W, wp.b), "이/가")} 싸운 자리다. ${W.ago(wp.end)} 불탔다.`)) };
   if (o === G.O.TENT) { const pl = G.placeOf(G.FRONT, "camp"); if (pl) return { snap: true, label: "진지", at: [tx + 0.5, ty + 0.5, 26], run: () => menuAt(pl) }; }
   const fm = (e.farm || {})[tx + "," + ty], useHere = (label) => ({ label, at: [tx + 0.5, ty + 0.5, 16], run: () => goDo(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) });
   if (item === "hand") {
@@ -1068,7 +1072,7 @@ function renderMenu() {
   }
   const inv = pl.kind === "house" ? G.inviteAt(W, G.MAP.buildings[pl.b]) : null;
   const name = pl.kind === "inn" && p.home === pl.town ? "내 집" : inv ? `${W.npcs[inv.to].name}의 집` : pl.kind === "house" ? "주민의 집" : pl.name;
-  const placeIcon = window.itemIcon({ tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "bread", fields: "wheat", camp: "spear", tower: "spell", station: "table", house: "chair" }[pl.kind] || "chair", 44);
+  const placeIcon = window.itemIcon({ tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "bread", fields: "wheat", camp: "spear", post: "spear", tower: "spell", station: "table", house: "chair" }[pl.kind] || "chair", 44);
   let opts;
   if (bmenu.pick === "board") {
     const list = (G.ext(W).board || {})[pl.town] || [];
@@ -1106,7 +1110,7 @@ function renderMenu() {
       opts.push(h("button", { class: "opt", type: "button", onclick: () => { closeMenu(); openTalk(n.id); } }, h("b", null, `${n.name}에게 말 걸기`), h("span", null, G.activity(W, n))));
     opts.push(h("button", { class: "opt", type: "button", onclick: closeMenu }, h("b", null, "나가기")));
   }
-  const sign = h("div", { class: "sign" }, placeIcon, h("b", null, name), h("small", null, pl.kind === "station" ? "재료를 모아 오면 만들 수 있다" : pl.town ? W.towns[pl.town].name : ""), h("button", { class: "tclose", type: "button", "aria-label": "나가기", onclick: closeMenu }, "×"));
+  const sign = h("div", { class: "sign" }, placeIcon, h("b", null, name), h("small", null, pl.kind === "station" ? "재료를 모아 오면 만들 수 있다" : pl.kind === "post" ? A.nationName(W, pl.side) : pl.town ? W.towns[pl.town].name : ""), h("button", { class: "tclose", type: "button", "aria-label": "나가기", onclick: closeMenu }, "×"));
   if (bmenu.result) talkBox(name, null, null, bmenu.result, false, opts, sign, closeMenu);
   else { const box = $("#talk"); box.className = "talk menuonly"; box.replaceChildren(h("div", { class: "topts" }, sign, h("div", { class: "opts" }, opts))); }
 }
@@ -1896,6 +1900,7 @@ function drawFullMap() {
   for (const m of e.missions) if (!m.done) { const id = m.to ?? m.b ?? m.target ?? m.from; const x = id !== undefined && id !== null ? W.npcs[id] : null; if (x && x.alive && !x.at_war) { const k = G.walkers.get(id); const [tx, ty] = k ? [k.x, k.y] : G.TOWN_POS[x.town]; marks.push({ x: tx, y: ty, color: "#ffd75a", label: x.name }); } }
   if (playing()) for (const f of S.familyList(W, W.player)) if (f.x.alive && !f.x.at_war) { const k = G.walkers.get(f.x.id); const [tx, ty] = k ? [k.x, k.y] : G.TOWN_POS[f.x.town]; marks.push({ x: tx, y: ty, color: "#ff9ac8", label: `${f.rel} ${f.x.name}` }); }
   if (W.war.active) { const c = G.placeOf(G.FRONT, "camp"); marks.push({ x: c.x, y: c.y, color: "#ff6a5a", label: "전선 진지" }); }
+  for (const q of G.warPosts(W)) marks.push({ x: q.x + 1, y: q.y + 0.5, shape: q.kind, color: q.kind === "post" ? A.crestIn(W, q.side).field : null, label: q.i === 1 ? (q.kind === "post" ? "국경 초소" : "싸운 자리") : null });   /* 나라끼리 싸우는 자리와 불탄 자리 */
   if (playing()) for (const [id, k] of G.walkers) { const n = W.npcs[id]; if (!n || !n.alive || k.inside || n.at_war || n === W.player) continue;   /* 바깥에 나와 있는 주민 (색은 하나: 사이를 점 색으로 드러내지 않는다) */
     const f = mapFocus === id; marks[f ? "push" : "unshift"]({ x: k.x, y: k.y, r: f ? 5 : 2.5, color: f ? "#ffd75a" : "#e8e0d0", label: f || following(id) ? n.name : null }); }
   for (const t of G.MAP.places.filter((q) => q.kind === "tower")) marks.push({ x: t.x, y: t.y, color: ((window.MAGIC_EL || {})[t.el] || {}).color || "#c8b8f0", label: t.name });
@@ -1912,7 +1917,7 @@ function winMap() {   /* 두 쪽에 걸친 큰 지도. 왼쪽 가장자리에 �
   return [h("div", { class: "spread full" },
     h("div", { class: "mapfaces" }, h("div", { class: "faint" }, "바깥의 사람"), faces.length ? faces.map((n) => h("button", { class: "facebtn" + (mapFocus === n.id ? " on" : ""), type: "button", title: `${n.name} · ${W.jobName(n)}`, onclick: () => { mapFocus = mapFocus === n.id ? null : n.id; renderWin(); } }, h("span", { class: "pface" }, portraitCanvas(n, 32)), h("span", { class: "fl" }, (following(n.id) ? "★" : "") + n.name))) : h("p", { class: "faint" }, "없다")),
     h("div", { class: "mapbox" }, h("canvas", { id: "fullmap", "aria-label": "전체 지도" }),
-      h("div", { class: "mkeys" }, key("#ffd75a", "나·미션"), key("#7CB7E8", "내 집"), key("#ff9ac8", "가족"), key("#e8e0d0", "주민"), key("#ff6a5a", "전선"))))];
+      h("div", { class: "mkeys" }, key("#ffd75a", "나·미션"), key("#7CB7E8", "내 집"), key("#ff9ac8", "가족"), key("#e8e0d0", "주민"), key("#ff6a5a", "전선"), W.natWar ? [W.natWar.a, W.natWar.b].map((id) => key(A.crestIn(W, id).field, A.nationName(W, id))) : null)))];
 }
 function winRel() {   /* 왼쪽 쪽: 관계도(가족 포함), 오른쪽 쪽: 고른 사람 · 사이 말 한마디 · 이 사이를 만든 일들 */
   if (!playing()) return [h("p", null, "캐릭터가 있어야 관계도가 생긴다.")];

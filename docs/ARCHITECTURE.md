@@ -30,6 +30,7 @@ ui.js      ─ (화면 전체) HUD·창·대화·제목 화면·저장 칸·터�
 - 혼례·장례 `w.rites[{id, kind: wedding|funeral, town, day, hour, a, b, place, text, state, far}]`(`planWedding`·`planFuneral`·`riteDay`·`riteNow`), 풍습 표 `CONTENT.rites`(종족 id → {wedding, funeral}, `byValue`: 문화 가치별). 그 시간엔 삶의 층 할 일 `rite`. 먼 가족은 `going.why = "rite"`로 다니러 온다
 - 새 집 `t.extra[hid]`·공사 `t.build{hid, by, done, need, pot}`(engine `townBuild`·`finishHouse`, 목수는 `settleWork`에서 `buildWork`), 자리 표 game.js `EXTRA_HOUSES`·`houseSlots`(지형으로 정함). 집 번호 목록은 `hidsOf`
 - 전쟁: 마왕 `w.war.lord{greed, cruelty, cunning, pride}`, 마계 `w.realm.wealth`, 왕 `w.nations[id].ruler`(`ensureRulers`), 왕들 기질 `kingsMood`. 평화 중 `peaceDay`(마계 흉년·도발·공물·개전), 전쟁 중 `warDay`(휴전·화친·전선·약탈, 시작한 날 `w.war.since`), 멎음 `endWar`, 마탑 결계 `wardOf`·`wardWill`(지난 철 세금 `n.wardPay`), 함락 `fall`(피난 `n.fled`)·되찾음 `liberate`
+- 전쟁이 생활에 닿는 일(docs/FIGHT_LAYOUT.md 11장 5단계): 나라끼리 전쟁 `w.natWar{a, b, town, from, front, at}`(`at` = 쳐들어간 쪽이 쥔 초소 수, 자리는 game.js `warPosts`), 끝난 전쟁 `w.natWarHist`(불탄 자리), 군량 `w.war.sup{군대: 몫}`(군대 = `camp` 또는 나라 id)와 상자 `t.crate{to, from, at, goods, day, fee}`(`supplyDay`·`crateHour`·`dropCrate`), 다친 병사 돌봄 `n.ill.nursed`(`nurse`·`careDay`), 군장(저장 없이 game.js `armyLook`이 그때그때), 피난 `n.away.why = "refuge"`(`flee`)
 - 배움 `school`(글방, `teacherIn`·`schoolSubject`·`schoolP`), 견습 `n.apprentice{master, since, until}`. 소문 말투 story.js `speak(w, n, text, how)`
 - 주민 행동은 `ACTIONS`(행동 후보)의 효용 점수 + 꿈(`dreams[].bias`) + 성격 가중치로 고른다.
 - 일어난 일은 `w.record(kind, text, {actor, target, town, imp, ...})`로 사건이 되고,

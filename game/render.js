@@ -72,8 +72,9 @@
     // 모자: 직업 모자는 고정이 아니라 후보 가운데 사람마다 (안 쓰는 사람도)
     const hats = HAT_CHOICES[jl.hat || ""], hat = kid ? null : own("hat") !== undefined ? own("hat") : n.role === "hero" ? "circlet" : hats ? hats[Math.floor(hsh(11) * hats.length)] : jl.hat || null;
     const beardOwn = own("beard"), hornOwn = own("horns"), marksOwn = own("marks");
+    const war = G.armyLook ? G.armyLook(n) : null;   /* 전장에 나간 사람은 군장 */
     return {
-      key: `${n.race}|${n.job}|${n.id}|${kid ? 1 : 0}|${old ? 1 : 0}|${n.role || ""}|${isPlayer ? 1 : 0}|${(lk && lk.sig) || ""}|${dzKey}`,
+      key: `${war ? war.war : ""}${n.race}|${n.job}|${n.id}|${kid ? 1 : 0}|${old ? 1 : 0}|${n.role || ""}|${isPlayer ? 1 : 0}|${(lk && lk.sig) || ""}|${dzKey}`,
       skin: lk ? lk.skin : skins[Math.floor(hsh(1) * skins.length)], hair: old ? "#d8d8d2" : lk ? lk.hair : hairs[Math.floor(hsh(2) * hairs.length)],
       style: lk ? lk.style : rl.curly ? "curly" : HAIR_STYLES[Math.floor(hsh(3) * HAIR_STYLES.length)], eye: lk ? lk.eye : ["#2a1e16", "#2b4a7a", "#3d6a3a", "#6a3a1a"][Math.floor(hsh(4) * 4)],
       ears: rl.ears || null, horns: rl.horns ? (lk && lk.hornC) || rl.horns : null, hornShape: hornOwn || rl.hornShape || null, hornColor: (lk && lk.hornC) || rl.hornColor || null,
@@ -84,7 +85,7 @@
       blush: lk && lk.blush !== undefined ? !!lk.blush : hsh(6) < 0.5, player: isPlayer,
       eyeShape: own("eyeShape"), brow: own("brow"), lash: lk && lk.lash !== undefined ? !!lk.lash : undefined, beastPick: own("beast"),
       top: dz && dz.top ? dz.top.base : own("top"), bottom: dz && dz.bottom ? dz.bottom.base : own("bottom"), over: dz && dz.over ? dz.over.base : own("over"), overC: (lk && lk.overC) || null, hatC: (lk && lk.hatC) || null,
-      topD: dz && dz.top, overD: dz && dz.over, bottomD: dz && dz.bottom,
+      topD: dz && dz.top, overD: dz && dz.over, bottomD: dz && dz.bottom, ...war,
     };
   }
   /** 작은 캔버스에 픽셀을 찍고, 마지막에 어두운 외곽선을 두른다 */
@@ -1020,6 +1021,8 @@
           continue;
         }
         const mv = k.rx !== undefined && Math.hypot(k.x - k.rx, k.y - k.ry) > 0.0005 || (k.rx === undefined && !!(k.path && k.path.length)); k.rx = k.x; k.ry = k.y; // 실제로 움직였을 때만 걷는 그림 (멈춘 동안 제자리걸음 하지 않게)
+        if (n.at_war && n.ill && !mv) { items.push({ d: k.y, f: () => this.sickbed(b, n, sx, sy) }); continue; }
+        if (n.away && n.away.why === "refuge" && !mv && !k.inside && A.isAdult(n)) { const im = realmImg("bundle"); if (im) items.push({ d: k.y - 0.05, f: () => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 15, sy, 8, 2, 0, 0, Math.PI * 2); b.fill(); blitFoot(b, im, sx + 15, sy + 1); } }); }   /* 피난 온 사람 곁의 짐수레 */
         items.push({ d: k.y, f: () => this.person(b, n, sx, sy, k.dir, mv || k.fight, false, k.work && !mv && !k.fight ? { work: true } : mv && (k.flee > 0 || k.chase || k.fight) ? { running: true } : undefined) });
       }
       for (const [tid, [cx, cy]] of Object.entries(G.TOWN_POS)) {   // 장날 먼 마을 장수: 그 마을 사람 모습으로 노점 앞에 (몸은 제 마을에 있다)
@@ -1044,6 +1047,15 @@
           if (nd.x < x0 - 4 || nd.x > x1 + 4 || nd.y < y0 - 1 || nd.y > y1 + 6 || !G.realmSeen(w, nd.x, nd.y - 1)) continue;
           const [sx, sy] = this.toBuf(nd.x, nd.y); items.push({ d: nd.y - 0.2, f: () => this.realmNode(b, nd, sx, sy) });
         } }
+      for (const q of G.warPosts(w)) {   /* 국경 초소와 지키는 병사 둘, 싸움이 끝난 뒤의 불탄 자리 */
+        if (q.x < x0 - 4 || q.x > x1 + 4 || q.y < y0 - 2 || q.y > y1 + 6) continue;
+        const [sx, sy] = this.toBuf(q.x + 1, q.y + 1); items.push({ d: q.y + 0.9, f: () => this.warPost(b, w, q, sx, sy) });
+        if (q.kind === "post") G.postGuards(w, q).forEach((g, i) => { const gx = q.x + (i ? 1.9 : -1.7), gy = q.y + 1.5 - (i ? 0 : 0.4), [px, py] = this.toBuf(gx, gy); items.push({ d: gy, f: () => this.person(b, g, px, py, "down", false, false) }); });
+      }
+      if (w.war && w.war.active) {   /* 전선 진지: 치료 천막과 군량 더미 */
+        const c = G.placeOf(G.FRONT, "camp"), put = (k, x, y) => { const im = realmImg(k), [sx, sy] = this.toBuf(x, y); if (im) items.push({ d: y - 0.1, f: () => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy, im.width / RES / 2, 2.5, 0, 0, Math.PI * 2); b.fill(); blitFoot(b, im, sx, sy + 1); } }); };
+        if (c && c.x > x0 - 6 && c.x < x1 + 6 && c.y > y0 - 6 && c.y < y1 + 8) { put("medtent", c.x + 0.5, c.y - 1); if ((w.war.sup || {}).camp > 0) put("supply", c.x + 4.6, c.y + 1.6); }
+      }
       if (FG && FG.cover) for (const c of FG.cover) {   /* 싸움터 가림막: 바위 · 상자 · 통 · 풀숲 (사람과 함께 앞뒤를 가린다) */
         if (c.hp === 0 || c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 2) continue;
         const [sx, sy] = this.toBuf(c.x, c.y);
@@ -1891,6 +1903,22 @@
       const fc = nd.taken ? ["#38485a", "#526a80", "#7894a6"] : ["#5a4466", "#8a6a94", "#b494b8"], fx = x + hw * 2 - 6, fy = y - (nd.kind === "castle" ? 34 : 20);
       b.fillStyle = "#2a2226"; b.fillRect(fx, fy, 2, 16); b.fillRect(fx + 2, fy, 11, 8); b.fillStyle = fc[1]; b.fillRect(fx + 2, fy + 1, 10, 6); b.fillStyle = fc[2]; b.fillRect(fx + 2, fy + 1, 10, 1); b.fillStyle = fc[0]; b.fillRect(fx + 2, fy + 5, 10, 2);
     }
+    warPost(b, w, q, sx, sy) {
+      const post = q.kind === "post", im = realmImg(post ? "post" : "post_burnt"); if (!im) return;
+      b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy, im.width / RES / 2 + 1, 3, 0, 0, Math.PI * 2); b.fill();
+      blitFoot(b, im, sx, sy + 1); if (!post) return;
+      blitFoot(b, natBanner(w, q.side), sx - 23, sy + 1); blitFoot(b, realmImg("spikes"), sx + 27, sy + 1);
+    }
+    /** 다친 병사: 들것 침상에 누워 얼굴만 내놓는다 */
+    sickbed(b, n, sx, sy) {
+      const im = realmImg("cot"); if (!im || !(ART && ART.personFrame32)) return this.person(b, n, sx, sy, "down", false, false);
+      b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy, 10, 2.5, 0, 0, Math.PI * 2); b.fill();
+      if (this.hover && this.hover.npc === n.id && this.mouse) this.pickRing(b, sx, sy, 12);
+      blitFoot(b, im, sx, sy + 1);
+      const L = lookOf(n, false), spr = person32(n, { ...L, hat: null, key: L.key + "|bed" }, "down", 0), top = spr.height - 1 - 47;   /* 판 88×80: 발끝에서 47픽셀 위가 머리 끝 */
+      b.save(); b.setTransform(1, 0, 0, 1, 0, 0); b.drawImage(spr, spr.width / 2 - 14, top, 28, 25, Math.round(sx * RES) - 14, Math.round((sy + 1) * RES) - im.height, 28, 25);
+      const X = Math.round(sx * RES - im.width / 2), Y = Math.round((sy + 1) * RES) - im.height; b.drawImage(im, 0, 20, im.width, im.height - 20, X, Y + 20, im.width, im.height - 20); b.restore();   /* 이불은 턱까지 덮는다 */
+    }
     /** 관문의 깃발: 장대와 보랏빛 천. 맞을수록 천이 찢겨 짧아지고, 꺾이면 쓰러진 장대 */
     flagPost(b, f, sx, sy) {
       b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy + 1, 6, 2, 0, 0, Math.PI * 2); b.fill();
@@ -2392,8 +2420,12 @@
         const r = full ? 6 : 4;
         ctx.fillStyle = m.color; ctx.strokeStyle = "#3a2a1c"; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(sx - r, sy - 1); ctx.lineTo(sx, sy - r - 2); ctx.lineTo(sx + r, sy - 1); ctx.lineTo(sx + r - 1, sy - 1); ctx.lineTo(sx + r - 1, sy + r); ctx.lineTo(sx - r + 1, sy + r); ctx.lineTo(sx - r + 1, sy - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (m.shape === "post") {   /* 국경 초소: 나라 빛깔 깃발 */
+        ctx.fillStyle = "#f4eedd"; ctx.fillRect(sx - 2, sy - 17, 4, 20); ctx.fillRect(sx, sy - 17, 15, 12); ctx.fillStyle = "#26180f"; ctx.fillRect(sx - 1, sy - 16, 2, 18); ctx.fillStyle = m.color; ctx.fillRect(sx + 1, sy - 16, 13, 10);
+      } else if (m.shape === "ruin") {   /* 싸운 자리: 엇갈린 칼자국 */
+        for (const [col, lw] of [["#f4eedd", 4], ["#8a2f22", 2]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(sx - 4, sy - 4); ctx.lineTo(sx + 4, sy + 4); ctx.moveTo(sx + 4, sy - 4); ctx.lineTo(sx - 4, sy + 4); ctx.stroke(); }
       } else { ctx.fillStyle = m.color; ctx.beginPath(); ctx.arc(sx, sy, m.r || (full ? 4 : 2.5), 0, Math.PI * 2); ctx.fill(); }
-      if (m.label && full) { ctx.font = "700 12px Galmuri11, sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.8)"; ctx.strokeText(m.label, sx, sy - 7); ctx.fillStyle = "#fff"; ctx.fillText(m.label, sx, sy - 7); }
+      if (m.label && full) { ctx.font = "700 12px Galmuri11, sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.8)"; const ly = sy - (m.shape === "post" ? 21 : 7); ctx.strokeText(m.label, sx, ly); ctx.fillStyle = "#fff"; ctx.fillText(m.label, sx, ly); }
     }
     if (w.ppos) {
       const [sx, sy] = pt(w.ppos.x, w.ppos.y);
@@ -2607,6 +2639,16 @@
     for (const k of ks) { const im = new Image(); im.onload = () => { REALMT.img[k] = im; if (++n === ks.length) REALMT.meta = m; }; im.src = `tex/realm/${k}.png`; }
   }).catch(() => {});
   const realmImg = (k) => (REALMT.meta && REALMT.img[k]) || null;
+  /** 장대에 단 나라 깃발: 무늬 없는 깃발의 잿빛 천에 나라 바탕색을 입히고 가운데에 나라 그림을 찍는다 */
+  const natBannerC = {};
+  function natBanner(w, nid) {
+    const k = w.worldId + "|" + nid; if (natBannerC[k]) return natBannerC[k];
+    const im = realmImg("banner_plain"), cr = A.crestIn(w, nid), c = document.createElement("canvas"), rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); c.width = im.width; c.height = im.height;
+    const g = c.getContext("2d"); g.drawImage(im, 0, 0); const D = g.getImageData(0, 0, c.width, c.height), d = D.data, f = rgb(cr.field), cloth = (i) => d[i + 3] && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 22 && d[i] > 90;
+    for (let i = 0; i < d.length; i += 4) if (cloth(i)) { const v = d[i] / 178; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, Math.round(f[j] * v)); }
+    g.putImageData(D, 0, 0); chargeAt((x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); }, null, cr.charge, 7, 16, cr.trim, shade(cr.field, -0.4));
+    return (natBannerC[k] = c);
+  }
   /* 들판 동물 · 마수 시트 (tools/art_bld/beast_gen.py): 칸 넷(0 서기 · 1 움직임 · 2 예고 · 3 덮치기), 털빛 v벌({이름}_1.png …) */
   const BEASTT = { img: {}, meta: null };
   if (typeof fetch !== "undefined" && typeof Image !== "undefined") fetch("tex/beast/beast.json").then((r) => r.json()).then((m) => {

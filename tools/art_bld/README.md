@@ -18,6 +18,8 @@ game/tex/bld/kind/*.png (집 둘·여관·주점·대장간·신전·길드·시
 `ART_WORK=<작업 폴더> python realm_gen.py gen` → `ORDER=…(덩어리 차례대로 이름, 남는 것은 skip) python realm_gen.py cut` → `python refine.py <작업>/snap <작업>/refined realm` → `KEEP_SNAP=gate,fort,castle,banner_foe,banner_ours,stake_broken,bones python realm_gen.py final`. 결과는 game/tex/realm/.
 격자 다듬기 결과가 아래 · 오른쪽으로 밀려 나와 그 자리에서 떼면 성 가장자리가 잘렸다: 이번엔 모두 다듬기 전 그림(KEEP_SNAP)을 썼다. 보랏빛 깃발이 지워지지 않게 마젠타는 r·b > 190, g < 90만 바탕으로 보고, 가장자리에 남은 마젠타 섞인 테는 먹색(#2a2226)으로 바꿨다.
 
+국경 초소 · 치료 천막 · 군량 더미 · 침상 · 피난 수레는 `war_gen.py`(같은 길, 자를 때 차례는 파일 머리의 ORDER). 나라 깃발은 무늬 없는 `banner_plain`에 화면이 나라 빛깔과 그림을 입힌다. 초소처럼 폭이 좁은 그림은 가장자리에 바탕색이 번져, 마지막에 나무 외곽선 빛으로 바꾼다.
+
 마계 바위 · 장식은 `realm_deco_gen.py`(같은 길, 작업 폴더만 다름). `final`이 game/tex/realm/realm.json에 r_* 이름으로 더한다. 이번에도 KEEP_SNAP으로 다듬기 전 그림을 썼다.
 
 마왕군 식구는 `realm_roster_gen.py gen|cut soldiers|officers`. 마수와 들판 동물은 `beast_gen.py gen|cut <이름>` 뒤 `pub`. 들판은 B 시안 + 마을 사람, 마수는 간부 · 마왕 원본(ART_REF)을 기준으로. 한 장에 네 칸(서기 · 움직임 · 예고 · 덮치기). 눈 · 부리 같은 작은 색은 줄일 때 남기고, 토끼 · 닭은 몸 색만 바꾼 털빛 여러 벌(VARIANTS)을 쓴다.

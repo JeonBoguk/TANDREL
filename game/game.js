@@ -870,7 +870,7 @@
     if (MAP.solid[i] >= 0) return interiorWalkable(w, MAP.buildings[MAP.solid[i]], x, y);
     const o = objAt(w, x, y);
     if (o === O.GATE) return gateOpen(w, gateTown(x, y));   // 우리 문: 열려 있을 때만 지나간다
-    return !BLOCK_OBJ.has(o);
+    return !BLOCK_OBJ.has(o) && !warBlock(w, x, y);
   }
   /* ---------------------------------------------------------------- 우리 문 (docs/RANCH.md 4-1): 플레이어만 연다. 열어 두면 가축이 빠져나간다 */
   const gateTown = (x, y) => { for (const [t, P] of Object.entries(MAP.pens || {})) if (P.gx === x && P.gy === y) return t; return null; };
@@ -1550,6 +1550,52 @@
    * 시간은 그대로 흐른다(현실 1초 = 게임 1분). 저장하지 않는다(불러오면 싸움은 없던 일) */
   let fight = null;
   const FS = { arrow: 6, bullet: 13, fireball: 4, ember: 3.5, shard: 8, blade: 6, shade: 7, seek: 4, web: 5.5 };
+  /* 국경 초소 (docs/FIGHT_LAYOUT.md 11장 5단계): 나라끼리 싸우는 길 옆에 셋. 주인은 전선을 따라 바뀌고(natWar.at), 싸움이 끝나면 한 해 동안 불탄 자리로 남는다.
+   * 자리는 지도만 보고 정해서 언제 물어도 같다. 초소 하나 = 가로 두 칸 (x, y)와 (x + 1, y) */
+  const postC = { spots: {}, list: [] };
+  function postSpots(w, N) {
+    const key = `${w.worldId}|${N.from}|${N.town}|${MAP.sig}`; if (postC.spots[key]) return postC.spots[key];
+    const tree = new Set([O.OAK, O.PINE, O.APPLE]), land = new Set([T.GRASS, T.FLOOR, T.SAND, T.WASTE]), out = [];
+    const all = (x, y, dx0, dx1, dy0, dy1, f) => { for (let dy = dy0; dy <= dy1; dy++) for (let dx = dx0; dx <= dx1; dx++) if (!MAP.inb(x + dx, y + dy) || !f(MAP.I(x + dx, y + dy))) return false; return true; };
+    const flat = (i) => MAP.solid[i] < 0 && !BLOCK_OBJ.has(MAP.obj[i]) && land.has(MAP.tile[i]);
+    const free = (x, y, k) => !townAt(x, y) && all(x, y, -3, 4, -2, 1, flat) && out.every((q) => dist(q[0], q[1], x, y) > 10) && (k < 1 || all(x, y, -1, 2, 2, 4, flat)) && (k < 2 || all(x, y, -4, 5, 2, 7, (i) => !tree.has(MAP.obj[i])));
+    for (const [px, py, ux, uy] of A.postPoints(w, N)) {   /* 길에서 세 칸 비켜선 데서부터 가까운 차례로: 앞이 트이고 나무가 가리지 않는 곳(2) → 앞이 트인 곳(1) → 설 수만 있는 곳(0) */
+      const bx = Math.round(px - uy * 3), by = Math.round(py + ux * 3), near = (k, R) => { for (let r = 0; r <= R; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && free(bx + dx, by + dy, k)) return [bx + dx, by + dy]; return null; };
+      out.push(near(2, 12) || near(1, 30) || near(0, 30) || [bx, by]);
+    }
+    return (postC.spots[key] = out);
+  }
+  function warPosts(w) {
+    const N = w && w.natWar, H = (w && w.natWarHist) || [], C = postC; if (!N && !H.length) return [];
+    if (C.w === w && C.N === N && C.at === (N && N.at) && C.h === H.length && C.d === w.day && C.s === MAP.sig) return C.list;
+    const list = [];
+    if (N && N.from) postSpots(w, N).forEach(([x, y], i) => { const mine = i < N.at; list.push({ kind: "post", i, x, y, name: A.postName(w, N, i), side: mine ? N.a : N.b, town: mine ? N.from : N.town }); });
+    for (const h of H) if (h.from && w.day - h.end < 120) postSpots(w, h).forEach(([x, y], i) => { if (!list.some((q) => dist(q.x, q.y, x, y) < 3)) list.push({ kind: "ruin", i, x, y, name: "불탄 초소", a: h.a, b: h.b, end: h.end }); });
+    return Object.assign(C, { w, N, at: N && N.at, h: H.length, d: w.day, s: MAP.sig, list }).list;
+  }
+  /** 싸움이 세운 것이 선 칸: 초소 · 불탄 자리, 진지의 치료 천막 */
+  function warBlock(w, x, y) {
+    if (warPosts(w).some((q) => { const k = q.kind === "post" ? 1 : 0; return y === q.y && x >= q.x - k && x <= q.x + 1 + k; })) return true;   /* 초소 곁의 깃발 · 가시 울타리까지 */
+    const c = w && w.war && w.war.active && TOWN_POS[FRONT]; return !!c && y === c[1] - 19 && Math.abs(x - c[0]) <= 1;
+  }
+  /** 초소를 지키는 병사 둘의 모습 (그 나라 사람을 본뜬다) */
+  function postGuards(w, q) { const k = `${w.worldId}|${q.side}|${q.i}|${w.day}`; if (q.guards && q.gk === k) return q.guards; q.gk = k; return (q.guards = [0, 1].map((i) => soldierLook(w, q.side, q.i * 5 + i, false))); }
+  /** 그 군대에 짐을 부릴 곳: 마왕과 싸우는 군대는 전선 진지, 나라 군대는 맨 앞의 제 초소 (다 빼앗겼으면 모이는 마을의 길드) */
+  function armySpot(w, id) {
+    if (id === "camp") return w.war.active ? placeOf(FRONT, "camp") : null;
+    const N = w.natWar; if (!N || ![N.a, N.b].includes(id)) return null;
+    return warPosts(w).find((q) => q.kind === "post" && q.i === (id === N.a ? N.at - 1 : N.at)) || placeOf(A.frontTown(N, id), "guild");
+  }
+  const spotName = (w, q) => (q.kind === "guild" ? `${w.towns[q.town].name} 길드` : q.name);
+  /** 싸우지 않는 사람도 거들 일: 군량 나르기 · 부리기, 먹을거리 넘기기 (길드 · 진지 · 초소) */
+  function armyMenu(w, pl, add) {
+    const e = ext(w), same = (q) => !!q && q.kind === pl.kind && q.town === pl.town && q.i === pl.i, m = (e.missions || []).find((x) => !x.done && x.type === "supply"), c = pl.kind === "guild" && w.towns[pl.town].crate;
+    if (m && same(armySpot(w, m.crate.to))) add({ id: "supply:drop", label: "군량 부리기", min: 20, e: 4, hint: m.what });
+    const to = c && armySpot(w, c.to);
+    if (to && !same(to)) add({ id: "supply:take", label: `군량 나르기 (금화 ${c.fee})`, min: 10, e: 3, hint: `${A.cargoText(c.goods)} · ${spotName(w, to)}까지`, ok: !m, why: "이미 나르는 군량이 있다" });
+    const id = pl.kind === "camp" ? "camp" : natSide(w); if (!id || !same(armySpot(w, id))) return;
+    for (const k of Object.keys(e.inv)) if (e.inv[k] > 0 && ITEMS[k] && (ITEMS[k].food || k === "wheat")) { const q = A.armyBuy(w, id, k, e.inv[k], true); add({ id: "army:" + k, label: `${ITEMS[k].name} ${q.n || e.inv[k]}개 넘기기 (금화 ${(q.n || e.inv[k]) * q.price})`, min: 5, e: 0, hint: "군량으로 넘긴다", ok: q.n > 0, why: "금고가 비었다" }); }
+  }
   /** (x, y) 가까이에서 둘레가 트인 빈 땅 (싸움터 자리) */
   function openGround(w, x, y) {
     const open = (cx, cy) => { let k = 0; for (let dy = -4; dy <= 4; dy++) for (let dx = -5; dx <= 5; dx++) if (walkable(w, cx + dx, cy + dy) && !townAt(cx + dx, cy + dy)) k++; return k; };
@@ -1567,17 +1613,47 @@
     const ch = ensureChain(w);
     if (kind === "assault") { const nd = ch && ch.nodes[ch.at]; if (nd) return walkable(w, Math.floor(nd.x), Math.floor(nd.y + 4)) ? [nd.x + 0.5, nd.y + 4] : openGround(w, nd.x, nd.y + 4); const c = placeOf(FRONT, "camp"); return openGround(w, c.x, c.y - 12); }   /* 치러 갈 다음 거점 앞 */
     if (kind === "defend") { const nd = ch && ch.at > 0 && ch.nodes[ch.at - 1]; if (nd) return walkable(w, Math.floor(nd.x), Math.floor(nd.y - 5)) ? [nd.x + 0.5, nd.y - 5] : openGround(w, nd.x, nd.y - 5);   /* 우리 거점의 마계 쪽(북쪽): 적은 더 깊은 마계에서 온다 */ const T = TOWN_POS[FRONT]; return openGround(w, T[0], T[1] - 8); }   /* 지킬 곳: 마지막에 얻은 거점, 없으면 국경 마을 목책 앞 */
-    const N = w.natWar, T = TOWN_POS[N.town], foeNat = natSide(w) === N.a ? N.b : N.a;
+    const N = w.natWar, T = TOWN_POS[N.town], foeNat = natSide(w) === N.a ? N.b : N.a, q = warPosts(w).find((x) => x.kind === "post" && x.i === Math.min(N.at, 2));
+    if (q) return openGround(w, q.x + 1, q.y + 5);   /* 지금 다투는 초소 앞 */
     const ft = Object.values(w.towns).filter((t) => t.nation === foeNat && TOWN_POS[t.id]).map((t) => TOWN_POS[t.id]);
     const [fx0, fy0] = ft.length ? ft.reduce((a, b) => (Math.hypot(b[0] - T[0], b[1] - T[1]) < Math.hypot(a[0] - T[0], a[1] - T[1]) ? b : a)) : [T[0], T[1] - 40];
     const d = Math.hypot(fx0 - T[0], fy0 - T[1]) || 1, ux = (fx0 - T[0]) / d, uy = (fy0 - T[1]) / d; // 적의 나라 쪽으로 마을 밖 들판
     return openGround(w, T[0] + ux * 18, T[1] + uy * 18);
   }
   /** 싸움에 나설 사람 모습: 적 나라 사람(없으면 아무 어른)을 본뜬다. 마왕군은 보랏빛 살결의 마물 */
+  /* 군장: 전장에 나간 사람은 제 옷과 연장을 두고 나라가 준 것을 입고 든다. 옷 도안(designOf)과 같은 꼴이라 모든 몸짓에 그대로 입혀진다.
+   * 싸움이 일인 사람은 사슬 갑옷에 나라 빛깔 겉옷(깃발의 가름 무늬), 불려 온 사람은 누비옷(빛깔은 제각각, 더러는 나라 빛깔로 물들인 것)에 창, 전투 마법사는 로브 그대로 지팡이, 사람을 고치는 이는 책이나 물약 */
+  const QUILTS = [["#cdb88f", "#ad966c", "#dccaa4"], ["#b79a72", "#957a55", "#c9ae87"], ["#a9a184", "#878063", "#bfb799"], ["#9c8a78", "#7b6b5b", "#b2a08d"]], armyD = {};
+  const tone = (hex, k) => "#" + [1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(k < 0 ? parseInt(hex.slice(i, i + 2), 16) * (1 + k) : parseInt(hex.slice(i, i + 2), 16) + (255 - parseInt(hex.slice(i, i + 2), 16)) * k))).toString(16).padStart(2, "0")).join("");
+  function armyDesign(w, nid, v) {   /* v: 누비옷 빛깔 0~3 · 4는 나라 빛깔, 사슬 갑옷은 -1 */
+    const key = `${w.worldId}|${nid}|${v}`; if (armyD[key]) return armyD[key];
+    const cr = A.crestIn(w, nid), mail = v < 0, base = mail ? ["#9aa0aa", "#7d838e", "#b4bac4"] : QUILTS[v] || [tone(cr.field, 0.3), tone(cr.field, 0.05), tone(cr.field, 0.45)];
+    const cell = (i, j, H) => {
+      const on = i >= 5 && i <= 14, belt = Math.round(H * 0.56);
+      if (j === belt && i >= 4 && i <= 15) return i === 9 || i === 10 ? 6 : 5;   // 허리띠와 고리
+      if (mail && on && j >= 1) {
+        if (i === 5 || i === 14 || j >= H - 2) return 4;
+        return (cr.pattern === "chief" && j <= 5) || (cr.pattern === "pale" && (i === 9 || i === 10)) || (cr.pattern === "bend" && Math.abs((i - 5) * 1.6 - j) < 1.3) ? 4 : 3;
+      }
+      if (mail) return (i + j * 2) % 4 === 0 ? 1 : (i + j) % 2 ? 0 : 2;
+      if ((j <= 1 && i >= 4 && i <= 15) || j >= H - 2) return 3;
+      const o = ((j >> 2) % 2) * 2; return i % 4 === o || j % 4 === 3 ? 1 : i % 4 === o + 1 ? 2 : 0;
+    };
+    const grid = (H) => { let s = ""; for (let j = 0; j < H; j++) for (let i = 0; i < 20; i++) s += cell(i, j, H); return s; };
+    return (armyD[key] = { base: "tunic", cols: [...base, cr.field, cr.trim, "#5a4030", "#c8a45a"], f: grid(23), fw: 20, fh: 23, b: grid(25), bw: 20, bh: 25, field: cr.field });
+  }
+  /** 전장에 나간 사람의 차림 (그림이 lookOf에서 겹쳐 쓴다). 전장에 있지 않으면 null */
+  function armyLook(n) {
+    const w = curW, nid = n.gear || (n.at_war && w && (w.towns[n.home] || w.towns[n.town] || {}).nation); if (!w || !nid || !w.nations[nid]) return null;
+    const J = JOBS[n.job] || {}, pro = !!(J.fighter || J.guard) || n.role === "hero", mage = n.job === "mage", r = (k, m) => Math.floor(h2(n.id + 7, k, 3) * m), v = pro ? -1 : r(31, 6) > 3 ? 4 : r(31, 6), d = armyDesign(w, nid, v), me = n.controller === "player";
+    if (mage) return { war: "war" + nid + "|", over: "vest", overC: d.field, overD: null, held: "staff" };
+    const hat = me || n.role === "hero" ? {} : [{ hat: "helmet" }, { hat: "helmet" }, { hat: "hood", hatC: "#8a909a" }, pro ? { hat: "helmet" } : { hat: "bandana", hatC: d.field }, pro ? { hat: null } : { hat: "hood", hatC: QUILTS[(v + 1) % 4][1] }, { hat: null }][r(32, 6)];
+    return { war: `war${nid}${v}|`, top: "tunic", topD: d, over: null, overD: null, bottom: "pants", bottomD: null, cloth: d.field, apron: null, ...hat, ...(A.healsJob(n) ? {} : { held: pro ? ["sword", "spear", "sword"][r(33, 3)] : ["spear", "spear", "sword"][r(33, 3)] }) };
+  }
   function soldierLook(w, nid, i, demon) {
-    const pool = w.alive().filter((n) => A.isAdult(n) && (!nid || (w.towns[n.town] && w.towns[n.town].nation === nid)));
+    const pool = w.alive().filter((n) => A.isAdult(n) && n.controller !== "player" && (!nid || (w.towns[n.town] && w.towns[n.town].nation === nid)));
     const base = pool.length ? pool[(i * 7 + 3) % pool.length] : w.alive().find((n) => A.isAdult(n));
-    const n = { ...base, id: -1000 - i - (demon ? 50 : 0), job: demon ? "mercenary" : i % 3 === 0 ? "guard" : "mercenary", role: null, title: null };
+    const n = { ...base, id: -1000 - i - (demon ? 50 : 0), job: demon ? "mercenary" : i % 3 === 0 ? "guard" : "mercenary", role: null, title: null, gear: demon ? null : nid };
     if (demon) { n.race = A.RACES.dragonkin ? "dragonkin" : base.race; n.look = { ...(base.look || {}), skin: ["#7a5a9a", "#5a4a7a", "#8a4a6a"][i % 3], hair: "#20142a", eye: "#e05040" }; }
     return n;
   }
@@ -3326,7 +3402,7 @@
   }
   function scheduleSpot(w, n) {
     if (!n.alive || n.outside || n.controller === "player") return null;
-    if (n.at_war) { const c = placeOf(FRONT, "camp"); return [c.x + ((n.id % 7) - 3), c.y + 2 + (n.id % 3)]; }
+    if (n.at_war) { const c = placeOf(FRONT, "camp"); const i = n.ill ? A.lying(w).indexOf(n) : -1; return n.ill ? [c.x + [-2, 2, -4, 4][i % 4], c.y + (i > 3 ? 2 : 0)] : [c.x + ((n.id % 7) - 3), c.y + 2 + (n.id % 3)]; }   /* 다친 병사는 치료 천막 앞 */
     if (n.trip) { // 길 위: 짐꾼·마부와 탄 사람들은 길을 따라 움직인다
       const tr = (w.trips || []).find((x) => x.id === n.trip), pt = tr && A.tripPoint(w, tr);
       if (pt) { const i = n.id === tr.by ? 0 : tr.riders.indexOf(n.id) + 1, d = Math.hypot(pt[2], pt[3]) || 1; return [pt[0] - pt[2] / d * i * 0.9, pt[1] - pt[3] / d * i * 0.9 + 0.5, false, undefined, undefined, undefined, "road"]; }
@@ -3812,6 +3888,7 @@
   function awaySpot(w, n) {
     const a = n.away, t = a.at, h = hour(w), slot = Math.floor(h);
     const bd = (kind) => MAP.buildings.find((q) => q.town === t && q.kind === kind);
+    if (a.why === "care" && t === FRONT && w.war.active && h >= 7 && h < 21) { const c = placeOf(FRONT, "camp"); return [c.x + (n.id % 3) - 1, c.y]; }   /* 다친 병사를 돌보러 왔다 */
     const host = a.host !== undefined ? w.npcs[a.host] : null, hh = host && host.town === t ? houseOfNpc(host) : null;
     const hostHouse = hh && MAP.buildings.find((b) => b.town === hh.town && b.kind === "house" && b.hid === hh.hid);
     if (h >= 21 || h < 7) return (hostHouse && workSpot(w, hostHouse, n, 5)) || (!myInn(w, t) && workSpot(w, bd("inn"), n, 3)) || workSpot(w, bd("tavern"), n, slot + 3) || spotNear(w, placeOf(t, "square"), n.id, 3);
@@ -3844,7 +3921,7 @@
     return [pl.x, pl.y];
   }
   // 일하는 중인가: 오늘 하루 계획이 '일'이고 일터 자리에 와 멈춰 있으면. 일하는 동안은 옆(왼·오른쪽)을 보고 그 직업의 몸짓을 한다(그림은 render.js)
-  const workingNow = (w, n) => { if (dailyIntentActive(w, n)) return false; const L = n.life && n.life.day === w.day ? n.life : null; return !!(L && L.act === "work") || (!L && isAdult(n) && 6 + w.clock / 60 >= 8 && 6 + w.clock / 60 < 17); };   // clock은 아침 6시부터 센 분
+  const workingNow = (w, n) => { if (n.at_war || dailyIntentActive(w, n)) return false; const L = n.life && n.life.day === w.day ? n.life : null; return !!(L && L.act === "work") || (!L && isAdult(n) && 6 + w.clock / 60 >= 8 && 6 + w.clock / 60 < 17); };   // clock은 아침 6시부터 센 분
   const sideDir = (n) => (n.id % 2 ? "right" : "left");
   // 밖에서 일하는 몸짓을 하는 경우: 밭이 일터인 직업, 공사를 맡은 목수, 길을 쓰는 일손, 가게 앞에서 손님을 부르는 상인.
   // 건물이 일터인 사람(요리사·대장장이·사제…)은 건물 안 자리에서만 일하고, 문 앞에 나와 있으면 쉬며 둘러본다
@@ -5190,7 +5267,7 @@
     for (const [id, n] of Object.entries(mo ? { [mo]: Object.values(wk.gives || {})[0] || 1 } : wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${mt ? jo(mt.word, "으로/로") + " 만든 " : ""}${ITEMS[id].name} ${k}개`);
       { const sg = A.dishDone(w, p, id, g.id, mat); if (sg) log(w, `내 ${jo(sg.dish, "이/가")} 이름났다. 사람들이 찾아온다.`); }   // 대표 음식
       if ((g.at >= 0.7 || mt) && ITEMS[id].tool) for (let i = 0; i < k; i++) (e.named = e.named || []).push(mt ? { id, by: p.id, q: g.id, mat } : { id, by: p.id, q: g.id }); }   // 좋은 · 걸작 연장, 품종 재료로 만든 연장에는 내 이름이 적힌다   // 좋은 · 걸작 연장에는 내 이름이 적힌다 (3단계)
-    const gB = p.gold, hp = handPay(w, town);
+    const nursed = !!(wk.effects && wk.effects.nurse), gB = p.gold, hp = nursed ? null : handPay(w, town);
     const fx0 = wk.effects ? A.applyEffects(w, p, wk, q, client) : [];
     const fx = hp ? fx0.filter((t) => !/^금화 \d+닢$/.test(t)) : fx0;
     if (gf.bless && client) { client.health = Math.min(A.healthCap(client), client.health + 1); adjust(client, p.id, 3); client.mood = Math.min(1, (client.mood ?? 0.6) + 0.05); fx.push("큰 촛대 아래 축복이 깊었다"); }   // 큰 촛대
@@ -5205,12 +5282,12 @@
     if (handWork(wk)) e.wear = (e.wear || 0) + ((gearFx(w, p, wk) || {}).wear || 1);   // 손일마다 연장이 닳는다 (숫돌이 있으면 덜)
     if ((wk.steps || []).some((x) => x.name === "연장 날 세우기")) e.wear = 0;   // 겨울 손질에서 연장 날을 세우면 내 연장도 다시 선다 (농부)
     if (root.Story && root.Story.onWork) root.Story.onWork(w, wk.id, town && town.id);
-    if (g.id === "master") {
+    if (g.id === "master" && !nursed) {
       p.fame += 1;
       const fm = A.firstMatWork(w, mat);   // 품종 재료로 지은 첫 걸작은 신문에 실린다
       w.record("masterwork", fm ? A.matWorkText(w, p, wk, mat, town.id) : `${jo(p.name, "이/가")} ${wk.name}에서 걸작을 내놓았다`, { actor: p.id, town: town.id, imp: fm ? 5 : 3, wr: fm ? 0.4 : 0.2, data: { work: wk.id, q: Math.round(q * 100) / 100, ...(mat ? { mat } : {}) } });
     }
-    const text = `${wk.name}${auto || autoTag ? "(손에 익은 대로)" : ""}: ${g.name} 솜씨${client ? `, 손님 ${client.name}` : ""}. ${got.length ? `${got.join(", ")}를 만들었다.` : ""}${fx.length ? ` ${fx.join(", ")}.` : got.length ? "" : "일을 마쳤다."}`.replace(/\s+/g, " ").trim();
+    const text = nursed ? `${client.name}의 상처를 돌봤다. ${jo(fx[0], "을/를")} 받았다.` : `${wk.name}${auto || autoTag ? "(손에 익은 대로)" : ""}: ${g.name} 솜씨${client ? `, 손님 ${client.name}` : ""}. ${got.length ? `${got.join(", ")}를 만들었다.` : ""}${fx.length ? ` ${fx.join(", ")}.` : got.length ? "" : "일을 마쳤다."}`.replace(/\s+/g, " ").trim();
     if (pl) { const ev = workEvent(w, wk, town, g); return { ...finish(w, text + ev.text, wk.mins + ev.mins, wk.energy), ...(mo ? { made: mo } : {}) }; }
     return { text, q, grade: g, ...(mo ? { made: mo } : {}) };
   }
@@ -5370,6 +5447,10 @@
       if (need > 0 && p.energy <= need) { o.ok = false; o.why = p.energy < (o.e || 0) ? "기력이 없다" : "지금 하면 쓰러진다"; }
       v.push(o);
     };
+    armyMenu(w, pl, add);
+    if (pl.kind === "camp" || pl.kind === "guild" || pl.kind === "post") { const N = w.natWar, side = natSide(w);
+      if (side && (pl.kind === "post" || (pl.kind === "guild" && A.frontTown(N, side) === pl.town))) add({ id: "skirmish", label: "국경 싸움에 출전하기", min: 240, e: 25, hint: `${A.nationName(w, side)} 편 · 상대는 ${battleStyleName(battleStyle(w, side === N.a ? N.b : N.a))}${weaponDmg(w) > 1 ? "" : " · 맨손이다"}`, ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" }); }
+    if (pl.kind === "post") return v;
     if (pl.kind === "station") {
       for (const c of recipes(w).filter((c) => c.r.station === pl.station && !c.unknown)) {
         const r = c.r, it = ITEMS[r.out];
@@ -5432,6 +5513,7 @@
     // 이웃 부탁(type: "work"): 농부가 아니어도 그 마을 공동 밭 등에서 거들기 업무가 열린다
     for (const { wk, m } of (root.Story && root.Story.favorWorks ? root.Story.favorWorks(w, pl) : [])) {
       if (v.some((x) => x.id === "wk:" + wk.id)) continue;
+      if (wk.who !== undefined) { add({ id: "wk:" + wk.id, label: `${wk.name} · ${w.npcs[wk.who].name}`, min: wk.mins, e: wk.energy, hint: "상처를 살피고 붕대를 감는다", ok: workReady(wk), work: wk }); continue; }
       const lack = Object.entries(matNeeds(w, wk)).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`), client = wk.client ? A.workClient(w, p, wk) : null;
       const who = w.npcs[m.from] ? w.npcs[m.from].name : "이웃";
       add({ id: "wk:" + wk.id, label: `${wk.name} 거들기${wkTag(wk) ? ` · ${wkTag(wk)}` : ""}`, min: wk.mins, e: wk.energy, hint: `${who}의 부탁${client ? ` · 손님 ${client.name}` : ""}`, ok: workReady(wk) && !lack.length && (!wk.client || !!client) && !workNone(w, pl, wk), why: workNone(w, pl, wk) || (lack.length ? `재료가 모자라다: ${lack.join(", ")}` : "지금은 손님이 없다"), work: wk, client });
@@ -5584,8 +5666,6 @@
       add({ id: "jobmake", label: mine ? "내 직업에 업무 더하기" : "새 직업 만들기", min: 0, e: 0, hint: mine ? `${JOBS[p.job].name}의 일을 하나 더 짠다` : "아는 기술로 이 세계에 없던 일을 만든다", ok: A.knownSkills(p).length > 0, why: "바탕이 될 기술을 하나는 알아야 한다" });
       if (e.wanted.level > 0 && e.wanted.town === pl.town) add({ id: "surrender", label: `자수하기 (벌금 ${15 * e.wanted.level})`, min: 30, e: 0, hint: "감옥에 가지 않고 수배를 푼다", ok: p.gold >= 15 * e.wanted.level, why: "벌금이 모자라다" });
       if (w.war.active) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: "몇 계절 동안 전선에서 싸운다" });
-      const side = natSide(w);
-      if (side && w.natWar.town === pl.town) add({ id: "skirmish", label: "국경 싸움에 출전하기", min: 240, e: 25, hint: `${A.nationName(w, side)} 편 · 상대는 ${battleStyleName(battleStyle(w, side === w.natWar.a ? w.natWar.b : w.natWar.a))}${weaponDmg(w) > 1 ? "" : " · 맨손이다"}`, ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
     }
     if (pl.kind === "tower") {
       const el = pl.el, E = (root.MAGIC_EL || {})[el] || {}, known = A.knows(p, "magic_" + el), hp = (e.tower || {})[el] || 0;
@@ -5908,6 +5988,13 @@
       }
     }
     else if (id === "surrender") { const f = 15 * e.wanted.level; p.gold -= f; e.wanted = { town: null, level: 0, lastSeen: 0 }; for (const k of walkers.values()) k.chase = false; text = `벌금 ${f}닢을 내고 수배를 풀었다.`; }
+    else if (id === "supply:take") {
+      const c = w.towns[pl.town].crate, what = A.cargoText(c.goods), m = root.Story.addMission(w, { type: "supply", crate: c, what, town: pl.town, due: w.day + 3, reward: c.fee });
+      if (!m) return { text: "맡은 일이 너무 많다." };
+      delete w.towns[pl.town].crate; e.nav = m.id; text = `${jo(what, "을/를")} 짊어졌다.`;
+    }
+    else if (id === "supply:drop") text = root.Story.dropSupply(w);
+    else if (id.startsWith("army:")) { const k = id.slice(5), r = A.armyBuy(w, pl.kind === "camp" ? "camp" : natSide(w), k, e.inv[k]); take(w, k, r.n); p.gold += r.gold; text = `${ITEMS[k].name} ${r.n}개를 넘기고 금화 ${r.gold}닢을 받았다.`; }
     else if (id === "skirmish" || id === "frontline" || id === "defend" || id === "assault" || id === "lord") { const r = startFight(w, id); return r.ok ? { text: r.text, fight: true } : { text: r.text }; }
     else if (id === "enlist") { enlist(p, w); syncPos(w); text = "전선으로 떠났다."; return finish(w, text, 0, 0); }
     else if (id === "rest") { p.energy = Math.min(100, p.energy + 12); p.health = Math.min(10, p.health + 0.5); text = "한숨 돌렸다."; }
@@ -5995,7 +6082,7 @@
   }
   const riteWhy = (w, a) => { const R = (w.rites || []).find((x) => x.id === a.rite); return !R ? "다니러" : R.kind === "wedding" ? "혼례 보러" : `${w.npcs[R.a].name}의 장례에`; };
   function activity(w, n) {
-    if (n.away && w.towns[n.away.at]) { const home = w.towns[n.town].name, a = n.away, hn = a.host !== undefined && w.npcs[a.host] ? w.npcs[a.host].name : ""; return `${home}에서 온 손님 · ${{ see: hn ? jo(hn, "을/를") + " 보러" : "다니러", shop: "장 보러", heal: "몸 고치러", tour: "구경하러", rite: riteWhy(w, a) }[a.why] || "다니러"}`; }
+    if (n.away && w.towns[n.away.at]) { const home = w.towns[n.town].name, a = n.away, hn = a.host !== undefined && w.npcs[a.host] ? w.npcs[a.host].name : ""; return `${home}에서 온 손님 · ${{ see: hn ? jo(hn, "을/를") + " 보러" : "다니러", shop: "장 보러", heal: "몸 고치러", tour: "구경하러", refuge: "피난", care: "다친 이를 돌보러", rite: riteWhy(w, a) }[a.why] || "다니러"}`; }
     if (n.going && !n.trip) return "마차 기다리는 중";
     if (sellingAt(w, n) >= 0) return "장날 노점을 보는 중";
     const towerEl = n.towerLord || n.towerApprentice;
@@ -6125,8 +6212,8 @@
   }
 
   const G = { boardCoach, rideFare, lifeState,
-    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, mixShelf, mixOut, mixLook, mixDish, nameDish, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
-    MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
+    CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, mixShelf, mixOut, mixLook, mixDish, nameDish, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, armyLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    warPosts, postGuards, armySpot, spotName, MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,

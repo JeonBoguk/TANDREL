@@ -52,6 +52,10 @@
   // ---------------------------------------------------------------- 점검 목록
   const SCENARIOS = [
     { id: "start", name: "빈손으로 태어난다", run(t) {
+      const born = A.newWorld(3, "t"), kids = Object.keys(A.RACES).filter((race) => !A.isAdult(A.addPlayer(born, { name: "시험" + race, race, town: "lumen", job: "farmer" })));
+      t.check(!kids.length, `어느 겨레로 시작해도 어른이다${kids.length ? ": 아이 " + kids.join(", ") : ""}`);
+      const el = A.addPlayer(born, { name: "옛사람", race: "elf", town: "lumen", job: "farmer" }); el.grown = false; el.age_days = 20 * A.DPY; born.playerId = el.id; const back = A.World.deserialize(born.serialize());
+      t.check(A.isAdult(back.npcs[el.id]) && A.age(back.npcs[el.id]) >= A.adultAge("elf"), "아이로 시작했던 옛 저장의 엘프도 불러오면 어른");
       const inv = Object.keys(t.e().inv);
       t.check(inv.every((k) => ["hand", "skill", "bread"].includes(k)), `처음 가방: ${inv.join(", ")}`);
       t.check(t.p().gold <= 10, `처음 금화 ${Math.floor(t.p().gold)}닢`);
@@ -181,6 +185,60 @@
           t.check(A.tieOf(W, c, d) > before || sTalk.lines.some((l) => /받아들여지지/.test(l.text)), `중재: ${before} → ${A.tieOf(W, c, d)} / ${sTalk.lines.slice(-2).map((l) => l.text).join(" ")}`);
         }
       }
+    } },
+    { id: "warlife", name: "싸우지 않아도 전쟁이 닿는다: 두 나라 길에 초소 셋이 서고 주인이 바뀌며, 군량 상자를 나르고 먹을거리를 넘기고 다친 병사를 돌보고, 위태로운 마을 식구는 피난을 갔다 온다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), menu = (pl) => G.buildingMenu(W, pl), rel = (x) => (x.rel || {})[p.id] || 0, stay = (q) => { W.ppos = { x: q.x + 1, y: q.y + 2 }; p.outside = true; };
+      G.tick(W, 1); W.clock = 300;   /* 새 날을 열고 낮으로 */
+      W.war.active = false; W.natWar = null; W.natWarHist = []; e.missions = []; for (const x of Object.values(W.towns)) { x.crate = null; x.worry = null; x.treasury = Math.max(x.treasury, 400); }
+      const my = W.towns[p.town].nation, other = A.liveNations(W).find((x) => x !== my); if (!other) { t.note("나라가 하나뿐"); return; }
+      A.declareNatWar(W, other, my) || A.declareNatWar(W, my, other); const N = W.natWar; if (!N) { t.note("싸울 마을이 없다"); return; }
+      // 초소
+      const P = G.warPosts(W), gap = Math.min(...P.map((a, i) => Math.min(...P.map((b, j) => (i === j ? 99 : Math.hypot(a.x - b.x, a.y - b.y))))));
+      t.check(P.length === 3 && gap > 7 && P.every((q, i) => q.side === (i < N.at ? N.a : N.b) && !G.walkable(W, q.x, q.y) && G.walkable(W, q.x, q.y + 2)), `초소 셋: ${P.map((q) => `${q.name}(${A.nationName(W, q.side)})`).join(" · ")}, 가장 가까운 둘 사이 ${gap.toFixed(0)}칸`);
+      const at0 = N.at, ev0 = W.events.length; for (let i = 0; i < 30 && W.natWar && N.at === at0; i++) { N.front = A.POST_AT[at0] + 6; N.since = W.day; A.natWarDay(W); }
+      t.check(N.at === at0 + 1 && G.warPosts(W)[at0].side === N.a && W.events.slice(ev0).some((x) => x && x.kind === "post_taken"), `초소가 넘어간다: ${(W.events.slice(ev0).find((x) => x && x.kind === "post_taken") || {}).text}`);
+      const mine = G.armySpot(W, my), foe = G.warPosts(W).find((q) => q.kind === "post" && q.side === other); t.check(!!mine && !!foe, `우리 군량이 갈 곳: ${G.spotName(W, mine)}`);
+      // 군량 상자: 마을이 시장에서 사서 꾸리고, 내가 나른다
+      const T = W.towns[A.frontTown(N, my)]; T.food = Math.max(T.food, 200); T.stock.bread = 30; W.war.sup = { [my]: 0, [other]: 999 };
+      const from = Object.values(W.towns).filter((x) => x.nation === my); for (const x of from) { x.stock.bread = 30; x.food = Math.max(x.food, 200); }
+      const m0 = from.reduce((s, x) => s + x.treasury, 0); A.supplyDay(W); const Q = from.find((x) => x.crate);
+      t.check(Q && Q.crate.to === my && from.reduce((s, x) => s + x.treasury, 0) < m0, `군량 상자: ${Q && Q.name}, ${Q && A.cargoText(Q.crate.goods)}, 품삯 ${Q && Q.crate.fee}닢`); if (!Q) return;
+      W.move(p, Q.id); const gl = G.placeOf(Q.id, "guild"), take = menu(gl).find((x) => x.id === "supply:take"), same = mine.kind === "guild" && mine.town === Q.id;
+      t.check(same || (take && take.ok !== false), `길드: ${take && take.label} · ${take && take.hint}`); if (same || !take) return;
+      p.energy = 100; const crate = Q.crate, g0 = p.gold, r0 = W.war.sup[my], tr0 = Q.treasury; G.doBuilding(W, gl, "supply:take");
+      const m = e.missions.find((x) => x.type === "supply" && !x.done), go = m && S.missionGoal(W, m);
+      t.check(m && !Q.crate && go && Math.hypot(go.x - mine.x, go.y - mine.y) < 2, `미션: ${m && S.missionTitle(W, m)} → ${go && go.label}`);
+      stay(mine); const drop = menu(mine).find((x) => x.id === "supply:drop"), R = drop && G.doBuilding(W, mine, "supply:drop");
+      t.check(R && m.done && p.gold - g0 === crate.fee && tr0 - Q.treasury >= crate.fee && W.war.sup[my] - r0 === A.rations(crate.goods), `부렸다: ${R && (R.text || R)} (군량 ${r0} → ${W.war.sup[my]})`);
+      // 그만두면 짐은 떠난 마을로
+      Q.crate = { to: my, from: Q.id, at: T.id, goods: { bread: 5 }, day: W.day, fee: 4 }; p.energy = 100; G.doBuilding(W, gl, "supply:take"); const m2 = e.missions.find((x) => x.type === "supply" && !x.done), b0 = Q.stock.bread || 0;
+      if (m2) m2.gaveUp = true; S.supplyTick(W); t.check(m2 && m2.done && (Q.stock.bread || 0) === b0 + 5, `그만두면 짐이 돌아온다: 빵 ${b0} → ${Q.stock.bread}`);
+      // 먹을거리 넘기기
+      G.give(W, "bread", 3); const own = () => from.reduce((s, x) => s + x.treasury, 0), sell = menu(mine).find((x) => x.id === "army:bread"), g1 = p.gold, o1 = own(); if (sell) G.doBuilding(W, mine, "army:bread");
+      t.check(sell && p.gold > g1 && o1 - own() === p.gold - g1 && !G.has(W, "bread", 3), `${sell && sell.label}: 금화 ${g1} → ${p.gold}`);
+      // 저장 한 바퀴: 초소와 상자, 전쟁이 그대로
+      Q.crate = { to: my, from: Q.id, at: T.id, goods: { bread: 2 }, day: W.day, fee: 4 }; const W2 = A.World.deserialize(W.serialize());
+      t.check(JSON.stringify(W2.natWar) === JSON.stringify(W.natWar) && JSON.stringify(W2.towns[Q.id].crate) === JSON.stringify(Q.crate) && JSON.stringify(G.warPosts(W2).map((q) => [q.x, q.y, q.side])) === JSON.stringify(G.warPosts(W).map((q) => [q.x, q.y, q.side])), "저장했다 열어도 초소와 상자가 그대로"); G.warPosts(W); Q.crate = null;
+      // 피난: 싸움터 마을이 위태로우면 떠났다가, 잠잠해지면 돌아온다
+      const V = W.towns[N.town], fled = new Set(); for (let i = 0; i < 14 && W.natWar && fled.size < 3; i++) { N.front = 80; N.since = W.day; A.step(W); for (const n of W.alive()) if (((n.away || {}).why || (n.going || {}).why) === "refuge") fled.add(n.id); }
+      t.check(fled.size > 0 && A.dangerOf(W, V.id) > 0, `${V.name}에서 피난 ${fled.size}명`);
+      const who = [...fled].map((i) => W.npcs[i]), t1 = who.filter((n) => n.alive && n.town !== V.id).length; if (W.natWar) W.natWar.front = 40; for (let i = 0; i < 20; i++) { if (W.natWar) { W.natWar.front = 40; W.natWar.since = W.day; } A.step(W); }
+      t.check(t1 === 0 && who.every((n) => !n.alive || !n.away || n.away.why !== "refuge"), "호적은 그대로이고, 잠잠해지면 집으로 돌아온다");
+      // 싸움이 끝나면 불탄 자리, 한 해 뒤에는 사라진다
+      if (W.natWar) { W.natWar.front = 99; W.natWar.since = W.day - 40; A.natWarDay(W); }
+      const ruins = G.warPosts(W).filter((q) => q.kind === "ruin").length, d0 = W.day; W.day += 121; const gone = G.warPosts(W).filter((q) => q.kind === "ruin").length; W.day = d0;
+      t.check(ruins === 3 && gone === 0, `불탄 자리 ${ruins}곳, 한 해 뒤 ${gone}곳`);
+      // 진지에서 다친 병사 돌보기 (농부도 할 수 있다)
+      G.tick(W, 1); W.clock = 300; W.natWar = null; W.war.active = true; W.war.sup = {}; const s = W.alive().find((n) => A.isAdult(n) && n.controller !== "player" && !n.role && !n.at_war && !n.trip && !n.away);
+      const job0 = s.job; s.job = "farmer"; const plain = G.armyLook(s);
+      for (const n of W.alive()) if (n.at_war) n.ill = null; s.at_war = true; s.service_left = 60; s.home = s.town; s.town = G.FRONT;
+      const lev = G.armyLook(s); s.job = "guard"; const grd = G.armyLook(s); s.job = job0;
+      t.check(!plain && ["spear", "sword"].includes(lev.held) && ["spear", "sword"].includes(grd.held) && lev.topD !== grd.topD && lev.topD.f.length === lev.topD.fw * lev.topD.fh && lev.cloth === A.crestIn(W, W.towns[s.home].nation).field, `전장에 가면 농기구 대신 군장: 농부 ${lev.held}, 경비병 ${grd.held}, 나라 빛깔 ${lev.cloth}`);
+      A.fallIll(W, s, "hurt", "전선에서 싸우다"); s.ill.until = W.day + 9; s.health = 3;
+      const camp = G.placeOf(G.FRONT, "camp"), wk = menu(camp).find((x) => x.id === "wk:nurse"); W.ppos = { x: camp.x + 0.5, y: camp.y + 1.5 }; p.outside = true; p.energy = 100; const o0 = rel(s), g2 = p.gold;
+      const F = wk && G.finishWork(W, camp, "nurse", [0.9, 0.9]);
+      t.check(F && s.health > 3 && rel(s) > o0 && p.gold >= g2 && !menu(camp).some((x) => x.id === "wk:nurse"), `${wk && wk.label}: 건강 3 → ${Math.round(s.health)}, 호감 ${Math.round(o0)} → ${Math.round(rel(s))}, ${F && F.text}`);
+      W.war.active = false; s.at_war = false; s.ill = null;
     } },
     { id: "levy", name: "왕국 전쟁의 징집: 집결일까지 안 가면 징집관이 데려가고, 그 마을 길드에서 투사체를 피하는 싸움에 세 번 출전하면 복무를 마치며, 중간에 떠나 사흘이면 탈영병으로 수배된다", run(t) {
       const W = t.w, p = t.p(), e = t.e();
@@ -3608,9 +3666,10 @@
     } },
     { id: "legacy", name: "유산과 대물림: 떠난 이의 금화 · 가방 · 집 · 일터 · 빚 · 이름난 음식 · 원한을 뒤를 이은 가족이 잇는다", run(t) {
       let W = t.w; const p = t.p(), town = p.home = p.town, e = t.e(), T = W.towns[town];
-      const adults = t.npcs((x) => A.isAdult(x) && x.controller !== "player" && !x.at_war && !(x.jail > 0) && !A.leaseOf(W, x) && !x.role);
+      const free = (x) => A.isAdult(x) && x.controller !== "player" && !x.at_war && !(x.jail > 0) && !A.leaseOf(W, x) && !x.role, adults = [...t.npcs(free), ...W.alive().filter((x) => x.town !== town && free(x))];   /* 모자라면 다른 마을에서 데려온다 */
       const [kid, foe, lender, friend, little] = adults; for (const x of adults.slice(0, 5)) { x.town = town; x.spouse = null; x.children = []; x.parents = []; }
       p.spouse = null; p.children = [kid.id, little.id]; kid.parents = [p.id]; little.parents = [p.id]; little.age_days = 5 * A.DPY; little.grown = false; kid.job = p.job; kid.goal = null; delete kid.sig; kid.gold = 7; kid.inv = { egg: 2 };
+      for (const x of W.residents(town)) if (x.sig && x.sig.item === "bread") delete x.sig;   /* 빵으로 이름난 사람은 나 하나로 */
       const plot = Object.values(W.assets).find((a) => a.kind === "plot"); plot.owner = p.id; plot.lessor = null; plot.since = W.day; delete plot.pending;
       W.debts = [{ id: "a", from: "town", town, to: p.id, gold: 30, left: 30, interest: 0.05, due: W.day + 9, since: W.day, late: 1 }, { id: "b", from: lender.id, town, to: p.id, gold: 40, left: 40, interest: 0.05, due: W.day + 9, since: W.day, late: 0 }, { id: "c", from: p.id, town, to: friend.id, gold: 12, left: 12, interest: 0.05, due: W.day + 99, since: W.day, late: 0 }];
       p.gold = 50; e.inv = { hand: 1, skill: 1, apple: 5 }; e.furn = { x: [{ rx: 1, ry: 1, id: "bed" }] }; e.stations = { workbench: town }; e.codex = { apple: { d: 1 } }; e.dishName = { apple: "할머니 사과" };
@@ -3637,7 +3696,7 @@
       W = A.World.deserialize(save); G.setup(W); const q = W.npcs[p.id], c1 = W.npcs[kid.id], c2 = W.npcs[little.id];
       t.check(q.estate === W.day && q.gold === 50 && G.ext(W).inv.apple === 5, "저장하고 열어도 유산이 남아 있다"); W.debts = []; const pl = W.assets[plot.id]; A.step(W); A.step(W);
       t.check(q.estate === undefined && q.gold === 0 && ((c1.inv || {}).apple || 0) >= 1 && W.events.some((x) => x && x.kind === "estate" && x.target === q.id && x.data.heirs.length === 2) && pl.owner === c1.id, `다음 날 자녀에게 나눈다: ${(W.events.find((x) => x && x.kind === "estate" && x.target === q.id) || {}).text}`);
-      const ws = Object.values(W.assets).find((a) => a.kind === "workshop" && a.town === c2.town); ws.owner = q.id; ws.lessor = "town"; delete ws.pending; c2.job = "farmer"; for (const a of Object.values(W.assets)) if (a.owner === c2.id) a.owner = null;
+      const ws = Object.values(W.assets).find((a) => a.kind === "workshop"); ws.town = c2.town; ws.owner = q.id; ws.lessor = "town"; delete ws.pending; c2.job = "farmer"; for (const a of Object.values(W.assets)) if (a.owner === c2.id) a.owner = null;
       c2.grown = true; G.liveAs(W, c2); t.check(G.ext(W).furn.x.length === 1 && c2.home === town, "뒤늦게 자란 아이도 집은 잇는다");
       const held = ws.owner === c2.id && !!ws.pending; W.day += 10; A.leaseLife(W); t.check(held && c2.job === "farmer" && ws.owner !== c2.id && W.todayLog.some((x) => /공방은 열흘 안에/.test(x.text)), "물려받은 공방은 열흘 안에 그 일을 시작하지 않으면 넘어간다 (직업을 멋대로 바꾸지 않는다)");
       /* 주민끼리도 같은 규칙: 집을 남기면 빚도 잇고, 남긴 것이 없으면 빚은 사라진다. 이름난 음식은 같은 일을 하는 식구에게, 없으면 손맛으로 */
