@@ -9,6 +9,7 @@ pack-*.js  ─ (extend)     추가 콘텐츠 팩 (pack-jeweler.js = 세공사. p
 game.js    ─ Game        타일 지도·이동·충돌·아이템·만들기·농사·사냥·건물 메뉴·범죄·공사·도감·업무 마무리
 sims.js    ─ Sims        업무 조작 화면: 조작 부품(손)과 단계 진행기
 story.js   ─ Story       대화 선택지·미션·신문·에피소드
+play.js    ─ Play        지도 위에서 하는 놀이: 낚시와 잔칫날 겨루기 (조작·판정·그리기)
 test.js    ─ AsteriaTest 시나리오 테스트 (세계 복사본에서 실행)
 art16.js   ─ Art16       도트 키트 (art/ 폴더를 bundle_art.py로 묶은 것)
 sprites16.js ─ Spr16     작은 그림 (작물·동물·들풀·소품)
@@ -22,7 +23,7 @@ ui.js      ─ (화면 전체) HUD·창·대화·제목 화면·저장 칸·터�
 - 하루는 06:00에 바뀐다(`beginDay` / `finishDay`). 계절은 `w.season`(날짜에서 계산). 날씨는 `w.weather`(`newWeather`).
 - 주민의 하루: 큰 결정(`ACTIONS`)은 하루 한 번, 할 일은 한 시간마다(`lifeUntil` → `liveHour` → `planHour`·`placeFor`). 지금 할 일은 `n.life{act, until, place, with, host}`, 그날의 기록은 `n.today{intent, worked, ate}`, 피로 `n.fatigue`·기분 `n.mood`. 일은 하루 끝 `settleWork`에서 일한 시간만큼 정산. 화면(game.js `scheduleSpot`)은 `n.life`를 따른다.
 - 달력: `holidayOf`(철마다 15일 잔치, 이레마다 쉬는 날), 그날의 것은 `w.holiday`·`w.festivalToday{마을}`(`calendarDay`). 잔치 날 오후엔 `n.life.feast`로 광장에 모인다.
-- 약속: `w.appts[{id, a, b, day, hour, act(fish·play·meal), place, state(planned·kept·moved·broken)}]`. 함께 있을 때 `maybePromise`, 그 시간에 `apptNow`. 플레이어 쪽 결과는 story.js `checkAppts`(미션 type "appt").
+- 약속: `w.appts[{id, a, b, day, hour, act(fish·play·meal·shop·star·stroll), place, date, state(planned·kept·moved·broken)}]`. 함께 있을 때 `maybePromise`, 그 시간에 `apptNow`. 플레이어 쪽 결과는 story.js `checkAppts`(미션 type "appt").
 - 마을 재고: `t.stock{물건: 개수}`, 주민 소지품 `n.inv`. 넣기 `stockAdd`·빼기 `stockTake`, 하루 끝에 만든 것 보태기와 넘침 나눔(`stockSupply`, 어른 수만큼 상한), 값 `stockPrice`/`stockSellPrice`. 장보기 `shopFor`(필요는 `wantList`), 쓰기 `useOwn`. game.js `buyPrice`가 시장·대장간 값에 쓴다. 모자람 `t.short`(`shortDay`).
 - 길 위의 일: `w.trips`·`w.waiting`, 사람은 `n.trip`. 아침 7시 `haulHour`가 짐꾼(`job.haul: goods`)·마부(`people`)를 내보내고 `arriveDue`가 도착을 처리한다. 경로 `routeOf`, 자리 `tripPoint`(game.js `scheduleSpot`이 길 위에 그림). 플레이어의 마차는 game.js `boardCoach`·`rideTick`.
 - 다니러 가기: `n.going{to, kind: move|visit|home, why}`(떠나려는 길) → `depart`(마차 기다리기 `w.waiting` 또는 걷기 trip `walk`) → `land`(닿음). 머무는 중은 `n.away{at, until, why, host}`(사는 마을 `n.town`은 그대로, `residents`에서 빠짐). 지금 있는 곳은 `locOf(n)`. 아침 7시 `visitDay`가 까닭(see·shop·heal·tour)을 정하고 돌아올 사람을 보낸다. 화면 자리는 game.js `awaySpot`.
@@ -100,6 +101,14 @@ Asteria.extend({
 - 첫날(docs/DIVERSITY.md 8장): 처음 사람 · 식구 · 돈은 engine.js `populate`, 시작 상황과 지난 전쟁은 `initWar` · `oldWars`가 시드로 정한다. 나라는 왕을 세우는 잣대이자 기풍인 `nation.kingBy`(`KING_BY`의 열쇠, 없으면 이름난 사람)를 가진다. 내 출신은 `player.origin`(story.js `ORIGINS`), 첫 걸음의 갈래는 이야기 미션의 `alt`(0이면 본래 과제), 자리 잡기 목표는 `ARC`에서 `fit` 무게로 넷을 뽑는다(`pickGoals`).
 - 무너진 마을(docs/DIVERSITY.md 9장): `t.ruin`(무너진 건물의 몫 0~1), `t.scar`(탄 땅의 몫, 풀이 돋을 때까지 남음), `t.fell`(함락된 날), `t.ruinDay`(마지막으로 불탄 날), `t.thin`(쓰러뜨린 보초 번호), `war.storm{town, day, hour, small}`(들이치는 날. small이면 약탈대). 규칙은 engine.js `fall` · `raid` · `mendDay` · `stormEnd` · `liberate`. 어느 건물이 무너졌는지는 저장하지 않고 game.js `ruinList`가 몫과 시드로 정한다. 탄 땅은 `fires` · `fireAt`, 눈앞에서 타는 순서는 `ruinFx`(저장하지 않음), 주둔한 마왕군은 `garrison`. 그림은 render.js `burnFrame` · `burntPaint` · `mendFrame`과 `<종류>_ruin.png`
 - 번지는 전쟁(docs/DIVERSITY.md 9장): `war.drive{until, by}`(총공세가 끝나는 날과 하루에 더 미는 힘), `war.lull`(이날까지는 새 총공세가 없음), `war.aim`(노리는 마을. 국경이 서 있으면 비어 있고 국경을 노린다), `war.aimWhy`(까닭의 열쇠: greed · cruelty · cunning · pride). 규칙은 engine.js `driveOf` · `aimOf` · `strike` · `lostTowns`(마지막에 넘어간 마을이 앞) · `campTown`(진지 뒤 마을). 진지 자리는 game.js `mods["#camp"] = [x, y]`, 불과 주둔은 마을마다 따로 센다(`fires(w, id)` · `garrison(w, id)`)
+- 이어지는 이야기(docs/DIVERSITY.md 8장): 모두 플레이어의 ext에 산다.
+  - 돌아오는 일 `threads[{kind, who, day, d}]`: 갈래 표 story.js `THREADS`(`open` 첫마디, `opts` 고를 것, `end` 뒤끝). 넣기 `later(w, 갈래, 사람, 자료, [몇 날, 몇 날])`, 아침마다 `threadDawn`이 때가 된 것을 고른다. 나중에 마을로 오는 사람은 `comers`.
+  - 게시판: 후보와 무게는 `boardIdeas`, 붙이고 떼기는 `refreshBoard`(글마다 `day`·`till`·`why`).
+  - 길: 걸은 만큼 `roadWalk`가 차면 `road{kind, x, y, d, who}`가 앞길 화면 밖에 선다(game.js `roadStep`, 고르기 story.js `roadPick`, 말 `roadTalk`). 마차 길은 `rideMeet`.
+  - 산적: 싸움을 붙들어 두고(`holdFight`) `parley`가 말을 붙인다. 말로 끝나면 `sendOff`. 결투는 `startBout` → `boutEnd`.
+  - 약속: 만난 자리의 대화는 `meetTalk`(할 말 표 `TOPICS`), 함께한 기록은 `meets{사람: {n, day, act, said, big}}`.
+  - 낚시: `fishBest{물고기: cm}`, 오늘 잡은 것 `fishDay`, 마을 기록 `fishLord`. 물고기 값은 content.js 아이템의 `fish`, 무엇이 무는지는 engine.js `fishOdds`.
+- 잔칫날 겨루기: 그날의 판 `t.fair{day, who{겨루기: [[사람, 솜씨]…]}, done{겨루기: [등수대로 사람]}}`, 지난 승자 `t.champ{겨루기: {id, day, n, s}}`. 종목 · 나올 사람 · 솜씨는 engine.js `feastGames` · `feastRivals` · `gameScore`, 결과와 상금은 `settleGame`. 자리와 구경꾼은 game.js `fairs` · `fairSpot`(소품 칸은 걸을 수 없다). 놀이 규칙과 소품 그리기는 play.js, 소품 도트는 tools/dot/feast.py · fish.py.
 - 처음 직업은 `settleJobs`, 왕이 된 까닭은 `nation.how`, 세상 이야기는 story.js `worldLines(w, n)`(그 세계에 정말 있는 일만).
 - 어른: 종족의 `adultAge`(기본 18)에 이르면 `comeOfAge`가 `n.grown = true`로 바꾼다. 판정은 `Asteria.isAdult(n)`.
 - `w.worldId`: 세계 식별자(새 세계를 만들 때 정함). 창작물·기록이 어느 세계 것인지 가리킨다.

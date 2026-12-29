@@ -120,7 +120,7 @@
       const L = A.lordOf(W), be = (o) => { Object.assign(L, { greed: 0.1, cruelty: 0.1, cunning: 0.1, pride: 0.1 }, o); delete war.aim; };
       /* 총공세 */
       const drives = (o) => { be(o); let k = 0; for (let i = 0; i < 600; i++) { delete war.drive; R.wealth = 90; if (A.driveOf(W, B) > 0) k++; } delete war.drive; return k; }, mild = drives({}), wild = drives({ greed: 0.9, cruelty: 0.9, cunning: 0.9 });
-      t.check(wild > 5 && wild > mild * 4, `600일에 총공세: 순한 마왕 ${mild}번, 모진 마왕 ${wild}번`); R.wealth = 90; war.drive = { until: W.day + 5, by: 2 }; const by = A.driveOf(W, B), ate = R.wealth < 90; R.wealth = 0; A._.warDay(W); t.check(by === 2 && ate && !war.drive, "군량을 쓰며 몰아치고, 굶으면 멎는다");
+      t.check(wild > 5 && wild > mild * 4, `600일에 총공세: 순한 마왕 ${mild}번, 모진 마왕 ${wild}번`); R.wealth = 90; war.drive = { until: W.day + 5, by: 2 }; const by = A.driveOf(W, B), ate = R.wealth < 90; R.wealth = 0; A._.warDay(W); t.check(by === 2 && ate && !war.drive, "군량을 쓰며 몰아치고, 굶으면 멎는다"); Object.assign(war, { active: true, front: 50, offer: null, since: W.day });   /* 굶은 마왕이 그날 휴전했을 수도 있다 */
       /* 다음 마을은 성격이 고른다 */
       const near = Object.values(W.towns).filter((x) => { const r = x !== B && A.routeOf(W, B.id, x.id); return r && r.path.length === 2; }), rich = near[0], poor = near[1]; t.check(A.aimOf(W) === B && near.length > 1, "국경이 서 있으면 국경을 노린다");
       const f0 = near.map((x) => x.food); at(poor.id); p.home = poor.id; be({ greed: 1 }); near.forEach((x) => { x.food = 50; }); rich.food = 5000; A.fall(W, B); const n0 = W.events.filter((e) => e && e.kind === "aim").pop();
@@ -339,10 +339,10 @@
       t.check(Q && Q.crate.to === my && from.reduce((s, x) => s + x.treasury, 0) < m0, `군량 상자: ${Q && Q.name}, ${Q && A.cargoText(Q.crate.goods)}, 품삯 ${Q && Q.crate.fee}닢`); if (!Q) return;
       W.move(p, Q.id); const gl = G.placeOf(Q.id, "guild"), take = menu(gl).find((x) => x.id === "supply:take"), same = mine.kind === "guild" && mine.town === Q.id;
       t.check(same || (take && take.ok !== false), `길드: ${take && take.label} · ${take && take.hint}`); if (same || !take) return;
-      p.energy = 100; const crate = Q.crate, g0 = p.gold, r0 = W.war.sup[my]; G.doBuilding(W, gl, "supply:take");
+      p.energy = 100; const crate = Q.crate, r0 = W.war.sup[my]; G.doBuilding(W, gl, "supply:take");
       const m = e.missions.find((x) => x.type === "supply" && !x.done), go = m && S.missionGoal(W, m);
       t.check(m && !Q.crate && go && Math.hypot(go.x - mine.x, go.y - mine.y) < 2, `미션: ${m && S.missionTitle(W, m)} → ${go && go.label}`);
-      stay(mine); const drop = menu(mine).find((x) => x.id === "supply:drop"), R = drop && G.doBuilding(W, mine, "supply:drop");
+      stay(mine); const drop = menu(mine).find((x) => x.id === "supply:drop"), g0 = p.gold, R = drop && G.doBuilding(W, mine, "supply:drop");
       t.check(R && m.done && Math.abs(p.gold - g0 - crate.fee) < 1e-6 && W.war.sup[my] - r0 === A.rations(crate.goods), `부렸다: ${R && (R.text || R)} (군량 ${r0} → ${W.war.sup[my]})`);
       // 그만두면 짐은 떠난 마을로
       Q.crate = { to: my, from: Q.id, at: T.id, goods: { bread: 5 }, day: W.day, fee: 4 }; p.energy = 100; G.doBuilding(W, gl, "supply:take"); const m2 = e.missions.find((x) => x.type === "supply" && !x.done), b0 = Q.stock.bread || 0;
@@ -1413,7 +1413,8 @@
       // 상속 시 일손이 있으면 일터 유지
       const hand2 = W.spawn(town, { race: "human", job: "hand", ageYears: 25 });
       boss.gold = 100; const h3 = A.hire(W, boss, hand2);
-      A.setJob(heir, "merchant"); const sp0 = boss.spouse, ch0 = [...(boss.children || [])]; boss.spouse = null; boss.children = [heir.id];
+      A.setJob(heir, "guard"); for (const x of Object.values(W.assets)) if (x !== a && x.rent !== undefined && [x.owner, x.lessor].some((i) => typeof i === "number" && (i === heir.id || !W.npcs[i].alive))) Object.assign(x, { owner: null, lessor: "town", since: null, due: null, behind: 0 });   /* 같은 날 다른 식구의 땅을 물려받으면 이 밭은 받지 않는다 */
+      const sp0 = boss.spouse, ch0 = [...(boss.children || [])]; boss.spouse = null; boss.children = [heir.id];
       const home = boss.town; boss.town = "__away"; A.leaseLife(W); A.hireLife(W);
       if (a.pending) { const r1 = W.rng.next; W.rng.next = () => 0.99; W.day = a.pending.by; A.leaseLife(W); W.rng.next = r1; }
       t.check(a.owner === heir.id && A.hiresOf(W, heir.id).some((x) => x.hand === hand2.id), "물려받은 식구가 다른 일을 해도 기존 일손에게 맡겨 일터 유지");
@@ -1801,6 +1802,7 @@
       const tg = tl.gold, sg = smiths(), ng = n.gold;
       for (let i = 0; i < 15; i++) A.wearDay(W);   /* 벼리러 가는 날은 날마다 3할 확률 (11-1) */
       t.check(n.wear < 1 && n.gold < ng && W.residents(town, true).filter((m) => m.job === "tailor").reduce((a, m) => a + m.gold, 0) > 0, `${n.name}의 해진 옷: 재봉사 ${tl.name}에게 새로 맞췄다 (${A.clothAsk(tl)}닢)`);
+      for (let i = 0; i < 40 && n.toolWear; i++) A.wearDay(W);   /* 열다섯 날 내리 안 간 경우 */
       t.check(n.toolWear === 0 && smiths() > sg && n.gold < ng, `무딘 괭이: 대장장이가 벼려 주었다 (${n.toolWear})`);
       t.check(p.wear > 0, `플레이어 옷도 닳는다 (${p.wear.toFixed(2)})`);
       const h = Object.values(W.assets).find((x) => x.kind === "house" && x.town === town && x.owner !== null && W.npcs[x.owner] && W.npcs[x.owner].alive && W.npcs[x.owner].controller !== "player" && W.npcs[x.owner].town === town);
@@ -3975,8 +3977,8 @@
       A.setJob(p, "farmer"); t.standAt(fields.x, fields.y);
       const fm = G.buildingMenu(W, fields), ids = fm.map((v) => v.id), fw = A.fieldWorkFor(W);
       t.check(ids.length === new Set(ids).size && fm.filter((v) => v.work).length === 2 && fw && fm.some((v) => v.id === "wk:" + fw.id), `밭의 일: ${fm.filter((v) => v.work).map((v) => v.label).join(", ")}`);
-      p.energy = 100; const g0 = p.gold, r0 = G.doBuilding(W, fields, "work");
-      t.check(/곳간에 식량/.test(r0.text || "") && (p.gold === g0 || /놓고 갔다/.test(r0.text)), `예전 이름(work)으로도 일한다 (곡식 값은 저녁에): ${r0.text}`);
+      p.energy = 100; const r0 = G.doBuilding(W, fields, "work");   /* 그 사이 상단이 지난 곡식 값을 치를 수는 있다 */
+      t.check(/곳간에 식량/.test(r0.text || "") && !/닢을 받았다/.test(r0.text), `예전 이름(work)으로도 일한다 (곡식 값은 저녁에): ${r0.text}`);
       // 빵 굽기: 손맛 둘 (반죽 → 꺼내기)
       A.setJob(p, "baker"); t.standAt(market.x, market.y); p.energy = 100;
       const bake = A.worksOf("baker").find((x) => x.id === "bake");
@@ -4627,7 +4629,7 @@
       t.tickTo(10);
       const s1 = S.talk(W, z.id), intro = s1.lines.filter((l) => l.who === "npc").map((l) => l.text).join(" "); S.endTalk(W, s1);
       const s2 = S.talk(W, z.id), again = s2.lines.filter((l) => l.who === "npc").length; S.endTalk(W, s2);
-      t.check(intro.includes(z.name) && intro.includes((A.JOBS[z.job] || {}).name || "?") && again < s1.lines.filter((l) => l.who === "npc").length, `처음 만난 ${z.name}: ${intro}`);
+      t.check(intro.includes(z.name) && intro.includes(((A.JOBS[z.job] || {}).name || "?").replace(/ 주인$/, "")) && again < s1.lines.filter((l) => l.who === "npc").length, `처음 만난 ${z.name}: ${intro}`);
       // 빵이 오래 동나고 아는 사람도 없으면, 누군가 익혀서 만들기 시작한다
       const TW = W.towns[T]; TW.stock = { ...(TW.stock || {}), bread: 0 };
       for (const n of W.residents(T, true)) { if (A.worksOf(n.job).some((x) => x.gives && x.gives.bread)) A.setJob(n, "farmer"); if (n.side && A.worksOf(n.side).some((x) => x.gives && x.gives.bread)) n.side = null; if (n.skills) delete n.skills.baking; }
@@ -5460,6 +5462,104 @@
       t.check(R._kinds && R.cap && R.front && R.sill && R.side_l && R.side_r && !miss.length, `방 표가 부르는 조각이 다 있다${miss.length ? ": " + miss.join(", ") : ""}`);
       const O = meta.obj || {}, need = ["fence_post", "fence_l", "fence_r", "fence_v", "gate_shut", "gate_open", "sign", "herb", "herb_small", "shroom", ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => "flower" + i)].filter((k) => !O[k]);
       t.check(!need.length, `울타리 · 들풀 그림이 다 있다${need.length ? ": " + need.join(", ") : ""}`);
+    } },
+    { id: "threads", name: "이어지는 이야기 (docs/DIVERSITY.md 8장): 약속 · 거절 · 마친 일이 며칠 뒤 다음 일을 부른다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), ppl = W.residents(t.town(), true).filter((n) => n.id !== p.id && A.isAdult(n) && !n.at_war && !n.trip && !n.away), [x, y] = ppl;
+      S.onEpisode = null; S.onOpenTalk = null; p.gold = 100; e.threads = []; W.episodes = [];
+      /* 실마다 말과 고를 것이 나오고, 무엇을 골라도 돈은 옮겨 갈 뿐이다 */
+      const D = { promise: { what: "drought", amt: 5 }, refused: { m: { type: "fetch", item: "herb", n: 3, reward: 8 } }, done: { step: 1 }, gaveup: { m: { type: "fetch", item: "wood", n: 3 } }, stood: { act: "fish" }, kept: { act: "play" }, bout: { won: true, n: 1 }, newcomer: { how: "길목에서 산적질을 하던" }, purse: { amt: 9 }, rival: { kind: "bow", won: false } };
+      const all = () => W.npcs.reduce((a, n) => a + n.gold, 0); let said = 0, bad = [], drift = 0;
+      for (const k of Object.keys(S.THREADS)) for (const who of ppl.slice(0, 4)) { const q = S.THREADS[k].open(W, p, who, D[k] || {}); if (!q || q === "wait") continue; said++; if (!q.say || /undefined|NaN|null/.test(JSON.stringify(q))) bad.push(k); for (const o of q.ops || []) { e.missions = []; const g = all(), at = W.day * 1440 + W.clock, r = S.THREADS[k].end(W, p, who, D[k] || {}, o[0]); if (at === W.day * 1440 + W.clock) drift = Math.max(drift, Math.abs(all() - g));   /* 시간이 흐른 일은 마을 장사가 섞인다 */ if (!r || /undefined|NaN/.test(JSON.stringify(r))) bad.push(k + ":" + o[0]); } }
+      t.check(said >= 15 && !bad.length, `실 ${Object.keys(S.THREADS).length}가지에서 말 ${said}마디${bad.length ? ` (이상: ${bad.join(", ")})` : ""}`);
+      t.check(drift < 0.01, `돈은 옮겨 갈 뿐 생기거나 사라지지 않는다 (${drift.toFixed(2)})`);
+      /* 적어 둔 날이 되면 온다. 같은 사람의 같은 일은 하나만 */
+      e.threads = []; e.comers = []; e.missions = []; S.later(W, "refused", x.id, D.refused, [2, 2]); S.later(W, "refused", x.id, D.refused, [2, 2]); S.later(W, "kept", y.id, D.kept, [2, 2]);
+      t.check(e.threads.length === 2 && e.threads.every((q) => q.day === W.day + 2), "같은 사람의 같은 일은 하나만 남는다");
+      const day0 = W.day; let came = -1; for (let i = 0; i < 9 && came < 0; i++) { p.hunger = 0; p.health = 10; W.episodes = []; A.advance(W, 1440 - W.clock); if (!e.threads.some((q) => q.who === x.id && !q.q)) came = W.day - day0; }
+      t.check(!x.alive || came >= 2, `이틀 뒤부터 다음 일이 온다 (${came}일째)`);
+      /* 세이브에 남는다 */
+      S.later(W, "promise", y.id, D.promise, [5, 5]); const w2 = A.World.deserialize(W.serialize()), e2 = G.ext(w2); t.check((e2.threads || []).some((q) => q.kind === "promise" && q.who === y.id && q.d.amt === 5), "적어 둔 실은 저장해도 남는다");
+    } },
+    { id: "boardneed", name: "게시판 (docs/DIVERSITY.md E4): 마을 형편에 따라 붙는 일이 다르다", run(t) {
+      const W = t.w, T = W.towns[t.town()], p = t.p(), tally = (f) => { f(); const c = {}; let n = 0; for (let i = 0; i < 12; i++) for (const [v, m] of S.boardIdeas(W, T.id)) { const k = m.type === "fetch" ? "fetch:" + m.item : m.type === "hunt" ? "hunt:" + m.animal : m.type; c[k] = (c[k] || 0) + v; n += v; } for (const k of Object.keys(c)) c[k] /= n; return c; };
+      T.treasury = 800; const keep = { food: T.food, store: T.store, short: T.short };
+      const calm = tally(() => { T.food = 900; T.short = {}; }), need = tally(() => { T.food = 0; T.store = 0; T.short = { rope: 9, salve: 9 }; });
+      const grain = (c) => (c["fetch:wheat"] || 0) + (c["fetch:potato"] || 0) + (c["fetch:turnip"] || 0);
+      t.check(grain(need) > grain(calm) && Object.keys(need).length >= 6, `곳간이 비면 곡식을 찾는다 (${(grain(calm) * 100).toFixed(0)}% → ${(grain(need) * 100).toFixed(0)}% · ${Object.keys(need).length}가지)`);
+      Object.assign(T, keep); T.treasury = 0; const poor = S.boardIdeas(W, T.id).filter(([, m]) => m.type === "hunt" && m.reward > 0).length; t.check(!poor, "금고가 비면 마을 돈으로 거는 보수도 없다");
+      T.treasury = 500; W.day++; S.refreshBoard && S.refreshBoard(W); const sets = Object.keys(W.towns).filter((k) => !W.towns[k].fallen).map((k) => (t.e().board[k] || []).map((m) => m.type + (m.item || m.animal || "")).join());
+      t.check(new Set(sets).size >= Math.min(3, sets.length), `마을마다 다른 일이 붙는다 (${new Set(sets).size}/${sets.length})`);
+    } },
+    { id: "parley", name: "산적 (docs/DIVERSITY.md E7): 싸우기 전에 내고 · 달래고 · 나누고 · 달아날 수 있다, 결투는 일대일 싸움", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = t.town(), out = {}, calm = () => { if (G.fight && !G.fight.done) G.sendOff(W); for (let i = 0; i < 200 && G.fight; i++) G.updateFight(W, 0.05); }; S.onEpisode = null; e.missions = []; p.fame = 0; W.player.outside = true;
+      for (const c of ["toll", "talk", "food", "run", "fight"]) {
+        p.gold = 100; p.energy = 100; p.health = 10; G.give(W, "bread", 4); W.episodes = []; calm(); G.startFight(W, "bandit"); S.parley(W, town);
+        const ep = W.episodes[W.episodes.length - 1]; if (!ep) { out[c] = "일 없음"; continue; } t.check(ep.choices.some((q) => q.id === c), `${ep.text} → ${(ep.choices.find((q) => q.id === c) || {}).label}`);
+        const g = p.gold, r = S.resolve(W, ep.id, c); out[c] = [g - p.gold, r, !!(G.fight && !G.fight.done && !G.fight.hold)];
+      }
+      t.check(out.toll[0] > 0 && !out.toll[2], `통행료를 내면 싸우지 않는다 (금화 ${out.toll[0]}닢)`); t.check(out.fight[2], "싸우겠다고 하면 싸움이 풀린다");
+      calm(); W.episodes = []; p.health = 10; p.energy = 100; W.player.outside = false; const c = t.placeOf("square"); W.ppos = { x: c.x + 0.5, y: c.y + 0.5 }; for (let i = 0; i < 30; i++) G.updateWalkers(W, 0.1);
+      const n = W.residents(town, true).find((x) => x.id !== p.id && A.isAdult(x) && !x.at_war), r = G.startBout(W, n, { why: "duel" });
+      if (!r.ok) t.note("결투 자리를 못 잡았다: " + (r.text || "")); else { t.check(G.fight.foes.length === 1, `${n.name}와 일대일`); G.fight.foes[0].hp = 0; let k = 0; for (; k < 800 && G.fight; k++) G.updateFight(W, 0.05); t.check(n.alive && p.alive && !G.fight && (e.threads || []).some((q) => q.kind === "bout" && q.who === n.id), "이겨도 죽이지 않고, 며칠 뒤 그 사람이 찾아온다"); }
+      calm();
+    } },
+    { id: "roadside", name: "길 위의 사람들 (docs/DIVERSITY.md E10): 나그네 · 장수 · 악사 · 떨어진 꾸러미", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), seen = {}, all = () => W.npcs.reduce((a, n) => a + n.gold, 0); S.onEpisode = null; let bad = [], n = 0; p.gold = 100; W.player.outside = true;
+      for (let i = 0; i < 60; i++) { e.missions = []; W.episodes = []; G.give(W, "bread", 2); const r = S.roadPick(W); if (!r) continue; seen[r.kind] = (seen[r.kind] || 0) + 1; e.road = { ...r, x: W.ppos.x + 1, y: W.ppos.y, day: W.day, i }; S.roadTalk(W); const ep = W.episodes[W.episodes.length - 1]; if (!ep) { bad.push(r.kind); continue; } const c = ep.choices[i % ep.choices.length], x = S.resolve(W, ep.id, c.id); n++; if (/undefined|NaN/.test(ep.title + ep.text + x + JSON.stringify(ep.choices))) bad.push(r.kind + ":" + c.id); e.road = null; }
+      t.check(Object.keys(seen).length >= 5 && !bad.length, `길에서 만난 일 ${n}번 · ${Object.entries(seen).map(([k, v]) => S.ROAD_NAME[k] + " " + v).join(", ")}${bad.length ? ` (이상: ${bad.join()})` : ""}`);
+      e.comers = []; e.road = null; W.episodes = [];
+    } },
+    { id: "fishing", name: "낚시 (docs/DIVERSITY.md E11): 물가에서 던지고 · 채고 · 버티고 · 들어 올린다. 물고기는 마을 물과 철마다 다르다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), M = G.MAP; let g = null; Play.stop(); W.episodes = [];
+      for (let y = 5; y < G.MH - 5 && !g; y++) for (let x = 5; x < G.MW - 5; x++) if (G.walkable(W, x, y) && !G.townAt(x, y) && [1, 2, 3].every((d) => Play.wet(x + 0.5 - d, y + 0.5))) { g = [x, y]; break; }
+      W.player.outside = true; W.ppos = { x: g[0] + 0.5, y: g[1] + 0.5 }; p.energy = 100; e.inv.rod = 0;
+      t.check(!Play.press(W, true, W.ppos.x - 3, W.ppos.y), "낚싯대가 없으면 못 던진다"); e.inv.rod = 1;
+      /* 멀리: 오래 모을수록 멀리 간다 */
+      const far = (k) => { Play.stop(); Play.press(W, true, W.ppos.x - 3, W.ppos.y); for (let i = 0; i < k; i++) Play.step(W, 1 / 60, null); Play.press(W, false); const P = Play.now; return P ? Math.hypot(P.x - W.ppos.x, P.y - W.ppos.y) : 0; };
+      const a = far(12), b = far(62); t.check(b > a + 0.5, `힘을 모아 떼면 멀리 날아간다 (${a.toFixed(1)}칸 → ${b.toFixed(1)}칸)`);
+      const run = (id, cm, how) => {   /* how: play 줄이 뜨거우면 놓는다 · hold 내내 당긴다 · late 입질을 놓친다 */
+        Play.stop(); Play.shoal = []; const F = G.ITEMS[id].fish; Play.press(W, true, W.ppos.x - 3, W.ppos.y); for (let i = 0; i < 40; i++) Play.step(W, 1 / 60, null); Play.press(W, false);
+        for (let i = 0; i < 5400; i++) { Play.step(W, 1 / 60, null); const P = Play.now; if (!P) return "gone"; if (P.ph === "wait" && !P.f) { P.f = { id, cm, F, x: P.x + 0.1, y: P.y + 1, h: 0, sp: 0, a: 1, wig: 0, turn: 9, to: 0, want: 0.2, scare: 0, pull: Math.max(0.1, F.pull) }; Play.shoal = [P.f]; P.nib = 0; P.next = 0; if (how === "late") P.late = 1; }
+          if (P.ph === "wait" && P.bite > 0 && how !== "late" && !P.hold) Play.press(W, true); else if (P.ph === "wait" && P.late && !P.f) return "late"; else if (P.ph === "fight") { const want = how === "hold" ? true : P.mode === "tire" ? P.T < 0.74 : P.mode === "leap" ? false : P.T < 0.5; if (want !== P.hold) Play.press(W, want); } else if (P.ph === "thrash") { if (P.hold) Play.press(W, false); else if (P.calm > 0 || how === "hold") Play.press(W, true); } else if (P.ph === "got") return "got"; else if (["snap", "back", "ready"].includes(P.ph)) return P.ph; }
+        return "time"; };
+      const n0 = G.haveN(W, "carp"); let win = 0; for (let i = 0; i < 6; i++) { p.energy = 100; if (run("carp", 50, "play") === "got") win++; } t.check(win >= 4 && G.haveN(W, "carp") > n0, `줄을 보며 당기고 놓으면 잡힌다 (잉어 ${win}/6)`);
+      let snap = 0; for (let i = 0; i < 6; i++) { p.energy = 100; if (run("carp", 60, "hold") !== "got") snap++; } t.check(snap >= 5, `내내 당기기만 하면 줄이 끊어지거나 놓친다 (${snap}/6)`);
+      p.energy = 100; const lt = run("crucian", 12, "late"); t.check(lt !== "got", `입질에 채지 않으면 놓친다 (${lt})`);
+      t.check(e.fishBest.carp >= 50 && e.fishDay.d === W.day && e.fishDay.cm >= 50, `가장 큰 물고기가 적힌다 (잉어 ${e.fishBest.carp}cm)`); Play.stop();
+      /* 어느 물고기든: 물고기를 찾는 부탁은 아무 물고기나 받는다 */
+      e.inv.crucian = 2; e.inv.carp = 1; for (const k of ["smelt", "trout", "catfish", "perch", "eel", "mackerel", "fish"]) delete e.inv[k]; t.check(G.haveN(W, "fish") === 3 && G.take(W, "fish", 2) && G.haveN(W, "fish") === 1 && e.inv.carp === 1, "‘물고기’는 아무 물고기나 되고, 싼 것부터 낸다");
+      const kinds = {}; for (const k of Object.keys(W.towns)) { const c = {}; for (let i = 0; i < 120; i++) { const f = Play.rollFish(W, k); c[f.id] = (c[f.id] || 0) + 1; } kinds[k] = Object.entries(c).sort((q, r) => r[1] - q[1])[0][0]; } t.check(new Set(Object.values(kinds)).size >= 2, `마을 물마다 흔한 물고기가 다르다 (${Object.entries(kinds).map(([k, v]) => W.towns[k].name + " " + G.ITEMS[v].name).join(", ")})`);
+    } },
+    { id: "meeting", name: "약속 자리 (docs/DIVERSITY.md E11): 만나서 정말로 함께 하고, 지난번을 기억한다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = t.town(); S.onEpisode = null; e.threads = []; p.gold = 100; G.give(W, "bread", 4);
+      for (const act of ["fish", "meal", "star", "shop", "stroll", "fish"]) {
+        const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 30 }); n.rel[p.id] = 50; n.traits.kindness = 0.8; e.meets = e.meets || {}; 
+        A.advance(W, 1440 - W.clock); p.hunger = 0; p.health = 10; W.weather = { kind: "맑음", day: W.day }; W.festivalToday = {}; W.holiday = null; n.ill = null; n.trip = null; n.away = null; n.at_war = false; n.town = town;
+        const hour = A.apptHour(W, act), ap = A.makeAppt(W, n, p, { act, day: W.day, hour, date: act === "star" }); if (!ap) { t.check(false, `${act}: 약속을 못 잡았다`); continue; } ap.flake = null; const m = S.apptMission(W, n, ap);
+        A.advance(W, (hour - 6) * 60 + 40 - W.clock); W.weather = { kind: "맑음", day: W.day }; G.updateWalkers(W, 0.1); const k = G.walkers.get(n.id); if (!n.alive || !k || !(n.life && n.life.appt === ap.id)) { t.note(`${act}: ${n.name}이 자리에 없다 (${ap.state} · ${n.life && n.life.act})`); continue; }
+        W.player.outside = true; W.ppos = { x: k.x + 1, y: k.y }; S.afterTick(W); const r0 = n.rel[p.id], s = S.talk(W, n.id, "talk"); let i = 0; while (!s.over && i++ < 9) s.options[s.options.length <= 2 || i > 6 ? s.options.length - 1 : 0].go();
+        const M = e.meets[n.id]; t.check(ap.state === "kept" && s.over && M && M.act === act && !/undefined|NaN/.test(s.lines.map((l) => l.text).join()), `${A.apptText(ap)}: ${s.lines.filter((l) => l.who === "npc").slice(0, 2).map((l) => l.text).join(" ")}`); t.check(n.rel[p.id] >= r0 - 3 && n.rel[p.id] < r0 + 30, `${act}: 사이 ${r0.toFixed(0)} → ${n.rel[p.id].toFixed(0)}`); n.alive = false;
+      }
+      W.player.outside = false;
+    } },
+    { id: "feastgames", name: "잔칫날 겨루기 (docs/DIVERSITY.md E12): 활쏘기 · 팔씨름 · 연주 · 요리 · 큰 고기를 광장에서", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = t.town(), T = W.towns[town]; S.onEpisode = null; Play.stop(); W.episodes = []; for (let i = 0; i < 35 && W.day % 30 !== 14; i++) { p.hunger = 0; p.health = 10; A.advance(W, 1440 - W.clock); }
+      t.check(W.festivalToday[town] && Object.keys(T.fair.who).length === 3, `${T.name}: ${Object.keys(T.fair.who || {}).map((k) => A.GAMES[k]).join(" · ")}`);
+      const L = G.fairs(W), mine = L.filter((F) => F.town === town); t.check(mine.length === 3 && mine.every((F) => !G.walkable(W, F.x, F.y) && G.walkable(W, ...F.me)), "소품 셋이 광장 둘레에 놓이고, 설 자리는 비어 있다");
+      const sets = new Set(Object.values(W.towns).filter((x) => x.fair && x.fair.day === W.day).map((x) => Object.keys(x.fair.who).sort().join())); t.check(sets.size >= 2, `마을마다 열리는 겨루기가 다르다 (${sets.size}가지)`);
+      t.check(!G.fairOpen(W, mine[0]), "아침에는 아직 안 연다"); p.hunger = 0; A.advance(W, 470 - W.clock); W.player.outside = true; p.jail = 0; p.trip = null; p.at_war = false; p.ill = null; W.autoDays = 0;
+      const all = () => W.npcs.reduce((a, n) => a + n.gold, 0) + Object.values(W.towns).reduce((a, x) => a + (x.treasury || 0), 0); T.treasury = Math.max(T.treasury, 400);
+      const play = (F, how) => { p.energy = 100; p.health = 10; const r = Play.fairStart(W, F); if (r !== true) return r; let hold = false; const press = (d) => { if (d !== Play.now.hold) Play.press(W, d); };
+        for (let i = 0; i < 6000 && Play.now && !Play.now.over; i++) { const P = Play.now; if (P.kind === "bow") press(P.ph === "stand" ? P.hits.length < 3 && P.t > 0.2 : P.ph === "draw" && P.t < (how ? 1.1 : 0.4)); else if (P.kind === "arm") press(P.ph === "stand" ? P.t > 0.5 : how && P.ph === "push" && P.mode !== "wind" && (P.mode !== "surge" || P.modeT < 0.1 || P.modeT > P.surge - 0.2)); else if (P.kind === "song") { if (P.ph === "stand") { press(true); press(false); } else if (how) { if (P.hold && !P.long) press(false); const n = P.notes.find((q) => !q.done && P.t >= q.t); if (n && !P.long) { press(false); press(true); } } } Play.step(W, 1 / 60, null); }
+        const P = Play.now, out = P && P.over ? [P.rank, P.score] : null; Play.stop(); return out; };
+      /* 다섯 종목을 다 해 본다: 이 마을에 안 열린 것은 자리만 빌린다 */
+      const base = mine[0], ids = mine.flatMap((F) => F.rivals.map((r) => r[0])), who = (k) => ids.slice(0, 3).map((id, i) => [id, [70, 60, 45][i]]), res = {}; G.give(W, "fish_stew", 2); e.fishDay = { d: W.day, town, cm: 75, id: "carp", n: 1 };
+      for (const k of Object.keys(A.GAMES)) { T.fair.done = {}; e.threads = []; const F = { ...base, kind: k, rivals: who(k), foe: base.foe.map((q) => q.slice()) }, g = all(), good = play(F, true), d = Math.abs(all() - g), again = Play.fairStart(W, F); Play.stop(); res[k] = good; t.check(good && good[0] <= 3 && d < 0.01 && again === false && (e.threads || []).some((q) => q.kind === "rival"), `${A.GAMES[k]} ${good ? good[0] + 1 + "등" : good} · 돈은 옮겨 갈 뿐 (${d.toFixed(2)}) · 한 잔치에 한 번`); }
+      for (const k of ["arm", "song"]) { T.fair.done = {}; const F = { ...base, kind: k, rivals: who(k), foe: base.foe.map((q) => q.slice()) }, bad = play(F, false); t.check(res[k] && bad && bad[0] > res[k][0], `${A.GAMES[k]}: 손을 놓고 있으면 진다 (${bad && bad[0] + 1}등)`); }
+      e.fishDay = null; T.fair.done = {}; t.check(Play.fairStart(W, { ...base, kind: "fish", rivals: who("fish") }) === "fish", "오늘 낚은 것이 없으면 큰 고기 겨루기에 못 나간다"); Play.stop();
+      /* 내가 안 나간 종목은 이튿날 새벽 주민끼리 가린다 */
+      const o = Object.values(W.towns).find((x) => x.id !== town && x.fair && x.fair.day === W.day); p.hunger = 0; A.advance(W, 1440 - W.clock); t.check(!G.fairs(W).length, "이튿날이면 소품을 치운다"); if (o) t.check(Object.keys(o.champ || {}).length >= 1, `${o.name} 으뜸: ${Object.entries(o.champ || {}).map(([k, c]) => A.GAMES[k] + " " + W.npcs[c.id].name).join(", ")}`);
+      W.player.outside = false;
     } },
   ];
 

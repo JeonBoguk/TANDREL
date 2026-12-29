@@ -144,6 +144,7 @@ function frame(now) {
         if (W.autoDays > 0 || G.blockedReason(W)) carry += dt * 60 * speed;
         const whole = Math.floor(carry);
         if (whole >= 1) { carry -= whole; const d0 = W.day; G.tick(W, whole); if (W.day !== d0) onNewDay(); G.lvCheck(W); }
+        Play.step(W, G.hitStop > 0 ? 0 : dt, playIn());
         walking = moveStep(dt); if (walking) { didCard("walk"); if (keys.has("run")) didCard("run"); }
         { const gdt = G.hitStop > 0 ? 0 : dt; G.updateWalkers(W, gdt); G.updateAnimals(W, gdt); G.updateFight(W, gdt); G.ruinFx(W, gdt); sandboxCheck(); } // 멈춤(hit-stop) 동안 사람·짐승·싸움이 선다. 내 걸음과 화면은 돈다
       } else if ((session || bmenu) && speed !== 0 && !document.hidden && !titleOpen && !win) { // 대화·건물 메뉴 중: 시간은 멈추지만 둘레 사람들은 가던 길을 마저 간다 (말 건 상대만 멈춘다)
@@ -183,7 +184,7 @@ function frame(now) {
     if (miniT <= 0) { miniT = 0.5; renderMini(); }
     if (hereT <= 0) { hereT = 1; renderHere(); tutTick(); greetTick(); }
     sinceSave += dt; if (sinceSave > settings.autosave && !titleOpen) { sinceSave = 0; autosave(); }
-    if (lHold && mouseMode() && playing() && view.mouse && !busy() && !G.blockedReason(W) && !aiming) { lHoldT -= dt; if (lHoldT <= 0) { lHoldT = 0.15; const [wx, wy] = view.toWorld(...view.mouse), f = G.fight && !G.fight.done ? foeAt(wx, wy) : null;   /* 왼쪽 버튼을 누르고 있으면: 적이면 계속 치고, 땅이면 커서를 따라 걷는다 */
+    if (lHold && !Play.now && mouseMode() && playing() && view.mouse && !busy() && !G.blockedReason(W) && !aiming) { lHoldT -= dt; if (lHoldT <= 0) { lHoldT = 0.15; const [wx, wy] = view.toWorld(...view.mouse), f = G.fight && !G.fight.done ? foeAt(wx, wy) : null;   /* 왼쪽 버튼을 누르고 있으면: 적이면 계속 치고, 땅이면 커서를 따라 걷는다 */
       if (f) { G.face(W, Math.floor(f.x), Math.floor(f.y)); fightKey("f", { x: f.x, y: f.y }); } else if ((lHoldWalk || (G.fight && !G.fight.done)) && Math.hypot(wx - W.ppos.x, wy - W.ppos.y) > 0.6) walkTo(Math.floor(wx), Math.floor(wy), null, true, { x: wx, y: wy }); } }
     if (auto.on && playing() && !titleOpen && !document.hidden) { auto.wait -= dt; if (auto.wait <= 0 && !path.length) { auto.wait = 0.35; try { autoStep(); } catch (e) { autoError(e); } } }
     if (titleOpen && !playing()) { view.cam.x += dt * 0.6; }
@@ -193,6 +194,7 @@ function moveStep(dt) {
   if (G.blockedReason(W)) { path = []; return false; }
   let dx = 0, dy = 0;
   if (keys.has("left")) dx -= 1; if (keys.has("right")) dx += 1; if (keys.has("up")) dy -= 1; if (keys.has("down")) dy += 1;
+  if ((dx || dy || path.length) && Play.walkOff()) { path = []; return false; }   /* 물고기와 버티는 동안 방향은 낚싯대가 받는다 */
   if (dx || dy) { path = []; pathThen = null; return G.move(W, dx, dy, dt, keys.has("run")); }
   if (path.length) {
     while (path.length > 1 && clearLine(W.ppos.x, W.ppos.y, path[1][0], path[1][1])) path.shift();   /* 줄 당기기: 곧장 갈 수 있는 데까지 사이 칸을 건너뛴다 (대각선으로 곧게, ㄱ자로 꺾지 않게) */
@@ -311,14 +313,48 @@ document.addEventListener("keydown", (e) => {
   if (wk) { e.preventDefault(); win === wk ? closeWin() : openWin(wk); return; }
   if (!playing() || win) return;
   if (/^[0-9]$/.test(k)) { const i = k === "0" ? 9 : +k - 1; const ex = G.ext(W); if (i < ex.hot.length) { ex.sel = i; renderHotbar(true); renderHud(); } return; }
+  if (Play.now && [" ", "e", "enter", "f"].includes(k)) { e.preventDefault(); if (!e.repeat) Play.press(W, true, ...playAim()); return; }   /* 물가 놀이: 누르고 있기 · 떼기 */
+  if (k === " " && G.ext(W).hot[G.ext(W).sel] === "rod" && fishFront()) { e.preventDefault(); return; }
   if (k === "e" || k === "enter") { e.preventDefault(); if (e.repeat) return; actKeyHeld = true; interactFront(); return; } // E: 말 걸기·들어가기·줍기… 앞에 있는 것에 맞게
   if (k === " ") { e.preventDefault(); strikeFront(); return; } // Space: 공격·도구 쓰기 (말을 걸거나 건물 메뉴를 열지 않는다)
   if (k === "f") { e.preventDefault(); attackFront(); }
 });
-document.addEventListener("keyup", (e) => { if (/^(e|enter)$/i.test(e.key)) actKeyHeld = false; const m = MOVE_WASD[e.key.toLowerCase()]; if (m) keys.delete(m); if (aiming && !aiming.sticky && aiming.key === e.key.toLowerCase()) aimCast(); });
-window.addEventListener("blur", () => { keys.clear(); lHold = false; actKeyHeld = false; padHeld = false; });
+document.addEventListener("keyup", (e) => { if (/^(e|enter| |f)$/i.test(e.key)) Play.press(W, false); if (/^(e|enter)$/i.test(e.key)) actKeyHeld = false; const m = MOVE_WASD[e.key.toLowerCase()]; if (m) keys.delete(m); if (aiming && !aiming.sticky && aiming.key === e.key.toLowerCase()) aimCast(); });
+window.addEventListener("blur", () => { keys.clear(); Play.press(W, false); lHold = false; actKeyHeld = false; padHeld = false; });
 document.addEventListener("pointerdown", (e) => { if (e.button === 2 && e.pointerType === "mouse" && e.target && e.target.id === "world") { lHold = true; lHoldT = 0.25; } });
-document.addEventListener("pointerup", (e) => { if (e.button === 2) lHold = false; });
+document.addEventListener("pointerup", (e) => { if (e.button === 2) lHold = false; if (e.button === 2 || e.pointerType !== "mouse") Play.press(W, false); });
+document.addEventListener("pointercancel", () => Play.press(W, false));
+document.addEventListener("pointerdown", (e) => {   /* 휴대폰: 놀이 중엔 화면 어디를 누르고 있어도 손에 힘이 들어간다 */
+  if (e.pointerType === "mouse" || !Play.now || !playing() || busy() || win || !e.target || e.target.id !== "world") return;
+  const r = e.target.getBoundingClientRect(), [x, y] = view.toWorld(e.clientX - r.left, e.clientY - r.top); if (playTap(x, y)) tapSkip = true;
+});
+/** 물가 놀이 (play.js): 누르기 · 누르고 있기 · 떼기 하나로 한다. 마우스 오른쪽 · E · 휴대폰 큰 단추 · 화면이 모두 같은 길로 온다 */
+let tapSkip = false;
+const playAim = () => (mouseMode() && !touchMode && view.mouse ? view.toWorld(...view.mouse) : []);
+function playIn() {
+  const dx = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0), dy = (keys.has("down") ? 1 : 0) - (keys.has("up") ? 1 : 0); if (dx || dy) return { dx, dy };
+  const [x, y] = playAim(); return x === undefined ? null : { x, y };
+}
+/** 놀이 중에 세상을 눌렀다. 놀이가 받으면 true, 자리를 뜨려는 것(딴 땅을 누름)이면 false */
+function playTap(x, y) { const P = Play.now; if (!P) return false; if (P.F) { const F = P.F, near = Math.hypot(x - F.x - 0.5, y - F.y) < 2.4 || (F.kind === "bow" && x > W.ppos.x && x < F.x + 2 && Math.abs(y - F.y) < 2.5); if (P.over || !(P.on || near)) return false; Play.press(W, true); return true; } if (["ready", "wait", "back"].includes(P.ph) && !(P.bite > 0) && !Play.wet(x, y)) return false; return Play.press(W, true, x, y); }
+/** 잔칫날 광장의 겨루기 (game.js fairs · play.js). 소품을 누르면 그 자리에 가서 선다 */
+const fairHit = (x, y) => G.fairs(W).find((F) => Math.abs(x - F.x - 0.5) < (F.kind === "bow" ? 0.7 : 0.6) && y > F.y - (F.kind === "bow" ? 1 : 0.5) && y < F.y + 1) || null;
+function fairGo(F) {
+  const T = W.towns[F.town]; if (!A.isAdult(W.player)) { toast("어른들의 겨루기다. 구경은 할 수 있다."); return; }
+  if (!G.fairOpen(W, F)) { toast(W.clock < 420 ? "낮 1시에 시작한다." : `벌써 끝났다. ${((T.champ || {})[F.kind] || {}).day === W.day ? `으뜸은 ${W.npcs[T.champ[F.kind].id].name}` : ""}`); return; }
+  const r = Play.fairStart(W, F); if (r === "dish") toast("상에 올릴 음식이 없다."); else if (r === "fish") toast("오늘 이 마을 물에서 낚은 것이 없다.");
+}
+const fairWalk = (F) => goDo(F.me[0] + 0.5, F.me[1] + 0.5, 0.9, () => fairGo(F), F.me);
+const rodOut = () => { const e = G.ext(W), it = e.hot[e.sel] || "hand"; return (it === "rod" || it === "hand") && Play.canFish(W); };
+const FACE = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+/** 바라보는 쪽이 물이면 거기에 (E · Space · 큰 단추) */
+function fishFront(look) { const [dx, dy] = FACE[G.ext(W).facing] || [0, 1], x = W.ppos.x + dx * 3, y = W.ppos.y + dy * 3; if (!rodOut() || Play.bankTo(W, x, y) === null) return false; return look || Play.press(W, true, x, y); }
+/** 누른 물 앞에 서서 낚는다. 멀면 닿는 물가로 걸어간다. 도착했을 때 아직 누르고 있으면 그대로 힘을 모은다 */
+function fishAt(x, y) {
+  if (Play.bankTo(W, x, y) !== null) { if (touchMode) Play.ready(W, x, y); else Play.press(W, true, x, y); return; }
+  const s = Play.bankSpot(W, x, y); if (!s) { toast("갈 수 없는 곳이다."); return; }
+  walkTo(s[0], s[1], () => { if (lHold && !touchMode) Play.press(W, true, ...(playAim().length ? playAim() : [x, y])); else Play.ready(W, x, y); }, true);
+}
 
 /* 선택지 키보드 이동: 같은 줄(위치가 같은 것)끼리 칸, 위아래로 줄 */
 let optFocus = -1;
@@ -337,7 +373,7 @@ function moveOptFocus(k) {
 /* 상호작용 키(E·Enter): 앞에 무엇이 있느냐에 따라 알맞은 일을 한다. Space는 strikeFront(공격·도구 쓰기)만.
  *  사람 → 말 걸기 (나와 싸우거나 나를 쫓는 사람에게 무기를 들고 있으면 공격) · 짐승 → 손에 든 것 쓰기(무기면 공격, 맨손이면 잡기)
  *  건물·작업대 → 들어가기·메뉴 · 그 밖 → 손에 든 도구 쓰기 (맨손이면 줍기·수확, 음식이면 먹기). 일부러 공격하려면 F */
-const TOOL_WORD = { hand: "줍기", hoe: "갈기", can: "물 주기", axe: "베기", stone_axe: "베기", skill: "기술 쓰기" };
+const TOOL_WORD = { rod: "낚시", hand: "줍기", hoe: "갈기", can: "물 주기", axe: "베기", stone_axe: "베기", skill: "기술 쓰기" };
 function actionAt() {
   const [tx, ty] = G.facingTile(W), e = G.ext(W), item = e.hot[e.sel] || "hand", it = G.ITEMS[item] || {};
   const inHouse = G.insideBuilding(W) && G.insideBuilding(W).kind === "house"; // 초대받은 집 안: 바로 앞 사람과만 말하고, 아니면 집 안에서 할 일을 연다
@@ -347,9 +383,11 @@ function actionAt() {
   const tileHas = !!(G.devSignAt(W, tx, ty) || G.stallAt(W, tx, ty) || G.monumentAt(W, tx, ty) || G.restAt(W, tx, ty).length || fo0 === G.O.TROUGH || fo0 === G.O.COOP
     || (item === "hand" && ((fm0 && fm0.crop && (fm0.crop.dead || fm0.crop.g >= (G.CROPS[fm0.crop.type] || {}).days)) || G.forageReady(W, tx, ty) || (G.sampleSpot && G.sampleSpot(W, tx, ty))))
     || (item === "can" && G.canSource(W, tx, ty)));
+  { const F = G.fairs(W).find((q) => (q.x === tx && q.y === ty) || (q.kind === "bow" && Math.hypot(q.me[0] + 0.5 - W.ppos.x, q.me[1] + 0.5 - W.ppos.y) < 0.8)); if (F) return { label: A.GAMES[F.kind], at: [F.x + 0.5, F.y + 0.5, F.kind === "bow" ? 34 : 24], run: () => fairWalk(F) }; }
   const n = G.npcAtTile(W, tx, ty) || (tileHas || inHouse || nearPlace() ? null : nearestNPC(1.6)); // 건물 앞에서는 바로 앞 칸 사람에게만 말을 건다 (붐비는 곳에서도 메뉴가 열리게)
   const wa = G.wsHere(W, tx, ty, n ? n.id : null);   /* 일 단계: 금빛 칸·맡은 사람 앞이면 큰 단추가 그 행동(갈기·심기·건네기…)이 된다 */
   if (wa) return { label: wa.label, at: wa.at, run: () => wsRun(wa) };
+  const rd = n ? null : G.roadNear(W); if (rd) return { label: roadVerb(rd), run: roadMeet, at: [rd.x, rd.y, rd.kind === "bag" ? 16 : 40] };
   if (n) { const k = G.walkers.get(n.id); if ((it.weapon || (it.act === "spell" && G.ext(W).spell !== "light")) && k && (k.fight || k.chase)) return { label: it.weapon ? "공격" : "마법 쏘기", run: () => useTool(tx, ty) }; return { label: "말 걸기", run: () => openTalk(n.id), at: k ? [k.x, k.y, 40] : null }; }
   const an = G.animals.find((a) => Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1 && (!tileHas || (Math.floor(a.x) === tx && Math.floor(a.y) === ty)));
   if (an && an.out && !an.lead && !an.carry) return { at: [an.x, an.y, 16], label: an.type === "chicken" ? "안기" : "목줄 걸기", run: () => toast(G.leadAnimal(W, an)) };
@@ -365,6 +403,7 @@ function actionAt() {
   const fm = item === "hand" && (e.farm || {})[tx + "," + ty];
   if (fm && fm.crop && (fm.crop.dead || (G.CROPS[fm.crop.type] && fm.crop.g >= G.CROPS[fm.crop.type].days)))
     return { label: fm.crop.dead ? "뽑기" : "거두기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 16] };
+  if (Play.now || fishFront(true)) return { label: "낚시", hold: true, run: () => (Play.now ? Play.press(W, true) : fishFront()), at: Play.now ? null : [tx + 0.5, ty + 0.5, 10] };
   const dvT = G.devSignAt(W, tx, ty);   /* 공사 표지판: 읽기 (docs/TOWN_GROWTH.md 4) */
   if (dvT) return { label: "읽기", run: () => { devTown = dvT; openWin("dev"); }, at: [tx + 0.5, ty + 0.5, 24] };
   const stl = G.stallAt(W, tx, ty);   /* 장날 노점 (docs/TOWN_GROWTH.md 13) */
@@ -379,9 +418,16 @@ function actionAt() {
   if (item === "can" && G.canSource(W, tx, ty) && !(G.ext(W).farm || {})[tx + "," + ty]) return { label: "물 채우기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 14] };   /* 물가 · 우물 · 분수 (docs/TOWN_GROWTH.md 13) */
   return { label: TOOL_WORD[item] || (it.weapon ? "휘두르기" : it.seed ? "심기" : it.food || it.energy ? "먹기" : "쓰기"), run: () => useTool(tx, ty) };
 }
+/** 길에서 만난 사람 · 떨어진 꾸러미 (story.js roadTalk) */
+const roadVerb = (R) => (R.kind === "bag" ? "살펴보기" : "말 걸기");
+function roadMeet() { const r = S.roadTalk(W); if (r) toast(r); renderAll(); }
+const roadWalk = (R) => (R.kind === "bag" ? goDo(R.x, R.y, 1.7, roadMeet) : walkNear(Math.floor(R.x), Math.floor(R.y), roadMeet));   /* 사람은 곁에 서서 만난다 */
+const roadHit = (wx, wy) => { const R = G.ext(W).road; return R && Math.abs(wx - R.x) < 0.7 && wy > R.y - (R.kind === "bag" ? 0.8 : 2) && wy < R.y + 0.4 ? R : null; };
 function interactFront() { didCard("act"); actionAt().run(); }
 /** 휴대폰 큰 단추가 할 일 (docs/UI_HUD_V2.md 3): 싸움 중 → 공격 · 앞의 사람·문·일터·작물 → 그 일 · 곁에 덤비는 것 → 공격 · 그 밖 → 든 도구 쓰기 */
 function padAction() {
+  if (Play.now && Play.now.F) return { label: { bow: "당기기", arm: "밀기", song: "치기" }[Play.now.kind] || "지켜보기", hold: true, run: () => Play.press(W, true) };
+  if (Play.now) return { label: ["wait", "fight", "thrash"].includes(Play.now.ph) ? "당기기" : "던지기", hold: true, run: () => Play.press(W, true) };
   if (G.fight && !G.fight.done) return G.fightRepair(W, true) ? { label: "고치기", run: () => G.fightRepair(W) } : { label: "공격", run: () => fightKey("f") };
   const a = actionAt(), [fx, fy] = G.facingTile(W), e = G.ext(W);
   if ((e.hot[e.sel] || "hand") === "hand" && /줍기|거두기|표본/.test(a.label) && holdable(fx, fy)) a.hold = true;
@@ -480,11 +526,11 @@ function renderFight() {
   renderIntro(F);
   renderBossBar(F);
   $("#game").classList.toggle("fighting", !!(F && !F.done && playing()));   /* 싸움 중엔 이야기 띠를 접는다 */
-  if (!F || !playing()) { if (!box.hidden) box.hidden = true; return; }
+  if (!F || F.hold || !playing()) { if (!box.hidden) { box.hidden = true; box.dataset.sig = ""; } return; }
   const live = F.foes.filter((f) => f.hp > 0 && f.role !== "flag").length, left = Math.max(0, Math.ceil(F.dur - F.t)), hp = Math.max(0, F.maxHit - F.hits);
   const sig = F.done ? "d" + F.done : `${live}|${hp}|${left}|${F.wave || 0}|${F.breach || 0}`;
   if (box.dataset.sig === sig) return; box.dataset.sig = sig; box.hidden = false;
-  if (F.done) { box.replaceChildren(h("b", null, { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐", breached: "뚫림" }[F.done])); return; }
+  if (F.done) { box.replaceChildren(h("b", null, { won: "승리", time: "싸움 끝", fled: "물러남", down: "쓰러짐", breached: "뚫림", left: "물러감" }[F.done])); return; }
   const waves = F.waveN ? [h("span", { class: "fh pips", title: "물결" }, ...Array.from({ length: F.waveN }, (_, i) => h("i", { class: i < F.wave ? "on" : "" })))] : [];   /* 지키기: 물결 칸 */
   box.replaceChildren(...waves, h("span", { class: "fh foe", title: F.foeName }, h("i"), h("b", null, `${live}`), h("small", null, `/${F.foes.filter((f) => f.role !== "flag").length}`)),
     h("span", { class: "fh pips", title: "버틸 수 있는 횟수" }, ...Array.from({ length: F.maxHit }, (_, i) => h("i", { class: i < hp ? "on" : "" }))),
@@ -583,6 +629,7 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     const f = foeAt(wx, wy); if (!f) return null;
     return { label: "공격", at: [f.x, f.y, f.role === "lord" ? 74 : f.role === "captain" ? 50 : 30], run: () => { G.face(W, Math.floor(f.x), Math.floor(f.y)); fightKey("f", { x: f.x, y: f.y }); } };
   }
+  { const R = roadHit(wx, wy); if (R) return { label: roadVerb(R), at: [R.x, R.y, R.kind === "bag" ? 16 : 34], run: () => roadWalk(R) }; }
   if (Math.hypot(wx - me.x, wy - (me.y - 0.6)) < 0.55) {   /* 나를 누르면: 먹을 것을 들었으면 먹기, 건물 안이면 할 일 보기 */
     if (tool && (tool.food || tool.energy)) return { label: "먹기", at: [me.x, me.y, 30], run: () => useTool(Math.floor(me.x), Math.floor(me.y)) };
     const inB0 = G.insideBuilding(W), pl0 = inB0 && G.MAP.places.find((q) => q.b === inB0.id);
@@ -634,6 +681,8 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     if (pl) return { label: pl.name || bd.name || "보기", at: [cx, pl.y + 0.5, top], run: () => goDo(cx, pl.y + 0.5, 1.4, () => openMenu(pl)) };
     return null;
   }
+  { const F = fairHit(wx, wy); if (F) return { snap: true, label: A.GAMES[F.kind], at: [F.x + 0.5, F.y + 0.5, F.kind === "bow" ? 34 : 24], run: () => fairWalk(F) }; }
+  if (Play.wet(wx, wy) && rodOut()) return { label: "낚시", at: [wx, wy, 6], run: () => fishAt(wx, wy) };
   const o = G.objAt(W, tx, ty);
   if (o === G.O.GATE) { const gt = G.gateTown(tx, ty); if (gt !== null) return { snap: true, label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", at: [tx + 0.5, ty + 0.5, 22], run: () => gateGo(tx, ty, gt) }; }
   if (G.devSignAt(W, tx, ty) || G.monumentAt(W, tx, ty) || (G.restAt(W, tx, ty) || []).length) return { snap: true, label: "읽기", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty), [tx, ty]) };
@@ -672,6 +721,7 @@ function mouseClick(a) {
   if (!playing()) { if (a.hit && a.hit.npc !== undefined) { bioId = a.hit.npc; openWin("people"); } return; }
   if (busy() || G.blockedReason(W)) return;
   didCard("act");
+  if (playTap(a.wx, a.wy)) { lHoldWalk = false; return; }
   const it = intentNear(a);
   lHoldWalk = !it;
   if (it) it.run(); else walkTo(a.tx, a.ty, null, true, { x: a.wx, y: a.wy });
@@ -681,12 +731,16 @@ function onWorldClick({ wx, wy, tx, ty, hit, right }) {
   if (mouseMode() && !touchMode && !(aiming && !right)) return mouseClick({ wx, wy, tx, ty, hit, right });
   if (aiming && !right) { aimCast(); return; }   /* 겨누는 중 왼쪽 클릭: 그 자리로 시전 */
   if (!playing()) { if (hit && hit.npc !== undefined) { bioId = hit.npc; openWin("people"); } return; }
+  if (tapSkip) { tapSkip = false; return; }
   if (busy() || G.blockedReason(W)) return;
   if (G.fight && !G.fight.done) { if (right) walkTo(tx, ty, null, true, { x: wx, y: wy }); else { G.face(W, tx, ty); fightKey("f", { x: wx, y: wy }); } return; }   /* 싸움: 오른쪽 클릭 걷기, 왼쪽 클릭 그쪽 치기 */
   const e = G.ext(W), item = e.hot[e.sel] || "hand", tool = G.ITEMS[item];
   const reach = (x, y) => Math.hypot(x - W.ppos.x, y - W.ppos.y);
   if (right) { walkTo(tx, ty, null, mouseMode(), { x: wx, y: wy }); return; }
   didCard("act");
+  { const R = roadHit(wx, wy); if (R) { roadWalk(R); return; } }
+  { const F = fairHit(wx, wy); if (F) { fairWalk(F); return; } }
+  if (Play.wet(wx, wy) && !hit && rodOut()) { fishAt(wx, wy); return; }
   if (tool && tool.act === "throw") { // 던지는 물건은 멀리서도 클릭한 곳으로 던진다
     const tgt = hit && hit.animal ? [hit.animal.x, hit.animal.y] : [tx + 0.5, ty + 0.5];
     const r = G.throwAt(W, tgt[0], tgt[1], item); if (r) toast(r); renderHotbar(true); renderHud(); return;
@@ -1027,10 +1081,10 @@ document.addEventListener("click", (e) => {
   setTimeout(() => { if (!win || !$("#win").contains(document.activeElement)) $("#world").focus({ preventScroll: true }); }, 0);
 });
 function renderEp(ep) {
-  const x = ep.who !== null && ep.who !== undefined ? W.npcs[ep.who] : null;
-  talkBox(ep.title, `${W.date(ep.day)} ${ep.t}`, x ? portraitCanvas(x, 96) : icon("scroll_rune", 48), ep.text, false,
+  const x = ep.who !== null && ep.who !== undefined ? W.npcs[ep.who] : ep.kind === "road" ? G.roadPerson(W, G.ext(W).road) : ep.kind === "bandits" && G.fight ? G.fight.foes[0].n : null;
+  talkBox(ep.title, `${W.date(ep.day)} ${ep.t}`, x ? portraitCanvas(x, 96) : icon(ep.kind === "road" ? "lost_bag" : "scroll_rune", 48), ep.text, false,
     [...ep.choices.map((c, i) => h("button", { class: "opt", type: "button", title: c.hint || "", onclick: () => { const r = S.resolve(W, ep.id, c.id); epView = null; if (r) toast(r); renderTalk(); renderAll(); } },
-      h("b", null, h("span", { class: "k" }, String(i + 1)), c.label))),
+      h("b", null, h("span", { class: "k" }, String(i + 1)), c.label, /^금화 \d+$/.test(c.hint || "") ? [" ", coin(c.hint.slice(3))] : null))),   /* 드는 돈 · 받는 돈은 동전으로 보인다 */
     ...(!ep.block ? [h("button", { class: "opt", type: "button", onclick: () => { epView = null; renderTalk(); } }, h("b", null, "나중에 정하기"))] : [])], null, ep.block ? null : () => { epView = null; renderTalk(); });
 }
 
@@ -1076,7 +1130,7 @@ function renderMenu() {
   let opts;
   if (bmenu.pick === "board") {
     const list = (G.ext(W).board || {})[pl.town] || [];
-    opts = [...list.map((m, i) => h("button", { class: "opt quest", type: "button", onclick: () => { toast(S.takeBoard(W, pl.town, i)); renderMenu(); renderQuests(); } }, h("b", null, S.missionTitle(W, m)), h("span", null, `보상 금화 ${m.reward}`))),
+    opts = [...list.map((m, i) => h("button", { class: "opt quest", type: "button", onclick: () => { toast(S.takeBoard(W, pl.town, i)); renderMenu(); renderQuests(); } }, h("b", null, S.missionTitle(W, m)), h("span", null, [m.why, m.reward ? `금화 ${m.reward}` : "보수 없음"].filter(Boolean).join(" · ")))),
       h("button", { class: "opt", type: "button", onclick: () => { const n = S.deliverToBoard(W); toast(n ? `납품 ${n}건을 마쳤다.` : "납품할 물건이 없다."); renderMenu(); } }, h("b", null, "의뢰 물품 납품하기"), h("span", null, "가방에 있는 의뢰 물품을 낸다")),
       h("button", { class: "opt", type: "button", onclick: () => { bmenu.pick = null; renderMenu(); } }, h("b", null, "← 돌아가기"))];
     if (!list.length) opts.unshift(h("div", { class: "muted small" }, "오늘 게시판엔 남은 의뢰가 없다. 내일 아침 새로 붙는다."));
@@ -1304,7 +1358,7 @@ let hoverI = null, hoverKey = "", hoverT = 0;
 function placeClickHint(dt) {   /* 마우스 방식: 가리킨 곳에 할 일이 있으면 그 위에 [오른쪽 클릭 그림] 동사 */
   let b = $("#clickhint");
   if (!b) { b = h("div", { id: "clickhint", class: "keyhint click", hidden: true }); $("#game").appendChild(b); }
-  const on = mouseMode() && !touchMode && playing() && !busy() && !titleOpen && view.mouse && !aiming && !(G.fight && G.fight.intro > 0);
+  const on = mouseMode() && !touchMode && playing() && !Play.now && !busy() && !titleOpen && view.mouse && !aiming && !(G.fight && G.fight.intro > 0);
   if (!on) { if (!b.hidden) b.hidden = true; hoverI = null; view.hoverTile = null; return; }
   const [wx, wy] = view.toWorld(...view.mouse), tx = Math.floor(wx), ty = Math.floor(wy), hit = view.hover, key = `${tx},${ty},${hit && (hit.npc ?? (hit.animal && hit.animal.id) ?? (hit.building && hit.building.id))},${G.ext(W).sel}`;
   hoverT -= dt || 0;
@@ -1318,7 +1372,7 @@ function placeClickHint(dt) {   /* 마우스 방식: 가리킨 곳에 할 일이
 function placeHint() {   /* 키 표시: 앞에 할 수 있는 일(사람·건물·짐승·다 자란 작물)이 있으면 그 위에 'E 동사' */
   const b = $("#keyhint");
   if (mouseMode() && !touchMode) { if (!b.hidden) b.hidden = true; return; }   /* 마우스 방식은 가리킨 곳 표시(placeClickHint)가 대신한다 */
-  if (!hintA || !hintA.at || !W || !W.ppos) { if (!b.hidden) b.hidden = true; return; }
+  if (Play.now || !hintA || !hintA.at || !W || !W.ppos) { if (!b.hidden) b.hidden = true; return; }
   const txt = hintA.label; if (b.dataset.t !== txt) { b.dataset.t = txt; b.replaceChildren(h("kbd", null, mouseMode() ? "클릭" : "E"), txt); }
   const [x, y, dy] = hintA.at, [sx, sy] = view.toBuf(x, y), r = $("#world").getBoundingClientRect(), g = $("#game").getBoundingClientRect();
   b.style.left = `${Math.round(r.left - g.left + sx * view.px)}px`; b.style.top = `${Math.round(r.top - g.top + (sy - dy) * view.px)}px`; b.hidden = false;
@@ -1358,7 +1412,7 @@ function tutTick() {   /* 1초마다: 처음 일어난 일을 살피고, 밀린 
   if (hr >= 22 || hr < 4) tipWant("night");
   if ((p.hunger || 0) >= 2) tipWant("hunger");
   if (p.energy < 15) tipWant("energy");
-  if (G.fight && !G.fight.done) tipWant("fight");
+  if (G.fight && !G.fight.done && !G.fight.hold) tipWant("fight");
   if (e.wanted.level > 0) tipWant("wanted");
   if (W.day > t.t0 && hr >= 8) tipWant("money");
   if (t.season && t.season !== W.season) tipWant("season"); t.season = W.season;
@@ -1594,8 +1648,7 @@ function bigItem(id, name, sub) {
 }
 /** 재료 줄: 아이콘 이름 ······ 가진 수 / 필요한 수 */
 function needRows(needs) {
-  const inv = G.ext(W).inv;
-  return h("div", { class: "needrows" }, needs.map(([id, n]) => { const have = inv[id] || 0, it = G.ITEMS[id];
+  return h("div", { class: "needrows" }, needs.map(([id, n]) => { const have = G.haveN(W, id), it = G.ITEMS[id];
     return h("div", { class: "needrow" + (have >= n ? " ok" : "") }, icon(id, 24), h("span", { class: "nm" }, it ? it.name : id), h("span", { class: "lead" }), h("b", null, `${Math.min(have, n)} / ${n}`)); }));
 }
 /** 얼굴 버튼: 누르면 세계 › 인물의 그 사람 */
@@ -2072,7 +2125,7 @@ function winMissions() {   /* 왼쪽 쪽: 미션 줄(마친 미션은 접어 둠
     needs.length ? [h("h3", null, "필요한 것"), needRows(needs)] : null,
     m.reward ? [h("h3", null, "보상"), h("div", { class: "bstats" }, h("span", { class: "bstat" }, h("i", { class: "ic", style: "background-image:url(ui/ic_coin.png)" }), String(m.reward)))] : null,
     h("div", { class: "pagefoot" },
-      h("button", { class: "linkbtn danger", type: "button", onclick: () => { m.done = true; m.gaveUp = true; if (e.nav === m.id) e.nav = null; renderWin(); renderQuests(); } }, "포기"),
+      h("button", { class: "linkbtn danger", type: "button", onclick: () => { S.giveUp(W, m); if (e.nav === m.id) e.nav = null; renderWin(); renderQuests(); } }, "포기"),
       h("button", { class: "wbtn" + (e.nav === m.id ? "" : " gold"), type: "button", "aria-pressed": String(e.nav === m.id), onclick: () => { e.nav = e.nav === m.id ? null : m.id; renderWin(); renderQuests(); } }, e.nav === m.id ? "길 안내 끄기" : "길 안내 켜기"))];
   return [spread(left, right)];
 }
@@ -2114,6 +2167,7 @@ function codexDetail(key) {   /* 오른쪽 쪽: 큰 아이콘 · 이름 · 분�
     A.MATS[id] ? [h("h3", null, "품종"), h("p", { class: "story" }, `${G.ITEMS[A.MATS[id].base].name} 대신 쓴다. ${A.MATS[id].how}.`),
       h("h3", null, "나는 곳"), (() => { const k = G.srcKnown(W, id); return k.length ? h("p", null, k.join(", ")) : h("p", { class: "faint" }, "아직 모른다. 시장이나 소식에서 알게 된다"); })()] : null,
     (() => { const vs = Object.keys(A.MATS).filter((v) => A.MATS[v].base === id && (e.codex || {})[v]); return vs.length ? [h("h3", null, "얻어 본 품종"), h("div", { class: "lines" }, vs.map((v) => h("button", { type: "button", class: "linkbtn", onclick: () => { codexSel = v; renderWin(); } }, G.ITEMS[v].name)))] : null; })(),
+    (e.fishBest || {})[id] ? [h("h3", null, "가장 큰 것"), h("p", null, `${e.fishBest[id]}cm`)] : null,
     ent.ways.length ? [h("h3", null, "얻은 방법"), h("div", { class: "lines" }, ent.ways.map((wy) => h("div", { class: "line" }, h("span", { class: "d" }, wy.how), h("span", { class: "t" }, wy.at.join(", ")))))] : null,
     (() => { const ws = A.CONTENT.works.filter((x) => x.mix && (x.gives || {})[id]), mx = Object.entries(e.mixed || {}).filter(([k, o]) => o === id || ws.some((x) => k.startsWith(x.id + ":")));   /* 솥에 더 넣어 본 것 */
       return mx.length ? [h("h3", null, "솥에 더 넣어 본 것"), h("div", { class: "lines" }, mx.map(([k, o]) => h("div", { class: "line" }, h("span", { class: "d" }, (([b, t]) => b.split("+").map((x) => G.ITEMS[x].name).join(" · ") + (t ? (t === "late" ? " (끓을 때)" : " (끓기 전)") : ""))(k.split(":")[1].split("|"))), h("span", { class: "t" }, G.ITEMS[o].name))))] : null; })(),
@@ -2717,6 +2771,29 @@ function sfx(kind) {
   } catch (e) {}
   if (touchMode && navigator.vibrate) try { navigator.vibrate(kind === "whoosh" ? 8 : 18); } catch (e) {}
 }
+/* 물가 놀이의 소리와 떨림 (play.js). [파형, 처음 높이, 끝 높이, 길이, 크기, 늦춤] 톤과 [높이, 끝 높이, 길이, 크기, 늦춤] 물소리(걸러 낸 잡음), buzz = 휴대폰 떨림 */
+const TUNES = {
+  tick: (v) => ({ t: [["square", 260 + v * 500, 260 + v * 500, 0.018, 0.02]] }), cast: (v) => ({ n: [[900 + v * 1200, 300, 0.2 + v * 0.12, 0.2]], buzz: 8 }),
+  plop: () => ({ t: [["sine", 420, 160, 0.09, 0.1]], n: [[900, 400, 0.12, 0.1]] }), thud: () => ({ t: [["triangle", 140, 60, 0.08, 0.14]] }),
+  nib: () => ({ t: [["sine", 620, 480, 0.05, 0.07]], buzz: 10 }), bite: () => ({ t: [["sine", 300, 110, 0.16, 0.2]], n: [[700, 260, 0.2, 0.22]], buzz: [30, 25, 45] }),
+  hook: () => ({ t: [["triangle", 210, 420, 0.1, 0.2]], n: [[2200, 700, 0.12, 0.16]], buzz: 40 }), reel: (v) => ({ t: [["square", 340 + v * 420, 320 + v * 400, 0.014, 0.022]] }),
+  drag: () => ({ n: [[1500, 500, 0.18, 0.16]], buzz: 22 }), drag2: (v) => ({ t: [["sawtooth", 700 + v * 500, 660, 0.02, 0.022]] }), creak: (v) => ({ t: [["sawtooth", 180 + v * 90, 150, 0.06, 0.035]], buzz: 8 }),
+  leap: () => ({ n: [[1800, 500, 0.24, 0.24]], buzz: 16 }), slap: () => ({ n: [[1100, 420, 0.08, 0.13]], buzz: 6 }), snap: () => ({ t: [["square", 1500, 260, 0.05, 0.16], ["triangle", 180, 70, 0.2, 0.18, 0.04]], buzz: [50, 30, 90] }),
+  stick: (v) => ({ t: [["triangle", 190 + v * 60, 80, 0.09, 0.2], ["square", 900, 420, 0.02, 0.05]], n: [[1600, 500, 0.06, 0.16]], buzz: 14 + v * 20 }), slam: () => ({ t: [["triangle", 130, 46, 0.2, 0.28]], n: [[700, 200, 0.14, 0.26]], buzz: [50, 20, 60] }),
+  pluck: (v) => ({ t: [["triangle", v, v, 0.42, 0.15], ["sine", v * 2, v * 2, 0.2, 0.05], ["square", v * 3, v * 3, 0.03, 0.018]], buzz: 10 }), bow: (v) => ({ t: [["triangle", v, v, 1, 0.14], ["sine", v * 1.5, v * 1.5, 0.9, 0.05], ["sine", v * 2, v * 2, 0.7, 0.035]], buzz: 18 }), dull: () => ({ t: [["triangle", 120, 96, 0.08, 0.1]], n: [[500, 240, 0.05, 0.08]] }), mute: () => ({ n: [[420, 200, 0.05, 0.07]] }),
+  lift: () => ({ n: [[1300, 380, 0.3, 0.26]], buzz: 26 }), got: (v) => ({ t: [["triangle", 523, 523, 0.13, 0.12], ["triangle", 659, 659, 0.13, 0.12, 0.09], ["triangle", 784, 784, 0.24, 0.13, 0.18], ...(v > 1 ? [["triangle", 1046, 1046, 0.4, 0.14, 0.3]] : [])], buzz: 30 }),
+};
+Play.onSound = (kind, v = 0.5) => {
+  const S = TUNES[kind] && TUNES[kind](v); if (!S) return;
+  if (S.buzz && touchMode && navigator.vibrate) try { navigator.vibrate(S.buzz); } catch (e) {}
+  if (settings.sound === 0) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume();
+    const t0 = AC.currentTime, env = (vol, t, d) => { const g = AC.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); g.connect(AC.destination); return g; };
+    for (const [type, f0, f1, d, vol, late] of S.t || []) { const t = t0 + (late || 0), o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); o.connect(env(vol, t, d)); o.start(t); o.stop(t + d); }
+    for (const [f0, f1, d, vol, late] of S.n || []) { const t = t0 + (late || 0), nb = AC.createBuffer(1, Math.ceil(AC.sampleRate * d), AC.sampleRate), q = nb.getChannelData(0); for (let i = 0; i < q.length; i++) q[i] = Math.random() * 2 - 1; const s = AC.createBufferSource(), f = AC.createBiquadFilter(); s.buffer = nb; f.type = "bandpass"; f.Q.value = 0.9; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d); s.connect(f); f.connect(env(vol, t, d)); s.start(t); s.stop(t + d); }
+  } catch (e) {}
+};
 G.onSwing = () => sfx("whoosh");
 G.onFeel = (tier) => sfx(tier);
 G.onTalk = (id) => openTalk(id);
@@ -2810,7 +2887,7 @@ function setupTouch() {
   const tap = (el, fn) => el.addEventListener("pointerup", (ev) => { ev.preventDefault(); if (!playing() || busy() || win) return; fn(); });   /* click은 아이폰 사파리에서 늦거나 먹힌다 */
   let heldRun = false;   /* 꾹 누르는 일(줍기 · 거두기)은 누를 때 시작하고, 뗄 때는 다시 하지 않는다 */
   act.addEventListener("pointerdown", (ev) => { padHeld = true; heldRun = false; if (!playing() || busy() || win) return; const a = padAction(); if (a.hold) { ev.preventDefault(); heldRun = true; didCard("act"); a.run(); } });
-  act.addEventListener("pointercancel", () => { padHeld = false; }); act.addEventListener("pointerup", () => { padHeld = false; });
+  act.addEventListener("pointercancel", () => { padHeld = false; }); act.addEventListener("pointerup", () => { padHeld = false; });   /* 놀이의 떼기는 문서 전체 pointerup이 받는다 */
   tap(act, () => { padHeld = false; if (heldRun) { heldRun = false; return; } didCard("act"); padAction().run(); });
   // 휴대폰은 가로만: 세로로 들면 덮는 화면 (게임은 멈춘다)
   $("#game").append(h("div", { class: "rotate", id: "rotate", role: "alert" }, h("span", { class: "rotic", "aria-hidden": "true" }), h("b", null, "휴대폰을 눕혀 주세요")));
@@ -2853,11 +2930,12 @@ function sandboxCheck() {
 function runTests() {
   testRunning = true; renderWin();
   setTimeout(() => {
+    const snd = Play.onSound; Play.onSound = null; Play.stop();
     const hooks = [S.onEpisode, S.onMission, G.onLog, G.onMapChange, S.onOpenTalk, G.onTalk, G.onFaint, G.onCodex, G.onPlace, G.onGain, G.onSwing, G.onFeel];
     S.onEpisode = S.onMission = G.onCodex = G.onLog = G.onMapChange = S.onOpenTalk = G.onTalk = G.onFaint = G.onPlace = G.onGain = G.onSwing = G.onFeel = null; // 복사본에서 돌 때는 화면을 건드리지 않는다
     const base = W.serialize();
     try { testResults = window.AsteriaTest.runAll(base); } catch (e) { testResults = [{ name: "테스트 실행", ok: false, checks: [], notes: [], error: String(e && e.stack || e) }]; }
-    [S.onEpisode, S.onMission, G.onLog, G.onMapChange, S.onOpenTalk, G.onTalk, G.onFaint, G.onCodex, G.onPlace, G.onGain, G.onSwing, G.onFeel] = hooks;
+    [S.onEpisode, S.onMission, G.onLog, G.onMapChange, S.onOpenTalk, G.onTalk, G.onFaint, G.onCodex, G.onPlace, G.onGain, G.onSwing, G.onFeel] = hooks; Play.stop(); Play.onSound = snd;
     W = A.World.deserialize(base); G.setup(W); view.cam = W.ppos ? { x: W.ppos.x, y: W.ppos.y } : view.cam; // 실제 세계로 돌아온다
     testRunning = false; renderAll(); renderWin();
   }, 30);

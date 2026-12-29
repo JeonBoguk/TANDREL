@@ -39,6 +39,7 @@
     if (G.hireDawn) G.hireDawn(w);   /* 일손 · 주인 알림 (지시서 016) */
     for (const ep of w.episodes.slice()) if (ep.expires < w.day && !ep.block) resolve(w, ep.id, ep.def, true);
     refreshBoard(w);
+    threadDawn(w);
     const p = w.player;
     if (!p || !p.alive || p.controller !== "player") return;
     const items = [];
@@ -58,7 +59,6 @@
     if (w.papers.length > 20) w.papers.shift();
     w.lastPaper = w.day;
     const e = EX(w);
-    e.dates = (e.dates || []).filter((d) => d.day >= w.day);
     // 아침 초대장: 나를 아끼는 이웃이 오늘 저녁 집으로 부른다
     if (w.rng.next() < 0.2 && !e.missions.some((m) => !m.done && m.type === "visit")) {
       const fr = w.residents(p.town, true).filter((n) => n.id !== p.id && opinion(n, p.id) >= 45 && !related(n, p));
@@ -98,7 +98,7 @@
   }
   /** 우리 동네 단신: 내가 사는 마을과 지금 있는 마을의 작은 삶의 소식 */
   const LOCAL = new Set(["lovers", "rejected", "friendship", "birth", "travel", "help", "gift", "quarrel", "reconcile", "dream_start", "dream_done", "dream_lost", "career", "tailor_way", "tower_tax",
-    "arrival", "festival", "feast", "adulthood", "marriage", "treasure", "caught", "enlist", "return", "injury", "plague_heal", "bandits_beaten"]);
+    "arrival", "festival", "feast", "adulthood", "marriage", "treasure", "caught", "enlist", "return", "injury", "plague_heal", "bandits_beaten", "contest", "fish_lord", "promise_kept", "promise_broken", "bandits_fed", "purse_kept"]);
   function localNews(w, since, skip) {
     const p = w.player, towns = new Set([p.home, p.town]), out = [], seen = new Set();   // 같은 문장은 한 번만
     for (let i = w.events.length - 1; i >= 0 && out.length < 5; i--) {
@@ -127,7 +127,7 @@
     if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind", "land_buy", "land_sell", "land_rent", "land_heir", "land_fallow", "union_found", "union_end", "union_head", "union_help", "debt", "debt_paid", "debt_late", "debt_default", "debt_heir", "hire", "hire_end", "hand_out", "tailor_way", "tower_tax"].includes(kind)) return "살림·장사";
     return "사람들";
   }
-  function afterTick(w) { matchTick(w); loveTick(w); checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); dreamTick(w); levyTick(w); supplyTick(w); farmChores(w); choreTick(w); earlyVisits(w); }
+  function afterTick(w) { matchTick(w); loveTick(w); checkOracle(w); checkAppts(w); seeStock(w); storyTick(w); arcTick(w); dreamTick(w); levyTick(w); supplyTick(w); farmChores(w); choreTick(w); earlyVisits(w); threadTick(w); }
   /* ---------------------------------------------------------------- 첫 사흘: 사람이 먼저 찾아온다
    *  첫날 낮: 마음씨 좋은 이웃이 먹을 것을 들고 인사하러 온다 · 이튿날 아침: 선배(없으면 촌장)가 어떻게 지내는지 들여다본다 ·
    *  이튿날~사흘째 오후: 이웃이 작은 부탁을 한다. ext.early = { day, done: {welcome, checkin, favor} }. 다가올 사람은 걸어와서 말을 건다(walker.seek) */
@@ -797,18 +797,23 @@
     }); }), O("다음에 탈게요", "", () => toMenu(w, s))];
   }
   // ---- 약속 (플레이어와 주민)
+  const APPT_WORD = { fish: "낚시", play: "소풍", meal: "저녁 한 끼", star: "별 보기", shop: "장 구경", stroll: "광장 산책" };
   const pendingAppt = (w, n) => (w.appts || []).some((a) => a.state === "planned" && ((a.a === n.id && a.b === w.player.id) || (a.b === n.id && a.a === w.player.id)));
   function apptMission(w, n, ap) { return addMission(w, { type: "appt", to: n.id, appt: ap.id, reward: 0, fame: 0 }); }
+  const ACTS = ["fish", "play", "meal", "star", "shop", "stroll"];
+  /** 무엇을 하자고 할지는 내가 고른다. 그 사람이 좋아할 만한 일이면 더 잘 받아 준다 */
+  const likes = (n, act) => ({ fish: talky(n) < 0.45 || valueOf(n) === "wild", play: n.traits.kindness > 0.55, meal: true, star: valueOf(n) === "lore" || talky(n) < 0.4, shop: valueOf(n) === "wealth" || n.traits.greed > 0.55, stroll: talky(n) > 0.55 })[act];
   function askAppt(w, s) {
-    const n = w.npcs[s.nid], p = w.player;
-    tick5(s);
-    const act = w.rng.choice(["fish", "play", "meal"]), what = { fish: "낚시", play: "소풍", meal: "저녁" }[act];
-    s.say("me", `언제 같이 ${what} 가요.`);
-    if (opinion(n, p.id) < 10 || w.rng.next() > 0.4 + opinion(n, p.id) / 100) { s.say("npc", pick(w, ["음… 요즘은 좀 바빠서요.", "다음에요, 다음에."])); toMenu(w, s); return; }
+    s.options = [...ACTS.map((act) => O(APPT_WORD[act], A.apptText({ act }), () => askedAppt(w, s, act))), O("다음에 얘기해요", "", () => toMenu(w, s))];
+  }
+  function askedAppt(w, s, act) {
+    const n = w.npcs[s.nid], p = w.player; tick5(s);
+    s.say("me", `언제 같이 ${jo(APPT_WORD[act], "을/를")} 해요.`.replace("보기를 해요", "보러 가요").replace(/낚시를 해요|소풍을 해요|저녁 한 끼를 해요|장 구경을 해요/, (x) => ({ 낚: "낚시 가요", 소: "소풍 가요", 저: "저녁 먹어요", 장: "장 구경 가요" })[x[0]]));
+    if (opinion(n, p.id) < 10 || w.rng.next() > (likes(n, act) ? 0.6 : 0.35) + opinion(n, p.id) / 100) { s.say("npc", pick(w, ["음… 요즘은 좀 바빠서요.", "다음에요, 다음에."])); toMenu(w, s); return; }
     const ap = A.makeAppt(w, n, p, { act });
     if (!ap) { s.say("npc", "요즘 약속이 많아서요. 다음에 해요."); toMenu(w, s); return; }
     apptMission(w, n, ap);
-    s.say("npc", `좋아요! ${A.apptWhen(w, ap)}에 ${A.apptText(ap)}, 잊지 마요.`);
+    s.say("npc", `${likes(n, act) ? "그거 좋죠!" : "좋아요."} ${A.apptWhen(w, ap)}에 ${A.apptText(ap)}, 잊지 마요.`);
     toMenu(w, s);
   }
   /** 플레이어와의 약속: 그 시간(2시간 안)에 그 사람 곁에 가면 지킨 것, 시간이 지나면 바람맞힌 것 */
@@ -829,24 +834,134 @@
   function checkAppts(w) {
     const p = w.player; if (!p || !p.alive || !w.ppos) return;
     const h = G.hour(w), e = EX(w);
+    for (const m of e.missions) {   /* 날씨나 잔치로 미룬 약속: 미션도 새 날을 따라간다 */
+      const old = !m.done && m.type === "appt" ? (w.appts || []).find((a) => a.id === m.appt && a.state === "moved") : null, nx = old && w.appts.find((a) => a.id === old.to);
+      if (nx) { m.appt = nx.id; G.log(w, `${A.apptText(nx)} 약속은 ${A.apptWhen(w, nx).replace(/ \d+시$/, "")}로 미뤘다 · ${w.npcs[m.to].name}`, "info", "mail:green"); }
+    }
+    for (const ap of (w.appts || []).filter((a) => a.state === "kept" && !a.over && (a.a === p.id || a.b === p.id))) { const n = w.npcs[ap.a === p.id ? ap.b : ap.a]; if (!metAp(w, n)) meetEnd(w, n, ap); }   /* 인사 없이 헤어졌어도 함께한 일은 남는다 */
     for (const ap of (w.appts || []).filter((a) => a.state === "planned" && (a.a === p.id || a.b === p.id))) {
       const n = w.npcs[ap.a === p.id ? ap.b : ap.a], m = e.missions.find((x) => !x.done && x.type === "appt" && x.appt === ap.id);
       const late = w.day > ap.day || (w.day === ap.day && h >= ap.hour + 2);
       if (m && w.day === ap.day && !ap.rung && h >= ap.hour - 0.5 && h < ap.hour) { ap.rung = true; G.log(w, `30분 뒤 ${ap.hour}시, ${A.apptText(ap)} 약속 · ${n.name}`, "good", `remind:${m.id}`); }   /* 약속 30분 전 알림 (설정에서 끌 수 있다) */
-      const k = G.walkers.get(n.id), near = k && w.day === ap.day && h >= ap.hour && Math.hypot(k.x - w.ppos.x, k.y - w.ppos.y) < 5;
+      const k = G.walkers.get(n.id), near = k && w.day === ap.day && h >= ap.hour && !(k.path && k.path.length) && Math.hypot(k.x - w.ppos.x, k.y - w.ppos.y) < 5;   /* 가는 길에 스친 것은 만난 것이 아니다: 자리에 닿아서 만난다 */
       if (near) {
-        ap.state = "kept"; adjust(n, p.id, 8); p.fame += 0;
-        w.record("chat", `${jo(p.name, "과/와")} ${jo(n.name, "이/가")} 약속대로 ${A.apptText(ap)}${jo(A.apptText(ap), "을/를").slice(A.apptText(ap).length)} 했다`, { actor: p.id, target: n.id, town: p.town, imp: 2, sent: 3, wr: 0 });
-        if (m) { m.done = true; G.log(w, `${jo(n.name, "과/와")}의 약속을 지켰다. 즐거운 시간이었다.`, "good", "mail:green"); }
-        if (ap.act === "meal") { p.hunger = Math.max(0, (p.hunger || 0) - 2); p.energy = Math.min(100, p.energy + 15); } // 함께 저녁을 먹었다
-        if (m && m.welcome) welcomeDinner(w, n);
-        G.say(n.id, pick(w, ["왔네요! 기다렸어요.", "딱 맞춰 왔네요!"]), 3);
+        ap.state = "kept"; adjust(n, p.id, 5);
+        if (m) { m.done = true; G.log(w, `${jo(n.name, "과/와")} 만났다.`, "good", "mail:green"); }
+        if (m && m.welcome) { ap.over = true; p.hunger = Math.max(0, (p.hunger || 0) - 2); p.energy = Math.min(100, p.energy + 15); welcomeDinner(w, n); }   /* 선배가 차린 밥상 */
+        G.say(n.id, meetHello(w, n, ap), 4);
       } else if (late || !n.alive) {
         ap.state = "broken";
-        if (n.alive) { adjust(n, p.id, -10); w.record("stood_up", `${jo(n.name, "이/가")} ${jo(p.name, "과/와")}의 약속(${A.apptText(ap)})에 나갔지만 ${jo(p.name, "은/는")} 끝내 오지 않았다`, { actor: p.id, target: n.id, town: n.town, imp: 2, sent: -3, wr: 0.1 }); }
+        if (n.alive) { adjust(n, p.id, -10); later(w, "stood", n.id, { act: ap.act }, [1, 3]); w.record("stood_up", `${jo(n.name, "이/가")} ${jo(p.name, "과/와")}의 약속(${A.apptText(ap)})에 나갔지만 ${jo(p.name, "은/는")} 끝내 오지 않았다`, { actor: p.id, target: n.id, town: n.town, imp: 2, sent: -3, wr: 0.1 }); }
         if (m) { m.done = true; m.failed = true; G.log(w, `${jo(n.name, "과/와")}의 약속을 지키지 못했다…`, "bad", "mail:red"); }
       }
     }
+  }
+
+  // ================================================================ 만난 자리 (docs/DIVERSITY.md 8장)
+  /* 만나면 끝이 아니라 그 자리에서 함께한다: 말을 걸면 이야깃거리가 나오고(하는 일 · 철 · 그 사람 · 지난번 이야기에 따라 다르다), 물가에선 나란히 낚고,
+   * 주점에선 밥을 시키고, 들에선 싸 온 것을 나눠 먹고, 장에선 눈여겨본 것을 사 준다. ext.meets[상대] = { n 번수, day, act, t 이야깃거리, big } 가 남아 다음에 다시 꺼낸다 */
+  const metAp = (w, n) => (w.appts || []).find((a) => a.state === "kept" && !a.over && a.day === w.day && (a.a === n.id ? a.b : a.b === n.id ? a.a : null) === w.player.id && G.hour(w) < a.hour + 3) || null;
+  const meetsOf = (w, n) => (EX(w).meets || {})[n.id] || null;
+  function meetHello(w, n, ap) {
+    const M = meetsOf(w, n), fishy = ap.act === "fish" && !G.has(w, "rod");
+    if (fishy) return pick(w, ["왔네요! 대를 하나 더 챙겨 왔어요.", "빈손이죠? 제 대를 빌려줄게요."]);
+    if (M && M.act === ap.act && w.rng.next() < 0.6) return ({ fish: M.big ? "오늘은 제가 더 큰 걸 낚을 거예요." : "오늘은 물이 좋네요.", play: "지난번 그 자리예요.", meal: "또 같은 자리로 잡아 뒀어요.", star: "오늘이 더 맑네요.", shop: "저번에 못 본 데부터 가요.", stroll: "오늘은 반대로 돌아 볼까요?" })[ap.act];
+    return ap.date ? pick(w, ["…왔네요. 조금 떨려요.", "기다리는 동안 길었어요."]) : pick(w, ["왔네요! 기다렸어요.", "딱 맞춰 왔네요!"]);
+  }
+  const SEASON_WALK = { 봄: ["꽃 이름을 서로 맞혀 본다", "그건 냉이꽃이에요. 하나 배웠죠?"], 여름: ["그늘에 누워 구름을 본다", "저 구름은 꼭 양 같아요."], 가을: ["낙엽을 밟으며 걷는다", "이 소리 때문에 가을이 좋아요."], 겨울: ["언 손을 녹이며 걷는다", "춥긴 해도 하늘은 맑네요."] };
+  /* [이름, 고를 말, 귀히 여기는 것, 얼마나 반길지(0~1), 반길 때, 덤덤할 때, 나올 때] */
+  const TOPICS = [
+    ["last", (w, n, M) => (M.big ? `지난번 ${M.big}cm짜리 이야기를 꺼낸다` : `지난번 ${APPT_WORD[M.act]} 이야기를 꺼낸다`), "harmony", () => 0.8, "기억하고 있었네요. 저도 가끔 생각나요.", "그랬었죠.", (w, n, ap, M) => !!M],
+    ["child", () => "어릴 때 이야기를 들려준다", "harmony", (n) => n.traits.kindness, "하하, 그때도 지금이랑 똑같았네요.", "어릴 땐 다 그렇죠."],
+    ["work", (w, n) => `${(JOBS[n.job] || { name: "하는" }).name} 일을 묻는다`, "craft", (n) => n.traits.ambition ?? 0.5, "그걸 물어봐 준 사람은 처음이에요.", "그냥 하는 거죠, 뭐."],
+    ["brave", () => "위험했던 날을 들려준다", "honor", (n) => n.traits.bravery, "그래서요? 그다음은요?", "…그러다 다쳐요."],
+    ["money", () => "돈 버는 이야기를 한다", "wealth", (n) => n.traits.greed, "그 이야기라면 밤도 새우죠.", "돈 이야기는 머리 아파요."],
+    ["tale", () => "들은 옛이야기를 풀어놓는다", "lore", (n) => (valueOf(n) === "lore" ? 0.9 : 0.45), "그 뒷이야기를 저도 들은 적 있어요.", "그런 이야기도 있군요."],
+    ["quiet", () => "말없이 곁에 앉아 있는다", "wild", (n) => 1 - talky(n), "…이렇게 있는 것도 좋네요.", "왜 말이 없어요? 무슨 일 있어요?"],
+    ["kin", () => "식구들 안부를 묻는다", "harmony", (n) => n.traits.kindness, "다들 잘 있어요. 물어봐 줘서 고마워요.", "뭐, 늘 그렇죠.", (w, n) => A.family(n).size > 0],
+    ["walk", (w) => SEASON_WALK[w.season][0], "wild", () => 0.6, (w) => SEASON_WALK[w.season][1], "발이 좀 아프네요.", (w, n, ap) => ["play", "stroll"].includes(ap.act)],
+    ["shade", () => "물속 그림자를 함께 센다", "wild", () => 0.6, "저기 큰 놈! 봤어요?", "눈이 침침해서 잘 안 보여요.", (w, n, ap) => ap.act === "fish"],
+    ["dish", () => "음식 맛을 두고 이야기한다", "craft", () => 0.55, "간이 딱 맞죠? 불 조절이 좋아요.", "배만 부르면 됐죠.", (w, n, ap) => ap.act === "meal"],
+    ["name", () => "별자리에 이름을 지어 준다", "lore", () => 0.7, (w, n) => `그럼 저 별은 ${jo(w.player.name, "이라고/라고")} 할래요.`, "별은 다 똑같아 보여요.", (w, n, ap) => ap.act === "star"],
+    ["wish", () => "별에 빈 소원을 묻는다", "harmony", (n) => n.traits.kindness, "말하면 안 이루어진대요. …비밀이에요.", "전 그런 거 안 믿어요.", (w, n, ap) => ap.act === "star"],
+    ["price", () => "물건값을 함께 따져 본다", "wealth", (n) => n.traits.greed, "저 집은 저녁에 가면 깎아 줘요.", "비싸면 안 사면 되죠.", (w, n, ap) => ap.act === "shop"],
+    ["folk", () => "지나가는 사람들 이야기를 한다", "harmony", (n) => talky(n), "저 사람 말이에요, 실은요…", "남 이야기는 별로예요.", (w, n, ap) => ["stroll", "shop", "meal"].includes(ap.act)],
+  ];
+  /** 만난 자리에서 말을 걸었을 때 */
+  function meetTalk(w, s, n, ap) {
+    const p = w.player, e = EX(w), M = meetsOf(w, n), said = (ap.said = ap.said || []), opts = [], back = () => meetTalk(w, s, n, ap), warm = (d) => { adjust(n, p.id, d); adjust(p, n.id, d / 2); };
+    const T = w.towns[ap.town], once = (k, f) => () => { said.push(k); f(); back(); };
+    if (!said.length) s.say("npc", meetHello(w, n, ap));
+    if (ap.act === "fish" && ap.cm && !said.includes("size")) opts.push(O("누가 더 큰 걸 낚았는지 재 본다", `나 ${ap.cm}cm`, once("size", () => {
+      const hers = 14 + (G.hashN(w.seed, ap.id, n.id) % 48), win = ap.cm > hers; s.mins += 5; warm(win ? 4 : 5); ap.big = Math.max(ap.cm, hers);
+      s.say("me", "어디, 나란히 놓아 봐요."); s.say("npc", win ? (n.traits.bravery > 0.6 ? `${hers}cm… 다음엔 안 져요.` : `저는 ${hers}cm예요. 와, 졌네요!`) : `${hers}cm! 제가 이겼네요!`);
+    })));
+    if (ap.act === "meal" && !said.includes("eat")) {
+      const tm = A.tavernOffer(w, ap.town, p), eat = (treat) => once("eat", () => {
+        if (treat) payTo(p, n, tm.price);
+        A.tavernServe(w, tm.cook, n, tm.price); A.dayOf(n, w).ate.D = true; const r = G.doBuilding(w, { kind: "tavern", town: ap.town }, "meal"); if (r && r.text) s.say("sys", r.text);
+        warm(treat ? 6 : 2); s.say("npc", treat ? pick(w, ["다음엔 제가 살게요!", "잘 먹을게요. 고마워요."]) : pick(w, ["역시 같이 먹으니 맛있네요.", "이 집은 이게 제일이에요."]));
+      });
+      if (tm) { if (p.gold >= tm.price * 2) opts.push(O("오늘은 내가 살게요", `금화 ${tm.price * 2}`, eat(true), "heart")); if (p.gold >= tm.price) opts.push(O("같이 저녁을 먹는다", `금화 ${tm.price}`, eat(false))); }
+    }
+    if ((["play", "star"].includes(ap.act) || (ap.act === "meal" && !A.tavernOffer(w, ap.town, p))) && !said.includes("share")) {
+      const f = Object.keys(e.inv).filter((id) => G.ITEMS[id] && G.ITEMS[id].food && !G.ITEMS[id].raw && e.inv[id] >= 1).sort((a, b) => (G.ITEMS[b].price || 0) - (G.ITEMS[a].price || 0))[0];
+      if (f) opts.push(O(`${jo(G.ITEMS[f].name, "을/를")} 나눠 먹는다`, "가방에서 꺼낸다", once("share", () => { G.take(w, f, 1); s.mins += 15; p.hunger = Math.max(0, (p.hunger || 0) - 1); p.energy = Math.min(100, p.energy + 8); warm(4); s.say("me", "이거 나눠 먹어요."); s.say("npc", pick(w, ["직접 싸 왔어요? 맛있어요.", ap.act === "meal" ? "요리사가 없어도 끄떡없네요." : "밖에서 먹으니 더 맛있네요."])); }), "heart"));
+    }
+    if (ap.act === "shop" && !said.includes("buy") && T) {
+      const pool = Object.keys(T.stock || {}).filter((id) => T.stock[id] > 0 && G.ITEMS[id] && (G.ITEMS[id].food || ["flower", "mead", "gem", "gem_ring"].includes(id)) && ["love", "like"].includes(pref(w, n, id))), id = pool.length ? pool[G.hashN(w.seed, ap.id) % pool.length] : null, pr = id ? A.stockPrice(w, T, id) : 0;
+      if (id && p.gold >= pr) opts.push(O(`눈여겨보던 ${jo(G.ITEMS[id].name, "을/를")} 사 준다`, `금화 ${pr}`, once("buy", () => {
+        const g0 = p.gold, had = e.inv[id] || 0; G.doBuilding(w, { kind: "market", town: ap.town }, "buy:" + id); if ((e.inv[id] || 0) <= had) { s.say("sys", "그새 팔리고 없다."); return; }
+        G.take(w, id, 1); A.invAdd(n, id); warm((pref(w, n, id) === "love" ? 7 : 4) + Math.min(6, (g0 - p.gold) * 0.4)); s.say("me", "아까부터 보고 있었죠? 받아요."); s.say("npc", n.traits.greed > 0.7 ? "정말요? 사양 안 할게요!" : "…보고 있었어요? 소중히 할게요.");
+      }), "heart"));
+    }
+    const talked = said.filter((k) => TOPICS.some((t) => t[0] === k)).length;
+    if (talked < 3) {
+      const pool = TOPICS.filter((t) => !said.includes(t[0]) && (!t[6] || t[6](w, n, ap, M))), key = (t) => (t[0] === "last" && !talked ? -1 : (t[6] ? 0.55 : 1) + (M && (M.said || []).includes(t[0]) ? 1 : 0)) * (G.hashN(w.seed, ap.id, talked, t[0]) % 1000);
+      for (const t of pool.sort((a, b) => key(a) - key(b)).slice(0, 3)) opts.push(O(t[1](w, n, M), "", once(t[0], () => {
+        const fit = valueOf(n) === t[2], v = t[3](n) + (fit ? 0.25 : 0), ln = v >= 0.55 ? t[4] : t[5]; if (fit) (e.knowVal = e.knowVal || {})[n.id] = t[2];   /* 031 그 사람이 귀히 여기는 것에 맞춘 화제 */
+        s.mins += 20; warm((v < 0.3 ? 0 : 0.5 + v * 3) * (ap.date ? 1.4 : 1)); s.say("sys", t[1](w, n, M).replace(/다$/, "다.")); s.say("npc", typeof ln === "function" ? ln(w, n) : ln);
+      })));
+    }
+    opts.push(O(ap.act === "fish" && !ap.cm ? "낚시나 할까요" : "잠깐 이대로 있을까요", "대화를 멈춘다", () => { s.over = true; }));
+    if (said.length) opts.push(O("오늘 즐거웠어요", "헤어진다", () => { meetEnd(w, n, ap); s.say("me", "오늘 즐거웠어요."); s.say("npc", ap.date ? pick(w, ["저도요. …또 만나요.", "벌써 헤어질 시간이네요."]) : pick(w, ["저도요. 또 봐요!", "다음엔 제가 부를게요."])); s.over = true; }));
+    s.options = opts;
+  }
+  /** 헤어지며: 함께한 일이 두 사람의 기억에 남고 며칠 뒤 다음 이야기로 이어진다 */
+  function meetEnd(w, n, ap) {
+    const p = w.player, e = EX(w), M = (e.meets = e.meets || {}); if (ap.over) return; ap.over = true;
+    M[n.id] = { n: ((M[n.id] || {}).n || 0) + 1, day: w.day, act: ap.act, said: ap.said || [], ...(ap.big || ap.cm ? { big: ap.big || ap.cm } : {}) };
+    w.record(ap.date ? "date" : "chat", `${jo(p.name, "과/와")} ${jo(n.name, "이/가")} ${ap.date ? "둘이서" : "약속대로"} ${A.apptDid(ap)}`, { actor: p.id, target: n.id, town: ap.town, imp: ap.date ? 3 : 2, sent: ap.date ? 2 : 3, wr: ap.date ? 0.4 : 0 });
+    if (ap.date) playerCheat(w, n);
+    later(w, "kept", n.id, { act: ap.act }, [3, 8]);
+  }
+  /** 낚시 약속에 나온 사람이 대를 하나 더 챙겨 왔다 (Play.rodIn) */
+  const fishMate = (w) => { const ap = (w.appts || []).find((a) => a.state === "kept" && a.act === "fish" && !a.over && a.day === w.day && (a.a === w.player.id || a.b === w.player.id)); if (!ap) return null; const n = w.npcs[ap.a === w.player.id ? ap.b : ap.a], k = G.walkers.get(n.id); return metAp(w, n) && k && w.ppos && Math.hypot(k.x - w.ppos.x, k.y - w.ppos.y) < 10 ? { ap, n } : null; };
+  /** 한 마리 낚았다 (play.js) */
+  function onCatch(w, f) {
+    const m = fishMate(w); if (!m) return; const { ap, n } = m, first = !ap.cm; ap.caught = (ap.caught || 0) + 1;
+    if (ap.caught <= 4) adjust(n, w.player.id, 2);
+    if (first || f.cm > ap.cm) { ap.cm = f.cm; G.say(n.id, f.cm > 50 ? "우와, 엄청 크네요!" : first ? pick(w, ["한 마리 했네요!", "손맛이 어때요?"]) : "아까 것보다 크네요!", 3); }
+  }
+
+  /** 잔칫날 겨루기 한 종목이 끝났다 (play.js finishFair) */
+  function onFair(w, r) {
+    const p = w.player, e = EX(w), T = w.towns[r.town], g = A.GAMES[r.kind], C = (T.champ || {})[r.kind] || { n: 1 }, i = r.rank, other = w.npcs[(r.list[i ? i - 1 : 1] || [])[0]], top = w.npcs[r.list[0][0]];
+    G.log(w, `${g} ${i < 3 ? `${i + 1}등` : "등수 밖"}${r.pay ? ` · 금화 ${r.pay}닢` : ""}`, i < 3 ? "good" : "info");
+    w.record("contest", `${jo(top.name, "이/가")} ${T.name} 잔치 ${g}에서 ${C.n > 1 ? `${C.n}번 내리 ` : ""}으뜸이 되었다`, { actor: top.id, town: T.id, imp: i ? 2 : 3, sent: 2, wr: 0.5 });
+    if (!other || !other.alive) return;
+    adjust(other, p.id, i ? 2 : other.traits.bravery > 0.65 ? -1 : 4); later(w, "rival", other.id, { kind: r.kind, won: !i }, [1, 4]);
+    const their = r.list.find((q) => q[0] === other.id)[1];
+    G.say(other.id, r.kind === "fish" ? (i ? `저는 ${A.fishCm(their)}cm예요.` : `${r.cm}cm라니… 졌어요!`) : r.kind === "cook" && !i ? `${jo(G.ITEMS[r.dish].name, "이/가")} 이렇게 맛있을 줄이야!` : i ? pick(w, ["좋은 겨루기였어요!", "오늘은 제가 조금 나았네요."]) : other.traits.bravery > 0.6 ? "…다음 잔치 땐 안 져요." : "졌어요! 정말 잘하네요.", 4);
+    const B = e.fairBet; if (B && w.day - B.day > 120) e.fairBet = null;
+    else if (B && B.kind === r.kind && r.list.some((q) => q[0] === B.who)) { const x = w.npcs[B.who], win = r.list.findIndex((q) => q[0] === B.who) > i, k = win ? payTo(x, p, B.amt) : payTo(p, x, B.amt); e.fairBet = null; G.log(w, win ? `${x.name}에게 내기 돈 ${k}닢을 받았다.` : `${x.name}에게 내기 돈 ${k}닢을 건넸다.`, win ? "good" : "bad", "mail:green"); }
+  }
+  /** 잔치에 나온 사람의 말: 오늘 나서는 사람, 지난번 으뜸, 구경꾼 */
+  function feastWord(w, n) {
+    const F = G.fairs(w).find((q) => q.town === n.town && q.rivals.some((r) => r[0] === n.id)), C = Object.entries((w.towns[n.town] || {}).champ || {}).find(([, c]) => c.id === n.id);
+    if (F && !G.fairOpen(w, F) && w.clock > 420) return (((w.towns[n.town].champ || {})[F.kind] || {}).id === n.id) ? `${A.GAMES[F.kind]} 으뜸이 바로 저예요!` : `${A.GAMES[F.kind]}, 다음엔 꼭 이길 거예요.`;
+    if (F) return C && C[0] === F.kind ? `${A.GAMES[F.kind]} 으뜸 자리는 안 내줘요. 한판 겨뤄 볼래요?` : `오늘 ${A.GAMES[F.kind]}에 나왔어요. 같이 겨뤄 볼래요?`;
+    return pick(w, ["잔치잖아요! 오늘은 일 생각 안 해요.", "음식이 끝도 없이 나오네요. 하나 드셔 봐요.", ...(C ? [`지난번 ${A.GAMES[C[0]]} 으뜸이 저예요.`] : []), ...G.fairs(w).filter((q) => q.town === n.town).slice(0, 1).map((q) => `${A.GAMES[q.kind]} 봤어요? 나도 한번 나가 볼까 봐요.`)]);
   }
 
   // ================================================================ 에피소드
@@ -945,6 +1060,7 @@
     return `${x.name}에 대한 원한을 마음 깊이 새겼다. 찾아가서 직접 갚아 줄 수 있다.`;
   }
   const EP = {
+    thread(w, p, x, ep, c) { const r = threadEnd(w, x && x.alive ? x : null, ep.data.k, ep.data.d, c); return r.text || null; },
     invite_letter(w, p, x, ep, c) {
       if (!x || !x.alive) return null;
       if (c !== "yes") { adjust(x, p.id, -2); return `${x.name}에게 오늘은 어렵다고 답했다.`; }
@@ -968,11 +1084,11 @@
       if (c === "report") {
         if (!guardsIn(w, p.town)) return "이 마을엔 경비병이 없어 신고할 곳이 없었다.";
         const back = Math.min(ep.data.amt, Math.floor(x.gold)); x.gold -= back; p.gold += back;
-        jailFor(w, x, w.rng.randint(4, 8), `${jo(p.name, "이/가")} ${x.name}의 도둑질을 신고해 ${jo(x.name, "이/가")} 감옥에 갇혔다`, p.id);
+        jailFor(w, x, w.rng.randint(4, 8), `${jo(p.name, "이/가")} ${x.name}의 도둑질을 신고해 ${jo(x.name, "이/가")} 감옥에 갇혔다`, p.id); later(w, "freed", x.id, {}, [9, 14]);
         return `${jo(x.name, "이/가")} 붙잡혀 갔다. 금화 ${back}닢을 돌려받았다.`;
       }
       if (c === "vow") return playerVow(w, p, x, w.events[ep.ev]);
-      if (c === "forgive") { adjust(p, x.id, 15); w.record("forgive", `${jo(p.name, "은/는")} 자신의 돈을 훔친 ${jo(x.name, "을/를")} 용서했다`, { actor: p.id, target: x.id, town: p.town, imp: 3, sent: 6, wr: 0.3 }); return `${jo(x.name, "을/를")} 용서했다.`; }
+      if (c === "forgive") { adjust(p, x.id, 15); later(w, "forgiven", x.id, { amt: ep.data.amt }, [5, 14]); w.record("forgive", `${jo(p.name, "은/는")} 자신의 돈을 훔친 ${jo(x.name, "을/를")} 용서했다`, { actor: p.id, target: x.id, town: p.town, imp: 3, sent: 6, wr: 0.3 }); return `${jo(x.name, "을/를")} 용서했다.`; }
       return "그냥 넘어가기로 했다.";
     },
     robbed_unknown(w, p, x, ep, c) {
@@ -987,7 +1103,7 @@
     },
     helped(w, p, x, ep, c) {
       if (c === "thank") { w.record("thanks", `${jo(p.name, "이/가")} ${x.name}에게 고마움을 전했다`, { actor: p.id, target: x.id, town: p.town, imp: 2, sent: 4, wr: 0.2 }); return `${x.name}에게 고맙다고 말했다.`; }
-      if (c === "promise") { adjust(x, p.id, 6); return `언젠가 ${x.name}에게 꼭 갚겠다고 약속했다.`; }
+      if (c === "promise") { adjust(x, p.id, 6); later(w, "promise", x.id, { amt: clamp(+((w.events[ep.ev].text.match(/(\d+)닢/) || [])[1] || 4), 2, 40) }, [6, 14]); return `언젠가 ${x.name}에게 꼭 갚겠다고 약속했다.`; }
       if (c === "refuse") { const a = Math.min(+((w.events[ep.ev].text.match(/(\d+)닢/) || [])[1] || 0), Math.floor(p.gold)); p.gold -= a; x.gold += a; adjust(x, p.id, -6); return "돈을 돌려주었다. 상대가 머쓱해했다."; }
       return null;
     },
@@ -1000,10 +1116,10 @@
       if (c === "vow") return playerVow(w, p, x, w.events[ep.ev]);
       if (c === "report") {
         if (!guardsIn(w, p.town)) return "이 마을엔 경비병이 없다.";
-        jailFor(w, x, w.rng.randint(5, 10), `${jo(p.name, "이/가")} 자신을 습격한 ${jo(x.name, "을/를")} 신고해 ${jo(x.name, "이/가")} 감옥에 갇혔다`, p.id);
+        jailFor(w, x, w.rng.randint(5, 10), `${jo(p.name, "이/가")} 자신을 습격한 ${jo(x.name, "을/를")} 신고해 ${jo(x.name, "이/가")} 감옥에 갇혔다`, p.id); later(w, "freed", x.id, {}, [11, 16]);
         return `${jo(x.name, "이/가")} 감옥에 갇혔다.`;
       }
-      if (c === "forgive") { adjust(p, x.id, 25); w.record("forgive", `${jo(p.name, "은/는")} 자신을 습격한 ${jo(x.name, "을/를")} 용서했다`, { actor: p.id, target: x.id, town: p.town, imp: 5, sent: 8, cause: ep.ev, wr: 0.4 }); return "원한의 고리를 여기서 끊기로 했다."; }
+      if (c === "forgive") { adjust(p, x.id, 25); later(w, "forgiven", x.id, {}, [5, 14]); w.record("forgive", `${jo(p.name, "은/는")} 자신을 습격한 ${jo(x.name, "을/를")} 용서했다`, { actor: p.id, target: x.id, town: p.town, imp: 5, sent: 8, cause: ep.ev, wr: 0.4 }); return "원한의 고리를 여기서 끊기로 했다."; }
       return null;
     },
     mourning(w, p, x, ep, c) {
@@ -1033,7 +1149,7 @@
       if (c === "report") {
         if (!guardsIn(w, p.town)) return "증언할 경비병이 이 마을엔 없었다.";
         jailFor(w, x, w.rng.randint(5, 10), `${jo(p.name, "이/가")} 증언해 ${jo(x.name, "이/가")} 감옥에 갇혔다`, p.id);
-        adjust(v, p.id, 12); onArrest(w, x);
+        adjust(v, p.id, 12); onArrest(w, x); later(w, "freed", x.id, {}, [11, 16]); if (v.alive) later(w, "done", v.id, { step: 1 }, [2, 5]);
         return `증언했다. ${jo(x.name, "이/가")} 끌려갔다.`;
       }
       if (c === "comfort") { G.spend(w, 20, 2); adjust(v, p.id, 12); return `${jo(v.name, "을/를")} 위로했다.`; }
@@ -1046,6 +1162,498 @@
     if (p && w.war.offer === p.id && !w.episodes.some((e) => e.kind === "oracle"))
       addEp(w, { kind: "oracle", title: "여신의 신탁", text: "여신이 당신을 다음 용사로 지목했다. 받아들이면 마왕을 쓰러뜨릴 때까지 전선에서 싸운다.", def: "refuse", block: true, expires: 1e9,
         choices: [C("accept", "운명을 받아들인다", ""), C("refuse", "거부하고 평범하게 산다", "")] });
+  }
+
+  // ================================================================ 이어지는 이야기 (docs/DIVERSITY.md 8장)
+  /* 고른 것을 적어 두었다가 며칠 뒤 그 사람에게서 다음 일이 온다. ext.threads = [{ kind, who, day(올 날), d(적어 둔 것), q(그날 정해진 말) }]
+   * THREADS[kind].open(w, p, x, d)이 그날의 성격 · 사이 · 형편을 보고 { say, ops: [[id, 대답, 덧말, 만나서만]], def }를 낸다. ops가 없으면 지나가며 하는 말,
+   * null이면 아무 일 없이 잊힌다, "wait"면 며칠 미룬다. 고르면 THREADS[kind].end(w, p, x, d, 고른 것)이 { say, text, bout }를 돌려준다.
+   * 같은 마을이면 걸어와서 말하고, 해 질 녘까지 못 만났거나 멀리 살면 편지로 온다 */
+  function later(w, kind, who, d = {}, span = [3, 7]) {
+    const e = EX(w), L = (e.threads = e.threads || []);
+    if (who === null || who === undefined || !w.player || who === w.player.id) return;
+    const i = L.findIndex((t) => t.kind === kind && t.who === who); if (i >= 0) L.splice(i, 1);   /* 같은 사람의 같은 일은 새것으로 */
+    L.push({ kind, who, day: w.day + w.rng.randint(...span), d });
+    if (L.length > 24) L.shift();
+  }
+  const threadOf = (w, nid) => (EX(w).threads || []).find((t) => t.who === nid && t.q) || null;
+  const dropThread = (w, t) => { const e = EX(w); e.threads = (e.threads || []).filter((q) => q !== t); };
+  /** 금화를 건넨다 (가진 만큼만). 건넨 만큼 */
+  const payTo = (a, b, n) => { const k = clamp(Math.round(n), 0, Math.max(0, Math.floor(a.gold))); a.gold -= k; b.gold += k; return k; };
+  /** 줄 수 있는 보수: 부르는 값과 가진 돈의 4할 가운데 적은 쪽 */
+  const canPay = (x, base) => clamp(Math.round(base), 0, Math.floor(x.gold * 0.4));
+  const payWord = (r) => (r > 2 ? `금화 ${r}닢 줄게요.` : "드릴 게 마땅치 않지만 부탁할게요.");
+  /** 이 사람이 지금 아쉬운 것: 아프면 약초, 제 물건이 동났으면 그 재료, 아니면 하는 일에 드는 것 */
+  function lackOf(w, x) {
+    const ill = A.illOf(x); if (ill) return { item: "herb", n: 3, why: ill.hurt ? "다친 데 바를 약초가 모자라요." : "달여 마실 약초가 떨어졌어요." };
+    const sh = shortOf(w, x), wk = sh && A.worksOf(x.job).find((k) => k.gives && k.gives[sh] && k.needs), nd = wk && Object.entries(wk.needs).find(([id]) => G.ITEMS[id] && obtainable(w, x.town, id));
+    if (nd) return { item: nd[0], n: clamp(nd[1] * 2, 2, 6), why: `${jo(G.ITEMS[sh].name, "이/가")} 동나서 얼른 만들어야 해요.` };
+    const [item, n, why] = JOB_ASK[x.job];
+    return obtainable(w, x.town, item) ? { item, n, why } : { item: "wood", n: 3, why: "땔감이 좀 모자라요." };
+  }
+  /** 고마워서 줄 만한 것: 제가 만드는 것 가운데 마을에 있는 것, 없으면 마을에 흔한 먹을 것 */
+  function thanksGift(w, x) {
+    const t = w.towns[x.town]; if (!t) return null;
+    const st = t.stock || {}, mine = A.worksOf(x.job).flatMap((k) => Object.keys(k.gives || {})).filter((id) => G.ITEMS[id] && st[id] > 0);
+    return mine[0] || Object.keys(st).filter((id) => st[id] > 1 && G.ITEMS[id] && G.ITEMS[id].food).sort((a, b) => st[b] - st[a])[0] || null;
+  }
+  const fetchFor = (w, x, L, reward, step) => addMission(w, { type: "fetch", item: L.item, n: L.n, from: x.id, reward, step });
+  /** 갚기로 한 약속을 지켰다 (직접 갚았거나, 그 사람 부탁을 들어주었거나, 선물로 갚았거나) */
+  function promiseKept(w, x) {
+    const p = w.player;
+    adjust(x, p.id, 10); p.fame += 1;
+    w.record("promise_kept", `${jo(p.name, "은/는")} ${x.name}에게 신세를 갚겠다던 약속을 지켰다`, { actor: p.id, target: x.id, town: x.town, imp: 3, sent: 5, wr: 0.3 });
+  }
+  function settle(w, x) { const t = (EX(w).threads || []).find((q) => q.kind === "promise" && q.who === x.id); if (t) { dropThread(w, t); promiseKept(w, x); } return !!t; }
+  const NO_FACE = (x) => (x.traits.bravery < 0.3 ? "네… 알겠어요." : "…알겠어요.");
+  const THREADS = {
+    /* 갚겠다고 한 약속: 무엇을 돌려 달라고 하는지는 그 사람의 형편과 마음씨가 가른다 */
+    promise: {
+      open(w, p, x, d) {
+        const pay = ["pay", "여기요, 갚을게요", `금화 ${d.amt}`], late = ["late", "조금만 더 기다려 줘요", ""], no = ["no", "그런 약속 한 적 없는데요", ""];
+        if (d.L) return { say: `${jo(G.ITEMS[d.L.item].name, "을/를")} 구해 주기로 했잖아요. 이제 못 기다려요. 오늘은 셈을 끝내죠.`, ops: [pay, no], def: "no" };
+        if (d.n >= 2) return { say: "기다려 달란 말만 벌써 몇 번째예요. 오늘은 답을 들어야겠어요.", ops: [pay, no], def: "no" };
+        if (x.gold < 8 || x.hunger >= 2) return { say: "전에 신세 갚겠다고 했잖아요. 요즘 형편이 어려워서 그러는데, 지금 받을 수 있을까요?", ops: [pay, late, no], def: "late" };
+        if (x.traits.kindness > 0.65) return { say: "그때 갚겠다던 거, 마음 쓰지 마요. 대신 어려운 사람을 보면 도와줘요.", ops: [["pass", "그럴게요", ""], ["pay", "그래도 갚을게요", `금화 ${d.amt}`]], def: "pass" };
+        if (x.traits.greed > 0.6) { d.more = Math.ceil(d.amt * 1.5); return { say: `갚겠다던 약속, 안 잊었죠? 그새 이자가 붙어서 금화 ${d.more}닢이에요.`, ops: [["more", "달라는 대로 줄게요", `금화 ${d.more}`], ["pay", "받은 만큼만 갚을게요", `금화 ${d.amt}`], late, no], def: "late" }; }
+        d.L = lackOf(w, x);
+        return { say: `그때 신세 갚는다고 했죠? ${d.L.why} ${G.ITEMS[d.L.item].name} ${d.L.n}개만 구해 주면 셈은 끝이에요.`, ops: [["work", "구해 올게요", "미션"], pay, no], def: "late" };
+      },
+      end(w, p, x, d, c) {
+        if (c === "pass") {
+          const y = w.residents(x.town, true).filter((z) => z.id !== x.id && z.id !== p.id && isAdult(z) && z.gold < 8).sort((a, b) => a.gold - b.gold)[0];
+          adjust(x, p.id, 4); if (y) later(w, "passon", y.id, { by: x.id }, [2, 6]);
+          return { say: "그거면 됐어요.", text: `${x.name} 대신 다른 이웃을 돕기로 했다.` };
+        }
+        if (c === "work" && fetchFor(w, x, d.L, 0)) { later(w, "promise", x.id, d, [8, 12]); return { say: "좋아요. 기다릴게요.", text: "신세를 일로 갚기로 했다." }; }   /* 그 부탁을 마치면 settle이 이 약속을 지운다 */
+        if ((c === "pay" || c === "more") && p.gold >= 1) {
+          const want = c === "more" ? d.more : d.amt, k = payTo(p, x, want);
+          if (k < want) { d.amt = want - k; later(w, "promise", x.id, d, [4, 8]); return { say: "나머지는 다음에 줘요.", text: `가진 게 모자라 금화 ${k}닢만 갚았다.` }; }
+          promiseKept(w, x); if (c === "pay" && d.more) adjust(x, p.id, -6);
+          return { say: c === "pay" && d.more ? "…뭐, 그걸로 됐어요." : "잊지 않았네요. 고마워요.", text: `금화 ${k}닢을 갚았다.` };
+        }
+        if (c === "no") { adjust(x, p.id, -18); w.record("promise_broken", `${jo(p.name, "은/는")} ${x.name}에게 신세를 갚겠다던 약속을 저버렸다`, { actor: p.id, target: x.id, town: x.town, imp: 3, sent: -6, wr: 0.4 }); return { say: "…그런 사람인 줄 몰랐네요.", text: "약속을 저버렸다." }; }
+        later(w, "promise", x.id, { ...d, n: (d.n || 0) + 1 }, [4, 8]); adjust(x, p.id, -3);
+        return { say: "그래요. 조금만 더 기다릴게요.", text: "갚을 날을 미뤘다." };
+      },
+    },
+    passon: {
+      open(w, p, x, d) { const by = w.npcs[d.by]; if (x.gold >= 15) return null; return { say: `${by ? by.name : "이웃"}이 당신을 찾아가 보라고 했어요. 며칠째 빠듯해서요. 조금만 도와줄 수 있어요?`, ops: [["give", "이거라도 받아요", "금화 5"], ["work", "대신 일을 거들게요", "두 시간"], ["no", "나도 여유가 없어요", ""]], def: "no" }; },
+      end(w, p, x, d, c) {
+        const by = w.npcs[d.by];
+        if (c === "no" || (c === "give" && p.gold < 1)) { adjust(x, p.id, -3); return { say: NO_FACE(x), text: "돕지 못했다." }; }
+        if (c === "give") payTo(p, x, 5); else { G.spend(w, 120, 14); x.fatigue = Math.max(0, x.fatigue - 0.3); }
+        adjust(x, p.id, 16); if (by) adjust(by, p.id, 8);
+        w.record("help", `${jo(p.name, "이/가")} 형편이 어려운 ${jo(x.name, "을/를")} 도왔다`, { actor: p.id, target: x.id, town: x.town, imp: 2, sent: 5, wr: 0.2 });
+        return { say: "정말 고마워요. 이 은혜는 꼭 갚을게요.", text: c === "give" ? "금화 5닢을 나눠 주었다." : "두 시간 동안 집안일을 거들었다." };
+      },
+    },
+    /* 거절한 부탁: 누가 대신 해 주었거나, 아직 못 구했거나, 서운해한다 */
+    refused: {
+      open(w, p, x, d) {
+        const y = w.residents(x.town, true).find((z) => z.id !== x.id && z.id !== p.id && isAdult(z) && z.traits.kindness > 0.55 && opinion(z, x.id) >= 10), m = d.m;
+        if (y && w.rng.next() < 0.45) { adjust(x, y.id, 6); return { say: `지난번 부탁한 일은 ${jo(y.name, "이/가")} 해 줬어요. 이제 괜찮아요.` }; }
+        if (["greedy", "proud"].includes(tone(x)) || opinion(x, p.id) < 5) { adjust(x, p.id, -3); return { say: "그날은 많이 바빴나 봐요." }; }
+        if (!m || w.rng.next() < 0.3) return null;
+        if (m.to !== undefined && !(w.npcs[m.to] || {}).alive) return null;
+        m.reward = canPay(x, (m.reward || 5) * 1.4);
+        return { say: `지난번 그 일이요, 아직 해 줄 사람을 못 찾았어요. ${m.item ? `${G.ITEMS[m.item].name} ${m.n}개예요. ` : ""}${payWord(m.reward)}`, ops: [["yes", "이번엔 해 볼게요", "미션"], ["no", "미안해요, 이번에도 어려워요", ""]], def: "no" };
+      },
+      end(w, p, x, d, c) { if (c === "yes" && addMission(w, { ...d.m, from: x.id })) { adjust(x, p.id, 4); return { say: "고마워요. 정말 급했어요.", text: "부탁을 맡았다." }; } adjust(x, p.id, -5); return { say: NO_FACE(x), text: "이번에도 거절했다." }; },
+    },
+    /* 해 준 일: 더 큰 부탁 · 아는 사람 소개 · 만든 것 · 저녁 초대 · 일 가르쳐 주기 · 먼 데 심부름. 무엇이 올지는 그 사람의 처지가 가른다 */
+    done: {
+      open(w, p, x, d) {
+        const same = x.town === p.town, wt = [], add = (v, f) => wt.push([f, v]), v = valueOf(x), step = d.step || 0, folk = w.residents(x.town, true).filter((z) => z.id !== x.id && z.id !== p.id && isAdult(z)), has = "지난번엔 고마웠어요. ";
+        add(0.9, () => null);
+        if (step < 3) add(1 + (A.illOf(x) || shortOf(w, x) ? 1 : 0), () => { d.sub = "big"; d.L = lackOf(w, x); d.L.n = Math.min(8, d.L.n + step + 1); d.r = canPay(x, G.ITEMS[d.L.item].sell * d.L.n * (1.7 + step * 0.2) + 6);
+          return { say: `${has}하나 더 부탁해도 될까요? ${d.L.why} 이번엔 ${G.ITEMS[d.L.item].name} ${d.L.n}개예요. ${payWord(d.r)}`, ops: [["yes", "맡겨 줘요", "미션"], ["no", "이번엔 어려워요", ""]], def: "no" }; });
+        const y = folk.filter((z) => opinion(x, z.id) >= 15 && opinion(z, p.id) > -10 && (A.illOf(z) || shortOf(w, z) || z.hunger >= 2))[0];
+        if (y) add(1.2, () => { d.sub = "intro"; d.y = y.id; d.L = lackOf(w, y); d.r = canPay(y, G.ITEMS[d.L.item].sell * d.L.n * 1.6 + 5); return { say: `${has}제 친구 ${y.name}도 도움이 필요하대요. ${G.ITEMS[d.L.item].name} ${d.L.n}개면 된다는데, 한번 들러 줄래요?`, ops: [["yes", "가 볼게요", "미션"], ["no", "지금은 바빠요", ""]], def: "no" }; });
+        const g = thanksGift(w, x);
+        if (g) add(0.5 + x.traits.kindness * 0.8, () => { d.sub = "gift"; d.g = g; return { say: `${has}${A.worksOf(x.job).some((k) => k.gives && k.gives[g]) ? "제가 만든 거예요. " : ""}이 ${G.ITEMS[g].name} 받아 줘요.`, ops: [["yes", "잘 쓸게요", G.ITEMS[g].name], ["no", "마음만 받을게요", ""]], def: "yes" }; });
+        if (same && isAdult(p) && opinion(x, p.id) >= 20 && G.houseOfNpc(x).hid && G.hour(w) < 18) add(0.4 + (v === "harmony" ? 0.7 : 0.1), () => { d.sub = "dinner"; return { say: `${has}오늘 저녁 우리 집에서 같이 먹어요. 6시쯤이면 돼요.`, ops: [["yes", "꼭 갈게요", "저녁 6시~10시"], ["no", "오늘은 어려워요", ""]], def: "no" }; });
+        const sk = (A.worksOf(x.job).find((k) => k.skill) || {}).skill;
+        if (same && sk && step >= 1) add(0.4 + (["craft", "lore"].includes(v) ? 0.8 : 0), () => { d.sub = "teach"; d.sk = sk; return { say: `${has}보답으로 제 일을 좀 가르쳐 줄까요? 한 시간이면 돼요.`, ops: [["yes", "배우고 싶어요", `${(A.KNOW(sk) || {}).name || "솜씨"} · 한 시간`], ["no", "괜찮아요", ""]], def: "no" }; });
+        const z = Object.entries(x.rel).map(([k, r]) => [w.npcs[+k], r]).filter(([q, r]) => q && q.alive && !q.at_war && r >= 40 && q.town !== x.town && q.id !== p.id && w.towns[q.town] && !w.towns[q.town].fallen).sort((a, b) => b[1] - a[1])[0];
+        if (z) add(0.9, () => { d.sub = "send"; d.y = z[0].id; d.r = canPay(x, 14); return { say: `${has}${w.towns[z[0].town].name}에 사는 ${z[0].name}에게 보낼 꾸러미가 있어요. 그쪽에 갈 일이 있으면 맡아 줄래요? ${payWord(d.r)}`, ops: [["yes", "맡을게요", "미션"], ["no", "그쪽엔 갈 일이 없어요", ""]], def: "no" }; });
+        const f = w.rng.choices(wt.map(([q]) => q), wt.map(([, q]) => q));
+        return f();
+      },
+      end(w, p, x, d, c) {
+        const step = (d.step || 0) + 1;
+        if (c !== "yes") { if (d.sub === "gift") adjust(x, p.id, 4); else if (d.sub === "big") adjust(x, p.id, -2); return { say: d.sub === "gift" ? "그럼 다음에 밥이라도 살게요." : "그래요. 다음에 봐요.", text: d.sub === "gift" ? "마음만 받았다." : "다음으로 미뤘다." }; }
+        if (d.sub === "big") return fetchFor(w, x, d.L, d.r, step) ? { say: "역시 믿을 만해요.", text: "새 부탁을 맡았다." } : { say: "할 일이 많아 보이네요. 다음에 부탁할게요.", text: "이미 맡은 일이 너무 많다." };
+        if (d.sub === "intro") { const y = w.npcs[d.y]; if (!y || !y.alive || !fetchFor(w, y, d.L, d.r, step)) return { say: "지금은 어렵겠네요.", text: "맡지 못했다." }; adjust(y, p.id, 5); return { say: "고마워요. 전해 둘게요.", text: `${y.name}의 부탁을 맡았다.` }; }
+        if (d.sub === "gift") { const st = (w.towns[x.town] || {}).stock || {}; if (st[d.g] > 0) st[d.g]--; G.give(w, d.g, 1, `${x.name}의 선물`); return { say: "마음에 들면 좋겠네요.", text: `${jo(G.ITEMS[d.g].name, "을/를")} 받았다.` }; }
+        if (d.sub === "dinner") { invite(w, x, 18, 22); adjust(x, p.id, 3); return { say: "기다릴게요!", text: "저녁 초대를 받았다." }; }
+        if (d.sub === "teach") { G.spend(w, 60, 6); A.addXp(p, d.sk, 6); adjust(x, p.id, 3); return { say: "손이 빠르네요. 금방 늘겠어요.", text: `${x.name}에게 한 시간 동안 일을 배웠다.` }; }
+        return addMission(w, { type: "parcel", to: d.y, from: x.id, what: "꾸러미", reward: d.r, step }) ? { say: "조심히 다녀와요.", text: "꾸러미를 맡았다." } : { say: "할 일이 많아 보이네요. 다음에요.", text: "이미 맡은 일이 너무 많다." };
+      },
+    },
+    /* 전해 준 안부: 받은 사람이 그 사람을 어떻게 여기느냐에 따라 답장 · 찾아감 · 절연 */
+    reply: {
+      open(w, p, x, d) {
+        const o = w.npcs[d.from]; if (!o) return null;
+        if (!o.alive) return { say: `${o.name} 소식 들었어요. 그때 안부라도 전해 들어서 다행이에요.` };
+        if (opinion(x, o.id) < 0) return { say: `${o.name}에게 이 말 좀 전해 줘요. 이제 연락하지 말라고요.`, ops: [["tell", "그대로 전할게요", ""], ["soft", "좋게 말해 둘게요", ""], ["no", "그 말은 못 전하겠어요", ""]], def: "no" };
+        if (w.rng.next() < 0.35) return null;
+        d.r = canPay(x, 10); return { say: `${o.name}에게 답장을 썼어요. 돌아가는 길에 전해 줄래요? ${payWord(d.r)}`, ops: [["yes", "전해 줄게요", "미션"], ["no", "당분간 갈 일이 없어요", ""]], def: "no" };
+      },
+      end(w, p, x, d, c) {
+        const o = w.npcs[d.from];
+        if (c === "yes" && addMission(w, { type: "parcel", to: d.from, from: x.id, what: "답장", reward: d.r })) return { say: "고마워요. 많이 기다릴 거예요.", text: "답장을 맡았다." };
+        if (c === "tell") { adjust(o, x.id, -15); return { say: "그거면 돼요.", text: `${o.name}에게 그 말을 그대로 전했다.` }; }
+        if (c === "soft") { adjust(o, x.id, 4); adjust(o, p.id, 2); return { say: "…마음대로 해요.", text: `${o.name}에게는 잘 지내더라고만 했다.` }; }
+        return { say: "그럼 할 수 없죠.", text: "사양했다." };
+      },
+    },
+    /* 내가 때려눕힌 사람: 용감하면 다시 붙자 하고, 무던하면 제 잘못을 돌아보고, 나머지는 피한다 */
+    grudge: {
+      open(w, p, x, d) {
+        if (x.jail > 0) return "wait";
+        if (x.traits.kindness > 0.6) { adjust(x, p.id, 10); return { say: "맞고 나서 생각해 봤어요. 그 일은 제가 잘못했어요." }; }
+        if (x.traits.bravery < 0.5) { adjust(x, p.id, -3); return { say: "가까이 오지 마요…" }; }
+        return { say: "지난번엔 잘도 때렸겠다. 오늘은 끝을 보자.", ops: [["fight", "좋아, 붙자", "일대일", 1], ["sorry", "그땐 내가 심했어요", "금화 5"], ["no", "상대하지 않는다", ""]], def: "no" };
+      },
+      end(w, p, x, d, c) {
+        if (c === "fight") return { say: "그래, 그래야지. 이리 나와.", bout: { why: "grudge" } };
+        if (c === "sorry") { const k = payTo(p, x, 5); adjust(x, p.id, 14); return { say: "…약값은 받아 두지.", text: k ? `약값으로 금화 ${k}닢을 건네며 사과했다.` : "고개 숙여 사과했다." }; }
+        adjust(x, p.id, -6); return { say: "겁이 났나 보지?", text: "대꾸하지 않았다." };
+      },
+    },
+    /* 내 신고 · 체포로 갇혔던 사람이 풀려난 뒤 */
+    freed: {
+      open(w, p, x, d) {
+        if (x.jail > 0) return "wait";
+        if (x.traits.kindness + (1 - x.traits.greed) * 0.4 > 0.75) return { say: "갇혀 있는 동안 많이 생각했어요. 다시 시작하고 싶은데, 사람들이 말도 안 섞어 줘요. 제 편을 좀 들어 줄래요?", ops: [["yes", "그럴게요", ""], ["no", "아직은 못 믿겠어요", ""]], def: "no" };
+        if (x.traits.bravery < 0.45) return { say: "…저 이제 착실하게 살아요. 진짜예요." };
+        return { say: "당신 때문에 며칠을 갇혀 있었는지 알아?", ops: [["fight", "불만 있으면 덤벼", "일대일", 1], ["stand", "죗값을 치른 거예요", ""], ["sorry", "이걸로 다시 시작해요", "금화 5"]], def: "stand" };
+      },
+      end(w, p, x, d, c) {
+        if (c === "yes") { for (const z of w.residents(x.town, true)) if (z.id !== x.id && z.id !== p.id && opinion(z, x.id) < 10) adjust(z, x.id, 3 + Math.max(0, opinion(z, p.id)) / 10); adjust(x, p.id, 18); later(w, "vouched", x.id, { since: w.day }, [10, 20]); return { say: "실망시키지 않을게요.", text: `사람들에게 ${jo(x.name, "을/를")} 좋게 말해 주었다.` }; }
+        if (c === "fight") return { say: "말 잘했다. 나와.", bout: { why: "grudge" } };
+        if (c === "sorry") { const k = payTo(p, x, 5); adjust(x, p.id, 12); return { say: "…고맙단 말은 안 해.", text: k ? `금화 ${k}닢을 쥐여 주었다.` : "손을 내밀었다." }; }
+        adjust(x, p.id, -4); return { say: c === "no" ? "그렇겠죠…" : "두고 보자고.", text: c === "no" ? "선을 그었다." : "물러서지 않았다." };
+      },
+    },
+    vouched: {
+      open(w, p, x, d) {
+        const again = w.events.some((e) => e && e.actor === x.id && e.day > d.since && ["theft", "caught", "assault", "murder", "revenge"].includes(e.kind));
+        if (again) { p.fame = Math.max(0, p.fame - 1); for (const z of w.residents(x.town, true)) if (z.id !== p.id && z.id !== x.id) adjust(z, p.id, -2); return { say: "미안해요. 편들어 준 보람도 없이 또 그랬어요…" }; }
+        return { say: "덕분에 이제 인사해 주는 사람도 생겼어요. 얼마 안 되지만 받아 줘요.", ops: [["yes", "고마워요", ""], ["no", "당신이 해낸 거예요", ""]], def: "no" };
+      },
+      end(w, p, x, d, c) { p.fame += 1; if (c === "yes") { const k = payTo(x, p, canPay(x, 8)); return { say: "이제 빚은 없는 거예요.", text: k ? `금화 ${k}닢을 받았다.` : "악수를 나눴다." }; } adjust(x, p.id, 8); return { say: "…그 말, 오래 기억할게요.", text: "어깨를 두드려 주었다." }; },
+    },
+    /* 맡고서 하지 않은 일 */
+    gaveup: {
+      open(w, p, x, d) {
+        if (x.traits.kindness > 0.65) return { say: "그 일은 신경 쓰지 마요. 어떻게든 됐어요." };
+        return { say: `맡아 준다던 일은 어떻게 됐어요? 기다리고 있었는데요.`, ops: [["again", "다시 해 볼게요", "미션"], ["pay", "이걸로 사람을 써요", "금화 5"], ["sorry", "미안해요, 못 하겠어요", ""]], def: "sorry" };
+      },
+      end(w, p, x, d, c) {
+        if (c === "again" && addMission(w, { ...d.m, from: x.id })) { adjust(x, p.id, 4); return { say: "이번엔 부탁해요.", text: "그 일을 다시 맡았다." }; }
+        if (c === "pay" && p.gold >= 1) { const k = payTo(p, x, 5); adjust(x, p.id, 5); return { say: "뭘 이렇게까지… 알겠어요.", text: `금화 ${k}닢을 건넸다.` }; }
+        adjust(x, p.id, -4); return { say: "못 할 것 같으면 처음부터 말해 주지 그랬어요.", text: "사과했다." };
+      },
+    },
+    /* 바람맞힌 약속 · 지킨 약속 */
+    stood: {
+      open(w, p, x, d) {
+        const t = tone(x); if (t === "shy") return { say: "그날… 오래 기다렸어요." };
+        return { say: t === "warm" ? `${APPT_WORD[d.act] || "약속"} 하기로 한 날 안 와서 걱정했어요. 무슨 일 있었어요?` : "그날 한참 기다리다 돌아갔어요. 너무한 거 아니에요?", ops: [["again", "미안해요, 다시 약속해요", "약속"], ["sorry", "미안해요, 깜빡했어요", ""], ["no", "그럴 수도 있죠", ""]], def: "no" };
+      },
+      end(w, p, x, d, c) {
+        const ap = c === "again" ? A.makeAppt(w, x, p, { act: d.act, day: w.day + w.rng.randint(1, 2) }) : null;
+        if (ap) { apptMission(w, x, ap); adjust(x, p.id, 7); return { say: `${A.apptWhen(w, ap)}예요. 이번엔 꼭 와요.`, text: "다시 약속을 잡았다." }; }
+        if (c === "no") { adjust(x, p.id, -8); return { say: "…다음부턴 약속하지 말죠.", text: "사과하지 않았다." }; }
+        adjust(x, p.id, 4); return { say: "다음엔 미리 말해 줘요.", text: "사과했다." };
+      },
+    },
+    kept: {
+      open(w, p, x, d) {
+        if (w.rng.next() < 0.45 || pendingAppt(w, x) || x.town !== p.town) return null;
+        d.next = pick(w, ACTS.filter((a) => a !== d.act)); d.day = w.day + w.rng.randint(1, 2);
+        return { say: `지난번 ${jo(APPT_WORD[d.act] || "약속", "이/가")} 즐거웠어요. 이번엔 ${APPT_WORD[d.next]} 어때요? ${d.day === w.day + 1 ? "내일" : "모레"}요.`, ops: [["yes", "좋아요, 갈게요", "약속"], ["no", "그날은 어려워요", ""]], def: "no" };
+      },
+      end(w, p, x, d, c) { const ap = c === "yes" ? A.makeAppt(w, x, p, { act: d.next, day: Math.max(w.day + 1, d.day) }) : null; if (ap) { apptMission(w, x, ap); return { say: `${A.apptWhen(w, ap)}예요. 잊지 마요!`, text: "새 약속을 잡았다." }; } return { say: "아쉽네요. 다음에 해요.", text: "다음으로 미뤘다." }; },
+    },
+    /* 잔칫날 겨룬 사람: 분해하거나 비결을 묻는다. 내기를 걸면 다음 잔치 그 종목에서 갈린다 */
+    rival: {
+      open(w, p, x, d) {
+        const g = A.GAMES[d.kind], hot = x.traits.bravery > 0.55 || x.traits.greed > 0.7, bet = ["bet", "다음 잔치 때 내기해요", "금화 5"], no = ["no", "그날은 즐거웠어요", ""];
+        if (d.won) return hot ? { say: `잔칫날 ${g} 말이에요, 분해서 잠이 안 와요. 다음엔 제가 이겨요.`, ops: [bet, ["teach", "요령을 알려 줄게요", ""], no], def: "no" } : { say: `잔칫날 ${g}, 정말 잘하던데요. 누구한테 배웠어요?`, ops: [["teach", "요령을 알려 줄게요", ""], no], def: "no" };
+        return hot ? { say: `잔칫날 ${g}, 아까웠죠? 한 번 더 붙어도 제가 이길걸요.`, ops: [bet, ["ask", "비결이 뭐예요?", ""], no], def: "no" } : { say: `잔칫날 ${g}, 조금만 더 하면 저를 이기겠던데요.`, ops: [["ask", "비결이 뭐예요?", ""], no], def: "no" };
+      },
+      end(w, p, x, d, c) {
+        const e = EX(w);
+        if (c === "bet") { e.fairBet = { who: x.id, kind: d.kind, amt: 5, day: w.day }; adjust(x, p.id, 4); return { say: "좋아요. 도망가기 없기예요!", text: `다음 잔치 ${A.GAMES[d.kind]}에 금화 5닢을 걸었다.` }; }
+        if (c === "teach") { adjust(x, p.id, 9); return { say: "그렇게 하는 거였군요. 고마워요!", text: "요령을 알려 주었다." }; }
+        if (c === "ask") { (e.fairTip = e.fairTip || {})[d.kind] = w.day; adjust(x, p.id, 5); return { say: { bow: "시위를 다 당기면 바로 놔요. 오래 끌면 팔이 떨려요.", arm: "상대가 숨을 내쉴 때 확 밀어요. 용을 쓰면 맞받고요.", song: "손보다 발로 박자를 세요.", cook: "맛보는 사람이 뭘 좋아하는지부터 알아봐요.", fish: "큰 놈은 먼 데 있어요. 힘껏 던져요." }[d.kind], text: "비결을 들었다." }; }
+        adjust(x, p.id, 2); return { say: "저도요. 다음 잔치 때 또 봐요.", text: "웃으며 헤어졌다." };
+      },
+    },
+    /* 용서한 도둑 · 습격자 */
+    forgiven: {
+      open(w, p, x, d) {
+        if (d.amt && x.gold >= d.amt + 5 && x.traits.kindness > 0.35) return { say: "그때 훔친 돈이에요. 늦었지만 받아 줘요.", ops: [["take", "잘 돌려줬어요", `금화 ${d.amt}`], ["keep", "그냥 써요", ""]], def: "take" };
+        if (x.gold < 8) return { say: "그땐 굶고 있었어요. 할 수 있는 일이 있으면 뭐라도 시켜 줘요.", ops: [["give", "이걸로 뭐라도 먹어요", "금화 5"], ["word", "사람들에게 말해 볼게요", ""], ["no", "이만 가 봐요", ""]], def: "no" };
+        return x.traits.kindness > 0.45 ? { say: "그날 용서해 준 거, 안 잊었어요." } : null;
+      },
+      end(w, p, x, d, c) {
+        if (c === "take") { const k = payTo(x, p, d.amt); adjust(x, p.id, 6); return { say: "이제야 발 뻗고 자겠네요.", text: `금화 ${k}닢을 돌려받았다.` }; }
+        if (c === "keep") { adjust(x, p.id, 16); p.fame += 1; return { say: "…평생 못 잊을 거예요.", text: "돈을 받지 않았다." }; }
+        if (c === "give") { payTo(p, x, 5); adjust(x, p.id, 14); return { say: "이 신세는 꼭 갚을게요.", text: "금화 5닢을 쥐여 주었다." }; }
+        if (c === "word") { for (const z of w.residents(x.town, true)) if (z.id !== p.id && z.id !== x.id && opinion(z, p.id) >= 10) adjust(z, x.id, 6); adjust(x, p.id, 9); return { say: "그래 주면 정말 고맙죠.", text: `이웃들에게 ${jo(x.name, "을/를")} 부탁했다.` }; }
+        adjust(x, p.id, -4); return { say: NO_FACE(x), text: "돌려보냈다." };
+      },
+    },
+    /* 결투가 끝난 뒤: 진 사람은 다시 붙자거나 비결을 묻고, 이긴 사람은 다친 데를 묻거나 뽐낸다 */
+    bout: {
+      open(w, p, x, d) {
+        if (!d.won) return { say: x.traits.kindness > 0.5 ? "다친 데는 좀 어때요? 다음엔 살살 할게요." : "요즘도 연습해요? 그 정도로는 멀었어요." };
+        if (x.traits.bravery > 0.5 && d.n < 4) return { say: d.n < 2 ? "그동안 연습 좀 했어요. 다시 한번 붙죠." : "이번에야말로 이길 거예요. 나와요.", ops: [["fight", "좋아요, 나와요", "일대일", 1], ["teach", "어디가 비었는지 알려 준다", "한 시간"], ["no", "오늘은 됐어요", ""]], def: "no" };
+        return { say: x.traits.kindness > 0.5 ? "지고 나니 속이 다 시원하네요. 이제 앙금 없는 거예요." : "…길 좀 비켜 줘요." };
+      },
+      end(w, p, x, d, c) {
+        if (c === "fight") return { say: "이번엔 다를 거예요.", bout: { why: "rematch" } };
+        if (c === "teach") { G.spend(w, 60, 10); adjust(x, p.id, 18); x.traits.bravery = Math.min(1, x.traits.bravery + 0.02); return { say: "…그런 거였군요. 고마워요.", text: "한 시간 동안 함께 몸을 풀었다." }; }
+        adjust(x, p.id, -2); return { say: "도망가지 마요. 언젠간 꼭 이길 거예요.", text: "다음으로 미뤘다." };
+      },
+    },
+    newcomer: {
+      open(w, p, x, d) { return { say: `나 기억해요? ${/산적/.test(d.how) ? "그 길목에서 봤죠. 이제 그 짓은 그만뒀어요." : "길에서 도와줬잖아요."} 이 마을에서 살아 보려고요.`, ops: [["intro", "이웃들에게 소개해 줄게요", "한 시간"], ["hi", "잘 왔어요", ""], ["watch", "지켜볼 거예요", ""]], def: "hi" }; },
+      end(w, p, x, d, c) {
+        if (c === "intro") { G.spend(w, 60, 4); for (const z of w.residents(x.town, true)) if (z.id !== x.id && z.id !== p.id && opinion(z, p.id) >= 0) { adjust(z, x.id, 8); adjust(x, z.id, 8); } adjust(x, p.id, 16); return { say: "이제 아는 얼굴이 좀 생겼네요.", text: `이웃들에게 ${jo(x.name, "을/를")} 소개했다.` }; }
+        adjust(x, p.id, c === "hi" ? 8 : -5); return { say: c === "hi" ? "잘 부탁해요." : "…그럴 만하죠.", text: c === "hi" ? "반갑게 맞았다." : "선을 그었다." };
+      },
+    },
+    /* 주운 돈주머니를 챙겼다: 주인이 찾아다닌다 */
+    purse: {
+      open(w, p, x, d) { return { say: `혹시 길에서 돈주머니 못 봤어요? 금화 ${d.amt}닢이 들었는데, 며칠째 찾고 있어요.`, ops: [["back", "사실 내가 주웠어요", `금화 ${d.amt}`], ["lie", "못 봤어요", ""]], def: "lie" }; },
+      end(w, p, x, d, c) {
+        if (c === "back") { const k = payTo(p, x, d.amt); adjust(x, p.id, k >= d.amt ? 6 : -4); return { say: k >= d.amt ? "…늦게라도 말해 줘서 고마워요." : "나머지는요?", text: `금화 ${k}닢을 돌려주었다.` }; }
+        if (w.rng.next() < 0.35) { adjust(x, p.id, -20); p.fame = Math.max(0, p.fame - 1); w.record("purse_kept", `${jo(p.name, "이/가")} ${x.name}의 돈주머니를 주워 챙기고 모른 척했다`, { actor: p.id, target: x.id, town: x.town, imp: 3, sent: -7, wr: 0.5 }); return { say: "이상하네요. 당신이 줍는 걸 봤다는 사람이 있던데.", text: "거짓말이 들통났다." }; }
+        return { say: "그래요… 보면 꼭 알려 줘요.", text: "모른 척했다." };
+      },
+    },
+  };
+
+  // ---------------------------------------------------------------- 길 위의 일 (docs/DIVERSITY.md E7 · E10)
+  const foodsOf = (w) => Object.keys(EX(w).inv).filter((id) => EX(w).inv[id] > 0 && G.ITEMS[id] && G.ITEMS[id].food).sort((a, b) => G.ITEMS[a].sell - G.ITEMS[b].sell);
+  const foodCount = (w) => foodsOf(w).reduce((s, id) => s + EX(w).inv[id], 0);
+  function giveFood(w, n) { const out = {}; for (const id of foodsOf(w)) { const k = Math.min(n, EX(w).inv[id]); if (!k) break; G.take(w, id, k); out[id] = k; n -= k; } return Object.entries(out).map(([id, k]) => `${G.ITEMS[id].name} ${k}개`).join(", "); }
+  const toOut = (w, n) => { const p = w.player, k = clamp(Math.round(n), 0, Math.max(0, Math.floor(p.gold))); p.gold -= k; A.outsideOf(w).gold += k; return k; };
+  const warOn = (w) => !!(w.war.active || w.natWar);
+  /** 그 떼의 사정: 굶주림(먹은 지 오래거나 겨울) · 탈영병(전쟁 중) · 욕심. 같은 떼는 늘 같은 말을 한다 */
+  function bandMood(w, town) {
+    const ev = w.events.filter((e) => e && e.kind === "bandits" && e.town === town).pop(), h = ev ? ev.id % 10 : 0;
+    if (warOn(w) && h < 5) return "deserter";
+    return (A.bandHunger(w)[town] ?? 0) >= 4 || w.season === "겨울" ? "hungry" : "greedy";
+  }
+  const BAND_SAY = { hungry: "“며칠을 굶었다. 가진 걸 내놔.”", greedy: "“이 길은 우리 길이다. 지나가려면 값을 치러.”", deserter: "“우리도 한때 병사였다. 돌아갈 데가 없을 뿐이야. 가진 걸 두고 가.”" };
+  /** 산적이 길을 막았다: 칼을 뽑기 전에 고른다. where: road(걷다가) · coach(마차) */
+  function parley(w, town, where = "road") {
+    const p = w.player, mood = bandMood(w, town), toll = clamp(Math.round(p.gold * (mood === "greedy" ? 0.3 : 0.2)), 3, 60), coach = where === "coach";
+    if (!coach) G.holdFight(w, true);
+    if (p.fame >= 15 && w.rng.next() < Math.min(0.6, (p.fame - 10) / 80)) {   /* 이름난 사람은 알아본다 */
+      if (!coach) G.sendOff(w);
+      w.record("bandits_beaten", `산적 떼가 ${jo(p.name, "을/를")} 알아보고 길목을 떠났다`, { actor: p.id, town, imp: 3, wr: 0.4 }); onBandits(w, town);
+      G.log(w, `“${p.name}…? 가자. 저 사람은 건드리지 마.” 산적들이 물러갔다.`, "good"); return;
+    }
+    const ch = [];
+    if (p.gold >= toll) ch.push(C("toll", "통행료를 낸다", `금화 ${toll}`));
+    ch.push(C("talk", "말로 달랜다", mood === "deserter" ? "돌아갈 곳을 이야기한다" : "칼을 거두게 한다"));
+    if (foodCount(w) >= 3) ch.push(C("food", "먹을 것 셋을 나눈다", ""));
+    ch.push(coach ? C("dash", "마부에게 달리라고 한다", "") : C("run", "달아난다", ""));
+    ch.push(coach ? C("give", "가진 것을 내준다", "") : C("fight", "싸운다", ""));
+    addEp(w, { kind: "bandits", block: true, title: coach ? "산적이 마차를 세웠다" : "산적이 길을 막았다", text: BAND_SAY[mood], choices: ch, def: coach ? "give" : "fight", data: { town, mood, toll, coach } });
+  }
+  /** 바깥에서 온 사람이 마을에 눌러산다. kind: 그 뒤에 할 말(THREADS) */
+  function moveIn(w, c) {
+    const T = w.towns[c.town]; if (!T || T.fallen) return;
+    const n = w.spawn(c.town, c.job ? { job: c.job } : {}); A.outsideOf(w).gold -= n.gold;
+    w.record("arrival", `${c.how} ${jo(n.name, "이/가")} ${T.name}에 눌러살기로 했다`, { actor: n.id, target: w.player.id, town: c.town, imp: 3, wr: 0.2 });
+    adjust(n, w.player.id, 25); later(w, "newcomer", n.id, { how: c.how }, [1, 3]);
+  }
+  /** 며칠 뒤에 드러나는 길 위의 일 */
+  function comersDawn(w) {
+    const e = EX(w), L = e.comers || []; if (!L.length) return;
+    for (const c of L.filter((q) => q.day <= w.day)) {
+      if (c.note) { if (c.fame) w.player.fame = Math.max(0, w.player.fame + c.fame); if (w.towns[c.town] && !w.towns[c.town].fallen) w.record("road_news", c.note, { town: c.town, target: w.player.id, imp: 2, wr: 0.2 }); } else moveIn(w, c);
+    }
+    e.comers = L.filter((q) => q.day > w.day);
+  }
+  const soon = (w, c, a, b) => { const e = EX(w); (e.comers = e.comers || []).push({ day: w.day + w.rng.randint(a, b), ...c }); };
+  const nearestTown = (w) => Object.keys(G.TOWN_POS).filter((t) => w.towns[t] && !w.towns[t].fallen).sort((a, b) => Math.hypot(G.TOWN_POS[a][0] - w.ppos.x, G.TOWN_POS[a][1] - w.ppos.y) - Math.hypot(G.TOWN_POS[b][0] - w.ppos.x, G.TOWN_POS[b][1] - w.ppos.y))[0];
+  EP.bandits = function (w, p, x, ep, c) {
+    const { town, mood, toll, coach } = ep.data, T = w.towns[town], away = () => { if (!coach) G.sendOff(w); };
+    const begin = () => { if (coach) { const k = toOut(w, p.gold * 0.25); w.record("bandits_robbed", `${T.name} 가는 길에서 산적이 마차를 털었다`, { target: p.id, town, imp: 3, wr: 0.4 }); return `산적에게 금화 ${k}닢을 빼앗겼다.`; } if (G.fight) G.holdFight(w, false); else G.startFight(w, "bandit"); return null; };
+    if (c === "toll") { const k = toOut(w, toll); away(); w.record("bandits_robbed", `${T.name} 근처 길목에서 산적이 길손에게 통행료를 뜯었다`, { target: p.id, town, imp: 2, wr: 0.3 }); return `금화 ${k}닢을 내고 지나갔다.`; }
+    if (c === "food") {
+      const what = giveFood(w, 3); if (mood === "greedy" && w.rng.next() < 0.5) return `${jo(what, "을/를")} 내밀었지만 산적은 코웃음을 쳤다. ${begin() || ""}`;
+      away(); w.record("bandits_fed", `${jo(p.name, "이/가")} ${T.name} 길목에서 굶주린 산적에게 먹을 것을 나눠 주었다`, { actor: p.id, town, imp: 3, wr: 0.4 });
+      if (mood !== "greedy" && w.rng.next() < 0.5) soon(w, { town, job: pick(w, ["farmer", "builder", "guard"]), how: "길목에서 산적질을 하던" }, 3, 9);
+      return `${jo(what, "을/를")} 나눠 주자 산적들이 말없이 물러갔다.`;
+    }
+    if (c === "talk") {
+      const good = w.rng.next() < clamp(0.28 + p.fame * 0.012 + (p.traits ? p.traits.kindness * 0.15 : 0) + { deserter: 0.22, hungry: 0.02, greedy: -0.08 }[mood], 0.1, 0.85);
+      if (!good) return `말이 통하지 않았다. ${begin() || ""}`;
+      away(); w.record("bandits_beaten", `${jo(p.name, "이/가")} ${T.name} 길목의 산적을 말로 돌려보냈다`, { actor: p.id, town, imp: 4, wr: 0.6 }); p.fame += 2; onBandits(w, town);
+      if (w.rng.next() < (mood === "deserter" ? 0.75 : 0.3)) soon(w, { town, job: mood === "deserter" ? "guard" : null, how: mood === "deserter" ? "전쟁터에서 도망쳐 산적이 되었던" : "길목에서 산적질을 하던" }, 3, 9);
+      return "한참을 이야기하자 산적들이 칼을 거두고 길을 떠났다.";
+    }
+    if (c === "dash") { if (w.rng.next() < 0.5) return "마차가 흙먼지를 날리며 산적 사이를 빠져나갔다."; return `바퀴가 돌부리에 걸렸다. ${begin()}`; }
+    if (c === "run") { begin(); if (G.fight) for (const f of G.fight.foes) { f.frozen = 1.6; f.cd = 3; } return "몸을 돌려 달아났다."; }   /* 한 걸음 먼저 뛴다. 멀어지면 따돌린다 (game.js "fled") */
+    return begin();
+  };
+  /** 결투가 끝났다: how won · down · time · fled */
+  function boutEnd(w, x, how, why) {
+    const p = w.player, won = how === "won";
+    if (how === "fled") { adjust(x, p.id, -4); return `${x.name}에게서 등을 돌렸다.`; }
+    if (how === "time") { adjust(x, p.id, 4); return `${jo(x.name, "과/와")} 승부를 내지 못하고 둘 다 주저앉았다.`; }
+    const [a, b] = won ? [p, x] : [x, p]; b.health = Math.max(1, b.health - w.rng.uniform(1, 3));
+    w.record("duel", `${jo(p.name, "과/와")} ${jo(x.name, "이/가")} 결투를 벌였다. ${jo(a.name, "이/가")} 이겼다`, { actor: a.id, target: b.id, town: x.town, imp: 5, sent: -6, wr: 0.6 });
+    let text = won ? `${jo(x.name, "이/가")} 먼저 무릎을 꿇었다.` : `${x.name}에게 졌다.`;
+    if (won) { p.fame += 1; adjust(x, p.id, x.traits.bravery > 0.6 ? 10 : -5); onHitNPC(w, x); if (p.goal && p.goal.target === x.id) { p.goal = null; text += " 마침내 복수를 이뤘다."; } }
+    else if (x.goal && x.goal.target === p.id) { x.goal = null; text += ` ${jo(x.name, "은/는")} 이제 분이 풀린 얼굴이다.`; }
+    const e = EX(w); e.threads = (e.threads || []).filter((t) => !(t.kind === "grudge" && t.who === x.id));
+    later(w, "bout", x.id, { won, n: ((e.bouts = e.bouts || {})[x.id] = (e.bouts[x.id] || 0) + 1) }, [2, 7]);
+    G.say(x.id, voice(x, won ? "…졌다. 인정할게요." : "다음엔 상대를 보고 덤벼요."), 4);
+    return text;
+  }
+  /** 싸움판을 못 벌이는 때(화면 없이 도는 때 · 자리가 없는 때)는 한 번에 가린다 */
+  function boutDice(w, x, b) { const p = w.player, pw = power(w, p) + G.weaponDmg(w) + w.rng.uniform(0, 8), nw = power(w, x) + w.rng.uniform(0, 8); G.spend(w, 20, 10); G.log(w, boutEnd(w, x, pw >= nw ? "won" : "down", b.why)); }
+
+  /* 길에서 만나는 사람 (game.js roadStep이 앞길에 세운다): 무엇을 만나는지는 그 세계의 형편이 가른다 */
+  function roadPick(w) {
+    const p = w.player, wt = [["hurt", 1], ["lost", 1], ["peddler", 1.1], ["bard", 0.6]], T = nearestTown(w), folk = w.residents(T, true).filter((n) => n.id !== p.id && isAdult(n) && n.gold >= 20);
+    if (folk.length) wt.push(["bag", 0.9]);
+    if (Object.values(w.towns).some((t) => t.fallen) || (w.war.active && w.war.front < 45)) wt.push(["refugee", 1.6]);
+    const last = EX(w).roadLast, kind = w.rng.choices(wt.map(([k]) => k), wt.map(([k, v]) => (k === last ? v * 0.2 : v))), d = {}; EX(w).roadLast = kind;
+    if (kind === "lost") { const L = Object.keys(G.TOWN_POS).filter((t) => w.towns[t] && !w.towns[t].fallen && t !== T); if (!L.length) return null; d.to = pick(w, L); }
+    if (kind === "bag") { const o = pick(w, folk); d.owner = o.id; d.gold = clamp(Math.floor(o.gold * 0.25), 5, 40); o.gold -= d.gold; }   /* 정말로 잃어버린 돈이다 */
+    if (kind === "peddler") {
+      const st = w.towns[T].stock || {}, L = Object.entries(G.ITEMS).filter(([id, it]) => it.sell >= 5 && !it.tool && !it.rec && !id.startsWith("seed_") && !/^scroll|^book/.test(id)).map(([id, it]) => [id, (st[id] > 0 ? 0.4 : 1.4) * (it.sell > 60 ? 0.25 : 1)]);
+      d.goods = []; for (let i = 0; i < 3 && L.length; i++) { const id = w.rng.choices(L.map(([q]) => q), L.map(([, v]) => v)); L.splice(L.findIndex(([q]) => q === id), 1); d.goods.push([id, Math.max(2, Math.round(G.ITEMS[id].sell * w.rng.uniform(1.1, 1.9)))]); }
+    }
+    return { kind, d, job: { peddler: "merchant", bard: "matchmaker", hurt: "adventurer" }[kind] || pick(w, ["farmer", "tailor", "hand"]) };
+  }
+  const ROAD_NAME = { hurt: "다친 나그네", lost: "길 잃은 나그네", peddler: "떠돌이 장수", bard: "떠돌이 악사", refugee: "피난민", bag: "떨어진 꾸러미" };
+  const DIRS = ["동쪽", "남쪽", "서쪽", "북쪽"];
+  const dirTo = (w, t) => { const [x, y] = G.TOWN_POS[t], a = Math.atan2(y - w.ppos.y, x - w.ppos.x); return ((Math.round(a / (Math.PI / 2)) % 4) + 4) % 4; };
+  function roadTalk(w) {
+    const e = EX(w), R = e.road; if (!R || w.episodes.some((q) => q.kind === "road")) return null;
+    const d = R.d || {}, T = nearestTown(w), tn = w.towns[T].name, ch = []; let text = "";
+    if (R.done) { return `${ROAD_NAME[R.kind]}: “덕분에 살았어요.”`; }
+    if (R.kind === "hurt") { text = "“발을 접질렸어요. 해 지기 전에 마을까지 갈 수 있을지…”"; for (const id of ["salve", "herb"]) if (G.has(w, id)) { ch.push(C("heal", `${jo(G.ITEMS[id].name, "을/를")} 발라 준다`, "")); d.med = id; break; } ch.push(C("carry", `${tn}까지 부축한다`, "한 시간")); if (foodCount(w)) ch.push(C("food", "먹을 것을 건넨다", "")); ch.push(C("no", "지나간다", "")); }
+    if (R.kind === "lost") { const k = dirTo(w, d.to), o = [k, (k + 2) % 4, (k + (w.rng.next() < 0.5 ? 1 : 3)) % 4].sort((a, b) => a - b); text = `“${w.towns[d.to].name}에 가려는데, 어느 쪽인가요?”`; for (const i of o) ch.push(C("d" + i, DIRS[i], "")); ch.push(C("no", "나도 모른다", "")); }
+    if (R.kind === "peddler") { text = d.goods.length ? "“먼 데서 온 물건이에요. 보고 가요.”" : "“오늘 장사는 끝났네요. 고마워요.”"; for (const [id, g] of d.goods) if (w.player.gold >= g) ch.push(C("b:" + id, G.ITEMS[id].name, `금화 ${g}`)); ch.push(C("news", "바깥소식을 묻는다", "")); ch.push(C("no", "지나간다", "")); }
+    if (R.kind === "bard") { text = "“노래 한 곡 들을래요? 멀리서 배운 거예요.”"; if (w.player.gold >= 2) ch.push(C("song", "한 곡 청한다", "금화 2")); if (foodCount(w)) ch.push(C("food", "먹을 것을 나눈다", "")); ch.push(C("no", "지나간다", "")); }
+    if (R.kind === "refugee") { text = "“살던 마을을 떠나왔어요. 며칠째 걷기만 했어요.”"; if (foodCount(w) >= 2) ch.push(C("food", "먹을 것 둘을 나눈다", "")); ch.push(C("carry", `${tn}까지 데려간다`, "한 시간")); ch.push(C("no", "지나간다", "")); }
+    if (R.kind === "bag") { const o = w.npcs[d.owner]; text = `길가에 돈주머니가 떨어져 있다. ${o && o.alive ? `‘${o.name}’${jo(o.name, "이라고/라고").slice(o.name.length)} 수놓여 있다.` : "이름은 지워졌다."}`; if (o && o.alive) ch.push(C("back", "주인을 찾아 준다", "미션")); ch.push(C("keep", "챙긴다", `금화 ${d.gold}`)); ch.push(C("no", "그대로 둔다", "")); }
+    addEp(w, { kind: "road", block: true, title: ROAD_NAME[R.kind], text, choices: ch, def: "no", data: { town: T } });
+    return "";
+  }
+  EP.road = function (w, p, x, ep, c) {
+    const e = EX(w), R = e.road; if (!R) return null; const d = R.d, town = ep.data.town, tn = w.towns[town].name;
+    const helped = (stay, how) => { R.done = true; p.fame += 1; if (w.rng.next() < stay) soon(w, { town, job: null, how }, 2, 6); };
+    if (R.kind === "peddler" && c.startsWith("b:")) { const id = c.slice(2), i = d.goods.findIndex(([q]) => q === id); if (i < 0) return null; toOut(w, d.goods[i][1]); d.goods.splice(i, 1); G.give(w, id, 1, "떠돌이 장수에게서"); return `${jo(G.ITEMS[id].name, "을/를")} 샀다.`; }
+    if (c === "news" || c === "song") {
+      const ev = w.events.filter((q) => q && w.day - q.day <= 60 && q.imp >= 4 && q.town !== p.town && !p.known.has(q.id) && !/mourning|dream/.test(q.kind)).sort((a, b) => b.imp - a.imp).slice(0, 5);
+      const q = ev.length ? pick(w, ev) : null; if (q) w.remember(p, q, false);
+      if (c === "song") { toOut(w, 2); p.energy = Math.min(100, p.energy + 12); R.done = true; G.spend(w, 10, 0); return q ? `노래에 먼 데 소식이 담겨 있었다. ${q.text}.` : "낯선 가락이 오래 귀에 남았다."; }
+      return q ? `“이런 얘기 들었어요?” ${q.text}.` : "“요즘은 어딜 가나 조용하네요.”";
+    }
+    if (c === "heal") { G.take(w, d.med); helped(0.45, "길에서 다친 발을 치료받은"); return "발목을 묶어 주자 나그네가 일어섰다."; }
+    if (c === "food") { const what = giveFood(w, R.kind === "refugee" ? 2 : 1); helped(R.kind === "refugee" ? 0.6 : 0.2, R.kind === "refugee" ? "살던 마을을 떠나온" : R.kind === "bard" ? "떠돌며 노래하던" : "길에서 도움을 받은"); if (R.kind === "refugee" || R.kind === "hurt") w.record("help", `${jo(p.name, "이/가")} 길에서 만난 ${jo(ROAD_NAME[R.kind], "을/를")} 도왔다`, { actor: p.id, town, imp: 2, wr: 0.2 }); return `${jo(what, "을/를")} 건넸다.`; }
+    if (c === "carry") { helped(R.kind === "refugee" ? 0.8 : 0.55, R.kind === "refugee" ? "살던 마을을 떠나온" : "길에서 다쳐 업혀 온"); w.record("help", `${jo(p.name, "이/가")} 길에서 만난 ${jo(ROAD_NAME[R.kind], "을/를")} ${tn}까지 데려왔다`, { actor: p.id, town, imp: 3, wr: 0.3 }); e.road = null; G.spend(w, 60, 18); G.placeIn(w, town, "square"); onEnterTown(w, town); return `어깨를 빌려주며 ${tn}까지 함께 걸었다.`; }
+    if (c[0] === "d" && c.length === 2) {
+      R.done = true;
+      if (+c[1] === dirTo(w, d.to)) { const k = Math.min(3, Math.max(0, Math.floor(A.outsideOf(w).gold))); A.outsideOf(w).gold -= k; p.gold += k; return `나그네가 고마워하며 금화 ${k}닢을 쥐여 주고 떠났다.`; }
+      soon(w, { town, note: `길 잃은 나그네가 ${tn}까지 업혀 왔다. ${jo(p.name, "이/가")} 엉뚱한 쪽을 일러 주었다고 한다`, fame: -1 }, 1, 3); return "나그네가 고개를 끄덕이고 걸음을 옮겼다.";
+    }
+    if (c === "back") { const o = w.npcs[d.owner], m = addMission(w, { type: "parcel", to: d.owner, from: null, what: "돈주머니", reward: 0, bag: d.gold }); if (!m) return "맡은 일이 너무 많아 챙길 수 없다."; e.road = null; return `${o.name}에게 돌려주기로 했다.`; }
+    if (c === "keep") { p.gold += d.gold; e.road = null; const o = w.npcs[d.owner]; if (o && o.alive) later(w, "purse", o.id, { amt: d.gold }, [2, 6]); return `금화 ${d.gold}닢을 챙겼다.`; }
+    R.passed = true; return null;
+  };
+  /** 길에서 주운 돈주머니를 주인에게: 사례는 그 사람의 마음씨만큼 */
+  function returnPurse(w, s, n, m) {
+    const p = w.player; n.gold += m.bag; m.done = true;
+    const k = payTo(n, p, m.bag * (0.05 + n.traits.kindness * 0.35 - n.traits.greed * 0.1)); adjust(n, p.id, 22); p.fame += 2;
+    s.say("me", "이 돈주머니, 당신 거죠?"); s.say("npc", k > 0 ? "잃어버린 줄 알았는데! 얼마 안 되지만 받아 줘요." : "한 닢도 안 비네요… 고마워요, 정말로."); s.say("sys", k > 0 ? `사례로 금화 ${k}닢을 받았다.` : `금화 ${m.bag}닢을 돌려주었다.`);
+    w.record("help", `${jo(p.name, "이/가")} 길에서 주운 돈주머니를 ${n.name}에게 돌려주었다`, { actor: p.id, target: n.id, town: n.town, imp: 3, sent: 6, wr: 0.4 });
+    later(w, "done", n.id, { step: 1 }, [4, 9]); toMenu(w, s);
+  }
+  /** 지나친 사람: 본 채 두고 갔으면 뒷이야기가 남는다. 주인 못 찾은 돈은 바깥으로 */
+  function roadGone(w, R) {
+    if (R.kind === "bag") { A.outsideOf(w).gold += R.d.gold; return; }
+    if (R.seen && !R.done && (R.kind === "hurt" || R.kind === "refugee")) { const T = nearestTown(w); if (T) soon(w, { town: T, note: R.kind === "hurt" ? `길가에 쓰러져 있던 나그네를 ${w.towns[T].name} 사람들이 업어 왔다` : `떠나온 사람들이 지친 몸으로 ${w.towns[T].name}에 닿았다` }, 1, 2); }
+  }
+  /** 마차 길에 겪는 일 하나: 산적 · 부러진 바퀴 · 곁에 탄 사람의 이야기 · 아무 일 없음 */
+  function rideMeet(w, tr) {
+    const p = w.player, driver = w.npcs[tr.by], mate = tr.riders.map((i) => w.npcs[i]).find((n) => n && n.id !== p.id && isAdult(n)), who = mate || driver, bt = [tr.to, p.town].find((t) => w.towns[t] && A.bandHunger(w)[t] !== undefined);
+    const wt = [["none", 0.8], ["wheel", 0.7]]; if (who) wt.push(["chat", mate ? 1.6 : 1]); if (bt) wt.push(["bandits", 1.2]);
+    const k = w.rng.choices(wt.map(([q]) => q), wt.map(([, v]) => v));
+    if (k === "bandits") parley(w, bt, "coach");
+    if (k === "wheel") addEp(w, { kind: "ride", who: driver ? driver.id : null, block: true, title: "바퀴가 부러졌다", text: `${driver ? driver.name + ": " : ""}“바퀴살이 나갔네요. 고치는 데 한참 걸리겠어요.”`, choices: [C("fix", "같이 고친다", "기력"), C("wait", "그늘에서 기다린다", "한 시간")], def: "wait", data: { k, trip: tr.id } });
+    if (k === "chat") addEp(w, { kind: "ride", who: who.id, block: true, title: mate ? "곁에 탄 사람" : "마부의 이야기", text: `${who.name}: “갈 길이 머네요. 심심한데 이야기나 할까요?”`, choices: [C("news", "소식을 묻는다", ""), C("me", "내 이야기를 한다", ""), C("nap", "잠깐 눈을 붙인다", "")], def: "nap", data: { k, trip: tr.id } });
+  }
+  EP.ride = function (w, p, x, ep, c) {
+    const tr = (w.trips || []).find((t) => t.id === ep.data.trip), hold = (m) => { if (tr) { tr.t0 += m; tr.t1 += m; } G.spend(w, m, 0); };   /* 멈춰 선 만큼 늦게 닿는다 */
+    if (c === "fix") { hold(20); p.energy = Math.max(0, p.energy - 15); if (x) { adjust(x, p.id, 12); later(w, "done", x.id, { step: 1 }, [2, 6]); } return "바퀴살을 갈아 끼웠다. 마차가 다시 움직였다."; }
+    if (c === "wait") { hold(60); return "한 시간을 기다린 끝에 마차가 다시 움직였다."; }
+    if (!x) return null;
+    if (c === "news") { const ev = x.mem.map((m) => w.events[m.e]).filter((q) => q && q.imp >= 3 && !p.known.has(q.id) && q.actor !== p.id).slice(-6), q = ev.length ? pick(w, ev) : null; adjust(x, p.id, 3); if (!q) return "두런두런 이야기를 나누는 사이 길이 줄었다."; w.remember(p, q, false, x.id); return `${x.name}에게서 들었다. ${q.text}.`; }
+    if (c === "me") { adjust(x, p.id, 9); return `${jo(x.name, "은/는")} 맞장구를 치며 끝까지 들어 주었다.`; }
+    p.energy = Math.min(100, p.energy + 12); return "덜컹거리는 소리를 들으며 깜빡 잠들었다.";
+  };
+  /** 아침: 때가 된 일을 정한다. 묻는 일은 하루 하나, 지나가며 하는 말은 둘까지 */
+  function threadDawn(w) {
+    if (w.player && w.player.alive) comersDawn(w);
+    const e = EX(w), p = w.player, L = e.threads || []; if (!L.length || !p || !p.alive || p.at_war || p.jail > 0) return;
+    let ask = L.some((t) => t.q && t.q.ops) ? 0 : 1, word = 2;
+    for (const t of L.slice()) {
+      if (t.day > w.day || t.q) continue;
+      const x = w.npcs[t.who];
+      if (!x || !x.alive || w.day - t.day > 20) { dropThread(w, t); continue; }
+      if (!(ask || word) || x.at_war || x.trip || x.away || w.episodes.some((q) => q.who === x.id)) continue;
+      const q = THREADS[t.kind] ? THREADS[t.kind].open(w, p, x, t.d) : null;
+      if (q === "wait") { t.day = w.day + 2; continue; }
+      if (!q) { dropThread(w, t); continue; }
+      if (q.ops ? !ask : !word) { t.day = w.day + 1; continue; }
+      if (q.ops) ask--; else word--;
+      t.q = q; t.on = w.day;
+    }
+  }
+  /** 낮: 가까이 있으면 걸어와 말하고, 해 질 녘까지 못 만났거나 멀리 살면 편지로 */
+  function threadTick(w) {
+    const e = EX(w), p = w.player, L = (e.threads || []).filter((t) => t.q); if (!L.length || !p || !p.alive || p.at_war || !w.ppos) return;
+    for (const t of L) {
+      const x = w.npcs[t.who], k = G.walkers.get(t.who); if (!x || !x.alive) { dropThread(w, t); continue; }
+      const d = k && !k.inside && !k.road && !p.outside && p.town === x.town ? Math.hypot(k.x - w.ppos.x, k.y - w.ppos.y) : 1e9;
+      if (!t.q.ops) { if (d < 5 && !k.seek) { G.say(x.id, voice(x, t.q.say), 5); dropThread(w, t); } else if (w.day > t.on) dropThread(w, t); continue; }
+      if (w.clock >= 690 || w.day > t.on || x.town !== p.town) { threadLetter(w, t, x); continue; }
+      if (d < 14 && !k.seek && !p.asleep && !G.isNight(w) && !(e.wanted && e.wanted.level > 0)) { k.seek = () => { if (Story.onOpenTalk) Story.onOpenTalk(x.id, "thread"); }; k.say = pick(w, ["저기요!", `${p.name}!`, "잠깐만요!"]); k.sayT = 2.5; }
+    }
+  }
+  function threadLetter(w, t, x) {
+    const n = w.episodes.length, ops = t.q.ops.filter((o) => !o[3]);
+    addEp(w, { kind: "thread", who: x.id, data: { k: t.kind, d: t.d }, title: x.town === w.player.town ? `${x.name}의 쪽지` : `${x.name}의 편지`, text: `“${voice(x, t.q.say)}”`, def: t.q.def || ops[ops.length - 1][0], choices: ops.map(([id, l, h]) => C(id, l, h)) });
+    if (w.episodes.length > n) dropThread(w, t);
+  }
+  const threadEnd = (w, x, kind, d, c) => (THREADS[kind] && x ? THREADS[kind].end(w, w.player, x, d, c) || {} : {});
+  /** 마주 보고 하는 말. 고르지 않고 자리를 뜨면 정해 둔 답(def)으로 친다 (endTalk) */
+  function threadTalk(w, s, n, t) {
+    dropThread(w, t); s.say("npc", t.q.say);
+    if (!t.q.ops) return toMenu(w, s);
+    s.mins += 5; s.pend = () => threadEnd(w, n, t.kind, t.d, t.q.def || "no");
+    s.options = t.q.ops.map(([id, label, hint], i) => O(label, hint, () => {
+      s.pend = null; s.say("me", label);
+      const r = threadEnd(w, n, t.kind, t.d, id);
+      if (r.say) s.say("npc", r.say); if (r.text) s.say("sys", r.text);
+      if (r.bout) { s.bout = r.bout; s.over = true; } else toMenu(w, s);
+    }, i === 0 ? "quest" : null));
   }
 
   // ================================================================ 미션
@@ -1082,14 +1690,15 @@
       case "chore": { const c = CHORES.find((x) => x.kind === m.kind); return c ? `${c.title(w, m)} (${Math.min(c.need, Math.max(0, c.now(w) - m.base))}/${c.need})` : "잔일"; }
       case "arc": { const g = arcNext(w, m); return g ? `자리 잡기 ${m.doneG.length + 1}/${m.goals.length}: ${g.text(w, m)}` : "자리 잡기"; }
       case "hunt": return `${G.ANIMAL[m.animal].name} ${m.n}마리 잡아오기 (${Math.min(m.got || 0, m.n)}/${m.n})`;
-      case "fetch": return `${G.ITEMS[m.item].name} ${m.n}개 ${m.from !== null && m.from !== undefined ? N(m.from) + "에게" : "길드에"} 가져다주기 (${Math.min(G.ext(w).inv[m.item] || 0, m.n)}/${m.n})`;
+      case "fetch": return `${G.ITEMS[m.item].name} ${m.n}${m.item === "fish" ? "마리" : "개"} ${m.from !== null && m.from !== undefined ? N(m.from) + "에게" : "길드에"} 가져다주기 (${Math.min(G.haveN(w, m.item), m.n)}/${m.n})`;
       case "message": return `${N(m.to)}에게 ${N(m.from)}의 안부 전하기`;
       case "visit": { const f = (h) => `${String(Math.floor(h) % 24).padStart(2, "0")}:${h % 1 ? "30" : "00"}`; return `${N(m.to)}의 집에 초대받음 (${m.day === w.day ? "오늘" : w.date(m.day)} ${f(m.start)}~${f(m.until)})`; }
       case "build": return `${N(m.from)}의 집 공사: ${m.desc} (${m.got || 0}/${m.work}시간)`;
-      case "parcel": return `${N(m.to)}에게 ${m.what || "꾸러미"} 배달 (${N(m.from)}의 심부름)`;
+      case "parcel": return m.bag ? `${N(m.to)}에게 돈주머니 돌려주기` : `${N(m.to)}에게 ${m.what || "꾸러미"} 배달 (${N(m.from)}의 심부름)`;
       case "beat": return `${N(m.target)} 혼내 주기 (${N(m.from)}의 부탁)`;
       case "match": return `다리 놓기 · ${N(m.a)} → ${N(m.b)}`;
       case "bounty": return `현상금: ${N(m.target)} 붙잡기`;
+      case "bandits": return `${w.towns[m.town].name} 길목의 산적 몰아내기`;
       case "work": { const wn = m.title || `${(A.CONTENT.works.find((x) => x.id === m.work) || {}).name || "일"} 거들기`; return `${wn} (${N(m.from)}의 부탁)`; }
       case "appt": { const ap = (w.appts || []).find((a) => a.id === m.appt); return ap ? `${N(m.to)}${jo(N(m.to), "과/와").slice(N(m.to).length)} 약속: ${A.apptWhen(w, ap)} ${A.apptText(ap)}` : `${jo(N(m.to), "과/와")}의 약속`; }
     }
@@ -1097,7 +1706,7 @@
   }
   function missionWhere(w, m) {
     if (m.type === "supply") { const q = m.crate && G.armySpot(w, m.crate.to); return q ? G.spotName(w, q) : ""; }
-    if (m.type === "levy" || m.type === "work") return w.towns[m.town] ? w.towns[m.town].name : "";
+    if (m.type === "levy" || m.type === "work" || m.type === "bandits") return w.towns[m.town] ? w.towns[m.town].name : "";
     if (m.type === "pupil" || m.type === "cup") return ((root.MAGIC_EL || {})[m.el] || {}).tower || "";
     if (["story", "arc", "chore", "dream", "dreampick"].includes(m.type)) return w.player && w.towns[w.player.town] ? w.towns[w.player.town].name : "";
     const id = m.type === "build" ? m.from : m.type === "visit" || m.type === "appt" ? m.to : m.type === "message" || m.type === "parcel" ? m.to : m.type === "match" ? m.b : m.type === "beat" || m.type === "bounty" ? m.target : m.type === "fetch" && m.from !== null && m.from !== undefined ? m.from : null;
@@ -1109,8 +1718,15 @@
    *  가까운 것 가운데 지금 딸 수 있는 것(다시 자랐는지)을 먼저 */
   const GATHER_AT = { herb: [["HERB"], "약초 캐기"], mushroom: [["SHROOM"], "버섯 따기"], apple: [["APPLE"], "사과 따기"], flower: [["FLOWER"], "꽃 꺾기"], branch: [["OAK", "PINE"], "나뭇가지 줍기"], wood: [["OAK", "PINE"], "나무 베기 (도끼)"], stone: [["ROCK"], "돌 줍기"], berry: [["BUSH"], "산딸기 따기"], fiber: [["BUSH"], "풀섬유 모으기"], rough_gem: [["ROCK"], "바위에서 원석 찾기"], old_coin: [["RUIN", "MOUND"], "옛 유적·흙더미에서 옛 금화 찾기"] };
   const gatherCache = {};
+  /** 가장 가까운 물가 (설 수 있는 칸) */
+  function waterSide(w) {
+    const M = G.MAP, px = Math.round(w.ppos.x), py = Math.round(w.ppos.y), wet = (x, y) => M.inb(x, y) && [G.T.WATER, G.T.DEEP].includes(M.getT(x, y));
+    for (let r = 1; r < 70; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && wet(px + dx, py + dy)) for (const [ax, ay] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) if (G.walkable(w, px + dx + ax, py + dy + ay)) return { x: px + dx + ax + 0.5, y: py + dy + ay + 0.5, label: "물가에서 낚기" };
+    return null;
+  }
   function gatherGoal(w, item) {
     if (item === "meat" || item === "hide") return huntGround(w, "deer");
+    if ((G.ITEMS[item] || {}).fish || item === "fish") return waterSide(w);
     const g = GATHER_AT[item]; if (!g) return null;
     const objs = new Set(g[0].map((k) => G.O[k])), M = G.MAP, px = Math.round(w.ppos.x), py = Math.round(w.ppos.y);
     const key = `${w.worldId}|${G.MAP.sig}|${item}|${Math.round(px / 6)}|${Math.round(py / 6)}|${w.day}`;
@@ -1182,13 +1798,14 @@
       case "dreampick": { const n = (m.mentor !== null && w.npcs[m.mentor] && w.npcs[m.mentor].alive ? w.npcs[m.mentor] : null) || bestFriend(w, 10), k = n && G.walkers.get(n.id); return k ? { x: k.x, y: k.y, label: `${n.name} (꿈 이야기)` } : null; }
       case "dream": { const g = dreamNext(w, m); return g && g.goal ? g.goal(w, w.player, m.d) : null; }
       case "fetch": {
-        if ((e.inv[m.item] || 0) >= m.n) return m.from !== null && m.from !== undefined ? npcAt(m.from, `${N(m.from)}에게 건네기`) : place(m.board, "guild", "길드에 내기");
+        if (G.has(w, m.item, m.n)) return m.from !== null && m.from !== undefined ? npcAt(m.from, `${N(m.from)}에게 건네기`) : place(m.board, "guild", "길드에 내기");
         return gatherGoal(w, m.item) || place(here, "market", `${G.ITEMS[m.item].name} 사기 (시장)`);
       }
       case "hunt": {
         if ((m.got || 0) >= m.n) return place(m.board, "guild", "길드에 알리기");
         return huntGround(w, m.animal);
       }
+      case "bandits": { if (w.player.outside) return null; const [x, y] = G.TOWN_POS[m.town]; for (const [dx, dy] of [[30, 0], [-30, 0], [0, 26], [0, -26], [24, 20], [-24, 20]]) if (G.walkable(w, x + dx, y + dy) && !G.townAt(x + dx, y + dy)) return { x: x + dx + 0.5, y: y + dy + 0.5, label: "산적이 나온다는 길목" }; return null; }
       case "build": return !m.started && Object.entries(m.needs || {}).some(([id, k]) => (e.inv[id] || 0) < k) ? place(m.town, "market", "공사 재료 구하기") : house(m.town, m.hid, `${N(m.from)}의 집 공사`);
       case "work": { const pl = G.placeOf(m.town, m.place || "fields"); return place(m.town, m.place || "fields", `${pl ? pl.name : "일터"} (${m.title || "거들기"})`); }
       case "visit": return house(m.town, m.hid, `${N(m.to)}의 집`);
@@ -1199,13 +1816,31 @@
   }
   function completeMission(w, m, text) {
     const p = w.player;
+    const x = m.from !== null && m.from !== undefined ? w.npcs[m.from] : null, T = m.board && w.towns[m.board], ask = m.reward;
     m.done = true;
-    p.gold += m.reward;
+    /* 보수는 맡긴 사람의 돈, 길드 일은 그 마을 금고에서 나온다 (있는 만큼만). 집 공사는 game.js가 이미 받아 두었다 */
+    if (m.type === "build" || (!x && !T)) p.gold += m.reward;
+    else if (x) m.reward = payTo(x, p, m.reward);
+    else { m.reward = clamp(m.reward, 0, Math.floor(T.treasury || 0)); T.treasury -= m.reward; p.gold += m.reward; }
     p.fame += m.fame || 1;
-    if (m.from !== null && m.from !== undefined && w.npcs[m.from]) adjust(w.npcs[m.from], p.id, 15);
+    if (x) adjust(x, p.id, 15);
+    if (x && m.item === "herb" && x.ill) x.health = Math.min(A.healthCap(x), x.health + 2);   /* 구해 준 약초는 제 몫을 한다 */
+    if (T && m.item) T.stock[m.item] = (T.stock[m.item] || 0) + m.n;   /* 길드에 낸 물건은 마을 시장으로 */
+    if (x && x.alive) { settle(w, x); if (m.type !== "match" && m.type !== "chore") later(w, "done", x.id, { step: m.step || 0 }, [4, 10]); }
+    if (m.by !== undefined && w.npcs[m.by] && w.npcs[m.by].alive) later(w, "done", m.by, { step: 1 }, [3, 8]);   /* 게시판에 그 일을 붙인 사람 */
+    if (m.type === "message") later(w, "reply", m.to, { from: m.from }, [2, 6]);
+    if (m.type === "beat") later(w, "grudge", m.target, {}, [3, 8]);
+    if (m.type === "bounty") later(w, "freed", m.target, {}, [8, 14]);
     w.record("quest", `${jo(p.name, "이/가")} 의뢰를 해냈다: ${missionTitle(w, m).replace(/ \(.*\)$/, "")}`, { actor: p.id, target: m.from ?? null, town: p.town, imp: 3, sent: 4, wr: 0.3 });
-    G.log(w, m.reward > 0 ? `${text || "미션 완료!"} 보상으로 금화 ${m.reward}닢을 받았다.` : `${text || "미션 완료!"} ${(m.from !== null && m.from !== undefined && w.npcs[m.from]) ? `${jo(w.npcs[m.from].name, "이/가")} 고마워했다.` : ""}`.trim(), "good", m.reward > 0 ? "mail:gold" : undefined);
+    G.log(w, m.reward > 0 ? `${text || "미션 완료!"} 보상으로 금화 ${m.reward}닢을 받았다.${m.reward < ask ? (x ? ` ${jo(x.name, "이/가")} 가진 돈은 그게 다였다.` : " 마을 금고가 빠듯했다.") : ""}` : `${text || "미션 완료!"} ${(m.from !== null && m.from !== undefined && w.npcs[m.from]) ? `${jo(w.npcs[m.from].name, "이/가")} 고마워했다.` : ""}`.trim(), "good", m.reward > 0 ? "mail:gold" : undefined);
     if (Story.onMission) Story.onMission(m);
+  }
+  /** 맡은 일을 놓는다: 맡긴 사람은 기다리고 있었다 */
+  function giveUp(w, m) {
+    m.done = true; m.gaveUp = true;
+    const x = m.from !== null && m.from !== undefined ? w.npcs[m.from] : null; if (!x || !x.alive || ["match", "chore", "visit"].includes(m.type)) return;
+    const { id, day, got, done, gaveUp, started, ...c } = m; adjust(x, w.player.id, -5);
+    if (m.type !== "build") later(w, "gaveup", x.id, { m: c }, [2, 5]);
   }
   function onKill(w, type) {
     { const e = EX(w); e.tally = e.tally || {}; e.tally.kill = (e.tally.kill || 0) + 1; if (type === "boar" || type === "wolf") e.tally.big = (e.tally.big || 0) + 1; }
@@ -1230,21 +1865,60 @@
     for (const m of EX(w).missions) if (!m.done && m.type === "bounty" && m.target === x.id) completeMission(w, m, `현상범 ${jo(x.name, "이/가")} 붙잡혔다!`);
   }
   function onEnterTown(w, t) { const p = w && w.player; if (p && p.stat && t && !p.stat.towns.includes(t)) p.stat.towns.push(t); } // 가 본 마을 (세상 구경의 꿈)
+  /* 게시판 (docs/DIVERSITY.md E4): 그 마을이 지금 아쉬운 일이 붙는다. 며칠 붙어 있다가 누가 가져가거나 까닭이 사라지면 떨어진다.
+   * 보수는 마을 금고(from: null)나 붙인 사람의 주머니에서 나온다 */
+  const HUNT = { rabbit: [3, 5, 12], deer: [1, 3, 25], boar: [1, 3, 40], wolf: [1, 3, 45] };
+  function boardIdeas(w, t, only) {
+    const T = w.towns[t], p = w.player, out = [], r = (a, b) => w.rng.randint(a, b), S = w.season, folk = w.residents(t, true).filter((n) => n.id !== (p && p.id) && isAdult(n) && !n.at_war), adults = folk.length;
+    const purse = Math.floor(T.treasury || 0), pay = (g) => clamp(Math.round(g), 0, Math.floor(purse * 0.25)), mine = new Set(p ? A.worksOf(p.job).flatMap((k) => Object.keys(k.gives || {})) : []);
+    const goods = (v, id, n, why, from) => { if (!G.ITEMS[id] || !obtainable(w, t, id)) return; const g = G.ITEMS[id].sell * n * 1.6 + 5, x = from !== undefined ? w.npcs[from] : null; out.push([v * (mine.has(id) ? 2 : 1), { type: "fetch", item: id, n, reward: x ? canPay(x, g) : pay(g), from: x ? x.id : null, why }]); };
+    /* 사냥: 철과 형편이 짐승을 가른다 */
+    const herd = G.MAP.pens && G.MAP.pens[t] ? 1 : 0;
+    for (const [an, v, why] of [["wolf", S === "겨울" ? 1.3 + herd : 0.3 + herd * 0.5, herd ? "우리 곁을 맴돈다" : "밤마다 울음이 가깝다"], ["boar", S === "가을" ? 1.8 : 0.5, "밭을 파헤친다"], ["rabbit", S === "봄" ? 1.6 : S === "여름" ? 1 : 0.3, "싹을 갉아 먹는다"], ["deer", (T.food || 0) < adults * 6 ? 1.4 : 0.4, "고기가 모자란다"]]) { const [a, b, g] = HUNT[an]; out.push([v, { type: "hunt", animal: an, n: r(a, b), reward: pay(g), why }]); }
+    /* 시장에 떨어진 것 · 일감이 막힌 장인 */
+    for (const [id, d] of Object.entries(T.short || {}).sort((a, b) => b[1] - a[1]).slice(0, 6)) if (!["egg", "milk"].includes(id) || w.rng.next() < 0.2) goods(Math.min(1.6, 0.4 + Math.sqrt(d) * 0.15), id, r(2, 5), "시장에 떨어졌다");
+    for (const x of folk.filter((n) => shortOf(w, n) && n.gold > 12).slice(0, 3)) { const L = lackOf(w, x); goods(1, L.item, L.n, "일감이 막혔다", x.id); }
+    const ill = folk.filter((n) => A.illOf(n)).length; if (ill) goods(Math.min(2.2, 0.6 + ill * 0.25), "herb", r(3, 5), ill > 2 ? "앓는 이가 여럿이다" : "앓는 이가 있다");
+    if ((T.food || 0) + (T.store || 0) < adults * 4) for (const id of ["wheat", "potato", "turnip"]) goods(0.8, id, r(4, 6), "곳간이 바닥을 보인다");
+    if (w.war.active && A.lying(w).length) for (const id of ["salve", "herb", "bread"]) goods(0.6, id, r(3, 5), "전선에 다친 이가 많다");
+    const fd = 14 - (w.day % 30); if (fd > 0 && fd <= 4) for (const id of { 봄: ["flower", "egg"], 여름: ["strawberry", "berry", "fish"], 가을: ["pumpkin", "apple", "mushroom"], 겨울: ["meat", "bread"] }[S] || []) goods(1, id, r(3, 6), "잔치에 쓴다");
+    if (S === "가을" || S === "겨울") { goods(0.5, "wood", r(4, 7), "땔감을 쌓아 둔다"); goods(0.25, "hide", r(2, 3), "겨울옷을 짓는다"); }
+    /* 다른 마을로 가는 심부름 */
+    for (let i = 0; i < 4 && folk.length; i++) {
+      const x = pick(w, folk), z = Object.entries(x.rel).map(([k, v]) => [w.npcs[+k], v]).find(([q, v]) => q && q.alive && isAdult(q) && !q.at_war && v >= 35 && q.town !== t && w.towns[q.town] && !w.towns[q.town].fallen && q.id !== (p && p.id)); if (!z) continue;
+      const letter = w.rng.next() < 0.5; out.push([0.6, { type: letter ? "message" : "parcel", to: z[0].id, from: x.id, what: letter ? undefined : pick(w, ["꾸러미", "편지 묶음", "옷 보따리", "씨앗 자루"]), reward: canPay(x, letter ? 12 : 16), why: `${jo(w.towns[z[0].town].name, "으로/로")} 간다` }]); break;
+    }
+    /* 밭일 · 집 공사 */
+    const f = folk.find((n) => fieldNeed(w, n)), q = f && fieldNeed(w, f).cue; if (q) out.push([1.1, { type: "work", work: q.work, alt: q.alt, town: t, place: "fields", title: q.title, from: f.id, reward: canPay(f, 12), why: "밭에 손이 모자란다" }]);
+    if (p && p.job === "builder") for (const x of folk.slice(0, 30)) { const j = x.gold > 60 && A.buildJob(w, x); if (j && j.fee) { out.push([1.6, { type: "build", from: x.id, town: j.town, hid: j.hid, kind: j.kind, style: j.style, mod: j.mod, desc: j.desc, fee: j.fee, reward: j.fee, needs: j.needs, work: j.work, got: 0, why: "목수를 찾는다" }]); break; } }
+    /* 범인 · 산적 */
+    const crooks = w.events.slice(-800).filter((ev) => ev && ["theft", "revenge", "murder", "assault"].includes(ev.kind) && ev.town === t && w.day - ev.day < 30 && wantedMan(w, ev.actor)).map((ev) => ev.actor);
+    if (crooks.length) out.push([2, { type: "bounty", target: pick(w, crooks), reward: pay(50), fame: 3, why: "아직 잡히지 않았다" }]);
+    if (G.banditNews(w, t)) out.push([2.5, { type: "bandits", town: t, reward: pay(60), fame: 3, why: "길목이 막혔다" }]);
+    return out.filter(([, m]) => m.reward > 0 || only);
+  }
+  const wantedMan = (w, id) => { const x = id !== null && id !== undefined ? w.npcs[id] : null; return !!x && x.alive && !(x.jail > 0) && x.controller !== "player" && !x.at_war; };
+  const samePost = (a, b) => a.type === b.type && a.item === b.item && a.animal === b.animal && (a.target ?? null) === (b.target ?? null) && (a.to ?? null) === (b.to ?? null);
+  function postOk(w, t, m) {
+    const x = m.from !== null && m.from !== undefined ? w.npcs[m.from] : null, y = m.to !== undefined ? w.npcs[m.to] : null;
+    if (m.till === undefined || w.day > m.till || (x && (!x.alive || x.at_war || x.town !== t || x.gold < m.reward)) || (y && (!y.alive || y.at_war))) return false;
+    return !(m.type === "bounty" && !wantedMan(w, m.target)) && !(m.type === "bandits" && !G.banditNews(w, t));
+  }
   function refreshBoard(w) {
-    const e = EX(w);
-    e.board = {};
+    const e = EX(w), old = e.board || {}; e.board = {};
     for (const t of Object.keys(w.towns)) {
-      const list = [];
-      const r = (a, b) => w.rng.randint(a, b);
-      const an = pick(w, ["rabbit", "deer", "boar", "boar", "wolf"]);
-      list.push({ type: "hunt", animal: an, n: an === "rabbit" ? r(3, 5) : r(1, 3), reward: { rabbit: 12, deer: 25, boar: 40, wolf: 45 }[an], board: t, fame: 1 });
-      const it = pick(w, ["herb", "mushroom", "hide", "wood", "apple", "berry", "branch", "stone", "fiber", "fiber"]);
-      list.push({ type: "fetch", item: it, n: r(3, 6), reward: r(15, 35), board: t, from: null });
-      const crooks = w.events.slice(-800).filter((ev) => ev && ["theft", "revenge", "murder", "assault"].includes(ev.kind) && w.day - ev.day < 30 && ev.actor !== null && w.npcs[ev.actor].alive && w.npcs[ev.actor].jail === 0 && w.npcs[ev.actor].controller !== "player").map((ev) => ev.actor);
-      if (crooks.length) { const c = pick(w, crooks); list.push({ type: "bounty", target: c, reward: 50, board: t, fame: 3 }); }
-      e.board[t] = list;
+      if (w.towns[t].fallen) { e.board[t] = []; continue; }
+      const L = (old[t] || []).filter((m) => postOk(w, t, m) && w.rng.next() > 0.12), n = clamp(1 + Math.floor(w.residents(t, true).length / 9) + (w.rng.next() < 0.4 ? 1 : 0), 1, 5), mine = e.missions || [];   /* 남이 가져가기도 한다 */
+      if (L.length < n) {
+        let P = boardIdeas(w, t).filter(([, m]) => !L.some((q) => samePost(q, m)) && !mine.some((q) => !q.done && samePost(q, m)));
+        if (!P.length && !L.length) P = boardIdeas(w, t, true).slice(0, 4);   /* 금고가 빈 마을도 부탁은 붙는다 */
+        while (L.length < n && P.length) { const i = P.indexOf(w.rng.choices(P, P.map(([v]) => v))), m = P.splice(i, 1)[0][1]; P = P.filter(([, q]) => q.type !== m.type || (m.type === "fetch" && q.item !== m.item)); L.push({ ...m, board: t, day: w.day, till: w.day + w.rng.randint(2, 6) }); }
+      }
+      e.board[t] = L;
     }
   }
+  /** 길목의 산적이 사라졌다 (쫓았거나 달랬거나 보냈거나): 그 일을 맡았으면 마친다 */
+  function onBandits(w, town) { for (const m of EX(w).missions.filter((q) => !q.done && q.type === "bandits" && q.town === town)) completeMission(w, m, `${w.towns[town].name} 길목이 다시 열렸다.`); }
   function takeBoard(w, town, i) {
     const e = EX(w), m = (e.board && e.board[town] || [])[i];
     if (!m) return "이미 누가 가져간 의뢰다.";
@@ -1501,7 +2175,7 @@
       case "work": if ((A.JOBS[n.job] || {}).haul) return pick(w, ["내일 아침 일찍 또 길을 나서요.", "수레 바퀴 좀 손보던 참이에요.", "먼 길 다녀왔더니 다리가 뻐근하네요."]);
         return pick(w, ["일하던 참이라 길게는 못 얘기해요.", "손이 좀 바빠서요, 금방 얘기해요.", `오늘은 ${(A.JOBS[n.job] || {}).name || "일"} 일이 많네요.`]);
       case "meal": return pick(w, ["밥 먹던 참이었어요.", L.place === "tavern" ? "여기 스튜가 오늘 괜찮아요." : "집밥이 제일이죠."]);
-      case "play": if (L.feast) return pick(w, ["잔치잖아요! 오늘은 일 생각 안 해요.", "음식이 끝도 없이 나오네요. 하나 드셔 봐요."]);
+      case "play": if (L.feast) return feastWord(w, n);
         return wk === "맑음" ? pick(w, [`날씨가 좋아서 ${withF}놀러 나왔어요.`, `이런 날엔 일 손에 안 잡히죠. ${withF}바람 쐬러 나왔어요.`]) : `${withF}잠깐 나와 있었어요.`;
       case "social": return f ? pick(w, [`${withF}얘기하던 중이에요.`, `${jo(f.name, "이/가")} 불러서 나왔어요.`]) : "그냥 사람 구경 나왔어요.";
       case "rest": return wk === "비" || wk === "폭풍" ? "비가 와서 오늘은 쉬어요." : wk === "눈" ? "눈이 와서 집에 있었어요." : n.fatigue > 0.6 ? "좀 지쳐서 쉬는 중이에요." : "잠깐 쉬고 있었어요.";
@@ -1532,6 +2206,7 @@
     if (n.job === "tailor") c.push({ text: n.fine ? "제 이름을 걸고 짓는 옷이에요. 다른 마을에서도 맞추러 와요." : "싸게 많이 지어 팔아요. 옷은 누구나 입어야 하니까요.", cue: null });   /* 재봉사마다 고른 길 (docs/ECONOMY.md 17) */
     if (n.fatigue > 0.7) c.push({ text: "오늘은 좀 지쳤어요. 일찍 들어가 쉬려고요.", cue: { kind: "parcel" } });
     const baseCue = n.job === "cook" && w.season === "여름" ? { kind: "fetch", item: "berry", n: 4, why: "시원한 디저트에 올릴 산딸기가 모자라요." }
+      : n.job === "cook" && w.season === "봄" ? { kind: "fetch", item: "fish", n: 2, why: "강이 풀렸는데 물고기를 잡아다 줄 손이 없어요." }
       : n.job === "cook" && w.season === "겨울" ? { kind: "fetch", item: "meat", n: 3, why: "추운 날 스튜에 넣을 고기가 늘 모자라요." }
       : { kind: "job" };
     return c.length && w.rng.next() < 0.75 ? w.rng.choice(c) : { text: base, cue: baseCue };
@@ -1543,14 +2218,16 @@
     const s = { nid, lines: [], options: [], over: false, mins: 0, rumors: 0, stack: [] };
     const say = (who, text) => s.lines.push({ who, text: who === "npc" ? voice(n, text) : text }); // 반말하는 사람은 모든 말이 반말
     s.say = say;
+    { const t = isAdult(n) ? threadOf(w, nid) : null; if (t && ["thread", "talk", "approach"].includes(opener) && !G.isNight(w)) { threadTalk(w, s, n, t); return s; } }   /* 이어지는 일이 먼저다 */
+    { const ap = isAdult(n) ? metAp(w, n) : null; if (ap && ["talk", "approach", "thread"].includes(opener)) { meetTalk(w, s, n, ap); return s; } }   /* 만나기로 한 자리 */
     if (opener === "confess") { say("npc", `저… ${w.player.name}. 할 말이 있어요. 사실… 당신이 좋아요.`); s.options = [O("마음을 받아준다", "연인이 된다", () => romance(w, s, "accept")), O("정중히 거절한다", "", () => romance(w, s, "gentle")), O("차갑게 거절한다", "상대가 크게 상처받는다", () => romance(w, s, "cold"))]; return s; }
     if (opener === "propose") { say("npc", `${w.player.name}. 이거… 받아 줄래? 나와 결혼해 줘.`); s.options = [O("청혼을 받아들인다", "며칠 뒤 혼례", () => { say("me", "응, 좋아!"); say("sys", engage(w, w.player, n)); toMenu(w, s); }), O("아직은 때가 아니라고 말한다", "", () => { adjust(n, w.player.id, -10); say("me", "조금만 더 기다려 줄래?"); say("npc", "…알았어. 기다릴게."); toMenu(w, s); })]; return s; }
     if (opener === "confront") { confrontByNPC(w, s, n); return s; }
     if (opener === "welcome" || opener === "checkin" || opener === "favor") { earlyTalk(w, s, n, opener); return s; }
     if (opener === "appt") { // 약속을 청한다
-      const draft = { act: w.rng.choice(["fish", "play", "meal"]), day: w.day + w.rng.randint(1, 2) };
-      draft.hour = draft.act === "meal" ? 18 : w.rng.randint(10, 15);
-      const when = draft.day === w.day + 1 ? "내일" : "모레", what = { fish: "냇가에서 낚시할래요", play: "들판으로 소풍 갈래요", meal: "주점에서 저녁 먹을래요" }[draft.act];
+      const draft = { act: A.apptAct(w, n, w.player), day: w.day + w.rng.randint(1, 2) };
+      draft.hour = A.apptHour(w, draft.act);
+      const when = draft.day === w.day + 1 ? "내일" : "모레", what = { fish: "냇가에서 낚시할래요", play: "들판으로 소풍 갈래요", meal: "주점에서 저녁 먹을래요", star: "언덕에서 별 볼래요", shop: "장 구경할래요", stroll: "광장 한 바퀴 돌래요" }[draft.act];
       say("npc", `${w.player.name}! ${when} ${draft.hour}시에 같이 ${what}?`);
       s.options = [O("좋아요, 갈게요", "약속이 미션이 된다", () => { say("me", "좋아요, 꼭 갈게요."); const ap = A.makeAppt(w, n, w.player, draft); if (ap) apptMission(w, n, ap); say("npc", "약속했어요!"); toMenu(w, s); }),
         O("그날은 어려워요", "", () => { say("me", "미안해요, 그날은 좀…"); adjust(n, w.player.id, -1); say("npc", "아쉽네요. 다음에 해요."); toMenu(w, s); })];
@@ -1773,7 +2450,7 @@
     theft: (o, mine) => (mine ? null : `${o ? o + "한테 " : ""}돈을 도둑맞았어요.`),
     injury: () => "일하다 좀 다쳤어요.",
   };
-  const PLAYER_KINDS = new Set(["signature", "trend", "help", "gift", "quest", "learn", "deed", "hero", "masterwork", "duel", "insult", "theft", "pickpocket", "extort", "assault", "murder", "burglary", "marriage", "lovers", "bandits_beaten", "follow_founder", "forgive", "date", "build_done"]);
+  const PLAYER_KINDS = new Set(["signature", "trend", "help", "gift", "quest", "learn", "deed", "hero", "masterwork", "duel", "insult", "theft", "pickpocket", "extort", "assault", "murder", "burglary", "marriage", "lovers", "bandits_beaten", "follow_founder", "forgive", "date", "build_done", "contest", "fish_lord", "promise_kept", "promise_broken", "purse_kept", "bandits_fed"]);
   /** '…했대요' → '…했다면서요?' (나에 대한 소문을 물을 때) */
   const asQuestion = (t) => t.replace(/(대|래)(요)?\.$/, (_, a, y) => (a === "대" ? "다" : "라") + "면서" + (y ? "요" : "") + "?").replace(/다더군요\.$|다지 뭐예요\.$/, "다면서요?");
   const LEAD = (n, mood) => ({ warm: mood === "woe" || mood === "wrong" ? "음, 좀 안타까운 얘긴데요… " : mood === "joy" ? "좋은 소식이 있어요! " : "그러고 보니요, ", greedy: "이건 아무한테나 안 해 주는 얘긴데… ", bold: "들었어? ", proud: "제가 듣기로는요, ", shy: "저, 저도 들은 얘긴데요… ", plain: "그러고 보니, " }[tone(n)]);
@@ -1973,7 +2650,7 @@
     for (const m of e.missions) {
       if (m.done) continue;
       if (m.type === "message" && m.to === n.id) quest.push(O(`${w.npcs[m.from].name}의 안부를 전한다`, "미션", () => { s.say("me", `${jo(w.npcs[m.from].name, "이/가")} 안부 전해 달래요.`); s.say("npc", pick(w, ["어머, 정말요? 고마워요. 나도 보고 싶다고 전해 줘요.", "그 사람이? 잊지 않았구나…", "하하, 그 녀석 아직 살아 있었군!"])); adjust(n, m.from, 10); completeMission(w, m); toMenu(w, s); }, "quest"));
-      if (m.type === "parcel" && m.to === n.id) quest.push(O(`${jo(m.what || "꾸러미", "을/를")} 건넨다`, "심부름", () => { s.say("me", `${w.npcs[m.from].name}이(가) 보낸 ${m.what || "꾸러미"}예요.`); s.say("npc", pick(w, ["어머, 벌써 왔네요? 수고했어요.", "기다리던 거예요! 고마워요.", "이 먼 데까지… 고생했어요."])); adjust(n, p.id, 4); completeMission(w, m, "심부름을 마쳤다!"); toMenu(w, s); }, "quest"));
+      if (m.type === "parcel" && m.to === n.id) quest.push(O(`${jo(m.what || "꾸러미", "을/를")} 건넨다`, "심부름", () => { if (m.bag) { returnPurse(w, s, n, m); return; } s.say("me", `${jo(w.npcs[m.from].name, "이/가")} 보낸 ${jo(m.what || "꾸러미", "이에요/예요")}.`); s.say("npc", pick(w, ["어머, 벌써 왔네요? 수고했어요.", "기다리던 거예요! 고마워요.", "이 먼 데까지… 고생했어요."])); adjust(n, p.id, 4); completeMission(w, m, "심부름을 마쳤다!"); toMenu(w, s); }, "quest"));
       if (m.type === "match" && (m.b === n.id || m.a === n.id) && w.npcs[m.a] && w.npcs[m.b]) quest.push(O(`다리 놓기 · ${w.npcs[m.a].name} → ${w.npcs[m.b].name}`, "단계를 고른다", () => matchMenu(w, s, m), "quest"));
       if (m.type === "fetch" && m.from === n.id && G.has(w, m.item, m.n)) quest.push(O(`${G.ITEMS[m.item].name} ${m.n}개를 건넨다`, "미션", () => { G.take(w, m.item, m.n); s.say("me", "부탁한 거 가져왔어요."); s.say("npc", pick(w, ["정말 고마워요! 이거 받아요.", "와, 이렇게 빨리? 약속한 보수예요.", "덕분에 살았어요."])); completeMission(w, m); toMenu(w, s); }, "quest"));
     }
@@ -1981,8 +2658,6 @@
     if (sm) quest.push(O(sm.tell === "begin" ? "무엇부터 하면 될까요?" : "말씀하신 거 해 봤어요", "", () => { s.say("me", sm.tell === "begin" ? "무엇부터 하면 될까요?" : "말씀하신 거 해 봤어요."); storyReport(w, s.say); toMenu(w, s); }, "quest"));
     const vc0 = visitCtx(w, n);
     if (vc0) quest.push(O("집에서 함께 시간 보내기", vc0.isHost ? "차·저녁·집 구경·속 이야기" : "가족 이야기", () => visitMenu(w, s, vc0), "heart"));
-    const date = (e.dates || []).find((d) => d.who === n.id && d.day === w.day);
-    if (date && G.hour(w) >= 18.5 && G.hour(w) < 22.5) quest.push(O("(데이트) 함께 저녁을 먹는다", "약속한 데이트", () => dateNight(w, s, date), "heart"));
     if (adult && (op >= 10 || e.missions.some((m) => !m.done && m.type === "dreampick" && m.mentor === n.id)) && e.missions.some((m) => (!m.done && m.type === "dreampick") || (m.type === "arc" && m.done)) && !p.dream)
       quest.push(O("앞으로의 꿈 이야기", "어떻게 살고 싶은지 털어놓는다", () => dreamMenu(w, s), "quest"));
     else if (adult && p.dream && op >= 10) g.ask.push(O("꿈을 바꾸고 싶어요", `지금 꿈: ${A.dreamName(p)}`, () => dreamMenu(w, s)));
@@ -2526,9 +3201,9 @@
     return w.lifeOf(e.actor).some((x) => x.actor === e.actor && x.id > e.id && later.includes(x.kind) && (p.known.has(x.id) || n.known.has(x.id)));
   }
   /* 소식의 성격: wrong 누가 잘못한 일 · woe 누가 겪은 불행 · joy 기쁜 일 · news 그냥 소식 */
-  const WRONG = new Set(["theft", "murder", "assault", "quarrel", "duel", "revenge", "counter", "gossip", "caught", "arrest", "exile", "stood_up", "bandits_won", "tribute_refused", "provoke", "spell_misuse"]);
+  const WRONG = new Set(["theft", "murder", "assault", "quarrel", "duel", "revenge", "counter", "gossip", "caught", "arrest", "exile", "stood_up", "bandits_won", "tribute_refused", "provoke", "spell_misuse", "promise_broken", "purse_kept"]);
   const WOE = new Set(["death", "fallen", "burial", "plague", "raid", "storm_warn", "drive", "aim", "fall", "ill", "injury", "rejected", "drought", "road_trouble", "theft_unknown", "realm_famine", "bandit_raid", "bandit_warn", "bandits_robbed", "dream_lost", "food_worry", "war_start", "enemy_dead", "give_up"]);
-  const JOY = new Set(["marriage", "engaged", "birth", "lovers", "victory", "friendship", "gift", "help", "masterwork", "career", "dream_done", "build_done", "apprentice_done", "reconcile", "forgive", "treasure", "discovery", "harvest", "return", "crowned", "truce", "learn", "bandits_beaten", "deed", "support", "care", "festival", "town_festival", "liberation", "quest"]);
+  const JOY = new Set(["marriage", "engaged", "birth", "lovers", "victory", "friendship", "gift", "help", "masterwork", "career", "dream_done", "build_done", "apprentice_done", "reconcile", "forgive", "treasure", "discovery", "harvest", "return", "crowned", "truce", "learn", "bandits_beaten", "deed", "support", "care", "festival", "town_festival", "liberation", "quest", "contest", "fish_lord", "promise_kept", "date"]);
   function newsKind(e) { if (WRONG.has(e.kind)) return "wrong"; if (WOE.has(e.kind)) return "woe"; if (JOY.has(e.kind)) return "joy"; return (e.sent || 0) <= -3 ? "woe" : (e.sent || 0) >= 3 ? "joy" : "news"; }
   /** '자세히'에 원인 사건이 없을 때: 소식의 성격과 그 사람에 대한 마음에 맞게 */
   function detailLine(w, n, kind, actor, target, ek) {
@@ -2618,6 +3293,7 @@
     };
     s.say("npc", pick(w, lines[pr]));
     adjust(n, p.id, { love: 18, like: 10, neutral: 4, dislike: -6 }[pr]);
+    if (pr !== "dislike" && settle(w, n)) s.say("npc", "이걸로 지난번 신세는 갚은 거예요.");
     if (pr === "love") (e.likes = e.likes || {})[n.id] = id;   // 좋아하는 것을 알았다: 다리 놓을 때 귀띔한다
     if (pr === "love") w.record("gift", `${jo(p.name, "이/가")} ${n.name}에게 ${jo(nm, "을/를")} 선물했고, ${jo(n.name, "이/가")} 무척 기뻐했다`, { actor: p.id, target: n.id, town: n.town, imp: 2, sent: 4, wr: 0.2 });
     toMenu(w, s);
@@ -2707,7 +3383,7 @@
       O("거절한다", "", () => { w.loanAsks = (w.loanAsks || []).filter((q) => q !== ask); adjust(n, p.id, -5); s.say("npc", "…그래요. 알겠어요."); toMenu(w, s); })];
   }
   /** 이 마을에서 이 물건을 구할 길이 있는가: 들에서 주울 수 있거나, 마을 창고에 있거나, 만드는 사람이 있거나, 내가 만들 줄 알거나 */
-  const GATHER = new Set(["herb", "mushroom", "hide", "wood", "apple", "berry", "branch", "stone", "fiber", "flower", "meat", "wheat"]);
+  const GATHER = new Set(["fish", "herb", "mushroom", "hide", "wood", "apple", "berry", "branch", "stone", "fiber", "flower", "meat", "wheat"]);
   function obtainable(w, town, item) {
     if (GATHER.has(item)) return true;
     const t = w.towns[town]; if (t && (t.stock || {})[item] > 0) return true;
@@ -2728,18 +3404,19 @@
     delete s.jobCue;
     const neighbor = w.residents(n.town, true).filter((z) => z.id !== n.id && z.id !== p.id && z.controller !== "player");
     const took = (m) => { if (m) logTalk(w, n.id, "job", "ms:" + m.id, true); }; /* 받은 일은 대화 기록에 열어 둔다 (다 하면 '덕분에…') */
+    const no = (label, m) => O(label, "", () => { later(w, "refused", n.id, { m }, [3, 7]); toMenu(w, s); });   /* 거절도 기억한다 */
     const askParcel = (why) => {
       if (!neighbor.length) return false;
       const z = pick(w, neighbor), what = pick(w, ["빵 바구니", "약초 꾸러미", "편지", "빌린 냄비", "수선한 옷", "말린 생선 꾸러미"]);
       s.say("npc", `${why ? why + " " : ""}이 ${what} 좀 ${z.name}에게 갖다줄래요? 금화 ${5}닢 줄게요.`);
-      s.options = [O("다녀올게요", "심부름", () => { took(addMission(w, { type: "parcel", to: z.id, from: n.id, what, reward: 5 })); s.say("npc", "고마워요! 조심히 다녀와요."); toMenu(w, s); }, "quest"), O("다음에요", "", () => toMenu(w, s))];
+      s.options = [O("다녀올게요", "심부름", () => { took(addMission(w, { type: "parcel", to: z.id, from: n.id, what, reward: 5 })); s.say("npc", "고마워요! 조심히 다녀와요."); toMenu(w, s); }, "quest"), no("다음에요", { type: "parcel", to: z.id, what, reward: 5 })];
       return true;
     };
     const askFetch = (item, cnt, why) => {
       if (!G.ITEMS[item] || !obtainable(w, n.town, item)) return false;
       const reward = Math.round(G.ITEMS[item].sell * cnt * 1.6) + 5;
       s.say("npc", `${why} ${G.ITEMS[item].name} ${cnt}개만 구해다 줄래요? 금화 ${reward}닢 줄게요.`);
-      s.options = [O("맡겨 주세요", "미션", () => { took(addMission(w, { type: "fetch", item, n: cnt, from: n.id, reward })); s.say("npc", "정말 고마워요!"); toMenu(w, s); }, "quest"), O("다음에요", "", () => toMenu(w, s))];
+      s.options = [O("맡겨 주세요", "미션", () => { took(addMission(w, { type: "fetch", item, n: cnt, from: n.id, reward })); s.say("npc", "정말 고마워요!"); toMenu(w, s); }, "quest"), no("다음에요", { type: "fetch", item, n: cnt, reward })];
       return true;
     };
     // 방금 나눈 사정(s.jobCue)에 맞는 부탁을 먼저 청한다
@@ -2747,7 +3424,7 @@
       if (cue.kind === "field") {
         const reward = 12, fw = A.fieldWorkFor(w), wid = cue.work || (fw && fw.id) || "field_sow", wnm = (A.worksOf("farmer").find((x) => x.id === wid) || fw || {}).name || "밭일";
         s.say("npc", `${cue.why} 공동 밭에서 ‘${wnm}’ 한 번만 거들어 줄래요? 금화 ${reward}닢 줄게요.`);
-        s.options = [O("거들어 줄게요", "미션", () => { took(addMission(w, { type: "work", work: wid, alt: cue.alt || ["fields_help"], town: cue.town || n.town, place: "fields", title: cue.title || "공동 밭 거들기", from: n.id, reward })); s.say("npc", "정말 고마워요! 밭에서 봐요."); toMenu(w, s); }, "quest"), O("다음에요", "", () => toMenu(w, s))];
+        s.options = [O("거들어 줄게요", "미션", () => { took(addMission(w, { type: "work", work: wid, alt: cue.alt || ["fields_help"], town: cue.town || n.town, place: "fields", title: cue.title || "공동 밭 거들기", from: n.id, reward })); s.say("npc", "정말 고마워요! 밭에서 봐요."); toMenu(w, s); }, "quest"), no("다음에요")];
         return;
       }
       if (cue.kind === "short") {
@@ -2771,7 +3448,7 @@
     if (far && w.rng.next() < 0.4) {
       const z = far[0];
       s.say("npc", `${w.towns[z.town].name}에 사는 ${z.name}에게 안부 좀 전해 줄래요? 못 본 지 오래됐어요.`);
-      s.options = [O("전해 줄게요", "미션", () => { took(addMission(w, { type: "message", to: z.id, from: n.id, reward: 12 })); s.say("npc", "고마워요!"); toMenu(w, s); }, "quest"), O("지금은 바빠요", "", () => toMenu(w, s))];
+      s.options = [O("전해 줄게요", "미션", () => { took(addMission(w, { type: "message", to: z.id, from: n.id, reward: 12 })); s.say("npc", "고마워요!"); toMenu(w, s); }, "quest"), no("지금은 바빠요", { type: "message", to: z.id, reward: 12 })];
       return;
     }
     // 같은 마을 사람에게 물건 배달: 빈손으로 시작한 사람도 바로 할 수 있는 심부름
@@ -2788,11 +3465,14 @@
     const single = (x) => x.spouse === null;
     const opts = [];
     if (single(p) && single(n) && isAdult(n) && isAdult(p)) {
-      if (p.lover !== n.id) opts.push(O("오늘 저녁에 주점에서 만날래요?", "데이트 신청 (19~22시 주점)", () => {
-        tick5(s); s.say("me", "오늘 저녁에 주점에서 같이 밥 먹을래요?");
-        if (opinion(n, p.id) >= 30) { const e = EX(w); e.dates = (e.dates || []).filter((d) => d.who !== n.id); e.dates.push({ who: n.id, day: w.day, town: n.town }); s.say("npc", pick(w, ["좋아요! 저녁에 봐요.", "…네. 기다릴게요.", "오, 데이트 신청이에요? 좋아요!"])); }
-        else { adjust(n, p.id, -2); s.say("npc", pick(w, ["음… 오늘은 좀 바빠서요.", "아직은 좀…", "됐어요."])); }
-        toMenu(w, s);
+      if (!pendingAppt(w, n) && !metAp(w, n)) opts.push(O("둘이 만날래요?", "데이트 신청", () => {
+        const h = G.hour(w), day = (hr) => w.day + (h < hr - 1 ? 0 : 1), at = { meal: 19, star: 20, stroll: 17, fish: 10, play: 11, shop: 10 };
+        s.options = [...ACTS.filter((a) => a !== "shop" || w.towns[n.town]).map((act) => O(APPT_WORD[act], `${day(at[act]) === w.day ? "오늘" : "내일"} ${at[act]}시`, () => {
+          tick5(s); s.say("me", `${day(at[act]) === w.day ? "오늘" : "내일"} 둘이 만날래요? ${A.apptText({ act })} 어때요?`);
+          const ap = opinion(n, p.id) >= (likes(n, act) ? 26 : 32) ? A.makeAppt(w, n, p, { act, day: day(at[act]), hour: at[act], date: true }) : null;
+          if (ap) { apptMission(w, n, ap); s.say("npc", pick(w, ["좋아요! 그때 봐요.", "…네. 기다릴게요.", "둘이서요? 좋아요!"])); } else { adjust(n, p.id, -2); s.say("npc", pick(w, ["음… 그날은 좀 바빠서요.", "아직은 좀…", "됐어요."])); }
+          toMenu(w, s);
+        }, "heart")), O("아니에요", "", () => toMenu(w, s))];
       }, "heart"));
       if (p.lover === null && n.lover === null) opts.push(O("마음을 고백한다", "상대도 나를 좋아해야 받아준다", () => {
         tick5(s); s.say("me", "사실… 당신을 좋아해요.");
@@ -2803,20 +3483,6 @@
       if (p.lover === n.id && !p.engaged) opts.push(O("청혼한다", "깊이 아끼면 받아준다", () => { tick5(s); s.say("me", "나와 결혼해 줄래?"); if (opinion(n, p.id) >= 60) { s.say("npc", "…응! 당연하지!"); s.say("sys", engage(w, p, n)); } else { adjust(n, p.id, -4); s.say("npc", "조금만 더 시간을 줘."); } toMenu(w, s); }, "heart"));
     }
     return opts;
-  }
-  function dateNight(w, s, date) {
-    const p = w.player, n = w.npcs[s.nid], e = EX(w);
-    e.dates = e.dates.filter((d) => d !== date);
-    s.mins += 60;
-    s.say("sys", `${jo(n.name, "과/와")} 주점 구석 자리에 마주 앉았다.`);
-    s.say("npc", pick(w, ["와 줘서 고마워요. 사실 좀 떨렸어요.", "이런 데서 보니까 새롭네요.", "오늘 하루 어땠어요?"]));
-    const fitV = (v) => { if (valueOf(n) !== v) return 0; (e.knowVal = e.knowVal || {})[n.id] = v; return 6; };   // 031 그 사람이 귀히 여기는 것에 맞춘 화제
-    const end = (d, line) => { adjust(n, p.id, d); adjust(p, n.id, d / 2); s.say("npc", line); w.record("date", `${jo(p.name, "과/와")} ${jo(n.name, "이/가")} 주점에서 함께 저녁을 보냈다`, { actor: p.id, target: n.id, town: n.town, imp: 3, sent: 2, wr: 0.4 }); playerCheat(w, n); toMenu(w, s); };
-    s.options = [
-      O("내 어린 시절 이야기를 들려준다", "", () => { s.say("me", "어릴 땐 말이죠…"); end(10 + n.traits.kindness * 8 + fitV("harmony"), "후후, 귀여웠겠네요."); }),
-      O(`${JOBS[n.job].name} 일에 대해 묻는다`, "", () => { s.say("me", "일은 어때요? 힘들지 않아요?"); end(10 + n.traits.ambition * 8 + fitV("wealth"), "그걸 물어봐 준 사람은 당신이 처음이에요."); }),
-      O("허풍을 섞어 내 무용담을 자랑한다", "", () => { s.say("me", "그때 내가 멧돼지를 한 손으로…"); end((n.traits.bravery > 0.6 ? 14 : 2) + fitV("honor"), n.traits.bravery > 0.6 ? "하하! 대단한데요?" : "…정말요? 흠."); }),
-    ];
   }
   /** 031 청혼을 받아들이면 바로 결혼하지 않고 며칠 뒤 혼례 (주민 혼례와 같은 길) */
   function engage(w, p, x) {
@@ -3160,17 +3826,8 @@
     s.options = opts;
   }
   function duel(w, s) {
-    const p = w.player, n = w.npcs[s.nid];
-    s.mins += 20;
-    const pw = power(w, p) + G.weaponDmg(w) + w.rng.uniform(0, 8), nw = power(w, n) + w.rng.uniform(0, 8);
-    const win = pw >= nw;
-    const [a, b] = win ? [p, n] : [n, p];
-    b.health = Math.max(1, b.health - w.rng.uniform(2, 5));
-    w.record("duel", `${jo(p.name, "과/와")} ${jo(n.name, "이/가")} 결투를 벌였다. ${jo(a.name, "이/가")} 이겼다`, { actor: a.id, target: b.id, town: n.town, imp: 5, sent: -6, wr: 0.6 });
-    s.say("sys", win ? `주먹이 오갔다. ${jo(n.name, "이/가")} 먼저 무릎을 꿇었다.` : `주먹이 오갔다. 내가 먼저 바닥에 쓰러졌다.`);
-    s.say("npc", win ? pick(w, ["…졌다. 인정하지.", "크윽… 다음엔 안 져."]) : pick(w, ["하하, 그 정도로는 안 되지.", "다시는 덤비지 마."]));
-    if (win) { adjust(n, p.id, n.traits.bravery > 0.6 ? 10 : -5); onHitNPC(w, n); if (p.goal && p.goal.target === n.id) { p.goal = null; s.say("sys", "마침내 복수를 이뤘다."); } }
-    toMenu(w, s);
+    s.say("npc", pick(w, ["좋아, 나와.", "말은 필요 없지. 밖으로 나와."]));
+    s.bout = { why: "duel" }; s.options = []; s.over = true;   /* 대화가 끝나면 문밖에서 일대일 (endTalk → game.js startBout) */
   }
   function confrontByNPC(w, s, n) {
     const p = w.player, og = n.goal ? w.events[n.goal.origin] : null;
@@ -3186,7 +3843,7 @@
       O("덤벼", "결투", () => duel(w, s)),
       O("도망친다", "", () => { s.say("npc", "도망쳐 봐야 소용없어!"); s.over = true; })];
   }
-  function endTalk(w, s) { if (s.mins) G.spend(w, s.mins, Math.round(s.mins / 15)); }
+  function endTalk(w, s) { if (s.pend) { const f = s.pend; s.pend = null; f(); } if (s.bout) { const b = s.bout; s.bout = null; if (!G.startBout(w, w.npcs[s.nid], b).ok) boutDice(w, w.npcs[s.nid], b); } if (s.mins) G.spend(w, s.mins, Math.round(s.mins / 15)); }
 
   // ================================================================ 관계
   function attitudeWord(op) { return op >= 60 ? "깊이 아낀다" : op >= 25 ? "호감이 있다" : op > -25 ? "무덤덤하다" : op > -60 ? "껄끄럽다" : "적대한다"; }
@@ -3237,7 +3894,7 @@
     return out.sort((a, b) => b.e.imp - a.e.imp || b.e.day - a.e.day).slice(0, n);
   }
 
-  const Story = { worldLines, dropSupply, supplyTick, engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, ORIGINS, originFriends, takeOrigin, startsOf, earlyVisits, storyTick, storyReport, checkAppts, apptMission, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
+  const Story = { onFair, feastWord, metAp, meetTalk, meetEnd, fishMate, onCatch, onBandits, boardIdeas, parley, boutEnd, roadPick, roadTalk, roadGone, rideMeet, comersDawn, ROAD_NAME, later, THREADS, threadDawn, threadTick, giveUp, settle, worldLines, dropSupply, supplyTick, engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, ORIGINS, originFriends, takeOrigin, startsOf, earlyVisits, storyTick, storyReport, checkAppts, apptMission, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
     onKill, onItem, onWork, onHitNPC, onArrest, onEnterTown, talk, toMenu, findOpt, talksOf, topicsOf, talky, valueOf, repOf, repGroups, endTalk, tone, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
     onEpisode: null, onOpenTalk: null, onMission: null };
   root.Story = Story;

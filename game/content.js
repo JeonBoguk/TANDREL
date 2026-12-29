@@ -25,7 +25,7 @@
       if (e.kind === "bandits") meal[e.town] = e.day;
       else if (meal[e.town] === undefined) continue;
       else if (e.kind === "bandits_beaten" || e.kind === "bandit_raid") delete meal[e.town];
-      else if (e.kind === "bandits_won" || e.kind === "bandits_robbed") meal[e.town] = e.day;
+      else if (e.kind === "bandits_won" || e.kind === "bandits_robbed" || e.kind === "bandits_fed") meal[e.town] = e.day;
     }
     const out = {}; for (const [t, d] of Object.entries(meal)) out[t] = w.day - d; return out;
   };
@@ -177,6 +177,18 @@
       cheese_soup: { name: "치즈 감자 수프", food: 5, energy: 32, sell: 16, art: ["bowl", "#e0c060"] },
       mushroom_soup: { name: "버섯 우유 수프", food: 4, energy: 30, sell: 14, art: ["bowl", "#c8b090"] },
       ale: { name: "밀술", sell: 6, food: 0, energy: 4, art: ["bottle", "#c89838"], hint: "주점에서 저녁 끝에 한 잔" },
+      // 물고기 (docs/DIVERSITY.md 8장). fish: w 흔한 정도 · s 철(없으면 1, 빠진 철은 0.25) · env 땅의 기운 · night/rain 배수 · cm 크기 · pull 힘 · nib 건드리는 횟수 · win 챌 수 있는 시간(초) · moves 버티는 버릇(run 내달리기 · leap 뛰기 · dig 바닥에 박히기)
+      crucian: { name: "붕어", food: 1, energy: 5, sell: 4, art: ["fish", "#b89a50"], fish: { w: 3, cm: [10, 32], pull: 0.15, nib: 2, win: 0.75, moves: { run: 3, dig: 1 } }, hint: "어느 물에나 산다" },
+      smelt: { name: "빙어", food: 1, energy: 4, sell: 2, art: ["fish", "#a8c0cc"], fish: { w: 4, s: { 겨울: 1.6, 봄: 0.1, 여름: 0, 가을: 0.1 }, cm: [7, 16], pull: 0.08, nib: 1, win: 0.6, moves: { run: 1 }, thin: true }, hint: "겨울에만 떼로 다닌다" },
+      carp: { name: "잉어", food: 3, energy: 8, sell: 12, art: ["fish", "#c08030"], fish: { w: 1.6, cm: [28, 95], pull: 0.55, nib: 3, win: 0.7, moves: { run: 4, dig: 2, leap: 1 } }, hint: "의심이 많고 힘이 세다" },
+      trout: { name: "송어", food: 2, energy: 8, sell: 9, art: ["fish", "#8a98a0"], fish: { w: 2.2, s: { 봄: 1.5, 여름: 0.5, 가을: 1.5, 겨울: 0.6 }, env: { frost: 2, wood: 1.5 }, cm: [22, 62], pull: 0.45, nib: 1, win: 0.5, moves: { run: 3, leap: 4 } }, hint: "찬물을 좋아하고 잘 뛴다" },
+      catfish: { name: "메기", food: 3, energy: 9, sell: 10, art: ["fish", "#5a5248"], fish: { w: 1.5, s: { 봄: 0.8, 여름: 1.5, 가을: 0.8, 겨울: 0.1 }, env: { sun: 1.6 }, night: 3, cm: [35, 110], pull: 0.7, nib: 2, win: 0.85, moves: { run: 2, dig: 5 } }, hint: "밤에 나와 바닥에 버틴다" },
+      perch: { name: "쏘가리", food: 2, energy: 9, sell: 15, art: ["fish", "#a88a3a"], fish: { w: 0.7, s: { 봄: 1, 여름: 1.3, 가을: 1, 겨울: 0.2 }, env: { wood: 1.6 }, cm: [18, 52], pull: 0.5, nib: 1, win: 0.42, moves: { run: 4, leap: 1, dig: 2 } }, hint: "덥석 물고 금세 뱉는다" },
+      eel: { name: "뱀장어", food: 3, energy: 12, sell: 14, art: ["fish", "#3e4438"], fish: { w: 0.6, s: { 봄: 0.8, 여름: 1.4, 가을: 1, 겨울: 0.1 }, env: { shore: 2 }, night: 2, rain: 3, cm: [40, 100], pull: 0.6, nib: 2, win: 0.6, moves: { run: 2, dig: 4 }, thin: true }, hint: "비 오는 밤에 잘 문다" },
+      mackerel: { name: "고등어", food: 2, energy: 9, sell: 8, art: ["fish", "#3a7090"], fish: { w: 0.15, s: { 봄: 0.7, 여름: 1.2, 가을: 1.4, 겨울: 0.6 }, env: { shore: 24 }, cm: [20, 46], pull: 0.35, nib: 1, win: 0.55, moves: { run: 5 } }, hint: "바닷가 마을에서 문다" },
+      fish: { name: "물고기", any: "fish", sell: 5, art: ["fish", "#8aa0a8"] },
+      grilled_fish: { name: "생선구이", food: 3, energy: 16, sell: 7, art: ["fish", "#b87038"] },
+      fish_stew: { name: "생선 스튜", food: 5, energy: 28, sell: 14, art: ["bowl", "#c86a3a"] },
       thin_soup: { name: "멀건 국", food: 1, energy: 6, sell: 1, flop: true, art: ["bowl", "#b8b0a0"] },
       forest_stew: { name: "버섯 감자 고기 스튜", food: 7, energy: 38, sell: 18, art: ["bowl", "#8a6034"] },
       cheese_mushroom_soup: { name: "치즈 버섯 수프", food: 5, energy: 36, sell: 19, art: ["bowl", "#d8b868"] },
@@ -322,6 +334,9 @@
       { id: "stone_axe", out: "stone_axe", needs: { branch: 3, stone: 2, fiber: 3 }, mins: 30, energy: 4, hint: "나무를 벨 수 있다" },
       { id: "stone_spear", out: "stone_spear", needs: { branch: 3, stone: 1, fiber: 2 }, mins: 25, energy: 3, hint: "짐승을 사냥한다" },
       { id: "roast", out: "roast", needs: { meat: 1, branch: 2 }, mins: 20, energy: 1, hint: "모닥불에 굽는다" },
+      { id: "rod", out: "rod", needs: { branch: 2, fiber: 3 }, mins: 20, energy: 1, hint: "물가에서 던진다" },
+      { id: "grilled_fish", out: "grilled_fish", needs: { fish: 1, branch: 2 }, mins: 20, energy: 1, hint: "모닥불에 굽는다" },
+      { id: "fish_stew", out: "fish_stew", needs: { fish: 2, turnip: 1, herb: 1 }, mins: 40, energy: 2, hint: "순무와 약초를 넣고 끓인다" },
       { id: "salve", out: "salve", know: "herbal", needs: { herb: 2, fiber: 1 }, mins: 15, energy: 1, hint: "다쳤을 때 바른다" },
       { id: "workbench", name: "작업대", build: "workbench", station: "home", needs: { branch: 10, stone: 6, fiber: 4 }, mins: 60, energy: 10, hint: "집 앞에 세운다. 더 많은 것을 만들 수 있다" },
       { id: "hoe", out: "hoe", station: "workbench", know: "farming_tools", needs: { wood: 3, stone: 3, fiber: 2 }, mins: 40, energy: 5, hint: "밭을 갈 수 있다" },

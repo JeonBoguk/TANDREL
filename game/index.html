@@ -641,8 +641,8 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 .win .linkbtn.danger { color: var(--danger); }
 /* 시장 수첩 (docs/ECONOMY.md 9-5) */
 .marketwin .ptabs { flex-wrap: nowrap; }
-.marketwin .coin { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
-.marketwin .cic { width: 13px; height: 13px; background: url(ui/ic_coin.png) center / 13px 13px no-repeat;   /* 26칸 동전의 꼭 절반 */ image-rendering: pixelated; display: inline-block; }
+.marketwin .coin, .opt .coin { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.marketwin .cic, .opt .cic { width: 13px; height: 13px; background: url(ui/ic_coin.png) center / 13px 13px no-repeat;   /* 26칸 동전의 꼭 절반 */ image-rendering: pixelated; display: inline-block; }
 .marketwin .mprice .cic { width: 18px; height: 18px; }
 .marketwin .ptab { padding: 4px 3px 0; gap: 2px; font-size: 12px; white-space: nowrap; font-family: var(--pix); }
 .marketwin .ptab canvas { width: 16px !important; height: 16px !important; }
@@ -1249,7 +1249,8 @@ canvas[data-p2d="1"] { image-rendering: auto !important; }
 .tcol > small { margin: 2px 0 2px 10px; font: 12px var(--pix); color: #9a7a52; }
 .touch .tpanel .opt { min-height: 44px; font-size: 15px; font-family: "Galmuri14", var(--pix); }
 .touch .tpanel .opt .k { display: none; }
-@media (max-height: 500px) { .talk.one { width: calc(100% - 16px); } .tpanel { padding: 8px 12px 6px; } .tpanel .tface canvas { width: 56px !important; height: 56px !important; } .tinfo .tsay { font-size: 12px; line-height: 1.45; font-family: var(--pix); } .tlist { margin-top: 6px; max-height: calc((52dvh) / var(--ui-zoom, 1)); } .tgrid { gap: 0 8px; } .touch .tpanel .opt { min-height: 40px; } }
+@media (max-height: 500px) { .talk.one { width: calc(100% - 16px); } .tpanel { padding: 8px 12px 6px; } .tpanel .tface canvas { width: 56px !important; height: 56px !important; } .tinfo .tsay { font-size: 12px; line-height: 1.45; font-family: var(--pix); } .tlist { margin-top: 6px; max-height: calc((52dvh) / var(--ui-zoom, 1)); } .tgrid { gap: 0 8px; } .touch .tpanel .opt { min-height: 40px; }
+  .trows:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; } }   /* 고를 것이 넷 넘으면 두 줄로 나란히: 넘기지 않고 다 보인다 */
 .tbox { position: relative; flex: 1 1 auto; min-width: 0; margin-top: 22px; padding: 14px 18px 12px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; color: #3a2416; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.35); }
 .tbox.more { cursor: pointer; }
 .tname { position: absolute; left: 6px; top: -30px; display: flex; align-items: baseline; gap: 8px; }
@@ -1518,6 +1519,7 @@ html, body, .game { touch-action: manipulation; }
 <script src="game.js"></script>
 <script src="sims.js"></script>
 <script src="story.js"></script>
+<script src="play.js"></script>
 <script src="test.js"></script>
 <script src="mannequin32.js"></script>
 <script src="parts32.js"></script>

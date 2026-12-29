@@ -1063,7 +1063,7 @@
       if (this.pickT > 0) this.pickT -= state.dt;
       if (this.castT > 0) this.castT -= state.dt;
       if (this.actT > 0) this.actT -= state.dt;
-      if (w.ppos && state.follow && !this.peek) { const tg = (G.fightCam && G.fightCam(w)) || w.ppos, k = Math.min(1, state.dt * (tg === w.ppos ? 8 : 4)); this.cam.x += (tg.x - this.cam.x) * k; this.cam.y += (tg.y - 0.3 - this.cam.y) * k; }   /* 싸움 중엔 나와 적 사이 */
+      if (w.ppos && state.follow && !this.peek) { const tg = (G.fightCam && G.fightCam(w)) || (root.Play && root.Play.cam(w)) || w.ppos, k = Math.min(1, state.dt * (tg === w.ppos ? 8 : 4)); this.cam.x += (tg.x - this.cam.x) * k; this.cam.y += (tg.y - 0.3 - this.cam.y) * k; }   /* 싸움 중엔 나와 적 사이 */
       const halfW = W / 2 / TS, halfH = H / 2 / TS;
       this.cam.x = Math.max(halfW, Math.min(MW - halfW, this.cam.x));
       this.cam.y = Math.max(halfH, Math.min(MH - halfH, this.cam.y));
@@ -1080,6 +1080,7 @@
       if (ART) this.groundChunks(b, w, x0, x1, y0, y1, e);
       else for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.ground(b, w, x, y, pal, e);
       if (ART) this.burnt(b, w, x0, x1, y0, y1);
+      const PY = root.Play; this.tags = []; if (PY) PY.drawWater(this, b);   /* 물속 그림자 · 물결 (play.js) */
       // 깊이순으로 세울 것들
       const items = [], room = state.showPlayer ? G.insideBuilding(w) : null;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -1126,13 +1127,24 @@
         const mv = k.rx !== undefined && Math.hypot(k.x - k.rx, k.y - k.ry) > 0.0005 || (k.rx === undefined && !!(k.path && k.path.length)); k.rx = k.x; k.ry = k.y; // 실제로 움직였을 때만 걷는 그림 (멈춘 동안 제자리걸음 하지 않게)
         if (n.at_war && n.ill && !mv) { items.push({ d: k.y, f: () => this.sickbed(b, n, sx, sy) }); continue; }
         if (n.away && n.away.why === "refuge" && !mv && !k.inside && A.isAdult(n)) { const im = realmImg("bundle"); if (im) items.push({ d: k.y - 0.05, f: () => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 15, sy, 8, 2, 0, 0, Math.PI * 2); b.fill(); blitFoot(b, im, sx + 15, sy + 1); } }); }   /* 피난 온 사람 곁의 짐수레 */
+        const seat = PY && !mv && PY.seated(w, n, k); if (seat) { const ax = seat.F.kind === "arm" && seat.i < 2 ? (k.dir === "left" ? -7 : k.dir === "right" ? 7 : 0) : 0; items.push({ d: k.y, f: () => { this.person(b, n, sx + ax, sy, k.dir, false, false, { pose: (seat.F.kind === "bow" || seat.F.kind === "arm") && seat.i < 2 && (k.dir === "left" || k.dir === "right") ? "raise0" : 0, held: "hand" }); PY.drawSeated(this, b, w, n, k, seat); } }); continue; }   /* 잔칫날 겨루는 사람 */
+        const up = PY && !mv ? PY.hop(n, k) : 0; if (up) { items.push({ d: k.y, f: () => this.person(b, n, sx, sy - up, k.dir, false, false) }); continue; }   /* 가락에 들썩이는 구경꾼 */
+        if (PY && !mv && PY.angling(n, k)) { items.push({ d: k.y, f: () => { this.person(b, n, sx, sy, k.dir, false, false, { pose: k.dir === "left" || k.dir === "right" ? "raise0" : 0 }); PY.drawAngler(this, b, n, k); } }); continue; }
         items.push({ d: k.y, f: () => this.person(b, n, sx, sy, k.dir, mv || k.fight, false, k.work && !mv && !k.fight ? { work: true } : mv && (k.flee > 0 || k.exit || k.chase || k.fight) ? { running: true } : undefined) });
       }
+      if (PY) for (const F of G.fairs(w)) if (F.x > x0 - 3 && F.x < x1 + 3 && F.y > y0 - 3 && F.y < y1 + 4) items.push({ d: F.y + (F.kind === "bow" ? 0.7 : 0.4), f: () => PY.drawProp(this, b, w, F) });   /* 과녁 · 통 · 걸상 · 상 */
       for (const [tid, [cx, cy]] of Object.entries(G.TOWN_POS)) {   // 장날 먼 마을 장수: 그 마을 사람 모습으로 노점 앞에 (몸은 제 마을에 있다)
         if (cx < x0 - 8 || cx > x1 + 8 || cy < y0 - 8 || cy > y1 + 8 || !G.stallOpen(w, tid)) continue;
         for (let i = 0; i < G.stallCount(w, tid); i++) { const v = G.stallVendor(w, tid, i); if (!v || !v.far) continue;
           const [dx, dy] = G.STALL_AT[i], vx = cx + dx + 0.5, vy = cy + dy + 1.5; if (vx < x0 - 1 || vx > x1 + 1 || vy < y0 - 1 || vy > y1 + 2) continue;
           const [sx, sy] = this.toBuf(vx, vy); items.push({ d: vy, f: () => this.person(b, v.n, sx, sy, "down", false, false) }); }
+      }
+      const RD = (w.ext || {}).road;
+      if (RD && RD.x > x0 - 1 && RD.x < x1 + 1 && RD.y > y0 - 1 && RD.y < y1 + 2) {   /* 길에서 만나는 사람 · 떨어진 돈주머니 (story.js roadPick) */
+        const [sx, sy] = this.toBuf(RD.x, RD.y), n = G.roadPerson(w, RD), dx = w.ppos ? w.ppos.x - RD.x : 0, dy = w.ppos ? w.ppos.y - RD.y : 1, dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : dy < 0 ? "up" : "down";
+        const cart = RD.kind === "refugee" || RD.kind === "peddler" ? realmImg("bundle") : null;
+        if (cart) items.push({ d: RD.y - 0.05, f: () => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 15, sy, 8, 2, 0, 0, Math.PI * 2); b.fill(); blitFoot(b, cart, sx + 15, sy + 1); } });
+        items.push({ d: RD.y, f: n ? () => this.person(b, n, sx, sy, dir, false, false, RD.kind === "hurt" && !RD.done ? { pose: "crouch0" } : undefined) : () => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 6, 1.6, 0, 0, Math.PI * 2); b.fill(); blitFoot(b, itemIconCanvas("lost_bag"), sx, sy + 1); } });
       }
       if (root.FXDEBUG && root.FXDEBUG.wagons && w.ppos) for (const [ox, oy, dx, dy, kd] of [[-4, 2, 1, 0, "cart"], [4, 2, -1, 0, "coach"], [-2, -3, 0, 1, "coach"], [2, -3, 0, -1, "cart"]]) {   // 콘솔 전용: 마차 네 방향 보기
         const [wx, wy] = this.toBuf(w.ppos.x + ox, w.ppos.y + oy); items.push({ d: w.ppos.y + oy, f: () => drawWagon(b, kd, wx, wy, dx, dy) });
@@ -1293,8 +1305,10 @@
             return;
           }
           if (f.role === "shield" && f.face && f.face[1] < -0.3) this.shieldPlate(b, f, sx, sy);   /* 등을 보이면 방패가 몸 뒤로 */
-          this.person(b, f.n, sx, sy, foe ? "down" : "up", !f.frozen && !f.rooted && !(f.wind > 0) && !(f.rec > 0) && !(f.stag > 0), false, f.hurt > 0 || f.stag > 0.25 ? { flash: true } : undefined);   // 예고·빈틈·비틀거림엔 선다
+          const calm = FG && (FG.hold || FG.done === "left");   /* 말이 오가는 동안은 서 있고, 말로 끝나면 등을 돌려 걸어간다 */
+          this.person(b, f.n, sx, sy, foe && !(FG && FG.done === "left") ? "down" : "up", !(FG && FG.hold) && !f.frozen && !f.rooted && !(f.wind > 0) && !(f.rec > 0) && !(f.stag > 0), false, f.hurt > 0 || f.stag > 0.25 ? { flash: true } : undefined);   // 예고·빈틈·비틀거림엔 선다
           if (f.role === "shield" && f.face && f.face[1] >= -0.3) this.shieldPlate(b, f, sx, sy);
+          if (calm) return;
           b.fillStyle = "#1a1410"; b.fillRect(sx - 7, sy - 44, 14, 3); b.fillStyle = foe ? "#e0604a" : "#8fdc8a"; b.fillRect(sx - 6, sy - 43, Math.round(12 * Math.max(0, f.hp / (f.max || 3))), 1);
           if (foe) { const c = ELc[f.kind] ? ELc[f.kind].color : f.kind === "gun" ? "#e8b040" : "#d8d0c0"; b.fillStyle = c; b.fillRect(sx - 5, sy + 2, 10, 2); }
           if (foe && f.wind > 0) {   // 공격 예고: 머리 위 노란 '!' (끝 무렵 깜빡인다) — 이때 치면 공격이 끊긴다
@@ -1308,7 +1322,9 @@
       if (p && p.alive && w.ppos && state.showPlayer) {
         const [sx, sy] = this.toBuf(w.ppos.x, w.ppos.y);
         this.playerBuf = [sx, sy];
-        items.push({ d: w.ppos.y, f: () => this.person(b, p, sx, sy, e.facing, state.walking, true, { ...state, held: (e.hot || [])[e.sel || 0] || "hand", flash: G.meFlash > 0 && G.flashOn !== false }) });
+        const PP = PY && PY.pose();
+        if (PP) { const me = () => this.person(b, p, sx + (PP.ox || 0), sy, PP.dir, false, true, { ...state, ...PP }), rod = () => PY.drawTop(this, b, w); items.push({ d: w.ppos.y, f: PP.dir === "up" ? () => { rod(); me(); } : () => { me(); rod(); } }); }
+        else items.push({ d: w.ppos.y, f: () => this.person(b, p, sx, sy, e.facing, state.walking, true, { ...state, held: (e.hot || [])[e.sel || 0] || "hand", flash: G.meFlash > 0 && G.flashOn !== false }) });
       } else this.playerBuf = null;
       items.sort((a, c) => a.d - c.d);
       for (const it of items) it.f();
@@ -2314,9 +2330,12 @@
       root.PFX.smoke(b, Math.round(cx * RES), Math.round(cy * RES), this.t, sd, count, dense);
       b.restore();
     }
+    /** 겨루기 그림이 빌려 쓰는 것 (play.js): 살빛과 옷 빛, 소품 그림 */
+    tones(n) { const L = lookOf(n, n === (this.w || {}).player); return [L.skin, L.cloth]; }
+    decor(k) { return DECOR.img[k] || null; }
     person(b, n, sx, sy, dir, moving, isPlayer, state) {
       let L = lookOf(n, isPlayer);
-      if (isPlayer && state && state.held !== undefined) { const hp = HELD16(state.held); L = { ...L, held: hp, key: L.key + "|" + hp }; } // 내 손에는 지금 고른 도구
+      if (state && state.held !== undefined) { const hp = HELD16(state.held); L = { ...L, held: hp, key: L.key + "|" + hp }; } // 내 손에는 지금 고른 도구
       b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 6, 2, 0, 0, Math.PI * 2); b.fill();
       if (isPlayer) { b.strokeStyle = "rgba(255,220,90,0.9)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy, 8, 3, 0, 0, Math.PI * 2); b.stroke(); }
       else if (this.hover && this.hover.npc === n.id && this.mouse) this.pickRing(b, sx, sy, 9);   /* 마우스가 가리킨 사람: 발밑 흰 고리 */
@@ -2355,6 +2374,7 @@
           const wm = WORK_MOTION(n.job, pr);
           if (wm && !HP.workPaused) { frame = workFrame(wm[0], HP.workT); if (frame) L = { ...L, workProp: wm[1], pot: !!wm[2], key: L.key + "|w" + wm[1] + (wm[2] ? "p" : "") }; }
         }
+        if (state && state.pose && MQ32W()) frame = state.pose;   /* 주저앉은 사람 */
         let spr = person32(n, L, pDir || "down", frame);
         if (frame === 0 && HP.mod !== "base") spr = humanVariant(spr, HP.mod);
         const sc = (L.kid ? 0.75 : 1) * ((state && state.scale) || 1); ht = Math.round(24 * sc);   /* scale: 관문 대장처럼 큰 몸 */
@@ -2453,7 +2473,7 @@
     overlay(ctx, w, state) {
       const P = (bx, by) => [bx * this.px, by * this.px];
       const font = (sz) => `700 ${sz >= 18 ? 24 : 12}px Galmuri11, sans-serif`;   /* 세상 위 글자도 도트 글꼴로, 또렷한 12 · 24px만 */
-      if (state.nav && w.ppos) this.navMark(ctx, w, state.nav, P, font);
+      if (state.nav && w.ppos && !(root.Play && root.Play.now)) this.navMark(ctx, w, state.nav, P, font);
       const outline = (text, x, y, sz, fill) => { ctx.font = font(sz); ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.85)"; ctx.strokeText(text, x, y); ctx.fillStyle = fill; ctx.fillText(text, x, y); };
       // 건물 간판 글자
       for (const bd of MAP.buildings) {
@@ -2496,6 +2516,7 @@
           ctx.fillStyle = "#3a2a1c"; ctx.textAlign = "center"; ctx.fillText(e.k.say, sx, by + 16);
         }
       }
+      for (const [text, x, y, big] of this.tags || []) { const [sx, sy] = P(x, y); outline(text, sx, sy, big ? 17 : 14, big ? "#ffd84a" : "#ffffff"); }
       if (this.hoverTile && this.mouse) {   /* 마우스로 고를 한 칸짜리(표지판 · 문 · 노점 · 작업대 · 건물 문): 칸 네 귀퉁이 */
         const [ax, ay] = P(...this.toBuf(this.hoverTile[0], this.hoverTile[1])), [bx2, by2] = P(...this.toBuf(this.hoverTile[0] + 1, this.hoverTile[1] + 1)), L = Math.max(3, (bx2 - ax) / 4);
         ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(2, Math.round(this.px / 1.5)); ctx.beginPath();
@@ -2601,7 +2622,7 @@
     bread: ["bread", "#d8a860"], meal: ["bowl", "#b8703a"], dish: ["bowl", "#d8903a"], honey_cake: ["cake", "#e8c070"], honey: ["jar", "#e0a830"],
     potion: ["bottle", "#d04a5a"], salve: ["jar", "#9ac08a"], fever_tonic: ["bottle", "#6aa86a"], elixir: ["bottle", "#7cb7e8"],
     old_coin: ["coin", "#d8b84a"], relic: ["urn", "#b08a60"], scroll_medicine: ["scroll", "#e8dcc0"], scroll_rune: ["scroll", "#e8dcc0"], scroll_elixir: ["scroll", "#e8dcc0"], scroll_dragon: ["scroll", "#d8c8a8"],
-    basket: ["basket", "#c9a24a"], chair: ["chair", "#a07040"], table: ["table", "#a07040"], rug: ["rug", "#6fae5a"], flowerpot: ["pot", "#c46a3a"],
+    lost_bag: ["bag", "#8a5a3a"], basket: ["basket", "#c9a24a"], chair: ["chair", "#a07040"], table: ["table", "#a07040"], rug: ["rug", "#6fae5a"], flowerpot: ["pot", "#c46a3a"],
   };
   /* 품종 재료 16칸 도트 (손으로 찍은 판, 글자는 팔레트, 외곽선은 pixelCanvas가 두른다). 빛은 왼쪽 위 */
   const ITEM_PX = {
@@ -2698,7 +2719,7 @@
     return c;
   }
   root.itemIcon = (id, size = 24) => { const key = ITEM_ALIAS[id] || id, src = itemIconCanvas(id), c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); if (!ITEM_TEX.img[key] && (!ITEM_TEX.files || ITEM_TEX.files[key])) { if (!ITEM_TEX.wait.has(key)) ITEM_TEX.wait.set(key, []); ITEM_TEX.wait.get(key).push(c); } c.className = "icon"; const z = c.width * Math.max(1, Math.round(size / c.width)); c.style.width = z + "px"; c.style.height = z + "px";   /* 도트 그림은 정수 배로만 */ c.setAttribute("aria-hidden", "true"); return c; };
-  root.WorldView = View;
+  root.WorldView = View; View.icon = itemIconCanvas;
   /* 나라 깃발 · 마을 휘장 (docs/UI_TOWN_PICK.md): 칸에 색을 찍고 둘레에 짙은 외곽선. 그림은 Art16.CHARGES(12×12) */
   function pxCanvas(w, hh, paint, scale) {
     const buf = new Array(w * hh).fill(null), set = (x, y, c) => { if (x >= 0 && y >= 0 && x < w && y < hh) buf[y * w + x] = c; }, get = (x, y) => (x >= 0 && y >= 0 && x < w && y < hh ? buf[y * w + x] : null);

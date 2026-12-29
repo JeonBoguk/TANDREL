@@ -85,6 +85,19 @@
     "book_verdant": "book_verdant.png",
     "book_light": "book_light.png",
     "book_shadow": "book_shadow.png",
-    "spell": "spell.png"
+    "spell": "spell.png",
+    "crucian": "crucian.png",
+    "smelt": "smelt.png",
+    "carp": "carp.png",
+    "trout": "trout.png",
+    "catfish": "catfish.png",
+    "perch": "perch.png",
+    "eel": "eel.png",
+    "mackerel": "mackerel.png",
+    "rod": "rod.png",
+    "grilled_fish": "grilled_fish.png",
+    "fish_stew": "fish_stew.png",
+    "fish": "crucian.png",
+    "lost_bag": "lost_bag.png"
   }
 }
