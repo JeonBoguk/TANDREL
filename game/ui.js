@@ -993,7 +993,7 @@ function openTalk(id, opener) {
   const x = W.npcs[id], k = G.walkers.get(id);
   if (!x || !x.alive) return;
   if (k && k.inside && !G.visibleNPCs(W).some((v) => v.n.id === id)) { toast(`${jo(x.name, "은/는")} 지금 ${G.activity(W, x)}이다.`); return; }
-  if (G.isNight(W) && !opener) { toast(`${jo(x.name, "이/가")} 졸린 눈으로 고개를 저었다. 밤이 늦었다.`); return; }
+  if (A.asleep(W, x) && !opener) { toast(`${jo(x.name, "이/가")} 졸린 눈으로 고개를 저었다.`); return; }
   if (k && (k.fight || k.chase)) return;
   path = []; keys.clear();
   if (k && W.ppos) { k.dir = Math.abs(W.ppos.x - k.x) > Math.abs(W.ppos.y - k.y) ? (W.ppos.x > k.x ? "right" : "left") : W.ppos.y > k.y ? "down" : "up"; G.face(W, Math.floor(k.x), Math.floor(k.y)); }
@@ -1304,13 +1304,13 @@ function sayNear(text) {   /* "이름: “말”" 꼴이고 말이 짧고 그 �
 }
 const greeted = new Map(); let greetCd = 0;
 function greetTick() {   /* 곁을 지나는 주민이 하루 한 번 인사한다. 사이가 나쁘면 하지 않는다 (규칙으로 고른다) */
-  if (!playing() || busy() || !W.ppos || G.isNight(W) || (G.fight && !G.fight.done) || --greetCd > 0) return;
+  if (!playing() || busy() || !W.ppos || (G.fight && !G.fight.done) || --greetCd > 0) return;
   const p = W.player, hr = 6 + W.clock / 60, wet = /비|눈|폭풍/.test((W.weather || {}).kind || "");
   for (const [id, k] of G.walkers) {
-    const n = W.npcs[id]; if (!n || !n.alive || n === p || k.inside || k.chase || k.fight || k.exit || k.flee > 0 || W.war.storm || k.sayT > 0 || greeted.get(id) === W.day) continue;
+    const n = W.npcs[id]; if (!n || !n.alive || n === p || k.inside || A.asleep(W, n) || k.chase || k.fight || k.exit || k.flee > 0 || W.war.storm || k.sayT > 0 || greeted.get(id) === W.day) continue;
     if (Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y) > 2.2 || Math.random() > 0.35) continue;
     const t = A.opinion(n, p.id); greeted.set(id, W.day); if (t <= -20) continue;
-    const pool = (W.towns[k.town] || {}).ruin ? ["무사했군요", "다시 지어야죠", t >= 20 ? "살아 있어서 다행이에요" : "다들 고생이 많아요"] : t >= 20 ? ["또 만났네요!", `${p.name} 씨, 안녕하세요!`] : [hr < 11 ? "좋은 아침이에요" : hr < 17 ? "안녕하세요" : "좋은 저녁이에요", wet ? "날이 궂네요" : "날이 좋네요"];
+    const pool = (W.towns[k.town] || {}).ruin ? ["무사했군요", "다시 지어야죠", t >= 20 ? "살아 있어서 다행이에요" : "다들 고생이 많아요"] : t >= 20 ? ["또 만났네요!", `${p.name} 씨, 안녕하세요!`] : [hr >= 28 ? "일찍 나왔네요" : hr >= 22 ? "밤길 조심해요" : hr < 11 ? "좋은 아침이에요" : hr < 17 ? "안녕하세요" : "좋은 저녁이에요", hr >= 22 ? "늦게까지 다니네요" : wet ? "날이 궂네요" : "날이 좋네요"];
     k.say = pool[Math.floor(Math.random() * pool.length)]; k.sayT = 2.5; greetCd = 4; return;
   }
 }

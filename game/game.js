@@ -1050,10 +1050,24 @@
   // ================================================================ 침입과 도둑질
   function breakinAt(w, bd) { const b = w && w.ext && w.ext.breakin; return b && bd && b.bd === bd.id && absMin(w) < b.until ? b : null; }
   const residentsOf = (w, bd) => { const id = A.houseId(bd.town, bd.hid); return w.alive().filter((n) => n.house === id && n.controller !== "player" && !n.at_war && n.jail === 0); };
-  /** 지금 집 안에서 자고 있는 식구들 */
-  const sleepersIn = (w, bd) => residentsOf(w, bd).filter((n) => { const k = walkers.get(n.id); return k ? k.inside : isNight(w); });
+  /** 지금 그 집 안에 있는 식구들, 그 가운데 자는 사람. 깨어 있는 사람이 있으면 들키기 쉽다 */
+  const homeIn = (w, bd) => residentsOf(w, bd).filter((n) => { const k = walkers.get(n.id); return k ? k.inside && k.x >= bd.x && k.x < bd.x + bd.w && k.y >= bd.y && k.y < bd.y + bd.h : A.asleep(w, n); });
+  const sleepersIn = (w, bd) => homeIn(w, bd).filter((n) => A.asleep(w, n));
   /** 거리에서 나를 보는 사람들 */
   const streetEyes = (w) => [...walkers.entries()].filter(([, k]) => !k.inside && w.ppos && dist(k.x, k.y, w.ppos.x, w.ppos.y) < 8).map(([id]) => w.npcs[id]).filter((n) => n && n.alive);
+  /** 밤에 불이 켜진 건물인가: 집은 깨어 있는 식구가 있으면, 주점은 요리사가 있는 동안, 일터는 밤 열 시까지나 누가 일하는 동안. 한 시간마다 다시 본다 */
+  const litMemo = new Map(); let litKey = "";
+  function litBd(w, bd) {
+    const key = `${w.seed}:${w.day}:${Math.floor(w.clock / 20)}`; if (key !== litKey) { litKey = key; litMemo.clear(); }
+    let v = litMemo.get(bd.id); if (v !== undefined) return v;
+    const p = w.player, late = hour(w) >= 22;
+    if (bd.kind === "house") { const L = residentsOf(w, bd).filter((n) => !n.trip && !n.away); v = L.some((n) => !A.asleep(w, n)) || !late && L.length > 0 || !!(p && w.ppos && inBd(w, bd)); }
+    else if (bd.kind === "tavern") v = !late || A.tavernUp(w, bd.town);
+    else if (["market", "forge", "guild", "temple", "tailor"].includes(bd.kind)) v = !late || w.residents(bd.town, true).some((n) => n.life && n.life.day === w.day && n.life.act === "work" && (JOBS[n.job] || {}).workplace === bd.kind && !(n.job === "guard" && A.nightWatch(w, n)));
+    else v = true;
+    litMemo.set(bd.id, v); return v;
+  }
+  const inBd = (w, bd) => w.ppos.x >= bd.x && w.ppos.x < bd.x + bd.w && w.ppos.y >= bd.y && w.ppos.y < bd.y + bd.h;
   function breakIn(w, bd) {
     const p = w.player, e = ext(w);
     const eyes = streetEyes(w).filter(() => w.rng.next() < 0.6);
@@ -1062,18 +1076,18 @@
     if (w.rng.next() > 0.65 + (isNight(w) ? 0.1 : 0)) return "자물쇠가 꿈쩍도 하지 않는다. 다시 해 볼까.";
     e.breakin = { bd: bd.id, until: absMin(w) + 90, looted: false };
     const [ex, ey] = entryOf(bd); w.ppos = { x: ex + 0.5, y: ey - 0.4 };
-    return sleepersIn(w, bd).length ? "딸깍. 문이 열렸다… 안에서 누군가 자는 숨소리가 들린다." : "딸깍. 문이 열렸다. 집 안은 비어 있다.";
+    return homeIn(w, bd).some((n) => !A.asleep(w, n)) ? "딸깍. 문이 열렸다… 안에 불빛이 새어 나온다. 누가 깨어 있다." : sleepersIn(w, bd).length ? "딸깍. 문이 열렸다… 안에서 누군가 자는 숨소리가 들린다." : "딸깍. 문이 열렸다. 집 안은 비어 있다.";
   }
   /** 침입한 집에서 무언가 하면, 자던 식구가 깰 수 있다 */
   function wakeCheck(w, bd, chance) {
-    const p = w.player, s = sleepersIn(w, bd).find(() => w.rng.next() < chance);
+    const p = w.player, s = homeIn(w, bd).find((n) => w.rng.next() < (A.asleep(w, n) ? chance : chance + 0.45)), dozing = s && A.asleep(w, s);
     if (!s) return null;
     ext(w).breakin = null;
     adjust(s, p.id, -40);
     const k = walkers.get(s.id); if (k) { k.say = "도둑이야!"; k.sayT = 3; }
     crime(w, "burglary", s, 2, `${jo(p.name, "이/가")} ${s.name}의 집에 몰래 들어왔다가 들켰다`);
     w.ppos = { x: bd.door[0] + 0.5, y: bd.door[1] + 0.6 };
-    return `${jo(s.name, "이/가")} 눈을 떴다! "도둑이야!" 허겁지겁 도망쳐 나왔다.`;
+    return `${jo(s.name, "이/가")} ${dozing ? "눈을 떴다!" : "돌아보았다!"} "도둑이야!" 허겁지겁 도망쳐 나왔다.`;
   }
   function rummage(w, bd) {
     const p = w.player, e = ext(w), b = e.breakin;
@@ -2732,7 +2746,9 @@
   const clockText = (w) => { const t = 360 + w.clock, hh = Math.floor(t / 60) % 24, mm = t % 60; return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`; };
   const hour = (w) => 6 + w.clock / 60;
   const isNight = (w) => w.clock >= 1020;
-  const afterMidnight = (w) => w.clock >= 1080;
+  /** 졸음이 몰려오는 때: 여느 사람은 자정. 타고난 잠에 따라 이르거나 늦고, 그날 눈을 붙인 만큼 미뤄진다 */
+  const tiredAt = (w) => { const p = w.player, N = p && ext(w).nap; return p ? clamp(1080 + A.owl(p) * 60 + (N && N.day === w.day ? N.h * 60 : 0), 1000, 1440) : 1080; };
+  const afterMidnight = (w) => w.clock >= tiredAt(w);
   /** kind: 알림 모양(U4, docs/UI_U4_NOTICE.md). "mail:색" 봉투 · "life" 삶을 바꾸는 일 · "tell" 선배가 일러 주는 다음 할 일(화면 아래 한 줄) · 없으면 머리 위 생각 거품 */
   function log(w, text, tone, kind) { w.todayLog.push({ t: clockText(w), d: w.day, text, tone }); if (w.todayLog.length > 80) w.todayLog.shift(); G.onLog && G.onLog(text, tone, kind); }
 
@@ -3107,6 +3123,14 @@
     syncPos(w);
     log(w, `${text} 기력이 ${p.energy}까지 회복되었다.`);
     if (root.Story) root.Story.afterTick(w);
+  }
+  /** 잠깐 눈 붙이기: 낮에는 저녁까지, 저녁에는 새벽까지. 밤에 일하거나 새벽에 나설 사람의 잠 */
+  const napTo = (w) => (w.clock < 600 ? 780 : w.clock >= 690 && w.clock < 1200 ? 1320 : null);
+  function nap(w) {
+    const p = w.player, to = napTo(w), h = (to - w.clock) / 60;
+    p.asleep = true; A.advance(w, to - w.clock); p.asleep = false; ext(w).nap = { day: w.day, h: Math.round(h * 10) / 10 };
+    p.energy = Math.round(Math.min(100, p.energy + h * 8)); p.health = Math.min(10, p.health + h * 0.3); syncPos(w);
+    return to === 780 ? "눈을 뜨니 창밖이 어둑하다." : "아직 어두운 새벽에 눈을 떴다.";
   }
   function faint(w, why) {
     const p = w.player;
@@ -3710,7 +3734,7 @@
     const h = hour(w), hs = h2(n.id, w.day, 7), t = n.town;
     const [cx, cy] = TOWN_POS[t];
     const hh = houseOfNpc(n);
-    const houseOf = () => { if (!n.house && A.withPlayer(w, n)) { const sp = workSpot(w, homeBuilding(w), n, h >= 21 || h < 7 ? 99 : Math.floor(h)); if (sp) return sp; }   /* 나와 한집에 사는 식구 */
+    const houseOf = () => { if (!n.house && A.withPlayer(w, n)) { const sp = workSpot(w, homeBuilding(w), n, A.asleep(w, n) ? 99 : Math.floor(h)); if (sp) return sp; }   /* 나와 한집에 사는 식구 */
       const b = MAP.buildings.find((q) => q.town === hh.town && q.kind === "house" && q.hid === hh.hid); if (b) return [b.door[0], b.door[1], true]; const pl = placeOf(t, myInn(w, t) ? "tavern" : "inn"); return [pl.x, pl.y, true]; }; // 집이 없으면 여관(내 방이면 주점)에서
     if (n.jail > 0) { const g = placeOf(t, "guild"); return [g.x, g.y, true]; }
     { const si = sellingAt(w, n); if (si >= 0) { const [dx, dy] = STALL_AT[si]; return [cx + dx, cy + dy + 1]; } }   // 장날: 제 노점 앞(광장 쪽)에 선다
@@ -3806,15 +3830,17 @@
         default: break; // work: 아래의 일터 자리
       }
     }
-    if (h >= 22.5 || h < 6.5) return houseOf();
+    const onJob = L && L.act === "work";   /* 일하는 때는 사람마다 다르다: 새벽 빵집, 밤 경비 */
+    if (!onJob && (h >= 22.5 || h < 6.5)) return houseOf();
     if (!isAdult(n)) return h < 18 ? [cx - 2 + (n.id % 5), cy - 2 + (n.id % 4)] : houseOf();
-    if (h >= 18) return hs < 0.25 + (1 - n.traits.greed) * 0.4 ? spotNear(w, placeOf(t, "tavern"), n.id, 3) : houseOf();
+    if (!onJob && h >= 18) return hs < 0.25 + (1 - n.traits.greed) * 0.4 ? spotNear(w, placeOf(t, "tavern"), n.id, 3) : houseOf();
     if (h >= 12 && h < 13.5 && hs < 0.6) return spotNear(w, placeOf(t, "square"), n.id, 3);
-    if (h >= 15 && hs > 0.7) return spotNear(w, placeOf(t, "square"), n.id, 3);
+    if (h >= 15 && h < 18 && hs > 0.7) return spotNear(w, placeOf(t, "square"), n.id, 3);
     const rn = w.ext && w.ext.reno;
     if (rn && rn.builder === n.id && h >= 8 && h < 17) { const hb = MAP.buildings.find((b) => b.town === rn.town && b.kind === "inn"); if (hb && n.town === rn.town) return [hb.x + hb.w, hb.y + hb.h + 1]; }
     const tb = w.towns[t] && w.towns[t].build; // 새 집 공사를 맡은 목수는 공사 터에서 일한다
     if (tb && tb.by === n.id) { const sl = EXTRA_HOUSES.find((b) => b.hid === tb.hid); if (sl) return [cx + sl.x + ((n.id + Math.floor(h)) % 4), cy + sl.y + sl.h]; }
+    if (onJob && n.job === "guard" && (h >= 18 || h < 7) && A.nightWatch(w, n)) { const beat = ["square", "market", "tavern", "temple", "forge", "inn", "guild"].filter((q) => placeOf(t, q)); return spotNear(w, placeOf(t, beat[(n.id * 3 + Math.floor(h * 3)) % beat.length]), n.id, 2); }   /* 밤을 지키는 경비: 불 꺼진 마을을 한 바퀴씩 돈다 */
     const kind = n.job === "guard" && n.id % 2 ? "square" : (JOBS[n.job] && JOBS[n.job].workplace) || "square";
     const slot = Math.floor(h); // 한 시간마다 자리를 바꾼다
     if (kind === "fields") return [cx + FIELD_BOX.x0 + (n.id * 3 + slot) % 9, cy + FIELD_BOX.y0 + ((n.id + slot) % 5)];
@@ -3864,7 +3890,7 @@
   function apprenticeSpot(w, n) {
     const bd = towerOf(n.towerApprentice); if (!bd) return null;
     const h = hour(w), slot = Math.floor(h), F = floorsOf(bd);
-    if (h >= 22 || h < 6.5) return workSpot(w, bd, n, 3, F ? Math.min(1, F.length - 1) : 0);
+    if (A.asleep(w, n)) return workSpot(w, bd, n, 3, F ? Math.min(1, F.length - 1) : 0);
     if (fieldOut(w, n)) { const ft = fieldTiles(w, bd); return ft[Math.floor(h2(n.id, slot + w.day * 24, 37) * ft.length)]; } // 한 시간마다 자리를 옮기며 표본을 모은다
     return workSpot(w, bd, n, slot + 5, F ? h2(n.id, slot + w.day * 24, 43) < 0.5 ? 0 : 1 : 0);
   }
@@ -4118,7 +4144,7 @@
   function lordSpot(w, n) {
     const bd = towerOf(n.towerLord); if (!bd) return null;
     const h = hour(w), slot = Math.floor(h);
-    if (h >= 22 || h < 6.5) return workSpot(w, bd, n, 1, floorsOf(bd) ? floorsOf(bd).length - 1 : 0); // 꼭대기 방에서 잔다
+    if (A.asleep(w, n)) return workSpot(w, bd, n, 1, floorsOf(bd) ? floorsOf(bd).length - 1 : 0); // 꼭대기 방에서 잔다
     const C = MT(w).cup;
     if (C && C.day === w.day && h >= 9 && h < 17) { const hb = towerOf(C.host); if (hb) return spotNear(w, { x: hb.door[0], y: hb.door[1] + 4 }, n.id, 4); } // 학회 날: 연 탑 앞에 모인다
     const F = floorsOf(bd), fl = F ? [0, 0, 1, 1, 2][Math.floor(h2(n.id, Math.floor(slot / 2) + w.day * 12, 29) * 5)] % F.length : 0; // 두 시간마다 연구실·서고·꼭대기 제단을 오간다
@@ -5721,11 +5747,11 @@
     if (!home.length) return { text: "똑똑… 아무도 없는 것 같다." };
     const want = new Set((e.missions || []).filter((m) => !m.done).flatMap((m) => [m.to, m.b, m.target, m.from]));
     const n = home.find((x) => want.has(x.id)) || [...home].sort((a, b) => A.opinion(b, p.id) - A.opinion(a, p.id))[0];
-    const op = A.opinion(n, p.id), fam = A.family(p).has(n.id) || p.spouse === n.id || p.lover === n.id, h = hour(w), late = h >= 22 || h < 6;
+    const op = A.opinion(n, p.id), fam = A.family(p).has(n.id) || p.spouse === n.id || p.lover === n.id, h = hour(w), late = A.asleep(w, n);
     const I = A.illOf(n), errand = want.has(n.id);
     spend(w, 2, 0);
     if (op < -20) { adjust(n, p.id, -1); return { text: `문 너머로 ${n.name}의 목소리가 들렸다. "…볼일 없어요. 가세요."` }; }
-    if (late && !fam && op < 60) { adjust(n, p.id, -2); return { text: `한참 뒤에야 ${n.name}의 잠긴 목소리가 들렸다. "이 시간에 누구예요…? 내일 와요."` }; }
+    if (late && !fam && op < 60) { adjust(n, p.id, -2); return { text: `한참 뒤에야 ${n.name}의 잠긴 목소리가 들렸다. "${hour(w) >= 8 && hour(w) < 20 ? "밤새 일하고 이제 누웠어요… 저녁에 와요." : "이 시간에 누구예요…? 내일 와요."}"` }; }
     if (I && I !== A.ILLS.cold && !fam && !errand) return { text: `${jo(n.name, "이/가")} 문을 빼꼼 열었다. "${I.hurt ? "다쳐서 누워 있어요" : `${jo(I.name, "이/가")} 들어서 누워 있어요`}… 다음에 와 줄래요?"` };
     if ((fam || op >= 40) && !late) { // 들어오라고 한다: 한 시간 동안 이 집에 들어갈 수 있다
       const start = Math.floor(h * 2) / 2;
@@ -5753,8 +5779,8 @@
     const p = w.player, e = ext(w), v = [];
     const add = (o) => {
       if (o.ok === undefined) o.ok = true;
-      /* 자정을 넘기면 기력이 더 빠진다(spend): 메뉴에선 할 수 있다더니 하고 나면 쓰러지던 것 */
-      const late = o.min && w.clock + o.min >= 1080 ? o.min * 0.12 : 0, need = (o.e > 0 ? o.e * coldK(w) : 0) + late;
+      /* 졸린 때를 넘기면 기력이 더 빠진다(spend): 메뉴에선 할 수 있다더니 하고 나면 쓰러지던 것 */
+      const late = o.min && w.clock + o.min >= tiredAt(w) ? o.min * 0.12 : 0, need = (o.e > 0 ? o.e * coldK(w) : 0) + late;
       if (need > 0 && p.energy <= need) { o.ok = false; o.why = p.energy < (o.e || 0) ? "기력이 없다" : "지금 하면 쓰러진다"; }
       v.push(o);
     };
@@ -6011,8 +6037,9 @@
       if (p.home === pl.town) add({ id: "craft", label: "만들기", min: 0, e: 0, hint: e.stations && e.stations.workbench === p.home ? "작업대에서 도구와 물건을 만든다" : "맨손으로 만들거나, 작업대를 세운다" });
       if (p.home === pl.town) add({ id: "closet", label: "옷 갈아입기", min: 0, e: 0, hint: "옷장에서 맞춘 옷을 입는다" });
       if (p.home === pl.town && (p.wear || 0) >= 3) add({ id: "patch", label: "해진 옷 깁기 (1시간)", min: 60, e: 3, hint: "풀섬유 2로 해진 자리를 덧댄다", ok: has(w, "fiber", 2), why: "풀섬유 2가 필요하다" });
-      if (p.home === pl.town) add({ id: "sleep:home", label: "잠자기", min: 0, e: 0, hint: "다음 날 아침까지. 일찍 잘수록 개운하다" }, { id: "rest", label: "쉬기 (1시간)", min: 60, e: -12, hint: "기력을 조금 되찾는다" }, { id: "family", label: "가족과 시간 보내기 (1시간)", min: 60, e: 0, hint: "같은 마을에 있는 가족과 가까워진다" });
-      else add({ id: "sleep:inn", label: `여관에서 묵기 (금화 ${A.innAsk(w, pl.town)})`, min: 0, e: 0, hint: "다음 날 아침까지", ok: p.gold >= A.innAsk(w, pl.town) }, { id: "settle", label: "이 마을에 방 얻기", min: 60, e: 5, hint: "이곳이 내 집이 된다" });
+      if (p.home === pl.town) add({ id: "sleep:home", label: "잠자기", min: 0, e: 0, hint: "다음 날 아침까지. 일찍 잘수록 개운하다" });
+      else add({ id: "sleep:inn", label: `여관에서 묵기 (금화 ${A.innAsk(w, pl.town)})`, min: 0, e: 0, hint: "다음 날 아침까지", ok: p.gold >= A.innAsk(w, pl.town) });
+      if (p.home === pl.town && napTo(w)) add({ id: "nap", label: napTo(w) === 780 ? "저녁까지 눈 붙이기" : "새벽까지 자기", min: 0, e: 0, hint: napTo(w) === 780 ? "밤에 덜 졸린다" : "새벽 네 시에 일어난다" });
     }
     if (pl.kind === "camp" && w.war.active && !p.at_war) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: A.isRuler(w, p) ? "다스리는 자리를 내려놓고 싸운다" : "전선에서 싸운다" });
     if (pl.kind === "camp" && w.war.active && p.at_war) { const ch = ensureChain(w), fr = w.war.front, next = ch && ch.nodes[ch.at], held = ch && ch.at > 0 && ch.nodes[ch.at - 1];
@@ -6315,6 +6342,7 @@
     else if (id === "skirmish" || id === "frontline" || id === "defend" || id === "assault" || id === "lord") { const r = startFight(w, id); return r.ok ? { text: r.text, fight: true } : { text: r.text }; }
     else if (id === "enlist") { enlist(p, w); syncPos(w); text = "전선으로 떠났다."; return finish(w, text, 0, 0); }
     else if (id === "patch") { take(w, "fiber", 2); p.wear = 2; p.dress = A.dressBy(p); text = "해진 자리를 기웠다."; }
+    else if (id === "nap") return finish(w, nap(w), 0, 0);
     else if (id === "rest") { p.energy = Math.min(100, p.energy + 12); p.health = Math.min(10, p.health + 0.5); p.mood = (p.mood ?? A.moodBase(p)) * 0.95 + A.moodBase(p) * 0.05; text = "한숨 돌렸다."; }
     else if (id === "family") {
       const fam = [...family(p)].map((i) => w.npcs[i]).filter((x) => x.alive && x.town === p.town && !x.at_war);
@@ -6407,7 +6435,7 @@
     if (towerEl && !n.trip && !n.away && !n.at_war && !(n.jail > 0) && !(n.life && n.life.day === w.day && n.life.act === "rite")) { // 탑주·수습 마법사
       const k = walkers.get(n.id), h = hour(w), bd = towerOf(towerEl), who = n.towerLord ? "탑주" : "수습", LL = lordLandOf(towerEl);
       const C = MT(w).cup, cupDay = C && C.day === w.day && h >= 9 && h < 17 && n.towerLord;
-      const what = cupDay ? (C.ents && C.ents.some((x) => x.id === n.id) && !C.done ? "학회 대련에 나옴" : "학회 구경 중") : h >= 22 || h < 6.5 ? "탑에서 자는 중" : k && k.inside && bd ? `${floorName(bd, k.f || 0) || "탑"}에서 ${w.war.active ? "결계 치는" : n.towerLord ? "연구" : "거드는"} 중` : n.towerApprentice && fieldOut(w, n) ? (k && k.path && k.path.length ? "표본 채집하러 가는 중" : `${LL.name}에서 표본 채집`) : "탑으로 돌아가는 중";
+      const what = cupDay ? (C.ents && C.ents.some((x) => x.id === n.id) && !C.done ? "학회 대련에 나옴" : "학회 구경 중") : A.asleep(w, n) ? "탑에서 자는 중" : k && k.inside && bd ? `${floorName(bd, k.f || 0) || "탑"}에서 ${w.war.active ? "결계 치는" : n.towerLord ? "연구" : "거드는"} 중` : n.towerApprentice && fieldOut(w, n) ? (k && k.path && k.path.length ? "표본 채집하러 가는 중" : `${LL.name}에서 표본 채집`) : "탑으로 돌아가는 중";
       return `${who} · ${what}`;
     }
     { const L = n.life && n.life.day === w.day ? n.life : null, I = A.illOf(n);
@@ -6429,11 +6457,12 @@
       const together = fw && fw.alive && (fw.controller === "player" ? L.appt !== undefined : FL && FL.with === n.id && FL.place === L.place && FL.act === L.act);
       const withN = together ? ` (${jo(fw.name, "과/와")})` : "";
       if (k.path && k.path.length && L.act !== "sleep") return { work: "일하러 가는 중", meal: "밥 먹으러 가는 중", play: "놀러 가는 중", social: "만나러 가는 중", shop: "장 보러 가는 중", pray: "기도하러 가는 중" }[L.act] || "걷는 중";
+      if (L.act === "work" && n.job === "guard" && A.nightWatch(w, n)) return "밤길 도는 중";
       if (L.act === "work") return `${(JOBS[n.job] || {}).name || ""} 일하는 중`;
       if (L.feast) return `광장에서 ${A.LIFE_LABEL_FEAST}`;
       return (L.act === "meal" || L.act === "social" || L.act === "play" ? where : "") + A.LIFE_LABEL[L.act] + withN;
     }
-    if (k.inside) return isNight(w) ? "집에서 자는 중" : "건물 안";
+    if (k.inside) return A.asleep(w, n) ? "집에서 자는 중" : "건물 안";
     if (k.chase) return "나를 쫓는 중!";
     if (k.fight) return "나와 싸우는 중!";
     const near = MAP.places.filter((p) => p.town === n.town).map((p) => [p, dist(p.x, p.y, k.x, k.y)]).sort((a, b) => a[1] - b[1])[0];
@@ -6530,7 +6559,7 @@
     return out.length ? out : ["얻는 곳이 알려지지 않았다"];
   }
 
-  const G = { haveN, hashN, fairs, fairOpen, fairSeat, banditNews, holdFight, sendOff, startBout, roadStep, roadPerson, roadNear, boardCoach, rideFare, lifeState,
+  const G = { litBd, tiredAt, haveN, hashN, fairs, fairOpen, fairSeat, banditNews, holdFight, sendOff, startBout, roadStep, roadPerson, roadNear, boardCoach, rideFare, lifeState,
     nationCloth, townNation, CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, mixShelf, mixOut, mixLook, mixDish, nameDish, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, armyLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     ruined, wrecked, scorched, burntTown, heldTown, fires, fireGrow, fireAt, mending, burnOf, ruinFx, ruinList, shutWhy, garrison, garrisonCheck, BURN, warPosts, postGuards, armySpot, spotName, MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,

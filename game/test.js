@@ -498,7 +498,7 @@
       for (let i = 0; i < 20; i++) G.move(W, 0, 1, 0.05);
       t.check(G.insideBuilding(W) === bd, "위층에서는 문으로 나갈 수 없다");
       // 탑주는 자기 층에만 보인다
-      const L = G.lordOfTower(W, q.el); G.updateWalkers(W, 0.05); const k = G.walkers.get(L.id);
+      const L = G.lordOfTower(W, q.el); L.going = null; G.updateWalkers(W, 0.05); const k = G.walkers.get(L.id);
       Object.assign(k, { inside: true, bd: bd.id, x: bd.x + 1.5, y: bd.y + 2.5, tix: bd.x + 1.5, tiy: bd.y + 2.5, f: 2, tf: 2 });
       const seen = () => G.visibleNPCs(W).some(({ n }) => n.id === L.id);
       W.ppos = { x: ex + 0.5, y: ey - 0.5, f: 1 };
@@ -1662,7 +1662,7 @@
         const pen = Object.keys(G.MAP.pens || {}).find((k) => k[0] !== "@" && W.towns[k] && !W.towns[k].fallen);
         if (pen) {
           for (const m of W.alive()) if (m.town === pen && m.job === "herder" && m.controller !== "player") A.setJob(m, "farmer");   /* 길 떠난 목동도 자리를 쥐고 있다 */
-          W.spawn(pen, { race: "human", job: "farmer", ageYears: 30 }); const x = W.spawn(pen, { race: "human", job: "farmer", ageYears: 42 }); /* 마탑 수습으로 뽑혀 가지 않을 나이 */ x.exp = { "care:beast": 900, "nature:beast": 900 }; x.dream = { job: "herder" }; x.skills = {}; A.learn && A.learn(x, "husbandry", "job");
+          W.spawn(pen, { race: "human", job: "hand", ageYears: 30 }); let x; for (let i = 0; i < 40; i++) { x = W.spawn(pen, { race: "human", job: "hand", ageYears: 42 }); if (A._.calling(x, "herder") > 1.8) break; } /* 마탑 수습으로 뽑혀 가지 않을 나이 */ x.exp = { "care:beast": 900, "nature:beast": 900 }; x.dream = { job: "herder" }; x.skills = {}; A.learn && A.learn(x, "husbandry", "job");
           W.day++; try { G.updateWalkers(W, 0.05); } finally { W.day--; }
           t.check(x.job === "herder" && x.job_cooldown === 120, `빈 목동 자리는 가축을 좋아하는 사람이 이어받는다 (${x.name}: ${x.job})`);
         } else t.note("공동 우리 없음");
@@ -2562,6 +2562,7 @@
       n.spouse = heir.id; heir.spouse = n.id; n.alive = false; A.leaseLife(W);
       t.check(a.owner === heir.id && a.gear.includes("pot") && a.gearBy.pot.by === n.id, "식구가 물려받으면 설비와 만든 사람 이름이 그대로 간다");
       // 2. 넘기면 웃돈에 설비 반값
+      const own = A.leaseOf(W, buyer); if (own) A.endLease(W, own, "시험으로");   /* 그새 제 일터를 빌렸으면 비운다 */
       buyer.gold = 2000; heir.gold = 0; const fee = a.rent * 3 + Math.round(A.gearWorth(a) / 2);
       t.check(A.passLease(W, a, heir) && a.owner === buyer.id && heir.gold === fee && a.gear.length === 2, `넘겨받은 사람이 설비 반값을 더 낸다: ${heir.gold}/${fee}`);
       // 3. 마을에 돌려주면 설비는 자리에 남고 마을이 반값에
@@ -4188,7 +4189,7 @@
         G.tick(W, 1); W.weather = { kind, day: W.day };
         const acts = {}, lunch = new Set(), seen = new Set();
         for (let hh = 0; hh < 18; hh++) { G.tick(W, 60); const h = 6 + W.clock / 60;
-          for (const n of W.alive()) if (n.life && A.isAdult(n) && n.controller !== "player" && !n.at_war) { acts[n.life.act] = (acts[n.life.act] || 0) + 1; seen.add(n.life.act); if (n.life.act === "meal" && h >= 11.5 && h < 14) lunch.add(n.id); } }
+          for (const n of W.alive()) if (n.life && A.isAdult(n) && n.controller !== "player" && !n.at_war) { acts[n.life.act] = (acts[n.life.act] || 0) + 1; seen.add(n.life.act); if (n.life.act === "meal" && h >= 10.5 && h < 15) lunch.add(n.id); } }
         return { acts, lunch: lunch.size, kinds: seen.size };
       };
       const sunny = day("맑음"), rainy = day("비");
@@ -4530,7 +4531,8 @@
       W.die(old, "노환으로");
       t.check(par.gold - g0 >= 39 && W.events.some((e) => e && e.kind === "estate" && e.target === old.id), `${W.events.filter((e) => e && e.kind === "estate").pop().text}`);
       t.check(par.grief && par.grief.of === old.id && par.mood <= 0.25 && /상중/.test(G.lifeState(W, par)), `${par.name}: ${G.lifeState(W, par)}`);
-      let pray = 0; for (let k = 0; k < 200; k++) { const a = A.planHour(W, par, 10).act; if (a === "pray" || a === "social") pray++; }
+      A.dayOf(par, W).ate = { B: 1, L: 1, D: 1 }; const awake = A.clockOf(W, par).up + 5;   /* 사람마다 하루가 다르다: 이 사람이 깨어 있는 때로 본다 */
+      let pray = 0; for (let k = 0; k < 200; k++) { const a = A.planHour(W, par, awake).act; if (a === "pray" || a === "social") pray++; }
       t.check(pray >= 15, `상중엔 기도하거나 사람들 곁을 찾는 일이 잦다 (200번 중 ${pray}번)`);
     } },
     { id: "growing", name: "배움과 견습, 새 집 짓기, 전쟁에 나가는 사람의 한도", run(t) {
@@ -4679,7 +4681,7 @@
       const n = G.residentsOf(W, bd).find((x) => A.isAdult(x)); n.ill = null;
       for (const x of G.residentsOf(W, bd)) G.walkers.delete(x.id);
       G.walkers.set(n.id, { x: bd.door[0] + 0.5, y: bd.door[1] + 0.5, inside: true, town: T, path: [] });
-      const at = (h) => { W.clock = (h - 6) * 60; };
+      const at = (h) => { W.clock = (h - 6) * 60; n.life = { act: h >= 22 ? "sleep" : "rest", until: 30, day: W.day }; };
       const inHouse = () => { n.trip = null; n.away = null; n.at_war = false; G.walkers.set(n.id, { x: bd.door[0] + 0.5, y: bd.door[1] + 0.5, inside: true, town: T, path: [] }); }; // 두드리는 사이 시간이 흘러 나가 버리지 않게
       n.rel[p.id] = 10; at(23); inHouse();
       const r1 = G.knock(W, bd);
@@ -4860,7 +4862,7 @@
       const g2 = p.gold, r2 = G.SIMS.shift(W, { mins: 240 }, { town: T });
       t.check(p.gold === g2 && /오늘 몫은 다 했다/.test(r2), `하루 몫을 넘으면 더 벌지 않는다: ${r2}`);
       // 금고가 비면 품삯이 없다 · 농사는 저녁에 곳간 주머니에서
-      p.today = null; T.treasury = 0; const g3 = p.gold, r3 = G.SIMS.shift(W, { mins: 240 }, { town: T });
+      p.today = null; T.treasury = 0; T.worksPot = 0; const g3 = p.gold, r3 = G.SIMS.shift(W, { mins: 240 }, { town: T });
       t.check(p.gold === g3 && /금고가 비어/.test(r3), r3);
       A.setJob(p, "farmer"); p.today = null; const g4 = p.gold, r4 = G.SIMS.shift(W, { mins: 240 }, { town: T });
       t.check(p.gold === g4 && /저녁에/.test(r4), r4);
@@ -5735,6 +5737,24 @@
       /* 주민 왕: 스스로 답하고, 살던 마을을 잃어도 남은 마을로 옮겨 왕으로 산다 */
       { const q = make(false, 0.5), k = q.W.npcs[q.N.ruler ?? -1]; if (!k || k === q.n || k.at_war) return t.note("주민 왕이 없다"); const ev = A.foundNation(q.n, q.W); t.check(!q.n.plea && ev && ["held", "broken_up", "independence"].includes(ev.kind), ev && ev.text);
         const z = make(false, 0.5), K = z.W.npcs[z.N.ruler]; K.town = z.T.id; K.trip = null; K.away = null; K.going = null; A.foundNation(z.n, z.W, { go: true }); A._.ensureRulers(z.W); t.check(z.N.ruler === K.id && A.livesIn(K) !== z.T.id, `${jo(K.name, "은/는")} ${jo(z.W.towns[A.livesIn(K)].name, "으로/로")} 옮겨 다스린다`); }
+    } },
+    { id: "clock", name: "하루 시계와 마을이 고용하는 일 (docs/DIVERSITY.md 8장): 사람마다 자고 일하는 때가 다르고, 경비와 사제가 이어진다", run(t) {
+      const base = t.w.serialize(), make = () => { const W = A.World.deserialize(base), p = W.player; p.at_war = false; p.jail = 0; return { W, p, e: G.ext(W), T: p.town, mk: (job, age = 30) => W.spawn(p.town, { race: "human", job, ageYears: age }) }; };
+      { const { W, mk } = make(), c = (n) => A.clockOf(W, n), L = W.alive().filter((n) => A.isAdult(n) && n.controller !== "player"), kinds = new Set(L.map((n) => Math.round(c(n).up) + "/" + Math.round(c(n).from)));
+        t.check(kinds.size >= 6, `사는 모습이 ${kinds.size}가지다 (어른 ${L.length}명)`);
+        const b = mk("baker"), f = mk("cook"); t.check(c(b).from < 6 && !A.asleepAt(c(b), 28.5) && A.asleepAt(c(b), 22), `빵집은 새벽 ${c(b).from.toFixed(1)}시에 연다`); t.check(c(f).from > 9, "요리사는 느지막이 연다");
+        t.check(L.every((n) => { const x = c(n); return x.len >= 15 && x.len <= 18 && !A.asleepAt(x, x.from) && !A.asleepAt(x, x.from + 10.5); }), "일하는 동안은 모두 깨어 있다"); }
+      { const { W, T, mk } = make(); for (const n of W.residents(T, true)) if (n.job === "guard") n.job = "farmer"; const g = [mk("guard"), mk("guard"), mk("guard"), mk("guard")], N = g.filter((n) => A.nightWatch(W, n)); t.check(N.length === 2 && N.every((n) => g.filter((m) => !N.includes(m)).every((m) => A.owl(n) >= A.owl(m))), "넷 가운데 밤이 편한 둘이 밤에 선다");
+        const n = N[0]; n.life = { act: "work", until: 30, day: W.day, place: "guild" }; W.clock = 18 * 60; const s0 = G.scheduleSpot(W, n), seen = new Set(); for (let i = 0; i < 9; i++) { W.clock = 17 * 60 + i * 20; const s = G.scheduleSpot(W, n); seen.add(Math.round(s[0] / 4) + "," + Math.round(s[1] / 4)); } t.check(!s0[2] && seen.size >= 3, `밤새 ${seen.size}곳을 돈다`); t.check(G.activity(W, n) === "밤길 도는 중" || !G.walkers.get(n.id), G.activity(W, n)); }
+      { /* 경비가 없으면 품삯이 오르고, 금고가 비면 오르지 않는다. 돈은 옮겨질 뿐이다 */
+        const { W, T, mk } = make(), t0 = W.towns[T]; for (const n of W.residents(T, true)) if (n.job === "guard" && n.controller !== "player") n.job = "farmer"; while (W.residents(T, true).length < 8) mk("farmer"); t0.treasury = 900; t0.worksPot = 0; t0.wage = {}; t0.tLog = { in: 300 }; const v0 = A.wageOf(t0, A.JOBS.guard); for (let i = 0; i < 20; i++) A._.wageDay(W); const v1 = A.wageOf(t0, A.JOBS.guard); t.check(v1 > v0 * 1.8, `사람을 못 구하면 품삯이 ${v0}에서 ${v1}닢까지 오른다`);
+        const g = mk("guard"), m0 = A.worldMoney(W), g0 = g.gold; A._.rWork(g, W, 1); t.check(g.gold - g0 > v1 * 0.8 && Math.abs(A.worldMoney(W) - m0) < 1e-6, `경비가 ${(g.gold - g0).toFixed(1)}닢을 받는다`);
+        t0.treasury = 0; t0.tLog = { in: 0 }; for (let i = 0; i < 20; i++) A._.wageDay(W); t.check(A.wageOf(t0, A.JOBS.guard) < v1 / 2, "금고가 비면 품삯도 내려간다"); }
+      { const { W } = make(), J = Object.keys(A.JOBS), top = W.alive().filter(A.isAdult).map((n) => J.reduce((a, b) => (A._.calling(n, a) >= A._.calling(n, b) ? a : b))); t.check(new Set(top).size >= 6, `마음이 가는 일이 ${new Set(top).size}가지로 갈린다`); const n = W.spawn(W.player.town, { race: "human", job: "guard", ageYears: 40 }); t.check(A.skillLv(n, "battle") >= 2, "오래 선 경비는 무예가 늘어 있다"); }
+      /* 나: 눈을 붙이면 늦게까지 버티고, 깨어 있는 사람과는 밤에도 이야기한다 */
+      { const { W, p, e, T, mk } = make(); W.clock = 480; W.dayOpen = false; delete e.nap; const t0 = G.tiredAt(W); p.energy = 40; const pl = G.placeOf(T, "inn"); p.home = T; p.town = T; G.doBuilding(W, pl, "nap"); t.check(W.clock === 780 && p.energy > 60 && G.tiredAt(W) > t0, `저녁까지 눈을 붙였다 (기력 ${p.energy}, 졸린 때 ${t0} → ${G.tiredAt(W)})`);
+        const x = mk("guard"), z = mk("farmer"); W.clock = 1050; x.life = { act: "work", until: 30, day: W.day }; z.life = { act: "sleep", until: 30, day: W.day }; t.check(!A.asleep(W, x) && A.asleep(W, z), "경비는 깨어 있고 농부는 잔다"); e.met = { ...(e.met || {}), [x.id]: 1 }; const s = S.talk(W, x.id, "talk"); t.check(s.lines.length && !/이 시간에 무슨 일/.test(s.lines[0].text), s.lines[0].text);
+        const bd = G.MAP.buildings.find((b) => b.town === T && b.kind === "house" && b.hid !== undefined); if (bd) { for (const n of W.npcs) if (n.house === A.houseId(T, bd.hid)) n.house = null; z.house = A.houseId(T, bd.hid); W.day++; z.life.day = W.day; const dark = !G.litBd(W, bd); W.day++; z.life = { act: "rest", until: 30, day: W.day }; t.check(dark && G.litBd(W, bd), "식구가 다 자면 불이 꺼지고, 깨어 있으면 켜져 있다"); } }
     } },
     { id: "minds", name: "생각 쌓기 (docs/DIVERSITY.md 8장): 비슷한 일을 거듭 겪으면 생각이 굳고, 굳은 생각이 말과 행동을 바꾼다", run(t) {
       S.onOpenTalk = null; S.onEpisode = null; const base = (() => { const W = t.w, p = t.p(); p.at_war = false; p.jail = 0; W.natWar = null; t.e().threads = []; t.e().missions = []; W.episodes = []; A._.ensureRulers(W); return W.serialize(); })();

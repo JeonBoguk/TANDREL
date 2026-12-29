@@ -1075,7 +1075,7 @@
     draw(w, state) {
       const b = this.b, W = this.bw, H = this.bh, pal = SEASON[w.season];
       b.setTransform(RES, 0, 0, RES, 0, 0); // 예전 그림은 16px 단위로 그린다
-      this.t += state.dt;
+      this.t += state.dt; this.w = w;
       this.fires = []; this.lamps = [];
       { const D = root.FXDEBUG; SUN = sunOf(D && D.h !== undefined ? D.h : 6 + w.clock / 60, D && D.wk !== undefined ? D.wk : w.weather && w.weather.kind); }   // 이 프레임의 해
       if (this.pickT > 0) this.pickT -= state.dt;
@@ -1394,8 +1394,9 @@
         for (const bd of MAP.buildings) {
           if (bd.x + bd.w < x0 - 2 || bd.x > x1 + 2 || bd.y + bd.h < y0 - 2 || bd.y > y1 + 2) continue;
           if ((w.towns[bd.town] || {}).fallen || G.ruined(w, bd) && !((G.burnOf(bd) || {}).t < 0)) continue;   /* 아무도 불을 켜지 않는다 */
-          const dcx = bd.x + bd.w / 2, asleep = bd.kind === "house" && hash(bd.x, bd.y, w.day) > 0.6 && h > 23, [dx, dy] = P(dcx, bd.y + bd.h - 0.2);
-          if (!asleep) { lights.push({ x: dx, y: dy, r: bd.kind === "tavern" ? 70 : 38, k: 0.9 * FX.flicker(t * 0.4, bd.x), color: "#ffb860" }); const [mx, my] = P(dcx, bd.y + bd.h - 1.3); lights.push({ x: mx, y: my, r: 30, k: 0.55, color: "#ffc070" }); }
+          const dcx = bd.x + bd.w / 2, asleep = !G.litBd(w, bd), [dx, dy] = P(dcx, bd.y + bd.h - 0.2);
+          if (asleep) continue;   /* 불 꺼진 집과 문 닫은 가게 */
+          { lights.push({ x: dx, y: dy, r: bd.kind === "tavern" ? 70 : 38, k: 0.9 * FX.flicker(t * 0.4, bd.x), color: "#ffb860" }); const [mx, my] = P(dcx, bd.y + bd.h - 1.3); lights.push({ x: mx, y: my, r: 30, k: 0.55, color: "#ffc070" }); }
           if (TORCHED.includes(bd.kind)) for (const side of [-1, 1]) { const [tx, ty] = P(dcx + side * 0.95, bd.y + bd.h - 1); this.fires.push([tx / RES, ty / RES + 8, bd.x * 7 + side, "torch"]); }
           for (const g of GLOWS[bd.kind] || []) { const [tx, ty] = P(dcx + g, bd.y + bd.h - 1); this.fires.push([tx / RES, ty / RES + 8, bd.x * 7 + g, "glow"]); }
         }
@@ -2354,6 +2355,7 @@
     person(b, n, sx, sy, dir, moving, isPlayer, state) {
       let L = lookOf(n, isPlayer);
       if (state && state.held !== undefined) { const hp = HELD16(state.held); L = { ...L, held: hp, key: L.key + "|" + hp }; } // 내 손에는 지금 고른 도구
+      else if (n.job === "guard" && n.life && n.life.act === "work" && (this.w || {}).clock >= 780) L = { ...L, held: "lantern", key: L.key + "|lantern" };   /* 밤을 지키는 경비는 등을 든다 */
       b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx, sy, 6, 2, 0, 0, Math.PI * 2); b.fill();
       if (isPlayer) { b.strokeStyle = "rgba(255,220,90,0.9)"; b.lineWidth = 1; b.beginPath(); b.ellipse(sx, sy, 8, 3, 0, 0, Math.PI * 2); b.stroke(); }
       else if (this.hover && this.hover.npc === n.id && this.mouse) this.pickRing(b, sx, sy, 9);   /* 마우스가 가리킨 사람: 발밑 흰 고리 */

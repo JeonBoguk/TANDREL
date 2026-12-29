@@ -37,6 +37,8 @@ ui.js      ─ (화면 전체) HUD·창·대화·제목 화면·저장 칸·터�
 - 일어난 일은 `w.record(kind, text, {actor, target, town, imp, ...})`로 사건이 되고,
   본 사람·들은 사람의 기억(`n.mem`)으로 퍼진다. 중요한 사건은 신문과 연대기에 오른다.
 - 생각: 겪은 일은 `remember` → `ponder`(제 일 · 식구 일 · 본 일)와 `record` → `ponderAll`(마을 · 나라가 함께 겪는 일)로 `n.mind[갈래] = {s, on, e}`에 쌓인다. 갈래는 `trust` · `love` · `war` · `crown:나라` · `race:겨레`, 무엇이 얼마나 쌓이는지와 말은 `content.js`의 `minds` 표. `mindDay`가 40을 넘으면 굳히고(`settleMind`, 사건 `mind`) 18 밑이면 푼다. 행동은 `mindOf(n, 갈래)`(굳은 것만), 낯선 사람을 대하는 마음은 `lean(n, m)`, 두 사람의 생각이 같은지는 `agree(n, m)`. 플레이어의 생각은 굳지 않고 `mindDawn` → `THREADS.mind`가 묻는다. 새 갈래나 까닭은 표에 더하면 된다.
+- 하루 시계: `clockOf(w, n)` → `{up, len, from}`(일어나는 때 · 깨어 있는 시간 · 일 시작)이 직업의 `opens`, 겨레의 `late`, 타고난 잠 `owl(n)`, 밤 경비 `nightWatch(w, n)`로 정해진다. 잠든 사람인지는 시각으로 따지지 말고 `asleep(w, n)`으로 묻는다. 밥때는 `mealAt`, 약속은 `apptHour`, 건물 불빛은 `G.litBd(w, bd)`, 플레이어가 졸린 때는 `G.tiredAt(w)`. 새 직업은 `opens`만 적으면 된다(없으면 8시).
+- 마을이 고용하는 일: `CREW`에 든 직업(경비병 · 우편배달부)의 삯은 `wageDay`가 날마다 올리고 내린다(`wageOf(t, J)`). 마을 벌이가 윗선이고 `worksPot` → 금고 차례로 나간다. 일 고르기는 `jobFit` × `calling(n, 직업)`이고 `betterJob`이 더 나은 일 가운데 무게로 고른다.
 
 ## 콘텐츠 더하기
 
