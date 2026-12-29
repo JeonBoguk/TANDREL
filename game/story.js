@@ -2120,13 +2120,74 @@
     const pool0 = GREET[tr][tn] || GREET[tr]._ || GREET.acq.plain;
     const pool = firstMeet ? (pool0 || []).filter((x) => !x.includes("{self")) : pool0; // 곧 자기소개를 하니 인사에서 이름을 미리 말하지 않는다
     const kidHi = !A.isAdult(n) && tr !== "hostile" ? (n.parents.includes(p.id) ? ["어디 갔다 왔어요? 기다렸어요!", "왔다! 같이 놀아요!"] : KID_HI[kidStage(n)]) : null;
-    let s = fill(pick(w, kidHi && kidHi.length ? kidHi : pool && pool.length ? pool : pool0), { me: p.name, time: TIMEW(w), meal: G.hour(w) < 11 ? "아침" : G.hour(w) < 17 ? "점심" : "저녁", town: w.towns[n.town].name, self: n.name });
+    const other = !kidHi && !firstMeet && tr !== "hostile" ? helloMore(w, n, tr) : null;   /* 함께 겪은 일 · 겨레 · 그날 기분 */
+    let s = fill(other || pick(w, kidHi && kidHi.length ? kidHi : pool && pool.length ? pool : pool0), { me: p.name, time: TIMEW(w), meal: G.hour(w) < 11 ? "아침" : G.hour(w) < 17 ? "점심" : "저녁", town: w.towns[n.town].name, self: n.name });
     if (n.hunger >= 3) s += " …배가 너무 고프네요.";
     else if (n.health < 5) s += " 몸이 좀 안 좋아서요.";
     if (G.isNight(w)) s = "이 시간에 무슨 일이에요…? " + s;
     const now = nowLine(w, n);
     if (now && !G.isNight(w)) s = now + " " + s;
     return s;
+  }
+  /* 함께 겪은 일을 떠올리는 인사: [내가 해 준 일, 나에게 해 준 일] */
+  const SHARED = {
+    help: ["{me}! 지난번엔 정말 고마웠어요.", "{me}, 그때 도와준 일은 잘 풀렸어요?"], gift: ["{me}! 지난번에 준 거, 아껴 두고 있어요.", "{me}, 제가 준 건 마음에 들었어요?"], promise_kept: ["{me:은/는} 약속을 지키는 사람이죠. 어서 와요.", null],
+    learn: ["{me}! 가르쳐 준 대로 해 봤더니 되더라고요.", "{me}, 배운 건 손에 좀 익었어요?"], quest: ["{me}! 그때 맡아 준 일, 덕을 톡톡히 봤어요.", null], care: ["아팠을 때 곁에 있어 준 거, 안 잊었어요.", "{me}, 이제 몸은 괜찮아요?"], cure: ["{me}! 덕분에 이렇게 걸어 다녀요.", "{me}, 이제 몸은 괜찮아요?"],
+    duel: ["{me}. 지난번 승부, 아직 안 잊었어요.", "{me}. 지난번 승부, 아직 안 잊었어요."], quarrel: ["{me}… 지난번엔 서로 말이 심했죠.", "{me}… 지난번엔 제가 말이 심했어요."], forgive: ["{me}, 그때 용서해 준 거 고마워요.", "{me}, 지난 일은 이제 됐어요."],
+  };
+  const OUT_WITH = { fish: "냇가에 나간 날, 물소리가 아직 귀에 남아요.", play: "들판에 나간 날 재밌었어요. 또 가요.", meal: "그날 저녁 맛있었죠? 또 먹으러 가요.", star: "그날 본 별이 자꾸 생각나요.", shop: "같이 장 본 날, 돈을 너무 썼어요.", stroll: "같이 걸으니까 광장이 짧더라고요." };
+  /** 겨레마다 다른 인사와 제 이야기. 이 세계에서 갈라져 나온 겨레는 바탕 겨레의 말을 한다 */
+  const FOLK = {
+    human: { hi: ["{me}! 오늘 하루도 금방 가네요.", "{me}, 살아 있었네요!", "{me}, 밥은 먹었어요?"], own: ["우리는 예순까지 살아도 잘 산 거예요. 그래서 마음이 급해요.", "할머니가 그러셨어요. 미루면 다음 대에서나 한다고요."] },
+    elf: { hi: ["{me}. 바람이 좋은 날에 왔네요.", "{me}, 지난번 본 게 엊그제 같은데 벌써 한참 됐죠?", "{me}. 서두르지 말고 숨부터 골라요."], own: ["인간 친구는 금세 늙어요. 그래서 자주 보러 가요.", "우리는 서른이 돼야 어른이에요. 급할 게 없죠."] },
+    dwarf: { hi: ["{me}! 서 있지 말고 앉아요. 다리 아프게.", "{me}, 손은 안 다쳤어요? 손이 제일이에요.", "{me}, 신발 밑창 좀 봐요. 다 닳았네.", "{me}! 목소리 낮추지 마요. 난 큰 소리가 편해요."], own: ["우리 집안은 망치 소리에 잠들고 망치 소리에 깨요.", "수염은 함부로 만지는 거 아니에요. 친해도요."] },
+    beastkin: { hi: ["{me}! 냄새로 먼저 알았어요.", "{me}, 발소리만 듣고도 알았어요.", "{me}! 어디서 맛있는 냄새 묻혀 왔어요?"], own: ["비가 오기 전엔 꼬리가 먼저 알아요.", "우리는 마음에 들면 바로 말해요. 재는 건 답답해서요."] },
+    halfling: { hi: ["{me}! 뭐 좀 먹고 가요. 금방 돼요.", "{me}, 빈속으로 다니면 안 돼요."], own: ["하루 세 끼로는 모자라죠. 다섯 끼는 먹어야 하루예요.", "키가 작으면 천장에 머리 박을 일이 없어요."] },
+    halfelf: { hi: ["{me}! 오늘은 어느 쪽 말로 인사할까요.", "{me}, 마침 심심하던 참이에요."], own: ["엘프 마을에선 인간이라 하고, 인간 마을에선 엘프라 해요.", "귀는 엘프인데 성미는 인간이래요."] },
+    dragonkin: { hi: ["{me}. 비늘이 따뜻한 날이네요.", "{me}, 놀라지 마요. 하품한 거예요."], own: ["비늘은 여름에 뜨거워요. 만지지 마요.", "제 고향 말은 여기 아무도 못 알아들어요."] },
+  };
+  const folkOf = (n) => { const R = A.RACES[n.race] || {}; return FOLK[n.race] || FOLK[R.base] || FOLK[(R.mix || [])[0]] || FOLK.human; };
+  const PLAY_SAY = { river: ["물이 차네요. 발만 담가 봤어요.", "저기 물고기 지나간 거 봤어요?"], meadow: ["여기 바람이 제일 좋아요.", "풀밭에 누워 있었어요. 등에 풀 붙었죠?"], hill: ["여기선 우리 집 지붕도 보여요.", "숨 좀 돌리고 있었어요. 올라오느라 힘들었죠?"], square: ["그냥 사람들 구경해요.", "여기 있으면 아는 얼굴이 꼭 지나가요."], tavern: ["한 잔만 하고 들어갈 거예요. 정말로요.", "오늘은 자리가 있네요."] };
+  function helloMore(w, n, tr) {
+    const p = w.player, c = [], near = NEAR.includes(tr);
+    const ev = n.mem.map((m) => w.events[m.e]).filter((e) => e && SHARED[e.kind] && w.day - e.day < 90 && ((e.actor === p.id && e.target === n.id) || (e.actor === n.id && e.target === p.id)) && !toldRef(w, n.id, "hi" + e.id)).pop();
+    if (ev && SHARED[ev.kind][ev.actor === p.id ? 0 : 1]) c.push([SHARED[ev.kind][ev.actor === p.id ? 0 : 1], 5, "hi" + ev.id]);
+    const ap = (w.appts || []).find((a) => a.state === "kept" && a.day < w.day && [a.a, a.b].includes(n.id) && [a.a, a.b].includes(p.id) && !toldRef(w, n.id, "ap" + a.id));
+    if (ap && OUT_WITH[ap.act]) c.push([OUT_WITH[ap.act], 5, "ap" + ap.id]);
+    const m = n.mood ?? 0.6;
+    if (m < 0.42) c.push([near ? "{me}… 미안해요, 오늘은 말수가 적을 거예요." : "…아, 네. 안녕하세요.", 2]);
+    else if (m > 0.93) c.push(["{me}! 오늘은 괜히 신나네요.", 1.5]);
+    if (!["spouse", "lover", "family"].includes(tr)) for (const x of folkOf(n).hi) c.push([x, 0.6]);
+    c.push([null, near ? 2.5 : 2]);   /* 나머지는 말투대로 하는 인사 */
+    const g = w.rng.choices(c, c.map((x) => x[1])); if (g[2]) logTalk(w, n.id, "hello2", g[2]);
+    return g[0];
+  }
+  /* 제 이야기: 입맛 · 자주 가는 곳 · 타고난 것 · 겨레 · 요즘 마음 · 집안. 정말 그 사람에게 있는 것만 말한다 */
+  const TASTE_ITEM = { wheat: "bread", fish: "grilled_fish" }, TASTE_NAME = { wheat: "빵", fish: "생선", berry: "딸기" };
+  const HAUNT_SAY = { meadow: ["쉬는 날엔 들판에 나가요. 풀 냄새가 좋아서요.", "들판에 누워서 구름 보는 게 낙이에요."], river: ["틈만 나면 냇가에 가요. 물소리를 들으면 머리가 비워져요.", "냇가에 제 자리가 하나 있어요. 평평한 돌이요."], hill: ["언덕에 올라가면 마을이 한눈에 보여요. 거기 자주 가요.", "해 질 녘엔 언덕에 있어요. 아무도 안 부르거든요."],
+    square: ["쉬는 날엔 광장에 나와 있어요. 사람 구경이 제일 재밌어요.", "광장에 앉아 있으면 소식이 저절로 들려요."], tavern: ["일 끝나면 주점이죠. 거기 가면 누구라도 있어요.", "주점 구석 자리는 거의 제 자리예요."] };
+  const GIFT_SAY = { craft: ["손으로 만드는 건 어려서부터 잘했어요.", "손재주는 없어요. 못 하나 박다가도 손을 찧죠."], heat: ["불 다루는 건 안 배워도 알겠더라고요.", "불 앞에만 서면 꼭 뭘 태워 먹어요."], art: ["예쁜 걸 보면 똑같이 만들어 보고 싶어요.", "꾸미는 덴 영 소질이 없어요."], nature: ["제가 심으면 뭐든 잘 자라요.", "제가 키우면 풀도 말라 죽어요."],
+    care: ["아픈 사람을 보면 뭘 해야 할지 그냥 알아요.", "우는 사람 앞에선 아무 말도 못 하겠어요."], knowledge: ["한번 들은 건 잘 안 잊어요.", "길을 자주 잃어요. 어제 간 길도요."], magic: ["어릴 때부터 촛불이 저만 따라 흔들렸어요.", "마법은 옆에만 있어도 재채기가 나요."], social: ["처음 보는 사람하고도 금방 친해져요.", "사람 많은 데 가면 말이 안 나와요."],
+    language: ["다른 고장 말도 며칠 들으면 따라 해요.", "말을 하다 보면 자꾸 꼬여요."], body: ["하루 종일 걸어도 안 지쳐요.", "짐 하나만 들어도 다음 날 못 일어나요."] };
+  function ownLines(w, n, near) {
+    const out = [], add = (k, v, hook, L, o) => out.push({ ref: "o" + k, v, hook, line: L[(n.id + Math.floor(w.day / 60)) % L.length], ...o });
+    const taste = A.tasteOf(n), item = TASTE_ITEM[taste] || taste, food = TASTE_NAME[taste] || (G.ITEMS[taste] || {}).name, par = n.parents.map((id) => w.npcs[id]).find((x) => x && x !== w.player && A.tasteOf(x) === taste);
+    add("taste", 1.7, "좋아하는 음식 있어요?", par ? [`우리 집은 다들 ${jo(food, "을/를")} 좋아해요. ${par.name}부터 그랬거든요.`] : [`${food} 들어간 건 뭐든 좋아해요.`, `${food} 없으면 밥 먹은 것 같지가 않아요.`], { like: item });
+    add("haunt", 1.6, "쉬는 날엔 뭐 해요?", HAUNT_SAY[A.hauntOf(n)]);
+    const g = A.giftOf(n), up = (w.day + n.id) % 120 < 80; add(up ? "gift" : "dull", 1.4, up ? "뭘 잘해요?" : "서툰 것도 있어요?", [!up && ((JOBS[n.job] || {}).exp || []).some(([d]) => d === g.low) ? "솔직히 지금 하는 일이요. 남들보다 배로 걸려요." : GIFT_SAY[up ? g.up : g.low][up ? 0 : 1]]);
+    add("folk", 1.3, "고향 얘기 좀 해 줘요.", folkOf(n).own);
+    const own = new Set(((JOBS[n.job] || {}).exp || []).map(([d, x]) => d + ":" + x)), deep = Object.entries(n.exp || {}).filter(([k, v]) => v >= 60 && !own.has(k)).sort((a, b) => b[1] - a[1])[0], S = deep && (A.CONTENT.subjects || []).find((x) => x.id === deep[0].split(":")[1]);
+    const what = S && ((S.names || {})[deep[0].split(":")[0]] || [])[0]; if (what) add("into", 1.5, "요즘 뭐에 빠져 있어요?", [`${jo(what, "이요/요")}. 하다 보면 밥때도 잊어요.`, `요즘 ${what}에 빠져 있어요. 혼자 알아 가는 재미가 있거든요.`]);
+    const sp = n.spouse !== null ? w.npcs[n.spouse] : null, warm = sp && sp.alive && sp.id !== w.player.id ? opinion(n, sp.id) : null;
+    if (near && warm !== null && warm < 30) add("home", 2.2, "집엔 별일 없어요?", [`${jo(sp.name, "이랑/랑")} 얼굴만 보면 다퉈요. 집에 들어가기가 싫어요.`, `${jo(sp.name, "은/는")} 요즘 저랑 말을 안 해요.`]);
+    else if (near && warm !== null && warm > 85) add("home", 1.2, "집엔 별일 없어요?", [`${sp.name} 덕에 살아요. 본인한텐 말 안 했어요.`, `${jo(sp.name, "이/가")} 저녁마다 문 앞에 나와 있어요.`]);
+    const kid = near && n.children.map((id) => w.npcs[id]).find((x) => x && x.alive && x !== w.player && isAdult(x) && opinion(n, x.id) < 45);
+    if (kid) add("kid", 1.8, "자식들은 잘 지내요?", [`${jo(kid.name, "이랑/랑")}은 말이 잘 안 통해요. 누굴 닮았는지.`]);
+    if (n.parted && n.spouse === null && w.day - n.parted.day < 120) add("alone", 2, "요즘 어떻게 지내요?", ["혼자 먹는 밥이 아직 어색해요.", "집이 넓어졌어요. 좋은 건지는 모르겠어요."]);
+    else if ((n.low || 0) >= 0.1) add("low", 1.8, "요즘 기운이 없어 보여요.", [w.war.active && n.traits.bravery < 0.6 ? "전쟁이 길어지니 웃을 일이 줄었어요." : "요즘은 뭘 해도 신이 안 나요. 주머니가 가벼워서 그런가 봐요."]);
+    else if (A.moodBase(n) > 0.78) add("bright", 1.1, "늘 기분이 좋아 보여요.", ["걱정은 내일 해도 늦지 않아요.", "웃는 데는 돈이 안 들잖아요."]);
+    else if (A.moodBase(n) < 0.5) add("grim", 1.1, "화났어요?", ["화난 거 아니에요. 얼굴이 원래 이래요.", "저는 잘 안 웃어요. 싫어서 그러는 건 아니고요."]);
+    return out;
   }
   /** 지금 하고 있는 일 한마디 (삶의 층 n.life) */
   function nowLine(w, n) {
@@ -2174,8 +2235,9 @@
     switch (L.act) {
       case "work": if ((A.JOBS[n.job] || {}).haul) return pick(w, ["내일 아침 일찍 또 길을 나서요.", "수레 바퀴 좀 손보던 참이에요.", "먼 길 다녀왔더니 다리가 뻐근하네요."]);
         return pick(w, ["일하던 참이라 길게는 못 얘기해요.", "손이 좀 바빠서요, 금방 얘기해요.", `오늘은 ${(A.JOBS[n.job] || {}).name || "일"} 일이 많네요.`]);
-      case "meal": return pick(w, ["밥 먹던 참이었어요.", L.place === "tavern" ? "여기 스튜가 오늘 괜찮아요." : "집밥이 제일이죠."]);
+      case "meal": return pick(w, ["밥 먹던 참이었어요.", "한 숟갈만 더 뜨고요.", ...(L.place === "tavern" ? ["여기 스튜가 오늘 괜찮아요.", "오늘은 좀 짜네요. 그래도 다 먹었어요.", "이 자리가 제일 따뜻해요."] : ["집밥이 제일이죠.", "국이 식기 전에 먹던 참이에요."])]);
       case "play": if (L.feast) return feastWord(w, n);
+        if (PLAY_SAY[L.place] && w.rng.next() < 0.6) return pick(w, PLAY_SAY[L.place]);
         return wk === "맑음" ? pick(w, [`날씨가 좋아서 ${withF}놀러 나왔어요.`, `이런 날엔 일 손에 안 잡히죠. ${withF}바람 쐬러 나왔어요.`]) : `${withF}잠깐 나와 있었어요.`;
       case "social": return f ? pick(w, [`${withF}얘기하던 중이에요.`, `${jo(f.name, "이/가")} 불러서 나왔어요.`]) : "그냥 사람 구경 나왔어요.";
       case "rest": return wk === "비" || wk === "폭풍" ? "비가 와서 오늘은 쉬어요." : wk === "눈" ? "눈이 와서 집에 있었어요." : n.fatigue > 0.6 ? "좀 지쳐서 쉬는 중이에요." : "잠깐 쉬고 있었어요.";
@@ -2209,9 +2271,13 @@
       : n.job === "cook" && w.season === "봄" ? { kind: "fetch", item: "fish", n: 2, why: "강이 풀렸는데 물고기를 잡아다 줄 손이 없어요." }
       : n.job === "cook" && w.season === "겨울" ? { kind: "fetch", item: "meat", n: 3, why: "추운 날 스튜에 넣을 고기가 늘 모자라요." }
       : { kind: "job" };
-    return c.length && w.rng.next() < 0.75 ? w.rng.choice(c) : { text: base, cue: baseCue };
+    const says = J.says || (jt === JOB_NEW ? newJobSays(n) : []);
+    return c.length && w.rng.next() < 0.6 ? w.rng.choice(c) : { text: says.length && w.rng.next() < 0.65 ? w.rng.choice(says) : base, cue: baseCue };
   }
-  const JOBTALK = new Proxy({}, { get: (_, id) => (A.JOBS[id] && A.JOBS[id].talk) || "요즘은 그냥 그래요. 하루하루 열심히 사는 거죠." });
+  const JOB_NEW = "하루하루 열심히 사는 거죠.";
+  const JOBTALK = new Proxy({}, { get: (_, id) => (A.JOBS[id] && A.JOBS[id].talk) || JOB_NEW });
+  /** 이 세계에서 새로 생긴 일을 하는 사람의 말 */
+  function newJobSays(n) { const J = JOBS[n.job] || {}, K = J.needKnow ? A.KNOW(J.needKnow).name : J.name; return ["처음엔 다들 그게 일이 되냐고 물었어요.", `${K}, 이거 하나로 먹고살 줄은 저도 몰랐어요.`, "이 일을 하는 사람은 이 근방에 몇 없어요."]; }
   /** 대화 세션을 연다. opener: talk | approach | confess | propose | confront */
   function talk(w, nid, opener = "talk") {
     const n = w.npcs[nid];
@@ -2431,7 +2497,7 @@
   const openItem = (w, n) => [...talksOf(w, n.id)].reverse().find((t) => t.open && t.day < w.day) || null;
 
   // ---- 말의 재료 (§9): 기억 · 사정 · 다른 사람에 대한 마음에서 고르고 점수를 매긴다
-  const SHAME = new Set(["rejected", "caught", "arrest", "exile", "jail", "give_up", "dream_lost"]);
+  const SHAME = new Set(["rejected", "caught", "arrest", "exile", "jail", "give_up", "dream_lost", "divorce"]);
   const SELF_LINE = {
     marriage: (o) => `얼마 전에 ${o ? jo(o, "과/와") + " " : ""}혼례를 올렸어요. 아직도 꿈만 같아요.`,
     engaged: (o) => `${o ? jo(o, "이랑/랑") + " " : ""}혼례를 올리기로 했어요.`,
@@ -2446,6 +2512,7 @@
     masterwork: () => "얼마 전에 제 평생 최고작을 만들었어요.",
     dream_done: () => "꿈을 이뤘어요! 아직도 믿기지 않아요.",
     quarrel: (o) => `${o ? jo(o, "이랑/랑") + " " : ""}크게 다퉜어요.`,
+    divorce: (o) => `${o ? jo(o, "이랑/랑") + " " : ""}갈라섰어요. 서로 할 만큼 했어요.`,
     rejected: () => "고백했다가 차였어요. 웃지 마요.",
     theft: (o, mine) => (mine ? null : `${o ? o + "한테 " : ""}돈을 도둑맞았어요.`),
     injury: () => "일하다 좀 다쳤어요.",
@@ -2502,6 +2569,7 @@
     }
     const L = talksOf(w, n.id);
     if (isAdult(n)) for (const [k, line, v] of worldLines(w, n)) if (!toldRef(w, n.id, "w" + k, 30)) out.push({ kind: "world", key: "w" + k, ref: "w" + k, mood: "news", line, score: v * (0.6 + tk * 0.8) * warmth, hook: "요즘 세상은 어때요?" });
+    if (isAdult(n) && tr !== "hostile") for (const o of ownLines(w, n, near)) if (!toldRef(w, n.id, o.ref, 60)) out.push({ ...o, kind: "own", key: o.ref, mood: "news", score: o.v * (0.6 + tk * 0.8) * warmth });
     for (const d of needsOf(w, n)) {
       if (L.some((t) => t.ref === d.ref && (t.open || w.day - t.day < 3))) continue; /* 이미 들은 걱정은 '지난번 그 일'로 */
       out.push({ ...d, kind: "need", key: "n" + d.ref, mood: "woe", score: d.imp * 1.5 * (tr === "stranger" ? 0.5 : 1) * (0.7 + tk * 0.5), hook: "무슨 걱정 있어요?" });
@@ -2536,6 +2604,7 @@
     s.say("npc", tp.line);
     if (tp.e) { w.remember(p, tp.e, false, n.id); s.lastRumor = tp.e.id; spilled(w, n, tp.e); }
     if (tp.z) s.topic = tp.z.id;
+    if (tp.like) (EX(w).likes = EX(w).likes || {})[n.id] = tp.like;   /* 입맛을 들었다: 인물 쪽의 '좋아하는 것'에 적힌다 */
     logTalk(w, n.id, tp.kind, tp.ref, tp.kind === "need");
     if (NEWSY.has(tp.kind)) logTalk(w, n.id, "news", null);
     s.options = replies(w, s, tp);
@@ -2552,6 +2621,7 @@
     const actor = e && e.actor !== null && e.actor !== p.id && e.actor !== n.id ? w.npcs[e.actor] : null, target = e && e.target !== null && e.target !== p.id && e.target !== n.id ? w.npcs[e.target] : null;
     if (tp.kind === "tale") return "오래전 일이라 저도 거기까지만 들었어요.";
     if (tp.kind === "world") { const o = topTopic(w, { seen: [tp.key] }, n, (t) => t.kind === "world"); if (!o) return "저도 그 이상은 몰라요."; logTalk(w, n.id, "world", o.ref); return o.line; }
+    if (tp.kind === "own") { const o = topTopic(w, { seen: [tp.key] }, n, (t) => t.kind === "own"); if (!o) return "그게 다예요. 재미없죠?"; logTalk(w, n.id, "own", o.ref); if (o.like) (EX(w).likes = EX(w).likes || {})[n.id] = o.like; return o.line; }
     if (tp.kind === "self") return tp.mood === "joy" ? "다 덕분이죠. 고마운 사람이 많아요." : "그냥… 그렇게 됐어요.";
     return detailLine(w, n, tp.mood, actor, target, e ? e.kind : "");
   }
@@ -2694,6 +2764,8 @@
     if (news && !lead.some((o) => o.label === news.hook)) g.ask.push(O("무슨 소식 없어요?", "소문을 듣는다", () => openTopic(w, s, news)));
     const wt = tr !== "hostile" && topTopic(w, s, n, (t) => t.kind === "world");
     if (wt && !lead.some((o) => o.label === wt.hook)) g.ask.push(O(wt.hook, "나라 · 전쟁 · 왕", () => openTopic(w, s, wt)));
+    const mine = acq && topTopic(w, s, n, (t) => t.kind === "own");
+    if (mine && !lead.some((o) => o.label === mine.hook)) g.ask.push(O(mine.hook, "그 사람에 대해 듣는다", () => openTopic(w, s, mine)));
     if (adult && n.dream && !knowsDream(w, n) && !saidToday(w, n.id, "dream")) g.ask.push(O("꿈이 뭐예요?", "그 사람이 바라는 삶을 듣는다", () => { logTalk(w, n.id, "dream"); askDream(w, s); }));
     if (acq) g.ask.push(O("…에 대해 물어볼게요", "누군가에 대해 묻는다", () => askMenu(w, s)));
     // 주고받기
@@ -3202,7 +3274,7 @@
   }
   /* 소식의 성격: wrong 누가 잘못한 일 · woe 누가 겪은 불행 · joy 기쁜 일 · news 그냥 소식 */
   const WRONG = new Set(["theft", "murder", "assault", "quarrel", "duel", "revenge", "counter", "gossip", "caught", "arrest", "exile", "stood_up", "bandits_won", "tribute_refused", "provoke", "spell_misuse", "promise_broken", "purse_kept"]);
-  const WOE = new Set(["death", "fallen", "burial", "plague", "raid", "storm_warn", "drive", "aim", "fall", "ill", "injury", "rejected", "drought", "road_trouble", "theft_unknown", "realm_famine", "bandit_raid", "bandit_warn", "bandits_robbed", "dream_lost", "food_worry", "war_start", "enemy_dead", "give_up"]);
+  const WOE = new Set(["death", "fallen", "burial", "plague", "raid", "storm_warn", "drive", "aim", "fall", "ill", "injury", "rejected", "drought", "road_trouble", "theft_unknown", "realm_famine", "bandit_raid", "bandit_warn", "bandits_robbed", "dream_lost", "food_worry", "war_start", "enemy_dead", "give_up", "divorce"]);
   const JOY = new Set(["marriage", "engaged", "birth", "lovers", "victory", "friendship", "gift", "help", "masterwork", "career", "dream_done", "build_done", "apprentice_done", "reconcile", "forgive", "treasure", "discovery", "harvest", "return", "crowned", "truce", "learn", "bandits_beaten", "deed", "support", "care", "festival", "town_festival", "liberation", "quest", "contest", "fish_lord", "promise_kept", "date"]);
   function newsKind(e) { if (WRONG.has(e.kind)) return "wrong"; if (WOE.has(e.kind)) return "woe"; if (JOY.has(e.kind)) return "joy"; return (e.sent || 0) <= -3 ? "woe" : (e.sent || 0) >= 3 ? "joy" : "news"; }
   /** '자세히'에 원인 사건이 없을 때: 소식의 성격과 그 사람에 대한 마음에 맞게 */
@@ -3265,7 +3337,7 @@
   // ---- 선물
   const PREF_JOB = new Proxy({}, { get: (_, id) => A.JOBS[id] && A.JOBS[id].likes });
   function pref(w, n, item) {
-    if (PREF_JOB[n.job] === item) return "love";
+    if (PREF_JOB[n.job] === item || ((G.ITEMS[item] || {}).food && A.tasty(n, item))) return "love";
     const r = (Math.imul(n.id + 7, 2654435761) ^ [...item].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) >>> 0;
     const v = (r % 100) / 100;
     if (["strawberry", "meal", "potion"].includes(item) && v < 0.5) return "love";
@@ -3894,7 +3966,7 @@
     return out.sort((a, b) => b.e.imp - a.e.imp || b.e.day - a.e.day).slice(0, n);
   }
 
-  const Story = { onFair, feastWord, metAp, meetTalk, meetEnd, fishMate, onCatch, onBandits, boardIdeas, parley, boutEnd, roadPick, roadTalk, roadGone, rideMeet, comersDawn, ROAD_NAME, later, THREADS, threadDawn, threadTick, giveUp, settle, worldLines, dropSupply, supplyTick, engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, ORIGINS, originFriends, takeOrigin, startsOf, earlyVisits, storyTick, storyReport, checkAppts, apptMission, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
+  const Story = { openTopic, onFair, feastWord, metAp, meetTalk, meetEnd, fishMate, onCatch, onBandits, boardIdeas, parley, boutEnd, roadPick, roadTalk, roadGone, rideMeet, comersDawn, ROAD_NAME, later, THREADS, threadDawn, threadTick, giveUp, settle, worldLines, dropSupply, supplyTick, engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, ORIGINS, originFriends, takeOrigin, startsOf, earlyVisits, storyTick, storyReport, checkAppts, apptMission, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
     onKill, onItem, onWork, onHitNPC, onArrest, onEnterTown, talk, toMenu, findOpt, talksOf, topicsOf, talky, valueOf, repOf, repGroups, endTalk, tone, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
     onEpisode: null, onOpenTalk: null, onMission: null };
   root.Story = Story;

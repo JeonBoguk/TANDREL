@@ -152,7 +152,7 @@
       { id: "book_storm", w: 0.35, where: ["ruin", "waste"] }, { id: "book_shadow", w: 0.35, where: ["waste"] },
     ],
     jobs: [
-      { id: "mage", name: "마법사", income: [2.0, 5.5], entry_cost: 30, weight: 0.15, start_text: "마탑의 마법사가 되었다", workplace: "temple", tower: true, /* 처음 고르는 직업이 아니다: 마탑에서만 된다. 마을에서는 신전 곁방에서 일한다 */
+      { id: "mage", name: "마법사", income: [2.0, 5.5], entry_cost: 30, weight: 0.15, start_text: "마탑의 마법사가 되었다", talk: "주문보다 숨 쉬는 게 먼저예요. 숨이 엉키면 불씨도 엉켜요.", says: ["마법은 쓰는 것보다 참는 게 어려워요.", "비 오는 날엔 손끝이 저려요. 번개가 가까이 있어서요."], workplace: "temple", tower: true, /* 처음 고르는 직업이 아니다: 마탑에서만 된다. 마을에서는 신전 곁방에서 일한다 */
         color: "#8a6ad8", icon: "🔮", teaches: ["letters"], exp: [["magic", "light"], ["knowledge", "star"]], look: { hat: "cap", apron: "#5a4a8a", prop: "staff" },
         skill: { name: "주문", hint: "익힌 마법 가운데 고른 속성을 부린다" } },
     ],

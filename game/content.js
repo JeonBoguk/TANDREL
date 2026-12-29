@@ -105,15 +105,16 @@
     // ------------------------------------------------------------ 새 직업: 요리사
     jobs: [
       // 일손: 새로 온 사람이 아직 제 일을 정하기 전. 여러 일을 거들어 보고 고른다 (주민은 갖지 않는다, 직업 목록에도 나오지 않는다)
-      { id: "hand", name: "일손", hidden: true, income: [0.8, 2.2], entry_cost: 0, weight: 0, start_text: "마을 일손이 되었다", color: "#9a8a70", icon: "🧺", workplace: "guild", teaches: [] },
+      { id: "hand", name: "일손", hidden: true, income: [0.8, 2.2], entry_cost: 0, weight: 0, start_text: "마을 일손이 되었다", color: "#9a8a70", icon: "🧺", workplace: "guild", teaches: [],
+        talk: "남의 일터에서 배우는 게 제일 빨라요.", says: ["언젠가는 제 간판을 걸 거예요.", "시키는 일만 해도 하루가 다 가요."] },
       /* 재봉사 (docs/TAILOR.md): 마을마다 재봉 가게에 하나. 도안 그리기는 재봉사만 한다. 아니면 돈을 내고 제작을 맡긴다 */
       /* 목동 (docs/RANCH.md 7): 공동 우리가 있는 마을마다 하나. 가축을 먹이고 거두며, 농부처럼 마을 곳간을 채우되 철을 타지 않는다 */
       { id: "herder", name: "목동", income: [1.2, 3], food: 2, entry_cost: 10, weight: 0, start_text: "목동이 되었다", color: "#7a8a4a", icon: "🐑", workplace: "ranch", own: "plot",   /* 빌리는 일터는 밭: 우리로 고쳐 제 가축을 기른다 (docs/RANCH.md 8) */
         look: { hat: "felt" }, skill: { name: "가축 부르기", hint: "공동 우리의 가축을 돌본다" }, exp: [["care", "beast"], ["nature", "beast"]],
-        likes: "fiber", ask: ["fiber", 6, "여물로 쓸 풀섬유가 모자라요."], talk: "누렁이는 아침마다 제 발소리를 먼저 알아요. 문만 잘 닫아 주세요.", teaches: ["husbandry"] },
+        likes: "fiber", ask: ["fiber", 6, "여물로 쓸 풀섬유가 모자라요."], says: ["소는 서두르는 사람을 싫어해요. 천천히 걸어 보세요.", "젖 짜는 손은 따뜻해야 해요. 겨울엔 입김부터 불죠."], talk: "누렁이는 아침마다 제 발소리를 먼저 알아요. 문만 잘 닫아 주세요.", teaches: ["husbandry"] },
       { id: "tailor", name: "재봉사", income: [1.8, 4], entry_cost: 40, weight: 0, start_text: "재봉 가게를 열었다", color: "#9a7ac0", icon: "🧵", workplace: "tailor",
         look: { apron: "#8a6aa8" }, skill: { name: "도안 그리기", hint: "재봉 가게 베틀 앞에서 흰 옷 틀에 무늬를 찍는다" },
-        likes: "yarn", ask: ["yarn", 2, "털실이 모자라요. 겨울 옷을 지어야 해요."], talk: "바늘 끝만 보다 보니 눈이 침침해요. 그래도 새 무늬가 떠오르면 잠이 안 와요.", teaches: ["weaving"] },
+        likes: "yarn", ask: ["yarn", 2, "털실이 모자라요. 겨울 옷을 지어야 해요."], says: ["옷을 보면 무슨 일을 하는 사람인지 다 보여요.", "소매는 늘 일하는 팔에 맞춰요."], talk: "바늘 끝만 보다 보니 눈이 침침해요. 그래도 새 무늬가 떠오르면 잠이 안 와요.", teaches: ["weaving"] },
       { id: "cook", name: "요리사", income: [1.8, 4.5], entry_cost: 30, weight: 0.8, start_text: "작은 식당을 차렸다",
         color: "#d9534f", icon: "🍳", workplace: "tavern",
         skill: { name: "솜씨 좋은 요리", hint: "먹을거리 2개로 특선 요리를 만든다. 사람에게 쓰면 대접한다",
@@ -135,7 +136,7 @@
             return out(`${jo([...new Set(used)].join("·"), "으로/로")} 김이 모락모락 나는 특선 요리를 만들었다.`, 40, 6);
           } },
         likes: "dish", ask: ["milk", 2, "우유가 떨어졌어요. 스튜에 넣어야 하는데."],   /* 목축 (docs/RANCH.md 6): 예전엔 버섯 4 */
-        talk: { 봄: "봄나물이 올라오면 국물이 달라져요. 손님들이 금방 알아채요.", 여름: "더울 땐 시원한 걸 찾죠. 딸기를 얹은 디저트가 잘 나가요.", 가을: "가을은 요리사의 계절이에요. 호박 수프 냄새 맡아 봤어요?", 겨울: "추운 날엔 다들 스튜를 찾아요. 고기가 늘 모자라요." } },
+        says: ["간은 마지막에 봐요. 서두르면 짜지거든요.", "빈 그릇이 돌아오면 그날 일은 잘된 거예요."], talk: { 봄: "봄나물이 올라오면 국물이 달라져요. 손님들이 금방 알아채요.", 여름: "더울 땐 시원한 걸 찾죠. 딸기를 얹은 디저트가 잘 나가요.", 가을: "가을은 요리사의 계절이에요. 호박 수프 냄새 맡아 봤어요?", 겨울: "추운 날엔 다들 스튜를 찾아요. 고기가 늘 모자라요." } },
       // 옛 직업이 가르칠 수 있는 지식 (같은 id면 기존 정의에 덧붙는다)
       { id: "farmer", teaches: ["farming", "farming_tools", "weaving"] }, { id: "blacksmith", teaches: ["farming_tools", "woodwork", "smithing"] },
       // 일에서 쌓이는 경험 [분야, 대상] — 깊어지면 그 분야 × 대상의 새 지식이 이 세계에 생긴다 (engine experienceBirth)
@@ -152,20 +153,20 @@
         skill: { name: "손보기", hint: "사람에게 쓰면 집을 손봐 주고 금화를 받는다",
           use(api) { const { p, npc, out } = api; if (!npc) return "손봐 줄 집의 주인에게 써야 한다."; api.adjust(npc, p.id, 5); p.gold += 5; return out(`${npc.name}의 삐걱대는 문을 고쳐 주고 금화 5닢을 받았다.`, 40, 8); } },
         likes: "wood", ask: ["wood", 6, "지붕을 고쳐야 하는데 나무가 모자라요."],
-        talk: "요즘은 짓겠다는 집이 끝도 없어요. 좋은 나무만 있으면 뭐든 지어 드리죠." },
+        says: ["집은 지붕보다 바닥이에요. 바닥이 기울면 다 기울어요.", "제가 지은 집 앞을 지날 땐 꼭 한 번 쳐다봐요."], talk: "요즘은 짓겠다는 집이 끝도 없어요. 좋은 나무만 있으면 뭐든 지어 드리죠." },
       { id: "courier", name: "우편배달부", income: [1.5, 3.5], entry_cost: 10, weight: 0.5, color: "#3a7a5a", icon: "✉️", workplace: "inn", look: { hat: "cap" },
         emerge: { demand: (w) => A.recent(w, ["travel"], 60) / 16 + (Object.keys(w.towns).length >= 8 ? 1 : 0),
           text: (n, w, old) => `마을을 떠나 흩어져 사는 사람이 늘자, ${jo(n.name, "이/가")} 편지를 모아 마을 사이를 오가기 시작했다. 이 세계 최초의 우편배달부다` },
         likes: "bread", ask: ["bread", 2, "먼 길을 가는데 먹을 게 없네요."],
-        talk: "어느 마을에 누가 이사 갔는지는 제가 제일 잘 알아요." },
+        says: ["편지 속은 몰라도 받는 얼굴만 보면 알아요.", "신발이 한 철을 못 버텨요."], talk: "어느 마을에 누가 이사 갔는지는 제가 제일 잘 알아요." },
       { id: "mercenary", name: "용병", income: [0.5, 8.0], entry_cost: 0, weight: 0.5, fighter: true, risk: 0.01, color: "#5a4a6a", icon: "⚔️", workplace: "tavern", look: { hat: "bandana" },
         emerge: { demand: (w) => A.recent(w, ["bandits", "raid"], 240) / 3, fit: (n) => n.traits.bravery > 0.5,
           text: (n, w, old) => `${w.war.active ? "산적과 마왕군이" : "산적이"} 잦아지자, ${jo(n.name, "이/가")} 돈을 받고 마을을 지켜 주겠다며 칼을 팔기 시작했다. 사람들은 ${jo(n.name, "을/를")} ‘용병’이라 불렀다` },
-        likes: "meat", ask: ["hide", 2, "갑옷을 덧댈 가죽이 필요해."], talk: "돈만 주면 지켜 주지. 산적이든 늑대든." },
+        likes: "meat", ask: ["hide", 2, "갑옷을 덧댈 가죽이 필요해."], says: ["칼을 안 뽑고 끝나는 날이 제일 남는 장사예요.", "싸움 얘기는 술값을 내면 해 줄게요."], talk: "돈만 주면 지켜 주지. 산적이든 늑대든." },
       { id: "doctor", name: "의사", income: [3.0, 6.0], entry_cost: 60, weight: 0.4, healer: true, color: "#e8f0f0", icon: "🩺", workplace: "temple", look: { hat: "cap", trim: "#c04040" },
         needKnow: "medicine", emerge: { demand: (w) => A.recent(w, ["plague"], 360) + (w.alive().some((n) => A.knows(n, "medicine")) ? 1 : 0), know: "medicine", fit: (n) => n.traits.kindness > 0.4,
           text: (n, w, old) => `‘의술’을 익힌 ${jo(n.name, "이/가")} 기도만으로는 사람을 살릴 수 없다며, 병을 고치는 ‘의사’의 길을 처음 열었다` }, teaches: ["medicine", "herbal"],
-        likes: "herb", ask: ["herb", 5, "약을 지을 약초가 모자라요."], talk: "병은 신의 벌이 아니에요. 원인이 있어요." },
+        likes: "herb", ask: ["herb", 5, "약을 지을 약초가 모자라요."], says: ["아프기 전에 오는 사람은 없어요. 그게 제일 답답하죠.", "손부터 씻어요. 그것만 해도 반은 살아요."], talk: "병은 신의 벌이 아니에요. 원인이 있어요." },
     ],
     items: {
       dish: { name: "특선 요리", icon: "🥘", food: 6, energy: 35, sell: 18 },
@@ -558,11 +559,11 @@
     // ------------------------------------------------------------ 처음엔 없는 종족
     /* mix: 두 종족 사이에서 처음 태어나는 순간 이 세계에 생긴다.  hidden: 어떤 계기(접촉 사건)가 있어야 나타난다. */
     races: [
-      { id: "halfelf", name: "하프엘프", mix: ["human", "elf"], lifespan: [120, 180], adultAge: 22, market: 8, magic: 0.55, traits: { kindness: 0.05, ambition: 0.05 },
+      { id: "halfelf", name: "하프엘프", mix: ["human", "elf"], lifespan: [120, 180], adultAge: 22, gifts: ["language", "art"], tastes: ["berry", "wheat"], haunts: ["hill"], court: 4, market: 8, magic: 0.55, traits: { kindness: 0.05, ambition: 0.05 },
         look: { skin: ["#f6dcc4", "#eecaa8"], ears: "long", hair: ["#d9b25a", "#7a4a26", "#e8e0c8", "#3b2a1e"] },
         bornText: "엘프의 귀와 인간의 눈빛을 가진 아이였다",
         names: ["엘리안", "카엘", "세린", "아르딘", "미렌", "티엘", "로엔", "아셀", "다린", "에스텔", "하린", "이안", "카밀", "루엔", "노아", "페린느", "시리안", "타미르", "유리엘", "제이든"] },
-      { id: "dragonkin", name: "용족", hidden: true, knows: ["dragon_tongue"], lifespan: [300, 500], adultAge: 40, market: 9, magic: 0.7, traits: { bravery: 0.25, ambition: 0.15, kindness: -0.05 },
+      { id: "dragonkin", name: "용족", hidden: true, knows: ["dragon_tongue"], lifespan: [300, 500], adultAge: 40, gifts: ["magic", "body"], tastes: ["meat"], haunts: ["hill"], court: 10, market: 9, magic: 0.7, traits: { bravery: 0.25, ambition: 0.15, kindness: -0.05 },
         look: { skin: ["#8cc0a0", "#d0906a", "#9aa8e0", "#c8b06a"], horns: "#efe4c8", tail: true, hair: ["#2a3a4a", "#5a2a2a", "#e8e0d0", "#2a4a3a"] },
         names: ["바르크", "이그니아", "쇼르", "타라크", "벨루즈", "카이락", "오르샤", "드라엔", "아즈로", "크세나", "파르나", "그라울", "이르민", "나자르", "라무스", "실카르", "우르사", "베르칸", "야그나", "조하르"] },
     ],
@@ -710,7 +711,7 @@
     eventKinds: {
       festival: "마을 소식", caravan: "살림·장사", plague: "사건·사고", plague_heal: "사람들", bandits: "사건·사고", bandits_beaten: "사건·사고", bandits_won: "사건·사고", bandit_warn: "사건·사고", bandit_raid: "사건·사고", bandits_robbed: "사건·사고",
       renovate: "살림·장사", renovate_done: "사람들", discovery: "사람들", learn: "사람들", independence: "전황", race_born: "사람들", contact: "전황",
-      dream_done: "사람들", dream_lost: "사람들", dream_start: "사람들", feast: "사람들",
+      dream_done: "사람들", divorce: "사람들", dream_lost: "사람들", dream_start: "사람들", feast: "사람들",
       engaged: "사람들", burial: "사람들", rite_off: "사람들", build_start: "마을 소식", build_done: "마을 소식", town_dev: "마을 소식", herd_lost: "사건·사고", herd_born: "마을 소식", apprentice_done: "사람들",
       ill: "사람들", care: "사람들", retire: "사람들", support: "사람들", estate: "살림·장사",
       ties: "전황", border_clash: "전황", envoy: "전황", natwar_start: "전황", conquest: "전황", natwar_repelled: "전황", natwar_peace: "전황", natwar_truce: "전황", old_days: "전황", post_taken: "전황", refuge: "전황", supply: "전황", truce_refused: "전황", lord_watch: "전황", mediate: "전황", skirmish: "전황", served: "사람들", dodge: "사람들", desert: "사람들", chief: "마을 소식",

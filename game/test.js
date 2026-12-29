@@ -2766,9 +2766,9 @@
       const cook = W.alive().find((n) => n.town === p.town && n.controller !== "player" && A.isAdult(n));
       t.check(A._.mixCopy(W, cook, wk) === null, "내가 찾아낸 짝이 없으면 따라 하지 않는다");
       e.mixed = { [`${wk.id}:mushroom`]: out, [`${wk.id}:herb|early`]: "bitter_soup" };
-      let got = []; for (let i = 0; i < 40; i++) got.push(A._.mixCopy(W, cook, wk));
+      let got = []; for (let i = 0; i < 400; i++) got.push(A._.mixCopy(W, cook, wk));
       const c = got.filter((x) => x === out).length;
-      t.check(c > 3 && c < 25 && !got.includes("bitter_soup"), `열에 셋쯤 좋은 짝만 따라 짓는다 (${c}/40)`);
+      t.check(c > 80 && c < 160 && !got.includes("bitter_soup"), `열에 셋쯤 좋은 짝만 따라 짓는다 (${c}/400)`);
       t.check(W.events.filter((x) => x && x.kind === "dish_copy").length === 1, "처음 내놓은 날만 소식 한 줄");
       const far = W.alive().find((n) => n.town !== p.town && n.town !== p.home && n.controller !== "player");
       t.check(!far || A._.mixCopy(W, far, wk) === null, "다른 마을 요리사는 아직 모른다");
@@ -5089,7 +5089,7 @@
       const W = t.w, smith = W.spawn(t.town(), { race: "human", job: "blacksmith", ageYears: 30 });
       t.check(A.knows(smith, "woodwork") && A.knows(smith, "farming_tools"), "대장장이는 목공·농기구 만들기를 안다");
       t.check(smith.skills.woodwork.from === "job", "직업으로 익힌 기술은 출처가 직업이다 (소문처럼 퍼지지 않음)");
-      A.setJob(smith, "merchant");
+      A.setJob(smith, "merchant"); smith.gift = { up: "magic", low: "language" };   /* 짜기에는 소질도 서투름도 없는 사람 */
       t.check(A.knows(smith, "woodwork") && A.knows(smith, "weaving"), "상인이 되어도 목공을 잊지 않고, 짜기를 새로 익힌다");
       const before = A.mastery(smith);
       for (let i = 0; i < 130; i++) A._.rWork(smith, W);
@@ -5116,9 +5116,9 @@
       t.check(!A.isAdult(kid) && A.adultAge("elf") === 30, "스무 살 엘프는 아직 아이다");
       kid.age_days = 30 * A.DPY - 1; G.tick(t.w, 48 * 60); // 오늘 태어난 아이는 내일부터 차례가 온다
       t.check(A.isAdult(kid) && W.lifeOf(kid.id).some((e) => e.kind === "adulthood"), "서른 살이 되자 어른이 되었다");
-      // 옛 저장(v6): 외형·혈통 없음 → 예전 계산과 같은 외형, 예전 규칙(16살)대로 어른
+      // 옛 저장(v6): 외형·혈통 없음 → 예전 계산과 같은 외형, 예전 규칙(열여덟)대로 어른
       const d = JSON.parse(W.serialize()); for (const n of d.npcs) { delete n.look; delete n.heritage; delete n.grown; delete n.birthplace; delete n.culture; } d.version = 6;
-      const w2 = A.World.deserialize(d), x = w2.npcs.find((n) => n.race === "elf" && A.age(n) >= 16 && A.age(n) < 30);
+      const w2 = A.World.deserialize(d), x = w2.npcs.find((n) => n.race === "elf" && A.age(n) >= 18 && A.age(n) < 30);
       t.check(w2.npcs.every((n, i) => n.look.skin === A.makeLook(W.npcs[i]).skin || n.parents.length), "옛 주민의 얼굴이 바뀌지 않는다");
       if (x) t.check(A.isAdult(x), `옛 저장의 ${A.age(x)}살 엘프는 그대로 어른`);
     } },
@@ -5566,6 +5566,45 @@
       /* 내가 안 나간 종목은 이튿날 새벽 주민끼리 가린다 */
       const o = Object.values(W.towns).find((x) => x.id !== town && x.fair && x.fair.day === W.day); p.hunger = 0; A.advance(W, 1440 - W.clock); t.check(!G.fairs(W).length, "이튿날이면 소품을 치운다"); if (o) t.check(Object.keys(o.champ || {}).length >= 1, `${o.name} 으뜸: ${Object.entries(o.champ || {}).map(([k, c]) => A.GAMES[k] + " " + W.npcs[c.id].name).join(", ")}`);
       W.player.outside = false;
+    } },
+    { id: "nature", name: "사람의 바탕 (docs/DIVERSITY.md 8장): 성격 대물림 · 소질 · 기분 · 입맛 · 헤어짐", run(t) {
+      const W = t.w, town = t.town(), mk = (o = {}) => W.spawn(town, { race: "human", job: "farmer", ageYears: 30, ...o }), sd = (a) => { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); };
+      /* 대물림: 다섯 대를 내려가도 성격의 폭이 줄지 않는다 */
+      let gen = Array.from({ length: 60 }, () => mk()); const T = ["greed", "kindness", "bravery", "ambition"], wide = (L) => T.reduce((s, k) => s + sd(L.map((n) => n.traits[k])), 0) / 4, w0 = wide(gen), first = gen;
+      for (let g = 0; g < 5; g++) gen = gen.map((n, i) => { const c = mk({ ageYears: 1 }); A._.takeAfter(c, [n, gen[(i * 7 + 3) % gen.length]]); return c; });
+      t.check(wide(gen) > w0 * 0.8, `다섯 대 뒤 성격의 폭 ${w0.toFixed(2)} → ${wide(gen).toFixed(2)}`);
+      { const kid = mk({ ageYears: 1 }), pa = first[0], ma = first[1]; A._.takeAfter(kid, [pa, ma]); let same = 0; for (let i = 0; i < 40; i++) { const c = mk({ ageYears: 1 }); A._.takeAfter(c, [pa, ma]); if ([A.giftOf(pa).up, A.giftOf(ma).up].includes(A.giftOf(c).up)) same++; } t.check(same >= 15 && same < 40, `소질을 부모에게서 받은 아이 ${same}/40`); }
+      /* 소질: 맞는 일은 빨리 늘고, 일을 고를 때도 끌린다 */
+      { const a = mk(), J = A.JOBS.blacksmith, d = J.exp[0][0]; a.gift = { up: d, low: "body" }; const up = A._.leanTo(a, J); a.gift = { up: "body", low: d }; const low = A._.leanTo(a, J); t.check(up > low * 1.8, `타고난 사람이 대장일에 끌리는 정도 ${up.toFixed(2)}, 서툰 사람 ${low.toFixed(2)}`); }
+      /* 기분: 자고 나도 사람마다 제자리가 다르고, 힘든 일은 오래 낮춘다 */
+      const bases = first.map((n) => A.moodBase(n)); t.check(sd(bases) > 0.07, `평소 기분의 폭 ${sd(bases).toFixed(2)}`);
+      { const n = first[2], b0 = A.moodBase(n), x = first[3]; n.spouse = x.id; x.spouse = n.id; W.die(x, "병으로", { why: "ill" }); for (let i = 0; i < 6; i++) A.step(W); if (n.alive) t.check(A.moodBase(n) < b0 - 0.05, `짝을 잃으면 평소 기분이 ${b0.toFixed(2)} → ${A.moodBase(n).toFixed(2)}`); else t.note("재던 사람도 떠났다"); }
+      /* 입맛 */
+      { const n = mk(); n.taste = "potato"; t.check(A.tasty(n, "potato") && !A.tasty(n, "egg"), "좋아하는 재료가 든 음식을 안다"); t.check(new Set(first.map((x) => A.tasteOf(x))).size >= 6, `예순 사람의 입맛이 ${new Set(first.map((x) => A.tasteOf(x))).size}가지`); }
+      /* 헤어짐: 안 맞고 오래 차가우면 갈라서고, 사이가 좋으면 그대로다. 아이는 따르는 쪽과 산다 */
+      const pair = (k) => { const a = mk(), b = mk(); a.spouse = b.id; b.spouse = a.id; a.rel[b.id] = b.rel[a.id] = k; a.at_war = b.at_war = false; return [a, b]; }, cold = Array.from({ length: 12 }, () => pair(-40)), warm = Array.from({ length: 12 }, () => pair(90));
+      for (const [a, b] of warm) b.traits = { ...a.traits }; const kid = mk({ ageYears: 4 }); { const [a, b] = cold[0]; kid.parents = [a.id, b.id]; a.children.push(kid.id); b.children.push(kid.id); kid.rel[a.id] = 90; kid.rel[b.id] = 20; }
+      const ev = A._.part(W, ...cold[0]); t.check(ev && ev.kind === "divorce" && cold[0].every((x) => x.spouse === null && x.parted) && kid.house === cold[0][0].house, `${ev && ev.text}`);
+      for (let i = 0; i < 90; i++) { for (const [a, b] of cold) if (a.spouse !== null) { a.rel[b.id] = Math.min(a.rel[b.id], 0); b.rel[a.id] = Math.min(b.rel[a.id], 0); } A._.coupleDay(W); }
+      const gone = cold.filter(([a]) => a.spouse === null).length, kept = warm.filter(([a]) => a.spouse !== null).length; t.check(gone >= 7 && kept === 12, `석 달: 차가운 열두 쌍 가운데 ${gone}쌍이 갈라서고, 다정한 열두 쌍은 ${kept}쌍이 그대로`);
+      const V = A.World.deserialize(W.serialize()), q = V.npcs[cold[0][0].id]; t.check(q.parted && q.parted.of === cold[0][1].id && JSON.stringify(A.giftOf(q)) === JSON.stringify(A.giftOf(cold[0][0])) && A.tasteOf(q) === A.tasteOf(cold[0][0]) && Math.abs(A.moodBase(q) - A.moodBase(cold[0][0])) < 1e-6, "저장하고 열어도 소질 · 입맛 · 평소 기분 · 헤어진 일이 남는다");
+      /* 옷차림: 옷을 새로 할 때의 형편이 남는다 */
+      { const P = mk(), R = mk(); P.gold = 2; R.gold = 300; for (const m of W.alive()) if (m.job === "tailor") m.town = "x" + m.town; P.wear = R.wear = 3; for (const x of [P, R]) { x.at_war = false; x.trip = x.away = null; x.dress = 1; } A._.wearDay(W); for (const m of W.alive()) if (String(m.town).startsWith("x")) m.town = m.town.slice(1); t.check(P.dress === 0 && R.dress === 2, `형편이 다른 두 사람의 옷차림 ${P.dress} · ${R.dress}`); }
+      const cl = Object.keys(W.nations).map((k) => G.nationCloth(k)); t.check(cl.every((c) => /^#[0-9a-f]{6}$/.test(c)) && new Set(cl.slice(0, 3)).size === Math.min(3, cl.length), `나라마다 옷 빛깔이 다르다 (${cl.slice(0, 3).join(" · ")})`);
+    } },
+    { id: "ownwords", name: "말 (docs/DIVERSITY.md E13): 함께 겪은 일 · 겨레 · 직업 · 제 이야기", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = t.town(), mk = (o = {}) => { const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 30, ...o }); n.rel[p.id] = 30; (e.met = e.met || {})[n.id] = W.day - 5; n.traits = { greed: 0.4, kindness: 0.7, bravery: 0.5, ambition: 0.4 }; return n; }, npc = (s) => s.lines.filter((l) => l.who === "npc").map((l) => l.text).join(" ");
+      S.onEpisode = null; W.clock = 300;
+      /* 같은 사람에게 여러 번 말을 걸어도, 겨레가 달라도 첫마디가 다르다 */
+      const hi = (n, k) => { const out = new Set(); for (let i = 0; i < k; i++) { const s = S.talk(W, n.id, "talk"); out.add(npc(s)); S.endTalk(W, s); } return out; };
+      const a = hi(mk(), 14), d = hi(mk({ race: "dwarf" }), 14); t.check(a.size >= 4 && d.size >= 4, `열네 번 가운데 서로 다른 첫마디 ${a.size} · ${d.size}가지`); t.check(![...a, ...d].some((x) => /undefined|NaN|\{/.test(x)), [...d].slice(0, 2).join(" / "));
+      /* 도와준 일을 먼저 꺼낸다 */
+      { const n = mk(), ev = W.record("help", "도왔다", { actor: p.id, target: n.id, town, imp: 3, wr: 0 }); W.remember(n, ev, true); let hit = ""; for (let i = 0; i < 25 && !hit; i++) { const s = S.talk(W, n.id, "talk"); if (/고마웠어요/.test(npc(s))) hit = npc(s); S.endTalk(W, s); } t.check(hit, `도와준 사람의 인사: ${hit}`); let twice = 0; for (let i = 0; i < 25; i++) { const s = S.talk(W, n.id, "talk"); if (/지난번엔 정말 고마웠어요/.test(npc(s))) twice++; S.endTalk(W, s); } t.check(!twice, "같은 인사를 두 번 하지 않는다"); }
+      /* 입맛을 들으면 적어 두고, 그것을 선물하면 무척 기뻐한다 */
+      { const n = mk(); n.taste = "potato"; const T = S.topicsOf(W, n).filter((x) => x.kind === "own"), q = T.find((x) => x.like); t.check(T.length >= 3 && q && /감자/.test(q.line), T.map((x) => x.line).join(" / ")); const s = S.talk(W, n.id, "talk"); S.openTopic(W, s, q); t.check((e.likes || {})[n.id] === "potato" && S.pref(W, n, "potato") === "love", "감자를 좋아한다고 들었고, 감자를 받으면 기뻐한다"); S.endTalk(W, s); }
+      { const kid = mk({ ageYears: 9 }); t.check(!S.topicsOf(W, kid).some((x) => x.kind === "own"), "아이는 어른의 신세 이야기를 하지 않는다"); }
+      /* 어느 직업이든 할 말이 셋은 있다 */
+      const few = Object.values(A.JOBS).filter((J) => !J.gen && !J.hidden && 1 + (J.says || []).length < 3 && typeof J.talk !== "object").map((J) => J.name); t.check(!few.length, few.length ? `일 이야기가 모자란 직업: ${few.join(", ")}` : "직업마다 일 이야기가 셋은 있다");
     } },
   ];
 
