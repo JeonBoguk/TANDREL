@@ -230,12 +230,14 @@
   const moodBase = (n) => clamp(0.44 + lhash(faceNo(n), 14, 5) * 0.4 - (n.low || 0), 0.15, 0.9);
   /** 좋은 일이 있었다: 제자리보다 0.3 위까지, 가까울수록 천천히 오른다 */
   function lift(n, x) { const m = n.mood ?? moodBase(n), top = Math.min(1, moodBase(n) + 0.3); n.mood = Math.max(m, m + (top - m) * Math.min(1, x * 4)); }
+  /** 기분이 몸을 얼마나 움직이나 (0.85~1.15): 주민은 하루 일한 만큼에, 플레이어는 드는 기력에 걸린다 */
+  const vigor = (n) => 0.85 + 0.3 * (n.mood ?? moodBase(n));
   /** 겪은 일이 사람을 조금 바꾼다: [누구, 성격, 가는 쪽]. 한 해에 한 번, 남은 거리의 6푼 */
   const TURNS = { cheat: ["target", "kindness", 0], theft: ["target", "kindness", 0], insult: ["target", "kindness", 0], promise_broken: ["target", "kindness", 0], help: ["target", "kindness", 1], care: ["target", "kindness", 1], cure: ["target", "kindness", 1], debt_forgiven: ["target", "kindness", 1],
     bandits_beaten: ["actor", "bravery", 1], bandits_won: ["target", "bravery", 0], duel: ["target", "bravery", 0], rejected: ["actor", "bravery", 0], debt_default: ["target", "greed", 1], bandits_robbed: ["target", "greed", 1], dream_done: ["actor", "ambition", 0], masterwork: ["actor", "ambition", 1] };
   function turnBy(w, kind, actor, target) {
     const T = TURNS[kind], n = T && w.npcs[T[0] === "actor" ? actor : target];
-    if (!n || !n.alive || n.controller === "player" || w.day - (n.turned ?? -1e9) < DPY) return;
+    if (!n || !n.alive || w.day - (n.turned ?? -1e9) < DPY) return;
     n.turned = w.day; n.traits[T[1]] += (T[2] - n.traits[T[1]]) * 0.06;
   }
   /** 기술에 경험을 더한다. 익히는 중(lv 0)이면 need에 이르렀을 때 안다(true를 돌려줌) */
@@ -801,7 +803,7 @@
       n.alive = false; n.death_day = this.day; n.death_cause = how; n.death_why = why || (killer !== null ? "murder" : "unknown");
       const fam = family(n);
       const mourners = this.alive().filter((m) => opinion(m, n.id) >= 50 || fam.has(m.id)).map((m) => m.id);
-      if (n.controller !== "player") mourn(this, n); // 가족의 슬픔 (배우자 기록이 지워지기 전에)
+      mourn(this, n); // 가족의 슬픔 (배우자 기록이 지워지기 전에)
       if (n.spouse !== null && this.npcs[n.spouse].alive) { const s = this.npcs[n.spouse]; s.spouse = null; s.flags.add("widowed"); s.lateSpouse = n.id; }
       if (n.fame >= 10) imp = Math.max(imp, 7);
       const ev = this.record(kind, `${jo(n.name, "이/가")} ${how} 세상을 떠났다`,
@@ -1392,24 +1394,36 @@
   function coupleDay(w) {
     for (const n of w.alive()) {
       const m = n.spouse !== null && n.id < n.spouse ? w.npcs[n.spouse] : null;
-      if (!m || !m.alive || m.town !== n.town || [n, m].some((x) => x.controller === "player" || x.at_war || x.grief || x.trip || x.away)) continue;
-      const rub = clash(n, m) ** 2 * 0.3 + (strapped(w, n) || strapped(w, m) ? 0.02 : 0) + Math.max(0, 1 - (n.mood ?? 0.6) - (m.mood ?? 0.6)) * 0.05;
-      if (w.rng.next() < rub) {
+      if (!m || !m.alive || m.town !== n.town || [n, m].some((x) => x.at_war || x.grief || x.trip || x.away)) continue;
+      const you = [n, m].find((x) => x.controller === "player"), x = you === n ? m : n;   /* 플레이어 부부도 같은 규칙. 다만 다툼과 이별은 짝(x)이 찾아와 말로 한다 (story.js sulkTalk · partTalk) */
+      if (you && withPlayer(w, x)) { adjust(x, you.id, 1); adjust(you, x.id, 1); }   /* 한집에서 보낸 하루: 주민 부부가 쉬는 시간을 함께 보내 드는 정만큼 */
+      const R = { clash: clash(n, m) ** 2 * 0.3, poor: strapped(w, n) || strapped(w, m) ? 0.02 : 0, low: Math.max(0, 1 - (n.mood ?? 0.6) - (m.mood ?? 0.6)) * 0.05 };
+      if (w.rng.next() < R.clash + R.poor + R.low) {
         const d = w.rng.uniform(6, 18) * (1.4 - (n.traits.kindness + m.traits.kindness) / 2); adjust(n, m.id, -d); adjust(m, n.id, -d);
-        if (w.rng.next() < 0.1) w.record("quarrel", `${n.name}${jo(n.name, "과/와").slice(n.name.length)} ${m.name} 부부가 크게 다퉜다`, { actor: n.id, target: m.id, town: n.town, imp: 2, sent: -2, wr: 0.15, data: { why: "home" } });
+        if (you) x.sulk = { day: w.day, why: w.rng.choices(Object.keys(R), Object.values(R)) };
+        else if (w.rng.next() < 0.1) w.record("quarrel", `${n.name}${jo(n.name, "과/와").slice(n.name.length)} ${m.name} 부부가 크게 다퉜다`, { actor: n.id, target: m.id, town: n.town, imp: 2, sent: -2, wr: 0.15, data: { why: "home" } });
       }
-      const warm = Math.min(opinion(n, m.id), opinion(m, n.id));
-      if (warm >= 20) { if (n.cold) n.cold = 0; } else if ((n.cold = (n.cold || 0) + 1) > 15 && w.rng.next() < 0.03) part(w, n, m);
+      const warm = you ? opinion(x, you.id) : Math.min(opinion(n, m.id), opinion(m, n.id));   /* 플레이어의 마음은 플레이어가 정한다 */
+      if (warm >= 20) { if (n.cold) n.cold = 0; } else if ((n.cold = (n.cold || 0) + 1) > 15 && w.rng.next() < 0.03) { if (you) x.leave = x.leave || { day: w.day, why: "cold" }; else part(w, n, m); }
+    }
+    leaveDay(w);
+  }
+  /** 플레이어와 헤어지기로 마음먹은 짝(leave)은 이레 안에 찾아와 말한다. 끝내 못 만나면 그대로 떠나고, 그사이 정이 돌아오면 마음을 접는다 */
+  function leaveDay(w) {
+    const p = w.player; if (!p || !p.alive) return;
+    for (const x of [p.spouse, p.lover].map((i) => w.npcs[i ?? -1]).filter((x) => x && x.leave)) {
+      if (x.leave.why === "cold" && opinion(x, p.id) >= 30) delete x.leave;
+      else if (w.day - x.leave.day > 7 && !x.at_war) x.spouse === p.id ? part(w, x, p) : breakUp(w, x, p, x.leave.why);
     }
   }
-  /** 갈라선다: 집 주인이 남고 다른 쪽이 나온다. 어린아이는 더 따르는 쪽과 산다 */
-  function part(w, n, m) {
-    const a = w.assets[n.house], go = a && a.owner === n.id ? m : n, stay = go === n ? m : n, old = go.house;
-    n.spouse = m.spouse = null; n.cold = 0;
+  /** 갈라선다: 집 주인이 남고 다른 쪽이 나온다. 어린아이는 더 따르는 쪽과 산다. said: 다툼 없이 말로 끝냈다 */
+  function part(w, n, m, said) {
+    const you = [n, m].find((x) => x.controller === "player"), a = w.assets[n.house], go = you ? (you === n ? m : n) : a && a.owner === n.id ? m : n, stay = go === n ? m : n, old = go.house, roomed = you && withPlayer(w, go);
+    n.spouse = m.spouse = null; n.cold = m.cold = 0; for (const x of [n, m]) { delete x.sulk; delete x.leave; delete x.held; delete x.wish; }
     for (const [x, y] of [[n, m], [m, n]]) { x.parted = { of: y.id, day: w.day }; x.mood = Math.min(x.mood ?? 0.6, 0.3); if (x.traits.kindness >= 0.5) x.rel[y.id] = clamp(opinion(x, y.id), 5, 30); else adjust(x, y.id, -20); }
-    const to = go.house === stay.house ? pickHouse(w, go.town, old) : null; if (to) settleIn(w, go, to);
-    for (const c of n.children.map((id) => w.npcs[id])) if (c && c.alive && !isAdult(c) && m.children.includes(c.id)) { c.mood = 0.3; if (go.house && opinion(c, go.id) > opinion(c, stay.id)) settleIn(w, c, go.house); }
-    return w.record("divorce", `${jo(n.name, "과/와")} ${m.name} 부부가 오랜 다툼 끝에 갈라섰다${to ? `. ${jo(go.name, "이/가")} 집을 나왔다` : ""}`, { actor: go.id, target: stay.id, town: n.town, imp: 4, sent: -1, wr: 0.4, data: { went: go.id } });
+    const to = you ? roomed : go.house === stay.house ? pickHouse(w, go.town, old) : null; if (you) homeDay(w); else if (to) settleIn(w, go, to);
+    for (const c of n.children.map((id) => w.npcs[id])) if (c && c.alive && !isAdult(c) && m.children.includes(c.id)) { c.mood = 0.3; if (!you && go.house && opinion(c, go.id) > opinion(c, stay.id)) settleIn(w, c, go.house); }
+    return w.record("divorce", `${jo(n.name, "과/와")} ${m.name} 부부가 ${said ? "" : "오랜 다툼 끝에 "}갈라섰다${to ? `. ${jo(go.name, "이/가")} 집을 나왔다` : ""}`, { actor: go.id, target: stay.id, town: n.town, imp: 4, sent: -1, wr: 0.4, data: { went: go.id } });
   }
   const LOVE_SEEN = new Set(["lovers", "date", "gift", "cheat", "match_meet"]);
   /** 질투: n의 연인 · 마음에 둔 사람 z가 다른 x와 가까워진 일을 알면 x를 덜 좋아한다(친절이 낮을수록 크게). 많이 미워지면 다투거나 험담 */
@@ -1439,11 +1453,13 @@
   /** 헤어짐: 연인 사이가 20 밑이거나 연인보다 더 좋은 사람이 생기면 확률로 다툼 끝에 헤어진다. 그 뒤엔 성격대로 친구 · 원수 */
   function breakUp(w, n, l, why) {
     n.lover = null; l.lover = null;
+    const R = n.engaged && (w.rites || []).find((r) => r.id === n.engaged); if (R) { R.state = "off"; n.engaged = l.engaged = null; }   /* 잡아 둔 혼례도 거둔다 */
     for (const [x, y] of [[n, l], [l, n]]) {
+      delete x.leave; delete x.held;
       x.mood = Math.min(x.mood ?? 0.6, 0.3);
       if ((x.traits.kindness ?? 0.5) >= 0.5) x.rel[y.id] = clamp(opinion(x, y.id), 10, 35); else adjust(x, y.id, -25);
     }
-    return w.record("breakup", `${jo(n.name, "과/와")} ${jo(l.name, "이/가")} 다툰 끝에 헤어졌다`, { actor: n.id, target: l.id, town: n.town, imp: 3, sent: -2, wr: 0.3, data: { why } });
+    return w.record("breakup", why === "said" ? `${jo(n.name, "이/가")} ${l.name}에게 헤어지자고 했다` : `${jo(n.name, "과/와")} ${jo(l.name, "이/가")} 다툰 끝에 헤어졌다`, { actor: n.id, target: l.id, town: n.town, imp: 3, sent: -2, wr: 0.3, data: { why } });
   }
   /** 바람: 연인 · 짝이 있는 n이 다른 m에게 마음이 크면 몰래 만난다. 본 사람이 있으면 소문이 난다 */
   function cheatMeet(w, n, m) {
@@ -1462,26 +1478,29 @@
     const l = n.lover !== null && n.lover !== undefined ? w.npcs[n.lover] : null;
     if (l && l.alive) {
       const ol = opinion(n, l.id), more = Object.entries(n.rel).some(([k, v]) => +k !== l.id && v >= 55 && v > ol + 10 && w.npcs[+k] && w.npcs[+k].alive && !related(n, w.npcs[+k]));
-      if ((ol < 20 || more) && w.rng.next() < (ol < 20 ? 0.12 : 0.04)) { breakUp(w, n, l, ol < 20 ? "cold" : "other"); return; }
+      if ((ol < 20 || more) && w.rng.next() < (ol < 20 ? 0.12 : 0.04)) { const why = ol < 20 ? "cold" : "other"; if (l.controller === "player") n.leave = n.leave || { day: w.day, why }; else breakUp(w, n, l, why); return; }
     }
     if (((l && l.alive) || n.spouse !== null) && w.rng.next() < 0.015) cheatMeet(w, n, m);
   }
   /** 혼례를 올린다: 부부가 되고 한 집에 산다 */
   /** 혼례 반지 (11-2): 형편이 나은 쪽이 시장에서 반지(없으면 다듬은 보석)를 산다. 욕심이 적을수록 잘 산다. 못 사면 들꽃 */
   function weddingRing(w, n, m) {
-    const [a, b] = (n.gold || 0) >= (m.gold || 0) ? [n, m] : [m, n], T = w.towns[a.town];
+    const [a, b] = n.controller === "player" || (n.gold || 0) < (m.gold || 0) ? [m, n] : [n, m], T = w.towns[a.town];   /* 플레이어의 돈은 플레이어만 쓴다 */
     const will = w.rng.next() < 0.35 + 0.5 * (1 - ((a.traits || {}).greed ?? 0.5)), gid = will ? ["gem_ring", "gem"].find((x) => T && T.stock && T.stock[x] > 0) : null, ring = gid ? buyGoods(w, T, gid, a) : 0;   /* 반지가 없으면 다듬은 보석 */
-    const id = ring ? gid : "flower"; invAdd(b, id);
+    const id = ring ? gid : "flower"; if (b.controller === "player" && root.Game) root.Game.give(w, id, 1, "혼례에서 받기"); else invAdd(b, id);
     if (ring) w.record("ring", `${jo(a.name, "이/가")} 혼례에 ${gid === "gem_ring" ? "보석 반지를 끼워" : "다듬은 보석을 건네"} 주었다`, { actor: a.id, target: b.id, town: a.town, imp: 2, sent: 4, wr: 0.3, data: { id: gid, v: ring } });
   }
   function wed(w, n, m) {
-    if (n.controller === "player" || m.controller === "player") { n.spouse = m.id; m.spouse = n.id; n.lover = m.lover = null; n.engaged = m.engaged = null; adjust(n, m.id, 15); adjust(m, n.id, 15); return; }   // 031 플레이어 혼례: 집 · 마을은 그대로(예전 결혼과 같다)
-    if (m.town !== n.town && n.town !== locOf(n) && m.town === locOf(m)) [n, m] = [m, n]; // 혼례를 올리는 마을에 사는 쪽의 집으로
-    if (m.town !== n.town) { m.away = null; m.going = null; w.move(m, n.town, true); } // 다른 마을에 살던 짝은 이사 온다
+    const you = [n, m].find((x) => x.controller === "player");
+    if (you === m || (!you && m.town !== n.town && n.town !== locOf(n) && m.town === locOf(m))) [n, m] = [m, n]; // 혼례를 올리는 마을에 사는 쪽의 집으로. 플레이어의 짝은 플레이어의 집으로
+    const T = you ? (you.home = you.home || you.town) : n.town;
+    if (m.town !== T && !(you && (towered(m) || isRuler(w, m)))) { m.away = null; m.going = null; w.move(m, T, true); } // 다른 마을에 살던 짝은 이사 온다
     n.spouse = m.id; m.spouse = n.id; n.lover = m.lover = null; n.engaged = m.engaged = null; adjust(n, m.id, 15); adjust(m, n.id, 15);
     weddingRing(w, n, m);
+    if (you) return homeDay(w);
     const empty = hidsOf(w, n.town).map((h) => houseId(n.town, h)).find((id) => !houseResidents(w, id).length);
     if (empty && w.rng.next() < 0.7) { settleIn(w, n, empty); for (const c of n.children.map((x) => w.npcs[x])) if (c && c.alive && !isAdult(c)) settleIn(w, c, empty); }
+    if (!n.house) settleIn(w, n, m.house && w.assets[m.house].town === n.town ? m.house : pickHouse(w, n.town)); // 플레이어의 집에서 자란 자식은 짝의 집으로 나간다
     joinHousehold(w, m, n.house); // 한 집에 산다 (아이들도 함께). 빈집이 있으면 새 살림을 차린다
   }
 
@@ -1724,10 +1743,11 @@
   const underfed = (n) => (n.meals || []).length >= 4 && n.meals.slice(-4).every((k) => k <= 1);
   /** 마을에 도는 일거리: 한 사람 앞에 돌아갈 금고와 마을 일 돈 */
   const jobMoney = (w, t) => ((t.treasury || 0) + (t.worksPot || 0)) / Math.max(1, w.residents(t.id).length);
-  /** 배곯는 사람이 찾아갈 마을: 일거리가 지금 사는 곳의 두 배가 넘는 곳 가운데 가장 많은 곳. 플레이어의 배우자는 두고 떠나지 않는다 (docs/ECONOMY.md 15) */
-  function workTown(w, n) { if (!underfed(n) || (w.npcs[n.spouse] || {}).controller === "player") return null; const b = maxBy(Object.values(w.towns).filter((t) => !t.fallen), (t) => jobMoney(w, t)); return b && jobMoney(w, b) > jobMoney(w, w.towns[n.town]) * 2 ? b : null; }
+  /** 배곯는 사람이 찾아갈 마을: 일거리가 지금 사는 곳의 두 배가 넘는 곳 가운데 가장 많은 곳 (docs/ECONOMY.md 15) */
+  function workTown(w, n) { if (!underfed(n)) return null; const b = maxBy(Object.values(w.towns).filter((t) => !t.fallen), (t) => jobMoney(w, t)); return b && jobMoney(w, b) > jobMoney(w, w.towns[n.town]) * 2 ? b : null; }
   function uTravel(n, w) {
     if (isRuler(w, n) && !w.towns[n.town].fallen) return 0; // 왕은 나라를 두고 떠나지 않는다
+    if (n.wish && w.day - n.wish.day < DPS) return 0; // 짝에게 이미 꺼낸 말
     let u = n.traits.ambition * 0.08;
     if (w.towns[n.town].fallen) u += 2;
     const t = revengeTarget(n, w);
@@ -1746,6 +1766,7 @@
     else if (workTown(w, n)) { dest = workTown(w, n); reason = " 일거리를 찾아"; }
     else dest = w.rng.choice(open);
     const old = w.towns[n.town].name;
+    if (w.player && n.spouse === w.player.id && withPlayer(w, n)) { n.wish = { to: dest.id, why: n.hunger >= 3 ? "hunger" : /일거리/.test(reason) ? "work" : "new", day: w.day }; return; }   /* 부부는 함께 옮긴다. 플레이어의 짝은 같이 가자고 말을 꺼낸다 (story.js moveTalk) */
     // 주민은 길을 나선다 (마차를 기다리거나 걸어서). 닿으면 land()가 이주시킨다
     if (n.controller !== "player") { n.away = null; n.going = { to: dest.id, kind: "move", reason }; depart(w, n, w.day * 1440 + w.clock, walk); return; }
     w.move(n, dest.id);
@@ -2258,7 +2279,7 @@
     treasuryDay(w);
     granaryDay(w);
     choresDay(w);
-    kidsHome(w);
+    setOut(w); homeDay(w);
     payDay(w);
     wearDay(w);
     almsDay(w);
@@ -2371,6 +2392,7 @@
           n.apprentice = null;
         }
       }
+      if (n.controller === "player") n.mood = (n.mood ?? moodBase(n)) + (moodBase(n) - (n.mood ?? moodBase(n))) * 0.34;   /* 하룻밤 잔 만큼 제자리로 (주민은 liveHour에서 시간마다) */
       if (n.grief) n.mood = Math.min(n.mood ?? 0.6, 0.25 + 0.35 * (1 - (n.grief.until - w.day) / n.grief.len));
       if (!kid) {   /* 오래가는 그늘: 가난과 전쟁은 있는 동안, 사별은 두 해, 헤어짐은 한 해에 걸쳐 옅어진다. 한 철쯤에 걸쳐 스민다 */
         const late = n.spouse === null && n.lateSpouse != null && w.npcs[n.lateSpouse], ago = (d, len) => Math.max(0, 1 - (w.day - (d ?? -1e9)) / len);
@@ -2463,7 +2485,7 @@
   }
   /** 가족을 잃은 사람들: 배우자·자식을 잃은 슬픔이 가장 오래간다 */
   function mourn(w, n) {
-    const mk = (m, len) => { if (!m || !m.alive || m.controller === "player") return; if (!m.grief || m.grief.until - w.day < len) m.grief = { of: n.id, until: w.day + len, len }; m.mood = Math.min(m.mood ?? 0.6, 0.25); };
+    const mk = (m, len) => { if (!m || !m.alive) return; if (!m.grief || m.grief.until - w.day < len) m.grief = { of: n.id, until: w.day + len, len }; m.mood = Math.min(m.mood ?? 0.6, 0.25); };
     if (n.spouse !== null) mk(w.npcs[n.spouse], 45);
     for (const p of n.parents) mk(w.npcs[p], 40);
     for (const c of n.children) mk(w.npcs[c], 25);
@@ -3279,10 +3301,39 @@
     const a = w.assets[id];
     if (a && isAdult(n) && n.controller !== "player" && !liveOwner(w, a)) a.owner = n.id;
   }
-  /** 하루 끝: 어린아이는 같은 마을에 사는 부모 집에서 산다 (부모가 다시 혼인하거나 이사해 떨어진 경우) */
+  /** 플레이어와 한집(여관 방)에 사는 식구: 같은 마을의 짝, 어린 자식, 자라서도 아직 나가지 않은 자식. 플레이어처럼 집 번호(house)가 비어 있다 */
+  function withPlayer(w, n) {
+    const p = w.player; if (!p || !p.alive || !p.home || n === p || n.town !== p.home) return false;
+    if (n.spouse === p.id) return !towered(n) && !isRuler(w, n);
+    if (n.spouse !== null || !(n.parents || []).includes(p.id)) return false;
+    const o = w.npcs[n.parents.find((x) => x !== p.id) ?? -1];
+    return isAdult(n) ? !n.house : !(o && o.alive && o.spouse !== p.id && o.town === n.town && opinion(n, o.id) > opinion(n, p.id));
+  }
+  /** 플레이어가 집을 옮긴다: 함께 살던 식구도 짐을 꾸려 그날 밤 길을 나선다 (눈앞에서 사라지지 않게. 어린아이는 어른을 따라, 어른이 없으면 플레이어와 함께). 따라나선 사람들을 돌려준다 */
+  function moveHome(w, to) {
+    const p = w.player, kin = w.alive().filter((x) => withPlayer(w, x) && !x.at_war && !x.trip && !x.away), big = kin.filter(isAdult);
+    p.home = to; for (const x of kin) delete x.wish;
+    for (const x of big) x.wish = { to, day: w.day, no: true, go: true };
+    if (!big.some((x) => x.id === p.spouse)) for (const x of kin) if (!isAdult(x)) w.move(x, to, false);
+    return kin;
+  }
+  /** 짐을 다 꾸린 식구가 길을 나선다 (하루 끝) */
+  function setOut(w) {
+    for (const x of w.alive()) if (x.wish && x.wish.go && !x.at_war && !x.trip && !x.away) { const to = x.wish.to; delete x.wish; if (w.towns[to] && !w.towns[to].fallen) { x.going = { to, kind: "move", reason: "" }; depart(w, x, w.day * 1440 + w.clock); } }
+  }
+  /** 하루 끝 · 혼례 · 이별 · 이사 뒤: 플레이어와 살게 된 식구는 그 방으로, 따로 살게 된 식구는 제 집(없으면 한산한 집)으로 */
+  function homeDay(w) {
+    for (const n of w.alive()) {
+      if (n.controller === "player" || n.at_war || n.trip || n.away || n.going || (n.wish && n.wish.go)) continue;
+      if (withPlayer(w, n)) { if (n.house) { leaveHouse(w, n); n.house = null; } }
+      else if (!n.house) settleIn(w, n, (Object.values(w.assets).find((a) => a.kind === "house" && a.owner === n.id && a.town === n.town) || {}).id || pickHouse(w, n.town));
+    }
+    kidsHome(w);
+  }
+  /** 어린아이는 같은 마을에 사는 부모 집에서 산다 (부모가 다시 혼인하거나 이사해 떨어진 경우) */
   function kidsHome(w) {
     for (const c of w.alive()) {
-      if (isAdult(c) || c.controller === "player" || c.at_war || c.trip || c.away) continue;
+      if (isAdult(c) || c.controller === "player" || c.at_war || c.trip || c.away || withPlayer(w, c)) continue;
       const ps = c.parents.map((p) => w.npcs[p]).filter((p) => p && p.alive && p.town === c.town && !p.at_war && p.house && p.controller !== "player");
       if (ps.length && !ps.some((p) => p.house === c.house)) settleIn(w, c, ps[0].house);
     }
@@ -4568,9 +4619,9 @@
       }
       // 가족·친한 사람 보러
       if (!plan && w.rng.next() < 0.02 * k * (0.5 + n.traits.kindness)) {
-        const fam = new Set(family(n));
-        const who = Object.keys(n.rel || {}).map(Number).map((id) => w.npcs[id]).filter((f) => f && f.alive && f.controller !== "player" && !f.away && !f.trip && !f.at_war && near(f.town) && (fam.has(f.id) || opinion(n, f.id) >= 40));
-        if (who.length) { const f = maxBy(who, (x) => opinion(n, x.id) + (fam.has(x.id) ? 40 : 0) + w.rng.next() * 20); plan = { to: f.town, why: "see", stay: w.rng.randint(1, 3), host: f.id }; }
+        const fam = new Set(family(n)), homeOf = (f) => (f === w.player ? f.home || f.town : f.town);   /* 플레이어도 집이 있는 마을로 보러 온다 */
+        const who = Object.keys(n.rel || {}).map(Number).map((id) => w.npcs[id]).filter((f) => f && f.alive && !f.away && !f.trip && !f.at_war && near(homeOf(f)) && (fam.has(f.id) || opinion(n, f.id) >= 40));
+        if (who.length) { const f = maxBy(who, (x) => opinion(n, x.id) + (fam.has(x.id) ? 40 : 0) + w.rng.next() * 20); plan = { to: homeOf(f), why: "see", stay: w.rng.randint(1, 3), host: f.id }; }
       }
       // 구경 (잔치 날이면 이웃 마을 잔치 구경)
       if (!plan && w.rng.next() < 0.002 * k * (0.5 + n.traits.ambition)) {
@@ -4618,7 +4669,7 @@
       if (n.lostDay === w.day) continue;   // 이웃 마을 대장간에 다녀온 날 (11-7)
       const dull = n.toolWear > TOOL_LIFE, broken = n.toolWear >= TOOL_BREAK, hoe = J.seasonal && n.inv && n.inv.hoe;
       const tool = (hoe && !dull ? 1.1 : 1) * (broken ? 0.5 : dull ? 0.9 : 1); // 괭이가 있는(무디지 않은) 농부는 더 거두고, 무디면 1할, 부러졌으면 반만 한다
-      const scale = Math.min(1.3, t.worked / 7) * (0.85 + 0.3 * (n.mood ?? 0.6)) * tool;
+      const scale = Math.min(1.3, t.worked / 7) * vigor(n) * tool;
       if (buildWork(w, n, scale)) continue; // 새 집 공사를 맡은 목수는 그날 공사를 한다 (품삯은 다 지은 뒤 모은 돈으로)
       rWork(n, w, scale);
       if (n.job === "herder" && inputsFor(w, n, w.towns[n.town], FEED).ok) buyInputs(w, n, w.towns[n.town], FEED);   // 가축 먹이: 일한 날 밀 한 섬 (가방 → 시장 → 제 밭 농부 → 곳간 순으로 산다)
@@ -4742,7 +4793,7 @@
   /** 날마다 몇 사람의 경험을 본다. 깊은 경험은 아무도 모르던 지식이 되거나(처음), 남이 먼저 깨친 지식을 혼자 깨치게 한다 */
   function experienceBirth(w) {
     w.defs = w.defs || { jobs: [], works: [] }; w.defs.knowledge = w.defs.knowledge || [];
-    const people = w.alive().filter((n) => isAdult(n) && n.exp && n.controller !== "player");
+    const people = w.alive().filter((n) => isAdult(n) && n.exp);
     for (let i = 0; i < 4 && people.length; i++) {
       const n = w.rng.choice(people);
       // 지금 하는 일(주 직업·부업)이 원래 쌓는 경험은 그 일의 숙련일 뿐이다. 새 앎은 일 밖의 경험, 또는 두 경험이 만나서 생긴다
@@ -4760,7 +4811,10 @@
       const cut = tag.indexOf(":"), dom = tag.slice(0, cut), S = subjectOf(tag.slice(cut + 1));
       if (!S || !DOM[dom] || (S.doms && !S.doms.includes(dom))) continue; // 대상에 어울리는 분야만 (길 장식가 같은 것은 없다)
       const id = `x_${dom}_${S.id.replace(/[^a-z0-9]/gi, "_")}`, K0 = KNOW(id), exists = CONTENT.knowledge.some((k) => k.id === id);
-      if (exists) { if (!knows(n, id) && w.rng.next() < 0.03 * (v / 80)) learn(n, id); continue; }
+      if (exists) {
+        if (!knows(n, id) && w.rng.next() < 0.03 * (v / 80)) { learn(n, id); if (n === w.player) w.record("discovery", `${jo(n.name, "이/가")} 오랜 경험 끝에 ‘${KNOW(id).name}’${jo(KNOW(id).name, "을/를").slice(KNOW(id).name.length)} 깨쳤다`, { actor: n.id, town: n.town, imp: 3, wr: 0.3, data: { skill: id, how: "life" } }); }
+        continue;
+      }
       if (w.rng.next() > 0.004 * Math.min(3, v / 80)) continue; // 처음 생기는 앎은 드물다
       const K = makeKnowledge(w, dom, S);
       w.defs.knowledge.push(K); applyDefs(w); learn(n, K.id);
@@ -4846,7 +4900,7 @@
       const towns = Object.values(w.towns).filter((t) => !t.fallen && w.residents(t.id, true).length >= 4);
       if (towns.length) {
         const t = w.rng.choice(towns), base = RACES[w.rng.choice(w.residents(t.id, true)).race], [el, adj, col] = w.rng.choice(ELEMENTS);
-        const people = w.rng.shuffle(w.residents(t.id, true).filter((n) => n.race === base.id && n.controller !== "player")).slice(0, w.rng.randint(2, 4));
+        const people = w.rng.shuffle(w.residents(t.id, true).filter((n) => n.race === base.id)).slice(0, w.rng.randint(2, 4));
         // 이미 마력으로 생긴 종족은 다시 바뀌지 않는다 ('바위 바위 인간' 같은 이름이 생기지 않게)
         if (people.length >= 2 && !base.element && !CONTENT.races.some((r) => r.base === base.id && r.element === el)) {
           const bl = base.look || {};
@@ -4866,7 +4920,7 @@
     for (let i = 0; i < base.length; i++) for (let j = i + 1; j < base.length; j++) {
       const a = base[i], b = base[j];
       if (CONTENT.races.some((r) => r.mix && r.mix.includes(a) && r.mix.includes(b))) continue;
-      const mixed = alive.filter((n) => (n.heritage || {})[a] >= 0.25 && (n.heritage || {})[b] >= 0.25 && n.controller !== "player");
+      const mixed = alive.filter((n) => (n.heritage || {})[a] >= 0.25 && (n.heritage || {})[b] >= 0.25);
       if (mixed.length < 4) continue;
       const A_ = RACES[a], B_ = RACES[b], la = A_.look || {}, lb = B_.look || {};
       const BAD = ["가", "귀", "민", "친", "수", "유가", "만", "부", "왕", "혈", "종", "씨", "해", "외", "동"]; // '가족·귀족·민족…'처럼 이미 뜻이 있는 낱말은 피한다
@@ -4881,7 +4935,7 @@
     // 환경 적응
     for (const t of Object.values(w.towns)) {
       const env = envOf(t); if (!env || t.fallen) continue;
-      const here = alive.filter((n) => n.town === t.id && n.birthplace && n.birthplace.town === t.id && n.birthplace.day > 0 && n.controller !== "player");
+      const here = alive.filter((n) => n.town === t.id && n.birthplace && n.birthplace.town === t.id && n.birthplace.day > 0);
       const byRace = {}; for (const n of here) (byRace[n.race] = byRace[n.race] || []).push(n);
       for (const [rid, ps] of Object.entries(byRace)) {
         const R = RACES[rid]; if (!R || ps.length < 4 || R.env === env || CONTENT.races.some((r) => r.base === rid && r.env === env)) continue;
@@ -4977,7 +5031,7 @@
     return true;
   }
   function knowledgeBirth(w) {
-    const people = w.alive().filter((n) => isAdult(n) && !n.at_war && n.controller !== "player");
+    const people = w.alive().filter((n) => isAdult(n) && !n.at_war);
     for (const K of CONTENT.knowledge) {
       if (!K.born) continue;
       // p는 세계 하나에 하루 한 번 오는 기회 (조건에 맞는 사람이 많아도 같다 → 어떤 세계엔 끝내 안 생긴다)
@@ -5522,11 +5576,12 @@
   /** 식구가 함께 피난을 떠난다: 식구가 사는 마을로, 없으면 가까운 제 나라 마을로 */
   function flee(w, n, now) {
     const kin = [...family(n)].map((i) => w.npcs[i]).filter((m) => m && m.alive);
-    if (kin.some((m) => m.controller === "player")) return false;   /* 내 식구는 나와 함께 남는다 */
-    const go = [n, ...kin.filter((m) => m.town === n.town && !m.at_war && !m.trip && !m.away && !m.going && !(m.jail > 0) && !isRuler(w, m) && (!isAdult(m) || m.id === n.spouse) && !(JOBS[m.job] || {}).guard)];
+    const p = w.player, mine = (m) => m === p || (withPlayer(w, m) && p.town === n.town);   /* 플레이어와 한집에 사는 식구는 플레이어가 마을에 있으면 곁에 남는다 */
+    if (mine(n)) return false;
+    const at = (m) => (m === p ? m.home : m.town), go = [n, ...kin.filter((m) => !mine(m) && m.town === n.town && !m.at_war && !m.trip && !m.away && !m.going && !(m.jail > 0) && !isRuler(w, m) && (!isAdult(m) || m.id === n.spouse) && !(JOBS[m.job] || {}).guard)];
     const safe = Object.values(w.towns).filter((t) => t.id !== n.town && !t.fallen && !dangerOf(w, t.id) && routeOf(w, n.town, t.id));
-    const host = maxBy(kin.filter((m) => safe.some((t) => t.id === m.town)), (m) => opinion(n, m.id)), own = safe.filter((t) => t.nation === w.towns[n.town].nation);
-    const T = host ? w.towns[host.town] : maxBy(own.length ? own : safe, (t) => -routeOf(w, n.town, t.id).len); if (!T) return false;
+    const host = maxBy(kin.filter((m) => safe.some((t) => t.id === at(m))), (m) => opinion(n, m.id)), own = safe.filter((t) => t.nation === w.towns[n.town].nation);
+    const T = host ? w.towns[at(host)] : maxBy(own.length ? own : safe, (t) => -routeOf(w, n.town, t.id).len); if (!T) return false;
     const stay = w.rng.randint(6, 10);
     for (const m of go) { m.going = { to: T.id, kind: "visit", why: "refuge", stay, host: host ? host.id : undefined }; depart(w, m, now); }
     w.record("refuge", go.length > 1 ? `${n.name}네 식구 ${go.length}명이 ${jo(T.name, "으로/로")} 피난을 떠났다` : `${jo(n.name, "이/가")} ${jo(T.name, "으로/로")} 피난을 떠났다`, { actor: n.id, target: host ? host.id : null, town: n.town, imp: 4, wr: 0.4, sent: -1, data: { to: T.id, k: go.length } });
@@ -5664,7 +5719,7 @@
       && !w.war.refused.has(n.id) && !n.flags.has("former_hero"));
     if (!cands.length) return;
     const n = maxBy(cands, (c) => c.traits.bravery * 2 + c.fame * 0.1 + (c.flags.has("demon_grudge") ? 0.5 : 0)
-      + w.rng.next() * 0.6 + (c.controller === "player" ? 0.15 : 0));
+      + w.rng.next() * 0.6);
     w.record("oracle", `여신의 신탁이 내려왔다. ${w.towns[n.town].name}의 ${RACES[n.race].name} ${w.jobName(n)} ${jo(n.name, "이/가")} 다음 용사로 지목되었다`, { actor: n.id, town: n.town, imp: 8, wr: 0.8 });
     if (n.controller === "player") { w.war.offer = n.id; return; }
     if (n.traits.bravery >= 0.45 || w.rng.next() < 0.4) makeHero(n, w); else refuseHero(n, w);
@@ -5904,7 +5959,7 @@
     return n;
   }
 
-  const _ = { takeAfter, wearDay, coupleDay, part, clash, shyOf, leanTo, drawTo, turnBy, lift, madeOf, fineClothes, tailorWay, decayMemory, taleDay, tellTale, inviteOne, choresDay, kidsHome, RNG, maxBy, clamp, adjust, power, related, rWork, upkeep, rJob, uJob, betterJob, jobFit, stockDecay, granaries, settleWork, mixCopy, bagExport, sowDay, seedGrain, drinkAle, brewCap, buyBagGrain, shortDay, haulHour, uTravel, rTravel, immigration, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent, expectedIncome, jobFit, stockDecay, rotRate, resellPrice, giveGift, weddingRing, buyGoods, luxIn, toolItem, wed, newTool, smithFor };
-  root.Asteria = { giftOf, tasteOf, tasty, hauntOf, moodBase, GAMES, gameScore, fishCm, feastGames, feastRivals, settleGame, invAdd, dayOf, apptDid, apptAct, apptHour, fishOdds, pickFish, campTown, aimOf, lostTowns, strike, driveOf, stormEnd, fall, liberate, mendDay, supplyDay, healsJob, armies, fedOf, rations, dropCrate, crateBack, armyBuy, nurse, NURSE, lying, dangerOf, frontTown, postPoints, postName, POST_AT, kinList, legacyOf, inheritAs, adultAge, deedLines, fineAsk, towerTax, wardOf, wardWill, wardWord, memS, crushRumor, firstMatWork, matWorkText, dishDone, dishName, sigOf, MATS, VEIN, matsOf, matIn, supplyRaw, buyInputs, gearWorth, buyGoods, isNamed, trimNamed, nameBonus, namedText, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, isDish, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, roadLineOf, roadLinks, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
+  const _ = { takeAfter, wearDay, coupleDay, part, breakUp, homeDay, clash, shyOf, leanTo, drawTo, turnBy, lift, madeOf, fineClothes, tailorWay, decayMemory, taleDay, tellTale, inviteOne, choresDay, kidsHome, RNG, maxBy, clamp, adjust, power, related, rWork, upkeep, rJob, uJob, betterJob, jobFit, stockDecay, granaries, settleWork, mixCopy, bagExport, sowDay, seedGrain, drinkAle, brewCap, buyBagGrain, shortDay, haulHour, uTravel, rTravel, immigration, startTrip, visitDay, depart, land, rHeal, rForage, enlist, returnHome, borderTown, DPS, fieldDay, makeLord, lordOf, realmOf, ensureRulers, kingsMood, peaceDay, warDay, planWedding, planFuneral, riteDay, riteNow, riteGuests, riteOf, wed, teacherIn, schoolSubject, comeOfAge, townBuild, roadLife, finishHouse, buildWork, hidsOf, lifeCourse, supportFor, estate, mourn, helpParent, expectedIncome, jobFit, stockDecay, rotRate, resellPrice, giveGift, weddingRing, buyGoods, luxIn, toolItem, wed, newTool, smithFor };
+  root.Asteria = { giftOf, tasteOf, tasty, hauntOf, moodBase, lift, gainExp, hobby, vigor, knack, dressBy, clothAsk, withPlayer, homeDay, moveHome, GAMES, gameScore, fishCm, feastGames, feastRivals, settleGame, invAdd, dayOf, apptDid, apptAct, apptHour, fishOdds, pickFish, campTown, aimOf, lostTowns, strike, driveOf, stormEnd, fall, liberate, mendDay, supplyDay, healsJob, armies, fedOf, rations, dropCrate, crateBack, armyBuy, nurse, NURSE, lying, dangerOf, frontTown, postPoints, postName, POST_AT, kinList, legacyOf, inheritAs, adultAge, deedLines, fineAsk, towerTax, wardOf, wardWill, wardWord, memS, crushRumor, firstMatWork, matWorkText, dishDone, dishName, sigOf, MATS, VEIN, matsOf, matIn, supplyRaw, buyInputs, gearWorth, buyGoods, isNamed, trimNamed, nameBonus, namedText, loveTrouble, jealousy, breakUp, cheatMeet, keepOf, spareOf, wearDay, almsDay, treasuryDay, clothAsk, fixAsk, WEAR_MAX, TOOL_LIFE, hungerAfter, dayOf, tavernOffer, eatMeal, isDish, ateMeal, mealPrice, tavernMealPrice, granaryDay, paySale, gotPaid, rentAsk, rentDay, wageAsk, takesWage, roomAsk, roomDay, lodgersOf, HOUSE_ROOMS, innAsk, innStay, innDay, payOrCredit, badName, worldMoney, outsideOf, outsideDay, gateTowns, OUT_GOODS, TOWN_PAID, neighbors: (w, a, b) => natDist(w, a, b) < NEIGHBOR, bandWithMargin, natEnd: (w, text) => endNatWar(w, "peace", text, { imp: 9, tie: -5, sent: 4 }), tieOf, adjustTie, tieBand, tieBaseline, TIE_BANDS, liveNations, declareNatWar, natWarDay, humanWoe, natTruce, tiesDay, isRuler, influence, nationInfluence, infTarget, infNationTarget, influenceDay, chiefDay, INF_ACTIVE, SAVE_VERSION, SPREAD, lordOf, lordWords, realmOf, realmWord, kingsMood, ILLS, illOf, lifeFrac, isElder, healthCap, fallIll, treat, locOf, journeyText, arriveDue, startTrip, routeOf, tripPoint, roadLineOf, roadLinks, tradeGaps, ROAD_SPEED, routeMins, roadMult, townRoad, linkRoad, roadKey, prosperity, ROAD_NAME, leaseLife, takeLease, endLease, passLease, leaseOf, HIRE_MAX, seeksHand, unionLife, unionOf, unionsIn, foundUnion, leaveUnion, unionFit, isWork, landsOf, holderOf, landPrice, landBuyer, landTenant, buyFromTown, sellLand, rentOut, inheritLand, decideLand, freeLease, ensureLeases, ownKind, LEASE_SLOTS, LEASE_RENT, LEASE_NAME, borrow, repay, debtLife, debtOf, grainExport, otherPay, tavernServe, speculateDay, feeds, inputsFor, buyInputs, SOURCES, supplyRaw, debtsOf, debtTo, lentBy, fromName, lendFrom, lenderFor, needLoan, isUsurer, hire, unhire, hireLife, hiresOf, hireOfHand, careerOf, careerName, cargoText, stockPrice, stockSellPrice, stockSold, priceFloor, priceDay, marketDay, marketEvery, townRace, PRICE_STEP, BASIC_STOCK, stockAdd, stockTake, shopFor, wantList, useOwn, makeAppt, apptWhen, apptText, APPT_KIND, LIFE_LABEL, LIFE_LABEL_FEAST, holidayOf, calendarDay, liveHour, lifeUntil, planHour, newWeather, weatherWork, dayOf, agriLife, farmMult, experienceBirth, raceLife, makeKnowledge, renameDefs, gainExp, envOf, ENVS, jobLife, genesis, knowledgeBirth, bornOk, applyDefs, makeJobDef, demandMet, worksOf, workOpen, fieldWorkFor, FIELD_WORK_IDS, registerTool, TOOL_AUTO, TOOL_DOMAINS, workAct, isCraft, stepGame, stepView, craftCount, SYSTEMS, hasSystem, jobNeedsMet, workClient, clientOk, applyEffects, fill, GRADES, gradeOf, workLv, workQuality, autoScores, workAutoReady, toolsOf, setJob, addXp, skillLv, skillOf, knownSkills, mastery, SKILL_LV, SKILL_LV_NAME, migrate, extStore, adultAge, heritageOf, blendHeritage, makeLook, inheritLook, lookSlotsFor, wardrobeFor, wardrobeHas, wardrobeItem, swatchesFor, randomLook, nationName: nameOfNation, houseId, pickHouse, settleIn, freshWorld, jobDemand, _, CONTENT, RACES, JOBS, DREAMS, extend, syncContent, foundNation, allTownDefs, recent, knows, learn, KNOW, seenRace, racesInWorld, pickDream, dreamName, dreamProgress, DPY, DPS, SEASONS, World, ACTIONS, ACT, available, choose, step, advance, beginDay, finishDay, newWorld, addPlayer,
     answerOracle, resolveFinal, playerNeedsChoice, feuds, chain, storyScore, age, isAdult, opinion, family, jo, lordName };
 })(typeof window !== "undefined" ? window : globalThis);

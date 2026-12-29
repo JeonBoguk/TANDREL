@@ -108,7 +108,7 @@
   function caught(w) {
     const f = P.f, e = G.ext(w), p = w.player, B = (e.fishBest = e.fishBest || {}), best = f.cm > (B[f.id] || 0), n = f.lord ? 4 : (f.cm - f.F.cm[0]) / (f.F.cm[1] - f.F.cm[0]) > 0.75 ? 2 : 1, town = nearTown(f.x, f.y);
     e.fishN = (e.fishN || 0) + 1; if (best) B[f.id] = f.cm; P.best = best && e.fishN > 1; G.give(w, f.id, n, "물가에서 낚기"); G.popups.pop();   /* 들어 올린 물고기가 곧 그림이다: 줍기 그림은 겹쳐 띄우지 않는다 */
-    p.energy = Math.max(0, p.energy - 1.5 - f.pull * 3); p.mood = Math.min(1, (p.mood || 0.6) + 0.04);
+    p.energy = Math.max(0, p.energy - 1.5 - f.pull * 3); A.lift(p, 0.04); A.hobby(p, "river");
     if (!e.fishDay || e.fishDay.d !== w.day) e.fishDay = { d: w.day, cm: 0, n: 0 }; e.fishDay.n++; if (f.cm > e.fishDay.cm) Object.assign(e.fishDay, { cm: f.cm, id: f.id, town });
     if (f.lord) { (e.fishLord = e.fishLord || {})[town] = f.cm; const nm = lordOf(w, town).name; p.fame = (p.fame || 0) + 3; w.record("fish_lord", `${A.jo(p.name, "이/가")} ${w.towns[town].name} 물에서 ${f.cm}cm짜리 ‘${nm}’${A.jo(nm, "을/를").slice(nm.length)} 낚았다`, { actor: p.id, town, imp: 3 }); }
     if (root.Story && root.Story.onCatch) root.Story.onCatch(w, { id: f.id, cm: f.cm, town });
@@ -281,7 +281,7 @@
     if (P.kind === "arm") { const b = P.beat; s = b >= L.length ? 100 : Math.max(5, (L[L.length - b] || [0, 40])[1] - 1); list = [...L.slice(0, L.length - b), [p.id, s], ...L.slice(L.length - b)]; }
     else { s = P.kind === "cook" ? dishScore(w, P.id, w.npcs[L[0] && L[0][0]]) : P.kind === "fish" ? clamp((P.fish.cm - 16) / 0.62, 1, 100) : P.score || Math.round((P.hits || []).reduce((a, h) => a + h.s, 0) / 30 * 100); list = [...L, [p.id, s]].sort((a, b) => b[1] - a[1]); }
     const pay = A.settleGame(w, T, F.kind, list), rank = list.findIndex((q) => q[0] === p.id); P.over = true; P.t = 0; P.hold = false; P.rank = rank; F.seat = null; F.endAt = w.clock;
-    p.energy = Math.max(0, p.energy - 5); if (rank === 0) cheer(F, 26); snd(rank === 0 ? "got" : rank < 3 ? "pluck" : "dull", rank === 0 ? 2 : 392);
+    p.energy = Math.max(0, p.energy - 5); A.lift(p, rank === 0 ? 0.2 : 0.14); if (rank === 0) cheer(F, 26); snd(rank === 0 ? "got" : rank < 3 ? "pluck" : "dull", rank === 0 ? 2 : 392);
     if (root.Story && root.Story.onFair) root.Story.onFair(w, { kind: F.kind, town: F.town, list, rank, pay: ((pay || []).find((q) => q[0] === p.id) || [0, 0])[1], score: s, cm: P.fish && P.fish.cm, dish: P.id });
   }
 

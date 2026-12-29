@@ -70,6 +70,9 @@ Asteria.extend({
 
 ## 플레이어로 사는 동안의 상태
 
+- **플레이어도 같은 규칙**: 사람에게 일어나는 일(사별, 다툼, 이별, 성격, 기분, 깨침, 옷이 해지는 것)에는 `controller === "player"`로 예외를 두지 않는다. 예외는 엔진이 대신 고르게 되는 자리(돈 쓰기, 일 고르기, 이사, 고백)뿐이고, 그런 일은 짝이나 이웃이 말을 꺼내 플레이어가 정하게 한다.
+- 한집: 플레이어와 사는 식구는 `withPlayer(w, n)`이 정하고 `n.house`가 비어 있다(플레이어의 집은 `p.home` 마을의 여관 방). `homeDay`가 하루 끝과 혼례 · 이별 · 이사 뒤에 식구를 맞춘다. 짝에게 남는 말: `n.sulk{day, why}`(다툼), `n.leave{day, why}`(헤어질 마음), `n.wish{to, why, day, no, go}`(이사. `go`면 그날 밤 `setOut`이 길을 나서게 한다). 기분은 `vigor`로 드는 기력에 걸린다.
+
 - `Game.ext(w)`는 **창구**다. 값은 `Asteria.extStore(키)` 표에 따라 세 곳에 산다.
   - `w.land`: 세계에 남는 흔적 (밭 `farm`, 채집 `picked`, 벌목 `removed`, 유적 `looted`, 의뢰 게시판 `board` …)
   - `w.session`: 화면·조작 (`facing`, `trail`)

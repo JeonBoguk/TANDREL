@@ -1262,13 +1262,15 @@
     ordersOf(w).push({ did: d.id, town, ready: w.day + 2, tid: t.id });
     return { ok: true, text: `${t.name}에게 ${jo(d.name, "을/를")} 맡겼다. 이틀 뒤에 찾는다.` };
   }
+  /** 새 옷을 입는다: 그때의 형편이 옷에 남는다 (주민의 wearDay와 같다) */
+  function newClothes(p) { p.wear = 0; p.dress = A.dressBy(p); }
   /** 맞춘 옷 찾기: 다 됐으면 옷장에 넣고 그 도안을 돌려준다 */
   function pickupOutfit(w, town) {
     const o = ordersOf(w).find((x) => x.town === town && w.day >= x.ready); if (!o) return null;
     ext(w).orders = ordersOf(w).filter((x) => x !== o);
     const d = designOf(o.did, w); if (!d) return null;
     delete d.pending; closetOf(w).push({ slot: d.slot, id: "d:" + d.id, how: "재봉사 " + d.by, day: w.day, bound: "world" });
-    if (w.player) w.player.wear = 0;   // 025: 새로 지은 옷을 입는다 (옷장 도안은 닳지 않고 입은 한 벌이 닳는다)
+    newClothes(w.player);   // 025: 새로 지은 옷을 입는다 (옷장 도안은 닳지 않고 입은 한 벌이 닳는다)
     return d;
   }
   /** 옷장의 도안 (내가 가진 것) */
@@ -1327,7 +1329,7 @@
     const name = String(d.name || "").trim().slice(0, 12) || DESIGN_BASE_NAME[d.base];
     if (old) { Object.assign(old, { name, f: d.f, b: d.b, cols: d.cols.slice() }); old.v = (old.v || 1) + 1; delete old._main; return old; }
     const nd = { id: list.reduce((m, x) => Math.max(m, x.id), 0) + 1, base: d.base, slot: DESIGN_SLOT[d.base], name, cols: d.cols.slice(), f: d.f, fw: d.fw, fh: d.fh, b: d.b, bw: d.bw, bh: d.bh, by: w.player.name, mine: true, day: w.day, v: 1, sold: 0 };
-    list.push(nd); closetOf(w).push({ slot: nd.slot, id: "d:" + nd.id, how: "내가 그림", day: w.day, bound: "world" });
+    list.push(nd); closetOf(w).push({ slot: nd.slot, id: "d:" + nd.id, how: "내가 그림", day: w.day, bound: "world" }); newClothes(w.player);
     return nd;
   }
   /** 빈 도안 (흰 천) */
@@ -3086,7 +3088,7 @@
     if (mins) A.advance(w, mins);
     const ck = energy > 0 ? coldK(w) : 1;   // 겨울 바깥일은 기력이 더 든다 (털옷 · 털모자 · 건물 안이면 그대로)
     if (ck > 1 && ext(w).coldTold !== Math.floor(w.day / A.DPY)) { ext(w).coldTold = Math.floor(w.day / A.DPY); log(w, "손끝이 시리다."); }
-    p.energy = clamp(p.energy - (energy || 0) * ck, 0, 100);
+    p.energy = clamp(p.energy - (energy > 0 ? energy * ck / A.vigor(p) : energy || 0), 0, 100);   // 기분이 좋으면 같은 일도 덜 지친다
     if (afterMidnight(w)) p.energy = Math.max(0, p.energy - mins * 0.12);
     syncPos(w);
     if (p.alive && p.energy <= 0 && !p.at_war && p.jail === 0) faint(w, "기력이 다해 쓰러졌다.");
@@ -3708,7 +3710,8 @@
     const h = hour(w), hs = h2(n.id, w.day, 7), t = n.town;
     const [cx, cy] = TOWN_POS[t];
     const hh = houseOfNpc(n);
-    const houseOf = () => { const b = MAP.buildings.find((q) => q.town === hh.town && q.kind === "house" && q.hid === hh.hid); if (b) return [b.door[0], b.door[1], true]; const pl = placeOf(t, myInn(w, t) ? "tavern" : "inn"); return [pl.x, pl.y, true]; }; // 집이 없으면 여관(내 방이면 주점)에서
+    const houseOf = () => { if (!n.house && A.withPlayer(w, n)) { const sp = workSpot(w, homeBuilding(w), n, h >= 21 || h < 7 ? 99 : Math.floor(h)); if (sp) return sp; }   /* 나와 한집에 사는 식구 */
+      const b = MAP.buildings.find((q) => q.town === hh.town && q.kind === "house" && q.hid === hh.hid); if (b) return [b.door[0], b.door[1], true]; const pl = placeOf(t, myInn(w, t) ? "tavern" : "inn"); return [pl.x, pl.y, true]; }; // 집이 없으면 여관(내 방이면 주점)에서
     if (n.jail > 0) { const g = placeOf(t, "guild"); return [g.x, g.y, true]; }
     { const si = sellingAt(w, n); if (si >= 0) { const [dx, dy] = STALL_AT[si]; return [cx + dx, cy + dy + 1]; } }   // 장날: 제 노점 앞(광장 쪽)에 선다
     // 손님을 초대한 날: 약속 시간에는 집 안에서 기다린다
@@ -4185,7 +4188,7 @@
     const bd = (kind) => MAP.buildings.find((q) => q.town === t && q.kind === kind);
     if (a.why === "care" && t === A.campTown(w).id && w.war.active && h >= 7 && h < 21) { const c = placeOf(FRONT, "camp"); return [c.x + (n.id % 3) - 1, c.y]; }   /* 다친 병사를 돌보러 왔다 */
     const host = a.host !== undefined ? w.npcs[a.host] : null, hh = host && host.town === t ? houseOfNpc(host) : null;
-    const hostHouse = hh && MAP.buildings.find((b) => b.town === hh.town && b.kind === "house" && b.hid === hh.hid);
+    const hostHouse = host && host === w.player && host.home === t ? homeBuilding(w) : hh && MAP.buildings.find((b) => b.town === hh.town && b.kind === "house" && b.hid === hh.hid);
     if (h >= 21 || h < 7) return (hostHouse && workSpot(w, hostHouse, n, 5)) || (!myInn(w, t) && workSpot(w, bd("inn"), n, 3)) || workSpot(w, bd("tavern"), n, slot + 3) || spotNear(w, placeOf(t, "square"), n.id, 3);
     const R = (w.rites || []).find((x) => x.state === "planned" && x.day === w.day && x.town === t && h >= x.hour && h < x.hour + 3 && (x.id === a.rite || (host && [x.a, x.b].includes(host.id))));
     if (R) return (["temple", "forge", "market", "tavern"].includes(R.place) && workSpot(w, bd(R.place), n, slot + 61)) || spotNear(w, placeOf(t, R.place === "meadow" || R.place === "hill" || R.place === "river" ? "square" : R.place) || placeOf(t, "square"), n.id, 3);
@@ -4329,8 +4332,10 @@
       }
       if (k.flee > 0) { const d = Math.max(0.1, dist(k.x, k.y, px, py)); stepToward(w, k, k.x + (k.x - px) / d * 3, k.y + (k.y - py) / d * 3, 4.5 * dt); continue; }
       if (k.seek && w.ppos && !w.war.storm && !fight && !k.exit) {   /* 난리 통에는 인사하러 오지 않는다 */
-        stepToward(w, k, px, py, 3.2 * dt);
-        if (dist(k.x, k.y, px, py) < 1.3 && w.holdNpc === undefined) { const f = k.seek; k.seek = null; f(); }
+        const d0 = dist(k.x, k.y, px, py), way = k.way && k.way[0];
+        if (way) { stepToward(w, k, way[0], way[1], 3.2 * dt); if (dist(k.x, k.y, way[0], way[1]) < 0.1) k.way.shift(); }
+        else { stepToward(w, k, px, py, 3.2 * dt); if (d0 >= 1.3 && d0 - dist(k.x, k.y, px, py) < dt) { k.way = findPath(w, k.x, k.y, px, py, 4000); if (!k.way || !k.way.length) k.seek = k.way = null; } }   /* 곧장 못 오면 돌아서 오고, 길이 없으면 다음에 다시 온다 */
+        if (k.seek && dist(k.x, k.y, px, py) < 1.3 && w.holdNpc === undefined) { const f = k.seek; k.seek = k.way = null; f(); }
         continue;
       }
       const enter = () => { k.inside = !!inside; k.bd = bid; k.tix = undefined; k.f = k.tf = fl || 0; if (ix !== undefined) { k.x = ix + 0.5; k.y = iy + 0.5; k.tix = k.x; k.tiy = k.y; } }; // 문에 닿으면 안쪽 자리로
@@ -4657,7 +4662,7 @@
   function eat(w, item) {
     const p = w.player, it = ITEMS[item];
     if (!take(w, item)) return `${jo(it.name, "이/가")} 없다.`;
-    if (it.food) { p.hunger = Math.max(0, p.hunger - it.food); A.ateMeal(w, p, hour(w)); }   // 끼니 하나로 센다 (지시서 022)
+    if (it.food) { p.hunger = Math.max(0, p.hunger - it.food); A.ateMeal(w, p, hour(w)); A.lift(p, A.tasty(p, item) ? 0.16 : 0.08); }   // 끼니 하나로 센다 (지시서 022)
     if (it.energy) p.energy = Math.min(100, p.energy + it.energy);
     if (it.heal) { const h0 = p.health; p.health = Math.min(10, p.health + it.heal); if (p.health > h0) popHeal(w); }
     const t = `${jo(it.name, "을/를")} 먹었다.${it.energy ? ` 기력 +${it.energy}` : ""}${it.heal ? ` 체력 +${it.heal}` : ""}`;
@@ -5580,7 +5585,9 @@
       const my = (w.towns[p.town] || {}).nation, o = my && A.liveNations(w).filter((x) => x !== my).sort((a, b) => A.tieOf(w, my, a) - A.tieOf(w, my, b))[0];
       if (o) { A.adjustTie(w, my, o, 1 + q * 3); fx.push(`${A.jo(A.nationName(w, o), "과/와")}의 사이가 조금 누그러졌다`); }
     }
-    if (wk.skill) A.addXp(p, wk.skill, (2 + Math.round(q * 4)) * (hp ? 2 : 1));   // 일손은 곁에서 배워 솜씨가 두 배로
+    if (wk.skill) A.addXp(p, wk.skill, (2 + Math.round(q * 4)) * (hp ? 2 : 1) * A.knack(p, wk.skill));   // 일손은 곁에서 배워 솜씨가 두 배로. 타고난 소질만큼 빨리 는다
+    p.mood = Math.max(0, (p.mood ?? A.moodBase(p)) - 0.025 * (wk.mins || 0) / 60);
+    if (e.expDay !== w.day) { e.expDay = w.day; for (const [d, s] of (A.JOBS[p.job] || {}).exp || []) A.gainExp(p, d, s); }   // 하루 일한 만큼 쌓이는 경험 (새 앎의 씨앗)
     e.works = e.works || {}; const rec = e.works[wk.id] || (e.works[wk.id] = { n: 0, best: 0 }); rec.n++; rec.best = Math.max(rec.best, Math.round(q * 100) / 100);
     if (wk.place === "fields") addFieldWork(w, town, wk.mins);
     if (handWork(wk)) e.wear = (e.wear || 0) + ((gearFx(w, p, wk) || {}).wear || 1);   // 손일마다 연장이 닳는다 (숫돌이 있으면 덜)
@@ -5865,6 +5872,7 @@
         else if (st) add({ id: "tailor:racks", label: `걸이 늘리기 ${cur}→${st.to} (금화 ${st.gold} · 나무 ${st.wood})`, min: 0, e: 0, hint: bld ? `목수 ${bld.name}에게 맡긴다. 이틀 걸린다` : "", ok: !!bld && !ro && p.gold >= st.gold && has(w, "wood", st.wood), why: !bld ? "맡길 목수가 없다" : ro ? "다른 공사가 진행 중이다" : p.gold < st.gold ? "금화가 모자라다" : "나무가 모자라다" }); }
       if (p.job === "tailor") add({ id: "tailor:job", label: "재봉사 일 (주문 · 진열대)", min: 0, e: 0, hint: "주문을 받아 도안을 그리고, 진열대에 걸어 판다" }, { id: "tailor:draw", label: "도안 그리기", min: 0, e: 0, hint: "흰 옷 틀에 무늬를 찍는다" });
       if (p.job !== "tailor" && t) add({ id: "tailor:woolhat", label: "털모자 맞추기 (털실 1 · 금화 8)", min: 0, e: 0, hint: "겨울 추위를 막는다", ok: has(w, "yarn", 1) && p.gold >= 8, why: has(w, "yarn", 1) ? "금화가 모자라다" : "털실이 없다" });
+      if (t && t !== p && (p.wear || 0) >= 1) add({ id: "tailor:renew", label: `입은 옷 새로 짓기 (금화 ${A.clothAsk(t)})`, min: 30, e: 0, hint: "같은 모양 · 같은 색으로", ok: p.gold >= A.clothAsk(t), why: "금화가 모자라다" });
       if (o) add({ id: "tailor:pickup", label: "맞춘 옷 찾기", min: 0, e: 0, hint: "맡긴 옷을 받는다", ok: w.day >= o.ready, why: `${o.ready - w.day}일 뒤에 다 된다` });
     }
     if (pl.kind === "stall") {   /* 장날 노점 */
@@ -6002,6 +6010,7 @@
       if (p.home === pl.town && !e.reno) add({ id: "reno_hint", label: "집 고치기", ok: false, why: w.alive().some((n) => n.job === "builder") ? "목수를 찾아가 ‘집을 고치고 싶어요’라고 말하자" : "이 세계엔 아직 목수가 없다" });
       if (p.home === pl.town) add({ id: "craft", label: "만들기", min: 0, e: 0, hint: e.stations && e.stations.workbench === p.home ? "작업대에서 도구와 물건을 만든다" : "맨손으로 만들거나, 작업대를 세운다" });
       if (p.home === pl.town) add({ id: "closet", label: "옷 갈아입기", min: 0, e: 0, hint: "옷장에서 맞춘 옷을 입는다" });
+      if (p.home === pl.town && (p.wear || 0) >= 3) add({ id: "patch", label: "해진 옷 깁기 (1시간)", min: 60, e: 3, hint: "풀섬유 2로 해진 자리를 덧댄다", ok: has(w, "fiber", 2), why: "풀섬유 2가 필요하다" });
       if (p.home === pl.town) add({ id: "sleep:home", label: "잠자기", min: 0, e: 0, hint: "다음 날 아침까지. 일찍 잘수록 개운하다" }, { id: "rest", label: "쉬기 (1시간)", min: 60, e: -12, hint: "기력을 조금 되찾는다" }, { id: "family", label: "가족과 시간 보내기 (1시간)", min: 60, e: 0, hint: "같은 마을에 있는 가족과 가까워진다" });
       else add({ id: "sleep:inn", label: `여관에서 묵기 (금화 ${A.innAsk(w, pl.town)})`, min: 0, e: 0, hint: "다음 날 아침까지", ok: p.gold >= A.innAsk(w, pl.town) }, { id: "settle", label: "이 마을에 방 얻기", min: 60, e: 5, hint: "이곳이 내 집이 된다" });
     }
@@ -6045,6 +6054,7 @@
       return { text: `${jo(r.name, "을/를")} 금화 ${pr}닢에 팔았다.` };
     }
     if (id === "tailor:woolhat" && def && def.ok) return { text: woolHat(w, pl.town).text };
+    if (id === "tailor:renew" && def && def.ok) { const t = tailorOf(w, pl.town), v = A.clothAsk(t); p.gold -= v; t.gold = (t.gold || 0) + v; t.clothSold = (t.clothSold || 0) + 1; newClothes(p); return finish(w, `${jo(t.name, "이/가")} 옷을 새로 지어 주었다.`, 30, 0); }
     if (id === "tailor:draw" && def) return { win: "design" };
     if (id === "tailor:pickup" && def && def.ok) { const d = pickupOutfit(w, pl.town); return d ? { text: `${jo(d.name, "을/를")} 받았다.`, win: "closet" } : { text: "아직 다 짓지 못했다." }; }
     if (id.startsWith("craft:") && def && def.ok) return { text: craft(w, id.slice(6)) };
@@ -6188,7 +6198,7 @@
     else if (id === "cook") { take(w, "meat", 2); p.gold -= 2; give(w, "meal", 1, "여관에 요리 맡기기", town.name); text = "주인장이 고기 스튜를 끓여 주었다."; }
     else if (id === "prices") { p.gold -= 2; text = hearPrices(w, pl.town); }
     else if (id === "drink") {
-      p.gold -= 2;
+      p.gold -= 2; A.lift(p, 0.14);
       const pats = visibleNPCs(w).filter(({ n }) => n.town === pl.town && dist(walkers.get(n.id).x, walkers.get(n.id).y, pl.x, pl.y) < 6).map(({ n }) => n);
       const x = pats.length ? w.rng.choice(pats) : null;
       if (x) {
@@ -6247,7 +6257,7 @@
         text = `이제 나는 ${E.tower}의 마법사다. 직업 기술이 ‘${SKILL.mage.name}’(으)로 바뀌었다.`;
       }
     }
-    else if (id === "pray") { p.energy = Math.min(100, p.energy + 5); if (p.goal && w.rng.next() < 0.3) { adjust(p, p.goal.target, 15); text = `기도하는 동안 ${w.npcs[p.goal.target].name}에 대한 미움이 조금 누그러졌다.`; } else text = "조용히 기도했다. 마음이 차분해졌다."; }
+    else if (id === "pray") { p.energy = Math.min(100, p.energy + 5); A.lift(p, 0.04); if (p.goal && w.rng.next() < 0.3) { adjust(p, p.goal.target, 15); text = `기도하는 동안 ${w.npcs[p.goal.target].name}에 대한 미움이 조금 누그러졌다.`; } else text = "조용히 기도했다. 마음이 차분해졌다."; }
     else if (id === "board") return { text: null, board: true };
     else if (id === "craft") return { text: null, craft: true };
     else if (id === "report") return { text: null, report: true };
@@ -6304,12 +6314,13 @@
     else if (id.startsWith("army:")) { const k = id.slice(5), r = A.armyBuy(w, pl.kind === "camp" ? "camp" : natSide(w), k, e.inv[k]); take(w, k, r.n); p.gold += r.gold; text = `${ITEMS[k].name} ${r.n}개를 넘기고 금화 ${r.gold}닢을 받았다.`; }
     else if (id === "skirmish" || id === "frontline" || id === "defend" || id === "assault" || id === "lord") { const r = startFight(w, id); return r.ok ? { text: r.text, fight: true } : { text: r.text }; }
     else if (id === "enlist") { enlist(p, w); syncPos(w); text = "전선으로 떠났다."; return finish(w, text, 0, 0); }
-    else if (id === "rest") { p.energy = Math.min(100, p.energy + 12); p.health = Math.min(10, p.health + 0.5); text = "한숨 돌렸다."; }
+    else if (id === "patch") { take(w, "fiber", 2); p.wear = 2; p.dress = A.dressBy(p); text = "해진 자리를 기웠다."; }
+    else if (id === "rest") { p.energy = Math.min(100, p.energy + 12); p.health = Math.min(10, p.health + 0.5); p.mood = (p.mood ?? A.moodBase(p)) * 0.95 + A.moodBase(p) * 0.05; text = "한숨 돌렸다."; }
     else if (id === "family") {
       const fam = [...family(p)].map((i) => w.npcs[i]).filter((x) => x.alive && x.town === p.town && !x.at_war);
-      for (const x of fam) { adjust(x, p.id, 6); adjust(p, x.id, 5); }
+      for (const x of fam) { adjust(x, p.id, 6); adjust(p, x.id, 5); A.lift(x, 0.1); A.lift(p, 0.1); }
       text = fam.length ? `${jo(fam.map((x) => x.name).join(", "), "과/와")} 함께 시간을 보냈다.` : "함께할 가족이 이 마을에 없다.";
-    } else if (id === "settle") { p.home = pl.town; text = `${jo(town.name, "이/가")} 이제 내 집이다. 집 앞마당을 밭으로 일굴 수 있다.`; w.record("travel", `${jo(p.name, "이/가")} ${jo(town.name, "에/에")} 자리를 잡았다`, { actor: p.id, town: pl.town, imp: 3, wr: 0.3 }); }
+    } else if (id === "settle") { const kin = A.moveHome(w, pl.town); text = `${jo(town.name, "이/가")} 이제 내 집이다. ${kin.length ? `${jo(kin.map((x) => x.name).join(", "), "이/가")} 짐을 꾸려 길을 나선다.` : "집 앞마당을 밭으로 일굴 수 있다."}`; w.record("travel", `${jo(p.name, "이/가")} ${jo(town.name, "에/에")} 자리를 잡았다`, { actor: p.id, town: pl.town, imp: 3, wr: 0.3 }); }
     return finish(w, text, def.min, def.e);
   }
   /** 주점의 여행자가 들려주는 가까운 두 마을의 시세: 이 마을보다 비싸게 팔릴 것과 넉넉한 것 (장부 ext.stockSeen에 적힌다) */

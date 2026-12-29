@@ -59,7 +59,7 @@
     veil: ["veil", "veil", "straw", null], "": [null, null, null, null, null, null, "cap", "beanie", "felt", "kerchief", "flower", "ribbon"] };
   const mixc = (a, b, t) => { const p = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)], A = p(a), B = p(b);
     return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
-  /* 옷에 보이는 삶 (docs/DIVERSITY.md 8장): 자란 나라의 빛깔, 새 옷을 하던 때의 형편(n.dress), 해진 정도(n.wear). 플레이어 옷은 스스로 고른 것이라 건드리지 않는다 */
+  /* 옷에 보이는 삶 (docs/DIVERSITY.md 8장): 자란 나라의 빛깔, 새 옷을 하던 때의 형편(n.dress), 해진 정도(n.wear). 플레이어도 같다: 고른 모양과 색은 그대로 두고 물 빠짐과 덧댄 자리만 얹힌다 */
   const satur = (hex, k) => { const p = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), m = p[0] * 0.3 + p[1] * 0.59 + p[2] * 0.11; return "#" + p.map((v) => Math.round(Math.max(0, Math.min(255, m + (v - m) * k))).toString(16).padStart(2, "0")).join(""); };
   const lifeCloth = (hex, dress, worn) => { let c = dress === 0 ? mixc(hex, "#9c8d74", 0.45) : dress === 2 ? shade(satur(hex, 1.45), -0.06) : hex; if (worn) c = mixc(c, "#b3a68e", 0.35); return c; };
   /** 기운 자리: 옷 도안(designOf)과 같은 꼴의 판에 다른 천 조각을 덧댄다. D가 없으면 민무늬 옷, knee는 바지 무릎 */
@@ -76,17 +76,17 @@
     const kid = !A.isAdult(n);
     const old = !kid && A.age(n) > (race.lifespan ? race.lifespan[0] * 0.75 : 60);
     // 옷 색: 직업 색을 바탕으로 사람마다 다른 색을 섞고 밝기도 조금씩 (같은 직업이 다 같은 옷을 입어 똑같아 보이던 것)
-    const npc = !isPlayer && n.controller !== "player", nid = !npc || !G.nationCloth ? null : job.guard ? G.townNation(n) : n.culture, natC = nid ? G.nationCloth(nid) : null;
-    const dress = npc ? n.dress ?? 1 : 1, worn = npc && (n.wear || 0) >= 3, live = (c) => (npc ? lifeCloth(c, dress, worn) : c);
+    const nid = !G.nationCloth ? null : job.guard ? G.townNation(n) : n.culture, natC = nid ? G.nationCloth(nid) : null;
+    const dress = n.dress ?? 1, worn = (n.wear || 0) >= 3, live = (c) => lifeCloth(c, dress, worn);
     const base = job.guard && natC ? natC : job.color || "#8a8f9a", pool = natC && hsh(13) < 0.5 ? natC : CLOTH_POOL[Math.floor(hsh(8) * CLOTH_POOL.length)];   /* 경비는 그 마을 나라의 빛깔을 입는다 */
     const own = (slot) => (lk && lk[slot] !== undefined && (lk[slot] === null || A.wardrobeHas(slot, lk[slot])) ? lk[slot] : undefined);   /* 거울에서 고른 것 (목록에서 빠진 id는 무시) */
     const dzSrc = (lk && lk.dz) || n.dz, dz = dzSrc && G.designOf ? { top: G.designOf(dzSrc.top), over: G.designOf(dzSrc.over), bottom: G.designOf(dzSrc.bottom) } : null;
     if (worn && dz) for (const k in dz) if (dz[k]) dz[k] = { ...dz[k], _main: null, cols: dz[k].cols.map(live) };   /* 산 옷도 해지면 바랜다 */   /* 주민은 n.dz (진열대에서 산 옷) */   /* 입은 옷 도안 (docs/TAILOR.md) */
     const dzKey = dz ? ["top", "over", "bottom"].map((k) => (dz[k] ? dz[k].id + "." + (dz[k].v || 0) : "")).join(",") : "";
-    const cloth = dz && dz.top ? G.designMain(dz.top) : lk && lk.topC ? lk.topC : n.role === "hero" ? "#e3c14b" : live(shade(mixc(base, pool, 0.4 + hsh(9) * 0.4), hsh(10) * 0.28 - 0.14));
-    const pants = lk && lk.bottomC ? lk.bottomC : live(shade(PANTS_POOL[Math.floor(hsh(12) * PANTS_POOL.length)], hsh(5) * 0.3 - 0.15));
+    const cloth = dz && dz.top ? G.designMain(dz.top) : lk && lk.topC ? live(lk.topC) : n.role === "hero" ? "#e3c14b" : live(shade(mixc(base, pool, 0.4 + hsh(9) * 0.4), hsh(10) * 0.28 - 0.14));
+    const pants = lk && lk.bottomC ? live(lk.bottomC) : live(shade(PANTS_POOL[Math.floor(hsh(12) * PANTS_POOL.length)], hsh(5) * 0.3 - 0.15));
     /* 해진 옷, 돈이 없어 집에서 기운 옷에는 덧댄 자리가 보인다 */
-    const mend = npc && n.role !== "hero" && !kid && (worn || (dress === 0 && (n.wear || 0) >= 2)), bit = mend ? CLOTH_POOL[Math.floor(hsh(14) * 9)] : null, apron = kid || !jl.apron ? null : live(jl.apron), low = mend && !apron && hsh(15) < 0.45;   /* 덧댄 천은 다른 옷에서 떼어 온 것이라 덜 바랬다. 앞치마를 둘렀으면 앞치마에 */
+    const mend = n.role !== "hero" && !kid && (worn || (dress === 0 && (n.wear || 0) >= 2)), bit = mend ? CLOTH_POOL[Math.floor(hsh(14) * 9)] : null, apron = kid || !jl.apron ? null : live(jl.apron), low = mend && !apron && hsh(15) < 0.45;   /* 덧댄 천은 다른 옷에서 떼어 온 것이라 덜 바랬다. 앞치마를 둘렀으면 앞치마에 */
     const topD = dz && dz.top ? dz.top : null, bottomD = dz && dz.bottom ? dz.bottom : null;
     // 모자: 직업 모자는 고정이 아니라 후보 가운데 사람마다 (안 쓰는 사람도)
     const hats = HAT_CHOICES[jl.hat || ""], hat = kid ? null : own("hat") !== undefined ? own("hat") : n.role === "hero" ? "circlet" : hats ? hats[Math.floor(hsh(11) * hats.length)] : jl.hat || null;
@@ -103,7 +103,7 @@
       hat, apron, trim: jl.trim || shade(cloth, 0.35),
       blush: lk && lk.blush !== undefined ? !!lk.blush : hsh(6) < 0.5, player: isPlayer,
       eyeShape: own("eyeShape"), brow: own("brow"), lash: lk && lk.lash !== undefined ? !!lk.lash : undefined, beastPick: own("beast"),
-      top: dz && dz.top ? dz.top.base : own("top"), bottom: dz && dz.bottom ? dz.bottom.base : own("bottom"), over: dz && dz.over ? dz.over.base : own("over"), overC: (lk && lk.overC) || null, hatC: (lk && lk.hatC) || null,
+      top: dz && dz.top ? dz.top.base : own("top"), bottom: dz && dz.bottom ? dz.bottom.base : own("bottom"), over: dz && dz.over ? dz.over.base : own("over"), overC: lk && lk.overC ? live(lk.overC) : null, hatC: lk && lk.hatC ? live(lk.hatC) : null,
       topD: mend && !low && !apron ? patched(topD, cloth, bit, no) : topD, overD: mend && apron && !(dz && dz.over) ? patched(null, apron, bit, no) : dz && dz.over, bottomD: low ? patched(bottomD, pants, bit, no, true) : bottomD, ...war,
     };
   }

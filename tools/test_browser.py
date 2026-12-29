@@ -79,7 +79,7 @@ with sync_playwright() as pw:
         except Exception as e: check('두 탭', False, str(e).split('\n')[0])
         # 옷에 보이는 삶: 형편 · 해진 정도 · 나라에 따라 주민 옷이 달라지고, 내 옷은 그대로다 (docs/DIVERSITY.md 8장)
         r = p.evaluate("""() => { const W = asteriaWorld(), A = Asteria, pic = (n, o, me) => drawPerson({ ...n, dz: null, ...o }, 'down', 1, me).toDataURL(), n = W.alive().find((x) => x !== W.player && A.isAdult(x) && x.job === 'farmer' && !x.at_war && !x.gear), nat = Object.keys(W.nations);
-          return [new Set([{ dress: 0, wear: 0 }, { dress: 1, wear: 0 }, { dress: 2, wear: 0 }, { dress: 1, wear: 3.5 }].map((o) => pic(n, o, false))).size, new Set(Object.values(W.towns).map((t) => t.nation)).size > 1 ? new Set(Object.values(W.towns).map((t) => pic(n, { job: 'guard', town: t.id, dress: 1, wear: 0 }, false))).size : 2, pic(W.player, { wear: 0 }, true) === pic(W.player, { wear: 3.5, dress: 0 }, true)]; }""")
+          return [new Set([{ dress: 0, wear: 0 }, { dress: 1, wear: 0 }, { dress: 2, wear: 0 }, { dress: 1, wear: 3.5 }].map((o) => pic(n, o, false))).size, new Set(Object.values(W.towns).map((t) => t.nation)).size > 1 ? new Set(Object.values(W.towns).map((t) => pic(n, { job: 'guard', town: t.id, dress: 1, wear: 0 }, false))).size : 2, new Set([{ dress: 1, wear: 0 }, { dress: 0, wear: 0 }, { dress: 1, wear: 3.5 }].map((o) => pic(W.player, o, true))).size === 3]; }""")
         check('옷에 형편과 나라가 보인다', r[0] == 4 and r[1] >= 2 and r[2], str(r))
         # 삶이 끝나면: 그 화면이 저절로 뜨고, 한 일이 적힌다. 잠든 사람의 묘비도 보인다
         p.evaluate("""() => { const W = asteriaWorld(), A = Asteria, q = W.player, x = W.residents(q.town, true).find((n) => n.id !== q.id && n.race === 'human') || W.alive().find((n) => n.race === 'human' && n.id !== q.id); window.__x = x.name;

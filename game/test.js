@@ -1674,7 +1674,7 @@
       t.check(low > full + 0.2, `나흘째 한 끼로 버티면 떠날 마음이 든다 (${full.toFixed(2)} → ${low.toFixed(2)})`);
       rich(50, 60); t.check(want(1) === full, "다른 마을 형편이 비슷하면 남는다");
       rich(50, 1); t.check(want(1) === full, "지금 사는 마을이 가장 나으면 떠나지 않는다");
-      rich(1, 50); n.spouse = t.p().id; t.check(want(1) === full, "플레이어의 배우자는 배가 고파도 혼자 떠나지 않는다"); n.spouse = null;
+      rich(1, 50); { const p = t.p(), h0 = p.home; n.spouse = p.id; p.spouse = n.id; p.home = n.town; A._.rTravel(n, W); t.check(!n.going && !n.trip && n.wish && n.wish.why === "work", "플레이어의 배우자는 배가 고파도 혼자 떠나지 않고 같이 가자고 말한다"); n.spouse = p.spouse = null; delete n.wish; p.home = h0; }
       rich(1, 50); n.meals = [1, 1, 1, 1]; A._.rTravel(n, W); const g = n.going || {};
       t.check(g.to === B.id && /일거리/.test(g.reason || ""), `${n.name}: 일거리를 찾아 ${B.name} 쪽으로 떠난다`);
       if (!C) { t.note("마을이 셋이 안 된다"); return; }
@@ -3466,7 +3466,7 @@
       t.standAt(inn.door[0], inn.door[1] + 2);
       if (p.look) { p.look.dz = {}; if (p.look.hat === "beanie") p.look.hat = null; } e.woolHat = false;
       t.check(G.coldK(W) === 1.3, "겨울 밖에서 털옷이 없으면 기력이 1.3배");
-      p.energy = 100; G.spend(W, 0, 10); t.check(Math.abs(p.energy - 87) < 0.01, `10 드는 일에 13이 든다 (${100 - p.energy})`);
+      p.mood = 0.5; p.energy = 100; G.spend(W, 0, 10); t.check(Math.abs(p.energy - 87) < 0.01, `10 드는 일에 13이 든다 (${100 - p.energy})`);
       W.weather = { kind: "눈" }; t.check(G.coldK(W) === 1.5, "눈 오는 날은 1.5배"); W.weather = { kind: "맑음" };
       // 털모자: 재봉 가게에서 털실 1
       const tl = G.MAP.places.find((q) => q.town === t.town() && q.kind === "tailor"), tn = tl && G.tailorOf(W, t.town());
@@ -5605,6 +5605,46 @@
       { const kid = mk({ ageYears: 9 }); t.check(!S.topicsOf(W, kid).some((x) => x.kind === "own"), "아이는 어른의 신세 이야기를 하지 않는다"); }
       /* 어느 직업이든 할 말이 셋은 있다 */
       const few = Object.values(A.JOBS).filter((J) => !J.gen && !J.hidden && 1 + (J.says || []).length < 3 && typeof J.talk !== "object").map((J) => J.name); t.check(!few.length, few.length ? `일 이야기가 모자란 직업: ${few.join(", ")}` : "직업마다 일 이야기가 셋은 있다");
+    } },
+    { id: "sameplayer", name: "플레이어도 같은 규칙 (docs/DIVERSITY.md 8장): 부부 사이 · 이별 · 슬픔 · 성격 · 옷 · 기분", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = t.town(), opinion = A.opinion, said = (s) => s.lines.filter((l) => l.who === "npc").map((l) => l.text).join(" ");
+      const mk = (o = {}) => { const n = W.spawn(town, { race: "human", job: "farmer", ageYears: 30, ...o }); n.rel[p.id] = 60; (e.met = e.met || {})[n.id] = W.day - 5; n.at_war = false; return n; }, rich = (n) => { n.gold = 300; n.ill = null; n.hunger = 0; n.health = 10; };
+      p.home = town; p.traits = { greed: 0.9, kindness: 0.1, bravery: 0.5, ambition: 0.9 }; W.clock = 600; G.onApproach = null; S.onOpenTalk = null;
+      const live = (n) => { n.at_war = false; n.trip = n.away = n.going = n.grief = n.ill = null; rich(n); rich(p); p.grief = p.ill = null; };
+      /* 한집: 혼례를 올리면 짝은 내 집으로 온다. 아이도 함께 산다 */
+      const x = mk(); x.traits = { greed: 0.1, kindness: 0.9, bravery: 0.5, ambition: 0.1 }; A._.wed(W, x, p);
+      t.check(p.spouse === x.id && x.spouse === p.id && !x.house && A.withPlayer(W, x), `혼례 뒤 ${x.name}의 집 번호 ${x.house}`);
+      const kid = mk({ ageYears: 5 }); kid.parents = [p.id, x.id]; p.children.push(kid.id); x.children.push(kid.id); A.homeDay(W); t.check(!kid.house, "아이도 내 집에서 산다");
+      { const bd = G.homeBuilding(W); W.clock = 1380; G.updateWalkers && G.updateWalkers(W, 0.1); t.check(!!bd, "내 집이 있다"); W.clock = 600; }
+      /* 다툼: 안 맞는 짝은 다투고, 말을 걸면 그 이야기부터 꺼낸다 */
+      let d = 0; for (; d < 60 && !x.sulk; d++) { live(x); x.rel[p.id] = 60; A._.coupleDay(W); } t.check(x.sulk && opinion(x, p.id) < 60, `성품이 먼 짝: ${d}일 만에 다퉜다 (마음 60 → ${Math.round(opinion(x, p.id))}, 까닭 ${x.sulk && x.sulk.why})`);
+      { const v = opinion(x, p.id), s = S.talk(W, x.id, "talk"); t.check(s.options.length === 3 && !x.sulk, said(s)); s.options[0].go(); S.endTalk(W, s); t.check(opinion(x, p.id) > v, "사과하면 풀린다"); }
+      /* 이별: 오래 차가우면 짝이 말을 꺼낸다. 보내 주면 짝은 제 집을 얻고, 아이는 따르는 쪽과 산다 */
+      for (d = 0; d < 400 && !x.leave; d++) { live(x); x.rel[p.id] = Math.min(opinion(x, p.id), 0); A._.coupleDay(W); } t.check(x.leave && p.spouse === x.id, `오래 차가운 짝: ${d}일 만에 헤어질 마음을 먹었다. 아직은 부부다`);
+      delete x.sulk; kid.rel[p.id] = 90; kid.rel[x.id] = 10; const s1 = S.talk(W, x.id, "part"); t.check(/여기까지/.test(said(s1)) && s1.options.length === 2, said(s1)); s1.options[1].go(); S.endTalk(W, s1);
+      t.check(p.spouse === null && x.spouse === null && x.house && p.parted && p.parted.of === x.id && (p.mood ?? 1) <= 0.4 && !kid.house, `갈라선 뒤 ${x.name}의 집 ${x.house}, 내 기분 ${(p.mood ?? 1).toFixed(2)}, 아이는 내 곁에`);
+      kid.rel[p.id] = 10; kid.rel[x.id] = 90; A.homeDay(W); t.check(kid.house === x.house, "아이가 저쪽을 더 따르면 저쪽 집에서 산다");
+      /* 이사: 함께 사는 짝은 혼자 떠나지 않고 같이 가자고 한다. 그러자고 하면 내 집도 옮기고 짝은 길을 나선다 */
+      { const v = mk(), B = Object.values(W.towns).find((q) => q.id !== town && !q.fallen); A._.wed(W, p, v); live(v); v.traits.ambition = 0.5; A._.rTravel(v, W, B.id); t.check(!v.going && v.town === town && v.wish && v.wish.to === B.id, `${v.name}의 바람: ${B.name}에서 살기`);
+        const s = S.talk(W, v.id, "talk"); t.check(s.options.length === 2 && said(s).includes(B.name), said(s)); s.options[0].go(); S.endTalk(W, s); t.check(p.home === B.id && v.town === town && !v.going && !v.trip && v.wish.go, "내 집을 옮긴다. 짝은 눈앞에서 사라지지 않고 짐을 꾸린다"); A.step(W); t.check(v.going || v.trip || v.town === B.id, "그날 밤 길을 나선다");
+        for (let i = 0; i < 12 && v.town !== B.id; i++) { p.hunger = 0; A.step(W); } if (v.alive && v.town === B.id) { p.town = B.id; A.homeDay(W); t.check(!v.house && A.withPlayer(W, v), `${B.name}에 닿아 다시 한집에 산다`); } else t.note("아직 길 위");
+        if (p.spouse === v.id) A._.part(W, p, v, true); p.home = p.town = town; W.clock = 600; for (const n of [x, kid]) live(n); }
+      /* 끝내 말하지 못하면 이레 뒤에 떠난다. 다정하면 그대로다 */
+      const y = mk(); y.traits = { ...p.traits }; A._.wed(W, p, y); for (d = 0; d < 60; d++) { live(y); y.mood = p.mood = 0.8; y.rel[p.id] = Math.max(80, opinion(y, p.id)); A._.coupleDay(W); } t.check(p.spouse === y.id && !y.leave, "다정한 짝은 두 달 뒤에도 그대로");
+      y.leave = { day: W.day - 9, why: "other" }; y.rel[p.id] = 5; live(y); A._.coupleDay(W); t.check(p.spouse === null, "말할 틈을 주지 않으면 이레 뒤 떠난다");
+      /* 연인: 내가 먼저 끝낼 수도 있고, 잡아 둔 혼례는 거둔다 */
+      const z = mk(); p.lover = z.id; z.lover = p.id; const R = { id: 99999, kind: "wedding", a: p.id, b: z.id, day: W.day + 5, town, state: "planned", far: [] }; W.rites.push(R); p.engaged = z.engaged = R.id;
+      A._.breakUp(W, p, z, "said"); t.check(p.lover === null && z.lover === null && R.state === "off" && !p.engaged && !z.engaged, W.events[W.events.length - 1].text);
+      /* 자란 자식은 혼례를 올리면 제 살림을 차린다 */
+      { const c = mk({ ageYears: 20 }), k = mk(); c.parents = [p.id]; p.children.push(c.id); c.house = null; t.check(A.withPlayer(W, c), "자라서도 나가지 않은 자식은 내 집에 산다"); A._.wed(W, c, k); t.check(c.house && c.house === k.house && !A.withPlayer(W, c), `혼례 뒤 ${c.name}의 집 ${c.house}`); }
+      /* 슬픔 · 성격 · 신탁 */
+      { const o = mk(); o.children.push(p.id); p.parents = [o.id]; p.grief = null; p.mood = 0.8; W.die(o, "병으로", { why: "ill" }); t.check(p.grief && p.grief.of === o.id && p.mood <= 0.5, `부모를 잃은 내 기분 ${p.mood.toFixed(2)}`); }
+      { const b0 = p.traits.kindness = 0.5; p.turned = undefined; A._.turnBy(W, "theft", x.id, p.id); t.check(p.traits.kindness < b0, `도둑맞은 뒤 내 선량함 0.50 → ${p.traits.kindness.toFixed(2)}`); }
+      /* 기분: 좋으면 덜 지치고, 맛있는 것을 먹으면 풀린다. 옷에는 형편이 남는다 */
+      { const tired = (m) => { p.mood = m; p.energy = 100; G.spend(W, 0, 20); return 100 - p.energy; }; const lo = tired(0.1), hi = tired(1); t.check(lo > hi * 1.2, `같은 일에 드는 기력: 기분이 나쁠 때 ${lo.toFixed(1)}, 좋을 때 ${hi.toFixed(1)}`); }
+      { p.taste = "berry"; p.mood = 0.3; p.hunger = 2; G.give(W, "berry", 1); G.eat(W, "berry"); t.check(p.mood > 0.4, `좋아하는 딸기를 먹고 기분 0.30 → ${p.mood.toFixed(2)}`); }
+      { const V = A.World.deserialize(W.serialize()), q = V.player; t.check(q.parted && Math.abs(q.mood - p.mood) < 1e-6 && JSON.stringify(q.traits) === JSON.stringify(p.traits), "저장하고 열어도 남는다"); }
+      { const v = [...Array(3)].map(() => mk()); t.check(v.every((n) => n.house) && W.alive().filter((n) => n !== p && !n.house && !A.withPlayer(W, n) && !n.at_war && !n.trip && !n.away).length === 0, "나와 따로 사는 사람은 모두 제 집이 있다"); }
     } },
   ];
 

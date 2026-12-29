@@ -118,4 +118,4 @@
 
 ## 13. 옷에 보이는 삶 (2026-12-29)
 
-재봉사가 철마다 내는 옷은 반쯤이 제 마을이 속한 나라에 가까운 빛깔이다(`game.js` `tailorLine` · `nationCloth`). 주민의 옷은 새로 할 때의 형편(`n.dress`)에 따라 물이 짙거나 옅고, 해지면(`n.wear` 3 이상) 빛이 바래고 덧댄 자리가 보인다(`render.js` `lookOf` · `patched`). 플레이어의 옷은 그대로 둔다. 까닭과 결과는 docs/DIVERSITY.md 8장에 있다.
+재봉사가 철마다 내는 옷은 반쯤이 제 마을이 속한 나라에 가까운 빛깔이다(`game.js` `tailorLine` · `nationCloth`). 옷은 새로 할 때의 형편(`n.dress`)에 따라 물이 짙거나 옅고, 해지면(`n.wear` 3 이상) 빛이 바래고 덧댄 자리가 보인다(`render.js` `lookOf` · `patched`). 플레이어의 옷도 같다. 고른 모양과 색은 그대로 두고 물 빠짐과 덧댄 자리만 얹힌다. 재봉사에게 입은 옷을 새로 짓거나(`tailor:renew`, 싼 옷 값) 집에서 기울 수 있다(`patch`, 풀섬유 2). 까닭과 결과는 docs/DIVERSITY.md 8장에 있다.

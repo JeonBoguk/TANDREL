@@ -1700,7 +1700,7 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
   if (mm.length) G.ensureSpell(W);
   const catT = G.staffTierOf ? G.staffTierOf(W) : 1, bm = !!(G.hasManaRing && G.hasManaRing(W));
   const right = [pghead("솜씨"),
-    h("h3", null, "성격"), h("div", { class: "traits2" }, [["탐욕", "greed", "#c8963a"], ["선량", "kindness", "#6c9a4a"], ["용기", "bravery", "#b9563f"], ["야망", "ambition", "#5a74a8"]].map(([l, k, c]) => [h("span", null, l), seg(p.traits[k], c)])),
+    h("h3", null, "성격"), h("div", { class: "traits2" }, [["탐욕", "greed", "#c8963a"], ["선량", "kindness", "#6c9a4a"], ["용기", "bravery", "#b9563f"], ["야망", "ambition", "#5a74a8"]].map(([l, k, c]) => [h("span", null, l), seg(p.traits[k], c)]), h("span", null, "기분"), seg((p.mood ?? A.moodBase(p)) * 2 - 1, "#b07a92"), S.natureOf(p).map(([l, v]) => [h("span", null, l), h("span", null, v)])),
     h("h3", null, "직업 기술"), h("div", { class: "skillrow" }, h("span", { class: "badge2" }, icon("skill", 28)), h("div", null, h("b", null, G.SKILL[p.job].name), G.SKILL[p.job].hint ? h("div", { class: "faint" }, G.SKILL[p.job].hint) : null)),
     mm.length ? [h("h3", null, `마법 · 촉매 ${catT}계층${bm ? " · 마력 반지" : ""}`), h("div", { class: "mgmini" }, G.spellSlots(W).map((nm, i) => h("button", { type: "button", class: "mgslot", title: nm || "비어 있음", onclick: () => openWin("magic") }, h("span", { class: "mgc" }, nm ? spellIcon(nm, 40) : null), h("kbd", null, magicKeyList()[i].toUpperCase()))))] : null,
     h("h3", null, "아는 것"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id));   /* 아는 것만 (모르는 것의 수는 알려 주지 않는다) */
