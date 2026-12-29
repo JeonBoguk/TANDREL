@@ -31,7 +31,7 @@
   // ================================================================ 아침
   const PUBLIC = new Set(["war_start", "victory", "fall", "raid", "ward", "storm_warn", "drive", "aim", "storm_held", "liberation", "rebuilt", "node_taken", "node_lost", "truce", "tribute", "tribute_refused", "realm_famine", "lord_rise", "oracle", "hero", "refuse", "deed", "fallen", "death", "murder", "exile",
     "caught", "marriage", "career", "treasure", "drought", "duel", "revenge", "return", "adulthood", "arrival", "reconcile", "lovers", "arrest", "assault", "report",
-    "border_clash", "envoy", "ties", "natwar_start", "conquest", "natwar_repelled", "natwar_peace", "natwar_truce", "post_taken", "refuge", "truce_refused", "lord_watch", "mediate", "desert", "chief", "festival", "caravan", "plague", "plague_heal", "bandits_beaten", "bandits_won", "dream_done", "nation_founded", "job_born", "founding", "follow_founder", "masterwork"]);
+    "border_clash", "envoy", "ties", "natwar_start", "conquest", "natwar_repelled", "natwar_peace", "natwar_truce", "post_taken", "refuge", "truce_refused", "independence", "held", "broken_up", "lord_watch", "mediate", "desert", "chief", "festival", "caravan", "plague", "plague_heal", "bandits_beaten", "bandits_won", "dream_done", "nation_founded", "job_born", "founding", "follow_founder", "masterwork"]);
   function onDawn(w) {
     G.farmDawn(w);
     G.renoDawn(w);
@@ -1215,10 +1215,10 @@
   }
   function royalDawn(w) {
     const p = w.player, e = EX(w), my = realmRuledBy(w, p), x = p.home && !p.at_war && herald(w, p.home); if (!x) return;
-    const first = (kind, d) => { later(w, kind, x.id, d, [0, 0]); e.threads.unshift(e.threads.pop()); }, open = (kind) => (e.threads || []).some((t) => t.kind === kind) || w.episodes.some((q) => q.data && q.data.k === kind);
+    const first = (kind, d, who = x.id) => { later(w, kind, who, d, [0, 0]); e.threads.unshift(e.threads.pop()); }, open = (kind) => (e.threads || []).some((t) => t.kind === kind) || w.episodes.some((q) => q.data && q.data.k === kind);
     for (const N of Object.values(w.nations || {})) if (N.call && N.call.to === p.id && !open("throne")) first("throne", { nid: N.id });
-    if (!my || open("realm")) return;
-    const q = (my.ask || []).shift() || (p.reign ? null : { kind: "reign" }); if (q) first("realm", { nid: my.id, ...q });
+    if (!my || open("realm") || open("plea")) return;
+    const q = (my.ask || []).shift() || (p.reign ? null : { kind: "reign" }); if (q && q.kind === "plea") first("plea", {}, q.who); else if (q) first("realm", { nid: my.id, ...q });
   }
   const REIGNS = [["firm", "얕보이지 않는 나라로 만들 거예요", "군대가 세진다 · 이웃이 꺼린다"], ["even", "지금처럼 지내면 돼요", ""], ["mild", "이웃과 잘 지내고 싶어요", "이웃과 가까워진다 · 마탑에 더 보낸다"]];
   const setReign = (p, c) => { p.reign = c; return { firm: "알겠어요. 병사들부터 챙길게요.", even: "다들 마음을 놓겠네요.", mild: "좋아요. 이웃 나라에도 그렇게 전할게요." }[c]; };
@@ -1232,6 +1232,40 @@
     seat: (w, p, N, B, d) => { const T = w.towns[d.to], H = w.towns[p.home], just = (q) => q && q.from === N.id && w.day - q.day <= 10, gone = H && (just(H.indep) ? `${jo(H.name, "이/가")} 떨어져 나갔어요.` : H.fallen || just(H.conquered) ? `${jo(H.name, "을/를")} 빼앗겼어요.` : ""); return !T || T.fallen || T.nation !== N.id ? null : { say: gone ? `${gone} 이제 ${T.name}에서 다스리셔야 해요. 오실래요?` : `${jo(rulerWord(N), "이/가")} 나라 밖에서 살 수는 없대요. ${jo(T.name, "으로/로")} 오실래요?`, ops: [["yes", "그리로 갈게요", `집을 ${jo(T.name, "으로/로")} 옮긴다`], ["no", "자리에서 물러날게요", "다른 사람이 앉는다"]], def: "no", end: (c) => { if (c === "yes") { A.moveHome(w, T.id); return { say: "다들 기뻐할 거예요." }; } A.abdicate(w); return { say: "…그동안 애쓰셨어요." }; } }; },
   };
   const realmAsk = (w, d) => { const N = (w.nations || {})[d.nid], p = w.player; return N && N.ruler === p.id && REALM[d.kind] ? REALM[d.kind](w, p, N, d.to ? A.nationName(w, d.to) : "", d) : null; };
+  /* 떨어져 나가려는 마을 (engine.js answerPlea): 뜻을 품은 사람이 왕을 찾아와 보내 달라고 한다. 사람을 모으는 동안 먼저 찾아가 말려도 된다 */
+  const stirrer = (w, n) => !!n && n.alive && n.controller !== "player" && isAdult(n) && !!(n.plea || (n.dream && n.dream.id === "nation" && A.pleaMates(w, n).length));
+  const pleaTo = (w, n) => { const my = realmRuledBy(w, w.player); return my && stirrer(w, n) && w.towns[n.town] && w.towns[n.town].nation === my.id ? my : null; };
+  const lastTown = (w, n) => A.realmTowns(w, w.nations[w.towns[n.town].nation]).length < 2;
+  function pleaSay(w, n) {
+    const T = w.towns[n.town], k = A.pleaMates(w, n).length, why = { hunger: `${jo(T.name, "은/는")} 겨울 양식도 모자라요. 아무도 안 챙겨 줬잖아요.`, kin: `${A.RACES[n.race].name}끼리 마음 놓고 살 곳이 필요해요.`, sky: n.traits.kindness > 0.6 ? "저희 일은 저희 손으로 정해 보고 싶어요." : "언제까지 남의 뜻대로 살 순 없어요." }[A.pleaWant(w, n).why];
+    return n.plea ? `${why} 벌써 ${k}명이 함께해요. ${lastTown(w, n) ? "이제 자리를 내주세요." : "저희를 보내 주세요."}` : `맞아요. ${k}명이 함께하기로 했어요. ${why}`;
+  }
+  function pleaOps(w, n) {
+    const p = w.player, T = w.towns[n.town], one = lastTown(w, n), want = A.pleaWant(w, n), look = (gift) => { const v = A.holdOdds(w, n, p, gift); return v > 0.65 ? "마음이 기운 눈치다" : v > 0.35 ? "망설이는 눈치다" : "쉽지 않아 보인다"; };
+    return [["talk", one ? "조금만 더 저를 믿어 주세요" : "떠나지 말아 주세요", look(null)],
+      ...(want.give === "office" ? [["give", `${T.name} 일을 맡아 줄래요?`, `촌장 자리를 준다 · ${look("office")}`]] : p.gold >= A.HOLD_GOLD ? [["give", want.why === "hunger" ? "곳간을 채워 줄게요" : "마을 살림을 보탤게요", `금화 ${A.HOLD_GOLD}`]] : []),
+      ...(n.plea ? [one ? ["free", "자리를 물려줄게요", "왕위에서 물러난다"] : ["free", "잘 가요. 좋은 나라 세워요", `${jo(T.name, "이/가")} 이웃 나라가 된다`]] : []),
+      ["force", "모임을 그만두세요", "따르는 사람을 흩는다 · 미움을 산다"]];
+  }
+  function pleaAnswer(w, n, c) {
+    if (!pleaTo(w, n)) return { say: "그 일은 벌써 지나갔어요." };
+    if (c === "wait") return { say: "그럼 기다릴게요. 오래는 못 기다려요." };
+    const T = w.towns[n.town], one = lastTown(w, n), give = c === "give" && A.pleaWant(w, n).give, ev = A.answerPlea(w, n, give ? "talk" : c, !!give); n.asked = w.day; EX(w).threads = (EX(w).threads || []).filter((t) => t.kind !== "plea" || t.who !== n.id);
+    if (!ev) return { say: "말씀은 고마워요. 그래도 해 볼래요." };
+    if (ev.kind === "held") return { say: give === "office" ? "…저한테 맡기신다고요? 그럼 한번 해 볼게요." : give ? "…그 말, 믿어 볼게요." : one ? "…그렇게까지 말씀하시면, 더 지켜볼게요." : "…그렇게까지 말씀하시면, 남을게요.", text: one ? "왕위를 지켰다." : `${jo(T.name, "은/는")} 나라에 남는다.` };
+    if (ev.kind === "broken_up") return { say: "…이러실 줄은 몰랐어요.", text: "사람들이 흩어졌다." };
+    return { say: c === "free" ? "고마워요. 이 은혜는 안 잊을게요." : c === "force" ? "막아도 소용없어요. 저희는 벌써 정했어요." : "죄송해요. 마음은 벌써 정했어요.", text: `${T.name}에 새 나라가 섰다.` };
+  }
+  /** 사람을 모으는 이를 먼저 찾아가 이야기한다 */
+  function pleaTalk(w, s) {
+    const n = w.npcs[s.nid]; s.mins += 10; s.say("me", "따로 나라를 세운다면서요?"); s.say("npc", pleaSay(w, n));
+    s.options = [...pleaOps(w, n).map(([c, l, h]) => O(l, h, () => { s.say("me", /[?]$/.test(l) ? l : `${l}.`); const r = pleaAnswer(w, n, c); s.say("npc", r.say); if (r.text) s.say("sys", r.text); toMenu(w, s); }, c === "force" ? "harm" : c === "give" ? "quest" : "")), back(w, s)];
+  }
+  /** 나랏일을 꺼내면 촌장이 먼저 전하는 말: 사람을 모으는 이가 있으면 그 소식부터 */
+  function realmNews(w, my, n) {
+    const x = w.alive().filter((q) => q !== n && pleaTo(w, q)).sort((a, b) => A.pleaMates(w, b).length - A.pleaMates(w, a).length)[0];
+    return x ? `${w.towns[x.town].name}의 ${jo(x.name, "이/가")} 따로 나라를 세우겠대요. 벌써 ${A.pleaMates(w, x).length}명이 따라요. 한번 만나 보세요.` : "네, 말씀하세요.";
+  }
   /** 나랏일: 왕이 된 플레이어가 제 마을 촌장과 의논한다 */
   function realmMenu(w, s, N) {
     const p = w.player, n = w.npcs[s.nid], word = rulerWord(N), NW = w.natWar && [w.natWar.a, w.natWar.b].includes(N.id) ? w.natWar : null; s.mins += 5;
@@ -1262,6 +1296,11 @@
     },
     /* 왕이 정할 일을 묻는다 */
     realm: { open: (w, p, x, d) => realmAsk(w, d), end: (w, p, x, d, c) => { const q = realmAsk(w, d); return q ? q.end(c) : { say: "그 일은 벌써 지나갔어요." }; } },
+    /* 나라를 떠나게 해 달라고 한다 */
+    plea: {
+      open(w, p, x) { return !x.plea || !pleaTo(w, x) ? null : { say: pleaSay(w, x), ops: [...pleaOps(w, x), ["wait", "생각할 시간을 줘요", `${Math.max(1, A.ANSWER - (w.day - x.plea.day))}일 안에 답한다`]], def: "wait" }; },
+      end(w, p, x, d, c) { return pleaAnswer(w, x, c); },
+    },
     /* 갚겠다고 한 약속: 무엇을 돌려 달라고 하는지는 그 사람의 형편과 마음씨가 가른다 */
     promise: {
       open(w, p, x, d) {
@@ -2104,6 +2143,8 @@
       else if (n.flags.has("widowed") && (n.lateSpouse === null || n.lateSpouse === undefined)) add("oldwar", 3, `${ago(H.end)} ${at} 싸움에서 짝을 잃었어요. 이름은… 다음에 얘기할게요.`);
       else add("oldwar", n.town === H.town ? 2 : 1, n.traits.kindness > 0.6 ? `${foe} 사람들하고도 이젠 그만 미워할 때가 됐죠.` : `${foe} 사람은 아직 좀 껄끄러워요. ${ago(H.end)} 일이 있으니까요.`);
     }
+    const Z = w.residents(t.id, true).find((x) => x !== n && stirrer(w, x));   /* 마을에 나라를 따로 세우려는 사람이 있다 */
+    if (Z) add("stir", 2.5, n.follows === Z.id ? `저도 ${jo(Z.name, "이랑/랑")} 같이하기로 했어요. 우리 나라를 세울 거예요.` : opinion(n, Z.id) < 0 ? `${jo(Z.name, "이/가")} 새 나라를 세우겠대요. 말은 참 쉽죠.` : n.traits.bravery > 0.6 ? `${jo(Z.name, "이/가")} 사람을 모아요. 저도 솔깃하긴 해요.` : `${jo(Z.name, "이/가")} 따로 나라를 세우겠대요. 괜히 싸움이나 안 나면 좋겠어요.`);
     const K = N && N.ruler !== null && N.ruler !== undefined ? w.npcs[N.ruler] : null;
     if (K && K.alive && K !== n && K.controller !== "player") {
       const kin = family(n).has(K.id), word = N.rulerTitle || "국왕", our = `우리 ${jo(word, "은/는")}`;
@@ -2800,7 +2841,8 @@
     const storyStep = e.missions.some((m) => !m.done && (m.type === "story" || m.type === "dream"));
     if (haul && !n.trip && !saidToday(w, n.id, "trade")) jobL.push(["ask", O("다른 마을 사정은 어때요?", "다녀온 마을의 재고를 듣는다", () => { logTalk(w, n.id, "trade"); hearTrade(w, s); })]);
     if (haul === "people" && !n.trip && !G.isNight(w)) jobL.push(["give", O("마차 타고 갈래요", "삯을 내고 다른 마을로", () => coachMenu(w, s), "quest")]);
-    { const my = realmRuledBy(w, p); if (my && herald(w, p.home) === n) jobL.push(["ask", O("나랏일을 의논하고 싶어요", "", () => { s.say("me", "나랏일을 의논하고 싶어요."); s.say("npc", "네, 말씀하세요."); realmMenu(w, s, my); }, "quest")]); }
+    { const my = realmRuledBy(w, p); if (my && herald(w, p.home) === n) jobL.push(["ask", O("나랏일을 의논하고 싶어요", "", () => { s.say("me", "나랏일을 의논하고 싶어요."); s.say("npc", realmNews(w, my, n)); realmMenu(w, s, my); }, "quest")]); }
+    if (pleaTo(w, n) && (n.plea || w.day - (n.asked ?? -99) >= 5)) jobL.push(["ask", O("따로 나라를 세운다면서요?", n.plea ? "대답을 기다린다" : "", () => pleaTalk(w, s), "quest")]);
     { const med = mediateTarget(w, n); if (med) jobL.push(["ask", O(realmRuledBy(w, p) ? "우리 두 나라 사이를 풀고 싶어요" : `${jo(A.nationName(w, med.other), "과/와")}의 사이를 중재하고 싶습니다`, med.war ? "전쟁을 멈추자고 청한다 · 두 나라에서의 영향력" : `지금 ${A.tieBand(med.v)} · 두 나라에서의 영향력`, () => mediate(w, s, med), "quest")]); }
     { /* 016 일손: 남의 일손 되기 · 그만두기 · 내 일손 두기 · 내보내기 */
       const myH = A.hireOfHand(w, p.id), myL = A.leaseOf(w, p), nL = A.leaseOf(w, n), npc = n.controller !== "player" && n.id !== p.id;

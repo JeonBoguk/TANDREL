@@ -413,7 +413,7 @@
         done: (n, w) => `${jo(n.name, "은/는")} ${w.towns[n.town].name}에서 ‘어려울 때 찾아가는 사람’으로 불리게 되었다` },
       { id: "nation", name: "새 나라 세우기", startImp: 5,
         // 여러 사람이 동시에 꿈꿀 수 있다. 다만 야심과 용기가 있어야 이런 꿈을 품는다
-        weight: (n, w) => (n.title || n.controller === "player" || n.traits.ambition < 0.72 || n.traits.bravery < 0.45) ? 0 : n.traits.ambition * 1.5 + n.fame * 0.06,
+        weight: (n, w) => (n.title || n.controller === "player" || n.traits.ambition < 0.72 || n.traits.bravery < 0.45) ? 0 : (n.traits.ambition * 1.5 + n.fame * 0.06) * (n.held !== undefined && w.day - n.held < 240 ? 0.1 : 1),   /* 왕의 말에 마음을 돌린 사람은 한동안 그 약속을 지킨다 */
         init: () => ({}),
         startText: (n, w) => `${jo(n.name, "이/가")} "${w.towns[n.town].name}의 하늘은 너무 좁다. 아무도 살지 않는 땅에 우리만의 나라를 세우겠다"고 선언했다`,
         // 매일: 뜻을 함께할 동료를 모으고, 동료들은 돈을 보탠다
@@ -710,7 +710,7 @@
     // 새 사건 종류가 신문의 어느 지면에 실리는지
     eventKinds: {
       festival: "마을 소식", caravan: "살림·장사", plague: "사건·사고", plague_heal: "사람들", bandits: "사건·사고", bandits_beaten: "사건·사고", bandits_won: "사건·사고", bandit_warn: "사건·사고", bandit_raid: "사건·사고", bandits_robbed: "사건·사고",
-      renovate: "살림·장사", renovate_done: "사람들", discovery: "사람들", learn: "사람들", independence: "전황", race_born: "사람들", contact: "전황",
+      renovate: "살림·장사", renovate_done: "사람들", discovery: "사람들", learn: "사람들", independence: "전황", held: "전황", broken_up: "전황", race_born: "사람들", contact: "전황",
       dream_done: "사람들", divorce: "사람들", dream_lost: "사람들", dream_start: "사람들", feast: "사람들",
       engaged: "사람들", burial: "사람들", rite_off: "사람들", build_start: "마을 소식", build_done: "마을 소식", town_dev: "마을 소식", herd_lost: "사건·사고", herd_born: "마을 소식", apprentice_done: "사람들",
       ill: "사람들", care: "사람들", retire: "사람들", support: "사람들", estate: "살림·장사",

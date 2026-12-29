@@ -1786,7 +1786,7 @@
     for (const q of L) { q.path = null; fSpawn(w, fight, q.role, q.x, q.y, foeKinds(w, "demon")); }
     ensureSpell(w); return { ok: true, text: "보초에게 들켰다." };
   }
-  const campNear = (w, tid) => { const c = placeOf(FRONT, "camp"); return !!c && dist(c.x, c.y, ...TOWN_POS[tid]) < 45; };   /* 진지가 곁에 있어 병사들이 달려올 수 있는 마을 */
+  const campNear = (w, tid) => { const c = placeOf(FRONT, "camp"); return !!c && dist(c.x, c.y, ...TOWN_POS[tid]) < 55; };   /* 진지가 곁에 있어 병사들이 달려올 수 있는 마을 (진지는 36칸 앞에 서지만 물가면 마른 땅으로 더 물러난다) */
   const campLost = (w) => { const t = w.towns[FRONT]; return !!(t && t.fallen && t.fell === w.day); };   /* 마을은 넘어갔는데 진지는 아직 북쪽에 있다 (다음 날 옮긴다) */
   /** 들이치는 때, 그 마을에서 함께 나설 사람: 경비와 싸움꾼, 그리고 겁 없는 사람 */
   const stormAt = (St) => St.day * 1440 + St.hour * 60;
