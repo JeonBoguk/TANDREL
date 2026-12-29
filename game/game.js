@@ -2934,7 +2934,7 @@
       const a = extOf(old), b = extOf(n);
       for (const k of HEIR_ALL) if (a[k]) { b[k] = { ...a[k], ...b[k] }; delete a[k]; }
       for (const k of HEIR_ONE) if (a[k]) { b[k] = a[k]; delete a[k]; }
-      if (old.home) n.home = old.home;
+      if (old.home && !A.isRuler(w, n)) n.home = old.home;   /* 왕이던 식구는 제 왕도에 그대로 산다 */
     }
     n.controller = "player"; n.energy = 100; if (!n.home) n.home = n.town;
     resetLife(w);
@@ -5978,7 +5978,7 @@
       const mine = JOBS[p.job] && JOBS[p.job].creator === p.id;
       add({ id: "jobmake", label: mine ? "내 직업에 업무 더하기" : "새 직업 만들기", min: 0, e: 0, hint: mine ? `${JOBS[p.job].name}의 일을 하나 더 짠다` : "아는 기술로 이 세계에 없던 일을 만든다", ok: A.knownSkills(p).length > 0, why: "바탕이 될 기술을 하나는 알아야 한다" });
       if (e.wanted.level > 0 && e.wanted.town === pl.town) add({ id: "surrender", label: `자수하기 (벌금 ${15 * e.wanted.level})`, min: 30, e: 0, hint: "감옥에 가지 않고 수배를 푼다", ok: p.gold >= 15 * e.wanted.level, why: "벌금이 모자라다" });
-      if (w.war.active) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: "몇 계절 동안 전선에서 싸운다" });
+      if (w.war.active) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: A.isRuler(w, p) ? "다스리는 자리를 내려놓고 떠난다" : "몇 계절 동안 전선에서 싸운다" });
     }
     if (pl.kind === "tower") {
       const el = pl.el, E = (root.MAGIC_EL || {})[el] || {}, known = A.knows(p, "magic_" + el), hp = (e.tower || {})[el] || 0;
@@ -6014,7 +6014,7 @@
       if (p.home === pl.town) add({ id: "sleep:home", label: "잠자기", min: 0, e: 0, hint: "다음 날 아침까지. 일찍 잘수록 개운하다" }, { id: "rest", label: "쉬기 (1시간)", min: 60, e: -12, hint: "기력을 조금 되찾는다" }, { id: "family", label: "가족과 시간 보내기 (1시간)", min: 60, e: 0, hint: "같은 마을에 있는 가족과 가까워진다" });
       else add({ id: "sleep:inn", label: `여관에서 묵기 (금화 ${A.innAsk(w, pl.town)})`, min: 0, e: 0, hint: "다음 날 아침까지", ok: p.gold >= A.innAsk(w, pl.town) }, { id: "settle", label: "이 마을에 방 얻기", min: 60, e: 5, hint: "이곳이 내 집이 된다" });
     }
-    if (pl.kind === "camp" && w.war.active && !p.at_war) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: "전선에서 싸운다" });
+    if (pl.kind === "camp" && w.war.active && !p.at_war) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: A.isRuler(w, p) ? "다스리는 자리를 내려놓고 싸운다" : "전선에서 싸운다" });
     if (pl.kind === "camp" && w.war.active && p.at_war) { const ch = ensureChain(w), fr = w.war.front, next = ch && ch.nodes[ch.at], held = ch && ch.at > 0 && ch.nodes[ch.at - 1];
       const lost = heldTown(w), home = w.towns[lost || FRONT].name;
       if (lost) add({ id: "assault", label: `${home} 되찾기`, min: 240, e: 25, hint: "광장에 꽂힌 깃발을 꺾는다", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });

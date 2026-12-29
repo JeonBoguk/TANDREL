@@ -575,7 +575,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 .almanac .wx { left: calc(var(--dot) * 31px); top: calc(var(--dot) * 33px); width: calc(var(--dot) * 32px); height: calc(var(--dot) * 20px); background: center / auto no-repeat; image-rendering: pixelated; }
 .almanac .time { left: calc(var(--dot) * 29px); top: calc(var(--dot) * 53px); width: calc(var(--dot) * 36px); text-align: center; font-weight: 700; line-height: 1; }
 .almanac canvas { cursor: pointer; transition: transform 0.15s ease-in; left: calc(var(--dot) * 68px); top: calc(var(--dot) * 5px); width: calc(var(--dot) * 60px); height: calc(var(--dot) * 60px); image-rendering: pixelated; }
-.almanac .coin { left: calc(var(--dot) * 94px); top: calc(var(--dot) * 75px); width: calc(var(--dot) * 31px); height: calc(var(--dot) * 16px); display: flex; align-items: center; font-weight: 700; color: #6b3f10; }
+.almanac .coin { left: calc(var(--dot) * 94px); top: calc(var(--dot) * 75px); width: calc(var(--dot) * 31px); height: calc(var(--dot) * 16px); display: flex; align-items: center; font-weight: 700; color: #6b3f10; white-space: nowrap; }
 .plaque { padding: 2px 6px; white-space: nowrap; border-image: url(ui/plaque.png) 6 fill / calc(var(--frame) * 6 / 9) stretch; }
 /* 위 왼쪽 상태판: 얼굴 창 + 막대 홈 셋이 한 그림(game/ui/status.png, 149×58 도트) */
 .tl { width: auto; max-width: none; align-items: flex-start; }
@@ -1390,6 +1390,7 @@ html, body, .game { touch-action: manipulation; }
 .touch .popclose { display: block; align-self: flex-end; background: none; border: 0; padding: 4px 6px; font-family: var(--pix); font-size: 12px; color: #6b4528; }
 @media (max-height: 500px) {
   .almanac .time { display: block; font-size: 12px; font-family: var(--pix); }
+  .almanac .coin.long { font-size: 10px; letter-spacing: -0.5px; }   /* 만 닢이 넘으면 칸을 벗어난다 */
   .almanac .wx { top: calc(var(--dot) * 33px); height: calc(var(--dot) * 20px); }
   .touch .book { top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(150px + env(safe-area-inset-right, 0px)); width: 48px; height: 46px; background-size: 35px 34px; background-position: center; }   /* 누르는 칸은 그대로, 그림은 제 크기 */
   .touch .mail { top: calc(112px + env(safe-area-inset-top, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); flex-direction: column; }

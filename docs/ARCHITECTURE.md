@@ -72,6 +72,7 @@ Asteria.extend({
 
 - **플레이어도 같은 규칙**: 사람에게 일어나는 일(사별, 다툼, 이별, 성격, 기분, 깨침, 옷이 해지는 것)에는 `controller === "player"`로 예외를 두지 않는다. 예외는 엔진이 대신 고르게 되는 자리(돈 쓰기, 일 고르기, 이사, 고백)뿐이고, 그런 일은 짝이나 이웃이 말을 꺼내 플레이어가 정하게 한다.
 - 한집: 플레이어와 사는 식구는 `withPlayer(w, n)`이 정하고 `n.house`가 비어 있다(플레이어의 집은 `p.home` 마을의 여관 방). `homeDay`가 하루 끝과 혼례 · 이별 · 이사 뒤에 식구를 맞춘다. 짝에게 남는 말: `n.sulk{day, why}`(다툼), `n.leave{day, why}`(헤어질 마음), `n.wish{to, why, day, no, go}`(이사. `go`면 그날 밤 `setOut`이 길을 나서게 한다). 기분은 `vigor`로 드는 기력에 걸린다.
+- 왕위: `nextKing(w, N)`이 핏줄, 나라의 잣대 차례로 다음 왕을 고르고 플레이어도 같이 견준다. 플레이어 차례면 `ensureRulers`가 `N.call{to, day, how}`를 남기고 `ANSWER`(8일) 동안 비워 둔다. `answerCrown` · `crown` · `abdicate`가 자리를 바꾸고, 사양한 사람은 `N.no`에 남아 이번 차례만 건너뛴다. 왕의 집이 나라 밖이면 `N.lost`. 플레이어 왕의 뜻은 `p.reign`(firm · even · mild)이고 `kingTr`이 성격 대신 읽는다. 엔진이 왕 대신 정하던 일은 `askKing`이 `N.ask`에 넣고, story.js `royalDawn`이 `THREADS.throne` · `THREADS.realm`으로 옮겨 사람을 보낸다. 왕이 먼저 하는 일은 `realmMenu`(사절은 `N.envoy`로 철마다 한 번, 강화는 `N.sued`로 열흘에 한 번).
 
 - `Game.ext(w)`는 **창구**다. 값은 `Asteria.extStore(키)` 표에 따라 세 곳에 산다.
   - `w.land`: 세계에 남는 흔적 (밭 `farm`, 채집 `picked`, 벌목 `removed`, 유적 `looted`, 의뢰 게시판 `board` …)

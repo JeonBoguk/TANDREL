@@ -5646,6 +5646,57 @@
       { const V = A.World.deserialize(W.serialize()), q = V.player; t.check(q.parted && Math.abs(q.mood - p.mood) < 1e-6 && JSON.stringify(q.traits) === JSON.stringify(p.traits), "저장하고 열어도 남는다"); }
       { const v = [...Array(3)].map(() => mk()); t.check(v.every((n) => n.house) && W.alive().filter((n) => n !== p && !n.house && !A.withPlayer(W, n) && !n.at_war && !n.trip && !n.away).length === 0, "나와 따로 사는 사람은 모두 제 집이 있다"); }
     } },
+    { id: "throne", name: "왕위 (docs/DIVERSITY.md 8장): 플레이어도 같은 잣대로 왕으로 뽑히고, 나랏일은 스스로 정한다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), town = t.town(), said = (s) => s.lines.filter((l) => l.who === "npc").map((l) => l.text).join(" "), kill = (n) => { for (const c of n.children) if (W.npcs[c]) W.npcs[c].at_war = false; n.children = []; W.die(n, "노환으로"); };
+      S.onOpenTalk = null; S.onEpisode = null; W.war.active = false; W.natWar = null; W.war.offer = null; p.at_war = false; p.jail = 0; p.title = null; p.home = p.town = town; e.threads = []; W.episodes = []; for (const m of Object.values(W.nations)) { delete m.call; delete m.no; }
+      A._.ensureRulers(W); const N = W.nations[W.towns[town].nation], king = () => W.npcs[N.ruler ?? -1], seat = () => A.seatOf(A.realmTowns(W, N));
+      if (!king() || king() === p) return t.note("이 나라엔 왕이 없다");
+      const ask = (kind) => { e.threads = []; W.episodes = []; e.missions = []; S.threadDawn(W); const h = (e.threads || []).find((q) => q.kind === kind && q.q); return h ? { h, n: W.npcs[h.who], ops: h.q.ops, say: h.q.say, go: (c) => { e.threads = []; return S.THREADS[kind].end(W, p, W.npcs[h.who], h.d, c); } } : null; };
+      /* 뽑는 잣대는 주민과 같다. 플레이어가 으뜸이면 왕위를 비워 두고 묻는다 */
+      N.kingBy = "rich"; p.gold = 5000; W.day = Math.max(W.day, 5); const old = king(); kill(old); A._.ensureRulers(W);
+      t.check(N.call && N.call.to === p.id && king() === old, `가장 넉넉한 사람을 세우는 나라: ${old.name}의 뒤로 나를 부른다`);
+      const q1 = ask("throne"); t.check(q1 && q1.n !== p && q1.ops.length === 2 && /넉넉한 사람을 세워요/.test(q1.say), q1 ? `${q1.n.name}: ${q1.say}` : "아무도 오지 않았다");
+      { const V = A.World.deserialize(W.serialize()); t.check(V.nations[N.id].call && V.nations[N.id].call.to === p.id, "저장하고 열어도 대답을 기다린다"); }
+      /* 사양하면 다른 사람이 앉고, 이번에는 다시 묻지 않는다 */
+      q1.go("no"); t.check(king() && king() !== old && king() !== p && !N.call, `사양하자 ${king().name} 즉위`);
+      /* 여드레 동안 대답이 없어도 다른 사람이 앉는다 */
+      kill(king()); A._.ensureRulers(W); t.check(N.call, "다음번에는 다시 부른다"); { const d = W.day; W.day += 9; A._.ensureRulers(W); t.check(king().alive && king() !== p && !N.call, `대답이 없자 ${king().name} 즉위`); W.day = d; }
+      /* 맡으면 왕도로 집을 옮기고, 식구도 따라온다 */
+      kill(king()); A._.ensureRulers(W); const f0 = p.fame, q2 = ask("throne"), r2 = q2.go("yes");
+      t.check(king() === p && p.title && A.isRuler(W, p) && p.fame === f0 + 3 && (!seat() || p.home === seat().id) && p.town === town, `${r2.say} · ${p.title} · 집 ${W.towns[p.home].name}`);
+      t.check(/되었다/.test((W.events.filter((x) => x && x.kind === "crowned").pop() || {}).text), W.events.filter((x) => x && x.kind === "crowned").pop().text);
+      /* 다스리는 뜻이 나라를 움직인다: 성격이 아니라 고른 대로 */
+      const q3 = ask("realm"); t.check(q3 && q3.h.d.kind === "reign" && q3.ops.length === 3, q3 ? q3.say : "묻지 않았다"); q3.go("mild");
+      const B = A.liveNations(W).find((x) => x !== N.id);
+      if (B) {
+        const v = (r) => { p.reign = r; return A.tieBaseline(W, N.id, B).v; }, hi = v("mild"), lo = v("firm"); t.check(hi > lo + 15, `${A.nationName(W, B)}과의 사이가 향하는 곳: 너그러울 때 ${Math.round(hi)}, 굳셀 때 ${Math.round(lo)}`);
+        const tax = (r) => { p.reign = r; return A.kingsMood(W).mercy; }; t.check(tax("mild") > tax("firm"), "왕들의 뜻에도 한 표가 든다");
+        /* 싸움은 저절로 걸지 않는다: 묻고, 병사를 모으라고 해야 난다 */
+        p.reign = "firm"; W.natWarHist = []; W.ties = W.ties || {}; const key = N.id < B ? `${N.id}|${B}` : `${B}|${N.id}`; W.ties[key] = -90;
+        if (A.canDeclare(W, N.id, B)) {
+          A.askKing(W, N.id, "war", { to: B }); const q4 = ask("realm"); t.check(q4 && q4.h.d.kind === "war" && !W.natWar, q4 ? q4.say : "묻지 않았다"); q4.go("no"); t.check(!W.natWar, "싸우지 않겠다고 하면 싸움이 없다");
+          A.askKing(W, N.id, "war", { to: B }); ask("realm").go("yes"); t.check(W.natWar && W.natWar.a === N.id, (W.events.filter((x) => x && x.kind === "natwar_start").pop() || {}).text);
+          W.war.active = true; A.askKing(W, N.id, "truce", { to: B }); const q5 = ask("realm"); t.check(q5 && W.natWar, q5 ? q5.say : "묻지 않았다"); q5.go("yes"); t.check(!W.natWar, "멈추자고 하면 휴전한다"); W.war.active = false;
+        } else t.note("싸움을 걸 만한 이웃이 없다");
+        W.ties[key] = 0; N.ask = []; delete N.envoy;
+        /* 제 마을 촌장과 나랏일을 의논한다 */
+        p.town = p.home; const h = S.herald(W, p.home); t.check(h && h !== p, `나랏일을 의논할 사람: ${h && h.name}`); (e.met = e.met || {})[h.id] = W.day - 5; h.rel[p.id] = 40; delete h.sulk; delete h.leave; delete h.wish;
+        const s = S.talk(W, h.id, "talk"), flat = (L) => L.flatMap((o) => (o.sub ? [o, ...flat(o.sub)] : [o])); S.toMenu(W, s); let o = flat(s.options).find((x) => /나랏일/.test(x.label));
+        if (!o) for (const g of s.options.slice()) if (/묻|부탁|일/.test(g.label) && !o) { g.go(); o = s.options.find((x) => /나랏일/.test(x.label)); if (!o) S.toMenu(W, s); }
+        t.check(o, `촌장과의 대화에 나랏일이 있다: ${s.options.map((x) => x.label).join(" / ")}`);
+        if (o) { o.go(); const en = s.options.find((x) => /사절/.test(x.label)); t.check(en && s.options.length <= 6, s.options.map((x) => x.label).join(" / ")); const to = en.label, T2 = A.liveNations(W).find((x) => to.startsWith(A.nationName(W, x))), v0 = A.tieOf(W, N.id, T2); en.go(); t.check(W.day === N.envoy && (W.events.filter((x) => x && x.kind === "envoy").pop() || {}).actor === p.id, `${to}: 사이 ${Math.round(v0)} → ${Math.round(A.tieOf(W, N.id, T2))}`); }
+        S.endTalk(W, s);
+      }
+      /* 나라 밖으로 집을 옮기면 돌아오라고 하고, 그대로 두면 여드레 뒤 왕위를 잃는다 */
+      const out = Object.values(W.towns).find((x) => x.nation !== N.id && !x.fallen);
+      if (out) { p.home = out.id; N.ask = []; A._.ensureRulers(W); t.check(king() === p && N.lost === W.day, "나라 밖에 집을 얻으면 먼저 묻는다"); const q = ask("realm"); t.check(q && q.h.d.kind === "seat" && /나라 밖에서/.test(q.say), q ? q.say : "묻지 않았다"); { const ind = out.indep; out.indep = { from: N.id, day: W.day }; const a = S.THREADS.realm.open(W, p, q.n, q.h.d); t.check(a && /떨어져 나갔어요/.test(a.say), a && a.say); if (ind) out.indep = ind; else delete out.indep; } q.go("yes"); A._.ensureRulers(W); t.check(king() === p && N.lost === undefined && W.towns[p.home].nation === N.id, "돌아오면 왕위도 그대로다");
+        p.home = out.id; A._.ensureRulers(W); const d = W.day; W.day += 9; A._.ensureRulers(W); t.check(king() !== p && !p.title && !p.reign, `돌아오지 않으면 ${king() ? king().name : "빈자리"}`); W.day = d; }
+      /* 물러나면 자식이 뒤를 잇고, 왕의 자식으로 이어 살면 뒤를 이을 차례가 온다 */
+      p.home = p.town = A.realmTowns(W, N)[0].id; if (king()) kill(king()); A._.ensureRulers(W); if (!N.call) return t.note("이번엔 나를 부르지 않았다");
+      A.answerCrown(W, N.id, true); const c = W.spawn(p.home, { race: "human", job: "farmer", ageYears: 25 }); c.parents = [p.id]; p.children.push(c.id); c.at_war = false; t.check(A.nextKing(W, N).heir === c, "다음은 자식 차례다");
+      t.check(A.abdicate(W) === c && !A.isRuler(W, p) && c.title && !p.title, (W.events.filter((x) => x && x.kind === "crowned").pop() || {}).text);
+      { p.parents = [c.id]; c.children = [p.id]; W.day += 1; W.die(c, "병으로"); A._.ensureRulers(W); t.check(N.call && N.call.how === "blood", "왕의 핏줄이면 잣대를 따지지 않고 부른다"); const q = ask("throne"); t.check(q && /뒤를 이을/.test(q.say), q ? q.say : "묻지 않았다"); q.go("yes"); t.check(N.how === "blood" && king() === p, p.title); }
+    } },
   ];
 
   /** 모든 점검을 돌린다. base: 지금 세계를 저장한 JSON. 끝나면 결과 목록을 돌려준다 */

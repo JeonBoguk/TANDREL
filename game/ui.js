@@ -866,7 +866,7 @@ function setupClock() {
 }
 function renderHud() {
   $("#clock").textContent = playing() || W.dayOpen ? G.clockText(W) : "—";
-  $("#coin").textContent = playing() && W.player ? String(Math.floor(W.player.gold)) : ""; $("#coin").title = "가진 돈"; drawWeather(); drawClockFace();
+  $("#coin").textContent = playing() && W.player ? String(Math.floor(W.player.gold)) : ""; $("#coin").title = "가진 돈"; $("#coin").classList.toggle("long", $("#coin").textContent.length > 4); drawWeather(); drawClockFace();
   { const d = W.date(), sp = d.indexOf(" "), rest = `${d.slice(sp + 1)}${W.holiday ? " · " + W.holiday.name : ""}${W.day < W.droughtUntil ? " · 가뭄" : ""}`;   /* 날씨는 그림, 전선은 마우스를 올리면. 휴대폰은 해(년)를 뺀다 */
     if ($("#date").dataset.t !== d + rest) { $("#date").dataset.t = d + rest; $("#date").replaceChildren(h("span", null, h("span", { class: "yr" }, d.slice(0, sp) + " "), rest)); } }
   $("#date").title = `${W.weather ? W.weather.kind + " · " : ""}${W.war.active ? `전선 ${Math.round(W.war.front)}` : "평화"}`;
@@ -1668,7 +1668,7 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
   const icI = (k) => h("i", { class: "ic", style: `background-image:url(ui/ic_${k}.png)` });
   const left = [pghead("나"),
     h("div", { class: "idcard" }, h("div", { class: "pframe" }, portraitCanvas(p, 96)),
-      h("div", { class: "idtext" }, h("div", { class: "idname" }, p.name), h("div", { class: "bioline gold" }, W.jobName(p) + (p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : "")),
+      h("div", { class: "idtext" }, h("div", { class: "idname" }, p.name), p.title ? h("div", { class: "bioline gold" }, p.title) : null, h("div", { class: "bioline gold" }, W.jobName(p) + (p.side && A.JOBS[p.side] ? ` · 부업 ${A.JOBS[p.side].name}` : "")),
         h("div", { class: "bioline" }, `${A.RACES[p.race].name} · ${A.age(p)}세 · ${p.home ? `${W.towns[p.home].name}의 집` : "집 없음"}`),
         p.origin ? h("div", { class: "bioline" }, (S.ORIGINS.find((x) => x.id === p.origin) || {}).name) : null,
         h("div", { class: "idnums" }, h("span", null, icI("coin"), `${Math.floor(p.gold)}닢`)),
