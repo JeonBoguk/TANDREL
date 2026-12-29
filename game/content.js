@@ -413,7 +413,7 @@
         done: (n, w) => `${jo(n.name, "은/는")} ${w.towns[n.town].name}에서 ‘어려울 때 찾아가는 사람’으로 불리게 되었다` },
       { id: "nation", name: "새 나라 세우기", startImp: 5,
         // 여러 사람이 동시에 꿈꿀 수 있다. 다만 야심과 용기가 있어야 이런 꿈을 품는다
-        weight: (n, w) => (n.title || n.controller === "player" || n.traits.ambition < 0.72 || n.traits.bravery < 0.45) ? 0 : (n.traits.ambition * 1.5 + n.fame * 0.06) * (n.held !== undefined && w.day - n.held < 240 ? 0.1 : 1),   /* 왕의 말에 마음을 돌린 사람은 한동안 그 약속을 지킨다 */
+        weight: (n, w) => (n.title || n.controller === "player" || n.traits.ambition < 0.72 || n.traits.bravery < 0.45) ? 0 : (n.traits.ambition * 1.5 + n.fame * 0.06) * (n.held !== undefined && w.day - n.held < 240 ? 0.1 : 1) * Math.max(0.3, 1 - A.mindOf(n, A.crownKey(w, n)) / 90),   /* 왕의 말에 마음을 돌린 사람은 한동안 그 약속을 지킨다 */
         init: () => ({}),
         startText: (n, w) => `${jo(n.name, "이/가")} "${w.towns[n.town].name}의 하늘은 너무 좁다. 아무도 살지 않는 땅에 우리만의 나라를 세우겠다"고 선언했다`,
         // 매일: 뜻을 함께할 동료를 모으고, 동료들은 돈을 보탠다
@@ -422,9 +422,10 @@
           for (const f of fol) if (f.gold > 12 && f.controller !== "player") { f.gold -= 0.6; n.gold += 0.6; }
           if (w.rng.next() > 0.08) return;
           const cands = w.residents(n.town, true).filter((c) => c.id !== n.id && c.controller !== "player" && !c.follows && !c.title && !c.at_war
-            && opinion(c, n.id) >= 20 && (c.traits.ambition + c.traits.bravery > 0.95 || opinion(c, n.id) >= 50));
+            && opinion(c, n.id) >= 20 && (c.traits.ambition + c.traits.bravery > 0.95 || opinion(c, n.id) >= 50 || A.mindOf(c, A.crownKey(w, c)) < 0));   /* 왕에게 실망한 사람은 쉽게 따라나선다 */
           if (!cands.length) return;
-          const c = cands.sort((a, b) => opinion(b, n.id) - opinion(a, n.id))[0];
+          const c = cands.sort((a, b) => opinion(b, n.id) - opinion(a, n.id))[0], k = A.mindOf(c, A.crownKey(w, c));
+          if (k > 0 && w.rng.next() < k / 120) return;   /* 왕을 믿는 사람은 망설인다 */
           c.follows = n.id; A._.adjust(c, n.id, 10);
           w.record("follow_founder", `${jo(c.name, "이/가")} 새 나라를 세우겠다는 ${n.name}의 뜻에 함께하기로 했다`, { actor: c.id, target: n.id, town: n.town, imp: 4, sent: 2, wr: 0.5 });
         },
@@ -707,8 +708,36 @@
       { id: "halfling", hair: ["#d9b25a", "#a33a2a", "#3b2a1e", "#e0a050", "#5a3a22"], skin: ["#f8dcc0", "#d9a47c", "#b97f57"] },
       { id: "dragonkin", hair: ["#1a1a2a", "#8a2a3a", "#2a5a7a", "#6a5a9a", "#c8c0b0", "#3a6a4a"], skin: ["#a0c8c0", "#c08ab0", "#8a9a7a", "#e0a080", "#6a7ab0", "#b0a080"] },
     ],
+    /* 생각 (docs/DIVERSITY.md 8장): 비슷한 일을 거듭 겪으면 그 일들이 모여 생각 하나가 된다. 겨레를 보는 눈은 사건의 정(sent)에서 저절로 나온다(engine.js ponder)
+     * from: 사건 → { to 당한 사람 · by 한 사람 · both 둘 다 · kin 떠난 이의 식구와 벗 · here 그 마을 사람 · realm 싸우는 두 나라 사람 · all 모두 } 만큼 쌓인다
+     * lens: 같은 일도 성격에 따라 달리 새긴다 (v < 0 나쁜 일)
+     * up · down: { word 한 낱말, text 소식, say 하는 말, mood 마을의 말 } */
+    minds: {
+      trust: { name: "사람", lens: (t, v) => (v < 0 ? 1.4 - t.kindness * 0.8 : 0.6 + t.kindness * 0.8),
+        from: { theft: { to: -22 }, caught: { to: -14 }, theft_unknown: { to: -14 }, cheat: { to: -22 }, stood_up: { to: -9 }, gossip: { to: -8 }, insult: { to: -12 }, promise_broken: { to: -20 }, debt_default: { lent: -22 }, debt_late: { lent: -9 }, murder: { kin: -22 },
+          help: { to: 8 }, care: { to: 14 }, gift: { to: 4 }, forgive: { to: 14 }, reconcile: { both: 12 }, friendship: { both: 7 } },
+        up: { word: "사람을 믿음", text: "사람은 결국 서로 돕고 산다고 믿게 되었다", say: ["살아 보니 사람은 서로 돕더라고요.", "세상에 좋은 사람이 더 많아요. 제가 겪어 봤어요."], ask: "요즘 사람들한테 참 잘하던데요. 원래 그렇게 사람을 잘 믿어요?", yes: "사람은 믿을 만해요", no: "그냥 운이 좋았어요" },
+        down: { word: "사람을 못 믿음", text: "이제 사람을 쉽게 믿지 않는다", say: ["사람 말은 반만 믿기로 했어요.", "몇 번 데고 나니까 누굴 믿기가 어려워요."], ask: "그렇게 여러 번 당하고도 사람을 믿어요?", yes: "이제 쉽게 안 믿으려고요", no: "그래도 믿어 볼래요" } },
+      love: { name: "사랑", lens: (t, v) => (v < 0 ? 1.3 - t.bravery * 0.6 : 0.7 + t.kindness * 0.6),
+        from: { rejected: { by: -24 }, breakup: { both: -26 }, divorce: { both: -45 }, cheat: { to: -40 }, stood_up: { to: -4 }, lovers: { both: 16 }, engaged: { both: 8 }, marriage: { both: 20 } },
+        up: { word: "사랑을 믿음", text: "좋은 짝 하나면 세상이 달라진다고 믿게 되었다", say: ["좋은 사람 하나 만나면 세상이 달라져요.", "좋아하는 사람 있으면 망설이지 말고 말하세요. 저도 그랬어요."], ask: "요즘 얼굴이 폈네요. 사랑이 그렇게 좋아요?", yes: "좋은 짝 하나면 충분해요", no: "아직은 모르겠어요" },
+        down: { word: "사랑에 지침", text: "당분간 누구도 좋아하지 않기로 했다", say: ["당분간 누굴 좋아하진 않으려고요.", "혼자가 편해요. 정말이에요."], ask: "이제 누굴 만나는 건 싫어졌어요?", yes: "당분간은 혼자가 좋아요", no: "언젠가 또 만나겠죠" } },
+      war: { name: "싸움", lens: (t, v) => (v < 0 ? Math.max(-0.9, Math.min(1.3, (0.65 - t.bravery) * 2.6)) : 1),   /* 같은 상처에서 겁 많은 사람은 질리고, 담 큰 사람은 각오를 다진다 */
+        from: { war_death: { kin: -30 }, raid: { here: -14 }, fall: { here: -45 }, conquest: { here: -26, realm: -5 }, natwar_start: { here: -14, realm: -6 }, old_days: { here: -16, realm: -8 }, border_clash: { here: -7 }, storm_warn: { here: -6 }, refuge: { by: -16 }, return: { by: -18 }, storm_held: { here: 14 }, liberation: { here: 16 }, victory: { all: 9 } },
+        up: { word: "싸울 각오", text: "앉아서 당하느니 나가서 막겠다고 마음먹었다", say: ["앉아서 당하느니 나가서 막을래요.", "또 오라고 해요. 이번엔 안 물러나요."], ask: "그 일을 겪고도 또 나설 거예요?", yes: "앉아서 당하진 않을래요", no: "이제 싸움은 싫어요", mood: "우리 마을 사람들은 또 쳐들어오면 다 같이 나서겠대요." },
+        down: { word: "싸움에 지침", text: "싸움이라면 고개부터 젓게 되었다", say: ["싸움이라면 이제 지긋지긋해요.", "누가 이기든 그만했으면 좋겠어요. 남는 게 없잖아요."], ask: "싸움이라면 이제 진저리가 나죠?", yes: "이제 그만 싸웠으면 해요", no: "그래도 막을 건 막아야죠", mood: "우리 마을 사람들은 싸움 얘기만 나와도 고개를 저어요." } },
+      crown: { name: "왕", lens: (t, v) => (v < 0 ? 0.6 + t.ambition * 0.8 : 1.4 - t.ambition * 0.8),   /* 다스리는 왕마다 따로 쌓인다 */
+        from: { food_worry: { here: -9 }, starve_death: { here: -9 }, raid: { here: -8 }, fall: { here: -30 }, natwar_start: { realm: -10 }, tribute: { all: -7 }, broken_up: { here: -24 }, truce_refused: { all: -10 },
+          granary_open: { here: 13 }, food_aid: { here: 22 }, held: { here: 18 }, natwar_peace: { realm: 12 }, natwar_truce: { realm: 12 }, natwar_repelled: { here: 16, realm: 4 }, storm_held: { here: 8 }, liberation: { here: 30 } },
+        up: { word: "왕을 믿음", text: "왕이 마을을 잊지 않는다고 믿게 되었다", say: ["우리 왕은 어려울 때 모른 척하지 않아요.", "왕이 바뀌지 않았으면 좋겠어요."], ask: "이 나라 왕, 믿을 만하다고 생각해요?", yes: "좋은 왕이에요", no: "아직은 더 두고 봐야죠", mood: "우리 마을 사람들은 왕 얘기가 나오면 얼굴이 펴요." },
+        down: { word: "왕에게 실망", text: "왕이 마을을 잊었다고 여기게 되었다", say: ["왕은 우리가 어떻게 사는지 몰라요.", "왕이 우리를 잊은 것 같아요."], ask: "왕한테 실망한 사람이 많아요. 당신도 그래요?", yes: "저도 실망했어요", no: "왕도 사정이 있겠죠", mood: "우리 마을 사람들은 왕이 우리를 잊었대요." } },
+      race: { name: "겨레", lens: (t, v) => (v < 0 ? 1.5 - t.kindness : 0.5 + t.kindness), from: {},
+        up: { word: "{r} 벗", text: "{를} 좋아하게 되었다", say: ["{는} 정이 많아요. 겪어 보면 알아요.", "{r} 이웃이 있으면 든든해요."], ask: "{이랑} 잘 어울리네요. {r} 사람들이 좋아요?", yes: "정이 많은 사람들이에요", no: "사람마다 다르죠", mood: "우리 마을은 {이랑} 한 식구처럼 지내요." },
+        down: { word: "{r} 꺼림", text: "{를} 멀리하게 되었다", say: ["{r} 사람들하고는 잘 안 맞더라고요.", "{이랑}은 말을 아끼게 돼요. 몇 번 데었거든요."], ask: "{이랑}은 좀 서먹해 보이던데, 무슨 일 있었어요?", yes: "저랑은 잘 안 맞아요", no: "사람마다 다르죠", mood: "우리 마을은 {이랑} 좀 서먹해요." } },
+    },
     // 새 사건 종류가 신문의 어느 지면에 실리는지
     eventKinds: {
+      mind: "사람들",
       festival: "마을 소식", caravan: "살림·장사", plague: "사건·사고", plague_heal: "사람들", bandits: "사건·사고", bandits_beaten: "사건·사고", bandits_won: "사건·사고", bandit_warn: "사건·사고", bandit_raid: "사건·사고", bandits_robbed: "사건·사고",
       renovate: "살림·장사", renovate_done: "사람들", discovery: "사람들", learn: "사람들", independence: "전황", held: "전황", broken_up: "전황", race_born: "사람들", contact: "전황",
       dream_done: "사람들", divorce: "사람들", dream_lost: "사람들", dream_start: "사람들", feast: "사람들",

@@ -348,8 +348,8 @@
       Q.crate = { to: my, from: Q.id, at: T.id, goods: { bread: 5 }, day: W.day, fee: 4 }; p.energy = 100; G.doBuilding(W, gl, "supply:take"); const m2 = e.missions.find((x) => x.type === "supply" && !x.done), b0 = Q.stock.bread || 0;
       if (m2) m2.gaveUp = true; S.supplyTick(W); t.check(m2 && m2.done && (Q.stock.bread || 0) === b0 + 5, `그만두면 짐이 돌아온다: 빵 ${b0} → ${Q.stock.bread}`);
       // 먹을거리 넘기기
-      G.give(W, "bread", 3); const own = () => from.reduce((s, x) => s + x.treasury, 0), sell = menu(mine).find((x) => x.id === "army:bread"), g1 = p.gold, o1 = own(); if (sell) G.doBuilding(W, mine, "army:bread");
-      t.check(sell && p.gold > g1 && Math.abs(o1 - own() - (p.gold - g1)) < 1e-6 && !G.has(W, "bread", 3), `${sell && sell.label}: 금화 ${g1} → ${p.gold}`);
+      G.give(W, "bread", 3); const sell = menu(mine).find((x) => x.id === "army:bread"), g1 = p.gold, o1 = from.map((x) => x.treasury); if (sell) G.doBuilding(W, mine, "army:bread");
+      t.check(sell && p.gold > g1 && from.some((x, i) => Math.abs(o1[i] - x.treasury - (p.gold - g1)) < 1e-6) && !G.has(W, "bread", 3), `${sell && sell.label}: 금화 ${g1} → ${p.gold}`);
       // 저장 한 바퀴: 초소와 상자, 전쟁이 그대로
       Q.crate = { to: my, from: Q.id, at: T.id, goods: { bread: 2 }, day: W.day, fee: 4 }; const W2 = A.World.deserialize(W.serialize());
       t.check(JSON.stringify(W2.natWar) === JSON.stringify(W.natWar) && JSON.stringify(W2.towns[Q.id].crate) === JSON.stringify(Q.crate) && JSON.stringify(G.warPosts(W2).map((q) => [q.x, q.y, q.side])) === JSON.stringify(G.warPosts(W).map((q) => [q.x, q.y, q.side])), "저장했다 열어도 초소와 상자가 그대로"); G.warPosts(W); Q.crate = null;
@@ -1270,8 +1270,9 @@
         W.droughtUntil = W.day + 30; const rg = rich.gold; A.debtLife(W);
         const d = A.debtTo(W, poor, rich);
         t.check(!!d && d.from === rich.id && W.events.some((e) => e && e.kind === "loan" && e.target === poor.id), "흉년: 사이 좋은 이웃에게 빌렸다 (loan)");
-        t.check(d && rich.gold === rg - A.lentBy(W, rich).reduce((a, x) => a + x.gold, 0) && poor.gold >= d.gold, `두 사람 금화가 그만큼 (${rg} → ${rich.gold})`);
+        t.check(d && rich.gold === rg - A.lentBy(W, rich).reduce((a, x) => a + x.left, 0) && poor.gold >= d.left, `두 사람 금화가 그만큼 (${rg} → ${rich.gold})`);
         /* 사이가 나쁘면 금고로 */
+        if (A.isUsurer(rich)) A.setJob(rich, "farmer");   /* 고리대금업자는 사이가 나빠도 빌려준다 */
         W.debts = W.debts.filter((x) => x.to !== other.id); other.gold = 0; other.loanAsk = undefined; A._.adjust(rich, other.id, -50 - A.opinion(rich, other.id)); for (const m of ppl) if (m !== rich) A._.adjust(m, other.id, -A.opinion(m, other.id));
         A.debtLife(W);
         t.check(!A.debtTo(W, other, rich) && !!A.debtOf(W, other), "사이가 나쁘면 빌려주지 않고 금고로 간다");
@@ -1535,6 +1536,7 @@
         W.day = Math.floor(W.day / 10) * 10 + 13; A.hireLife(W); W.day += 10; A.hireLife(W); W.day += 10; A.hireLife(W);
         t.check(!A.hiresOf(W, boss.id).length && boss.wageAsk > w0, `아무도 안 오면 품삯을 올린다 (${w0} → ${boss.wageAsk.toFixed(2)})`);
         for (const id of Object.keys(A.JOBS)) T.pay[id] = 0.1;   // 이제 다들 오겠다
+        for (const m of W.residents(town, true)) if (m !== boss) m.gold = 0;   /* 다른 주인이 먼저 데려가지 않게 */
         const w1 = boss.wageAsk; for (let i = 0; i < 2; i++) { const c = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }); c.dream = null; } W.day += 10; A.hireLife(W);
         const h = A.hiresOf(W, boss.id)[0];
         t.check(!!h && h.wage === Math.max(1, Math.round(w1)) && boss.wageAsk < w1, `올 사람이 여럿이면 들이고 다음엔 덜 부른다 (품삯 ${h && h.wage}, 다음 ${boss.wageAsk.toFixed(2)})`);
@@ -1650,7 +1652,7 @@
         t.check(T.stock.egg === 1 && v > 0 && h.gold >= v * 0.9 - 0.01, `곳간이 비어도 달걀을 사다 해 먹고, 그 값은 목동이 받는다 (${v} → ${h.gold.toFixed(1)}닢)`);
         const poor = one("jeweler", 0), ow = poor.owe || 0; T.food = 0; T.stock = { egg: 1 }; const ate = A.eatMeal(W, poor, 19, "home");
         t.check(ate && !T.stock.egg, `곳간도 주머니도 비었으면 상해 가는 달걀을 얻어먹는다 (${(poor.owe || 0) > ow ? "밭일로 갚는다" : "이웃이 냈다"})`);
-        W.rng.next = () => 0.5; T.missed = {}; T.stock = { milk: 1 }; T.ask.milk = 1; T.ask.meat = 9; A.eatMeal(W, one("jeweler", 2000), 19, "home");
+        W.rng.next = () => 0.5; T.missed = {}; T.stock = { milk: 1 }; T.ask.milk = 1; T.ask.meat = 9; const eater = one("jeweler", 2000); eater.taste = "meat"; A.eatMeal(W, eater, 19, "home");
         t.check(T.missed.meat > 0, "형편이 되는데 고기가 없으면 '구한다'고 남는다"); W.rng.next = r0;
         T.short = {}; T.ask.meat = 25; const fit = () => A._.jobFit(W, n, A.JOBS.adventurer, 1), f0 = fit(); T.short = { meat: 3 }; const f1 = fit();
         t.check(f1 > f0 * 1.5, `고기를 찾는 사람이 많으면 사냥이 돈이 되는 줄 안다 (${f0.toFixed(1)} → ${f1.toFixed(1)})`);
@@ -5226,6 +5228,7 @@
       const offered1 = has(s, /^도울 일/); menu(s);
       t.check(!offered0 && !offered1 && !has(s, /^도울 일|^부탁이 있어요/), "필요가 없는 사람에게는 일거리 말이 없다");
       S.endTalk(W, s);
+      for (const x of W.alive()) if (x.at_war && x !== p) x.at_war = null;   /* 전선에 나간 식구 걱정이 먼저 나오지 않게 */
       d.ill = { id: "cold", since: W.day, until: W.day + 5 }; d.lover = null; for (const k of Object.keys(d.rel)) if (d.rel[k] >= 50) d.rel[k] = 40;   /* 짝사랑 이야기가 걱정보다 먼저 나오지 않게 */ d.mem = d.mem.filter((m) => !["death", "murder", "fallen", "marriage", "birth", "build_done", "apprentice_done"].includes((W.events[m.e] || {}).kind)); for (const x of W.events) if (x && x.kind === "breakup" && (x.actor === d.id || x.target === d.id)) x.day -= 60; S.talksOf(W, d.id).length = 0;   // 사랑 이야기가 걱정보다 먼저라, 고른 사람에게 짝이 있으면 비운다 (세계 흐름에 따라 바뀐다)
       s = S.talk(W, d.id);
       if (!has(s, /^도울 일/)) { o = S.findOpt(s, (x) => x.label === "무슨 걱정 있어요?") || S.findOpt(s, (x) => x.label === "요즘 어때요?"); if (o) o.go(); }
@@ -5732,6 +5735,31 @@
       /* 주민 왕: 스스로 답하고, 살던 마을을 잃어도 남은 마을로 옮겨 왕으로 산다 */
       { const q = make(false, 0.5), k = q.W.npcs[q.N.ruler ?? -1]; if (!k || k === q.n || k.at_war) return t.note("주민 왕이 없다"); const ev = A.foundNation(q.n, q.W); t.check(!q.n.plea && ev && ["held", "broken_up", "independence"].includes(ev.kind), ev && ev.text);
         const z = make(false, 0.5), K = z.W.npcs[z.N.ruler]; K.town = z.T.id; K.trip = null; K.away = null; K.going = null; A.foundNation(z.n, z.W, { go: true }); A._.ensureRulers(z.W); t.check(z.N.ruler === K.id && A.livesIn(K) !== z.T.id, `${jo(K.name, "은/는")} ${jo(z.W.towns[A.livesIn(K)].name, "으로/로")} 옮겨 다스린다`); }
+    } },
+    { id: "minds", name: "생각 쌓기 (docs/DIVERSITY.md 8장): 비슷한 일을 거듭 겪으면 생각이 굳고, 굳은 생각이 말과 행동을 바꾼다", run(t) {
+      S.onOpenTalk = null; S.onEpisode = null; const base = (() => { const W = t.w, p = t.p(); p.at_war = false; p.jail = 0; W.natWar = null; t.e().threads = []; t.e().missions = []; W.episodes = []; A._.ensureRulers(W); return W.serialize(); })();
+      const make = () => { const W = A.World.deserialize(base), p = W.player, e = G.ext(W); let T = p.town; while (W.residents(T, true).filter((x) => x !== p && A.isAdult(x) && !x.title && !x.at_war).length < 8) W.spawn(T, { race: "human", job: "farmer", ageYears: 30 });
+        const L = W.residents(T, true).filter((x) => x !== p && A.isAdult(x) && !x.title && !x.at_war && !x.jail && x.spouse !== p.id && x.lover !== p.id); for (const x of W.npcs) delete x.mind; for (const x of L) { x.traits = { kindness: 0.5, greed: 0.5, bravery: 0.5, ambition: 0.5 }; for (const y of L) delete x.rel[y.id]; }
+        return { W, p, e, T, L, rob: (a, b) => W.record("theft", `${jo(a.name, "이/가")} ${b.name}의 금화 5닢을 훔쳤다`, { actor: a.id, target: b.id, town: T, imp: 3, sent: -5, wr: 0 }), last: (k) => (W.events.filter((x) => x && x.kind === (k || "mind")).pop() || {}), luck: (v, f) => { W.rng.next = () => v; const r = f(); delete W.rng.next; return r; } }; };
+      const held = (n, k) => ((n.mind || {})[k] || {}).on || 0;
+      { const q = make(), [a, b, c] = q.L; a.race = "elf"; b.race = "human"; c.race = "elf"; q.rob(a, b); A._.mindDay(q.W); t.check(!held(b, "trust"), "한 번 당했다고 생각이 굳지는 않는다");
+        const n0 = A.lean(b, c); q.rob(a, b); q.rob(a, b); A._.mindDay(q.W); t.check(held(b, "trust") === -1 && held(b, "race:elf") === -1, `세 번 당하면 굳는다: ${A.mindsOf(b).map((k) => A.mindWord(b, k, "word")).join(" · ")} · ${q.last().text}`);
+        t.check(n0 === 0 && A.lean(b, c) < -8, `처음 보는 같은 겨레에게도 마음이 먼저 물러선다 (${Math.round(A.lean(b, c))})`); b.rel[c.id] = 60; t.check(A.lean(b, c) === 0, "가까워지면 그 사람만 본다"); delete b.rel[c.id];
+        const V = A.World.deserialize(q.W.serialize()); t.check(JSON.stringify(V.npcs[b.id].mind) === JSON.stringify(b.mind), "저장하고 열어도 생각은 그대로다");
+        for (let i = 0; i < 7; i++) q.W.record("help", `${jo(c.name, "이/가")} ${jo(b.name, "을/를")} 도왔다`, { actor: c.id, target: b.id, town: q.T, imp: 2, sent: 6, wr: 0 }); A._.mindDay(q.W); const m0 = b.mind["race:elf"].s; for (let i = 0; i < 8; i++) q.W.record("care", `${jo(c.name, "이/가")} ${b.name} 곁을 지켰다`, { actor: c.id, target: b.id, town: q.T, imp: 2, sent: 6, wr: 0 }); A._.mindDay(q.W);
+        t.check(held(b, "trust") === 1 && b.mind["race:elf"].s > m0, `좋은 사람을 거듭 만나면 생각이 바뀐다: ${q.last().text}`); }
+      { const q = make(), [a, b] = q.L; a.traits.bravery = 0.1; b.traits.bravery = 1; for (let i = 0; i < 5; i++) q.W.record("raid", "마왕군이 마을을 습격해 곡식 창고를 불태웠다", { town: q.T, imp: 6, wr: 0 }); A._.mindDay(q.W); t.check(held(a, "war") === -1 && held(b, "war") === 1, `같은 일을 겪어도 ${A.mindWord(a, "war", "word")} · ${A.mindWord(b, "war", "word")}로 갈린다`); for (const x of [a, b]) x.mind = { war: x.mind.war }; t.check(A.agree(a, b) < 0, "생각이 다르면 서먹하다"); }
+      { const q = make(), [a, b] = q.L; A._.mull(a, "trust", -90, null); A._.mindDay(q.W); b.rel[a.id] = 100; for (let i = 0; i < 400; i++) A._.swayBy(q.W, a, b); A._.mindDay(q.W); t.check(b.mind.trust.s < -15 && !held(b, "trust"), `남의 말만으로는 굳지 않는다 (${Math.round(b.mind.trust.s)})`); q.rob(q.L[2], b); A._.mindDay(q.W); t.check(held(b, "trust") === -1, "들은 말이 있으면 한 번 당해도 굳는다"); }
+      { const q = make(), N = q.W.nations[q.W.towns[q.T].nation], n = q.L[0], k = A.crownKey(q.W, n), K = N && q.W.npcs[N.ruler ?? -1]; if (K && K !== n && K !== q.p) { for (let i = 0; i < 5; i++) q.W.record("food_worry", "겨울 양식을 걱정하기 시작했다", { town: q.T, imp: 2, wr: 0 }); A._.mindDay(q.W); t.check(held(n, k) === -1 && !(K.mind || {})[k], `왕에게 실망한다: ${A.mindWord(n, k, "say")[0]}`); t.check(S.moodOf(q.W, q.T).some(([x, on]) => x === k && on < 0), "여럿이 그러면 마을의 분위기가 된다");
+          t.check(S.worldLines(q.W, n).some((x) => /우리 마을 사람들은 왕이/.test(x.join(" "))), "이웃이 마을 분위기를 말한다"); N.ruler = q.L[1].id; A._.mindDay(q.W); t.check(!held(n, k), "왕이 바뀌면 다시 지켜본다"); } }
+      /* 말: 겪고 나서 하게 된 생각을 이야기하고, 맞장구치거나 돌려 볼 수 있다 */
+      { const q = make(), n = q.L[0]; for (let i = 0; i < 3; i++) q.rob(q.L[1], n); A._.mindDay(q.W); q.e.met = { ...(q.e.met || {}), [n.id]: q.W.day - 5 }; n.rel[q.p.id] = 50; const tp = S.topicsOf(q.W, n).find((x) => x.kind === "mind" && x.mk === "trust"); t.check(tp, tp ? tp.line : "생각을 말하지 않는다"); if (!tp) return;
+        const s = S.talk(q.W, n.id, "talk"), has = (re) => s.options.find((o) => re.test(o.label)), text = () => s.lines.map((l) => l.text || l.t || "").slice(-2).join(" / "); S.openTopic(q.W, s, tp); t.check(s.options.length === 4 && has(/무슨 일/), s.options.map((o) => o.label).join(" / ")); has(/무슨 일/).go(); t.check(/훔쳤|훔쳐/.test(JSON.stringify(s.lines.slice(-1))), "까닭을 물으면 겪은 일을 들려준다");
+        const m0 = n.mind.trust.s; q.luck(0, () => has(/꼭 그렇지만은/).go()); t.check(n.mind.trust.s === m0 + 22, "말로 생각을 돌려 볼 수 있다"); t.check(S.mindTold(q.W, n).includes("사람을 못 믿음"), "들은 생각은 인물 쪽에 남는다"); }
+      /* 나: 비슷한 일을 거듭 겪으면 벗이 묻고, 무슨 생각을 할지는 스스로 정한다 */
+      for (const c of ["yes", "no"]) { const q = make(), x = q.L[0], p = q.p; p.traits.kindness = 0.5; p.home = p.town = q.T; for (const n of q.L) n.rel[p.id] = 0; x.rel[p.id] = 60; for (let i = 0; i < 3; i++) q.rob(q.L[1], p); A._.mindDay(q.W); if (c === "yes") t.check(!held(p, "trust"), "내 생각은 저절로 굳지 않는다");
+        q.e.threads = []; S.mindDawn(q.W); const h = q.e.threads.find((y) => y.kind === "mind"); if (!h) { t.check(false, "아무도 묻지 않았다"); continue; } h.day = q.W.day; q.W.episodes = []; S.threadDawn(q.W); const z = q.e.threads.find((y) => y.kind === "mind" && y.q); t.check(z && z.who === x.id && z.q.ops.length === 3, z ? `${x.name}: ${z.q.say} [${z.q.ops.map((o) => o[1]).join(" / ")}]` : "오지 않았다"); if (!z) continue;
+        const r = S.THREADS.mind.end(q.W, p, x, z.d, c); t.check(c === "yes" ? held(p, "trust") === -1 && q.last().actor === p.id : !held(p, "trust") && p.mind.trust.s > 0, `${r.say} · ${c === "yes" ? S.natureOf(p).pop().join(": ") : "마음을 다잡는다"}`); }
     } },
   ];
 

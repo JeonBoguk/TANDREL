@@ -36,6 +36,7 @@ ui.js      ─ (화면 전체) HUD·창·대화·제목 화면·저장 칸·터�
 - 주민 행동은 `ACTIONS`(행동 후보)의 효용 점수 + 꿈(`dreams[].bias`) + 성격 가중치로 고른다.
 - 일어난 일은 `w.record(kind, text, {actor, target, town, imp, ...})`로 사건이 되고,
   본 사람·들은 사람의 기억(`n.mem`)으로 퍼진다. 중요한 사건은 신문과 연대기에 오른다.
+- 생각: 겪은 일은 `remember` → `ponder`(제 일 · 식구 일 · 본 일)와 `record` → `ponderAll`(마을 · 나라가 함께 겪는 일)로 `n.mind[갈래] = {s, on, e}`에 쌓인다. 갈래는 `trust` · `love` · `war` · `crown:나라` · `race:겨레`, 무엇이 얼마나 쌓이는지와 말은 `content.js`의 `minds` 표. `mindDay`가 40을 넘으면 굳히고(`settleMind`, 사건 `mind`) 18 밑이면 푼다. 행동은 `mindOf(n, 갈래)`(굳은 것만), 낯선 사람을 대하는 마음은 `lean(n, m)`, 두 사람의 생각이 같은지는 `agree(n, m)`. 플레이어의 생각은 굳지 않고 `mindDawn` → `THREADS.mind`가 묻는다. 새 갈래나 까닭은 표에 더하면 된다.
 
 ## 콘텐츠 더하기
 
