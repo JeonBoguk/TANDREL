@@ -2272,13 +2272,14 @@ function winNations() {   /* 왼쪽 쪽: 마계·전쟁 띠 + 나라 줄 (+ 나�
   const nations = {};
   for (const t of Object.values(W.towns)) (nations[t.nation] = nations[t.nation] || []).push(t);
   const nm = (id) => A.nationName(W, id), L = A.lordOf(W), R = A.realmOf(W), K = A.kingsMood(W), NW = W.natWar, live = A.liveNations(W);
+  const lost = A.lostTowns(W), aim = lost.length && W.war.active ? A.aimOf(W) : null;
   const who = (id) => (W.npcs[id] ? faceBtn(W.npcs[id]) : null);
   const keys = [...Object.keys(nations), ...(live.length > 1 ? ["ties"] : [])];
   if (!keys.includes(natSel)) natSel = keys[0];
   const dreamer = W.alive().find((n) => n.dream && n.dream.id === "nation"), gone = Object.values(W.nations).filter((N) => N.ended !== undefined && N.ended !== null);
   const left = [pghead("나라"),
     h("div", { class: "warband" + (W.war.active ? " war" : "") }, h("b", null, W.war.needLord ? "북쪽 마계" : L.name), h("span", null, W.war.active ? `전쟁 중 · 전선 ${Math.round(W.war.front)}` : "평화"),
-      h("div", { class: "faint" }, W.war.needLord ? "앞의 마왕이 쓰러진 뒤 아직 새 마왕이 일어서지 않았다." : `${A.lordWords(L).join(", ")}고들 한다. 마계의 곳간은 ${A.realmWord(R.wealth)}는 소문이다.${K.kings.length ? ` 왕들은 ${K.resolve > 0.6 ? "싸울 뜻이 굳다" : K.mercy > 0.6 ? "화친을 바란다" : "신중하다"}.` : ""}${W.war.active ? ` 마탑의 결계는 ${A.wardWord(A.wardOf(W))}.` : ""}`)),
+      h("div", { class: "faint" }, W.war.needLord ? "앞의 마왕이 쓰러진 뒤 아직 새 마왕이 일어서지 않았다." : `${A.lordWords(L).join(", ")}고들 한다. 마계의 곳간은 ${A.realmWord(R.wealth)}는 소문이다.${K.kings.length ? ` 왕들은 ${K.resolve > 0.6 ? "싸울 뜻이 굳다" : K.mercy > 0.6 ? "화친을 바란다" : "신중하다"}.` : ""}${W.war.active ? ` 마탑의 결계는 ${A.wardWord(A.wardOf(W))}.${W.war.drive ? " 총공세가 한창이다." : ""}` : ""}${lost.length ? ` 빼앗긴 마을은 ${lost.map((t) => t.name).join(", ")}.${aim ? ` 다음은 ${aim.name} 쪽이라고 한다.` : ""}` : ""}`)),
     h("div", { class: "plist" }, Object.entries(nations).map(([nid, ts]) => { const N = W.nations[nid] || {};
       return pickRow(natSel === nid, () => { natSel = nid; renderWin(); }, [h("span", { class: "pnm" }, h("b", null, nm(nid)), h("span", { class: "faint" }, `마을 ${ts.length} · 주민 ${ts.reduce((s, t) => s + W.residents(t.id).length, 0)}`)), h("span", { class: "mood" }, N.founder !== null && N.founder !== undefined ? (N.from ? "독립" : "새 나라") : "옛 나라")]); }),
       live.length > 1 ? pickRow(natSel === "ties", () => { natSel = "ties"; renderWin(); }, [h("span", { class: "pnm" }, h("b", null, "나라 사이"), h("span", { class: "faint" }, NW ? "왕국 전쟁 중" : "서로를 어떻게 보나"))], "mrow") : null),

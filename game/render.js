@@ -651,10 +651,10 @@
   }
   /* 불이 번진 땅 (game.js fires): 여덟 칸짜리 조각마다 한 장. 숯이 된 풀밭, 누렇게 마른 가장자리, 돌길의 그을음, 재와 그루터기, 무너진 집에서 튄 들보. 한창 탈 때는 조각을 돌아가며 다시 그린다 */
   const BURNT = new Map(), BEAMS = [[1, 0], [1, 0.5], [1, -0.5], [0.7, 0.7], [0.7, -0.7], [0.3, 0.95]];
-  function burntPaint(w, cx, cy, L) {
-    const px = TS * RES, N = CH * px, X0 = cx * N, Y0 = cy * N, c = document.createElement("canvas"), x = c.getContext("2d"); c.width = c.height = N; const im = x.createImageData(N, N), o = im.data, T = G.T, VN = ART.vnoise, cold = w.season === "겨울", snowed = cold && w.day - w.towns[G.FRONT].ruinDay > 1;   /* 겨울: 하루 이틀 뒤면 탄 땅에도 눈이 덮인다 */
+  function burntPaint(w, cx, cy, F) {
+    const px = TS * RES, N = CH * px, X0 = cx * N, Y0 = cy * N, c = document.createElement("canvas"), x = c.getContext("2d"); c.width = c.height = N; const im = x.createImageData(N, N), o = im.data, T = G.T, VN = ART.vnoise, cold = w.season === "겨울", snowed = cold && w.day - F.day > 1;   /* 겨울: 하루 이틀 뒤면 탄 땅에도 눈이 덮인다 */
     const memo = new Map(), grow = (b) => { let g = memo.get(b); if (!g) memo.set(b, (g = G.fireGrow(b))); return g; }, S = 4, M = N / S + 1, V = new Float32Array(M * M), HOT = new Uint8Array(M * M), out = { hot: false };
-    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { V[j * M + i] = G.fireAt(w, L, grow, (X0 + i * S) / px, (Y0 + j * S) / px, out) * px; HOT[j * M + i] = out.hot ? 1 : 0; }
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { V[j * M + i] = G.fireAt(w, F, grow, (X0 + i * S) / px, (Y0 + j * S) / px, out) * px; HOT[j * M + i] = out.hot ? 1 : 0; }
     const TT = new Uint8Array((CH + 2) * (CH + 2)); for (let j = 0; j < CH + 2; j++) for (let i = 0; i < CH + 2; i++) { const t = RGT(cx * CH + i - 1, cy * CH + j - 1); TT[j * (CH + 2) + i] = t === T.WATER || t === T.DEEP || t === T.BRIDGE || t === T.CLIFF ? 0 : t === T.GRASS || t === T.FLOOR || t === T.FIELD ? 1 : 2; }
     const put = (i, r, g, b, a) => { o[i] = r; o[i + 1] = g; o[i + 2] = b; o[i + 3] = a; };
     for (let y = 0; y < N; y++) for (let u = 0; u < N; u++) {
@@ -678,7 +678,7 @@
       const u = Math.floor(hash(n, cx, 71) * N), y = Math.floor(hash(n, cy, 73 + cx) * N), i = (y * N + u) * 4; if (y < 6 || vAt(u, y) < 6 || TT[Math.floor(y / px + 1) * (CH + 2) + Math.floor(u / px + 1)] !== 1 || !o[i + 3]) continue;
       x.fillStyle = "#171210"; const h = 2 + Math.floor(hash(n, cy, 79) * 5); x.fillRect(u, y - h, 1, h); if (n & 1) x.fillRect(u + 2, y - h + 2, 1, h - 2); if (n % 5 === 0) x.fillRect(u - 2, y - h + 1, 1, h - 1); x.fillStyle = "#5f554e"; x.fillRect(u, y - h, 1, 1);
     }
-    for (const b of new Set(L.map((q) => q.src))) {   /* 내려앉은 집에서 튄 들보와 돌 */
+    for (const b of new Set(F.L.map((q) => q.src))) {   /* 내려앉은 집에서 튄 들보와 돌 */
       if (!G.ruined(w, b) || (G.burnOf(b) || { t: 99 }).t < G.BURN.fall) continue;
       for (let n = 0; n < 11; n++) {
         const r = (k) => hash(b.x * 13 + n, b.y * 7 + k, 91), side = n % 3, bx = Math.round((side === 0 ? b.x - 0.2 - 1.7 * r(1) : side === 1 ? b.x + b.w + 0.2 + 1.7 * r(1) : b.x + b.w * r(1)) * px - X0), by = Math.round((side === 2 ? b.y + b.h + 0.35 + 1.5 * r(2) * r(2) : b.y + 1.5 + (b.h - 1.2) * r(2)) * px - Y0); if (bx < -30 || by < -30 || bx > N + 30 || by > N + 30) continue;
@@ -1164,7 +1164,7 @@
         const [sx, sy] = this.toBuf(c.x, c.y);
         items.push({ d: c.y + (c.kind === "bush" ? 0.45 : 0.1), f: () => { const F = G.fight; b.globalAlpha = F ? Math.max(0, Math.min(1, F.t * 1.6, F.done ? F.doneT : 1)) : 1; this.coverProp(b, w, c, sx, sy); b.globalAlpha = 1; } });   /* 목책은 스르르 서고 스르르 걷힌다 */
       }
-      const GR = G.garrison(w);
+      const GR = G.garrison(w, G.heldTown(w, (x0 + x1) / 2, (y0 + y1) / 2));
       if (GR) {   /* 마왕군이 눌러앉은 마을: 광장의 깃발, 길목의 가시 울타리와 뼈 */
         const put = (im, x, y) => { if (!im || x < x0 - 2 || x > x1 + 2 || y < y0 - 1 || y > y1 + 4) return; const [sx, sy] = this.toBuf(x, y); items.push({ d: y, f: () => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 1, sy, im.width / RES / 2, 2.5, 0, 0, Math.PI * 2); b.fill(); blitFoot(b, im, sx, sy + 1); } }); };
         for (const q of GR.things) if (q.on && !(FG && FG.retake && q === GR.flag)) put(realmImg(q.k), q.x, q.y);
@@ -1771,11 +1771,11 @@
     }
     /** 불이 번진 땅을 바닥에 깐다. 타는 동안에는 불길이 지나가는 자리에 잔불이 선다 */
     burnt(b, w, x0, x1, y0, y1) {
-      const F = G.fires(w); if (!F) return; let left = 2, again = 1; const step = (q) => { const g = G.fireGrow(q.src); return g[1] ? Math.round(g[0] * 40) : g[0] < 1 ? "-" : (G.burnOf(q.src) ? "+" : "") + (G.ruined(w, q.src) ? "r" : ""); };
+      const F = G.fires(w, G.burntTown(w, (x0 + x1) / 2, (y0 + y1) / 2)); if (!F) return; let left = 2, again = 1; const step = (q) => { const g = G.fireGrow(q.src); return g[1] ? Math.round(g[0] * 40) : g[0] < 1 ? "-" : (G.burnOf(q.src) ? "+" : "") + (G.ruined(w, q.src) ? "r" : ""); };
       for (let cy = Math.floor(y0 / CH); cy <= Math.floor(y1 / CH); cy++) for (let cx = Math.floor(x0 / CH); cx <= Math.floor(x1 / CH); cx++) {
         const L = F.L.filter((q) => q.box[2] > cx * CH && q.box[0] < cx * CH + CH && q.box[3] > cy * CH && q.box[1] < cy * CH + CH); if (!L.length) continue;
-        const id = cx + "," + cy, key = `${F.key}|${w.season === "겨울" ? Math.min(2, w.day - w.towns[G.FRONT].ruinDay) : "."}|${Math.max(0, w.day - w.towns[G.FRONT].ruinDay - 10)}|${L.map(step).join("")}`; let c = BURNT.get(id);
-        if (!c ? left > 0 && left-- : c.key !== key && this.t - c.t > 0.4 && again > 0 && again--) { c = Object.assign(burntPaint(w, cx, cy, L), { key, t: this.t }); if (BURNT.size > 60) BURNT.clear(); BURNT.set(id, c); }
+        const id = cx + "," + cy, key = `${F.key}|${w.season === "겨울" ? Math.min(2, w.day - F.day) : "."}|${Math.max(0, w.day - F.day - 10)}|${L.map(step).join("")}`; let c = BURNT.get(id);
+        if (!c ? left > 0 && left-- : c.key !== key && this.t - c.t > 0.4 && again > 0 && again--) { c = Object.assign(burntPaint(w, cx, cy, { L, day: F.day }), { key, t: this.t }); if (BURNT.size > 60) BURNT.clear(); BURNT.set(id, c); }
         if (!c) continue; const [sx, sy] = this.toBuf(cx * CH, cy * CH); b.drawImage(c.c, sx, sy, CPX, CPX);
         if (c.flames.length && root.PFX) { b.save(); b.setTransform(1, 0, 0, 1, 0, 0); for (const [u, y, v, seed] of c.flames) { const at = v + Math.min(1, this.t - c.t) * 7, h = at < 0 ? 0 : at < 8 ? at / 8 : Math.max(0, 1 - (at - 8) / 34); if (h > 0.08) root.PFX.flame(b, Math.round(sx * RES) + u, Math.round(sy * RES) + y, 5 + 13 * h, 1 + 2.4 * h, this.t, seed, h > 0.6 ? 2 : 1); } b.restore(); }
       }

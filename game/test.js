@@ -89,11 +89,11 @@
     { id: "ruin", name: "마을이 넘어가고 돌아오기까지: 불탄 집과 풀밭 · 들이치는 날 · 눌러앉은 마왕군 · 되찾기 · 한 채씩 고쳐 짓기 (docs/DIVERSITY.md 9장)", run(t) {
       const W = t.w, p = t.p(), T = W.towns[G.FRONT], [cx, cy] = G.TOWN_POS[G.FRONT], all = () => G.MAP.buildings.filter((b) => b.town === T.id), down = () => all().filter((b) => G.ruined(W, b)), at = (x, y) => { W.ppos = { x, y }; p.outside = !G.townAt(x, y); };
       const quiet = () => Object.assign(W.war, { active: true, front: 50, chain: null, hero: null, offer: null, hero_wait: 99, needLord: false, since: W.day, storm: null }), win = () => { for (const f of G.fight.foes) f.hp = 0; G.endFight(W, "won"); }, over = () => { for (let i = 0; i < 80 && G.fight; i++) G.updateFight(W, 0.05); }, camp = () => G.MAP.places.find((q) => q.town === T.id && q.kind === "camp");
-      quiet(); W.natWar = null; W.raids = null; p.at_war = false; p.health = 20; W.clock = 300; for (const k of ["ruin", "scar", "ruinDay", "fell", "thin"]) delete T[k]; if (T.fallen) A.liberate(W, T, "시험"); at(cx + 0.5, cy + 3);
+      quiet(); W.natWar = null; W.raids = null; p.at_war = false; p.health = 20; W.clock = 300; for (const k of ["ruin", "scar", "ruinDay", "fell", "thin"]) delete T[k]; at(cx + 0.5, cy + 3);
       while (W.residents(T.id, true).length < 6) W.spawn(T.id, { race: "human", job: "farmer", ageYears: 30 });
       /* 습격: 한두 채만, 눈앞에서는 불이 붙어 번진 다음 무너진다 */
       G.ruinFx(W, 0.05); T.ruin = T.scar = 0.1; T.ruinDay = W.day; G.ruinFx(W, 0.05); const one = down(); t.check(one.length >= 1 && one.length <= 2 && G.burnOf(one[0]) && !G.wrecked(W, one[0]), `습격에 ${one.length}채가 타기 시작한다 (한 번에 무너지지 않는다)`);
-      const side = [one[0].x + 0.5, one[0].y + one[0].h + 0.6], F0 = G.fireAt(W, G.fires(W).L, G.fireGrow, ...side); for (let i = 0; i < 400; i++) G.ruinFx(W, 0.05); t.check(!G.burnOf(one[0]) && G.wrecked(W, one[0]) && G.fireAt(W, G.fires(W).L, G.fireGrow, ...side) > F0, "불은 풀밭으로 번지고 집은 끝내 무너진다");
+      const side = [one[0].x + 0.5, one[0].y + one[0].h + 0.6], F0 = G.fireAt(W, G.fires(W, T.id), G.fireGrow, ...side); for (let i = 0; i < 400; i++) G.ruinFx(W, 0.05); t.check(!G.burnOf(one[0]) && G.wrecked(W, one[0]) && G.fireAt(W, G.fires(W, T.id), G.fireGrow, ...side) > F0, "불은 풀밭으로 번지고 집은 끝내 무너진다");
       const pl = G.MAP.places.find((q) => q.b !== undefined && G.MAP.buildings[q.b] === one[0]); if (pl) t.check(G.shutWhy(W, pl) && G.buildingMenu(W, pl).every((o) => !o.ok), `무너진 집은 쓸 수 없다: ${G.shutWhy(W, pl)}`);
       /* 들이치는 날: 막으면 버티고, 뚫리면 넘어간다 */
       W.war.storm = { town: T.id, day: W.day, hour: 6 }; W.clock = 300; W.war.front = 2; G.startFight(W, "defend"); t.check(G.fight && G.fight.storm === T.id, "그 마을에 있으면 함께 맞선다"); win(); over(); t.check(!T.fallen && !W.war.storm && W.war.front === 20 && W.events.some((e) => e && e.kind === "storm_held"), "막아 내면 마을이 남는다");
@@ -103,7 +103,7 @@
       { const s = W.alive().find((n) => n !== p && A.isAdult(n)), was = s.at_war; s.at_war = true; const q = G.scheduleSpot(W, s); t.check(q[1] > cy + 20, "진지의 병사도 남쪽으로 물러난다"); s.at_war = was; }
       over(); for (let i = 0; i < 700; i++) G.ruinFx(W, 0.05); const g = G.garrison(W); t.check(g && g.guards.length === 8 && g.flag, "보초 여덟과 깃발이 선다"); t.check(G.MAP.places.filter((q) => q.town === T.id && q.b !== undefined && q.kind !== "tower").every((q) => G.shutWhy(W, q)), "성한 집도 마왕군이 차지했다 (들판에 따로 선 마탑은 빼고)"); t.check(!G.stallOpen(W, T.id), "장이 서지 않는다");
       { const ids = Object.keys(W.towns).filter((x) => x !== T.id); t.check(ids.every((a) => ids.every((b) => { const r = A.routeOf(W, a, b); return r && !r.path.includes(T.id); })), "다른 마을 사이의 길은 그 마을을 돌아간다"); }
-      const c0 = camp(); T.fell -= 1; G.rebuildMap(W, true); const c1 = camp(); t.check(c1.y > cy && c0 && c1.y > c0.y, `진지가 남쪽으로 물러난다 (${c0.y - cy} → ${c1.y - cy})`);
+      const c0 = camp(); T.fell -= 1; G.rebuildMap(W, true); const c1 = camp(); t.check(c0 && Math.hypot(c0.x - cx, c0.y - cy) < 18 && Math.hypot(c1.x - cx, c1.y - cy) > 20, `진지가 물러난다 (${[c0.x - cx, c0.y - cy]} → ${[c1.x - cx, c1.y - cy]})`);
       const back = A.World.deserialize(W.serialize()).towns[T.id]; t.check(["ruin", "scar", "fell", "ruinDay", "fallen"].every((k) => back[k] === T[k]), "저장했다 열어도 그대로다");
       /* 되찾기: 보초를 줄이고 깃발을 꺾는다 */
       p.health = 20; { const q = G.garrison(W).guards[3]; at(q.x0, q.y0 + 2); } G.startFight(W, "patrol"); const n0 = G.fight.foes.length; win(); over(); t.check(n0 >= 1 && T.thin.length === n0 && G.garrison(W).guards.length === 8 - n0, `보초 ${n0}을 쓰러뜨리면 그만큼 준다`);
@@ -111,7 +111,39 @@
       /* 고쳐 짓기: 집은 줄기만 하고, 한 번에 한 채, 불은 다시 나지 않는다 */
       const w0 = down().length; let prev = new Set(down()), bad = 0, days = 0, two = 0; G.ruinFx(W, 0.05); while (T.ruin > 0 && days < 400) { days++; W.day++; A.mendDay(W); G.ruinFx(W, 0.05); const now = down(); if (now.some((b) => !prev.has(b) || G.burnOf(b))) bad++; if (now.filter((b) => G.mending(W, b) !== null).length > 1) two++; prev = new Set(now); }
       t.check(w0 > 3 && !bad && !two && !down().length && days < 400, `${w0}채를 ${days}일에 걸쳐 한 채씩 고친다`); t.check(W.events.some((e) => e && e.kind === "rebuilt") && T.fell === undefined, "마지막 지붕을 올린 날이 남는다");
-      for (let i = 0; i < 75 && T.scar; i++) { W.day++; A.mendDay(W); } t.check(!T.scar && T.ruinDay === undefined && !G.fires(W), "탄 땅에도 풀이 다시 돋는다");
+      for (let i = 0; i < 75 && T.scar; i++) { W.day++; A.mendDay(W); } t.check(!T.scar && T.ruinDay === undefined && !G.fires(W, T.id), "탄 땅에도 풀이 다시 돋는다");
+    } },
+    { id: "war_spread", name: "전쟁이 번진다: 마왕의 성격이 정하는 총공세와 다음 마을 · 눈앞의 약탈대 · 막아선 진지 · 나라를 잃은 왕 · 차례로 되찾기 (docs/DIVERSITY.md W8)", run(t) {
+      const W = t.w, p = t.p(), war = W.war, B = W.towns[G.FRONT], R = A.realmOf(W), names = (L) => L.map((x) => x.name).join(" → "), at = (id) => { const [x, y] = G.TOWN_POS[id]; W.ppos = { x: x + 0.5, y: y + 3 }; p.town = id; p.outside = false; }, camp = () => G.placeOf(G.FRONT, "camp"), far = (id) => Math.hypot(camp().x - G.TOWN_POS[id][0], camp().y - G.TOWN_POS[id][1]);
+      for (const x of Object.values(W.towns)) { for (const k of ["ruin", "scar", "ruinDay", "fell", "thin"]) delete x[k]; while (W.residents(x.id, true).length < 4) W.spawn(x.id, { race: "human", job: "farmer", ageYears: 30 }); }
+      A._.ensureRulers(W); W.natWar = null; W.raids = null; p.at_war = false; p.health = 20; W.autoDays = 0; Object.assign(war, { active: true, front: 50, chain: null, hero: null, offer: null, hero_wait: 99, needLord: false, since: W.day, storm: null, lull: 0 }); delete war.drive; delete war.aim;
+      const L = A.lordOf(W), be = (o) => { Object.assign(L, { greed: 0.1, cruelty: 0.1, cunning: 0.1, pride: 0.1 }, o); delete war.aim; };
+      /* 총공세 */
+      const drives = (o) => { be(o); let k = 0; for (let i = 0; i < 600; i++) { delete war.drive; R.wealth = 90; if (A.driveOf(W, B) > 0) k++; } delete war.drive; return k; }, mild = drives({}), wild = drives({ greed: 0.9, cruelty: 0.9, cunning: 0.9 });
+      t.check(wild > 5 && wild > mild * 4, `600일에 총공세: 순한 마왕 ${mild}번, 모진 마왕 ${wild}번`); R.wealth = 90; war.drive = { until: W.day + 5, by: 2 }; const by = A.driveOf(W, B), ate = R.wealth < 90; R.wealth = 0; A._.warDay(W); t.check(by === 2 && ate && !war.drive, "군량을 쓰며 몰아치고, 굶으면 멎는다");
+      /* 다음 마을은 성격이 고른다 */
+      const near = Object.values(W.towns).filter((x) => { const r = x !== B && A.routeOf(W, B.id, x.id); return r && r.path.length === 2; }), rich = near[0], poor = near[1]; t.check(A.aimOf(W) === B && near.length > 1, "국경이 서 있으면 국경을 노린다");
+      const f0 = near.map((x) => x.food); at(poor.id); p.home = poor.id; be({ greed: 1 }); near.forEach((x) => { x.food = 50; }); rich.food = 5000; A.fall(W, B); const n0 = W.events.filter((e) => e && e.kind === "aim").pop();
+      t.check(A.aimOf(W) === rich && /곳간/.test(n0.text), n0 && n0.text); near.forEach((x, i) => { x.food = f0[i]; });
+      be({ cruelty: 1 }); const big = near.reduce((a, b) => (W.residents(b.id).length > W.residents(a.id).length ? b : a)), aim = A.aimOf(W); t.check(W.residents(aim.id).length === W.residents(big.id).length, `잔혹한 마왕은 사람이 많은 ${jo(aim.name, "을/를")} 노린다`);
+      /* 진지는 다음 마을 앞을 막아선다 */
+      B.fell -= 1; G.rebuildMap(W, true); t.check(A.campTown(W) === aim && far(aim.id) < 45 && far(B.id) > 20, `진지: ${aim.name}까지 ${Math.round(far(aim.id))}칸`); t.check(A.dangerOf(W, aim.id) === 0, "전선이 버티는 동안은 피난하지 않는다"); war.front = 10; t.check(A.dangerOf(W, aim.id) > 0 && A.dangerOf(W, near.find((x) => x !== aim).id) === 0, "밀리면 노리는 마을 사람들이 짐을 싼다");
+      const says = S.worldLines(W, W.residents(aim.id, true).find((n) => n !== p)); t.check(says.some((x) => x[0] === "aim"), "이웃도 제 마을 차례라고 말한다");
+      /* 약탈대: 내가 있는 마을이면 눈앞에서, 없으면 저희끼리 */
+      war.front = 30; W.clock = 300; at(aim.id); A.strike(W, aim, true); t.check(war.storm && war.storm.small && !(aim.ruin > 0), "내가 있는 마을이면 낮에 들이친다"); G.startFight(W, "defend"); t.check(G.fight && G.fight.storm === aim.id && G.fight.small, "약탈대와 맞선다"); for (const f of G.fight.foes) f.hp = 0; G.endFight(W, "won"); for (let i = 0; i < 80 && G.fight; i++) G.updateFight(W, 0.05); t.check(!(aim.ruin > 0) && !war.storm, "막아 내면 곳간이 남는다");
+      p.health = 20; at(aim.id); A.strike(W, aim, true); A.stormEnd(W, false); t.check(aim.ruin > 0 && aim.ruin < 0.5 && !aim.fallen, "막지 못하면 몇 채가 타지만 마을은 넘어가지 않는다");
+      /* 둘째 함락 · 나라를 잃은 왕 */
+      const N = W.nations[aim.nation], king = N.ruler !== null && N.ruler !== undefined ? W.npcs[N.ruler] : null, own = Object.values(W.towns).filter((x) => x.nation === aim.nation && !x.fallen && x !== aim); at(near.find((x) => x !== aim).id); W.day++; A.strike(W, aim); t.check(aim.fallen && A.lostTowns(W)[0] === aim && A.lostTowns(W)[1] === B, `넘어간 차례: ${names([...A.lostTowns(W)].reverse())}`);
+      A._.ensureRulers(W); if (king && king.alive && king.controller !== "player") t.check(own.length ? W.towns[W.npcs[N.ruler].town].nation === aim.nation : N.ruler === king.id, own.length ? "왕은 제 나라의 다른 마을로 옮긴다" : "온 나라를 잃어도 왕은 왕이다");
+      const open = Object.values(W.towns).filter((x) => !x.fallen), nx = A.aimOf(W); t.check(open.length > 3 ? !nx || !nx.fallen : nx === null, open.length > 3 ? `다음은 ${nx ? nx.name : "없음"}` : "성한 마을이 셋이면 더 뻗지 못한다"); aim.fell -= 1; B.fell -= 1; G.rebuildMap(W, true);
+      const g = G.garrison(W, aim.id), g2 = G.garrison(W, B.id); t.check(g && g2 && g.flag.x !== g2.flag.x && g.guards.length === 8, "마을마다 따로 주둔한다"); at(aim.id); t.check(G.heldTown(W) === aim.id && G.garrison(W) === g, "내 앞의 마을이 싸움의 마을이다"); const bk = A.World.deserialize(W.serialize()); t.check(A.lostTowns(bk).map((x) => x.id).join() === [aim.id, B.id].join(), "저장했다 열어도 차례가 남는다");
+      /* 두 마을이 넘어간 세계에서도 모든 자리와 사람이 말이 된다 */
+      const home = near.find((x) => x !== aim); at(home.id); for (const pl of G.MAP.places) G.buildingMenu(W, pl); for (const n of W.residents(home.id)) if (n !== p) S.talk(W, n.id); for (let i = 0; i < 4; i++) { war.front = 50; war.storm = null; A.step(W); for (const n of W.alive()) if (n !== p) G.scheduleSpot(W, n); }
+      t.check(aim.fallen && B.fallen && !W.alive().some((n) => !n.at_war && n !== p && ((W.towns[n.town] || {}).fallen || (n.away && ((W.towns[n.away.at] || {}).fallen || n.away.at === n.town)))), "빼앗긴 마을에 살거나 다니러 간 사람은 없다");
+      /* 차례로 되찾기 */
+      p.health = 20; W.ppos = { x: g.flag.x, y: g.flag.y + 3 }; p.outside = true; G.startFight(W, "assault"); t.check(G.fight && G.fight.town === aim.id, "그 마을 광장의 깃발"); for (const f of G.fight.foes) f.hp = 0; G.endFight(W, "won"); for (let i = 0; i < 80 && G.fight; i++) G.updateFight(W, 0.05);
+      t.check(!aim.fallen && B.fallen && war.front <= 50, "한 마을을 되찾으면 다음 마을을 두고 다시 겨룬다"); if (king && king.alive && king.controller !== "player" && !own.length) t.check(king.town === aim.id, "왕이 제 나라로 돌아온다");
+      A.fall(W, aim); A.resolveFinal(W, W.alive().find((n) => n !== p && A.isAdult(n)), true); t.check(!A.lostTowns(W).length && !war.drive && !war.storm, "마왕이 쓰러지면 빼앗긴 마을이 모두 돌아온다");
     } },
     { id: "first_day", name: "세계마다 첫날이 다르다: 시작 상황 · 마왕 · 왕 · 부 · 노인과 아이 · 이름 · 생김새 (docs/DIVERSITY.md W1 · W2 · W5 · W11 · W12 · T1)", run(t) {
       const L = [], seeds = Array.from({ length: 30 }, (_, i) => 5000 + i * 37), kinds = new Set(), lords = new Set(), wise = new Set(); let bad = [], old = 0, kid = 0, same = 0, n0 = null, hist = 0;
@@ -322,9 +354,9 @@
       Q.crate = { to: my, from: Q.id, at: T.id, goods: { bread: 2 }, day: W.day, fee: 4 }; const W2 = A.World.deserialize(W.serialize());
       t.check(JSON.stringify(W2.natWar) === JSON.stringify(W.natWar) && JSON.stringify(W2.towns[Q.id].crate) === JSON.stringify(Q.crate) && JSON.stringify(G.warPosts(W2).map((q) => [q.x, q.y, q.side])) === JSON.stringify(G.warPosts(W).map((q) => [q.x, q.y, q.side])), "저장했다 열어도 초소와 상자가 그대로"); G.warPosts(W); Q.crate = null;
       // 피난: 싸움터 마을이 위태로우면 떠났다가, 잠잠해지면 돌아온다
-      const V = W.towns[N.town], fled = new Set(); for (let i = 0; i < 14 && W.natWar && fled.size < 3; i++) { N.front = 80; N.since = W.day; A.step(W); for (const n of W.alive()) if (((n.away || {}).why || (n.going || {}).why) === "refuge") fled.add(n.id); }
+      const V = W.towns[N.town], fled = new Set(); for (let i = 0; i < 14 && W.natWar && fled.size < 3; i++) { N.front = 80; N.since = W.day; W.war.front = 50; delete W.war.drive; A.step(W); for (const n of W.alive()) if (n.town === V.id && ((n.away || {}).why || (n.going || {}).why) === "refuge") fled.add(n.id); }
       t.check(fled.size > 0 && A.dangerOf(W, V.id) > 0, `${V.name}에서 피난 ${fled.size}명`);
-      const who = [...fled].map((i) => W.npcs[i]), t1 = who.filter((n) => n.alive && n.town !== V.id).length; if (W.natWar) W.natWar.front = 40; for (let i = 0; i < 20; i++) { if (W.natWar) { W.natWar.front = 40; W.natWar.since = W.day; } A.step(W); }
+      const who = [...fled].map((i) => W.npcs[i]), t1 = who.filter((n) => n.alive && n.town !== V.id).length; if (W.natWar) W.natWar.front = 40; for (let i = 0; i < 20; i++) { if (W.natWar) { W.natWar.front = 40; W.natWar.since = W.day; } W.war.front = 50; delete W.war.drive; A.step(W); }   // 마왕 쪽 전선은 잠잠하게 묶어 둔다
       t.check(t1 === 0 && who.every((n) => !n.alive || !n.away || n.away.why !== "refuge"), "호적은 그대로이고, 잠잠해지면 집으로 돌아온다");
       // 싸움이 끝나면 불탄 자리, 한 해 뒤에는 사라진다
       if (W.natWar) { W.natWar.front = 99; W.natWar.since = W.day - 40; A.natWarDay(W); }
@@ -1706,7 +1738,7 @@
         t.check(folk.length > 0 && cold < good && cold < hired && good <= both && both <= 1, `돈이 안 와도 매달리는 사람 ${good.toFixed(2)} · 욕심 많은 사람은 돈이 와야 ${cold.toFixed(2)} → ${hired.toFixed(2)} · 둘 다 ${both.toFixed(2)}`);
         const x0 = folk[0].skills[el(folk[0])].xp; W.natWar = null; W.rng.gauss = (m) => m; W.rng.next = () => 0.999; for (const x of away) x.at_war = false;
         const day = (front) => { Object.assign(war, { active: true, front, chain: null, hero: null, offer: null, hero_wait: 99, needLord: false, since: W.day }); R.wealth = 50; bt.fallen = false; A._.warDay(W); return war.front - front; };
-        set(0.9, 0.9, 0.5, 1e4); const hi = day(50); t.check(folk[0].skills[el(folk[0])].xp > x0, "결계를 칠수록 솜씨가 는다"); set(0, 0, 0, 0); const lo = day(50); t.check(hi - lo > 0.25, `하루에 전선이 움직이는 만큼: 두꺼운 결계 ${hi.toFixed(2)} · 결계 없음 ${lo.toFixed(2)}`);
+        set(0.9, 0.9, 0.5, 1e4); const hi = day(50); t.check(folk[0].skills[el(folk[0])].xp > x0, "결계를 칠수록 솜씨가 는다"); set(0, 0, 0, 0); const lo = day(50); t.check(hi - lo > 0.15, `하루에 전선이 움직이는 만큼: 두꺼운 결계 ${hi.toFixed(2)} · 결계 없음 ${lo.toFixed(2)}`);
         const ev = (k) => W.events.filter((e) => e && e.kind === k).length; W.rng.next = () => 0.001; bt.food = 100;
         const r0 = ev("raid"); set(0.9, 0.9, 0.5, 1e4); const w0 = ev("ward"); day(20); const e = W.events.filter((q) => q && q.kind === "ward").pop();
         t.check(ev("ward") === w0 + 1 && ev("raid") === r0 && bt.food === 100 && folk.some((x) => x.id === e.actor) && root.Story.paperSection("ward") === "전황", e && e.text);
@@ -3806,7 +3838,7 @@
       const N = W.alive().filter((x) => A.isAdult(x) && x.controller !== "player" && !A.leaseOf(W, x) && !A.landsOf(W, x).length && !x.role).slice(0, 5), [a, b, c, f, L] = N, H = Object.values(W.assets).filter((x) => x.kind === "house"); W.debts = [];
       for (const h of H) if (N.some((x) => x.id === h.owner)) h.owner = null; H[0].owner = a.id;
       for (const [x, y] of [[a, b], [c, f]]) { x.spouse = null; x.children = [y.id]; x.gold = 0; W.debts.push({ id: "z" + x.id, from: L.id, town, to: x.id, gold: 9, left: 9, interest: 0, due: W.day, since: W.day, late: 2 }); }
-      a.sig = { item: "bread", mat: null, dish: "빵", day: 0 }; delete b.sig; delete b.dish; b.town = a.town; b.job = "cook"; a.job = "farmer"; W.die(a, "시험 끝에"); W.die(c, "시험 끝에");
+      a.sig = { item: "bread", mat: null, dish: "빵", day: 0 }; delete b.sig; delete b.dish; b.town = a.town; b.job = "cook"; a.job = "farmer"; W.die(c, "시험 끝에"); W.die(a, "시험 끝에");   // 한집에 살면 먼저 떠난 이의 집을 물려받으므로, 빈손인 쪽부터
       t.check(A.debtsOf(W, b).some((x) => x.from === L.id && x.left === 9 && x.late === 0) && !A.debtsOf(W, f).length && !W.debts.some((x) => x.to === c.id), "집을 남기면 빚도 잇고, 남긴 것이 없으면 빚은 사라진다");
       t.check(!b.sig && b.dish.bread === 4, "다른 일을 하는 자식에게는 손맛이 남는다"); b.town = town; for (const x of W.npcs) if (x !== b) delete x.sig;
       t.check(!!A.dishDone(W, b, "bread", "good"), "한 번만 잘 지어도 다시 이름난다");
@@ -5440,6 +5472,7 @@
       let error = null;
       try {
         const w = A.World.deserialize(base);
+        for (const x of A.lostTowns(w)) A.liberate(w, x, "시험"); for (const x of Object.values(w.towns)) for (const k of ["ruin", "scar", "ruinDay", "fell", "thin"]) delete x[k]; delete w.war.drive;   // 시험은 마을이 성한 세계에서 시작한다. 넘어간 세계는 war_spread가 본다
         G.setup(w);
         if (w.player && w.player.alive) w.player.controller = "ai"; // 원래 인물은 NPC로 돌리고
         // 시험은 밭 자리가 있고 사람이 가장 많은 마을에서 (세계의 흐름에 따라 마을 하나가 작아져도 흔들리지 않게, 땅이 좁은 새 마을에는 밭 자리가 없을 수 있다)

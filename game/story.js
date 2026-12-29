@@ -29,7 +29,7 @@
   }
 
   // ================================================================ 아침
-  const PUBLIC = new Set(["war_start", "victory", "fall", "raid", "ward", "storm_warn", "storm_held", "liberation", "rebuilt", "node_taken", "node_lost", "truce", "tribute", "tribute_refused", "realm_famine", "lord_rise", "oracle", "hero", "refuse", "deed", "fallen", "death", "murder", "exile",
+  const PUBLIC = new Set(["war_start", "victory", "fall", "raid", "ward", "storm_warn", "drive", "aim", "storm_held", "liberation", "rebuilt", "node_taken", "node_lost", "truce", "tribute", "tribute_refused", "realm_famine", "lord_rise", "oracle", "hero", "refuse", "deed", "fallen", "death", "murder", "exile",
     "caught", "marriage", "career", "treasure", "drought", "duel", "revenge", "return", "adulthood", "arrival", "reconcile", "lovers", "arrest", "assault", "report",
     "border_clash", "envoy", "ties", "natwar_start", "conquest", "natwar_repelled", "natwar_peace", "natwar_truce", "post_taken", "refuge", "truce_refused", "lord_watch", "mediate", "desert", "chief", "festival", "caravan", "plague", "plague_heal", "bandits_beaten", "bandits_won", "dream_done", "nation_founded", "job_born", "founding", "follow_founder", "masterwork"]);
   function onDawn(w) {
@@ -122,7 +122,7 @@
   }
   function paperSection(kind) {
     if (A.CONTENT.eventKinds[kind]) return A.CONTENT.eventKinds[kind];
-    if (["war_start", "victory", "fall", "raid", "ward", "storm_warn", "storm_held", "liberation", "rebuilt", "node_taken", "node_lost", "truce", "tribute", "tribute_refused", "realm_famine", "lord_rise", "oracle", "hero", "refuse", "deed", "fallen", "return"].includes(kind)) return "전황";
+    if (["war_start", "victory", "fall", "raid", "ward", "storm_warn", "drive", "aim", "storm_held", "liberation", "rebuilt", "node_taken", "node_lost", "truce", "tribute", "tribute_refused", "realm_famine", "lord_rise", "oracle", "hero", "refuse", "deed", "fallen", "return"].includes(kind)) return "전황";
     if (["murder", "exile", "caught", "duel", "revenge", "arrest", "assault", "report"].includes(kind)) return "사건·사고";
     if (["career", "treasure", "drought", "lease", "lease_end", "lease_heir", "lease_pass", "lease_learn", "rent_behind", "land_buy", "land_sell", "land_rent", "land_heir", "land_fallow", "union_found", "union_end", "union_head", "union_help", "debt", "debt_paid", "debt_late", "debt_default", "debt_heir", "hire", "hire_end", "hand_out", "tailor_way", "tower_tax"].includes(kind)) return "살림·장사";
     return "사람들";
@@ -1349,11 +1349,13 @@
    * [열쇠, 말, 무게]. 겪은 사람(다녀온 사람 · 잃은 사람 · 떠나온 사람 · 왕의 식구)의 말이 무겁다 */
   function worldLines(w, n) {
     const W = w.war, t = w.towns[n.town], N = (w.nations || {})[t.nation], out = [], tn = tone(n), vet = n.flags.has("veteran"), add = (k, v, ...L) => out.push([k, L[(n.id + w.day) % L.length], v]);
-    const F = Object.values(w.towns).find((x) => x.fallen), ago = (d) => { const y = Math.round((w.day - d) / A.DPY); return y < 1 ? "얼마 전" : y === 1 ? "지난해" : ["", "", "두 해 전", "세 해 전", "네 해 전"][y] || `${y}년 전`; };
+    const F = A.lostTowns(w)[0], aim = F && W.active ? A.aimOf(w) : null, ago = (d) => { const y = Math.round((w.day - d) / A.DPY); return y < 1 ? "얼마 전" : y === 1 ? "지난해" : ["", "", "두 해 전", "세 해 전", "네 해 전"][y] || `${y}년 전`; };
     if (n.fled && w.towns[n.fled]) add("fled", 3, `저는 ${w.towns[n.fled].name}에서 왔어요. 문도 못 잠그고 나왔죠.`, `${w.towns[n.fled].name} 집이 아직 서 있을까요. 자꾸 그 생각만 해요.`);
-    else if (F) add("fallen", 2, `${jo(F.name, "이/가")} 마왕군 손에 넘어갔잖아요. 다음은 어디일지.`, `${F.name}에서 온 사람들 얼굴을 못 보겠어요.`);
+    else if (F) add("fallen", 2, `${jo(F.name, "이/가")} 마왕군 손에 넘어갔잖아요. ${!aim ? "언제쯤 되찾을까요." : aim === t ? "다음은 우리 마을이래요." : `다음은 ${jo(aim.name, "이래요/래요")}.`}`, `${F.name}에서 온 사람들 얼굴을 못 보겠어요.`);
     if (t.ruin > 0) add("ruin", 2.5, ...(t.fell !== undefined ? ["지붕부터 얹었어요. 벽에 밴 탄내는 아직 안 빠지네요.", "우리 집은 벽만 남았더라고요. 그래도 돌아오니 좋아요."] : ["지난번에 불탄 집을 다 같이 고치는 중이에요.", "밤에 북쪽에서 소리만 나도 다들 깨요."]));
     if (W.active) {
+      if (aim === t) add("aim", 3, ...(n.traits.bravery > 0.6 ? ["마왕군이 우리 마을을 노린대요. 오라고 해요. 저도 나설 거예요.", "북쪽 문간에 나무를 쌓아 뒀어요. 그냥 내줄 순 없죠."] : ["마왕군이 우리 마을을 노린대요. 짐은 벌써 싸 뒀어요.", "밤마다 북쪽 길부터 봐요. 이제 우리 차례라잖아요."]));
+      if (W.drive) add("drive", 2, "마왕이 총공세를 명했대요. 요 며칠 북쪽 하늘이 밤에도 붉어요.", "총공세가 한창이래요. 이번 고비만 넘기면 좋겠는데.");
       if (n.job === "blacksmith") add("war", 2, "요즘 칼 주문이 많아요. 괭이는 뒷전이에요.");
       else if (vet) add("war", 2, "싸움 얘기만 나오면 옛 상처가 욱신거려요.");
       else if (JOBS[n.job] && JOBS[n.job].food) add("war", 1.2, "거둔 것 절반은 북쪽으로 가는 것 같아요. 싸우는 사람도 먹어야죠.", "북쪽에 보낼 몫을 따로 떼어 놔요. 아깝다는 말은 못 하겠어요.");
@@ -2525,7 +2527,7 @@
   }
   /* 소식의 성격: wrong 누가 잘못한 일 · woe 누가 겪은 불행 · joy 기쁜 일 · news 그냥 소식 */
   const WRONG = new Set(["theft", "murder", "assault", "quarrel", "duel", "revenge", "counter", "gossip", "caught", "arrest", "exile", "stood_up", "bandits_won", "tribute_refused", "provoke", "spell_misuse"]);
-  const WOE = new Set(["death", "fallen", "burial", "plague", "raid", "storm_warn", "fall", "ill", "injury", "rejected", "drought", "road_trouble", "theft_unknown", "realm_famine", "bandit_raid", "bandit_warn", "bandits_robbed", "dream_lost", "food_worry", "war_start", "enemy_dead", "give_up"]);
+  const WOE = new Set(["death", "fallen", "burial", "plague", "raid", "storm_warn", "drive", "aim", "fall", "ill", "injury", "rejected", "drought", "road_trouble", "theft_unknown", "realm_famine", "bandit_raid", "bandit_warn", "bandits_robbed", "dream_lost", "food_worry", "war_start", "enemy_dead", "give_up"]);
   const JOY = new Set(["marriage", "engaged", "birth", "lovers", "victory", "friendship", "gift", "help", "masterwork", "career", "dream_done", "build_done", "apprentice_done", "reconcile", "forgive", "treasure", "discovery", "harvest", "return", "crowned", "truce", "learn", "bandits_beaten", "deed", "support", "care", "festival", "town_festival", "liberation", "quest"]);
   function newsKind(e) { if (WRONG.has(e.kind)) return "wrong"; if (WOE.has(e.kind)) return "woe"; if (JOY.has(e.kind)) return "joy"; return (e.sent || 0) <= -3 ? "woe" : (e.sent || 0) >= 3 ? "joy" : "news"; }
   /** '자세히'에 원인 사건이 없을 때: 소식의 성격과 그 사람에 대한 마음에 맞게 */
@@ -3235,7 +3237,7 @@
     return out.sort((a, b) => b.e.imp - a.e.imp || b.e.day - a.e.day).slice(0, n);
   }
 
-  const Story = { dropSupply, supplyTick, engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, ORIGINS, originFriends, takeOrigin, startsOf, earlyVisits, storyTick, storyReport, checkAppts, apptMission, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
+  const Story = { worldLines, dropSupply, supplyTick, engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, ORIGINS, originFriends, takeOrigin, startsOf, earlyVisits, storyTick, storyReport, checkAppts, apptMission, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
     onKill, onItem, onWork, onHitNPC, onArrest, onEnterTown, talk, toMenu, findOpt, talksOf, topicsOf, talky, valueOf, repOf, repGroups, endTalk, tone, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
     onEpisode: null, onOpenTalk: null, onMission: null };
   root.Story = Story;
