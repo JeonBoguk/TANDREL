@@ -9,7 +9,7 @@ pack-*.js  ─ (extend)     추가 콘텐츠 팩 (pack-jeweler.js = 세공사. p
 game.js    ─ Game        타일 지도·이동·충돌·아이템·만들기·농사·사냥·건물 메뉴·범죄·공사·도감·업무 마무리
 sims.js    ─ Sims        업무 조작 화면: 조작 부품(손)과 단계 진행기
 story.js   ─ Story       대화 선택지·미션·신문·에피소드
-play.js    ─ Play        지도 위에서 하는 놀이: 낚시와 잔칫날 겨루기 (조작·판정·그리기)
+play.js    ─ Play        지도 위에서 하는 놀이: 낚시와 잔칫날 겨루기 (조작·판정·그리기. 게이지는 `drawGauge`, 날씨와 밤 빛깔 위에 그린다)
 test.js    ─ AsteriaTest 시나리오 테스트 (세계 복사본에서 실행)
 art16.js   ─ Art16       도트 키트 (art/ 폴더를 bundle_art.py로 묶은 것)
 sprites16.js ─ Spr16     작은 그림 (작물·동물·들풀·소품)

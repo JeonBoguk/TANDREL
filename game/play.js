@@ -1,4 +1,4 @@
-/* 세상 안에서 그대로 하는 놀이 (docs/DIVERSITY.md 8장). 창을 띄우지 않고, 알려 주는 글자도 쓰지 않는다: 몸짓 · 줄 색 · 물보라 · 소리 · 떨림으로만 알린다.
+/* 세상 안에서 그대로 하는 놀이 (docs/DIVERSITY.md 8장). 창을 띄우지 않고, 알려 주는 글자도 쓰지 않는다: 게이지 · 몸짓 · 줄 색 · 물보라 · 소리 · 떨림으로 알린다.
  *  조작은 하나: 누르기 · 누르고 있기 · 떼기 (마우스 오른쪽 · E · 휴대폰 큰 단추 · 물을 누르기). 상태(P)는 저장하지 않는다. 결과(잡은 것 · 기록)만 남는다.
  *  낚시: 누르고 있는 만큼 멀리 던진다 → 그림자가 다가와 톡톡 건드린다 → 찌가 쑥 들어갈 때 누르면 걸린다 → 누르면 감고 떼면 풀며 버틴다 → 끌어 올린다 */
 (function (root) {
@@ -98,7 +98,7 @@
   }
   const back = () => { P.f = null; P.bx = P.x; P.by = P.y; go("back"); snd("reel", 0.6); };
   function hook(w) {
-    const f = P.f; P.q = clamp(P.bite / P.win, 0, 1); P.S = f.lord ? 1.6 : clamp(0.35 + f.pull * 0.8, 0.35, 1); P.T = 0.45; P.mode = "tire"; P.modeT = 0.5; P.over = 0; P.slack = 0; f.h = Math.atan2(f.y - w.ppos.y, f.x - w.ppos.x); f.a = 1; f.z = 0;
+    const f = P.f; P.q = clamp(P.bite / P.win, 0, 1); P.S = P.S0 = f.lord ? 1.6 : clamp(0.35 + f.pull * 0.8, 0.35, 1); P.T = 0.45; P.mode = "tire"; P.modeT = 0.5; P.over = 0; P.slack = 0; f.h = Math.atan2(f.y - w.ppos.y, f.x - w.ppos.x); f.a = 1; f.z = 0;
     splash(f.x, f.y, 12, 1); G.hitStop = 0.07; jolt(0.3); snd("hook"); go("fight");
   }
   /** 달아난다: 줄이 확 당겨지고, 나에게서 먼 쪽으로 비껴 내닫는다 */
@@ -145,7 +145,8 @@
     if (P.ph === "fight" && f) {
       const k = f.pull, away = Math.atan2(f.y - me.y, f.x - me.x), d = Math.hypot(f.x - me.x, f.y - me.y), tired = P.S < 0.3, reel = P.hold; P.modeT -= dt;
       /* 달아나는 반대쪽으로 대를 눕히면(커서 · 방향키) 더 빨리 지친다 */
-      let side = 0; if (inp && (inp.x !== undefined || inp.dx || inp.dy)) { let ix = inp.dx || 0, iy = inp.dy || 0; if (!ix && !iy && inp.x !== undefined) { ix = inp.x - me.x; iy = inp.y - me.y; } const L = Math.hypot(ix, iy) || 1, cr = Math.cos(away) * Math.sin(f.h) - Math.sin(away) * Math.cos(f.h), ci = Math.cos(away) * iy / L - Math.sin(away) * ix / L; side = clamp(-cr * ci * 2, -1, 1); P.sway = lerp(P.sway || 0, ci, Math.min(1, dt * 7)); } else P.sway = (P.sway || 0) * (1 - Math.min(1, dt * 4));
+      const cr = Math.cos(away) * Math.sin(f.h) - Math.sin(away) * Math.cos(f.h); P.lay = P.mode === "run" && Math.abs(cr) > 0.25 ? -Math.sign(cr) : 0;
+      let side = 0; if (inp && (inp.x !== undefined || inp.dx || inp.dy)) { let ix = inp.dx || 0, iy = inp.dy || 0; if (!ix && !iy && inp.x !== undefined) { ix = inp.x - me.x; iy = inp.y - me.y; } const L = Math.hypot(ix, iy) || 1, ci = Math.cos(away) * iy / L - Math.sin(away) * ix / L; side = clamp(-cr * ci * 2, -1, 1); P.sway = lerp(P.sway || 0, ci, Math.min(1, dt * 7)); } else P.sway = (P.sway || 0) * (1 - Math.min(1, dt * 4)); P.side = side;
       if (P.modeT <= 0) { if (P.mode !== "tire") { P.mode = "tire"; P.modeT = rnd(0.9, 1.7) + (1 - clamp(P.S, 0, 1)) * 1.2; } else { const M = Object.entries(f.F.moves), sum = M.reduce((a, [, v]) => a + v, 0); let r = R() * sum; bolt(w, (M.find(([, v]) => (r -= v) <= 0) || M[0])[0]); if (tired) P.modeT *= 0.5; } }
       f.z = 0;
       if (P.mode === "tire") { P.T += dt * (reel ? 0.3 + k * 0.24 : -0.55); f.sp = 0.3; if (reel) { f.h = away + Math.PI + Math.sin(now * 5) * 0.5; pullIn(f, me, dt * (tired ? 1.5 : 1.05 - k * 0.45)); } else { f.h += Math.sin(now * 2) * dt; drift(f, 0.2 * dt); } }
@@ -163,7 +164,7 @@
     }
     if (P.ph === "thrash") {   /* 물가의 큰 놈: 첨벙대다 잠깐 힘이 빠질 때 당겨 올린다 */
       P.beat -= dt; if (P.calm > 0) P.calm -= dt; else if (R() < dt * 16) { splash(f.x, f.y, 3, 0.8); snd("slap"); } f.h += (P.calm > 0 ? 0 : Math.sin(now * 38)) * dt * 9;
-      if (P.beat <= 0) { if (P.calm > 0 || P.beat < -9) { P.calm = 0; P.beat = rnd(0.45, 0.9); if (++P.turns > 5) { P.S = Math.max(P.S, 0.35); bolt(w); } } else { P.calm = P.beat = rnd(0.5, 0.75) * easeOf(w); } }
+      if (P.beat <= 0) { if (P.calm > 0 || P.beat < -9) { P.calm = 0; P.beat = rnd(0.45, 0.9); if (++P.turns > 5) { P.S = Math.max(P.S, 0.35); bolt(w); } } else { P.calm = P.beat = P.win = rnd(0.5, 0.75) * easeOf(w); } }
       return;
     }
     if (P.ph === "up" && P.t > 0.42) { caught(w); go("got"); return; }
@@ -196,14 +197,14 @@
   /** 상에 올릴 음식: 손에 든 것, 아니면 가방에서 가장 값진 요리 */
   const dishOf = (w) => { const e = G.ext(w), hot = (e.hot || [])[e.sel || 0], all = Object.keys(e.inv).filter((id) => e.inv[id] > 0 && ITEMS[id] && ITEMS[id].food && !ITEMS[id].fish); return all.includes(hot) ? hot : all.sort((a, b) => (ITEMS[b].price || ITEMS[b].sell || 0) - (ITEMS[a].price || ITEMS[a].sell || 0))[0] || null; };
   const dayFish = (w, town) => { const f = G.ext(w).fishDay; return f && f.d === w.day && f.cm > 0 && f.town === town ? f : null; };
-  /** 그 자리에 섰다. 시작했으면 true, 내놓을 것이 없으면 "dish" · "fish" */
+  /** 그 자리에 섰다. 시작했으면 true, 내놓을 것이 없으면 "dish" · "fish", 팔씨름 상대가 아직 안 왔으면 "none" */
   function fairStart(w, F) {
     if (P || !canFair(w, F)) return false;
     const e = G.ext(w), base = { kind: F.kind, F, w, t: 0, hold: false, ph: "stand", dir: F.kind === "bow" || F.kind === "arm" ? "right" : F.kind === "song" ? "down" : "up", ux: 1, uy: 0 };
     if (F.kind === "cook") { const id = dishOf(w); if (!id) return "dish"; P = { ...base, ph: "taste", id, on: true }; G.take(w, id, 1); snd("thud"); }
     else if (F.kind === "fish") { const f = dayFish(w, F.town); if (!f) return "fish"; P = { ...base, ph: "taste", fish: { id: f.id, cm: f.cm }, on: true }; snd("slap"); }
     else if (F.kind === "bow") P = { ...base, hits: [], pull: 0, ax: 0, ay: 0, bx: 0, by: 0 };
-    else if (F.kind === "arm") { const here = F.rivals.filter(([id]) => { const k = G.walkers.get(id); return k && Math.hypot(k.x - F.x, k.y - F.y) < 8; }); P = { ...base, beat: 0, lean: 0, grip: 1, line: here.length ? here : F.rivals }; seatFoe(w); }   /* 자리에 와 있는 사람하고만 겨룬다 */
+    else if (F.kind === "arm") { const here = F.rivals.filter(([id]) => { const k = G.walkers.get(id); return k && Math.hypot(k.x - F.x, k.y - F.y) < 8; }); if (!here.length) return "none"; P = { ...base, beat: 0, lean: 0, grip: 1, line: here }; seatFoe(w); }   /* 자리에 와 있는 사람하고만 겨룬다 */
     else if (F.kind === "song") P = { ...base, notes: score(w, F), tip: (e.fairTip || {}).song ? 1.25 : 1, combo: 0, got: 0, beat: 0 };
     w.ppos.x = F.me[0] + 0.5; w.ppos.y = F.me[1] + 0.5; e.facing = P.dir; return true;
   }
@@ -349,6 +350,38 @@
       if (P.ph === "got") V.tags.push([`${f.cm}cm`, sx, y2 - s / 2 - 1, P.best]);
     } else rod(b, hx, hy, P.ux, P.uy, P.lift, 0, 0, 0);
   }
+  // ================================================================ 게이지: 글자 없이 막대와 고리로만. 나무 · 지붕에 가리지 않게 맨 위에 그린다 (render.js)
+  const HUE = { gold: ["#ffe9a0", "#f2c84b", "#c8922e"], clay: ["#d08a6a", "#a85a40", "#7a3c2c"], calm: ["#cfe6f0", "#8fbcd2", "#5f8ea8"], good: ["#a6e0a0", "#6cc46a", "#469a4c"], hot: ["#ff9a88", "#e4584a", "#a8332c"] };
+  /** 상태 창 막대와 같은 나무틀. 가운데 x, 윗변 y, 안쪽 너비 n. hue(q)는 그 자리(0~1)의 빛깔: 찬 데까지는 밝게, 나머지는 어둡게 비친다 */
+  function meter(b, x, y, n, v, hue, tip) {
+    const h = 5, X = Math.round((x - n / 2) * 2) / 2, Y = Math.round(y * 2) / 2, box = (d, c, cut = 0) => { b.fillStyle = c; b.fillRect(X - d + cut, Y - d, n + 2 * (d - cut), h + 2 * d); if (cut) b.fillRect(X - d, Y - d + cut, n + 2 * d, h + 2 * (d - cut)); };
+    box(2, "#2a1612", 0.5); box(1.5, "#8a5a3c"); b.fillStyle = "#b07c52"; b.fillRect(X - 1.5, Y - 1.5, n + 3, 0.5); box(0.5, "#2a1612"); box(0, "#4a2c24");
+    for (let i = 0; i < n; i++) { const q = (i + 0.5) / n, c = HUE[hue(q)], on = q <= v; b.globalAlpha = on ? 1 : 0.38; b.fillStyle = c[1]; b.fillRect(X + i, Y, 1, h); if (on) { b.fillStyle = c[0]; b.fillRect(X + i, Y, 1, 1); b.fillStyle = c[2]; b.fillRect(X + i, Y + h - 0.5, 1, 0.5); } } b.globalAlpha = 1;
+    if (tip) { const e = X + Math.round(clamp(v, 0, 1) * n * 2) / 2; b.fillStyle = "#2a1612"; b.fillRect(e - 1, Y - 1, 2, h + 2); b.fillStyle = "#fff8e4"; b.fillRect(e - 0.5, Y - 0.5, 1, h + 1); }
+  }
+  /** 조여드는 고리: 안쪽 고리에 닿기 전에 누른다. k 1 → 0 */
+  function closing(b, x, y, k, grow = 9) {
+    const ring = (r, z, c) => { const m = Math.ceil(r * 7); for (let i = 0; i < m; i++) { const a = i / m * Math.PI * 2; dot(b, x + Math.cos(a) * r - z / 2, y + Math.sin(a) * r * 0.62 - z / 2, z, c); } };
+    ring(4.5, 1.5, "#2a1612"); ring(4.5, 0.5, "#ffffff"); const r = 4.5 + grow * clamp(k, 0, 1); ring(r, 2, "#2a1612"); ring(r, 1, k > 0.35 ? "#ffd84a" : "#ff7a58");
+  }
+  /** 세모 화살촉: (vx, vy) 쪽을 가리킨다. 도트가 깨지지 않게 여덟 방향으로만 */
+  function arrow(b, x, y, vx, vy, c) { const a = Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) * Math.PI / 4, ux = Math.round(Math.cos(a) * 1e3) / 1e3, uy = Math.round(Math.sin(a) * 1e3) / 1e3; for (const [m, q] of [[1.2, "#2a1612"], [0, c]]) { b.fillStyle = q; for (let j = -8; j <= 8; j += 0.5) for (let i = -8; i <= 8; i += 0.5) { const u = i * ux + j * uy, v = Math.abs(j * ux - i * uy); if (u > -3 - m && v < (4 - u) * 0.72 + m * 1.2 && u < 4 + m) b.fillRect(Math.round(x * 2) / 2 + i, Math.round(y * 2) / 2 + j, 0.5, 0.5); } } }
+  function drawGauge(V, b, w) {
+    if (!P || P.over === true || !w.ppos) return;
+    const [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), y = P.dir === "up" && !P.F ? sy + 8 : sy - (P.F ? 38 : 41), f = P.f, at = (q, z) => { const [a, c] = V.toBuf(q.x, q.y); return [a, c - z]; };
+    if (P.ph === "charge") meter(b, sx, y, 36, P.pw, (q) => { const d = throwTo(w, q); return wet(w.ppos.x + P.ux * d, w.ppos.y + P.uy * d) ? "gold" : "clay"; }, true);   /* 흙빛은 땅에 떨어지는 데 */
+    else if (P.ph === "wait" && P.bite > 0) closing(b, ...at(P, 1), P.bite / P.win);
+    else if (P.ph === "fight" && f) {
+      meter(b, sx + (P.T > 0.82 || P.slack > 0.4 ? Math.sin(now * 70) * 0.7 : 0), y, 36, P.T, (q) => (q < 0.28 ? "calm" : q < 0.82 ? "good" : "hot"), true);
+      const [fx, fy] = at(f, 11 + (f.z || 0) * 16), k = clamp(P.S / P.S0, 0, 1), X = Math.round(fx) - 9, Y = Math.round(fy); b.fillStyle = "#1a1410"; b.fillRect(X, Y, 18, 3); b.fillStyle = P.S < 0.3 ? "#ffd84a" : "#e0604a"; b.fillRect(X + 1, Y + 1, Math.max(1, Math.round(16 * k)), 1);   /* 물고기의 기운. 누렇게 되면 끌어 올릴 수 있다 */
+      if (P.lay) { const dx = f.x - w.ppos.x, dy = f.y - w.ppos.y, L = Math.hypot(dx, dy) || 1, vx = -dy / L * P.lay, vy = dx / L * P.lay, [mx, my] = at({ x: lerp(w.ppos.x, f.x, 0.5), y: lerp(w.ppos.y, f.y, 0.5) }, 6), s = 11 + (now * 9 % 4); arrow(b, mx + vx * s, my + vy * s, vx, vy, P.side > 0.3 ? HUE.good[1] : "#ffd84a"); }   /* 대를 눕힐 쪽. 제대로 눕히면 초록 */
+    } else if (P.ph === "thrash" && f && P.calm > 0) closing(b, ...at(f, 1), P.calm / P.win);
+    else if (P.kind === "bow" && P.ph === "draw") meter(b, sx + (P.t > 1.9 ? Math.sin(now * 60) * 0.6 : 0), y, 24, P.pull, () => (P.t > 1.9 ? "hot" : P.pull < 0.35 ? "calm" : P.pull < 1 ? "gold" : "good"));   /* 푸르면 덜 당긴 것, 붉으면 팔이 떨린다 */
+    else if (P.kind === "arm" && P.ph === "push") {
+      meter(b, sx + 7, y, 24, P.grip, () => (P.grip < 0.25 ? "hot" : P.grip < 0.5 ? "gold" : "good"));   /* 내 팔에 남은 힘 */
+      const left = P.modeT - P.surge + 0.26; if (P.mode === "surge" && left > 0) { const [x, z] = V.toBuf(P.F.x + 0.5, P.F.y + 0.5); closing(b, x + P.lean * 5, z - 14, left / 0.26, 4); }
+    }
+  }
   /** 물가에 나온 주민: 대를 드리우고 있다. 이따금 찌가 잠기고 한 마리 올린다 (그림만, 곳간에 드는 것은 engine liveHour) */
   function drawAngler(V, b, n, k) {
     const [x, y] = k.rodTo, L = Math.hypot(x - k.x, y - k.y), ux = (x - k.x) / L, uy = (y - k.y) / L, dir = Math.abs(ux) > Math.abs(uy) * 0.55 ? (ux < 0 ? "left" : "right") : uy < 0 ? "up" : "down"; k.dir = dir;
@@ -454,7 +487,7 @@
     if (F.kind === "fish") { const d = (w.towns[F.town].fair || {}).day === w.day && w.towns[F.town].fair.done[F.kind]; if (!d && !(P && P.F === F)) body(b, { id: ROWS[G.hashN(w.seed, w.day, F.town) % 8], cm: A.fishCm((F.rivals[0] || [0, 40])[1]) }, x, y - 7, 0, false); }
   }
 
-  const Play = root.Play = { fairStart, seated, drawSeated, drawProp, hop, step, press, ready, walkOff, stop, canFish, bankTo, bankSpot, wet, drawWater, drawTop, drawAngler, angling, pose, rollFish,
+  const Play = root.Play = { fairStart, seated, drawSeated, drawProp, hop, step, press, ready, walkOff, stop, canFish, bankTo, bankSpot, wet, drawWater, drawTop, drawGauge, drawAngler, angling, pose, rollFish,
     get now() { return P; }, get shoal() { return shoal; }, set shoal(v) { shoal = v; },
     cam: (w) => { if (P && P.kind === "bow" && w.ppos) return { x: P.F.x - 2.6, y: P.F.y }; if (!P || !w.ppos || P.kind !== "fish" || ["charge", "ready", "got"].includes(P.ph)) return null; const x = P.f && P.ph !== "wait" ? P.f.x : P.x, y = P.f && P.ph !== "wait" ? P.f.y : P.y; return x === undefined ? null : { x: lerp(w.ppos.x, x, 0.35), y: lerp(w.ppos.y, y, 0.35) }; } };
 })(typeof window !== "undefined" ? window : globalThis);

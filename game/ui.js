@@ -342,7 +342,7 @@ const fairHit = (x, y) => G.fairs(W).find((F) => Math.abs(x - F.x - 0.5) < (F.ki
 function fairGo(F) {
   const T = W.towns[F.town]; if (!A.isAdult(W.player)) { toast("어른들의 겨루기다. 구경은 할 수 있다."); return; }
   if (!G.fairOpen(W, F)) { toast(W.clock < 420 ? "낮 1시에 시작한다." : `벌써 끝났다. ${((T.champ || {})[F.kind] || {}).day === W.day ? `으뜸은 ${W.npcs[T.champ[F.kind].id].name}` : ""}`); return; }
-  const r = Play.fairStart(W, F); if (r === "dish") toast("상에 올릴 음식이 없다."); else if (r === "fish") toast("오늘 이 마을 물에서 낚은 것이 없다.");
+  const r = Play.fairStart(W, F); if (r === "dish") toast("상에 올릴 음식이 없다."); else if (r === "fish") toast("오늘 이 마을 물에서 낚은 것이 없다."); else if (r === "none") toast("겨룰 사람이 아직 오지 않았다.");
 }
 const fairWalk = (F) => goDo(F.me[0] + 0.5, F.me[1] + 0.5, 0.9, () => fairGo(F), F.me);
 const rodOut = () => { const e = G.ext(W), it = e.hot[e.sel] || "hand"; return (it === "rod" || it === "hand") && Play.canFish(W); };
@@ -1217,7 +1217,7 @@ function headAt(dy) {   /* 내 머리 위 dy(버퍼 픽셀) 자리의 화면 좌
 function placeThink(dt) {
   const b = $("#think"); if (b.hidden) return;
   thinkT -= dt; if (thinkT <= 0 || !playing() || !W.ppos) { b.hidden = true; return; }
-  const [x, y] = headAt(34); b.style.left = `${Math.round(x)}px`; b.style.top = `${Math.round(y)}px`;
+  const [x, y] = headAt(Play.now ? 50 : 34); b.style.left = `${Math.round(x)}px`; b.style.top = `${Math.round(y)}px`;
 }
 let flyLast = {};
 function flyIcon(id) {   /* 얻은 물건: 아이콘이 내 머리 위에서 단축바 칸(없으면 수첩)으로 날아가 들어가고, 그 칸이 한 번 반짝인다 */

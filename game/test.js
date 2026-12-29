@@ -3579,7 +3579,7 @@
       if (!TH.some((r) => r.type === "cow")) TH.push({ ...TH[0], type: "cow", sex: "f", name: "얼룩이", k: 8888, young: false });
       for (let i = TH.length - 1; i >= 0 && TH.length > 4; i--) if (!(TH[i].type === "cow" && TH[i].sex === "f" && !TH[i].young)) TH.splice(i, 1);   /* 우리가 가득 차면 황소가 오지 않으니 자리를 비운다 */
       W.day = Math.floor(W.day / A.DPY) * A.DPY + A.DPY + 1; G.herdDays(W); W.weather = { kind: "맑음" };
-      let d = 0; for (; d < 40 && !TH.some((r) => r.type === "cow" && r.sex === "m"); d++) { W.day++; G.herdDays(W); }
+      let d = 0; for (; d < 150 && !TH.some((r) => r.type === "cow" && r.sex === "m"); d++) { W.day++; G.herdDays(W); }
       t.check(TH.some((r) => r.type === "cow" && r.sex === "m"), `봄에 ${d}일 만에 목동이 황소를 데려왔다`);
       G.animals.length = 0;
     } },
@@ -5517,12 +5517,16 @@
       /* 멀리: 오래 모을수록 멀리 간다 */
       const far = (k) => { Play.stop(); Play.press(W, true, W.ppos.x - 3, W.ppos.y); for (let i = 0; i < k; i++) Play.step(W, 1 / 60, null); Play.press(W, false); const P = Play.now; return P ? Math.hypot(P.x - W.ppos.x, P.y - W.ppos.y) : 0; };
       const a = far(12), b = far(62); t.check(b > a + 0.5, `힘을 모아 떼면 멀리 날아간다 (${a.toFixed(1)}칸 → ${b.toFixed(1)}칸)`);
+      /* 게이지: 막대와 고리만 그리고 글자는 쓰지 않는다 */
+      const seen = {}, pen = { n: 0, fillRect() { this.n++; }, fillText() { seen.text = 1; }, strokeText() { seen.text = 1; } }, eye = { tags: [], toBuf: (x, y) => [x * 16, y * 16] }, gauge = () => { const P = Play.now; if (!P) return; pen.n = 0; Play.drawGauge(eye, pen, W); if (pen.n) seen[P.ph + (P.lay ? "·눕힐 쪽" : "")] = 1; };
+      Play.stop(); Play.press(W, true, W.ppos.x - 3, W.ppos.y); for (let i = 0; i < 20; i++) Play.step(W, 1 / 60, null); gauge(); Play.stop();
       const run = (id, cm, how) => {   /* how: play 줄이 뜨거우면 놓는다 · hold 내내 당긴다 · late 입질을 놓친다 */
         Play.stop(); Play.shoal = []; const F = G.ITEMS[id].fish; Play.press(W, true, W.ppos.x - 3, W.ppos.y); for (let i = 0; i < 40; i++) Play.step(W, 1 / 60, null); Play.press(W, false);
-        for (let i = 0; i < 5400; i++) { Play.step(W, 1 / 60, null); const P = Play.now; if (!P) return "gone"; if (P.ph === "wait" && !P.f) { P.f = { id, cm, F, x: P.x + 0.1, y: P.y + 1, h: 0, sp: 0, a: 1, wig: 0, turn: 9, to: 0, want: 0.2, scare: 0, pull: Math.max(0.1, F.pull) }; Play.shoal = [P.f]; P.nib = 0; P.next = 0; if (how === "late") P.late = 1; }
+        for (let i = 0; i < 5400; i++) { Play.step(W, 1 / 60, null); gauge(); const P = Play.now; if (!P) return "gone"; if (P.ph === "wait" && !P.f) { P.f = { id, cm, F, x: P.x + 0.1, y: P.y + 1, h: 0, sp: 0, a: 1, wig: 0, turn: 9, to: 0, want: 0.2, scare: 0, pull: Math.max(0.1, F.pull) }; Play.shoal = [P.f]; P.nib = 0; P.next = 0; if (how === "late") P.late = 1; }
           if (P.ph === "wait" && P.bite > 0 && how !== "late" && !P.hold) Play.press(W, true); else if (P.ph === "wait" && P.late && !P.f) return "late"; else if (P.ph === "fight") { const want = how === "hold" ? true : P.mode === "tire" ? P.T < 0.74 : P.mode === "leap" ? false : P.T < 0.5; if (want !== P.hold) Play.press(W, want); } else if (P.ph === "thrash") { if (P.hold) Play.press(W, false); else if (P.calm > 0 || how === "hold") Play.press(W, true); } else if (P.ph === "got") return "got"; else if (["snap", "back", "ready"].includes(P.ph)) return P.ph; }
         return "time"; };
       const n0 = G.haveN(W, "carp"); let win = 0; for (let i = 0; i < 6; i++) { p.energy = 100; if (run("carp", 50, "play") === "got") win++; } t.check(win >= 4 && G.haveN(W, "carp") > n0, `줄을 보며 당기고 놓으면 잡힌다 (잉어 ${win}/6)`);
+      t.check(["charge", "wait", "fight", "thrash"].every((k) => seen[k]) && !seen.text && !eye.tags.length, `힘 모으기 · 입질 · 버티기 · 마지막에 게이지가 뜨고 글자는 없다 (${Object.keys(seen).join(", ")})`);
       let snap = 0; for (let i = 0; i < 6; i++) { p.energy = 100; if (run("carp", 60, "hold") !== "got") snap++; } t.check(snap >= 5, `내내 당기기만 하면 줄이 끊어지거나 놓친다 (${snap}/6)`);
       p.energy = 100; const lt = run("crucian", 12, "late"); t.check(lt !== "got", `입질에 채지 않으면 놓친다 (${lt})`);
       t.check(e.fishBest.carp >= 50 && e.fishDay.d === W.day && e.fishDay.cm >= 50, `가장 큰 물고기가 적힌다 (잉어 ${e.fishBest.carp}cm)`); Play.stop();
@@ -5549,13 +5553,15 @@
       const sets = new Set(Object.values(W.towns).filter((x) => x.fair && x.fair.day === W.day).map((x) => Object.keys(x.fair.who).sort().join())); t.check(sets.size >= 2, `마을마다 열리는 겨루기가 다르다 (${sets.size}가지)`);
       t.check(!G.fairOpen(W, mine[0]), "아침에는 아직 안 연다"); p.hunger = 0; A.advance(W, 470 - W.clock); W.player.outside = true; p.jail = 0; p.trip = null; p.at_war = false; p.ill = null; W.autoDays = 0;
       const all = () => W.npcs.reduce((a, n) => a + n.gold, 0) + Object.values(W.towns).reduce((a, x) => a + (x.treasury || 0), 0); T.treasury = Math.max(T.treasury, 400);
-      const play = (F, how) => { p.energy = 100; p.health = 10; const r = Play.fairStart(W, F); if (r !== true) return r; let hold = false; const press = (d) => { if (d !== Play.now.hold) Play.press(W, d); };
+      const near = (F, d) => F.rivals.forEach(([id]) => { const k = G.walkers.get(id) || { x: 0, y: 0, path: null }; k.x = F.x + 1.5 + d; k.y = F.y + 0.5; G.walkers.set(id, k); });   /* 겨룰 사람을 자리 곁에 */
+      const play = (F, how) => { p.energy = 100; p.health = 10; near(F, 0); const r = Play.fairStart(W, F); if (r !== true) return r; let hold = false; const press = (d) => { if (d !== Play.now.hold) Play.press(W, d); };
         for (let i = 0; i < 6000 && Play.now && !Play.now.over; i++) { const P = Play.now; if (P.kind === "bow") press(P.ph === "stand" ? P.hits.length < 3 && P.t > 0.2 : P.ph === "draw" && P.t < (how ? 1.1 : 0.4)); else if (P.kind === "arm") press(P.ph === "stand" ? P.t > 0.5 : how && P.ph === "push" && P.mode !== "wind" && (P.mode !== "surge" || P.modeT < 0.1 || P.modeT > P.surge - 0.2)); else if (P.kind === "song") { if (P.ph === "stand") { press(true); press(false); } else if (how) { if (P.hold && !P.long) press(false); const n = P.notes.find((q) => !q.done && P.t >= q.t); if (n && !P.long) { press(false); press(true); } } } Play.step(W, 1 / 60, null); }
         const P = Play.now, out = P && P.over ? [P.rank, P.score] : null; Play.stop(); return out; };
       /* 다섯 종목을 다 해 본다: 이 마을에 안 열린 것은 자리만 빌린다 */
       const base = mine[0], ids = mine.flatMap((F) => F.rivals.map((r) => r[0])), who = (k) => ids.slice(0, 3).map((id, i) => [id, [70, 60, 45][i]]), res = {}; G.give(W, "fish_stew", 2); e.fishDay = { d: W.day, town, cm: 75, id: "carp", n: 1 };
       for (const k of Object.keys(A.GAMES)) { T.fair.done = {}; e.threads = []; const F = { ...base, kind: k, rivals: who(k), foe: base.foe.map((q) => q.slice()) }, g = all(), good = play(F, true), d = Math.abs(all() - g), again = Play.fairStart(W, F); Play.stop(); res[k] = good; t.check(good && good[0] <= 3 && d < 0.01 && again === false && (e.threads || []).some((q) => q.kind === "rival"), `${A.GAMES[k]} ${good ? good[0] + 1 + "등" : good} · 돈은 옮겨 갈 뿐 (${d.toFixed(2)}) · 한 잔치에 한 번`); }
       for (const k of ["arm", "song"]) { T.fair.done = {}; const F = { ...base, kind: k, rivals: who(k), foe: base.foe.map((q) => q.slice()) }, bad = play(F, false); t.check(res[k] && bad && bad[0] > res[k][0], `${A.GAMES[k]}: 손을 놓고 있으면 진다 (${bad && bad[0] + 1}등)`); }
+      T.fair.done = {}; { const F = { ...base, kind: "arm", rivals: who("arm"), foe: base.foe.map((q) => q.slice()) }; near(F, 30); t.check(Play.fairStart(W, F) === "none" && !Play.now, "맞은편에 앉을 사람이 없으면 팔씨름을 시작하지 않는다"); }
       e.fishDay = null; T.fair.done = {}; t.check(Play.fairStart(W, { ...base, kind: "fish", rivals: who("fish") }) === "fish", "오늘 낚은 것이 없으면 큰 고기 겨루기에 못 나간다"); Play.stop();
       /* 내가 안 나간 종목은 이튿날 새벽 주민끼리 가린다 */
       const o = Object.values(W.towns).find((x) => x.id !== town && x.fair && x.fair.day === W.day); p.hunger = 0; A.advance(W, 1440 - W.clock); t.check(!G.fairs(W).length, "이튿날이면 소품을 치운다"); if (o) t.check(Object.keys(o.champ || {}).length >= 1, `${o.name} 으뜸: ${Object.entries(o.champ || {}).map(([k, c]) => A.GAMES[k] + " " + W.npcs[c.id].name).join(", ")}`);

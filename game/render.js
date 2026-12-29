@@ -1400,7 +1400,7 @@
         const sun = !wk || wk === "맑음" ? (h > 6.5 && h < 10 ? Math.min(1, (h - 6.5) / 0.8, (10 - h) / 1.5) : h > 15 && h < 18 ? Math.min(1, (h - 15) / 1, (18 - h) / 1) : 0) : 0;
         if (sun > 0) FX.rays(b, RW, RH, this.t, 0.9 * sun, ox, oy);
       }
-      b.restore();
+      b.restore(); if (PY) PY.drawGauge(this, b, w);   /* 밤·비에 어두워지지 않게 날씨 위에 */
       if (this.hurt > 0) { this.hurt -= state.dt; b.fillStyle = `rgba(200,30,30,${Math.max(0, this.hurt) * 0.6})`; b.fillRect(0, 0, W, H); }
       const ctx = this.ctx;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
