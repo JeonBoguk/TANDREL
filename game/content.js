@@ -256,9 +256,8 @@
      *   grind 연마(n, secs) · observe 살피기 · talk 말 고르기 · memory 순서 외우기 · match 낱말 옮기기 · react 피하고 받아치기
      * 일어날 수도 있는 단계: chance(일이 날 확률, 밤엔 +0.2) · need(앞 단계 점수가 이만큼 돼야 이어짐, 못 미치면 miss를 적고 건너뜀) · here(일터가 아니라 그 자리에서) · say(차례가 오면 적는 말).
  *   건너뛴 단계가 있으면 그 일의 기록 · 명성은 남지 않는다 (조용한 순찰).
- * w는 손맛 단계의 무게. 단계가 없는 업무는 '반나절 일하기'처럼 바로 끝난다(sim: shift) */
+ * w는 손맛 단계의 무게. 모든 업무는 단계(steps)가 있거나 지도 위에서 이어진다(hand: true). 누르면 시간만 지나는 일은 두지 않는다 (docs/HANDS_ON.md) */
     works: [
-      { id: "fields_help", job: "farmer", name: "마을 밭일 돕기", specName: "밭일 전문가", hint: "마을 곳간을 채우고 보수를 받는다" },
       { id: "field_sow", job: "farmer", name: "씨뿌리기", specName: "파종 전문가", seasons: ["봄"], mins: 240, energy: 16, client: null, skill: "farming", hint: "표시된 밭 칸을 갈고 씨앗을 심는다",
         steps: [{ do: "till", name: "밭 갈기", n: 6 }, { do: "plant", name: "씨 심기", n: 6, tool: { item: "seed_turnip", from: "given", n: 6 } }],
         effects: { food: 1, gold: [0.5, 2], record: { kind: "harvest", text: "{me:이/가} 봄에 심은 {town}의 작물이 고르게 싹텄다", imp: 2, p: 0.05 } } },
@@ -335,6 +334,14 @@
       { id: "haul_load", job: "hand", hand: true, name: "짐 나르기", mins: 60, energy: 7, hint: "짐을 안고 걸어서 옮긴다" },
       { id: "chop_wood", job: "hand", hand: true, name: "장작 패기", mins: 60, energy: 9, skill: "woodwork", hint: "통나무마다 알맞은 힘이 다르다" },
       { id: "fix_house", job: "builder", hand: true, name: "집 수리", mins: 90, energy: 14, skill: "woodwork", hint: "낡은 집의 들뜬 널에 못을 박는다" },
+      { id: "sew_clothes", job: "tailor", hand: true, name: "옷 제작", mins: 60, energy: 8, skill: "weaving", hint: "치수를 재고 옷감을 잘라 꿰맨다" },
+      { id: "mend_clothes", job: "tailor", hand: true, name: "옷 수선", mins: 30, energy: 4, skill: "weaving", hint: "해진 곳을 그 자리에서 꿰맨다" },
+      { id: "haggle", job: "merchant", hand: true, name: "흥정", mins: 60, energy: 6, skill: "speech", hint: "손님이 낼 만한 값까지 부른다" },
+      { id: "weigh_goods", job: "merchant", hand: true, name: "저울 장사", mins: 60, energy: 6, hint: "저울에 달아 음식과 재료를 판다" },
+      { id: "arrange_meet", job: "matchmaker", hand: true, name: "만남 주선", mins: 60, energy: 5, skill: "speech", hint: "마음에 둔 사람을 데려와 만나게 한다" },
+      { id: "pass_letter", job: "matchmaker", hand: true, name: "편지 전달", mins: 40, energy: 4, hint: "보는 사람이 없을 때 건넨다" },
+      { id: "track_beast", job: "adventurer", hand: true, name: "흔적 추적", mins: 90, energy: 10, skill: "wayfind", hint: "발자국을 따라가 짐승을 잡는다" },
+      { id: "dig_treasure", job: "adventurer", hand: true, name: "보물찾기", mins: 90, energy: 12, skill: "wayfind", hint: "땅을 짚어 묻힌 곳을 찾는다" },
       { id: "drive_herd", job: "herder", hand: true, name: "풀밭 몰이", mins: 90, energy: 6, skill: "husbandry", hint: "가축을 풀밭까지 몰고 갔다가 데려온다" },
       { id: "tend_pen", job: "herder", hand: true, name: "우리 돌보기", mins: 40, energy: 6, skill: "husbandry", hint: "여물 · 달걀 · 젖 · 털 가운데 오늘 할 것" },
     ],

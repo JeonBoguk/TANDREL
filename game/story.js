@@ -296,7 +296,7 @@
       { text: "의뢰 하나 해결하기", done: (w, d) => d.quests > 0, goal: (w) => { const m = EX(w).missions.find((x) => !x.done && isSide(x)); return m ? missionGoal(w, m) : place(w, w.player.town, "guild", "길드 게시판"); }, reward: 15, say: "받은 의뢰는 끝까지 해내야 이름이 알려져." },
     ],
     _: [
-      { text: "일터에 가서 처음으로 일해 보기", done: (w, d) => d.work > 0, goal: workPlace, reward: 6, say: "일은 일터에서 해. 들어가서 '일하기'를 골라 봐." },
+      { text: "일터에 가서 처음으로 일해 보기", done: (w, d) => d.work > 0, goal: workPlace, reward: 6, say: "일감은 일터에 있어. 가서 하나 골라 봐." },
       { text: "마을 사람 3명과 인사하기", done: (w, d) => d.met >= 3, goal: unmet, reward: 6, say: "손님이 될 사람들이야. 얼굴을 익혀 둬." },
       { text: "일터에서 세 번 더 일하기", done: (w, d) => d.work >= 4, goal: workPlace, reward: 10, say: "실력은 해 본 만큼 늘어. 몇 번 더 해 봐." },
       { text: "주민의 부탁이나 길드 의뢰 하나 들어주기", done: (w, d) => d.quests > 0, goal: (w) => { const m = EX(w).missions.find((x) => !x.done && isSide(x) && x.type !== "appt"); return m ? missionGoal(w, m) : place(w, w.player.town, "guild", "길드 게시판"); }, reward: 12, say: "이웃 부탁을 들어주다 보면 일거리도 저절로 생겨." },
@@ -2087,7 +2087,7 @@
     const npcAt = (id, label) => {
       const n = w.npcs[id]; if (!n || !n.alive || n.at_war) return null;
       const k = G.walkers.get(id), pos = k ? [k.x, k.y] : G.TOWN_POS[A.locOf(n)];
-      return pos ? { x: pos[0], y: pos[1], label: label || n.name } : null;
+      return pos ? { x: pos[0], y: pos[1], label: label || n.name, who: k ? id : undefined } : null;
     };
     const place = (town, kind, label) => { const pl = town && G.placeOf(town, kind); return pl ? { x: pl.x + 0.5, y: pl.y + 0.5, label } : null; };
     const house = (town, hid, label) => { const b = G.MAP.buildings.find((x) => x.town === town && x.kind === "house" && x.hid === hid); return b ? { x: b.door[0] + 0.5, y: b.door[1] + 0.5, label } : null; };
@@ -2176,7 +2176,7 @@
       m.done = true;
       if (m.wage) { const r = G.wagePaid(w, n, m); sum += r.v; tail = r.tail || tail; guideBack(w, m); continue; }
       if (m.gear) { const k = Math.min(m.reward, Math.max(0, Math.floor(n.gold))), g = G.gearBought(w, n, m.gear, p, k); guideBack(w, m); if (!g) tail = "그런데 일터를 정리해서 이제 쓸 데가 없어요. 미안해요."; else { adjust(n, p.id, 5); sum += k; if (k < m.reward) tail = "가진 게 이것뿐이라 미안해요."; } continue; }
-      const v = c ? c.pay : m.reward, r = v > 0 ? A.payOrCredit(w, p, n, v) : ""; if (m.did !== undefined && r !== "refuse") G.wearOrder(w, m, r === "paid" ? v : 0); adjust(n, p.id, c && c.short ? 1 : 3); guideBack(w, m);
+      const v = c ? c.pay : m.reward, r = v > 0 ? A.payOrCredit(w, p, n, v) : ""; if (c && r !== "refuse") G.handGiven(w, m); if (m.did !== undefined && r !== "refuse") G.wearOrder(w, m, r === "paid" ? v : 0); adjust(n, p.id, c && c.short ? 1 : 3); guideBack(w, m);
       if (r === "paid") sum += v; else if (r === "credit") tail = `금화 ${v}닢은 외상으로 해 주세요. 꼭 갚을게요.`; else if (r === "free") tail = "낼 돈이 없는데… 그냥 해 주신다고요? 잊지 않을게요."; else if (r) tail = "미안해요. 지금은 낼 돈이 없어요.";
     }
     if (sum > 0) { s.say("npc", `여기 금화 ${Math.round(sum * 10) / 10}닢이에요.${tail ? " " + tail : ""}`); coins(); } else if (tail) s.say("npc", tail);
@@ -2205,7 +2205,7 @@
     for (const m of EX(w).missions || []) {
       if (m.done || m.ready || m.type !== "work") continue;
       if (m.town && townId && m.town !== townId) continue;
-      if (m.work === wid || (m.alt && m.alt.includes(wid)) || (isField(m.work) && isField(wid))) {
+      if (m.work === wid || (isField(m.work) && isField(wid))) {
         const who = w.npcs[m.from] ? w.npcs[m.from].name : "이웃";
         completeMission(w, m, `${who}의 부탁(${m.title || "일 돕기"})을 마쳤다!`);
       }
@@ -2242,7 +2242,7 @@
       const letter = w.rng.next() < 0.5; out.push([0.6, { type: letter ? "message" : "parcel", to: z[0].id, from: x.id, what: letter ? undefined : pick(w, ["꾸러미", "편지 묶음", "옷 보따리", "씨앗 자루"]), reward: canPay(x, letter ? 12 : 16), why: `${jo(w.towns[z[0].town].name, "으로/로")} 가야 한다` }]); break;
     }
     /* 밭일 · 집 공사 */
-    const f = folk.find((n) => fieldNeed(w, n)), q = f && fieldNeed(w, f).cue; if (q) out.push([1.1, { type: "work", work: q.work, alt: q.alt, town: t, place: "fields", title: q.title, from: f.id, reward: canPay(f, 12), why: "밭에 일손이 부족하다" }]);
+    const f = folk.find((n) => fieldNeed(w, n)), q = f && fieldNeed(w, f).cue; if (q) out.push([1.1, { type: "work", work: q.work, town: t, place: "fields", title: q.title, from: f.id, reward: canPay(f, 12), why: "밭에 일손이 부족하다" }]);
     if (p && p.job === "builder") for (const x of folk.slice(0, 30)) { const j = x.gold > 60 && A.buildJob(w, x); if (j && j.fee) { out.push([1.6, { type: "build", from: x.id, town: j.town, hid: j.hid, kind: j.kind, style: j.style, mod: j.mod, desc: j.desc, fee: j.fee, reward: j.fee, needs: j.needs, work: j.work, got: 0, why: "목수를 찾는다" }]); break; } }
     /* 범인 · 산적 */
     const crooks = w.events.slice(-800).filter((ev) => ev && ["theft", "revenge", "murder", "assault"].includes(ev.kind) && ev.town === t && w.day - ev.day < 30 && wantedMan(w, ev.actor)).map((ev) => ev.actor);
@@ -2628,9 +2628,9 @@
     if (J.seasonal && t.field) {
       const f = t.field, cropNm = G.ITEMS[f.crop] ? G.ITEMS[f.crop].name : "곡식";
       const fieldCue = {
-        봄: f.planted < 40 ? { text: `공동 밭에 ${jo(cropNm, "을/를")} 심는 중이에요. ${f.planted < 20 ? "아직 반도 못 심었어요." : "거의 다 심었어요."}`, cue: { kind: "field", work: "field_sow", alt: ["fields_help"], town: n.town, title: "공동 밭 파종 돕기", why: `공동 밭에 ${jo(cropNm, "을/를")} 심는 데 일손이 부족해요.` } } : { text: "올해 밭은 다 심었어요. 이제 하늘이 도와줘야죠.", cue: null },
-        여름: { text: "여름엔 잡초 뽑는 게 일이에요. 하루만 걸러도 풀이 무릎까지 와요.", cue: { kind: "field", work: "field_weed", alt: ["fields_help"], town: n.town, title: "공동 밭 잡초 제거 돕기", why: "공동 밭 잡초 뽑을 일손이 부족해요." } },
-        가을: f.harvested < f.planted ? { text: "수확할 게 산더미예요. 일손이 아쉬워요.", cue: { kind: "field", work: "field_reap", alt: ["fields_help"], town: n.town, title: "공동 밭 수확 돕기", why: "수확할 게 산더미라 일손이 아쉬워요." } } : { text: "올해 수확은 다 끝냈어요. 곳간이 든든하네요.", cue: null },
+        봄: f.planted < 40 ? { text: `공동 밭에 ${jo(cropNm, "을/를")} 심는 중이에요. ${f.planted < 20 ? "아직 반도 못 심었어요." : "거의 다 심었어요."}`, cue: { kind: "field", work: "field_sow", town: n.town, title: "공동 밭 파종 돕기", why: `공동 밭에 ${jo(cropNm, "을/를")} 심는 데 일손이 부족해요.` } } : { text: "올해 밭은 다 심었어요. 이제 하늘이 도와줘야죠.", cue: null },
+        여름: { text: "여름엔 잡초 뽑는 게 일이에요. 하루만 걸러도 풀이 무릎까지 와요.", cue: { kind: "field", work: "field_weed", town: n.town, title: "공동 밭 잡초 제거 돕기", why: "공동 밭 잡초 뽑을 일손이 부족해요." } },
+        가을: f.harvested < f.planted ? { text: "수확할 게 산더미예요. 일손이 아쉬워요.", cue: { kind: "field", work: "field_reap", town: n.town, title: "공동 밭 수확 돕기", why: "수확할 게 산더미라 일손이 아쉬워요." } } : { text: "올해 수확은 다 끝냈어요. 곳간이 든든하네요.", cue: null },
         겨울: { text: "겨울엔 밭이 쉬어요. 연장이나 손보며 봄을 기다려요.", cue: null },
       }[w.season];
       if (fieldCue) c.push(fieldCue);
@@ -2760,8 +2760,8 @@
     const t = w.towns[n.town], f = t && t.field;
     if (!(JOBS[n.job] || {}).seasonal || !f) return null;
     const crop = G.ITEMS[f.crop] ? G.ITEMS[f.crop].name : "곡식";
-    if (w.season === "봄" && f.planted < 40) return { line: `공동 밭에 ${jo(crop, "을/를")} 심는 데 일손이 부족해요.`, cue: { kind: "field", work: "field_sow", alt: ["fields_help"], town: n.town, title: "공동 밭 파종 돕기", why: `공동 밭에 ${jo(crop, "을/를")} 심는 데 일손이 부족해요.` } };
-    if (w.season === "가을" && f.harvested < f.planted) return { line: "수확할 게 산더미예요. 일손이 아쉬워요.", cue: { kind: "field", work: "field_reap", alt: ["fields_help"], town: n.town, title: "공동 밭 수확 돕기", why: "수확할 게 산더미라 일손이 아쉬워요." } };
+    if (w.season === "봄" && f.planted < 40) return { line: `공동 밭에 ${jo(crop, "을/를")} 심는 데 일손이 부족해요.`, cue: { kind: "field", work: "field_sow", town: n.town, title: "공동 밭 파종 돕기", why: `공동 밭에 ${jo(crop, "을/를")} 심는 데 일손이 부족해요.` } };
+    if (w.season === "가을" && f.harvested < f.planted) return { line: "수확할 게 산더미예요. 일손이 아쉬워요.", cue: { kind: "field", work: "field_reap", town: n.town, title: "공동 밭 수확 돕기", why: "수확할 게 산더미라 일손이 아쉬워요." } };
     return null;
   }
   const lonely = (w, n) => isAdult(n) && n.spouse === null && n.lover === null && !Object.entries(n.rel).some(([k, v]) => v >= 40 && +k !== w.player.id && w.npcs[+k] && w.npcs[+k].alive);
@@ -3996,7 +3996,7 @@
       if (cue.kind === "field") {
         const reward = 12, fw = A.fieldWorkFor(w), wid = cue.work || (fw && fw.id) || "field_sow", wnm = (A.worksOf("farmer").find((x) => x.id === wid) || fw || {}).name || "밭일";
         s.say("npc", `${cue.why} 공동 밭에서 ‘${wnm}’ 한 번만 도와줄래요? 금화 ${reward}닢 줄게요.`);
-        s.options = [O("도와줄게요", "미션", () => { took(addMission(w, { type: "work", work: wid, alt: cue.alt || ["fields_help"], town: cue.town || n.town, place: "fields", title: cue.title || "공동 밭 돕기", from: n.id, reward })); s.say("npc", "정말 고마워요! 밭에서 봐요."); toMenu(w, s); }, "quest"), no("다음에요")];
+        s.options = [O("도와줄게요", "미션", () => { took(addMission(w, { type: "work", work: wid, town: cue.town || n.town, place: "fields", title: cue.title || "공동 밭 돕기", from: n.id, reward })); s.say("npc", "정말 고마워요! 밭에서 봐요."); toMenu(w, s); }, "quest"), no("다음에요")];
         return;
       }
       if (cue.kind === "short") {

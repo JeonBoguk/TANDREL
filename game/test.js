@@ -1195,13 +1195,13 @@
         const h = A.hireOfHand(W, p.id);
         t.check(!!h && h.boss === boss.id && p.job === boss.job, "일손이 되고 직업이 주인 직업으로");
         if (!h) return;
-        const work = () => G.SIMS.shift(W, null, { town: T });   // 반나절 일하기 (모든 직업)
+        const work = () => { const ow = S.onWork; S.onWork = () => {}; G.finishWork(W, null, { ...A.worksOf(p.job)[0], needs: null, client: null }, null, "plain", T); S.onWork = ow; };
         const g0 = p.gold, b0 = boss.gold;
         work(); t.check(p.gold === g0, "보수는 주인을 만나서 받는다"); t.tell({ from: boss.id });
         t.check(p.gold - g0 === h.wage && b0 - boss.gold === h.wage, `일한 날 품삯 +${h.wage} (플레이어 ${p.gold - g0}, 주인 ${b0 - boss.gold})`);
         const g1 = p.gold; work(); t.tell({ from: boss.id });
         t.check(p.gold === g1, "같은 날 두 번째 일엔 품삯이 또 나가지 않는다");
-        const fw = A.worksOf(p.job).find((x) => x.sim !== "shift" && !Object.keys(x.needs || {}).length && !x.client);
+        const fw = A.worksOf(p.job).find((x) => x.steps && !Object.keys(x.needs || {}).length && !x.client);
         if (fw) { W.day++; const ow = S.onWork; S.onWork = () => {}; const gf = p.gold, bf = boss.gold; G.finishWork(W, null, fw, null, "plain", T); S.onWork = ow; t.tell({ from: boss.id });
           t.check(p.gold - gf === h.wage && bf - boss.gold === h.wage, `단계 있는 일(${fw.name})도 품삯만 (+${p.gold - gf})`); }
         const g2 = p.gold, b2 = boss.gold; W.day++; A.hireLife(W);
@@ -4019,9 +4019,8 @@
       const W = t.w, p = t.p(), fields = t.placeOf("fields"), market = t.placeOf("market");
       A.setJob(p, "farmer"); t.standAt(fields.x, fields.y);
       const fm = G.buildingMenu(W, fields), ids = fm.map((v) => v.id), fw = A.fieldWorkFor(W);
-      t.check(ids.length === new Set(ids).size && fm.filter((v) => v.work).length === 2 && fw && fm.some((v) => v.id === "wk:" + fw.id), `밭의 일: ${fm.filter((v) => v.work).map((v) => v.label).join(", ")}`);
-      p.energy = 100; const r0 = G.doBuilding(W, fields, "work");   /* 그 사이 상단이 지난 곡식 값을 치를 수는 있다 */
-      t.check(/곳간에 식량/.test(r0.text || "") && !/닢을 받았다/.test(r0.text), `예전 이름(work)으로도 일한다 (곡식 값은 저녁에): ${r0.text}`);
+      t.check(ids.length === new Set(ids).size && fm.filter((v) => v.work).length === 1 && fw && fm.some((v) => v.id === "wk:" + fw.id), `밭의 일: ${fm.filter((v) => v.work).map((v) => v.label).join(", ")}`);
+      { const idle = A.CONTENT.jobs.filter((j) => !j.hidden && !j.tower && !j.ended && !j.gen && !A.worksOf(j.id).length), quick = A.CONTENT.works.filter((x) => !x.steps && !x.hand); t.check(!idle.length && !quick.length, `직업마다 제 업무가 있고, 누르면 시간만 지나는 일은 없다 ${[...idle, ...quick].map((x) => x.name).join(", ")}`); }
       // 빵 굽기: 손맛 둘 (반죽 → 꺼내기)
       A.setJob(p, "baker"); t.standAt(market.x, market.y); p.energy = 100;
       const bake = A.worksOf("baker").find((x) => x.id === "bake");
@@ -4043,7 +4042,7 @@
       t.check(nb.lastWork && A.worksOf("baker").some((x) => x.id === nb.lastWork.id) && nb.lastWork.q >= 0 && A.skillOf(nb, "baking").xp >= 1, `주민 빵집 주인의 오늘 빵: ${nb.lastWork && nb.lastWork.id} 품질 ${nb.lastWork && nb.lastWork.q}`);   /* 재료가 모자란 날은 다른 빵 일을 하거나 쉰다 (9장) */
       // 팩으로 더한 직업(세공사): 데이터만으로 업무가 준비되고, 원석을 보석으로 다듬는다
       const jw = A.JOBS.jeweler;
-      t.check(jw && G.jobReady(jw) && A.worksOf("jeweler").every((x) => G.workReady(x)) && !A.worksOf("jeweler").some((x) => x.sim === "shift"), "세공사: 기본 일 없이 업무만으로 열린다");
+      t.check(jw && G.jobReady(jw) && A.worksOf("jeweler").every((x) => G.workReady(x)), "세공사: 업무의 부품이 모두 준비돼 열린다");
       A.setJob(p, "jeweler"); t.standAt(market.x, market.y); p.energy = 100; G.give(W, "rough_gem", 1);
       r = G.finishWork(W, market, "cut_gem", [0.8, 0.7, 0.75]);
       t.check((t.e().inv.gem || 0) >= 1 && A.knows(p, "gemcraft"), r.text);
@@ -4986,7 +4985,7 @@
       const go = (q) => { const [x, y] = q.stand || [q.x, q.y]; W.ppos = { x, y: q.stand ? y : y + 0.4 }; }, pc0 = A.payOrCredit; let took = 0; A.payOrCredit = (w2, a, c, v) => { const b = c.gold, z = pc0(w2, a, c, v); took += b - c.gold; return z; }; const worth = () => took;
       const report = (who) => { const m = e.missions.find((q) => q.ready && !q.done && q.from === who), g = p.gold, t0 = worth(), n = W.npcs[who], s = S.talk(W, who, "report"), said = s.lines.map((l) => l.text).join(" / "); return { m, dp: p.gold - g, dn: worth() - t0, said, gone: !e.missions.includes(m), title: m && S.missionTitle(W, { ...m, done: false }), n }; };
       const begin = (wid, job, town = home) => { p.town = town; A.setJob(p, job); p.energy = 100; p.health = 10; p.hunger = 0; W.clock = 200; { const q = pl(A.JOBS[job].workplace, town); W.ppos = { x: q.x + 0.5, y: q.y + 0.5 }; } e.ws = null; Play.stop(); const wk = A.worksOf(job).find((x) => x.id === wid), q = pl(A.JOBS[job].workplace, town), no = G.workNone(W, q, wk); return no ? { no } : G.startWs(W, q, wk); };
-      t.check(["hand", "builder", "herder"].every((j) => A.worksOf(j).every((x) => x.sim !== "shift") && A.worksOf(j).filter((x) => x.sim === "hand").length), "일꾼 · 목수 · 목동에게는 반나절 일이 없다");
+      t.check(["hand", "builder", "herder"].every((j) => A.worksOf(j).length && A.worksOf(j).every((x) => x.hand)), "일꾼 · 목수 · 목동은 지도 위에서 일한다");
       // 짐 나르기
       let g0 = worth(), m0 = p.gold, r = begin("haul_load", "hand"); t.check(r.round && e.ws && e.ws.hand, `짐 나르기: ${r.text || r.no}`); let who = e.ws && e.ws.h.who;
       let last = ""; for (let k = 0; k < 40 && e.ws; k++) { const S = G.handSpots(W), q = S.find((s) => s.label === "내려놓기" && Play.load && (Play.load.n >= 2 || !e.ws.h.left)) || S.find((s) => s.label !== "내려놓기"); if (!q) break; go(q); const h = G.wsHere(W, Math.floor(q.x), Math.floor(q.y), null); if (!h) { t.check(false, `자리 앞인데 할 일이 없다: ${q.label}`); break; } const z = h.run(true); if (z && z.text) last = z.text; tick(30); Play.press(W, false); tick(4); }
@@ -5017,6 +5016,45 @@
       r = begin("drive_herd", "herder", town); if (e.ws) { G.handSpots(W)[0].run(); tick(200); const z = G.wsCancel(W); t.check(!e.ws && !G.animals.some((a) => a.flock && a.rec && a.rec.k), z.text); }
       A.payOrCredit = pc0;
     } },
+    { id: "handcraft", name: "손으로 하는 일: 옷 맞추기 · 수선 · 흥정 · 저울 장사 · 만남 주선 · 편지 · 흔적 추적 · 보물찾기", run(t) {
+      const W = t.w, p = t.p(), e = G.ext(W), on = Play.onDone; let said = "";
+      W.weather = { kind: "맑음", until: W.day + 9 }; for (const n of W.alive()) if (n !== p) { n.gold = Math.max(n.gold || 0, 40); n.ill = null; }
+      const at = (x, y) => { W.ppos = { x, y }; }, tick = (n = 1) => { for (let i = 0; i < n; i++) { G.updateWalkers(W, 1 / 30); G.handTick(W, 1 / 30); Play.step(W, 1 / 30, null); } };
+      const ids = Object.keys(W.towns).filter((id) => !W.towns[id].fallen).sort((a, b) => W.residents(b, true).length - W.residents(a, true).length);
+      /* 할 사람이 있는 마을을 찾아 일을 잡는다 */
+      const begin = (wid, job) => { said = ""; let no = ""; for (let day = 0; day < (job === "adventurer" ? 40 : 1); day++, W.day++) for (const id of ids) for (const c of job === "adventurer" ? [300] : [240, 420, 540]) {
+        Play.stop(); e.ws = null; e.handDay = null; p.town = id; A.setJob(p, job); p.energy = 100; p.health = 10; p.hunger = 0; W.clock = c; const q = G.placeOf(id, A.JOBS[job].workplace); if (!q) break; p.outside = true; at(q.x + 0.5, q.y + 1.5); G.updateWalkers(W, 0.05); G.updateWalkers(W, 0.05);
+        const wk = A.worksOf(job).find((x) => x.id === wid); no = G.workNone(W, q, wk); if (!no) { said = G.startWs(W, q, wk).text; return e.ws.h; } } t.note(`${wid}: ${no}`); return null; };
+      Play.onDone = (z) => (said = z.text);
+      /* 한 자리로 가서 누른다. 안에 있는 사람은 곁에 데려다 놓는다 */
+      const go = () => { { const H = e.ws.h; if (H.st === "cut" || H.st === "sew") at(H.at[0] + 1.5, H.at[1] + 0.65); } const q = G.handSpots(W).find((z) => !z.any); if (!q) return null; const [x, y] = q.stand || [q.x - 1, q.y]; at(x, y); if (!q.r) { const k = q.npc !== undefined && G.walkers.get(q.npc); if (k) { k.inside = false; k.path = []; } return null; } const z = q.run(false); if (z && z.text) said = z.text; return q; };
+      const play = (f, n = 9000) => { for (let i = 0; i < n && e.ws; i++) { p.energy = 100; const P = Play.now; if (!P) { if (i % 6 === 0) go(); } else f(P, e.ws && e.ws.h, (d) => Play.press(W, d)); tick(); } };
+      const paid = (who, fee) => { const m = e.missions.find((q) => q.ready && !q.done && q.from === who), g = p.gold, n = W.npcs[who]; if (!m) return { said: "보고할 일이 없다", dp: 0 }; n.gold = 60; const s = S.talk(W, who, "report"); return { said: s.lines.map((l) => l.text).join(" / "), dp: p.gold - g, dn: 60 - n.gold }; };
+      const fair = (r, v) => Math.abs(r.dp - v) < 0.01 && Math.abs(r.dn - v) < 0.01;
+      const chalk = (h, x) => 10.5 + Math.sin(x * 0.115 + h.c) * 4.6 + Math.sin(x * 0.27 + h.c * 2) * 1.7, sew = (P, pr) => { if (P.ph === "stand") { pr(true); pr(false); } else if (P.at[P.i] !== undefined && P.x >= P.at[P.i] - 0.15 && P.last !== P.i) { P.last = P.i; pr(true); pr(false); } };
+      let h = begin("sew_clothes", "tailor"), g = p.gold, r;
+      if (h) { const n = W.npcs[h.who]; n.wear = 2.2; play((P, q, pr) => { if (P.X.word === "재기") { const L = [12, 10, 16][q.m] + q.body[q.m]; if (P.ph === "stand") pr(true); else if (P.ph === "pull" && P.len >= L - 0.2) pr(false); } else if (P.X.word === "자르기") { const up = P.y + P.vy * 0.06 > chalk(q, P.x + 1); if (P.ph === "stand") pr(true); else if (up !== P.hold) pr(up); } else sew(P, pr); });
+        t.check(!e.ws && h.st === "done" && p.gold === g && n.wear > 2, `옷 맞추기: ${said} (완성도 ${(h.q || 0).toFixed(2)})`); r = paid(h.who); t.check(fair(r, h.fee) && n.wear === 0, `새 옷을 건네고 받았다: ${r.said} (+${r.dp})`); }
+      h = begin("mend_clothes", "tailor"); g = p.gold;
+      if (h) { const n = W.npcs[h.who]; n.wear = 1.6; play((P, q, pr) => sew(P, pr)); t.check(!e.ws && n.wear < 1 && p.gold === g, `옷 수선: ${said}`); r = paid(h.who); t.check(fair(r, h.fee), `${r.said} (+${r.dp})`); }
+      /* 장사: 손님 돈은 그 자리에서. 돈은 늘거나 줄지 않는다 */
+      for (const [wid, f] of [["haggle", (P, q, pr) => { const c = q.L[q.i]; if (P.ph === "ask" && P.t > 0.3) pr(true); else if (P.ph === "up" && P.m >= 1 + (c.max - 1) * (q.i === 1 ? 2 : 0.7)) pr(false); }], ["weigh_goods", (P, q, pr) => { if ((P.ph === "ask" && P.t > 0.3) || P.ph === "pour") { const w = P.mass + P.flow * 0.07 < 1 && !(P.ph === "pour" && P.off > 0.2); if (w !== !!P.hold) pr(w); } }]]) {
+        h = begin(wid, "merchant"); if (!h) continue; const m0 = A.worldMoney(W), g0 = p.gold, n0 = h.L.length; play(f); t.check(!e.ws && h.i === n0 && h.sold > 0 && Math.abs(A.worldMoney(W) - m0) < 1e-6 && p.gold + (p.till ? Object.values(p.till).reduce((s, x) => s + (+x || 0), 0) : 0) >= g0, `${wid === "haggle" ? "흥정" : "저울 장사"}: ${said} (손님 ${n0}, 놓친 손님 ${h.bad}, 세상 돈 ${(A.worldMoney(W) - m0).toFixed(3)})`); }
+      h = begin("arrange_meet", "matchmaker"); g = p.gold;
+      if (h) { play((P, q, pr) => { if (P.gap > 0 && P.gap / P.win < 0.35 && !P.did) { P.did = 1; pr(true); pr(false); } else if (!(P.gap > 0)) P.did = 0; }); t.check(!e.ws && h.st === "done" && p.gold === g, `만남 주선: ${said} (${h.warm.toFixed(2)})`); r = paid(h.who); t.check(fair(r, 3), `${r.said} (+${r.dp})`); }
+      h = begin("pass_letter", "matchmaker"); g = p.gold;
+      if (h) { play(() => {}); t.check(!e.ws && h.ans !== null && p.gold === g, `편지 전달: ${said}`); const s = h.seen; r = paid(h.who); t.check(fair(r, s ? 1 : 2) && /옆에서 누가/.test(r.said) === !!s, `${s ? "누가 봐서" : "몰래 전해서"} ${r.said} (+${r.dp})`); }
+      h = begin("track_beast", "adventurer"); g = p.gold;
+      if (h) { for (const [x, y] of h.pts) { at(x + 0.5, y + 0.5); tick(3); } const b = G.animals.find((a) => a.hunt); t.check(!!b && b.type === h.kind && h.got === h.pts.length, `발자국 끝에 ${h.kind === "wolf" ? "늑대" : "멧돼지"}가 있다 (${h.got}/${h.pts.length}, ${b ? b.type : "없음"})`); if (b) { G.hitAnimal(W, b, 99); t.check(!e.ws && h.st === "done" && p.gold === g, said); r = paid(h.who); t.check(fair(r, h.fee), `${r.said} (+${r.dp})`); } }
+      h = begin("dig_treasure", "adventurer");
+      if (h) { const bag = () => Object.values(e.inv || {}).reduce((s, n) => s + n, 0) + p.gold, b0 = bag(); at(h.near[0] + (Math.hypot(h.near[0] - h.x, h.near[1] - h.y) < 4 ? 5 : 0), h.near[1]); tick(2); const far = G.handSpots(W).find((q) => q.any); if (far) far.run(); tick(20); t.check(!!far && h.st === "seek", "멀리서 짚으면 아직 모른다"); at(h.x + 1, h.y + 0.5); tick(2); const z = G.handSpots(W).find((q) => q.any); if (z) z.run(); tick(20); t.check(h.st === "dig", "가까이 짚으면 묻힌 자리가 보인다");
+        play((P, q, pr) => { const c = q.d >= q.n - 1 ? 0.34 : [0.55, 0.82, 0.68][q.s[q.d] || 0]; if (P.ph === "stand" && !P.hold && !P.end) pr(true); else if (P.ph === "raise" && P.pw >= c - 0.02) pr(false); }); t.check(!e.ws && h.d >= h.n && bag() >= b0 && /상자/.test(said), `보물찾기: ${said}`);
+        { const N = 3000 ; let none = 0, big = 0, books = 0; for (let i = 0; i < N; i++) { const z = G.rollLoot(W, "chest"); if (!z.id) none++; else { if (z.id === "relic" || z.id === "gem" || z.n > 5) big++; if ((G.ITEMS[z.id] || {}).teaches) books++; } } t.check(none / N > 0.3 && none / N < 0.5 && big / N < 0.15 && books / N < 0.05, `상자 속은 그때그때 다르다: 빈 상자 ${Math.round(none / N * 100)}% · 큰 보물 ${Math.round(big / N * 100)}% · 두루마리 ${(books / N * 100).toFixed(1)}%`);
+          let maps = 0, days = 0; const wk = A.worksOf("adventurer").find((x) => x.id === "dig_treasure"), d0 = W.day; for (let i = 0; i < 25; i++) { W.day++; e.handDay = null; for (const id of ids.slice(0, 4)) { const q = G.placeOf(id, "guild"); if (!q) continue; days++; if (!/들어온 보물 지도가 없다/.test(G.workNone(W, q, wk) || "")) maps++; } } W.day = d0; t.check(maps > 0 && maps / days < 0.3, `보물 지도는 어쩌다 들어온다 (${days}일에 ${maps}장)`); } }
+      /* 하다 말고 접으면 */
+      h = begin("arrange_meet", "matchmaker"); if (h) { go(); tick(30); const z = G.wsCancel(W); t.check(!e.ws && /그만두었다/.test(z.text) && !Play.now && !e.missions.some((q) => q.ready && !q.done && q.wid === "arrange_meet"), z.text); }
+      Play.stop(); Play.onDone = on;
+    } },
     { id: "honestpay", name: "말없이 들어오는 돈은 없다: 준 사람이 찾아와 건네고, 마을 돈은 길드에서, 가게 수입은 돈궤에서 (docs/WORK_STEPS.md 8장)", run(t) {
       const W = t.w, p = t.p(), e = t.e(), home = p.home, T = W.towns[home]; e.threads = []; e.missions = []; W.episodes = [];
       // 아무 일도 하지 않은 며칠: 어느 길로도 금화가 저절로 늘지 않는다
@@ -5040,26 +5078,26 @@
       A.gotPaid(W, p, 4.5); const at = G.tillPlaces(W, home).map((k) => G.placeOf(home, k))[0], tl = G.buildingMenu(W, at).find((o) => o.id === "till"); t.check(tl && p.gold === g0 + 19, `${at.name}: ${tl && tl.label}`);
       const r2 = G.doBuilding(W, at, "till"); t.check(Math.abs(p.gold - g0 - 23.5) < 1e-6, r2.text);
       // 일하지 않았으면 마을 물건이 팔려도 내 몫이 없다
-      p.shiftDay = undefined; const c0 = JSON.stringify([p.till, p.gold]); A.paySale(W, T, "bread", 20, null, 1); t.check(JSON.stringify([p.till, p.gold]) === c0, "굽지 않은 빵 값은 들어오지 않는다");
+      const c0 = JSON.stringify([p.till, p.gold]); A.paySale(W, T, "bread", 20, null, 1); t.check(JSON.stringify([p.till, p.gold]) === c0, "굽지 않은 빵 값은 들어오지 않는다");
     } },
-    { id: "samepay", name: "같은 일 · 같은 시간 · 같은 솜씨면 플레이어와 주민의 벌이가 같다 (지시서 023), 반나절 일 말", run(t) {
+    { id: "samepay", name: "같은 일 · 같은 시간 · 같은 솜씨면 플레이어와 주민의 벌이가 같다 (지시서 023)", run(t) {
       const W = t.w, p = t.p(), T = W.towns[p.town];
       const n = W.residents(p.town, true).find((m) => m !== p && A.isAdult(m) && m.controller !== "player" && !A.hireOfHand(W, m.id) && !A.leaseOf(W, m)) || W.spawn(p.town, { race: "human", job: "guard", ageYears: 30 });   /* 일터 · 땅이 있으면 제 몫이 크다 */
       for (const x of [p, n]) { A.setJob(x, "guard"); x.skills = {}; x.apprentice = null; x.known = new Set([...x.known].filter((k) => k !== "letters")); }
       const L = A.leaseOf(W, p); if (L) A.endLease(W, L, "시험"); const Ln = A.leaseOf(W, n); if (Ln) A.endLease(W, Ln, "시험");
-      T.treasury = 1000; p.today = null;
+      T.treasury = 1000; p.today = null; const wk = { ...A.worksOf("guard").find((x) => x.id === "patrol"), mins: 240 }, round = (k = wk) => G.finishWork(W, null, k, null, "plain", T).text;
       const r0 = W.rng.next; W.rng.next = () => 0.5;
-      const gp = p.gold, r = G.SIMS.shift(W, { mins: 240 }, { town: T }), dp = t.collect();
+      const r = round(), dp = t.collect();
       const gn = n.gold; A._.rWork(n, W, 240 / 420); const dn = n.gold - gn; W.rng.next = r0;
-      t.check(dp > 0 && Math.abs(dp - dn) < 0.01, `경비 반나절: 플레이어 ${dp.toFixed(2)} · 주민 ${dn.toFixed(2)} (${r})`);
+      t.check(dp > 0 && Math.abs(dp - dn) < 0.01, `순찰: 플레이어 ${dp.toFixed(2)} · 주민 ${dn.toFixed(2)} (${r})`);
       // 하루 합은 주민과 같이 1.3까지
-      p.energy = 100; for (let i = 0; i < 3; i++) G.SIMS.shift(W, { mins: 240 }, { town: T });
-      t.collect(); const g2 = p.gold, r2 = G.SIMS.shift(W, { mins: 240 }, { town: T }); t.collect();
-      t.check(p.gold === g2 && /오늘 몫은 다 했다/.test(r2), `하루 몫을 넘으면 더 벌지 않는다: ${r2}`);
+      for (let i = 0; i < 3; i++) round();
+      t.collect(); const g2 = p.gold, r2 = round(); t.collect();
+      t.check(p.gold === g2 && /이미 다 받았다/.test(r2), `하루 몫을 넘으면 더 벌지 않는다: ${r2}`);
       // 금고가 비면 품삯이 없다 · 농사는 저녁에 곳간 주머니에서
-      p.today = null; T.treasury = 0; T.worksPot = 0; const g3 = p.gold, r3 = G.SIMS.shift(W, { mins: 240 }, { town: T });
-      t.check(t.collect() === 0 && p.gold === g3, r3);
-      A.setJob(p, "farmer"); p.today = null; const g4 = p.gold, r4 = G.SIMS.shift(W, { mins: 240 }, { town: T });
+      p.today = null; T.treasury = 0; T.worksPot = 0; const g3 = p.gold, r3 = round();
+      t.check(t.collect() === 0 && p.gold === g3 && /금고가 비어/.test(r3), r3);
+      A.setJob(p, "farmer"); p.today = null; const g4 = p.gold, r4 = round({ ...A.fieldWorkFor(W) });
       t.check(p.gold === g4 && /저녁에/.test(r4), r4);
     } },
     { id: "arc", name: "두 번째 이야기 '마을에 자리 잡기': 첫 걸음이 끝나면 목표 넷이 이어지고, 아무것부터 해도 되고, 다 하면 마을이 알아준다", run(t) {
@@ -5532,6 +5570,7 @@
       const vs = G.wsNow(W);
       t.check(!!sr.round && !!e.ws && vs && vs.do === "visit" && vs.spots.length === 3 && !!G.wsGoal(W), `순찰 시작: ${sr.text}`);
       t.check(!/가리기|제압/.test(G.wsHud(W)), `일어날지 모르는 단계는 미리 보이지 않는다: ${G.wsHud(W)}`);
+      { const q = G.workNow(W); t.check(q && q.name === e.ws.name && q.now.includes(vs.spots[0].label) && q.list.some((z) => z.on && z.n === "0/3") && !q.list.some((z) => /가리기|제압/.test(z.t)), `미션 창: ${q && q.name} · ${q && q.now}`); }
       t.check(G.buildingMenu(W, gp).some((v) => v.id === "ws:cancel"), "순찰 중엔 그만두기 선택지가 열린다");
       for (const sp of vs.spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
       /* 숨은 곳 뒤지기: 숨을 만한 곳 넷 가운데 한 곳에 실제로 숨어 있다. 헛짚으면 발자국이 숨은 쪽을 가리킨다 */

@@ -1439,7 +1439,7 @@
       this.overlay(ctx, w, state);
     }
 
-    /** 길 안내: 목표가 화면 안이면 그 위에 떠 있는 표시, 밖이면 화면 가장자리에 그쪽을 가리키는 화살표와 거리 */
+    /** 길 안내: 화살표만. 목표가 화면 안이면 그 위에, 밖이면 내 둘레에서 그쪽을 가리킨다. 무엇을 하러 가는지는 미션 창에 적는다 */
     /** 화면 위 (x, y) 둘레가 구석의 창들(.tl, .tr, .bl) 밑에 가리는가. 캔버스 좌표(CSS 픽셀) */
     underPanels(cv, x, y, half) {
       if (typeof document === "undefined" || !cv || !cv.getBoundingClientRect) return false;
@@ -1450,23 +1450,20 @@
       }
       return false;
     }
-    navMark(ctx, w, g, P, font) {
+    navMark(ctx, w, g, P) {
+      if (Math.hypot(g.x - w.ppos.x, g.y - w.ppos.y) < 0.9) return;   /* 이미 그 자리 */
       const Wv = this.bw * this.px, Hv = this.bh * this.px;
-      const [bx, by] = this.toBuf(g.x, g.y), [sx, sy] = P(bx + TS / 2 - TS / 2, by - TS * 1.6), d = Math.round(Math.hypot(g.x - w.ppos.x, g.y - w.ppos.y));
-      ctx.save(); ctx.font = font(13); ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(20,30,20,0.9)"; ctx.fillStyle = "#7be07b";
-      const m = 28, hid = this.underPanels(ctx.canvas, sx, sy - 15, ctx.measureText(g.label).width / 2 + 6), on = sx > m && sy > m && sx < Wv - m && sy < Hv - m && !hid; // 구석 창(미션·지도·주변 사람들) 밑이면 화면 밖처럼
+      const [bx, by] = this.toBuf(g.x, g.y), [sx, sy] = P(bx, by - TS * (g.who === undefined ? 1.6 : 2.9));   /* 사람은 머리 위 느낌표보다 위 */
+      ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(20,30,20,0.9)"; ctx.fillStyle = "#7be07b";
+      const m = 28, hid = this.underPanels(ctx.canvas, sx, sy, 10), on = sx > m && sy > m && sx < Wv - m && sy < Hv - m && !hid; // 구석 창(미션·지도·주변 사람들) 밑이면 화면 밖처럼
       if (on) {
         const bob = Math.sin(this.t * 4) * 3, y = sy + bob;
         ctx.beginPath(); ctx.moveTo(sx - 7, y - 10); ctx.lineTo(sx + 7, y - 10); ctx.lineTo(sx, y); ctx.closePath(); ctx.stroke(); ctx.fill();
-        ctx.strokeText(g.label, sx, y - 15); ctx.fillText(g.label, sx, y - 15);
       } else { // 화면 밖: 내 둘레에 그쪽을 가리키는 화살표 (구석의 창들에 가리지 않게)
         const [pbx, pby] = this.toBuf(w.ppos.x, w.ppos.y), [pcx, pcy] = P(pbx, pby - TS * 0.6), ang = Math.atan2(sy - pcy, sx - pcx), R = Math.min(90, Math.min(Wv, Hv) * 0.22);
         const ax = pcx + Math.cos(ang) * R, ay = pcy + Math.sin(ang) * R;
         ctx.translate(ax, ay); ctx.rotate(ang);
         ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-8, -9); ctx.lineTo(-4, 0); ctx.lineTo(-8, 9); ctx.closePath(); ctx.stroke(); ctx.fill();
-        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        const tx = ax + Math.cos(ang) * 4, ty = ay + (Math.sin(ang) > 0 ? 24 : -14);
-        ctx.font = font(12); ctx.strokeText(`${g.label} · ${d}칸`, tx, ty); ctx.fillText(`${g.label} · ${d}칸`, tx, ty);
       }
       ctx.restore();
     }
@@ -2526,7 +2523,7 @@
     overlay(ctx, w, state) {
       const P = (bx, by) => [bx * this.px, by * this.px];
       const font = (sz) => `700 ${sz >= 18 ? 24 : 12}px Galmuri11, sans-serif`;   /* 세상 위 글자도 도트 글꼴로, 또렷한 12 · 24px만 */
-      if (state.nav && w.ppos && !(root.Play && root.Play.now)) this.navMark(ctx, w, state.nav, P, font);
+      if (state.nav && w.ppos && !(root.Play && root.Play.now)) this.navMark(ctx, w, state.nav, P);
       const outline = (text, x, y, sz, fill) => { ctx.font = font(sz); ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.85)"; ctx.strokeText(text, x, y); ctx.fillStyle = fill; ctx.fillText(text, x, y); };
       // 건물 간판 글자
       for (const bd of MAP.buildings) {
@@ -2538,6 +2535,7 @@
         if (sg && !(w.towns[bd.town] || {}).fallen && !G.wrecked(w, bd)) { const sz = Math.round(this.px * 7); ctx.imageSmoothingEnabled = false; ctx.drawImage(itemIconCanvas(sg), Math.round(sx - sz / 2), Math.round(sy - sz / 2), sz, sz); }
         const near = w.ppos && Math.hypot(bd.x + bd.w / 2 - w.ppos.x, bd.door[1] + 0.5 - w.ppos.y) < 5;
         if (bd.kind === "tower") { outline(bd.name, sx, sy, 13, ((window.MAGIC_EL || {})[bd.el] || {}).color || "#ffe9a8"); continue; } // 마탑 이름은 멀리서도 보인다
+        if (root.Play && root.Play.now && G.insideBuilding(w) === bd) continue;   /* 안에서 일하는 동안에는 간판이 손과 게이지를 가리지 않게 */
         if (near || (this.hover && this.hover.building === bd)) { const [tx, ty] = P(...this.toBuf(bd.x + bd.w / 2, bd.y - 0.7)); outline(bd.kind === "inn" && w.player && w.player.home === bd.town ? "내 집" : bd.name, tx, ty, 14, "#ffe9a8"); }
       }
       // 마을 이름

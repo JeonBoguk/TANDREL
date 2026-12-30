@@ -70,8 +70,8 @@
     demonLords: ["마왕 그라즈무스", "마왕 벨리아스", "마왕 노크투르", "마왕 이자벨라", "마왕 모르드레크", "마왕 아즈라켈", "마왕 발트하르", "마왕 세라피온", "마왕 우르굴", "마왕 네크리아"],
     items: {},        // game.js의 아이템 표에 더해진다
     recipes: [],      // 만들기 (content.js)
-    /* 직업의 일: {id, job, name, place(기본: 직업 일터), mins, energy, needs, gives, skill, sim, hint}.
-     * sim은 game.js 등록표(Game.SIMS)의 처리 이름. 따로 적지 않은 직업은 '반나절 일하기'(sim: shift)가 붙는다 */
+    /* 직업의 일: {id, job, name, place(기본: 직업 일터), mins, energy, needs, gives, skill, hint} + steps(단계, docs/WORK_STEPS.md) 또는 hand: true(지도 위에서 이어지는 일, handwork.js).
+     * 업무가 하나도 없는 직업에는 일터에서 할 일이 없다 */
     works: [],
     renovations: [],  // 목수에게 맡기는 집 공사 (content.js)
     styles: { roof: {}, wall: {}, floor: {} }, // 공사로 고를 수 있는 지붕·벽·바닥
@@ -372,10 +372,7 @@
     const j = JOBS[jobId];
     if (!j) return [];
     const place = j.workplace || "square";
-    const list = CONTENT.works.filter((x) => x.job === jobId).map((x) => ({ place, mins: 240, energy: 20, sim: x.hand ? "hand" : x.steps ? "steps" : "shift", ...x }));
-    if (j.shift !== false && !list.some((x) => x.sim === "shift" || x.hand)) list.unshift( // shift: false면 기본 일을 붙이지 않는다 (업무가 준비돼야만 열리는 직업)
-      { id: "shift_" + jobId, job: jobId, name: "반나절 일하기", place, mins: 240, energy: 20, sim: "shift", hint: `${jo(j.name, "으로/로")}서 일한다` });
-    return list;
+    return CONTENT.works.filter((x) => x.job === jobId).map((x) => ({ place, mins: 240, energy: 20, ...x }));
   }
   const FIELD_WORK_IDS = ["field_sow", "field_weed", "field_reap", "field_prep"];
   /** 지금 철에 열려 있는 업무인가 (seasons가 없으면 사철 내내) */
@@ -4404,14 +4401,15 @@
   const makesItem = (job, id) => worksOf(job).some((x) => x.gives && x.gives[id]) || (id === GRAIN && !!(JOBS[job] || {}).seasonal) || ((SOURCES[id] || {}).by || []).some((b) => b === job || (b === "@seasonal" && (JOBS[job] || {}).seasonal));
   /** 가게에서 팔린 값: 그 마을에서 그 물건을 만드는 사람에게 9할, 실어 나르는 짐꾼 · 상인에게 1할(없으면 만든 사람에게 다).
    *  만드는 사람이 없으면(실어 온 것 · 들여온 것) 짐꾼 · 상인에게 다, 그들도 없으면 금고(가게)로. 일손이 만든 것은 그 주인 몫 */
-  function paySale(w, t, id, v, not, k = 1) {
+  function paySale(w, t, id, v, not, k = 1, by = null) {   /* by: 가판에서 손님에게 제 손으로 판 상인 (handwork.js). 1할은 그 사람이 바로 받는다 */
     if (!t || !(v > 0)) return;
     if (t.imp && t.imp[id] > 0) {   // 금고가 들여온 것이 팔리면 그 값은 금고로 돌아온다 (9 마)
       const u = Math.min(k, t.imp[id]), back = v * u / k; t.imp[id] -= u; if (!t.imp[id]) delete t.imp[id]; t.treasury = (t.treasury || 0) + back; v -= back; if (!(v > 0)) return;
     }
-    const rs = w.residents(t.id, true).filter((m) => m !== not && isAdult(m) && (m.controller !== "player" || m.shiftDay >= w.day - 1));   /* 플레이어는 만든 것을 제 손으로 팔 때 값을 받는다 */
+    const rs = w.residents(t.id, true).filter((m) => m !== not && isAdult(m) && m.controller !== "player");   /* 플레이어는 만든 것을 제 손으로 팔 때 값을 받는다 */
     const own = rs.filter((m) => makesItem(m.job, id)), makers = own.length || !(SOURCES[id] || {}).ranch ? own : rs.filter((m) => m.job === "herder"), carriers = rs.filter((m) => hauler(m) === "goods" || m.job === "merchant");
     const to = (m, x) => { const h = hireOfHand(w, m.id), b = h && w.npcs[h.boss]; if (b && b.alive && b.town === m.town) { gotPaid(w, b, x); h.share = (h.shareDay === w.day ? h.share || 0 : 0) + x; h.shareDay = w.day; } else gotPaid(w, m, x); };
+    if (by) { const h = hireOfHand(w, by.id); if (h && w.npcs[h.boss].town === t.id) gotPaid(w, w.npcs[h.boss], v * 0.1); else gotPaid(w, by, v * 0.1, true); v *= 0.9; carriers.length = 0; }
     if (!makers.length) { if (carriers.length) to(w.rng.choice(carriers), v); else t.treasury = (t.treasury || 0) + v; return; }
     const cut = carriers.length ? v * 0.1 : 0;
     if (cut) to(w.rng.choice(carriers), cut);
@@ -5310,7 +5308,7 @@
     const t = K.haul ? GEN.frame.haul : GEN.frame[dom] || GEN.frame.craft;
     const craft = { do: "craft", name: craftStepName(K, dom, t), mg: TOOL_AUTO[t.mg] ? t.mg : "observe", p: {}, w: 1.5 };
     const steps = [...t.acts.map((x) => ({ ...x, ...(K.route && x.do === "visit" ? { n: K.route } : {}) })), craft, ...(t.after || []).map((x) => ({ ...x }))];
-    const job = { id, name: K.jobName || fill(GEN.name[dom] || "{noun} 일꾼", { noun }), income: [2.0, 5.0], entry_cost: 20, weight: 0, shift: false, teaches: [K.id], needKnow: K.id,
+    const job = { id, name: K.jobName || fill(GEN.name[dom] || "{noun} 일꾼", { noun }), income: [2.0, 5.0], entry_cost: 20, weight: 0, teaches: [K.id], needKnow: K.id,
       color: GEN.color[dom] || "#9a9a9a", workplace: GEN.place[dom] || "market", look: { hat: GEN.hat[dom] || "cap" }, born: w.day, from: K.id, needs: [...(K.needs || GEN.needs[dom] || [])] };
     const work = { id: id + "_work", job: id, name: K.workName || fill(GEN.work[dom] || "{noun} 일", { noun }), mins: 120, energy: 10, skill: K.id, steps,
       hint: `${K.name}${jo(K.name, "을/를").slice(K.name.length)} 아는 사람만 할 수 있는 일` };
@@ -5351,10 +5349,10 @@
   /** 한 가지 업무만 파고드는 전문 직업을 연다 */
   function startSpec(w, j, wk, n) {
     const id = "s_" + wk.id, name = specName(wk);
-    const job = { ...j, id, name, spec: j.id, weight: 0, shift: false, emerge: undefined, born: w.day, look: { ...(j.look || {}) }, gen: undefined };
+    const job = { ...j, id, name, spec: j.id, weight: 0, emerge: undefined, born: w.day, look: { ...(j.look || {}) }, gen: undefined };
     delete job.emerge; delete job.gen; delete job.skill;
-    const work = { ...wk, id: id + "_work", job: id, sim: undefined, steps: wk.steps.map((s) => ({ ...s, p: { ...(s.p || {}), hard: -0.06 } })) };
-    delete work.sim; delete work.gen;
+    const work = { ...wk, id: id + "_work", job: id, steps: wk.steps.map((s) => ({ ...s, p: { ...(s.p || {}), hard: -0.06 } })) };
+    delete work.gen;
     w.defs.jobs.push(job); w.defs.works.push(work); applyDefs(w);
     n.side = j.id; setJob(n, id); n.pioneer = id; n.fame += 3;
     w.record("job_born", `${JOBS[j.id].name} 중에서도 ‘${wk.name}’만 파고든 ${jo(n.name, "이/가")} 이 세계 최초의 ‘${name}’${jo(name, "이/가").slice(name.length)} 되었다. 한 가지 일을 깊이 하는 사람이 나타났다`, { actor: n.id, town: n.town, imp: 5, wr: 0.5, data: { job: id, from: j.id, spec: true } });
@@ -5903,7 +5901,7 @@
   const healsJob = (n) => worksOf(n.job).some((x) => x.effects && x.effects.heal);
   const lying = (w) => w.alive().filter((n) => n.at_war && n.ill);
   /** 누구나 거들 수 있는 일: 싸우다 다친 사람 돌보기 (전선 진지 · 싸우는 나라의 신전) */
-  const NURSE = { id: "nurse", name: "부상자 치료", mins: 45, energy: 5, client: "hurt", skill: "medicine", sim: "steps", effects: { nurse: 1 },
+  const NURSE = { id: "nurse", name: "부상자 치료", mins: 45, energy: 5, client: "hurt", skill: "medicine", effects: { nurse: 1 },
     steps: [{ name: "상처 살피기", tool: "observe", p: { rounds: 2 } }, { name: "붕대 감기", tool: "rhythm", p: { beats: 6, bpm: 76 } }] };
   /** 다친 병사를 돌본다 (솜씨 q 0~1): 자리에서 일찍 일어나고, 그날은 상처가 덧나지 않는다. 삯은 그 병사의 고향 금고가 */
   function nurse(w, by, n, q) {

@@ -2,7 +2,7 @@
  * 코드 없이 데이터만으로 새 직업을 더하는 예. 직업 + 기술 + 아이템 + 업무(단계와 조작 부품)만 적는다.
  *   - 업무의 단계는 이미 있는 조작 부품(timing·trace·grind·gauge…)을 고르고 값만 정한다
  *   - 새 조작이 필요하면 sims.js의 Sims.register와 engine의 Asteria.registerTool로 부품을 먼저 만든다
- *   - shift: false → '반나절 일하기'를 붙이지 않는다. 업무의 부품이 모두 준비돼야 이 직업이 열린다
+ *   - 업무의 부품이 모두 준비돼야 이 직업이 열린다
  * 원석은 바위 둘레에서 가끔 나온다 (아이템의 foundAt·chance). */
 (function (root) {
   "use strict";
@@ -10,7 +10,7 @@
 
   A.extend({
     jobs: [
-      { id: "jeweler", name: "세공사", income: [2.0, 5.5], entry_cost: 40, weight: 0.25, start_text: "세공방을 열었다", shift: false,
+      { id: "jeweler", name: "세공사", income: [2.0, 5.5], entry_cost: 40, weight: 0.25, start_text: "세공방을 열었다",
         talk: "돌마다 깨지는 결이 달라요. 그걸 못 보면 다 버려요.", says: ["작은 걸 오래 보다 고개를 들면 먼 산이 흐려요.", "제일 좋은 돌은 안 팔아요. 가끔 꺼내 보기만 하죠."],
         color: "#6ec6d8", icon: "💎", workplace: "market", teaches: ["gemcraft"], exp: [["craft", "gem"], ["art", "gem"]], look: { hat: "bandana", apron: "#5a6a7a", prop: "hammer" } },
     ],

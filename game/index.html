@@ -557,7 +557,6 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 .fighthud .pips i.on { background: #d84a3a; }
 .fighthud small { opacity: 0.7; }
 .fighthud { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 4; background: var(--hud); border: 1px solid var(--red); border-radius: var(--r2); padding: 5px 12px; font-size: 12px; white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; font-family: var(--pix); }
-.workhud { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 4; background: var(--hud); color: var(--text); border: 2px solid var(--line-2); font-family: var(--pix); border-radius: var(--r2); padding: 5px 14px; font-size: 12px; white-space: nowrap; max-width: calc(100% - 360px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 @media (max-width: 760px) and (min-height: 501px) { .fighthud { top: auto; bottom: calc(160px + env(safe-area-inset-bottom, 0px)); white-space: normal; text-align: center; } }
 .natrow { padding: 6px 0; border-top: 1px solid var(--line); }
 .natrow:first-child { border-top: 0; }
@@ -1497,7 +1496,6 @@ html, body, .game { touch-action: manipulation; }
   <div class="craft" id="craft" hidden></div>
   <div class="focushint" aria-hidden="true">화면을 누르면 다시 조작할 수 있다</div>
   <div class="fighthud" id="fightHud" hidden role="status"></div>
-  <div class="workhud" id="workHud" hidden role="status"></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <div class="think" id="think" hidden aria-live="polite"></div>
   <div class="keyhint" id="keyhint" hidden aria-hidden="true"></div>

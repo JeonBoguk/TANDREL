@@ -60,7 +60,7 @@ Asteria.extend({
   - 자동 점수: engine.js `Asteria.registerTool(id, (p, lv, rng, n) => 0~1)` (주민이 일할 때, 플레이어가 맡길 때)
   - 조작 화면: sims.js `Sims.register(id, { name, how, play(ctx) })` (플레이어가 직접)
   - 단계 점수의 가중 평균이 품질(`GRADES`: 거친·보통·좋은·걸작)이 되고, 결과 수량·솜씨 경험·소식에 반영된다(`Game.finishWork`).
-  - 직업에 `shift: false`를 두면 기본 '반나절 일하기'가 붙지 않아, 업무의 부품이 모두 준비돼야만 플레이어에게 열린다(`Game.jobReady`).
+  - 업무의 부품이 모두 준비돼야 그 직업이 플레이어에게 열린다(`Game.workReady` · `jobReady`).
   - 봉사하는 일: `client`(손님 조건)와 `effects`(금화·치료·마음·유대·곳간·명성·소식 `record.text`의 `{me:이/가}` 자리)를 적는다. 엔진 `applyEffects`가 주민·플레이어 모두에게 같게 적용.
   - 부품은 분야(`TOOL_DOMAINS`)를, 지식은 `domain`을 가진다. 지식에 `demand`(`{race}`·`{events, within, n}`·`{sick}`·`{war}`)를 달면, 수요가 생기고 아는 사람이 있을 때 세계 안에서 직업이 생긴다(engine `genesis`, `makeJobDef`). 만든 정의는 `w.defs{jobs, works}`에 저장되고 `applyDefs(w)`가 그 세계를 열 때 콘텐츠에 올린다(다른 세계엔 없다).
   - 플레이어가 만드는 직업: game.js `jobDraft` → `checkJobDraft`(이름·기술·균형 규칙) → `draftWork`(시험용) → `createJob`(w.defs에 저장, `creator`). 화면은 ui.js `winJobMake`. 단계의 난이도 `p.level`(0~2)은 조작 화면의 여유와 자동 점수(`p.hard`)에 반영된다.
@@ -70,9 +70,9 @@ Asteria.extend({
   - 직업의 생애(engine `jobLife`, 한 달에 한 번): 전문화(업무의 `specName`), 소멸(`job_gone`)·부활(`job_revived`). 부업은 인물의 `n.side`.
   - 직업 플래그: `hidden`(일손처럼 목록·주민에게 나오지 않음), `tower`(마법사처럼 일터의 '~ 되기'·처음 고르는 목록에 없고 마탑에서만). 마탑은 `MAGIC_EL[el].tower`·`land`가 있는 속성마다 지도를 빚을 때 세운다(장소 kind "tower", `el`).
   - 새 직업은 팩 하나로 더할 수 있다: `game/pack-jeweler.js`가 예. 아이템의 `foundAt: "rock"`, `chance`로 바위에서 나오게 할 수 있다. 직업 그림은 `look.hat`·`look.prop`.
-- 지도 위에서 하는 업무는 `hand: true`로 적고 조작은 `game/handwork.js`에 둔다(`Game.registerHandWork(id, {start, spots, tick, check …})`, docs/WORK_STEPS.md 8장). 이런 업무가 있는 직업에는 '반나절 일하기'가 붙지 않는다.
+- 지도 위에서 하는 업무는 `hand: true`로 적고 조작은 `game/handwork.js`에 둔다(`Game.registerHandWork(id, {start, spots, tick, check …})`, docs/WORK_STEPS.md 8장).
 - 플레이어에게 줄 돈은 `p.gold`에 바로 더하지 않는다. 맡긴 사람이 있으면 `Story.owe`, 누가 들고 오거나 마을이 주는 돈이면 `Story.handTo`, 가게 수입이면 `Asteria.gotPaid`를 쓴다(docs/WORK_STEPS.md 8-2).
-- 직업의 일은 `works`에 적는다. `sim`은 처리 이름으로, game.js의 `SIMS` 등록표(`shift`: 반나절 일하기, `make`: 재료 → 물건)에 있어야 한다. 새 처리는 `Game.registerSim(id, (w, work, {town, pl}) => 결과 문장)`. 처리가 등록된 일이 없는 직업은 플레이어에게 열리지 않는다(`Game.jobReady`). 목록은 `Asteria.worksOf(직업)`.
+- 직업의 일은 `works`에 적는다. 모든 업무는 단계(`steps`)가 있거나 지도 위에서 이어진다(`hand: true`). 누르면 시간만 지나고 결과가 나오는 업무는 두지 않는다. 업무가 없는 직업은 플레이어에게 열리지 않는다. 목록은 `Asteria.worksOf(직업)`.
 - 직업별로 손에 드는 것은 `render.js`의 `PROP16`.
 
 ## 플레이어로 사는 동안의 상태
