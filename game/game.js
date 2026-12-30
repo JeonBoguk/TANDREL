@@ -161,7 +161,7 @@
     const lk = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`), markOf = (a, b) => (gradeOf(a, b) >= 3 ? (old[lk(a, b)] = old[lk(a, b)] || new Uint8Array(MW * MH)) : kept);
     for (const good of [true, false]) for (const [a, b] of ROADS) if (gradeOf(a, b) >= 2 === good) { mark = markOf(a, b); const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; layId = good ? 1 : 2; road(x0, y0, x1, y1); }   // 처음엔 모두 흙길로. 건물·탑 자리는 이 길로 정한다 (예전 세계와 같은 자리): 탑 자리 등은 이것을 기준으로 정해 길 공사로 건물이 옮겨지지 않는다
     // 건물
-    const buildings = [], places = [];
+    const buildings = [], places = [], siteList = {};   /* siteList: 공사 중인 시설이 서는 칸들 */
     const inTown = (x, y) => Object.values(TOWN_POS).some(([cx, cy]) => x >= cx + TOWN_BOX.x0 - 1 && x <= cx + TOWN_BOX.x1 + 1 && y >= cy + TOWN_BOX.y0 - 1 && y <= cy + TOWN_BOX.y1 + 1);
     const extraOf = (mods["#houses"] || {}), clear = new Uint8Array(MW * MH);
     for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
@@ -193,17 +193,22 @@
       // 마을 발전: 공사 표지판은 늘, 단계가 오른 시설은 그 그림, 공사 중이면 공사 터 (docs/TOWN_GROWTH.md 7)
       { const DV = (mods["#dev"] || {})[town] || {}, put = (ox, oy, o) => { const x = cx + ox, y = cy + oy; if (inb(x, y) && solid[I(x, y)] < 0 && [O.NONE, O.FLOWER].includes(obj[I(x, y)])) obj[I(x, y)] = o; };
         put(4, -2, O.DEVSIGN);   /* 광장 오른쪽 위 풀밭 (주점 아래) */
-        if ((DV.well || 1) >= 2) put(6, -2, DV.well >= 3 ? O.FOUNTAIN : O.WELL); else if (DV.site === "well") put(6, -2, O.SITE);
-        if ((DV.market || 1) >= 2) {   /* 장날 노점: 광장 윗변에 줄지어(가운데 · 큰길은 비운다), 장수는 그 앞(광장 쪽)에 선다. 수는 마을 크기대로 (2026-12-09) */
-          const o = DV.market >= 3 ? O.STALL2 : O.STALL, want = DV.stalls || (DV.market >= 3 ? 4 : 2); let n = 0;
-          for (const [ox, oy] of STALL_AT) { if (n >= want) break; const x = cx + ox, y = cy + oy, bi = I(x, y - 1);
-            const fi = I(x, y + 1);   // 장수는 노점 앞(광장 쪽)에 선다
-            if (!inb(x, y) || solid[I(x, y)] >= 0 || ![O.NONE, O.FLOWER].includes(obj[I(x, y)]) || solid[fi] >= 0 || ![O.NONE, O.FLOWER].includes(obj[fi]) || [T.WATER, T.DEEP, T.CLIFF].includes(getT(x, y + 1))) continue;
-            obj[I(x, y)] = o; obj[fi] = 0; n++; } }
-        else if (DV.site === "market") put(-3, -3, O.SITE);
-        if ((DV.wall || 1) >= 2) { const o = DV.wall >= 3 ? O.STONEW : O.PALI, X0 = TOWN_BOX.x0, X1 = TOWN_BOX.x1, Y0 = TOWN_BOX.y0, Y1 = TOWN_BOX.y1;
-          for (const [ax, ay, sx, sy] of [[X0, Y0, 1, 1], [X1, Y0, -1, 1], [X0, Y1, 1, -1], [X1, Y1, -1, -1]]) { for (let k = 0; k < 3; k++) put(ax + sx * k, ay, o); for (let k = 1; k < 3; k++) put(ax, ay + sy * k, DV.wall >= 3 ? O.STONEWV : O.PALIV); } }   /* 가로는 정면 그림, 세로는 위에서 본 얇은 줄 (탑다운 울타리 · 옆벽 레퍼런스) */
-        else if (DV.site === "wall") put(TOWN_BOX.x0 + 1, TOWN_BOX.y0 + 1, O.SITE);
+        /* 그 시설이 그 단계에서 놓이는 칸들 [x, y, 그림]. 공사는 이 차례대로 하나씩 세운다 */
+        const free = (x, y) => inb(x, y) && solid[I(x, y)] < 0 && [O.NONE, O.FLOWER].includes(obj[I(x, y)]);
+        const plan = (fac, lv) => {
+          const out = [], at = (ox, oy, o) => { if (free(cx + ox, cy + oy)) out.push([cx + ox, cy + oy, o]); }; if (lv < 2) return out;
+          if (fac === "well") at(6, -2, lv >= 3 ? O.FOUNTAIN : O.WELL);
+          else if (fac === "market") {   /* 장날 노점: 광장 윗변에 줄지어(가운데 · 큰길은 비운다), 장수는 그 앞(광장 쪽)에 선다. 수는 마을 크기대로 (2026-12-09) */
+            const want = (DV.stalls || {})[lv] || (lv >= 3 ? 4 : 2);
+            for (const [ox, oy] of STALL_AT) { if (out.length >= want) break; const x = cx + ox, y = cy + oy; if (free(x, y) && free(x, y + 1) && ![T.WATER, T.DEEP, T.CLIFF].includes(getT(x, y + 1))) out.push([x, y, lv >= 3 ? O.STALL2 : O.STALL]); }
+          } else { const X0 = TOWN_BOX.x0, X1 = TOWN_BOX.x1, Y0 = TOWN_BOX.y0, Y1 = TOWN_BOX.y1;
+            for (const [ax, ay, sx, sy] of [[X0, Y0, 1, 1], [X1, Y0, -1, 1], [X1, Y1, -1, -1], [X0, Y1, 1, -1]]) { for (let k = 2; k >= 0; k--) at(ax + sx * k, ay, lv >= 3 ? O.STONEW : O.PALI); for (let k = 1; k < 3; k++) at(ax, ay + sy * k, lv >= 3 ? O.STONEWV : O.PALIV); } }   /* 가로는 정면 그림, 세로는 위에서 본 얇은 줄 (탑다운 울타리 · 옆벽 레퍼런스) */
+          return out; };
+        for (const fac of ["well", "market", "wall"]) {
+          const lv = DV[fac] || 1, now = plan(fac, lv), next = DV.site === fac ? plan(fac, lv + 1) : [];
+          for (const [x, y, o] of now) { obj[I(x, y)] = o; if (fac === "market") obj[I(x, y + 1)] = 0; }
+          next.forEach(([x, y, o], i) => { if (i < DV.built) obj[I(x, y)] = o; else if (fac !== "wall" && !now.some((q) => q[0] === x && q[1] === y)) obj[I(x, y)] = O.SITE; });
+          if (next.length) siteList[town] = { fac, list: next }; }
         /* 다리 공사 터는 냇물을 판 뒤에 둔다 (아래 마을 곁 냇물) */ }
     }
     // 전선 진지
@@ -334,8 +339,7 @@
       const xs = []; for (let x = X - 2; x <= X + 4; x++) if (getT(x, cy) === T.BRIDGE) xs.push(x);
       if (xs.length) { creeks[town].x0 = Math.min(...xs); creeks[town].x1 = Math.max(...xs); } else { delete creeks[town]; continue; }
       creeks[town].r0 = cy; creeks[town].r1 = cy + 1;   /* 건너는 줄 = 둑의 길 두 줄. 돌다리 윗면도 두 줄 깊이라 그대로 이어진다 */
-      const DV = (mods["#dev"] || {})[town] || {}, ck = creeks[town], sx = side > 0 ? ck.x0 - 2 : ck.x1 + 2;   /* 다리 공사 터: 건너는 자리 곁 둑 */
-      if (DV.site === "bridge" && inb(sx, cy - 2) && solid[I(sx, cy - 2)] < 0) obj[I(sx, cy - 2)] = O.SITE;
+      if (((mods["#dev"] || {})[town] || {}).site === "bridge") siteList[town] = { fac: "bridge", side, list: [[side > 0 ? creeks[town].x0 : creeks[town].x1, cy, 0]] };   /* 다리는 마을 쪽 둑에서 건너편으로 놓아 간다 */
     }
     // 공동 우리 (docs/RANCH.md 4): 울타리 · 여물통 · 닭장. 들어갈 자리가 없는 마을은 우리가 없다(닭은 예전처럼 마을을 돌아다닌다)
     const pens = {};
@@ -565,7 +569,7 @@
       let at = null; for (const low of [7, 4]) for (let r = 0; r <= 32 && !at; r++) for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r && !at; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && fit(hx + dx, hy + dy, low)) at = [hx + dx, hy + dy];
       if (at) { for (const [ox, oy] of tents) obj[I(c.x + ox, c.y + oy)] = 0; cells(at[0], at[1], (u, v) => { obj[I(u, v)] = 0; return true; }, 4); [c.x, c.y] = at; for (const [ox, oy] of tents) obj[I(c.x + ox, c.y + oy)] = O.TENT; }
     }
-    return { tile, obj, solid, block, yard, lines, buildings, places, I, getT, inb, creeks, pens, plots, sig: defs.map((t) => t.id).join(",") };
+    return { tile, obj, solid, block, yard, lines, buildings, places, I, getT, inb, creeks, siteList, pens, plots, sig: defs.map((t) => t.id).join(",") };
   }
   const REALM = { gx: 0, gy: 0, y1: -1 };   /* 마계 땅의 자리 (buildMap이 채운다) */
   const MAP = buildMap(A.CONTENT.towns);
@@ -610,7 +614,7 @@
     for (const a of Object.values((w && w.assets) || {})) { const h = a.mods || {}; if (a.kind === "house" && (h.dx || h.dw || h.dh)) out[`${a.town}:${a.hid}`] = { dx: h.dx || 0, dw: h.dw || 0, dh: h.dh || 0 }; }
     const extra = {}; for (const t of Object.values((w && w.towns) || {})) if (t.extra && t.extra.length) extra[t.id] = [...t.extra];
     if (Object.keys(extra).length) out["#houses"] = extra;
-    const td = w && w.land && w.land.townDev; if (td) { const dv = {}; for (const [t, d] of Object.entries(td)) dv[t] = { ...d.lv, site: d.proj && d.proj.started ? d.proj.fac : null, stalls: stallWant(w, t) }; out["#dev"] = dv; }   // 마을 발전 단계
+    const td = w && w.land && w.land.townDev; if (td) { const dv = {}; for (const [t, d] of Object.entries(td)) dv[t] = { ...d.lv, site: d.proj && d.proj.started ? d.proj.fac : null, built: (d.proj && d.proj.built) || 0, stalls: { 2: 2, 3: stallMax(w, t) } }; out["#dev"] = dv; }   // 마을 발전 단계
     const rd = w && w.roads; if (rd && (Object.keys(rd.t || {}).length || Object.keys(rd.l || {}).length)) out["#roads"] = { t: { ...rd.t }, l: { ...rd.l } };   // 길 등급 (엔진 roadLife)
     { const L = w && w.towns ? A.lostTowns(w).filter((t) => (t.fell ?? -1) < w.day && TOWN_POS[t.id]).map((t) => TOWN_POS[t.id]) : [];   // 물러난 진지 (함락된 다음 날부터): 다음에 노리는 마을 앞을 막아선다. 노리는 마을이 없으면 마지막에 넘어간 마을 남쪽
       if (L.length) { const aim = w.war.active && A.aimOf(w), b = aim && TOWN_POS[aim.id], a = b ? [...L].sort((p, q) => dist(...p, ...b) - dist(...q, ...b))[0] : L[0], [ux, uy] = b ? [b[0] - a[0], b[1] - a[1]] : [0, 1], d = Math.hypot(ux, uy) || 1, r = Math.max(27, b ? d - 36 : 0); out["#camp"] = [Math.round(a[0] + ux / d * r), Math.round(a[1] + uy / d * r)]; } }
@@ -667,21 +671,37 @@
   const houseOfNpc = (n) => { const m = /^house:(.+):(\d+)$/.exec(n.house || ""); return m ? { town: m[1], hid: +m[2] } : { town: n.town, hid: 0 }; };
   /** 가구를 놓는 자리 (건물 번호는 지도를 다시 만들면 바뀔 수 있어서 쓰지 않는다) */
   const furnKey = (bd) => `${bd.kind}:${bd.town}:${bd.hid || 0}`;
-  /** 내가 목수로서 받은 주민 집 공사를 한다 */
-  function doBuildWork(w, mid) {
-    const e = ext(w), p = w.player, m = e.missions.find((x) => x.id === mid);
-    if (!m || m.done) return "해당 공사를 찾을 수 없다.";
-    if (!m.started) { for (const [id, n] of Object.entries(m.needs)) take(w, id, n); m.started = true; }
-    m.got += 2; spend(w, 120, 15); practice(w, "chop");
-    const client = w.npcs[m.from];
-    if (m.got < m.work) { if (client) adjust(client, p.id, 1); return `공사를 진행했다 (${m.got}/${m.work}시간).`; }
-    applyHouseWork(w, m.town, m.hid, m);
+  /** 목수인 내가 맡은 집: 자재를 그 집 앞에 부리면 공사가 시작된다 (짓는 일은 공사 터에서, siteBuild) */
+  function startBuildWork(w, m) {
+    const lack = Object.entries(m.needs).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (ext(w).inv[id] || 0)}`);
+    if (lack.length) return { text: `재료가 부족하다: ${lack.join(", ")}` };
+    for (const [id, n] of Object.entries(m.needs)) take(w, id, n); m.started = true; m.have = 0; syncSites(w); return { ok: true, text: "자재를 내려놓았다." };
+  }
+  function finishBuildWork(w, m) {
+    const p = w.player, client = w.npcs[m.from]; applyHouseWork(w, m.town, m.hid, m);
     const pay = client ? Math.min(m.fee, Math.floor(client.gold)) : 0;
-    if (client) client.gold -= pay;
+    if (client) { client.gold -= pay; adjust(client, p.id, 2); }
     m.reward = pay; p.fame += m.kind === "expand" ? 2 : 1;
     w.record("renovate", `목수 ${jo(p.name, "이/가")} ${client ? client.name + "의 " : ""}집 공사를 마쳤다 (${m.desc})`, { actor: p.id, target: m.from, town: m.town, imp: m.kind === "expand" ? 4 : 3, sent: 4, wr: 0.6 });
     if (root.Story) root.Story.completeMission(w, m, `${m.desc} 공사를 끝냈다!${pay < m.fee ? ` (집주인이 금화 ${pay}닢밖에 없었다)` : ""}`);
-    return `공사를 마쳤다! ${client ? jo(client.name, "이/가") + " 새 집을 둘러보며 활짝 웃었다." : ""}`;
+  }
+  /** 주민 목수가 맡은 집: 품삯을 미리 받아 두고 며칠 그 집 앞에서 일한 뒤에 모습이 바뀐다 */
+  function startFix(w, n, b, job) {
+    const t = w.towns[job.town]; if ((t.fixes || []).some((f) => f.hid === job.hid || f.by === b.id)) return false; n.gold -= job.fee;
+    (t.fixes = t.fixes || []).push({ ...job, from: n.id, by: b.id, pay: job.fee, got: 0, have: 0, started: true, since: w.day }); syncSites(w); return true;
+  }
+  function finishFix(w, t, f) {
+    const n = w.npcs[f.from], b = w.npcs[f.by]; t.fixes = t.fixes.filter((q) => q !== f); if (b && f.pay > 0) b.gold += f.pay; applyHouseWork(w, f.town, f.hid, f); if (!n || !b) return;
+    b.fame += f.kind === "expand" ? 2 : 1; adjust(n, b.id, 6);
+    w.record("renovate", `${jo(n.name, "이/가")} 목수 ${b.name}에게 금화 ${f.fee}닢을 주고 집을 고쳤다 (${f.desc})`, { actor: n.id, target: b.id, town: f.town, imp: f.kind === "expand" ? 4 : 3, sent: 2, wr: 0.5 });
+  }
+  /** 맡은 목수가 떠났거나 죽었으면 다른 목수가 잇고, 아무도 없으면 남은 돈을 돌려준다 */
+  function fixDawn(w) {
+    for (const t of Object.values(w.towns)) for (const f of [...(t.fixes || [])]) {
+      const b = w.npcs[f.by], n = w.npcs[f.from]; if (!t.fallen && b && b.alive && b.town === t.id && !b.at_war) continue;
+      const nb = t.fallen ? null : w.residents(t.id, true).find((m) => m.job === "builder" && m.controller !== "player" && !m.at_war && !t.fixes.some((q) => q.by === m.id)); if (nb) { f.by = nb.id; continue; }
+      if (w.day - f.since < 30 && !t.fallen) continue; t.fixes = t.fixes.filter((q) => q !== f); if (n && n.alive) n.gold += f.pay; else t.treasury = (t.treasury || 0) + f.pay;
+    }
   }
   // ================================================================ 혼자 익히기 (같은 일을 거듭하면 깨닫는다)
   function practice(w, stat, k = 1) {
@@ -782,6 +802,7 @@
       if (y - 11 <= REALM.y1 + 6 && Math.abs(x - REALM.gx) <= 47 + 17) continue;   /* 마계 땅과 그 바로 앞에는 마을을 세우지 않는다 */
       // 넓힌 집처럼 마을 틀 밖으로 나온 건물과도 겹치지 않게 (새 마을 건물은 가운데에서 ±17·±10, 넓힐 자리까지 넉넉히)
       if (MAP.buildings.some((b) => b.x < x + 24 && b.x + b.w > x - 24 && b.y < y + 14 && b.y + b.h > y - 14)) continue;
+      if (Object.values(MAP.plots || {}).some((L) => L.some((q) => q.x0 - 2 <= x + 18 && q.x1 + 2 >= x - 18 && q.y0 - 2 <= y + 18 && q.y1 + 2 >= y - 12))) continue;   /* 이웃 마을이 빌려주는 밭을 새 마을이 깔고 앉지 않는다 */
       let bad = 0, n = 0;
       for (let yy = y - 11; yy <= y + 16; yy += 3) for (let xx = x - 17; xx <= x + 16; xx += 3) { const t = MAP.getT(xx, yy); n++; if (t === T.WATER || t === T.DEEP || t === T.CLIFF || t === T.WASTE) bad++; }
       if (bad / n > 0.18) continue;
@@ -799,6 +820,7 @@
     MAP.ver = (MAP.ver || 0) + 1;
     for (const [id, k] of walkers) if (k.inside || !walkable(w, Math.floor(k.x), Math.floor(k.y))) walkers.delete(id); else { k.goal = null; k.path = []; }   /* 밖에 있던 사람은 그 자리에서 가던 길을 다시 찾는다 */
     if (w.land) stampRests(w);
+    if (w.towns && w.player !== undefined) syncSites(w);
     if (w.land) { const ps = w.land.plotSites = w.land.plotSites || {}; let add = false;
       { const rl = w.land.roadLines = w.land.roadLines || {}, now = JSON.stringify(MAP.lines); if (JSON.stringify(rl) !== now) { w.land.roadLines = JSON.parse(now); add = true; }
         for (const [town, c] of Object.entries(MAP.creeks || {})) { const d = c.cart && (w.land.townDev || {})[town]; if (d && (d.lv.bridge || 1) < 2 && !(d.proj && d.proj.fac === "bridge")) { d.lv.bridge = 2; add = true; } } }   /* 마찻길을 낼 때 나무다리도 놓았다 */
@@ -880,7 +902,7 @@
     if (MAP.solid[i] >= 0) return interiorWalkable(w, MAP.buildings[MAP.solid[i]], x, y);
     const o = objAt(w, x, y);
     if (o === O.GATE) return gateOpen(w, gateTown(x, y));   // 우리 문: 열려 있을 때만 지나간다
-    return !BLOCK_OBJ.has(o) && !warBlock(w, x, y) && !(fair.solid.size && fair.solid.has(i));
+    return !BLOCK_OBJ.has(o) && !warBlock(w, x, y) && !(fair.solid.size && fair.solid.has(i)) && !(sites.solid.size && sites.solid.has(i));
   }
   /* ---------------------------------------------------------------- 잔칫날 겨루기 자리 (docs/DIVERSITY.md 8장): 그날 열리는 셋을 광장 둘레 빈터에 놓는다. 새벽에 차려 두고 이튿날 새벽에 치운다 */
   let fair = { key: "", map: null, list: [], solid: new Set(), room: new Set(), idle: {} };
@@ -2767,63 +2789,191 @@
   const ensureTailors = (w) => { for (const t of Object.keys(w.towns)) if (MAP.buildings.some((b) => b.town === t && b.kind === "tailor")) fillPost(w, t, "tailor"); };
   /* ================================================================ 마을 발전 (docs/TOWN_GROWTH.md): 공사 표지판 · 모금 · 공사 일 · 시설 넷 × 단계 셋 */
   const DEV_FAC = {
-    well: { name: "우물", st: ["개울", "우물", "분수"], use: ["", "물뿌리개 채우기", "물 효과 2일"], cost: { 2: [200, 6], 3: [500, 12] } },
-    bridge: { name: "다리", st: ["징검다리", "나무다리", "돌다리"], use: ["이동 속도 감소", "이동 속도 정상", "장날 외지 상인"], cost: { 2: [260, 8], 3: [600, 14] } },
-    market: { name: "광장", st: ["빈 광장", "천막 노점", "돌 노점"], use: ["", "장날 노점 2개", "장날 노점 4개"], cost: { 2: [180, 5], 3: [450, 10] } },
-    wall: { name: "방벽", st: ["울타리", "나무 방벽", "돌 성벽"], use: ["", "목책 내구도 증가", "궁수 2명 배치"], cost: { 2: [300, 8], 3: [800, 16] } },
+    well: { name: "우물", st: ["개울", "우물", "분수"], use: ["", "물뿌리개 채우기", "물 효과 2일"], days: { 2: 6, 3: 12 } },
+    bridge: { name: "다리", st: ["징검다리", "나무다리", "돌다리"], use: ["이동 속도 감소", "이동 속도 정상", "장날 외지 상인"], days: { 2: 8, 3: 14 } },
+    market: { name: "광장", st: ["빈 광장", "천막 노점", "돌 노점"], use: ["", "장날 노점 2개", "장날 노점 4개"], days: { 2: 5, 3: 10 } },
+    wall: { name: "방벽", st: ["울타리", "나무 방벽", "돌 성벽"], use: ["", "목책 내구도 증가", "궁수 2명 배치"], days: { 2: 8, 3: 16 } },
   };
   const DEV_ORDER = { lumen: ["market", "wall", "well", "bridge"], millbrook: ["well", "bridge", "market", "wall"], greytower: ["wall", "well", "market", "bridge"], granok: ["bridge", "wall", "well", "market"], silvaren: ["well", "market", "bridge", "wall"] };
   const DEV_DEFAULT = ["well", "market", "wall", "bridge"];
+  const DAY_COST = 18, DAY_PAY = 12;   /* 하루치 공사 값: 품삯 열둘 + 자재 여섯 */
   const devAll = (w) => { const e = ext(w); if (!e.townDev) e.townDev = {}; return e.townDev; };
   /** 다음 공사: 순서표대로 모두 2단계로 올린 뒤 3단계로 */
   function nextProject(town, d) {
     const ord = DEV_ORDER[town] || DEV_DEFAULT;
-    for (const s of [2, 3]) for (const f of ord) if ((d.lv[f] || 1) === s - 1 && !(f === "bridge" && !(MAP.creeks || {})[town])) {   /* 둘레에 냇물 자리가 없는 마을(빽빽한 새 마을 등)은 다리를 짓지 않는다 */ const [need, work] = DEV_FAC[f].cost[s]; return { fac: f, to: s, need, fund: 0, work, got: 0, started: false }; }
+    for (const s of [2, 3]) for (const f of ord) if ((d.lv[f] || 1) === s - 1 && !(f === "bridge" && !(MAP.creeks || {})[town])) {   /* 둘레에 냇물 자리가 없는 마을(빽빽한 새 마을 등)은 다리를 짓지 않는다 */ const work = DEV_FAC[f].days[s]; return { fac: f, to: s, need: work * DAY_COST, fund: 0, work, got: 0, started: false }; }
     return null;
   }
   const wallLevelAt = (w, town) => (town !== undefined && town !== null ? (devOf(w, town).lv.wall || 1) : 1);   /* 싸움 쪽이 읽는 고리 */
   function devOf(w, town) {
     const all = devAll(w); let d = all[town];
-    if (!d) d = all[town] = { lv: { well: 1, bridge: 1, market: 1, wall: 1 }, proj: null, done: [], worked: -1 };
+    if (!d) d = all[town] = { lv: { well: 1, bridge: 1, market: 1, wall: 1 }, proj: null, done: [] };
+    { const p = d.proj, F = p && DEV_FAC[p.fac]; if (p && F && p.need !== p.work * DAY_COST) { const k = p.work * DAY_COST / p.need; p.need = p.work * DAY_COST; p.fund = p.started ? Math.max(0, p.work - p.got) * DAY_PAY : Math.min(p.need, Math.round(p.fund * k)); delete d.worked; } }   /* 예전 저장: 모금 자릿수를 새 값에 맞춘다 */
     if (!d.proj && !d.fin) { d.proj = nextProject(town, d); if (!d.proj) d.fin = true; }
     return d;
   }
   const devName = (p) => `${DEV_FAC[p.fac].name} · ${DEV_FAC[p.fac].st[p.to - 1]}`;
+  const stoneWork = (p) => p.to >= 3 || p.fac === "well";
   /** 공사가 끝났다: 단계를 올리고, 소식을 남기고, 지도를 다시 그린다 */
   function devFinish(w, town, d) {
-    const p = d.proj; d.lv[p.fac] = p.to; d.done.push({ fac: p.fac, to: p.to, day: w.day }); d.proj = null; devOf(w, town);
-    w.record("town_dev", `${w.towns[town].name}에 ${jo(DEV_FAC[p.fac].st[p.to - 1], "이/가")} 완공됐다${DEV_FAC[p.fac].use[p.to - 1] ? ` (${DEV_FAC[p.fac].use[p.to - 1]})` : ""}`, { town, imp: 3, sent: 3, wr: 0.5 });
+    const p = d.proj, F = DEV_FAC[p.fac], st = F.st[p.to - 1]; d.lv[p.fac] = p.to; d.done.push({ fac: p.fac, to: p.to, day: w.day }); d.proj = null; d.crew = null; devOf(w, town);
+    if (p.fund > 0) w.towns[town].treasury = (w.towns[town].treasury || 0) + p.fund;   /* 남은 돈은 마을 금고로 */
+    const top = Object.entries(p.hands || {}).sort((x, y) => y[1] - x[1])[0], who = top && w.npcs[top[0]]; if (who) who.fame = (who.fame || 0) + 1;
+    w.record("town_dev", `${w.towns[town].name}에 ${jo(st, "이/가")} 완공됐다${F.use[p.to - 1] ? ` (${F.use[p.to - 1]})` : ""}${who ? `. ${jo(who.name, "이/가")} 가장 많이 일했다` : ""}`, { actor: who ? who.id : null, town, imp: 3, sent: 3, wr: 0.5 });
     if (w.onMapChange) w.onMapChange(true); else rebuildMap(w);
   }
-  /** 아침마다: 주민이 모금함에 보태고(넉넉할수록 많이), 공사가 시작됐으면 일손이 거든다 */
+  /** 모금이 끝났다: 자재부터 산다. 시장에 있는 것은 제값에 사고, 없는 것은 마을 사람이 베고 캐 와서 그 값을 받는다 */
+  function devStart(w, t, d) {
+    const p = d.proj, id = stoneWork(p) ? "stone" : "wood", price = A.stockPrice(w, t, id); let m = p.work * (DAY_COST - DAY_PAY);
+    p.started = true; p.have = 0; p.built = 0; p.fund -= m;
+    const k = Math.min(Math.floor(m / price), Math.floor((t.stock || {})[id] || 0)); if (k > 0) { A.stockTake(t, id, k); A.paySale(w, t, id, k * price, undefined, k); m -= k * price; }
+    const who = handsFor(w, t, 3); if (who.length) for (const n of who) A.gotPaid(w, n, m / who.length); else p.fund += m;
+    w.record("build_start", `${t.name} 사람들이 모은 금화 ${p.need}닢으로 ${jo(DEV_FAC[p.fac].st[p.to - 1], "을/를")} 짓기 시작했다`, { town: t.id, imp: 2, wr: 0.2, data: { fac: p.fac, to: p.to } });
+    if (w.onMapChange) w.onMapChange(true); else rebuildMap(w);
+  }
+  /** 아침마다: 형편이 되는 주민이 모금함에 보탠다. 다 모이면 공사를 시작한다. 공사는 사람이 터에 나와 일한 만큼만 나아간다 (siteHour) */
   function devDawn(w) {
+    fixDawn(w);
     for (const t of Object.values(w.towns)) {
       if (t.fallen || !MAP.buildings.some((b) => b.town === t.id)) continue;
       const d = devOf(w, t.id), p = d.proj; if (!p) continue;
-      const pr = A.prosperity(w, t);
-      if (!p.started) { p.fund = Math.min(p.need, p.fund + Math.round(4 + pr * 0.5)); if (p.fund >= p.need) p.started = true; continue; }
-      p.got += pr >= 20 ? 2 : 1;
-      if (p.got >= p.work) devFinish(w, t.id, d);
+      if (!p.started) { p.fund += A.chipIn(w, t, p.need - p.fund, (p.by = p.by || {})); if (p.fund >= p.need - 0.01) devStart(w, t, d); }
+      else { const lack = (p.work - p.got) * DAY_PAY * 0.5 - p.fund; if (lack > 0) p.fund += A.chipIn(w, t, lack, (p.by = p.by || {})); }
     }
+    for (const t of Object.values(w.towns)) { siteCrew(w, t.id); houseHand(w, t); }   /* 오늘 나올 사람은 아침에 정해진다 */
+    syncSites(w);
   }
   /** 플레이어가 보탠다 */
   function devDonate(w, town, n = 10) {
     const pl = w.player, d = devOf(w, town), p = d.proj;
     if (!p || p.started) return { text: "지금은 모금하지 않는다." };
-    n = Math.min(n, p.need - p.fund); if (pl.gold < n) return { text: `금화 ${n}닢이 필요하다.` };
-    pl.gold -= n; p.fund += n; if (p.fund >= p.need) p.started = true;
-    return { ok: true, text: p.started ? `${devName(p)} 모금이 완료됐다. 공사를 시작한다.` : `${n}닢을 기부했다.` };
+    n = Math.min(n, Math.ceil(p.need - p.fund)); if (pl.gold < n) return { text: `금화 ${n}닢이 필요하다.` };
+    pl.gold -= n; p.fund += n; p.by = p.by || {}; p.by[pl.id] = (p.by[pl.id] || 0) + n; const nm = devName(p); if (p.fund >= p.need - 0.01) devStart(w, w.towns[town], d);
+    return { ok: true, text: p.started ? `${nm} 모금이 완료됐다. 공사를 시작한다.` : `${n}닢을 기부했다.` };
   }
-  /** 공사 일: 두 시간, 품삯 15닢, 하루 한 번. 일한 날 수 하나 */
-  function devWork(w, town) {
-    const d = devOf(w, town), p = d.proj, pl = w.player;
-    if (!p || !p.started) return { text: "아직 공사가 시작되지 않았다." };
-    if (d.worked === w.day) return { text: "오늘은 이미 공사를 도왔다." };
-    if (pl.energy < 15) return { text: "기력이 부족하다." };
-    spend(w, 120, 15); pl.gold += 15; d.worked = w.day; p.got += 1;
-    const fin = p.got >= p.work; if (fin) devFinish(w, town, d);
-    return { ok: true, text: fin ? `${devName(p)} 공사가 끝났다. 보수 15닢.` : `${DEV_FAC[p.fac].name} 공사를 도왔다. 보수 15닢.` };
+
+  /* ================================================================ 공사 터 (docs/TOWN_GROWTH.md 5): 마을 시설 · 새 집 · 집 고치기가 모두 같은 길로 지어진다.
+   *  자재 더미에서 들고 와(나르기) 터에서 한 토막씩 짓는다(짓기). 주민도 플레이어도 한 토막에 같은 품삯을 모인 돈에서 받고, 일한 만큼만 솟는다.
+   *  열쇠: dev:마을 · house:마을 · job:마을:의뢰(목수인 내가 맡은 집) · fix:마을:집(주민 목수가 맡은 집) */
+  const PART = 16, HOUR_PART = 3, HAUL = 0.35;   /* 하루 일 = 열여섯 토막 (주민은 한 시간에 둘). 집 고치기는 한 시간치가 세 토막. 나르기가 품삯의 3.5할 */
+  function siteOf(w, key) {
+    const [kind, town, id] = key.split(":"), t = w.towns[town]; let src = null, f = "got", per = PART, purse = null, stone = false, work = 0; if (!t) return null;
+    if (kind === "dev") { src = ((devAll(w)[town] || {}).proj) || null; if (!src || !src.started) return null; purse = "fund"; stone = stoneWork(src); work = src.work; }
+    else if (kind === "house") { src = t.build; if (!src) return null; f = "done"; purse = "pot"; work = src.need; }
+    else { src = kind === "job" ? (ext(w).missions || []).find((m) => String(m.id) === id && !m.done) : (t.fixes || []).find((m) => String(m.hid) === id); if (!src || !src.started) return null; per = HOUR_PART; purse = kind === "fix" ? "pay" : null; stone = src.kind === "wall" && src.style !== "log"; work = src.work; }
+    const total = work * per, done = Math.min(total, (src[f] || 0) * per);
+    return { key, kind, town, src, f, per, purse, stone, total, done, left: Math.max(0, total - done), have: src.have || 0, k: total ? done / total : 1 };
   }
+  const siteRate = (S) => (S.purse ? Math.max(0, S.src[S.purse] || 0) / Math.max(1, S.left - HAUL * S.have) : 0);
+  function sitePay(w, S, n, v) { v = Math.min(v, S.purse ? S.src[S.purse] || 0 : 0); if (v > 0) { S.src[S.purse] -= v; A.gotPaid(w, n, v); } return v; }
+  /** 자재 k토막을 터에 날라 두었다. 받은 품삯을 돌려준다 */
+  function siteHaul(w, key, n, k) { const S = siteOf(w, key); if (!S) return 0; k = Math.min(k, S.left - S.have); if (!(k > 0)) return 0; const v = sitePay(w, S, n, siteRate(S) * HAUL * k); S.src.have = S.have + k; return v; }
+  /** k토막을 지었다 (q: 솜씨 0.6~1.35, 좋을수록 더 나아간다). 날라 둔 것이 있으면 그것부터. 받은 품삯을 돌려준다 */
+  function siteBuild(w, key, n, k, q = 1) {
+    const S = siteOf(w, key); if (!S) return 0; const h = Math.min(S.have, k), v = sitePay(w, S, n, siteRate(S) * ((1 - HAUL) * h + (k - h)) * q), src = S.src;
+    src.have = S.have - h; src[S.f] = (src[S.f] || 0) + k * q / S.per; src.hands = src.hands || {}; src.hands[n.id] = Math.round(((src.hands[n.id] || 0) + k * q) * 100) / 100;
+    const N = siteOf(w, key); if (!N || N.left <= 1e-6) siteDone(w, S); else if (src.have > N.left) src.have = N.left;
+    if (N && S.kind === "dev") siteStep(w, S.town);
+    return v;
+  }
+  function siteDone(w, S) {
+    const t = w.towns[S.town];
+    if (S.kind === "dev") devFinish(w, S.town, devAll(w)[S.town]); else if (S.kind === "house") A.finishHouse(w, t); else if (S.kind === "job") finishBuildWork(w, S.src); else finishFix(w, t, S.src);
+    syncSites(w);
+  }
+  /** 칸 하나를 다 세웠으면(방벽 한 도막 · 노점 하나) 그 자리에 바로 선다. 지도를 새로 빚지 않는다 */
+  function siteStep(w, town) {
+    const p = (devAll(w)[town] || {}).proj, L = (MAP.siteList || {})[town]; if (!p || !p.started || !L || L.fac !== p.fac) return;
+    const i = Math.min(L.list.length - 1, Math.floor(p.got / p.work * L.list.length + 1e-6)); if (i <= (p.built || 0)) return;
+    for (let j = p.built || 0; j < i; j++) { const [x, y, o] = L.list[j]; if (o) MAP.obj[MAP.I(x, y)] = o; } p.built = i;
+    MAP.sig = A.allTownDefs(w).map((t) => t.id).join(",") + JSON.stringify(homeMods(w)); syncSites(w);
+  }
+  /** 오늘 공사 터에 나갈 만한 사람 순서: 목수, 일감이 적은 사람, 형편이 어려운 사람, 어제 하던 사람. 혼자 그 일을 맡은 사람은 자리를 비우기 어렵다 */
+  function handsFor(w, t, k) {
+    const all = w.residents(t.id, true).filter((n) => A.isAdult(n)), rn = ext(w).reno, prev = (((devAll(w)[t.id] || {}).crew) || {}).ids || [];
+    const ok = all.filter((n) => n.controller !== "player" && !n.at_war && !(n.jail > 0) && !n.trip && !n.away && !n.retired && !A.illOf(n) && !n.towerLord && !n.towerApprentice && n.job !== "guard" && !(t.build && t.build.by === n.id) && !(rn && rn.builder === n.id) && !(t.fixes || []).some((f) => f.by === n.id));
+    const score = (n) => { const pay = (t.pay || {})[n.job], solo = n.job !== "builder" && n.job !== "hand" && all.filter((m) => m.job === n.job).length < 2;
+      return (n.job === "builder" ? 3 : 0) + (A.knows(n, "woodwork") ? 1 : 0) + (n.job === "hand" ? 1.5 : 0) + (n.gold < A.keepOf(w, n) ? 1 : 0) + clamp((DAY_PAY - (pay === undefined ? 6 : pay)) / 6, -1.5, 1.5) + (n.traits.kindness || 0) * 0.6 + (prev.includes(n.id) ? 0.8 : 0) - (solo ? 1.5 : 0) + (hashN(w.day >> 2, n.id, "site") % 100) / 66; };
+    return ok.map((n) => [score(n), n]).sort((a, b) => b[0] - a[0] || a[1].id - b[1].id).filter(([v], i) => i === 0 || v > 0.8).slice(0, k).map(([, n]) => n);
+  }
+  function siteCrew(w, town) {
+    const d = devAll(w)[town], p = d && d.proj, t = w.towns[town]; if (!p || !p.started || t.fallen) return [];
+    if (!d.crew || d.crew.day !== w.day) d.crew = { day: w.day, ids: handsFor(w, t, clamp(Math.round(w.residents(town, true).length / 5), 1, 4)).map((n) => n.id) };
+    return d.crew.ids;
+  }
+  /** 새 집을 짓는 사람: 맡은 목수, 없으면 그날 손이 비는 마을 사람 */
+  function houseHand(w, t) { const b = t.build; if (!b) return null; if (b.by !== null) return b.by; if (!b.hand || b.hand.day !== w.day) { const q = handsFor(w, t, 1)[0]; b.hand = { day: w.day, id: q ? q.id : null }; } return b.hand.id; }
+  /** 이 사람이 오늘 일하는 공사 터의 열쇠 (없으면 null) */
+  function siteKeyOf(w, n) {
+    const t = w.towns[n.town]; if (!t || t.fallen || n.away || n.trip) return null;
+    if (houseHand(w, t) === n.id) return "house:" + t.id; const f = (t.fixes || []).find((q) => q.by === n.id); if (f) return `fix:${t.id}:${f.hid}`;
+    return siteCrew(w, t.id).includes(n.id) ? "dev:" + t.id : null;
+  }
+  /** 일하는 한 시간 (engine liveHour): 터에 나온 사람이면 그만큼 짓고 품삯을 받는다 */
+  function siteHour(w, n) {
+    if (n.controller === "player") return false; const key = siteKeyOf(w, n), S = key && siteOf(w, key); if (!S) return false;
+    let e = 2 * A.vigor(n) * (0.85 + 0.1 * A.skillLv(n, "woodwork")) * (S.per === PART ? 1 : 1.5); const h = Math.min(S.have, e / (1 - HAUL)); e -= h * (1 - HAUL);
+    siteBuild(w, key, n, Math.min(S.left, h + e)); A.addXp(n, "woodwork", 0.25);
+    return true;
+  }
+  /* 터의 자리: 더미와 짓는 칸, 일꾼이 서는 칸. 지도가 바뀌거나 공사가 시작 · 이동 · 끝날 때만 다시 셈한다 */
+  let sites = { list: [], solid: new Set() };
+  function syncSites(w) {
+    const list = [], solid = new Set(), add = (s, src) => { s.stand = standsOf(w, s, solid); { const o = src.pile, a = s.stand[0]; s.pile = o && a && standOk(w, o[0], o[1], solid) && standOk(w, o[0] + 1, o[1], solid) && !laneAt(s.town, o[0], o[1]) && !laneAt(s.town, o[0] + 1, o[1]) && dist(o[0], o[1], a[0], a[1]) < 13 ? o : pileFor(w, s, solid); if (s.pile) src.pile = s.pile; }   /* 더미는 한 번 부리면 터에서 멀어질 때까지 그 자리에 있다 */ list.push(s); for (let i = 0; i < 2; i++) if (s.pile) solid.add(MAP.I(s.pile[0] + i, s.pile[1])); if (s.lot && s.kind === "house") for (let y = s.lot.y; y < s.lot.y + s.lot.h; y++) for (let x = s.lot.x; x < s.lot.x + s.lot.w; x++) solid.add(MAP.I(x, y)); };
+    sites = { list: [], solid: new Set() };
+    for (const t of Object.values(w.towns)) {
+      const c = TOWN_POS[t.id], p = (devAll(w)[t.id] || {}).proj, L = (MAP.siteList || {})[t.id]; if (!c || t.fallen) continue;
+      if (p && p.started && L && L.fac === p.fac && L.list.length) { const i = Math.min(p.built || 0, L.list.length - 1), [x, y, o] = L.list[i]; add({ key: "dev:" + t.id, kind: "dev", town: t.id, fac: p.fac, to: p.to, i, n: L.list.length, at: [x, y], o, side: L.side }, p); if (p.fac === "wall") solid.add(MAP.I(x, y)); }
+      const b = t.build, sl = b && EXTRA_HOUSES.find((q) => q.hid === b.hid); if (sl) add({ key: "house:" + t.id, kind: "house", town: t.id, at: [c[0] + sl.x + 2, c[1] + sl.y + sl.h - 1], lot: { x: c[0] + sl.x, y: c[1] + sl.y, w: sl.w, h: sl.h, hid: sl.hid } }, b);
+    }
+    const jobs = [...(w.player ? ext(w).missions || [] : []).filter((m) => m.type === "build" && !m.done && m.started).map((m) => [`job:${m.town}:${m.id}`, m]), ...Object.values(w.towns).flatMap((t) => (t.fixes || []).map((m) => [`fix:${t.id}:${m.hid}`, m]))];
+    for (const [key, m] of jobs) { const bd = MAP.buildings.find((q) => q.town === m.town && q.kind === "house" && q.hid === m.hid); if (bd) add({ key, kind: key.split(":")[0], town: m.town, at: [bd.x + Math.floor(bd.w / 2), bd.y + bd.h - 1], lot: { x: bd.x, y: bd.y, w: bd.w, h: bd.h, hid: bd.hid }, door: bd.door }, m); }
+    sites = { list, solid };
+  }
+  const standOk = (w, x, y, solid) => MAP.inb(x, y) && MAP.solid[MAP.I(x, y)] < 0 && !solid.has(MAP.I(x, y)) && walkable(w, x, y);
+  /** 일꾼이 서는 칸: 짓는 것의 앞과 옆 */
+  function standsOf(w, s, solid) {
+    const [x, y] = s.at, out = [];
+    if (s.lot) { for (const dx of [s.lot.w - 1, 1, 2, 3, 0]) out.push([s.lot.x + dx, s.lot.y + s.lot.h]); }
+    else if (s.fac === "bridge") { const d = s.side > 0 ? -1 : 1; out.push([x + d, y + 1], [x + d, y], [x + 2 * d, y + 1], [x + 2 * d, y]); }
+    else out.push([x - 1, y + 1], [x + 1, y + 1], [x - 2, y], [x + 2, y], [x, y + 1], [x - 1, y], [x + 1, y], [x - 1, y - 1], [x + 1, y - 1], [x, y - 1]);
+    return out.filter(([a, b], i) => out.findIndex(([c, d]) => c === a && d === b) === i && standOk(w, a, b, solid) && !(s.door && a === s.door[0] && b === s.door[1]));
+  }
+  /** 마차가 지나는 칸: 광장을 가로지르는 두 줄과 북쪽 어귀로 돌아 나가는 줄(engine roadLineOf), 마을 사이 곧은 길 */
+  function laneAt(town, x, y) {
+    const [cx, cy] = TOWN_POS[town]; if (x === cx || y === cy || (y <= cy - 4 && x === cx + 3) || (y === cy - 4 && x > cx && x < cx + 3)) return true;
+    return Object.values(MAP.lines || {}).some((L) => L.some(([ax, ay], i) => i && x >= Math.min(ax, L[i - 1][0]) - 1 && x <= Math.max(ax, L[i - 1][0]) + 1 && y >= Math.min(ay, L[i - 1][1]) - 1 && y <= Math.max(ay, L[i - 1][1]) + 1));
+  }
+  /** 자재 더미 자리: 터에서 대여섯 걸음 떨어진 두 칸. 길 · 문 앞 · 다른 터를 피하고, 마을 안쪽이 좋다 */
+  function pileFor(w, s, solid) {
+    const from = s.stand[0]; if (!from) return null; const [cx, cy] = TOWN_POS[s.town], seen = new Map([[from[0] + "," + from[1], 0]]), q = [from]; let best = null;
+    const clear = (x, y) => standOk(w, x, y, solid) && [O.NONE, O.FLOWER].includes(MAP.obj[MAP.I(x, y)]) && !plotAt(x, y) && !EXTRA_HOUSES.some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);
+    while (q.length) {
+      const [x, y] = q.shift(), d = seen.get(x + "," + y);
+      if (d >= 5 && !laneAt(s.town, x, y) && !laneAt(s.town, x + 1, y) && clear(x, y) && clear(x + 1, y) && clear(x, y + 1) && clear(x + 1, y + 1) && !MAP.buildings.some((b) => Math.abs(b.door[0] - x) <= 2 && y - b.door[1] >= -1 && y - b.door[1] <= 3)) {
+        const g = [x, x + 1].filter((a) => [T.GRASS, T.SAND, T.FLOOR].includes(MAP.getT(a, y))).length, v = Math.abs(d - 6) * 1.5 + dist(x, y, cx, cy) * 0.12 - g * 3 + (x === s.at[0] ? 1 : 0); if (!best || v < best[0]) best = [v, x, y];
+      }
+      if (d < 10) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + b, key = X + "," + Y; if (!seen.has(key) && standOk(w, X, Y, solid)) { seen.set(key, d + 1); q.push([X, Y]); } }
+    }
+    return best && [best[1], best[2]];
+  }
+  /** 공사 터의 주민 자리: 더미와 터를 오간다. [x, y, 더미 쪽인가] */
+  function siteStand(w, key, n) {
+    const s = sites.list.find((q) => q.key === key); if (!s || !s.stand.length) return null;
+    const c = (w.clock + n.id * 11) % 32, L = s.stand.slice(0, Math.max(1, s.stand.length - 1)), i = (s.kind === "dev" ? Math.max(0, siteCrew(w, s.town).indexOf(n.id)) : 0) % L.length;   /* 한 자리에 한 사람. 마지막 자리에는 날라 둔 자재가 놓인다 */
+    if (c < 8 && s.pile) for (const [dx, dy] of [[n.id % 2, 1], [1 - n.id % 2, 1], [-1, 0], [2, 0]]) if (walkable(w, s.pile[0] + dx, s.pile[1] + dy)) return [s.pile[0] + dx, s.pile[1] + dy, true];
+    return [...L[i], false];
+  }
+  /** 그 자리의 공사 터: 더미("pile")인가 짓는 곳("work")인가 */
+  function siteAt(w, x, y, r = 0) {
+    for (const s of sites.list) { if (s.kind === "fix") continue;
+      if (s.pile && x > s.pile[0] - 0.2 - r && x < s.pile[0] + 2.2 + r && y > s.pile[1] - 0.6 - r && y < s.pile[1] + 1.1 + r) return { s, what: "pile" };
+      const B = s.lot ? [s.lot.x, s.lot.y - (s.kind === "job" ? 1 : 0), s.lot.x + s.lot.w, s.lot.y + s.lot.h] : [s.at[0] - 0.6, s.at[1] - 1, s.at[0] + 1.6, s.at[1] + 1]; if (x > B[0] - r && x < B[2] + r && y > B[1] - r && y < B[3] + r) return { s, what: "work" }; }
+    return null;
+  }
+  const buildSites = () => sites.list;
+  /** 공사 터에 나온 주민의 지금: 더미로 가는 때(haul)인가, 자재를 들고 와 짓는 때인가 */
+  function siteTurn(w, n) { const key = workingNow(w, n) && siteKeyOf(w, n), s = key && sites.list.find((q) => q.key === key); return s && s.stand.length ? { s, haul: !!s.pile && (w.clock + n.id * 11) % 32 < 8 } : null; }
   /** 공사 표지판 칸이면 그 마을 */
   /* 장날 노점 (docs/TOWN_GROWTH.md 13): 이레마다(day % 7 === 0) 8시~18시. 2단계는 이 마을 것을 조금 싸게, 3단계 뒤 두 노점은 다른 마을 물건 */
   /* 냇물 건너는 자리 (13절 다리): 1 징검돌은 느리게(0.55), 2 나무다리는 제 빠르기, 3 돌다리는 장날에 다른 마을 장수가 온다 */
@@ -2853,7 +3003,7 @@
   /** 노점 장수: 같은 마을 노점은 그 마을 어른 하나(노점마다 다른 사람, 날마다 바뀜), 먼 마을 장수 노점은 그 마을 사람 { n, far } */
   const stallCount = (w, town) => ((devOf(w, town).lv.market || 1) >= 2 ? STALL_AT.length : 0);   // 후보 수 (실제로 놓였는지는 지도로 본다)
   /** 놓을 노점 수: 2단계 둘, 3단계는 마을 사람 수대로 셋 · 넷 · 여섯 */
-  const stallWant = (w, t) => { const lv = (w.land && w.land.townDev && w.land.townDev[t] && w.land.townDev[t].lv.market) || 1, pop = w.residents ? w.residents(t, true).length : 0; return lv >= 3 ? (pop >= 16 ? 6 : pop >= 9 ? 4 : 3) : lv >= 2 ? 2 : 0; };
+  const stallMax = (w, t) => { const pop = w.residents ? w.residents(t, true).length : 0; return pop >= 16 ? 6 : pop >= 9 ? 4 : 3; };
   function stallVendor(w, town, i) {
     if (i >= stallCount(w, town) || !TOWN_POS[town]) return null;
     { const [cx, cy] = TOWN_POS[town], [dx, dy] = STALL_AT[i], o = MAP.obj[MAP.I(cx + dx, cy + dy)]; if (o !== O.STALL && o !== O.STALL2) return null; }   // 노점이 실제로 놓인 자리만 (집에 막혀 못 놓인 자리도 있다)
@@ -2893,6 +3043,7 @@
     rebuildMap(w); applyDishNames(w);
     w.onMapChange = (quiet) => { rebuildMap(w); if (G.onMapChange) G.onMapChange(quiet); };
     syncRests(w);   /* 잠든 곳·기념비 (U7) */
+    syncSites(w);
     const e0 = ext(w);
     if (e0.respread) { // 마을 사이가 넓어진 저장: 땅의 기록을 가장 가까운 마을과의 거리를 지켜 새 마을 자리로 옮긴다
       const k = e0.respread, oldW = e0.mw || MW, towns = A.allTownDefs(w).map((t) => ({ nx: t.pos[0], ny: t.pos[1], ox: Math.round(t.pos[0] / k), oy: Math.round(t.pos[1] / k) }));
@@ -3244,7 +3395,7 @@
       e.facing = faceOf(dx, dy, e.facing);
       if (fight && !fight.done) fight.dir = [dx, dy];   /* 기본 공격 · 구르기가 이쪽을 따른다 */
     } else return false;
-    const sp = (running && p.energy > 5 ? RUN : SPEED) * dt * ((e.hasteUntil || 0) > absMin(w) ? 1.4 : 1) * fightSpeedMul() * (onStones(w) ? 0.55 : 1);   /* 징검돌은 디디며 건넌다 (13절) */ // 바람 마법: 발이 가볍다 · 싸움 중 느려짐·묶임
+    const sp = (running && p.energy > 5 ? RUN : SPEED) * dt * ((e.hasteUntil || 0) > absMin(w) ? 1.4 : 1) * fightSpeedMul() * (onStones(w) ? 0.55 : 1) * (root.Play && root.Play.load ? Math.max(0.5, 1 - 0.13 * root.Play.load.n) : 1);   /* 징검돌은 디디며 건넌다 (13절) */ // 바람 마법: 발이 가볍다 · 싸움 중 느려짐·묶임
     const nx = w.ppos.x + dx * sp, ny = w.ppos.y + dy * sp;
     unstick(w);
     const cx0 = Math.floor(w.ppos.x), cy0 = Math.floor(w.ppos.y);
@@ -3838,8 +3989,7 @@
     if (h >= 15 && h < 18 && hs > 0.7) return spotNear(w, placeOf(t, "square"), n.id, 3);
     const rn = w.ext && w.ext.reno;
     if (rn && rn.builder === n.id && h >= 8 && h < 17) { const hb = MAP.buildings.find((b) => b.town === rn.town && b.kind === "inn"); if (hb && n.town === rn.town) return [hb.x + hb.w, hb.y + hb.h + 1]; }
-    const tb = w.towns[t] && w.towns[t].build; // 새 집 공사를 맡은 목수는 공사 터에서 일한다
-    if (tb && tb.by === n.id) { const sl = EXTRA_HOUSES.find((b) => b.hid === tb.hid); if (sl) return [cx + sl.x + ((n.id + Math.floor(h)) % 4), cy + sl.y + sl.h]; }
+    if (onJob) { const key = siteKeyOf(w, n), at = key && siteStand(w, key, n); if (at) return [at[0], at[1]]; }   // 공사 터에 나온 사람: 더미와 터를 오가며 일한다
     if (onJob && n.job === "guard" && (h >= 18 || h < 7) && A.nightWatch(w, n)) { const beat = ["square", "market", "tavern", "temple", "forge", "inn", "guild"].filter((q) => placeOf(t, q)); return spotNear(w, placeOf(t, beat[(n.id * 3 + Math.floor(h * 3)) % beat.length]), n.id, 2); }   /* 밤을 지키는 경비: 불 꺼진 마을을 한 바퀴씩 돈다 */
     const kind = n.job === "guard" && n.id % 2 ? "square" : (JOBS[n.job] && JOBS[n.job].workplace) || "square";
     const slot = Math.floor(h); // 한 시간마다 자리를 바꾼다
@@ -4252,8 +4402,7 @@
   const outdoorWork = (w, n) => {
     const J = JOBS[n.job] || {};
     if (J.workplace === "fields" || J.workplace === "ranch" || n.job === "hand" || n.job === "merchant") return true;
-    if (n.job === "builder") { const rn = w.ext && w.ext.reno, tb = w.towns[n.town] && w.towns[n.town].build; return !!((rn && rn.builder === n.id) || (tb && tb.by === n.id)); }
-    return false;
+    const rn = w.ext && w.ext.reno; return !!(rn && rn.builder === n.id) || !!siteKeyOf(w, n);
   };
   let lordDay = -1;
   /** 028 눈치: 플레이어가 가까이 있을 때 짝사랑하는 주민이 가끔 그 사람 쪽을 본다(얼굴 방향만). 따로 두 번 보면 '눈치챘다' */
@@ -4310,6 +4459,7 @@
       const wasWork = k.work; k.work = false;   // 일하는 중은 아래의 '일터 자리에 서 있음'에서만 다시 켠다 (말 걸기·도망·추격·걷기 중엔 꺼진다)
       if (w.holdNpc === n.id) continue; // 나와 이야기하는 사람은 그 자리에 선다
       const near = dist(k.x, k.y, px, py) < 45;
+      { const q = near ? siteTurn(w, n) : null; if (k.site && q && k.site.haul && !q.haul) k.load = 2; if (!q || q.haul || (!k.path.length && k.work0)) k.load = 0; k.site = q; k.work0 = wasWork; }   /* 더미에서 돌아서면 자재를 메고 온다 */
       const goalKey = sx + "," + sy + (ix !== undefined ? ">" + ix + "," + iy + (fl ? "@" + fl : "") : "");
       // 이미 그 건물 안이면 안에서 걸어 자리를 옮긴다 (다른 층이면 계단까지 걸어가 층을 옮긴다)
       if (k.inside && ix !== undefined && k.bd === bid && k.goal !== goalKey) { k.goal = goalKey; k.tix = ix + 0.5; k.tiy = iy + 0.5; k.tf = fl || 0; }
@@ -4361,7 +4511,8 @@
         const d0 = dist(k.x, k.y, px, py), way = k.way && k.way[0];
         if (way) { stepToward(w, k, way[0], way[1], 3.2 * dt); if (dist(k.x, k.y, way[0], way[1]) < 0.1) k.way.shift(); }
         else { stepToward(w, k, px, py, 3.2 * dt); if (d0 >= 1.3 && d0 - dist(k.x, k.y, px, py) < dt) { k.way = findPath(w, k.x, k.y, px, py, 4000); if (!k.way || !k.way.length) k.seek = k.way = null; } }   /* 곧장 못 오면 돌아서 오고, 길이 없으면 다음에 다시 온다 */
-        if (k.seek && dist(k.x, k.y, px, py) < 1.3 && w.holdNpc === undefined) { const f = k.seek; k.seek = k.way = null; f(); }
+        if (k.seek && dist(k.x, k.y, px, py) < 1.3 && w.holdNpc === undefined && !(root.Play && root.Play.now)) {   /* 망치질 · 낚시 중이면 하던 동작이 끝날 때까지 옆에서 기다린다 */
+          const f = k.seek; k.seek = k.way = null; f(); }
         continue;
       }
       const enter = () => { k.inside = !!inside; k.bd = bid; k.tix = undefined; k.f = k.tf = fl || 0; if (ix !== undefined) { k.x = ix + 0.5; k.y = iy + 0.5; k.tix = k.x; k.tiy = k.y; } }; // 문에 닿으면 안쪽 자리로
@@ -4378,6 +4529,7 @@
         else { k.x += (nx - k.x) / d * sp; k.y += (ny - k.y) / d * sp; }
       } else if (!k.inside && workingNow(w, n) && outdoorWork(w, n)) {   // 밖이 일터인 자리: 옆을 보고 일한다 (그 밖의 사람은 아래에서 둘러보며 선다)
         if (!wasWork) { k.dir = sideDir(n); k.amble = null; }
+        if (k.site) { const [ax] = k.site.haul && k.site.s.pile ? k.site.s.pile : k.site.s.at; k.dir = ax + 0.5 < k.x ? "left" : "right"; }
         k.work = true;
       } else if (!k.inside && n.life && n.life.feast && fairLook(w, n)) {   /* 겨루는 자리: 서성이지 않고 상대나 과녁을 본다 */
         const [lx, ly, fy] = fairLook(w, n); k.amble = null; k.dir = faceOf(lx - k.x, (ly - k.y) * fy, k.dir);
@@ -5871,7 +6023,7 @@
       const bd = MAP.buildings[pl.b], ms = (e.missions || []).filter((m) => !m.done && m.type === "build" && m.town === pl.town && m.hid === bd.hid);
       for (const m of ms) {
         const lack = !m.started ? Object.entries(m.needs).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`) : [];
-        add({ id: "build:" + m.id, label: `${w.npcs[m.from].name}의 집 공사하기 (2시간)`, min: 0, e: 15, hint: `${m.desc} · ${m.got}/${m.work}시간${!m.started ? ` · 재료 ${Object.entries(m.needs).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(", ")}` : ""}`, ok: !lack.length, why: `재료가 부족하다: ${lack.join(", ")}` });
+        if (!m.started) add({ id: "build:" + m.id, label: "공사 시작하기", min: 0, e: 0, hint: `${m.desc} · 재료 ${Object.entries(m.needs).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(", ")}`, ok: !lack.length, why: `재료가 부족하다: ${lack.join(", ")}` });
       }
       const inv = inviteAt(w, bd), inside = insideBuilding(w) === bd;
       if (inv && inside) {
@@ -5889,7 +6041,7 @@
       if (!ms.length && !inv && !bi) add({ id: "locked", label: "남의 집이다", ok: false, why: p.job === "builder" ? "집주인에게 ‘고칠 데 없어요?’라고 물어 일을 받아 보자" : "문이 잠겨 있다" });
     }
     if (pl.kind === "guild") { const dv = devOf(w, pl.town), pj = dv.proj;   /* 마을 발전: 게시판의 공사 구인 (docs/TOWN_GROWTH.md 5) */
-      if (pj && pj.started) add({ id: "dev:work", label: `공사 일 · ${DEV_FAC[pj.fac].name} (2시간 · 보수 15)`, min: 120, e: 15, hint: `${devName(pj)} 공사 ${pj.got}/${pj.work}일`, ok: dv.worked !== w.day, why: "오늘은 이미 공사를 도왔다" }); }
+      if (pj && pj.started) add({ id: "dev:site", label: `공사장으로 가기 · ${DEV_FAC[pj.fac].st[pj.to - 1]}`, min: 0, e: 0, hint: `하루 보수 금화 ${Math.round(siteRate(siteOf(w, "dev:" + pl.town)) * PART)}닢` }); }
     if (pl.kind === "tailor") {   /* 재봉 가게 (docs/TAILOR.md 6): 재봉사가 아니면 제작 의뢰 */
       const t = tailorOf(w, pl.town), o = ordersOf(w).find((x) => x.town === pl.town);
       if (p.job !== "tailor") add({ id: "tailor:order", label: t ? `옷 맞추기 (금화 ${tailorPrice(t)})` : "옷 맞추기", min: 0, e: 0, hint: "모양 · 무늬 · 색을 골라 주문한다. 이틀 뒤에 완성된다", ok: !!t && !o, why: !t ? "재봉사가 없다" : "주문한 옷을 먼저 찾아야 한다" });
@@ -6059,7 +6211,7 @@
     if (id === "work") { const m = buildingMenu(w, pl).find((a) => a.work && a.work.sim === "shift"); if (m) id = m.id; } // 예전 이름 (자동 진행)
     const def = buildingMenu(w, pl).find((a) => a.id === id);
     if (id === "closet") return { win: "closet" };
-    if (id === "dev:work" && def && def.ok) return { text: devWork(w, pl.town).text };
+    if (id === "dev:site" && def && def.ok) return { text: "", site: "dev:" + pl.town };
     if (pl.kind === "stall" && id.startsWith("stall:") && def && def.ok) {
       const g = stallGoods(w, pl.town, pl.i).find((x) => x.id === id.slice(6)), src = g && w.towns[g.src];
       if (!g || !A.stockTake(src, g.id)) return { text: "방금 다 팔렸다." };
@@ -6085,7 +6237,7 @@
     if (id === "tailor:draw" && def) return { win: "design" };
     if (id === "tailor:pickup" && def && def.ok) { const d = pickupOutfit(w, pl.town); return d ? { text: `${jo(d.name, "을/를")} 받았다.`, win: "closet" } : { text: "아직 완성되지 않았다." }; }
     if (id.startsWith("craft:") && def && def.ok) return { text: craft(w, id.slice(6)) };
-    if (id.startsWith("build:") && def && def.ok) return { text: doBuildWork(w, +id.slice(6)) };
+    if (id.startsWith("build:") && def && def.ok) { const m = ext(w).missions.find((q) => q.id === +id.slice(6)), r = startBuildWork(w, m); return { text: r.text, site: r.ok ? `job:${m.town}:${m.id}` : null }; }
     if (id.startsWith("steal:") && def && def.ok) {
       const bd = MAP.buildings[pl.b], what = id.slice(6);
       if (what === "breakin") return { text: breakIn(w, bd) };
@@ -6457,6 +6609,7 @@
       const withN = together ? ` (${jo(fw.name, "과/와")})` : "";
       if (k.path && k.path.length && L.act !== "sleep") return { work: "일하러 가는 중", meal: "밥 먹으러 가는 중", play: "놀러 가는 중", social: "만나러 가는 중", shop: "장 보러 가는 중", pray: "기도하러 가는 중" }[L.act] || "걷는 중";
       if (L.act === "work" && n.job === "guard" && A.nightWatch(w, n)) return "야간 순찰 중";
+      if (L.act === "work" && siteKeyOf(w, n)) return "공사장에서 일하는 중";
       if (L.act === "work") return `${(JOBS[n.job] || {}).name || ""} 일하는 중`;
       if (L.feast) return `광장에서 ${A.LIFE_LABEL_FEAST}`;
       return (L.act === "meal" || L.act === "social" || L.act === "play" ? where : "") + A.LIFE_LABEL[L.act] + withN;
@@ -6559,8 +6712,8 @@
   }
 
   const G = { litBd, tiredAt, haveN, hashN, fairs, fairOpen, fairSeat, banditNews, holdFight, sendOff, startBout, roadStep, roadPerson, roadNear, boardCoach, rideFare, lifeState,
-    nationCloth, townNation, CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, mixShelf, mixOut, mixLook, mixDish, nameDish, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devWork, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, armyLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
-    ruined, wrecked, scorched, burntTown, heldTown, fires, fireGrow, fireAt, mending, burnOf, ruinFx, ruinList, shutWhy, garrison, garrisonCheck, BURN, warPosts, postGuards, armySpot, spotName, MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, doBuildWork, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
+    nationCloth, townNation, CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, mixShelf, mixOut, mixLook, mixDish, nameDish, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, armyLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, hearPrices, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, SIMS, registerSim, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    ruined, wrecked, scorched, burntTown, heldTown, fires, fireGrow, fireAt, mending, burnOf, ruinFx, ruinList, shutWhy, garrison, garrisonCheck, BURN, warPosts, postGuards, armySpot, spotName, MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, startBuildWork, siteOf, siteAt, siteHaul, siteBuild, siteRate, siteKeyOf, siteTurn, siteHour, buildSites, syncSites, siteCrew, startFix, spend, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, hireDawn, myShopHere, myShopDay,

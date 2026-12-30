@@ -1130,6 +1130,11 @@
           items.push({ d: bd.y + bd.h + 0.01, f: () => this.frontWall(b, bd, w) });
         } else items.push({ d: bd.y + bd.h - 0.05, f: () => this.building(b, w, bd) });
       }
+      for (const s of G.buildSites()) {   /* 공사 터: 솟는 것 · 자재 더미 · 날라 둔 토막 */
+        if (s.at[0] < x0 - 8 || s.at[0] > x1 + 8 || s.at[1] < y0 - 8 || s.at[1] > y1 + 8) continue;
+        items.push({ d: s.lot ? s.lot.y + s.lot.h - 0.05 : s.at[1] + 0.9, f: () => this.siteWork(b, w, s) });
+        if (PY && s.pile) items.push({ d: s.pile[1] + 0.9, f: () => PY.drawPile(this, b, w, s) }); if (PY && s.stand.length) items.push({ d: s.stand[s.stand.length - 1][1] + 0.65, f: () => PY.drawHeap(this, b, w, s) });
+      }
       this.ents = [];
       const marks = state.marks || new Set();
       for (const { n, k } of G.visibleNPCs(w)) {
@@ -1148,6 +1153,8 @@
         const seat = PY && !mv && PY.seated(w, n, k); if (seat) { const ax = seat.F.kind === "arm" && seat.i < 2 ? (k.dir === "left" ? -7 : k.dir === "right" ? 7 : 0) : 0; items.push({ d: k.y, f: () => { this.person(b, n, sx + ax, sy, k.dir, false, false, { pose: (seat.F.kind === "bow" || seat.F.kind === "arm") && seat.i < 2 && (k.dir === "left" || k.dir === "right") ? "raise0" : 0, held: "hand" }); PY.drawSeated(this, b, w, n, k, seat); } }); continue; }   /* 잔칫날 겨루는 사람 */
         const up = PY && !mv ? PY.hop(n, k) : 0; if (up) { items.push({ d: k.y, f: () => this.person(b, n, sx, sy - up, k.dir, false, false) }); continue; }   /* 가락에 들썩이는 구경꾼 */
         if (PY && !mv && PY.angling(n, k)) { items.push({ d: k.y, f: () => { this.person(b, n, sx, sy, k.dir, false, false, { pose: k.dir === "left" || k.dir === "right" ? "raise0" : 0 }); PY.drawAngler(this, b, n, k); } }); continue; }
+        if (PY && k.site && !k.inside && !k.fight && !k.flee && (k.load || (k.work && !mv))) { const S = G.siteOf(w, k.site.s.key), at = k.work && !mv, st = !at ? undefined : k.site.haul ? { pose: "crouch0" } : { work: true, task: ["ham", "hammer"] };   /* 공사 터의 일꾼: 더미에서 허리를 숙이고, 메고 오고, 망치질한다 */
+          items.push({ d: k.y, f: () => { const load = () => { if (!at && k.load && S) PY.drawHeld(b, sx, sy, k.dir, k.load, S.stone, Math.sin(this.t * 9 + n.id) * 0.12); }; if (k.dir === "up") load(); this.person(b, n, sx, sy, k.dir, mv, false, st); if (k.dir !== "up") load(); } }); continue; }
         items.push({ d: k.y, f: () => this.person(b, n, sx, sy, k.dir, mv || k.fight, false, k.work && !mv && !k.fight ? { work: true } : mv && (k.flee > 0 || k.exit || k.chase || k.fight) ? { running: true } : undefined) });
       }
       if (PY) for (const F of G.fairs(w)) if (F.x > x0 - 3 && F.x < x1 + 3 && F.y > y0 - 3 && F.y < y1 + 4) items.push({ d: F.y + (F.kind === "bow" ? 0.7 : 0.4), f: () => PY.drawProp(this, b, w, F) });   /* 과녁 · 통 · 걸상 · 상 */
@@ -1342,6 +1349,7 @@
         this.playerBuf = [sx, sy];
         const PP = PY && PY.pose();
         if (PP) { const me = () => this.person(b, p, sx + (PP.ox || 0), sy, PP.dir, false, true, { ...state, ...PP }), rod = () => PY.drawTop(this, b, w); items.push({ d: w.ppos.y, f: PP.dir === "up" ? () => { rod(); me(); } : () => { me(); rod(); } }); }
+        else if (PY && PY.load) { const LD = PY.load; items.push({ d: w.ppos.y, f: () => { const load = () => { PY.drawHeld(b, sx, sy, e.facing, LD.n, LD.stone, LD.wob); PY.drawTop(this, b, w); }; if (e.facing === "up") load(); this.person(b, p, sx, sy, e.facing, state.walking, true, { ...state, held: "hand", flash: G.meFlash > 0 && G.flashOn !== false }); if (e.facing !== "up") load(); } }); }
         else items.push({ d: w.ppos.y, f: () => this.person(b, p, sx, sy, e.facing, state.walking, true, { ...state, held: (e.hot || [])[e.sel || 0] || "hand", flash: G.meFlash > 0 && G.flashOn !== false }) });
       } else this.playerBuf = null;
       items.sort((a, c) => a.d - c.d);
@@ -1491,7 +1499,8 @@
       }
       for (const [town, c] of Object.entries(MAP.creeks || {})) {   /* 냇물 건너는 자리: 다리 단계 그림 (1 징검돌 · 2 나무다리 · 3 돌다리) */
         if (c.x0 === undefined || c.x1 < x0 - 6 || c.x0 > x1 + 6 || c.y < y0 - 6 || c.y > y1 + 6) continue;
-        const lv = G.bridgeLevelAt(w, town), im = devImg(lv >= 3 ? "xbridge3" : lv >= 2 ? "xbridge2" : "xstones"); if (!im) continue;
+        const BS = G.buildSites().find((q) => q.fac === "bridge" && q.town === town), BK2 = BS && G.siteOf(w, BS.key); for (const [lv, part] of BK2 ? [[G.bridgeLevelAt(w, town), 0], [BS.to, BK2.k]] : [[G.bridgeLevelAt(w, town), 0]]) {   /* 짓는 중이면 다음 단계 다리를 놓은 데까지만 겹쳐 그린다 */
+        const im = devImg(lv >= 3 ? "xbridge3" : lv >= 2 ? "xbridge2" : "xstones"); if (!im) continue;
         const [sx] = this.toBuf((c.x0 + c.x1 + 1) / 2, c.y), [, bandT] = this.toBuf(c.x0, c.r0 ?? c.y), [, bandB] = this.toBuf(c.x0, (c.r1 ?? c.y + 1) + 1), dw = im.width / RES, dh = im.height / RES, mid = (bandT + bandB) / 2;   /* 둑의 길 띠(r0~r1)에 맞춘다 */
         if (lv < 2) {   /* 징검돌: 물 칸마다 하나씩, 아랫단은 물에 잠기고 물살 테두리 */
           const SEG = [[0, 37], [44, 38], [89, 39], [135, 38]], sub = 0.58;
@@ -1512,11 +1521,12 @@
           const tx = c.x0 + Math.floor(((ex0 + ex1) / 2 - bxRow) / TS), ty = c.y + Math.floor((ey - 0.5 - syRow) / TS), tt = RGT(tx, ty);
           return { ex0, ex1, ey, wet: tt === T.WATER || tt === T.DEEP || tt === T.BRIDGE };
         });
-        for (const f of feet) if (!f.wet) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse((f.ex0 + f.ex1) / 2 + 1, f.ey, (f.ex1 - f.ex0) / 2 + 2, 1.6, 0, 0, Math.PI * 2); b.fill(); }
+        if (!part) for (const f of feet) if (!f.wet) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse((f.ex0 + f.ex1) / 2 + 1, f.ey, (f.ex1 - f.ex0) / 2 + 2, 1.6, 0, 0, Math.PI * 2); b.fill(); }
+        if (part) { for (let y = 0, i = 0; y < im.height; y += 8, i++) { const cw = Math.max(0, Math.min(im.width, Math.round(im.width * part) + (part < 1 ? (i % 2 ? 8 : 0) + (i * 5) % 7 : 0))), x1 = BS.side > 0 ? 0 : im.width - cw, h2 = Math.min(8, im.height - y); if (cw > 0) b.drawImage(im, x1, y, cw, h2, left + x1 / RES, top + y / RES, cw / RES, h2 / RES); } continue; }   /* 끝은 벽돌 · 널 이가 엇갈린 채로 */
         b.drawImage(im, left, top, dw, dh);
         const fl = Math.floor(this.t * 2) % 2 ? 0.5 : 0;
         for (const f of feet) if (f.wet) { b.fillStyle = "rgba(20,50,90,0.35)"; b.fillRect(f.ex0, f.ey - 1, f.ex1 - f.ex0, 1); b.fillStyle = C.foam; b.fillRect(f.ex0 - 1 + fl, f.ey - 1.5, f.ex1 - f.ex0 + 1.5, 0.5); }   /* 물에 선 기둥: 물살 테두리 */
-      }
+      } }
     }
     ground(b, w, x, y, pal, e) {
       const t = RGT(x, y), [sx, sy] = this.toBuf(x, y), v = hash(x, y);
@@ -1559,6 +1569,7 @@
       }
     }
     object(b, w, x, y, o, pal) {
+      if (!this.oldOnly && (o === O.SITE || (o >= O.WELL && o <= O.STONEWV)) && G.buildSites().some((q) => q.kind === "dev" && q.fac !== "bridge" && q.at[0] === x && q.at[1] === y)) return;   /* 짓는 중인 칸은 siteWork가 그린다 */
       const [sx, sy] = this.toBuf(x, y), cx = sx + 8, by = sy + 14, v = hash(x, y);
       const sh = (r) => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by, r, r * 0.35, 0, 0, Math.PI * 2); b.fill(); };
       const blob = (c, ox, oy, r) => { b.fillStyle = c; b.beginPath(); b.arc(cx + ox, by + oy, r, 0, Math.PI * 2); b.fill(); };
@@ -1782,7 +1793,12 @@
       bd._signAt = [sx + W / 2, top - 4];
       const p = w.player;
       if (bd.kind === "inn" && p && p.home === bd.town) { b.fillStyle = "#26180f"; b.fillRect(sx + W / 2 - 3, top - 9, 6, 6); b.fillStyle = "#ffd75a"; b.fillRect(sx + W / 2 - 2, top - 8, 4, 4); }
-      if (sty.scaffold || mend !== null) this.scaffold(b, sx, sy + H, W, sy + H - top);
+      const fx = gone ? null : G.buildSites().find((q) => (q.kind === "job" || q.kind === "fix") && q.town === bd.town && q.lot.hid === bd.hid && bd.kind === "house"), FS = fx && G.siteOf(w, fx.key);
+      if (FS) {
+        const J = FS.src, m = J.kind === "expand" ? J.mod : null, nb = m ? { ...bd, w: bd.w + (m.dw || 0) } : bd, s2 = buildingSprite(w, nb, m ? sty : { ...sty, [J.kind + "Key"]: J.style }), pic = s2.full || s2.c, d = s2.full ? RES : 1, h = pic.height / d, up = Math.round(h * FS.k * RES) / RES, x2 = sx + (m ? (m.dx || 0) * TS : 0);
+        if (up > 0) { b.save(); b.beginPath(); b.rect(x2 - 30, sy + H - s2.ay + h - up, pic.width / d + 60, up); b.clip(); b.drawImage(pic, x2 - s2.ax, sy + H - s2.ay, pic.width / d, h); b.restore(); }
+      }
+      if (sty.scaffold || mend !== null || FS) this.scaffold(b, sx, sy + H, W, sy + H - top);
       if (gone || (w.towns[bd.town] || {}).fallen) return;   /* 사람이 없는 집: 굴뚝 연기도 작업대도 없다 */
       const ex = G.ext(w);
       if ((BKIND[bd.kind] || {}).chimney) {   // 그림에 굴뚝이 있으면 그 꼭대기에서, 없으면 연기도 없다
@@ -1796,6 +1812,21 @@
         b.fillStyle = "#7a5230"; b.fillRect(wx + 1, wy + 4, 2, 6); b.fillRect(wx + 11, wy + 4, 2, 6);
         b.fillStyle = "#9aa0a8"; b.fillRect(wx + 3, wy - 2, 4, 2); b.fillStyle = "#8a6a3a"; b.fillRect(wx + 9, wy - 3, 1, 3);
       }
+    }
+    /** 짓는 중인 것: 땅에서부터 지은 만큼 올라온다. 고쳐 짓는 것이면 아직 안 고친 윗부분은 예전 모습 그대로 */
+    siteWork(b, w, s) {
+      const S = G.siteOf(w, s.key); if (!S || s.fac === "bridge") return; const cut = (x0, y0, w0, h0, f) => { if (h0 <= 0) return; b.save(); b.beginPath(); b.rect(x0, y0, w0, h0); b.clip(); f(); b.restore(); }, rise = (x0, y0, w0, h0, f) => { if (h0 <= 0) return; b.save(); b.beginPath(); for (let i = 0; i * 4 < w0; i++) { const d = S.k >= 1 ? 0 : Math.min(h0, [0, 2, 1, 3, 0.5, 2.5][i % 6]); b.rect(x0 + i * 4, y0 + d, 4, h0 - d); } b.clip(); f(); b.restore(); };   /* rise: 윗선이 들쭉날쭉한 채로 올라온다 */
+      if (s.kind === "house") {
+        const L = s.lot, bd = { id: -1, town: s.town, kind: "house", name: "", x: L.x, y: L.y, w: L.w, h: L.h, hid: L.hid, door: [L.x + Math.floor(L.w / 2), L.y + L.h] }, [sx, sy] = this.toBuf(L.x, L.y), W = L.w * TS, by = sy + L.h * TS, sp = buildingSprite(w, bd, G.styleOf(w, bd)), pic = sp.full || sp.c, d = sp.full ? RES : 1, h = pic.height / d, up = Math.round(h * S.k * RES) / RES;
+        b.fillStyle = "#2e2119"; b.fillRect(sx - 1, by - 9, W + 2, 10); b.fillStyle = "#8a6a44"; b.fillRect(sx, by - 8, W, 8); b.fillStyle = "#a98556"; b.fillRect(sx, by - 8, W, 1.5); b.fillStyle = "#6e5234"; for (let i = 0; i < W; i += 7) b.fillRect(sx + i + (i % 3), by - 4 + (i % 2), 3, 0.5);   /* 다져 놓은 집터 */
+        rise(sx - 20, by - sp.ay + h - up, W + 40, up, () => b.drawImage(pic, sx - sp.ax, by - sp.ay, pic.width / d, h)); this.scaffold(b, sx, by, W, Math.max(30, sp.ay)); return;
+      }
+      if (s.kind !== "dev") return;
+      const [x, y] = s.at, [sx, sy] = this.toBuf(x, y), cx = sx + 8, by = sy + 14, k = Math.max(0, Math.min(1, S.k * s.n - s.i)), old = MAP.obj[MAP.I(x, y)], im = devImg(DEV_OBJ()[s.o]), H = s.fac === "wall" ? 28 : im ? im.height / RES : 30, up = Math.round(H * k * RES) / RES, line = by + 2 - up;
+      if (old && old !== O.SITE && old !== s.o) { this.oldOnly = true; cut(cx - 40, by - 70, 80, line - by + 70, () => this.object(b, w, x, y, old)); this.oldOnly = false; }
+      if (s.fac === "wall") rise(cx - 9, line, 18, up + 2, () => this.townWall(b, w, x, y, s.o, cx, by));
+      else { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 14, 3, 0, 0, Math.PI * 2); b.fill(); if (im) rise(cx - 40, line, 80, up, () => b.drawImage(im, Math.round((cx - im.width / RES / 2) * RES) / RES, by + 2 - H, im.width / RES, H)); }
+      const W = s.fac === "wall" ? 14 : im ? Math.min(34, im.width / RES) : 24; this.scaffold(b, cx - W / 2, by + 2, W, s.fac === "wall" ? 30 : H + 4);
     }
     /** 비계: 통나무 기둥 · 널 발판 · 사다리 (집 공사와 무너진 집 고치기) */
     scaffold(b, sx, by, W, h) {
@@ -2391,10 +2422,10 @@
         }
         if (state && state.work && !moving && !L.kid && (dir === "left" || dir === "right") && MQ32W()) {   // 일하는 몸짓 (자연스러운 숨고르기 포함)
           let pr = LAMPC.get(L.key); if (pr === undefined) { pr = (look32(n, L) || {}).prop || null; LAMPC.set(L.key, pr); }
-          const wm = WORK_MOTION(n.job, pr);
+          const wm = state.task || WORK_MOTION(n.job, pr);
           if (wm && !HP.workPaused) { frame = workFrame(wm[0], HP.workT); if (frame) L = { ...L, workProp: wm[1], pot: !!wm[2], key: L.key + "|w" + wm[1] + (wm[2] ? "p" : "") }; }
         }
-        if (state && state.pose && MQ32W()) frame = state.pose;   /* 주저앉은 사람 */
+        if (state && state.pose && MQ32W()) { frame = state.pose; if (state.prop !== undefined) L = { ...L, workProp: state.prop, key: L.key + "|p" + state.prop }; }   /* 주저앉은 사람 */
         let spr = person32(n, L, pDir || "down", frame);
         if (frame === 0 && HP.mod !== "base") spr = humanVariant(spr, HP.mod);
         const sc = (L.kid ? 0.75 : 1) * ((state && state.scale) || 1); ht = Math.round(24 * sc);   /* scale: 관문 대장처럼 큰 몸 */

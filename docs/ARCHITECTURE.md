@@ -9,7 +9,7 @@ pack-*.js  ─ (extend)     추가 콘텐츠 팩 (pack-jeweler.js = 세공사. p
 game.js    ─ Game        타일 지도·이동·충돌·아이템·만들기·농사·사냥·건물 메뉴·범죄·공사·도감·업무 마무리
 sims.js    ─ Sims        업무 조작 화면: 조작 부품(손)과 단계 진행기
 story.js   ─ Story       대화 선택지·미션·신문·에피소드
-play.js    ─ Play        지도 위에서 하는 놀이: 낚시와 잔칫날 겨루기 (조작·판정·그리기. 게이지는 `drawGauge`, 날씨와 밤 빛깔 위에 그린다)
+play.js    ─ Play        지도 위에서 하는 놀이: 낚시, 잔칫날 겨루기, 공사 (조작·판정·그리기. 게이지는 `drawGauge`, 날씨와 밤 빛깔 위에 그린다)
 test.js    ─ AsteriaTest 시나리오 테스트 (세계 복사본에서 실행)
 art16.js   ─ Art16       도트 키트 (art/ 폴더를 bundle_art.py로 묶은 것)
 sprites16.js ─ Spr16     작은 그림 (작물·동물·들풀·소품)
@@ -29,7 +29,7 @@ ui.js      ─ (화면 전체) HUD·창·대화·제목 화면·저장 칸·터�
 - 다니러 가기: `n.going{to, kind: move|visit|home, why}`(떠나려는 길) → `depart`(마차 기다리기 `w.waiting` 또는 걷기 trip `walk`) → `land`(닿음). 머무는 중은 `n.away{at, until, why, host}`(사는 마을 `n.town`은 그대로, `residents`에서 빠짐). 지금 있는 곳은 `locOf(n)`. 아침 7시 `visitDay`가 까닭(see·shop·heal·tour)을 정하고 돌아올 사람을 보낸다. 화면 자리는 game.js `awaySpot`.
 - 생애 주기(engine `lifeCourse`, 하루 끝 `upkeep` 다음): 병·다침 `n.ill{id: cold|fever|hurt|frail, since, until}`(표 `ILLS`, 걸리기 `fallIll`, 치료 `treat`), 늙음 `lifeFrac(n)`·`isElder`·`healthCap`(회복할 수 있는 체력의 끝), 일을 놓음 `n.retired`(날짜), 밥값을 식구가 댐 `supportFor`, 슬픔 `n.grief{of, until, len}`(`mourn`), 유산 `estate`(금화·소지품 → 배우자, 없으면 자녀), 아이가 부모 일을 거듦(삶의 층 할 일 `help`, 거든 시간 `n.helped{job: 시간}` → 어른이 될 때 그 일을 이을 가능성). 앓는 사람은 `planHour`에서 쉬기만 하고, 약속·길 나서기(`visitDay`·`haulHour`)도 건너뛴다
 - 혼례·장례 `w.rites[{id, kind: wedding|funeral, town, day, hour, a, b, place, text, state, far}]`(`planWedding`·`planFuneral`·`riteDay`·`riteNow`), 풍습 표 `CONTENT.rites`(종족 id → {wedding, funeral}, `byValue`: 문화 가치별). 그 시간엔 삶의 층 할 일 `rite`. 먼 가족은 `going.why = "rite"`로 다니러 온다
-- 새 집 `t.extra[hid]`·공사 `t.build{hid, by, done, need, pot}`(engine `townBuild`·`finishHouse`, 목수는 `settleWork`에서 `buildWork`), 자리 표 game.js `EXTRA_HOUSES`·`houseSlots`(지형으로 정함). 집 번호 목록은 `hidsOf`
+- 새 집 `t.extra[hid]`·공사 `t.build{hid, by, done, need, pot}`(engine `townBuild`·`finishHouse`, 짓기는 game.js 공사 터 `siteHour`·`siteHaul`·`siteBuild`, docs/TOWN_GROWTH.md 5), 자리 표 game.js `EXTRA_HOUSES`·`houseSlots`(지형으로 정함). 집 번호 목록은 `hidsOf`
 - 전쟁: 마왕 `w.war.lord{greed, cruelty, cunning, pride}`, 마계 `w.realm.wealth`, 왕 `w.nations[id].ruler`(`ensureRulers`), 왕들 기질 `kingsMood`. 평화 중 `peaceDay`(마계 흉년·도발·공물·개전), 전쟁 중 `warDay`(휴전·화친·전선·약탈, 시작한 날 `w.war.since`), 멎음 `endWar`, 마탑 결계 `wardOf`·`wardWill`(지난 철 세금 `n.wardPay`), 함락 `fall`(피난 `n.fled`)·되찾음 `liberate`
 - 전쟁이 생활에 닿는 일(docs/FIGHT_LAYOUT.md 11장 5단계): 나라끼리 전쟁 `w.natWar{a, b, town, from, front, at}`(`at` = 쳐들어간 쪽이 쥔 초소 수, 자리는 game.js `warPosts`), 끝난 전쟁 `w.natWarHist`(불탄 자리), 군량 `w.war.sup{군대: 몫}`(군대 = `camp` 또는 나라 id)와 상자 `t.crate{to, from, at, goods, day, fee}`(`supplyDay`·`crateHour`·`dropCrate`), 다친 병사 돌봄 `n.ill.nursed`(`nurse`·`careDay`), 군장(저장 없이 game.js `armyLook`이 그때그때), 피난 `n.away.why = "refuge"`(`flee`)
 - 배움 `school`(글방, `teacherIn`·`schoolSubject`·`schoolP`), 견습 `n.apprentice{master, since, until}`. 소문 말투 story.js `speak(w, n, text, how)`

@@ -336,7 +336,19 @@ function playIn() {
   const [x, y] = playAim(); return x === undefined ? null : { x, y };
 }
 /** 놀이 중에 세상을 눌렀다. 놀이가 받으면 true, 자리를 뜨려는 것(딴 땅을 누름)이면 false */
-function playTap(x, y) { const P = Play.now; if (!P) return false; if (P.F) { const F = P.F, near = Math.hypot(x - F.x - 0.5, y - F.y) < 2.4 || (F.kind === "bow" && x > W.ppos.x && x < F.x + 2 && Math.abs(y - F.y) < 2.5); if (P.over || !(P.on || near)) return false; Play.press(W, true); return true; } if (["ready", "wait", "back"].includes(P.ph) && !(P.bite > 0) && !Play.wet(x, y)) return false; return Play.press(W, true, x, y); }
+function playTap(x, y) { const P = Play.now; if (!P) return false; if (P.kind === "build") { const h = G.siteAt(W, x, y, 0.3); if (!(h && h.s.key === P.key && (h.what === "pile") === (P.ph === "lift")) && Math.hypot(x - W.ppos.x, y - W.ppos.y + 0.6) > 1.6) return false; Play.press(W, true); return true; } if (P.F) { const F = P.F, near = Math.hypot(x - F.x - 0.5, y - F.y) < 2.4 || (F.kind === "bow" && x > W.ppos.x && x < F.x + 2 && Math.abs(y - F.y) < 2.5); if (P.over || !(P.on || near)) return false; Play.press(W, true); return true; } if (["ready", "wait", "back"].includes(P.ph) && !(P.bite > 0) && !Play.wet(x, y)) return false; return Play.press(W, true, x, y); }
+/** 공사 터 (game.js 공사 터 · play.js site). 더미를 누르면 가서 들고, 터를 누르면 가서 내려놓고 짓는다. 누르고 있으면 닿자마자 이어진다 */
+function siteGo(h) {
+  const { s, what } = h, near = what === "pile" ? [s.pile[0] + 1, s.pile[1] + 0.6, 1.7] : null, run = () => {
+    const r = Play.site(W, s, what, lHold || actKeyHeld || padHeld); if (r === true || r === "none") { renderHud(); return; }
+    toast({ tired: "기력이 부족하다.", full: "더 들 수 없다.", empty: "남은 자재가 없다.", bare: "자재를 더 가져와야 한다." }[r]); };
+  const P = W.ppos; if (near) { if (Math.hypot(near[0] - P.x, near[1] - P.y) < near[2]) return run(); const at = [[0, 1], [1, 1], [-1, 0], [2, 0]].map(([a, b]) => [s.pile[0] + a, s.pile[1] + b]).filter(([x, y]) => G.walkable(W, x, y)).sort((a, b) => Math.hypot(a[0] + 0.5 - P.x, a[1] + 0.5 - P.y) - Math.hypot(b[0] + 0.5 - P.x, b[1] + 0.5 - P.y))[0]; if (at) walkTo(at[0], at[1], run, true); return; }
+  const spot = s.stand.slice(0, Math.max(1, s.stand.length - 1)), free = spot.filter(([x, y]) => ![...G.walkers.values()].some((k) => !k.inside && Math.hypot(k.x - x - 0.5, k.y - y - 0.5) < 0.8)), far = (a) => Math.hypot(a[0] + 0.5 - P.x, a[1] + 0.5 - P.y) + (a[1] < s.at[1] ? 6 : 0), at = (free.length ? free : spot).sort((a, b) => far(a) - far(b))[0];   /* 짓는 것에 가리지 않게 앞쪽부터 */ if (!at) return; if (Math.hypot(at[0] + 0.5 - P.x, at[1] + 0.5 - P.y) < 0.9) run(); else walkTo(at[0], at[1], run, true);
+}
+const siteWord = (h) => (h.what === "pile" ? "자재 들기" : Play.load ? "내려놓기" : "공사하기");
+const siteTop = (h) => (h.what === "pile" ? [h.s.pile[0] + 1, h.s.pile[1] + 0.9, 26] : h.s.lot ? [h.s.lot.x + h.s.lot.w / 2, h.s.lot.y + h.s.lot.h, 60] : [h.s.at[0] + 0.5, h.s.at[1] + 0.9, 38]);
+/** 메뉴 · 표지판에서 공사장으로: 그 마을에 있으면 자재 더미까지 걸어간다 */
+function siteWalk(key) { const s = G.buildSites().find((q) => q.key === key); if (s) siteGo({ s, what: s.pile && !Play.load ? "pile" : "work" }); }
 /** 잔칫날 광장의 겨루기 (game.js fairs · play.js). 소품을 누르면 그 자리에 가서 선다 */
 const fairHit = (x, y) => G.fairs(W).find((F) => Math.abs(x - F.x - 0.5) < (F.kind === "bow" ? 0.7 : 0.6) && y > F.y - (F.kind === "bow" ? 1 : 0.5) && y < F.y + 1) || null;
 function fairGo(F) {
@@ -403,6 +415,8 @@ function actionAt() {
   const fm = item === "hand" && (e.farm || {})[tx + "," + ty];
   if (fm && fm.crop && (fm.crop.dead || (G.CROPS[fm.crop.type] && fm.crop.g >= G.CROPS[fm.crop.type].days)))
     return { label: fm.crop.dead ? "뽑기" : "수확", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 16] };
+  { let h = !inHouse && (G.siteAt(W, tx + 0.5, ty + 0.5, 0.15) || G.siteAt(W, W.ppos.x, W.ppos.y, 0.7)); if (h && h.what === "pile" && Play.load && Play.full(W)) h = { s: h.s, what: "work" };   /* 더 들 수 없으면 터로 */
+    if (h && !Play.now) return { label: siteWord(h), hold: true, run: () => siteGo(h), at: siteTop(h) }; }
   if (Play.now || fishFront(true)) return { label: "낚시", hold: true, run: () => (Play.now ? Play.press(W, true) : fishFront()), at: Play.now ? null : [tx + 0.5, ty + 0.5, 10] };
   const dvT = G.devSignAt(W, tx, ty);   /* 공사 표지판: 읽기 (docs/TOWN_GROWTH.md 4) */
   if (dvT) return { label: "읽기", run: () => { devTown = dvT; openWin("dev"); }, at: [tx + 0.5, ty + 0.5, 24] };
@@ -416,6 +430,7 @@ function actionAt() {
   if (plB && G.canEnter(W, plB)) return { label: "들어가기", run: () => walkTo(plB.door[0], plB.y + plB.h - 1, null, true), at: [tx + 0.5, ty + 0.5, 14] };
   if (pl) return { label: inB ? "이용하기" : pl.kind === "fields" ? "밭 보기" : `${pl.name || "들어가기"}`, run: () => openMenu(pl), at: [tx + 0.5, ty + 0.5, 14] };
   if (item === "can" && G.canSource(W, tx, ty) && !(G.ext(W).farm || {})[tx + "," + ty]) return { label: "물 채우기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 14] };   /* 물가 · 우물 · 분수 (docs/TOWN_GROWTH.md 13) */
+  if (Play.load) { const s = G.buildSites().find((q) => q.key === Play.load.key); if (s) return { label: "내려놓기", run: () => siteGo({ s, what: "work" }) }; }   /* 자재를 들고 있으면 단추 하나로 터까지 간다 */
   return { label: TOOL_WORD[item] || (it.weapon ? "휘두르기" : it.seed ? "심기" : it.food || it.energy ? "먹기" : "쓰기"), run: () => useTool(tx, ty) };
 }
 /** 길에서 만난 사람 · 떨어진 꾸러미 (story.js roadTalk) */
@@ -427,6 +442,7 @@ function interactFront() { didCard("act"); actionAt().run(); }
 /** 휴대폰 큰 단추가 할 일 (docs/UI_HUD_V2.md 3): 싸움 중 → 공격 · 앞의 사람·문·일터·작물 → 그 일 · 곁에 덤비는 것 → 공격 · 그 밖 → 든 도구 쓰기 */
 function padAction() {
   if (Play.now && Play.now.F) return { label: { bow: "당기기", arm: "힘주기", song: "연주" }[Play.now.kind] || "관람", hold: true, run: () => Play.press(W, true) };
+  if (Play.now && Play.now.kind === "build") return { label: Play.now.ph === "lift" ? "들기" : Play.now.stone ? "놓기" : "망치질", hold: true, run: () => Play.press(W, true) };
   if (Play.now) return { label: ["wait", "fight", "thrash"].includes(Play.now.ph) ? "당기기" : "던지기", hold: true, run: () => Play.press(W, true) };
   if (G.fight && !G.fight.done) return G.fightRepair(W, true) ? { label: "고치기", run: () => G.fightRepair(W) } : { label: "공격", run: () => fightKey("f") };
   const a = actionAt(), [fx, fy] = G.facingTile(W), e = G.ext(W);
@@ -663,6 +679,7 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     if (D.herd || a.out) return { label: a.out && !a.lead && !a.carry ? (a.type === "chicken" ? "안기" : "목줄 걸기") : "쓰다듬기", at: [a.x, a.y, 18], run: () => goDo(a.x, a.y, 1.5, actFacing(Math.floor(a.x), Math.floor(a.y))) };
     return { label: tool && tool.weapon ? "공격" : "잡기", at: [a.x, a.y, 18], run: () => goDo(a.x, a.y, 1.6, () => useTool(Math.floor(a.x), Math.floor(a.y))) };
   }
+  { const h = G.insideBuilding(W) ? null : G.siteAt(W, wx, wy); if (h && !(hit && hit.building && h.s.kind !== "job")) return { snap: true, label: siteWord(h), at: siteTop(h), run: () => siteGo(h) }; }
   const st = G.stationPlaces(W).find((q) => q.x === tx && (q.y === ty || q.y - 1 === ty));
   if (st) return { snap: true, label: st.name || "이용하기", at: [st.x + 0.5, st.y + 0.5, 26], run: () => goDo(st.x + 0.5, st.y + 1.5, 1.6, () => openMenu(st), [st.x, st.y]) };
   const inB = G.insideBuilding(W);
@@ -753,6 +770,7 @@ function onWorldClick({ wx, wy, tx, ty, hit, right }) {
     return;
   }
   if (hit && hit.animal) { const a = hit.animal; if (reach(a.x, a.y) < 1.7) useTool(Math.floor(a.x), Math.floor(a.y)); else walkTo(a.x, a.y); return; }
+  { const h = G.insideBuilding(W) ? null : G.siteAt(W, wx, wy); if (h && !(hit && hit.building && h.s.kind !== "job")) { siteGo(h); return; } }
   const st = G.stationPlaces(W).find((p) => p.x === tx && (p.y === ty || p.y - 1 === ty));
   if (st) { if (reach(st.x + 0.5, st.y + 0.5) < 1.6) openMenu(st); else walkTo(st.x, st.y + 1, () => openMenu(st)); return; }
   const inB = G.insideBuilding(W);
@@ -1152,6 +1170,7 @@ function renderMenu() {
       if (r.win) { if (r.text) toast(r.text, "good"); if (r.win === "order") ord.town = pl.town; if (r.win === "design") edS = null; closeMenu(); openWin(r.win, r.arg); return; }   /* 재봉 가게 의뢰서 · 옷장 */
       if (r.report) { bmenu.pick = "report"; renderMenu(); return; }
       if (r.jobmake) { const J = A.JOBS[p.job]; jmDraft = G.jobDraft(W, J && J.creator === p.id ? p.job : null); closeMenu(); openWin("jobmake"); return; }
+      if (r.site) { closeMenu(); if (r.text) toast(r.text); renderAll(); siteWalk(r.site); return; }   /* 공사장으로 */
       if (r.round) { closeMenu(); toast(r.text, "good"); renderAll(); return; } // 현장 돌기 시작: 메뉴를 닫고 길 안내를 따라 걷는다
       if (r.sim) { if (r.text) line(r.text); bmenu.pick = "sim"; bmenu.sim = r.sim; bmenu.result = null; renderMenu(); return; }
       if (r.talk !== undefined) { const id = r.talk; closeMenu(); toast(r.text); openTalk(id); return; } // 노크: 문을 열고 나온 사람과 이야기
@@ -1618,12 +1637,13 @@ function winDev() {
   const left = [];   /* 제목 없이: 이 마을의 지금 공사 (수첩 '세계' 장의 '발전' 탭) */
   if (p) {
     left.push(h("div", { class: "devrow" }, window.drawDevIcon(p.fac, p.to, 72), h("div", { class: "devinfo" }, h("b", { class: "devname" }, `${tw.name} · ${G.devName(p)}`),
-      h("div", { class: "devline" }, h("b", null, "모금액"), devBar(p.fund, p.need, p.started ? "#4f7a3a" : "#c99a3a"), h("span", null, p.started ? "모금 완료" : `${p.fund} / ${p.need}닢`)),
-      h("div", { class: "devline" }, h("b", null, "공사"), devBar(p.got, p.work, "#6a8ac0"), h("span", null, p.started ? `${p.got} / ${p.work}일` : "모금 후 시작")))));
+      h("div", { class: "devline" }, h("b", null, "모금액"), devBar(p.fund, p.need, p.started ? "#4f7a3a" : "#c99a3a"), h("span", null, p.started ? "모금 완료" : `${Math.floor(p.fund)} / ${p.need}닢`)),
+      h("div", { class: "devline" }, h("b", null, "공사"), devBar(p.got, p.work, "#6a8ac0"), h("span", null, p.started ? `${Math.floor(p.got / p.work * 100)}%` : "모금 후 시작")))));
+    { const nm = (id) => (W.npcs[id] ? W.npcs[id].name : ""), top = (o, k) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, k).map(([id]) => nm(id)).filter(Boolean).join(" · "), crew = p.started ? G.siteCrew(W, town).map(nm).filter(Boolean).join(" · ") : "", gave = top(p.by, 3);
+      left.push(h("div", { class: "devline" }, h("b", null, p.started ? "일꾼" : "기부자"), h("span", null, (p.started ? crew : gave) || "없음"), null)); }
     left.push(h("div", { class: "mgbtns" },
-      h("button", { class: "wbtn", type: "button", disabled: p.started || W.player.gold < 1, onclick: () => { const r = G.devDonate(W, town, 10); toast(r.text, r.ok ? "good" : undefined); renderWin(); renderHud(); } }, "기부 (10닢)"),
-      h("button", { class: "wbtn gold", type: "button", disabled: !p.started || d.worked === W.day, onclick: () => { const r = G.devWork(W, town); toast(r.text, r.ok ? "good" : undefined); renderWin(); renderHud(); } }, "공사 돕기 (2시간)")));
-    left.push(h("p", { class: "small muted" }, p.started ? "길드 게시판에서도 공사 일을 받을 수 있어요." : "주민들도 매일 조금씩 모아요."));
+      p.started ? null : h("button", { class: "wbtn", type: "button", disabled: W.player.gold < 1, onclick: () => { const r = G.devDonate(W, town, 10); toast(r.text, r.ok ? "good" : undefined); renderWin(); renderHud(); } }, "기부 (10닢)"),
+      p.started ? h("button", { class: "wbtn gold", type: "button", disabled: G.townAt(W.ppos.x, W.ppos.y) !== town, onclick: () => { closeWin(); siteWalk("dev:" + town); } }, "공사장으로 가기") : null));
   } else left.push(h("p", { class: "faint" }, "모든 시설이 완공됐어요."));
   const right = [h("div", { class: "devgrid" }, ...Object.keys(F).map((f) => h("div", { class: "devfac" + (f === "bridge" && !(G.MAP.creeks || {})[town] ? " none" : "") }, h("b", null, F[f].name, f === "bridge" && !(G.MAP.creeks || {})[town] ? h("small", null, " 냇물 없음") : null),
     ...[1, 2, 3].map((s) => h("div", { class: "devcell" + (d.lv[f] === s ? " on" : d.lv[f] > s ? " past" : " next"), title: F[f].st[s - 1] + (F[f].use[s - 1] ? " · " + F[f].use[s - 1] : "") }, window.drawDevIcon(f, s, 60), h("span", null, F[f].st[s - 1]), F[f].use[s - 1] ? h("small", null, F[f].use[s - 1]) : null)))))];
@@ -2773,6 +2793,7 @@ function sfx(kind) {
 }
 /* 물가 놀이의 소리와 떨림 (play.js). [파형, 처음 높이, 끝 높이, 길이, 크기, 늦춤] 톤과 [높이, 끝 높이, 길이, 크기, 늦춤] 물소리(걸러 낸 잡음), buzz = 휴대폰 떨림 */
 const TUNES = {
+  knock: (v) => ({ t: [["triangle", 240 + v * 260, 110 + v * 60, 0.07, 0.2], ["square", 1300 + v * 500, 700, 0.014, 0.04]], n: [[1900, 700, 0.04, 0.12]], buzz: 8 + v * 16 }), coin: () => ({ t: [["square", 988, 988, 0.05, 0.05], ["square", 1319, 1319, 0.16, 0.05, 0.05]] }),
   tick: (v) => ({ t: [["square", 260 + v * 500, 260 + v * 500, 0.018, 0.02]] }), cast: (v) => ({ n: [[900 + v * 1200, 300, 0.2 + v * 0.12, 0.2]], buzz: 8 }),
   plop: () => ({ t: [["sine", 420, 160, 0.09, 0.1]], n: [[900, 400, 0.12, 0.1]] }), thud: () => ({ t: [["triangle", 140, 60, 0.08, 0.14]] }),
   nib: () => ({ t: [["sine", 620, 480, 0.05, 0.07]], buzz: 10 }), bite: () => ({ t: [["sine", 300, 110, 0.16, 0.2]], n: [[700, 260, 0.2, 0.22]], buzz: [30, 25, 45] }),
@@ -3005,7 +3026,7 @@ function autoStep() {
       if (G.insideBuilding(W) === bd) { const pl = G.MAP.places.find((q) => q.b === bd.id); const r = G.doBuilding(W, pl, Math.random() < 0.5 ? "visit:tea" : "visit:look"); autoSay("" + (r.text || "")); return; }
       if (goThen(ex, ey - 1, () => {}, `${W.npcs[m.to].name}의 집에 놀러 간다`)) return; }
     if (m.type === "build" && (m.started || Object.entries(m.needs).every(([id, n]) => G.has(W, id, n)))) { const bd = G.MAP.buildings.find((b) => b.town === m.town && b.kind === "house" && b.hid === m.hid); const pl = G.MAP.places.find((q) => q.b === bd.id);
-      if (goThen(pl.x, pl.y, () => { autoSay("" + G.doBuildWork(W, m.id)); }, `${W.npcs[m.from].name}의 집 공사하러 간다`)) return; }
+      if (goThen(pl.x, pl.y, () => { if (!m.started) G.startBuildWork(W, m); const key = `job:${m.town}:${m.id}`; for (let i = 0; i < 6; i++) if (G.siteOf(W, key)) { G.siteHaul(W, key, p, 1); G.siteBuild(W, key, p, 1); G.spend(W, 5, 1.9); } }, `${W.npcs[m.from].name}의 집 공사하러 간다`)) return; }
     const talkTo = (id, label) => { const x = W.npcs[id], k = x && G.walkers.get(id); if (!k || k.inside || !x.alive) return false; return goThen(Math.floor(k.x), Math.floor(k.y), () => autoTalk(x, [label]), `${jo(x.name, "을/를")} 찾아간다`); };
     if (m.type === "parcel" && talkTo(m.to, m.what || "꾸러미")) return;
     if (m.type === "message" && talkTo(m.to, `${W.npcs[m.from].name}의 안부`)) return;

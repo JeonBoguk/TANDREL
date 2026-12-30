@@ -1,6 +1,7 @@
 /* 세상 안에서 그대로 하는 놀이 (docs/DIVERSITY.md 8장). 창을 띄우지 않고, 알려 주는 글자도 쓰지 않는다: 게이지 · 몸짓 · 줄 색 · 물보라 · 소리 · 떨림으로 알린다.
  *  조작은 하나: 누르기 · 누르고 있기 · 떼기 (마우스 오른쪽 · E · 휴대폰 큰 단추 · 물을 누르기). 상태(P)는 저장하지 않는다. 결과(잡은 것 · 기록)만 남는다.
- *  낚시: 누르고 있는 만큼 멀리 던진다 → 그림자가 다가와 톡톡 건드린다 → 찌가 쑥 들어갈 때 누르면 걸린다 → 누르면 감고 떼면 풀며 버틴다 → 끌어 올린다 */
+ *  낚시: 누르고 있는 만큼 멀리 던진다 → 그림자가 다가와 톡톡 건드린다 → 찌가 쑥 들어갈 때 누르면 걸린다 → 누르면 감고 떼면 풀며 버틴다 → 끌어 올린다
+ *  공사: 더미에서 누르고 있는 만큼 들어 올린다 → 메고 걷는다(무거우면 느리고, 뛰면 흔들려 떨어뜨린다) → 터에 내려놓고, 나무는 망치를 들었다 알맞은 힘에 떼고, 돌은 흔들리다 틈 위에 왔을 때 놓는다 */
 (function (root) {
   "use strict";
   const A = root.Asteria, G = root.Game, { ITEMS, T } = G, R = Math.random;
@@ -76,7 +77,7 @@
   function aimAt(w, x, y) { const me = w.ppos, L = Math.hypot(x - me.x, y - me.y); if (L > 0.3) { P.ux = (x - me.x) / L; P.uy = (y - me.y) / L; } P.dir = Math.abs(P.ux) > Math.abs(P.uy) * 0.55 ? (P.ux < 0 ? "left" : "right") : P.uy < 0 ? "up" : "down"; G.ext(w).facing = P.dir; }
   /** 누르기 · 떼기. 놀이가 받았으면 true */
   function press(w, down, x, y) {
-    if (P && P.F) return pressFair(w, down);
+    if (P && P.F) return pressFair(w, down); if (P && P.kind === "build") return pressBuild(w, down);
     if (!down) { if (!P || !P.hold) return false; P.hold = false; if (P.ph === "charge") cast(w); return true; }
     if (!P) {
       if (!canFish(w) || x === undefined || bankTo(w, x, y) === null) return false;
@@ -116,7 +117,7 @@
   }
   const stop = () => { if (P && P.F) { P.F.seat = null; if (P.on && !P.over && G.fairOpen(P.w, P.F)) finishFair(P.w); } P = null; };
   /** 걸어서 자리를 뜨면 거둔다. 걷는 것을 막는 때(던지는 중 · 버티는 중)면 true */
-  function walkOff() { if (!P) return false; if (P.F) { if (P.over || !P.on) { stop(); return false; } return true; } if (["ready", "wait", "back", "snap"].includes(P.ph)) { P = null; return false; } return true; }
+  function walkOff() { if (!P) return false; if (P.kind === "build") { if (P.n > 0) go("carry"); else P = null; return false; } if (P.F) { if (P.over || !P.on) { stop(); return false; } return true; } if (["ready", "wait", "back", "snap"].includes(P.ph)) { P = null; return false; } return true; }
 
   function stepFish(w, dt, inp) {
     const me = w.ppos, f = P.f; P.t += dt;
@@ -184,7 +185,75 @@
     for (const q of drops) { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= (q.soft ? 5 : 13) * dt; if (q.soft && q.vz < -1.1) q.vz = -1.1; if (q.z < 0) q.t = 0; } drops = drops.filter((q) => q.t > 0); for (const q of rings) q.t += dt * 1.3; rings = rings.filter((q) => q.t < 1);
     if (!P) return;
     if (G.blockedReason(w) || (G.fight && !G.fight.done) || !w.player.alive) return stop();
-    if (P.F) stepFair(w, dt, inp); else stepFish(w, dt, inp);
+    if (P.F) stepFair(w, dt, inp); else if (P.kind === "build") stepBuild(w, dt); else stepFish(w, dt, inp);
+  }
+
+  // ================================================================ 공사 (자리 · 돈 · 진척은 game.js 공사 터, docs/TOWN_GROWTH.md 5)
+  const BAND = (w) => 0.1 + Math.min(4, A.skillLv(w.player, "woodwork")) * 0.012, SWEET = 0.74;   /* 알맞은 힘: 솜씨가 늘수록 넓어진다 */
+  const capOf = (w) => 3 + (A.skillLv(w.player, "woodwork") >= 3 ? 1 : 0);
+  const siteNow = () => G.buildSites().find((s) => s.key === P.key);
+  const sideTo = (w, x) => (x < w.ppos.x ? "left" : "right");
+  /** 더미에 남은 토막 (내가 메고 있는 것은 뺀다) */
+  const pileLeft = (w, key) => { const S = G.siteOf(w, key); return S ? Math.max(0, Math.ceil(S.left - S.have - 1e-6) - (P && P.kind === "build" && P.key === key ? P.n : 0)) : 0; };
+  /** 더미("pile")나 짓는 곳("work")에 닿았다. 시작했으면 true, 아니면 까닭 */
+  function site(w, s, what, hold) {
+    if (!w.player || G.blockedReason(w) || (G.fight && !G.fight.done)) return "none";
+    const S = G.siteOf(w, s.key); if (!S) return "none"; if (w.player.energy < 5) return "tired";
+    if (P && (P.kind !== "build" || P.key !== s.key)) stop();
+    const n = P ? P.n : 0, base = { kind: "build", key: s.key, stone: S.stone, t: 0, n, hold: !!hold, wob: 0, wv: 0, streak: 0 };
+    if (what === "pile") { if (n >= capOf(w)) return "full"; if (!pileLeft(w, s.key)) return "empty"; P = { ...base, ph: "lift", dir: sideTo(w, s.pile[0] + 1) }; G.ext(w).facing = P.dir; return true; }
+    if (!n && S.have < 0.01) return "bare";
+    P = { ...base, ph: "stand", dir: sideTo(w, s.lot ? s.lot.x + s.lot.w / 2 : s.at[0] + 0.5) }; G.ext(w).facing = P.dir;
+    if (n) { coin(w, G.siteHaul(w, s.key, w.player, n)); G.spend(w, 0, 0.8 * n); if (P) { P.n = 0; P.t = -0.15; } snd("thud"); jolt(0.12); dust(w.ppos.x + (base.dir === "left" ? -0.6 : 0.6), w.ppos.y, 6); }
+    return true;
+  }
+  const dust = (x, y, n) => { for (let i = 0; i < n; i++) drops.push({ x: x + rnd(-0.3, 0.3), y: y + rnd(-0.05, 0.1), z: 0.02, vx: rnd(-1, 1), vy: rnd(-0.2, 0.2), vz: rnd(0.5, 1.5), t: 1, soft: true, c: i % 2 ? "#d8c49a" : "#b89c6c" }); };
+  const chips = (x, y, z, n, stone) => { for (let i = 0; i < n; i++) drops.push({ x, y, z, vx: rnd(-1.8, 1.8), vy: rnd(-0.3, 0.3), vz: rnd(1, 3.2), t: 1, c: stone ? (i % 2 ? "#b9b5ac" : "#77747a") : i % 3 ? "#e0b070" : "#fff0c0" }); };
+  /** 받은 품삯: 동전이 한 닢 찰 때마다 떠오른다 */
+  function coin(w, v) { const p = w.player; if (!(v > 0) || !P) return; P.made = (P.made || 0) + v; if (Math.floor(p.gold + 1e-6) > Math.floor(p.gold - v + 1e-6)) { G.popups.push({ kind: "item", id: "old_coin", n: 1, x: w.ppos.x, y: w.ppos.y - 0.6, t: 0.7, max: 0.7 }); snd("coin"); } }
+  function pressBuild(w, down) {
+    if (!down) { if (!P.hold) return false; P.hold = false; if (P.ph === "raise") swing(); return true; }
+    P.hold = true;
+    if (P.ph === "stand" && !P.stone && P.t > 0) raise(w);
+    else if (P.ph === "slide") { const o = Math.abs(P.sx), k = 1 + 0.15 * Math.min(4, A.skillLv(w.player, "woodwork")); P.q = o < 0.12 * k ? 1.35 : o < 0.32 * k ? 1.12 : o < 0.6 ? 0.85 : 0.6; go("drop"); }
+    return true;
+  }
+  function raise(w) { const S = G.siteOf(w, P.key); if (!S || S.have < 0.01) { P.bare = 0.6; if (!S) P = null; return; } if (!P.nail) P.nail = { d: 0, q: 0, n: 0 }; go("raise"); P.pw = 0; }
+  function swing() { if (P.pw < 0.12) { go("stand"); return; } go("hit"); P.done = false; snd("cast", 0.1); }
+  /** 한 토막을 다 지었다 */
+  function piece(w, q) {
+    const key = P.key, s = siteNow(), p = w.player; P.fly = { t: 0, x: w.ppos.x + (P.dir === "left" ? -1 : 1) * 0.95, y: w.ppos.y, to: s ? [s.at[0] + 0.5, s.at[1] + 0.6] : null }; P.nail = null; P.streak = q > 1.05 ? P.streak + 1 : 0;
+    coin(w, G.siteBuild(w, key, p, Math.min(1, G.siteOf(w, key).left), q)); A.addXp(p, "woodwork", 0.2 * A.knack(p, "woodwork")); G.spend(w, 2, 1.8); if (!P) return;
+    if (!G.siteOf(w, key)) { snd("got", 1); go("done"); } else go("stand");
+  }
+  function stepBuild(w, dt) {
+    const S = G.siteOf(w, P.key), me = w.ppos; P.t += dt; if (P.fly && (P.fly.t += dt * 2.6) > 1) { if (P.fly.to) dust(P.fly.to[0], P.fly.to[1], 4); P.fly = null; } P.bare = Math.max(0, (P.bare || 0) - dt);
+    if (P.ph === "done") { if (P.t > 1.3) P = null; return; }
+    if (!S || w.player.energy < 1) return stop();
+    if (P.ph === "lift") {
+      if (P.t < 0.4) return; P.n++; P.t = 0; snd("knock", P.n * 0.12); jolt(0.05); if (P.stone) dust(me.x + (P.dir === "left" ? -0.6 : 0.6), me.y, 2);
+      if (!P.hold || P.n >= capOf(w) || !pileLeft(w, P.key)) { P.hold = false; go("carry"); } return;
+    }
+    if (P.ph === "carry") {   /* 멘 짐은 몸보다 늦게 따라온다: 홱 돌거나 뛰면 기운다 */
+      const vx = P.px === undefined ? 0 : (me.x - P.px) / Math.max(dt, 1e-3), vy = P.py === undefined ? 0 : (me.y - P.py) / Math.max(dt, 1e-3), v = Math.hypot(vx, vy); P.px = me.x; P.py = me.y; if (v > 12) return;
+      const ax = clamp(vx - (P.vx || 0), -5, 5), ay = clamp(vy - (P.vy || 0), -5, 5), run = v > 4.2 * Math.max(0.5, 1 - 0.13 * P.n) * 1.08; P.vx = vx; P.vy = vy;
+      P.wv += -(ax + ay * 0.6) * 0.42 * P.n - P.wob * 60 * dt - P.wv * 3.4 * dt + (run ? rnd(-1, 1) * 34 * dt * P.n : v > 0.3 ? Math.sin(now * 9) * 3.4 * dt : 0); P.wob = clamp(P.wob + P.wv * dt, -1.3, 1.3);
+      if (Math.abs(P.wob) > 1.05 && P.n > 1) { P.n--; const d = Math.sign(P.wob); P.fell = { t: 0, x: me.x + d * 0.5, y: me.y, d }; P.wob *= 0.3; P.wv = 0; snd("thud"); jolt(0.2); dust(me.x + d * 0.6, me.y, 6); }
+      if (P.fell && (P.fell.t += dt) > 1.2) P.fell = null; return;
+    }
+    if (P.ph === "stand") { const s = siteNow(); if (s && !s.lot && Math.hypot(s.at[0] + 0.5 - me.x, s.at[1] + 0.5 - me.y) > 3.5) { P = null; return; }   /* 방벽이 저만치 나아갔으면 따라가서 짓는다 */
+      if (P.stone && P.t > 0.16) { if (S.have < 0.01) { P = null; return; } go("slide"); P.w = rnd(3.4, 5.2) + Math.min(1.6, P.streak * 0.2); P.sx = 1; return; } if (P.hold && !P.stone && P.t > 0.05) raise(w); else if (!P.stone && S.have < 0.01 && !P.hold && P.t > 0.7) P = null; return; }
+    if (P.ph === "raise") { P.pw = Math.min(1, P.t / 0.95); P.tk = (P.tk || 0) + dt; if (P.tk > 0.1) { P.tk = 0; snd("tick", P.pw); } if (P.t > 1.35) { P.hold = false; swing(); } return; }
+    if (P.ph === "hit") {
+      if (!P.done && P.t > 0.07) {
+        P.done = true; const o = P.pw - SWEET, b = BAND(w), good = Math.abs(o) <= b, N = P.nail, x = me.x + (P.dir === "left" ? -1 : 1) * 0.95;
+        N.n++; N.q += good ? 1.35 - 0.2 * Math.abs(o) / b : o < 0 ? 0.95 : 0.65; N.d += good ? 0.52 : o < 0 ? 0.42 * P.pw / SWEET : 0.34; N.bent = !good && o > 0 ? 1 : good ? 0 : N.bent;
+        snd("knock", good ? 0.45 + Math.min(0.5, P.streak * 0.07) : 0.1); jolt(good ? 0.16 : 0.07); chips(x, me.y, 0.55, good ? 6 : 3, false); if (good) G.hitStop = 0.03;
+      }
+      if (P.t > 0.24) { if (P.nail.d >= 1) piece(w, clamp(P.nail.q / P.nail.n, 0.6, 1.35)); else go("stand"); } return;
+    }
+    if (P.ph === "slide") { P.sx = Math.sin(P.t * P.w + 1.57); return; }
+    if (P.ph === "drop" && P.t > 0.16) { if (!P.done2) { P.done2 = true; const good = P.q > 1; snd(good ? "slam" : "thud"); jolt(good ? 0.22 : 0.1); chips(me.x + (P.dir === "left" ? -1 : 1) * 0.95, me.y, 0.15, good ? 4 : 8, true); if (P.q > 1.3) G.hitStop = 0.04; } if (P.t > 0.42) { P.done2 = false; piece(w, P.q); } }
   }
 
   // ================================================================ 잔칫날 겨루기 (자리는 game.js fairs, 나서는 사람과 상금은 engine feastRivals · settleGame)
@@ -315,11 +384,11 @@
   }
   const HAND = { right: { hold: [6, -13], back: [-6, -15], up: [3.5, -19] }, left: { hold: [-6, -13], back: [6, -15], up: [-3.5, -19] }, down: { hold: [5, -10], back: [5, -12], up: [5, -14] }, up: { hold: [5, -12], back: [5, -13], up: [5, -15] } };
   /** 낚는 동안의 몸짓 (render.js가 내 몸을 그릴 때) */
-  const pose = () => (!P ? null : P.F ? { dir: P.dir, pose: P.kind === "bow" || P.kind === "arm" ? "raise0" : 0, held: "hand", ox: P.kind === "arm" ? 7 : 0 } : { dir: P.dir, pose: P.dir === "left" || P.dir === "right" ? (P.ph === "charge" ? "atk0" : P.ph === "got" ? "raise1" : "raise0") : 0, held: "hand" });
+  const pose = () => (!P || P.ph === "carry" ? null : P.kind === "build" ? { dir: P.dir, held: "hand", prop: P.stone || P.ph === "lift" || P.ph === "done" ? null : "hammer", pose: P.ph === "lift" ? (P.t < 0.24 ? "crouch0" : "crouch1") : P.ph === "done" ? "raise1" : P.stone ? (P.ph === "drop" ? "crouch1" : "raise0") : P.ph === "raise" ? "ham0" : P.ph === "hit" && P.t < 0.07 ? "ham2" : "ham1" } : P.F ? { dir: P.dir, pose: P.kind === "bow" || P.kind === "arm" ? "raise0" : 0, held: "hand", ox: P.kind === "arm" ? 7 : 0 } : { dir: P.dir, pose: P.dir === "left" || P.dir === "right" ? (P.ph === "charge" ? "atk0" : P.ph === "got" ? "raise1" : "raise0") : 0, held: "hand" });
   const bob = (b, x, y, dip) => { const d = dip * 3; if (d < 2.6) { dot(b, x - 1, y - 3 + d, 2, "#d8402f"); dot(b, x - 1, y - 3 + d, 0.5, "#ff8a70"); if (d < 1.4) { b.fillStyle = "#f6f0e2"; b.fillRect(Math.round(x * 2) / 2 - 1, Math.round((y - 1 + d) * 2) / 2, 2, 1); } } };
   function drawTop(V, b, w) {
     for (const q of drops) { const [sx, sy] = V.toBuf(q.x, q.y); dot(b, sx, sy - q.z * 16, q.z > 0.3 ? 1 : 0.5, q.c); }
-    if (P && P.F) { drawFairMe(V, b, w); return; }
+    if (P && P.F) { drawFairMe(V, b, w); return; } if (P && P.kind === "build") { if (w.ppos) drawBuild(V, b, w); return; }
     if (!P || !w.ppos) return;
     const [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), H = HAND[P.dir], hand = P.ph === "charge" ? H.back : P.ph === "got" ? H.up : H.hold, hx = sx + hand[0], hy = sy + hand[1], f = P.f, D = Math.PI / 180;
     const at = (x, y, z = 0) => { const [a, c] = V.toBuf(x, y); return [a, c - z * 16]; };
@@ -369,6 +438,12 @@
   function drawGauge(V, b, w) {
     if (!P || P.over === true || !w.ppos) return;
     const [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), y = P.dir === "up" && !P.F ? sy + 8 : sy - (P.F ? 38 : 41), f = P.f, at = (q, z) => { const [a, c] = V.toBuf(q.x, q.y); return [a, c - z]; };
+    if (P.kind === "build") {
+      const m = capOf(w); if (P.ph === "lift") { const v = (P.n + Math.min(1, P.t / 0.4)) / m; meter(b, sx, sy - 41, m * 9, v, () => (v > 0.99 ? "good" : "gold")); b.fillStyle = "#2a1612"; for (let i = 1; i < m; i++) b.fillRect(Math.round((sx - m * 4.5) * 2) / 2 + i * 9 - 0.5, Math.round((sy - 41) * 2) / 2, 1, 5); }
+      else if (P.ph === "raise") { const B2 = BAND(w); meter(b, sx + (P.pw > SWEET + B2 ? Math.sin(now * 60) * 0.6 : 0), sy - 41, 34, P.pw, (q) => (q < SWEET - B2 ? "calm" : q <= SWEET + B2 ? "good" : "hot"), true); }
+      else if (P.bare > 0) { const q = 1 - P.bare / 0.6; b.globalAlpha = 1 - q; arrow(b, sx, sy - 40 - q * 3, 0, 1, HUE.hot[1]); b.globalAlpha = 1; }
+      if (P.ph !== "lift" && P.ph !== "carry" && P.ph !== "done") { const s = siteNow(); siteBar(V, b, w, s && s.lot ? 58 : 34); } return;
+    }
     if (P.ph === "charge") meter(b, sx, y, 36, P.pw, (q) => { const d = throwTo(w, q); return wet(w.ppos.x + P.ux * d, w.ppos.y + P.uy * d) ? "gold" : "clay"; }, true);   /* 흙빛은 땅에 떨어지는 데 */
     else if (P.ph === "wait" && P.bite > 0) closing(b, ...at(P, 1), P.bite / P.win);
     else if (P.ph === "fight" && f) {
@@ -394,6 +469,50 @@
     if (k.rodAt !== key) { k.rodAt = key; k.rodTo = null; let bd = 9; for (let q = 0; q < 16; q++) { const c = Math.cos(q * Math.PI / 8), s = Math.sin(q * Math.PI / 8); for (let d = 1; d < 4.5; d += 0.5) if (swim(k.x + c * d, k.y + s * d)) { if (d < bd) { bd = d; k.rodTo = [k.x + c * (d + 0.5), k.y + s * (d + 0.5)]; } break; } } }
     return !!k.rodTo;
   }
+
+  // ================================================================ 공사 그림 (한 글자 = 반 칸)
+  const LOG = ["..ooooo..", ".obbbbbo.", "obhhhhhBo", "obhrrrhBo", "obhrcrhBo", "obhrrrhBo", "obhhhhhBo", ".oBBBBBo.", "..ooooo.."], LOGC = { o: "#2e1c14", b: "#8f5c34", B: "#5c361e", h: "#e0aa6c", r: "#c0824a", c: "#8a5630" };
+  const BLOCK = [".oooooooooooooo.", "ohhhhhhhhhhhhhho", "ohaaaaaaaaaaaaHo", "oaaaaadaaaaaaaHo", "oaaaaaaaaaaaaaHo", "ommmmmmmmmmmmmHo", "ommmmmmmmmdmmmHo", "ommdmmmmmmmmmmHo", "ommmmmmmmmmmmmHo", "oHHHHHHHHHHHHHHo", ".oooooooooooooo."], BLOCKC = { o: "#26252c", h: "#c2beb4", a: "#a5a199", m: "#85827e", d: "#6e6b6a", H: "#605d61" };
+  const PLANK = [".oooooooooooooooooooooooooooooo.", "olllllllllllllllllllllllllllllle", "ohhhhhhhhgghhhhhhhhhhhggghhhhhee", "ohhhhhhhhhhhhhhhggghhhhhhhhhhhee", "obbbbggbbbbbbbbbbbbbbbbbggbbbbee", "oBBBBBBBBBBBBBBBBBBBBBBBBBBBBBee", ".oooooooooooooooooooooooooooooo."], PLANKC = { o: "#2e1c14", l: "#f0c48a", h: "#d69c5e", g: "#b87c44", b: "#a86e3c", B: "#7c4c28", e: "#e8c090" };
+  const pics = {};
+  const pic = (id, map, C) => { if (pics[id]) return pics[id]; const c = document.createElement("canvas"); c.width = Math.max(...map.map((r) => r.length)); c.height = map.length; const g = c.getContext("2d"); map.forEach((r, j) => [...r].forEach((q, i) => { if (C[q]) { g.fillStyle = C[q]; g.fillRect(i, j, 1, 1); } })); return (pics[id] = c); };
+  /** 옆에서 본 통나무: 껍질 결이 있는 몸통과 오른쪽 자른 면 */
+  const logSide = () => { if (pics.side) return pics.side; const c = document.createElement("canvas"); c.width = 34; c.height = 9; const g = c.getContext("2d"), R = ["#2e1c14", "#a8703e", "#96602f", "#8a5630", "#7e4d2a", "#754626", "#6a3e22", "#55321c", "#2e1c14"]; R.forEach((q, j) => { g.fillStyle = q; g.fillRect(j === 0 || j === 8 ? 1 : 0, j, 28, 1); }); g.fillStyle = "#2e1c14"; g.fillRect(0, 1, 1, 7); for (const [x, y, n] of [[4, 2, 6], [14, 3, 5], [8, 5, 7], [19, 6, 5], [3, 7, 4]]) g.fillRect(x, y, n, 1); g.drawImage(pic("log", LOG, LOGC), 25, 0); return (pics.side = c); };
+  const put = (b, c, x, y) => b.drawImage(c, Math.round(x * 2) / 2, Math.round(y * 2) / 2, c.width / 2, c.height / 2);
+  /** 메거나 안은 자재 n토막. 옆모습이면 품에 안은 토막의 자른 면이, 앞뒤 모습이면 가로로 놓인 몸통이 보인다 */
+  function drawHeld(b, sx, sy, dir, n, stone, wob = 0) {
+    const side = dir === "left" || dir === "right", s = dir === "left" ? -1 : 1, L = stone ? pic("block", BLOCK, BLOCKC) : side ? pic("log", LOG, LOGC) : logSide(), w2 = L.width / 2, h2 = L.height / 2 - 0.5;
+    for (let i = 0; i < n; i++) { const row = stone ? i : side ? (i < 2 ? 0 : 1) : i, col = !stone && side ? (i < 2 ? i : 0.5) : 0, lean = wob * (1.2 + row * 2.4); put(b, L, sx + (side ? s * (6 + (stone ? 1.5 : col * 4 - 1)) : 0) - w2 / 2 + lean, sy - (side ? 13 : 12) - row * (h2 - (side || stone ? 0 : 0.5)) + Math.abs(lean) * 0.12); }
+  }
+  /** 자재 더미: 두 칸 너비에 쌓이고, 날라 간 만큼 줄어든다 */
+  function drawPile(V, b, w, s) {
+    const S = G.siteOf(w, s.key); if (!S) return; const left = pileLeft(w, s.key), k = left / Math.max(1, S.total), [x, y] = V.toBuf(s.pile[0] + 1, s.pile[1] + 0.95), rows = S.stone ? [4, 3, 3, 2] : [7, 6, 5, 4, 3], all = rows.reduce((a, q) => a + q, 0), L = S.stone ? pic("block", BLOCK, BLOCKC) : pic("log", LOG, LOGC), w2 = L.width / 2 - 0.5, h2 = L.height / 2 - (S.stone ? 0.5 : 0.75); let n = left ? Math.max(1, Math.ceil(k * all)) : 0; if (!n) return;
+    b.fillStyle = "rgba(20,24,12,0.28)"; b.beginPath(); b.ellipse(x + 1, y, Math.min(n, rows[0]) * w2 / 2 + 3, 2.4, 0, 0, Math.PI * 2); b.fill();
+    rows.forEach((m, j) => { const q = Math.min(m, n); n -= q; const x0 = x - rows[0] * w2 / 2 + (rows[0] - m) * w2 / 2 + (S.stone && j === 2 ? 1.5 : 0); for (let i = 0; i < q; i++) put(b, L, x0 + i * w2, y - (j + 1) * h2 - 0.5); });
+    if (!S.stone) for (const d of [-1, 1]) { b.fillStyle = "#2e1c14"; b.fillRect(x + d * (rows[0] * w2 / 2 + 1) - 1, y - 9, 2, 9.5); b.fillStyle = "#9a6a3c"; b.fillRect(x + d * (rows[0] * w2 / 2 + 1) - 0.5, y - 8.5, 1, 8.5); }   /* 굴러가지 않게 박은 말뚝 */
+  }
+  /** 터에 날라 둔 몇 토막 */
+  function drawHeap(V, b, w, s) { const S = G.siteOf(w, s.key), n = S ? Math.min(6, Math.ceil(S.have - 1e-6)) : 0; if (!n || !s.stand.length) return; const q = s.stand[s.stand.length - 1], [x, y] = V.toBuf(q[0] + 0.5, q[1] + 0.7), L = S.stone ? pic("block", BLOCK, BLOCKC) : pic("log", LOG, LOGC), w2 = L.width / 2 - 0.5, h2 = L.height / 2 - 0.75; b.fillStyle = "rgba(20,24,12,0.25)"; b.beginPath(); b.ellipse(x, y + 0.5, 8, 2, 0, 0, Math.PI * 2); b.fill(); for (let i = 0; i < n; i++) { const r = i < 3 ? 0 : i < 5 ? 1 : 2, c0 = i < 3 ? i - 1 : i < 5 ? i - 3.5 : 0; put(b, L, x + c0 * w2 - w2 / 2, y - (r + 1) * h2); } }
+  /** 내 앞에서 짓는 한 토막 */
+  function drawBuild(V, b, w) {
+    const [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), s = P.dir === "left" ? -1 : 1, x = sx + s * 15, y = sy + 1;
+    if (P.ph === "lift") { drawHeld(b, sx, sy + 3, P.dir, P.n, P.stone, 0); return; }
+    if (P.fell) { const [a, c] = V.toBuf(P.fell.x, P.fell.y), k = Math.min(1, P.fell.t * 5); b.globalAlpha = Math.min(1, (1.2 - P.fell.t) * 3); put(b, P.stone ? pic("block", BLOCK, BLOCKC) : logSide(), a - 7 + P.fell.d * k * 5, c - 13 + k * 10); b.globalAlpha = 1; }
+    if (P.ph === "carry") return;
+    if (P.fly && P.fly.to) { const k = P.fly.t, [a, c] = V.toBuf(P.fly.x, P.fly.y), [e, f] = V.toBuf(...P.fly.to); put(b, P.stone ? pic("block", BLOCK, BLOCKC) : pic("plank", PLANK, PLANKC), lerp(a, e, k) - (P.stone ? 4 : 8), lerp(c, f, k) - 6 - Math.sin(Math.PI * k) * 14); }
+    if (P.ph === "done") return;
+    if (P.stone) {   /* 쌓는 줄: 가운데가 빈 한 단. 그 위에서 돌이 좌우로 흔들린다 */
+      const B = pic("block", BLOCK, BLOCKC); b.fillStyle = "rgba(20,24,12,0.28)"; b.beginPath(); b.ellipse(x, y + 0.5, 14, 2.4, 0, 0, Math.PI * 2); b.fill(); for (const d of [-1, 1]) put(b, B, x - 4 + d * 8, y - 5);
+      if (P.ph === "slide" || P.ph === "drop") { const k = P.ph === "drop" ? Math.min(1, P.t / 0.16) : 0, off = P.sx * 9, yy = y - 17 + k * k * (12 - (Math.abs(P.sx) > 0.32 ? 4.5 : 0)); if (!k) { b.globalAlpha = 0.45; for (let i = 0; i < 6; i++) dot(b, x + off - 0.25, y - 10 + i * 1.6, 0.5, "#ffffff"); b.globalAlpha = 1; } put(b, B, x - 4 + off * (P.ph === "drop" && Math.abs(P.sx) < 0.32 ? 1 - k * 0.8 : 1), yy); }
+      return;
+    }
+    b.fillStyle = "rgba(20,24,12,0.28)"; b.beginPath(); b.ellipse(x, y + 0.5, 10, 2, 0, 0, Math.PI * 2); b.fill();
+    for (const d of [-5, 4]) put(b, pic("log", LOG, LOGC), x + d - 2, y - 4);   /* 받침 통나무 둘 위에 널 */
+    put(b, pic("plank", PLANK, PLANKC), x - 8, y - 6.5 + (P.ph === "hit" && P.done && P.t < 0.14 ? 0.5 : 0));
+    if (P.nail || P.ph === "stand") { const N = P.nail || { d: 0 }, h = 5 * (1 - Math.min(1, N.d)); if (h > 0.4) { const X = x - s * 1.5; for (let i = 0; i <= h * 2; i++) dot(b, X + (N.bent ? i * 0.18 * s : 0), y - 6.5 - i / 2, 1, i >= h * 2 - 1 ? "#e4e8ee" : "#7c828e"); dot(b, X - 0.5 + (N.bent ? h * 0.36 * s : 0), y - 7 - h, 2, "#3a3d46"); dot(b, X + (N.bent ? h * 0.36 * s : 0), y - 7 - h, 1, "#f2f4f8"); } }
+  }
+  /** 일하는 동안 터 위에 뜨는 얇은 막대: 공사가 얼마나 올라왔나 */
+  function siteBar(V, b, w, high) { const s = siteNow(), S = s && G.siteOf(w, s.key); if (!S) return; const [x, y] = V.toBuf(s.lot ? s.lot.x + s.lot.w / 2 : s.at[0] + 0.5, s.at[1]), n = 26, X = Math.round(x) - n / 2, Y = Math.round(y - high); b.fillStyle = "#1a1410"; b.fillRect(X - 1, Y - 1, n + 2, 4); b.fillStyle = "#4a3c30"; b.fillRect(X, Y, n, 2); b.fillStyle = HUE.gold[1]; b.fillRect(X, Y, Math.max(0.5, Math.round(n * S.k * 2) / 2), 2); b.fillStyle = HUE.gold[0]; b.fillRect(X, Y, Math.max(0.5, Math.round(n * S.k * 2) / 2), 0.5); }
 
   // ================================================================ 겨루기 그림
   /** 활: 손 자리에서 (ux, uy) 쪽을 겨눈다. pull 0~1 당긴 만큼 시위와 화살이 뒤로 온다 */
@@ -487,7 +606,7 @@
     if (F.kind === "fish") { const d = (w.towns[F.town].fair || {}).day === w.day && w.towns[F.town].fair.done[F.kind]; if (!d && !(P && P.F === F)) body(b, { id: ROWS[G.hashN(w.seed, w.day, F.town) % 8], cm: A.fishCm((F.rivals[0] || [0, 40])[1]) }, x, y - 7, 0, false); }
   }
 
-  const Play = root.Play = { fairStart, seated, drawSeated, drawProp, hop, step, press, ready, walkOff, stop, canFish, bankTo, bankSpot, wet, drawWater, drawTop, drawGauge, drawAngler, angling, pose, rollFish,
-    get now() { return P; }, get shoal() { return shoal; }, set shoal(v) { shoal = v; },
+  const Play = root.Play = { site, full: (w) => !!P && P.kind === "build" && (P.n >= capOf(w) || !pileLeft(w, P.key)), pileLeft, drawHeld, drawPile, drawHeap, fairStart, seated, drawSeated, drawProp, hop, step, press, ready, walkOff, stop, canFish, bankTo, bankSpot, wet, drawWater, drawTop, drawGauge, drawAngler, angling, pose, rollFish,
+    get now() { return P && P.ph === "carry" ? null : P; }, get load() { return P && P.ph === "carry" ? P : null; },   /* 메고 걷는 동안은 다른 일도 할 수 있다 */ get shoal() { return shoal; }, set shoal(v) { shoal = v; },
     cam: (w) => { if (P && P.kind === "bow" && w.ppos) return { x: P.F.x - 2.6, y: P.F.y }; if (!P || !w.ppos || P.kind !== "fish" || ["charge", "ready", "got"].includes(P.ph)) return null; const x = P.f && P.ph !== "wait" ? P.f.x : P.x, y = P.f && P.ph !== "wait" ? P.f.y : P.y; return x === undefined ? null : { x: lerp(w.ppos.x, x, 0.35), y: lerp(w.ppos.y, y, 0.35) }; } };
 })(typeof window !== "undefined" ? window : globalThis);

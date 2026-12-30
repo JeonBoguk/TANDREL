@@ -354,8 +354,8 @@
       Q.crate = { to: my, from: Q.id, at: T.id, goods: { bread: 2 }, day: W.day, fee: 4 }; const W2 = A.World.deserialize(W.serialize());
       t.check(JSON.stringify(W2.natWar) === JSON.stringify(W.natWar) && JSON.stringify(W2.towns[Q.id].crate) === JSON.stringify(Q.crate) && JSON.stringify(G.warPosts(W2).map((q) => [q.x, q.y, q.side])) === JSON.stringify(G.warPosts(W).map((q) => [q.x, q.y, q.side])), "저장했다 열어도 초소와 상자가 그대로"); G.warPosts(W); Q.crate = null;
       // 피난: 싸움터 마을이 위태로우면 떠났다가, 잠잠해지면 돌아온다
-      const V = W.towns[N.town], fled = new Set(); for (let i = 0; i < 14 && W.natWar && fled.size < 3; i++) { N.front = 80; N.since = W.day; W.war.front = 50; delete W.war.drive; A.step(W); for (const n of W.alive()) if (n.town === V.id && ((n.away || {}).why || (n.going || {}).why) === "refuge") fled.add(n.id); }
-      t.check(fled.size > 0 && A.dangerOf(W, V.id) > 0, `${V.name}에서 피난 ${fled.size}명`);
+      const V = W.towns[N.town], fled = new Set(); let risk = 0; for (let i = 0; i < 14 && W.natWar && fled.size < 3; i++) { N.front = 80; N.since = W.day; W.war.front = 50; delete W.war.drive; risk = Math.max(risk, A.dangerOf(W, V.id)); A.step(W); for (const n of W.alive()) if (n.town === V.id && ((n.away || {}).why || (n.going || {}).why) === "refuge") fled.add(n.id); }
+      t.check(fled.size > 0 && risk > 0, `${V.name}에서 피난 ${fled.size}명`);
       const who = [...fled].map((i) => W.npcs[i]), t1 = who.filter((n) => n.alive && n.town !== V.id).length; if (W.natWar) W.natWar.front = 40; for (let i = 0; i < 20; i++) { if (W.natWar) { W.natWar.front = 40; W.natWar.since = W.day; } W.war.front = 50; delete W.war.drive; A.step(W); }   // 마왕 쪽 전선은 잠잠하게 묶어 둔다
       t.check(t1 === 0 && who.every((n) => !n.alive || !n.away || n.away.why !== "refuge"), "호적은 그대로이고, 잠잠해지면 집으로 돌아온다");
       // 싸움이 끝나면 불탄 자리, 한 해 뒤에는 사라진다
@@ -840,20 +840,44 @@
       t.check(G.myDesigns(W).some((d) => d.id === ds[0].id), "내린 도안은 옷장에 남는다");
     } },
     { id: "towndev", name: "마을 발전: 순서표대로 공사가 서고, 모금이 차면 공사 일, 다 지으면 단계가 오르고 지도에 그림이 선다 (docs/TOWN_GROWTH.md)", run(t) {
-      const W = t.w, p = t.p(), town = p.town, d = G.devOf(W, town), order = G.DEV_ORDER[town] || ["well", "market", "wall", "bridge"];
+      const W = t.w, p = t.p(), town = p.town; delete W.land.townDev[town]; G.rebuildMap(W); const d = G.devOf(W, town), order = G.DEV_ORDER[town] || ["well", "market", "wall", "bridge"];
       t.check(d.proj && d.proj.fac === order[0] && d.proj.to === 2, `첫 공사: ${d.proj && G.devName(d.proj)}`);
       const [cx, cy] = G.TOWN_POS[town]; t.check(G.devSignAt(W, cx + 4, cy - 2) === town, "광장 곁에 공사 표지판");
-      t.check(!G.devWork(W, town).ok, "모금 전엔 공사 일이 없다");
-      p.gold = 1000; let n = 0; while (!d.proj.started && n++ < 100) G.devDonate(W, town, 10);
-      t.check(d.proj.started && d.proj.fund === d.proj.need, `보태서 모금이 찼다 (${d.proj.need}닢)`);
-      p.energy = 100; const r = G.devWork(W, town); t.check(r.ok && d.proj.got === 1, r.text);
-      t.check(!G.devWork(W, town).ok, "공사 일은 하루 한 번");
-      const fac = d.proj.fac; for (let k = 0; k < 30 && d.lv[fac] < 2; k++) G.devDawn(W);
+      t.check(!G.siteOf(W, "dev:" + town), "모금 전엔 공사 터가 없다");
+      const own = A.worldMoney(W), pg = p.gold; p.gold += 1; const inc = A.worldMoney(W) - own > 0.5; p.gold = pg; const money = () => A.worldMoney(W) + (inc ? 0 : p.gold);
+      p.gold = 1000; const m0 = money(); let n = 0; while (!d.proj.started && n++ < 100) G.devDonate(W, town, 10);
+      t.check(d.proj.started && Math.abs(money() - m0) < 0.01, `모금이 찼다 (${d.proj.need}닢). 낸 돈은 자재 값과 품삯으로 옮겨질 뿐 사라지지 않는다 (${m0.toFixed(1)} → ${money().toFixed(1)})`);
+      const key = "dev:" + town, S0 = G.siteOf(W, key), site = G.buildSites().find((q) => q.key === key);
+      t.check(S0 && S0.total === d.proj.work * 16 && site && site.stand.length && site.pile && !G.walkable(W, site.pile[0], site.pile[1]), `자재 더미와 일꾼 자리가 선다 (토막 ${S0 && S0.total})`);
+      const g0 = p.gold, v1 = G.siteHaul(W, key, p, 3), v2 = G.siteBuild(W, key, p, 1, 1); t.check(v1 > 0 && v2 > 0 && Math.abs(p.gold - g0 - v1 - v2) < 1e-6 && G.siteOf(W, key).have === 2, `나르기 ${v1.toFixed(2)}닢 · 짓기 ${v2.toFixed(2)}닢`);
+      { const k0 = G.siteOf(W, key).done; G.siteBuild(W, key, p, 1, 1.35); const k1 = G.siteOf(W, key).done; G.siteBuild(W, key, p, 1, 0.6); const k2 = G.siteOf(W, key).done; t.check(k1 - k0 > k2 - k1, `잘 지으면 더 나아간다 (${(k1 - k0).toFixed(2)} > ${(k2 - k1).toFixed(2)})`); }
+      { const w2 = A.World.deserialize(W.serialize()); G.setup(w2); const S2 = G.siteOf(w2, key), S1 = G.siteOf(W, key); t.check(S2 && Math.abs(S2.done - S1.done) < 0.01 && Math.abs(S2.src.fund - S1.src.fund) < 0.01 && G.buildSites().some((q) => q.key === key), "짓는 도중에 저장했다 불러와도 이어진다"); G.setup(W); }
+      const fac = d.proj.fac, m1 = money(), crew = G.siteCrew(W, town); t.check(crew.length > 0 && crew.every((id) => A.isAdult(W.npcs[id]) && id !== p.id), `오늘의 일꾼: ${crew.map((id) => W.npcs[id].name).join(", ")}`);
+      const w0 = W.npcs[crew[0]].gold; G.siteHour(W, W.npcs[crew[0]]); t.check(W.npcs[crew[0]].gold > w0, `주민도 일한 만큼 받는다 (${(W.npcs[crew[0]].gold - w0).toFixed(2)}닢)`);
+      for (let k = 0; k < 400 && d.lv[fac] < 2; k++) G.siteHour(W, W.npcs[crew[k % crew.length]]);
       t.check(d.lv[fac] === 2 && d.proj && d.proj.fac === order[1], `다 지으면 ${fac} 2단계, 다음은 ${d.proj && G.devName(d.proj)}`);
+      t.check(Math.abs(money() - m1) < 0.01, `다 짓는 동안 돈은 생기지도 사라지지도 않는다 (${m1.toFixed(1)} → ${money().toFixed(1)})`);
+      { const x = d.proj; d.proj = { fac: "well", to: 2, need: 200, fund: 100, work: 6, got: 0, started: false }; const c1 = G.devOf(W, town).proj; t.check(c1.need === 108 && c1.fund === 54, `예전 저장의 모금은 비율대로 옮긴다 (100/200 → ${c1.fund}/${c1.need})`);
+        d.proj = { fac: "well", to: 2, need: 200, fund: 200, work: 6, got: 2, started: true }; const c2 = G.devOf(W, town).proj; t.check(c2.need === 108 && c2.fund === 48 && G.siteOf(W, "dev:" + town).k > 0.33, `짓던 공사도 이어진다 (남은 품삯 ${c2.fund}닢)`); d.proj = x; G.syncSites(W); }
       t.check(W.events.some((e) => e && e.kind === "town_dev" && e.town === town), "소식이 남는다");
       const want = { well: G.O.WELL, market: G.O.STALL, wall: G.O.PALI }[fac];
       if (want) { let found = false; for (let y = cy - 12; y <= cy + 17 && !found; y++) for (let x = cx - 18; x <= cx + 17; x++) if (G.objAt(W, x, y) === want) { found = true; break; } t.check(found, `지도에 ${fac} 그림`); }
       const w2 = A.World.deserialize(W.serialize()); G.setup(w2); t.check(G.devOf(w2, town).lv[fac] === 2, "저장했다 불러와도 단계가 남는다"); G.setup(W);
+    } },
+    { id: "siteplay", name: "공사 터에서 직접: 더미에서 누르고 있는 만큼 들고, 메면 느려지고, 터에 내려놓고, 알맞은 힘에 떼면 못이 박힌다 (docs/TOWN_GROWTH.md 5)", run(t) {
+      const W = t.w, p = t.p(), town = p.town, d = G.devOf(W, town), Y = globalThis.Play, idle = { hold: false }; if (!Y) return;
+      d.fin = false; d.lv.market = 1; d.proj = { fac: "market", to: 2, need: 90, fund: 60, work: 5, got: 0, started: true, have: 0, built: 0 }; d.crew = { day: W.day, ids: [] }; G.rebuildMap(W); G.syncSites(W);   /* 일꾼은 쉬게 하고 나만 짓는다 */
+      const key = "dev:" + town, s = G.buildSites().find((q) => q.key === key); t.check(!!s && !!s.pile, "공사 터"); if (!s || !s.pile) return; Y.stop(); p.energy = 100; W.clock = 200;
+      const run = (sec) => { for (let i = 0; i < sec * 60; i++) Y.step(W, 1 / 60, idle); };
+      W.ppos = { x: s.pile[0] + 0.5, y: s.pile[1] + 1.5 }; p.outside = false;
+      t.check(Y.site(W, s, "work", false) === "bare", "자재 없이는 지을 수 없다");
+      const left0 = Y.pileLeft(W, key); t.check(Y.site(W, s, "pile", true) === true, "들기 시작"); run(3); t.check(Y.load && Y.load.n === 3 && Y.now === null && Y.pileLeft(W, key) === left0 - 3, `누르고 있으면 셋까지 든다 (더미 ${left0} → ${Y.pileLeft(W, key)})`);
+      t.check(Y.site(W, s, "pile", true) === "full", "더는 못 든다");
+      const [x, y] = s.stand[0]; W.ppos = { x: x + 0.5, y: y + 0.5 }; const g0 = p.gold; t.check(Y.site(W, s, "work", false) === true && G.siteOf(W, key).have === 3 && p.gold > g0, `내려놓으면 나른 품삯 (${(p.gold - g0).toFixed(2)}닢)`);
+      const strike = (sec) => { Y.press(W, true); run(sec); Y.press(W, false); run(0.35); }; run(0.3); const k0 = G.siteOf(W, key).done;
+      strike(0.70); const n1 = Y.now && Y.now.nail && Y.now.nail.d; strike(0.70); const k1 = G.siteOf(W, key).done; t.check(n1 > 0.5 && k1 > k0, `알맞은 힘으로 두 번이면 한 토막 (${(k1 - k0).toFixed(2)})`);
+      strike(0.3); const weak = Y.now && Y.now.nail && Y.now.nail.d; t.check(weak > 0 && weak < 0.4, `약하면 조금만 들어간다 (${(weak || 0).toFixed(2)})`); t.check(p.energy < 100, `기력이 든다 (${p.energy.toFixed(1)})`);
+      Y.stop(); t.check(!Y.now && !Y.load, "그만두면 손이 빈다"); d.proj = null; d.lv.market = 2; G.devOf(W, town); G.rebuildMap(W);
     } },
     { id: "towndevuse", name: "시설의 쓸모: 물뿌리개는 스무 번 담고 물가 · 우물에서 채운다, 장날 노점, 냇물 건너는 자리, 마을 앞 방벽 (docs/TOWN_GROWTH.md 13)", run(t) {
       const W = t.w, p = t.p(), e = t.e(), town = p.town, d = G.devOf(W, town), [cx, cy] = G.TOWN_POS[town];
@@ -1032,7 +1056,7 @@
       t.check(!!d1 && T.treasury === 70 && n1.gold === g0 + 30 && W.debts.includes(d1), "금고 100→70, 금화 +30, 빚 하나");
       t.check(!A.borrow(W, n1, 10, "중복"), "한 사람은 빚 하나만");
       t.check(!A.borrow(W, n2, 999, "초과"), "금고가 모자라면 거절");
-      const left0 = d1.left; W.day = d1.since + A.DPS; n1.gold = 0; A.debtLife(W);
+      const left0 = d1.left; W.day = d1.since + A.DPS; n1.gold = 0; W.debts = W.debts.filter((d) => d.from !== n1.id);   /* 남이 갚은 돈으로 제 빚을 갚지 않게 */ A.debtLife(W);
       t.check(d1.left > left0, `한 철 뒤 이자 증가 (${left0} → ${d1.left})`);
       n1.gold = 300;
       for (let i = 0; i < 15 && A.debtOf(W, n1); i++) { W.day += 1; A.debtLife(W); }
@@ -3769,7 +3793,8 @@
       t.talkPick(n, ["집에 고칠 데", "맡겨 주세요"]);
       const m = t.e().missions.find((x) => x.type === "build"); t.check(!!m, "공사 의뢰를 받았다"); if (!m) return;
       G.give(t.w, "wood", 20); G.give(t.w, "stone", 12); const g0 = t.p().gold;
-      for (let i = 0; i < 6 && !m.done; i++) { t.p().energy = 100; G.doBuildWork(t.w, m.id); }
+      t.check(G.startBuildWork(t.w, m).ok && G.buildSites().some((q) => q.key === `job:${m.town}:${m.id}`), "자재를 내려놓으면 그 집이 공사 터가 된다");
+      const key = `job:${m.town}:${m.id}`; for (let i = 0; i < 200 && !m.done; i++) { G.siteHaul(t.w, key, t.p(), 3); G.siteBuild(t.w, key, t.p(), 3, 1); }
       t.check(m.done && t.p().gold > g0, `공사 완료, 품삯 ${Math.floor(t.p().gold - g0)}닢`);
       t.check(t.overlaps() === 0, "건물끼리 겹치거나 문이 막히지 않는다");
     } },
@@ -4568,7 +4593,7 @@
       if (!freeSlots.length) { t.note("이 마을엔 더 지을 자리가 없다"); return; }
       A._.townBuild(W);
       t.check(TW.build && TW.build.by !== null, `${W.events.filter((e) => e && e.kind === "build_start" && e.town === T).pop().text}`);
-      const hid = TW.build.hid; TW.build.done = TW.build.need - 0.5; A._.buildWork(W, W.npcs[TW.build.by], 1);
+      const hid = TW.build.hid; TW.build.done = TW.build.need - 0.5; { const by = W.npcs[TW.build.by]; for (let k = 0; k < 40 && TW.build; k++) G.siteHour(W, by); }
       const bd = G.MAP.buildings.find((x) => x.town === T && x.kind === "house" && x.hid === hid);
       t.check((TW.extra || []).includes(hid) && bd && W.alive().some((n) => n.house === A.houseId(T, hid)), `${W.events.filter((e) => e && e.kind === "build_done" && e.town === T).pop().text}`);
       t.check(t.overlaps() === 0, "새 집이 다른 건물과 겹치거나 문을 막지 않는다");
@@ -5514,9 +5539,9 @@
       t.check(!e.ws && !e.inv.seed_turnip && !e.inv.hoe && /돌려/.test(rc.text), `접으면 남은 것을 돌려준다: ${rc.text}`);
       // 6. 할 거리가 없으면 그 일은 할 수 없다 (미니게임으로 대신하지 않는다)
       W.day += 1;
-      const fi = G.MAP.places.indexOf(fields); G.MAP.places.splice(fi, 1);
+      const fi = G.MAP.places.findIndex((q) => q.kind === "fields" && q.town === fields.town), here = G.MAP.places.splice(fi, 1)[0];   /* 공사가 시작돼 지도를 새로 빚었으면 자리 목록도 새것이다 */
       const plan2 = G.planSteps(W, fields, sow), rs = (e.ws = null, G.startWs(W, fields, sow));
-      G.MAP.places.splice(fi, 0, fields);
+      G.MAP.places.splice(fi, 0, here);
       t.check(plan2[0].none === "이 마을엔 공동 밭이 없다" && !e.ws && /할 수 없다/.test(rs.text), `밭이 없으면: ${rs.text}`);
       const sub = { ...sow, steps: sow.steps.map((s) => ({ ...s, tool: { item: "no_such_tool", from: "own" } })) };
       const plan3 = G.planSteps(W, fields, sub);

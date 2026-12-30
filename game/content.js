@@ -522,9 +522,7 @@
           const n = c.rng.choice(clients);
           const job = A.buildJob(w, n); if (!job) return;
           if (b.controller === "player") { if (S && S.offerBuild && c.rng.next() < 0.35 && !(G.ext(w).missions || []).some((m) => !m.done && m.type === "build")) S.offerBuild(w, n, job); return; }
-          n.gold -= job.fee; b.gold += job.fee; b.fame += job.kind === "expand" ? 2 : 1; c.adjust(n, b.id, 6);
-          if (G) G.applyHouseWork(w, job.town, job.hid, job);
-          w.record("renovate", `${jo(n.name, "이/가")} 목수 ${b.name}에게 금화 ${job.fee}닢을 주고 집을 고쳤다 (${job.desc})`, { actor: n.id, target: b.id, town: n.town, imp: job.kind === "expand" ? 4 : 3, sent: 2, wr: 0.5 });
+          if (G) G.startFix(w, n, b, job);   /* 며칠 그 집 앞에서 일한 뒤에 모습이 바뀐다 (game.js finishFix) */
         } },
       { id: "dragon_contact", // 누군가 용의 언어를 알거나, 아주 드물게, 용족이 처음으로 나타난다
         when: (w, c) => !A.seenRace(w, "dragonkin") && (w.alive().some((n) => A.knows(n, "dragon_tongue")) ? c.rng.next() < 0.02 : w.day > 360 && c.rng.next() < 0.0005),
