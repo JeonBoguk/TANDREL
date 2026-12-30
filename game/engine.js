@@ -3500,7 +3500,7 @@
     settleIn(w, m, id);
     for (const c of m.children.map((x) => w.npcs[x])) if (c && c.alive && !isAdult(c) && c.house === old) settleIn(w, c, id);
   }
-  /* 새 집 짓기: 한 집에 너무 많이 살면 마을이 새 집을 짓는다. 목수가 있으면 목수가(20일쯤), 없으면 마을 사람들이 힘을 모아(두 달쯤).
+  /* 새 집 짓기: 한 집에 너무 많이 살면 마을이 새 집을 짓는다. 목수가 있으면 목수가, 없으면 그날 손이 비는 마을 사람이 터에 나와 짓는다(혼자면 스무 날쯤, game.js siteHour).
    *  t.build = { hid, by(목수 id 또는 null), since, done, need, pot(모은 금화), wide }   다 지으면 t.extra에 집 번호가 더해지고 지도가 바뀐다.
    *  울타리 밖 자리(wide)에 처음 지을 때는 '마을이 넓어졌다'. 자리는 game.js houseSlots가 지형을 보고 정한다 */
   const builderIn = (w, tid) => w.residents(tid, true).filter((m) => m.controller !== "player" && isAdult(m) && !m.ill && !m.retired && (m.job === "builder" || knows(m, "woodwork")))
@@ -5389,7 +5389,7 @@
   /** 그 일을 찾는 사람이 얼마나 되나 (1이면 설 만하다) */
   const jobNeed = (w, j) => { try { return j.emerge.demand(w); } catch (e) { return 0; } };
   /** 플레이어에게도 차례가 오나: 지금 물어보는 중이거나, 지난 한 해 안에 사양한 일은 빼고 */
-  const canCall = (w, id) => { const p = w.player; if (p && p.called && w.day - p.called.day > ANSWER) answerCall(w, false); return !!p && p.alive && p.job !== "hand" && !p.called && !(w.day - ((p.turned || {})[id] ?? -1e9) < DPY); };
+  const canCall = (w, id) => { const p = w.player; if (p && p.called && w.day - p.called.day > ANSWER) answerCall(w, false); return !!p && p.alive && p.job !== "hand" && !p.called && !(w.day - ((p.declined || {})[id] ?? -1e9) < DPY); };
   /** 플레이어의 대답을 기다리는 일인가 (여드레가 지나면 사양한 것으로 친다) */
   function waiting(w, id) {
     const p = w.player, c = p && p.called; if (!c || c.id !== id) return false;
@@ -5403,7 +5403,7 @@
   /** 처음으로 해 보자는 말에 플레이어가 답한다. 그사이 다른 사람이 열었으면 false */
   function answerCall(w, yes) {
     const p = w.player, c = p.called; if (!c) return false; delete p.called;
-    if (!yes) { (p.turned = p.turned || {})[c.id] = w.day; return true; }
+    if (!yes) { (p.declined = p.declined || {})[c.id] = w.day; return true; }
     if (c.kind === "gen") { const K = KNOW(c.id); if (CONTENT.jobs.some((j) => (j.teaches || []).includes(K.id))) return false; startGen(w, K, p); return true; }
     if (c.kind === "spec") { const wk = CONTENT.works.find((x) => x.id === c.id); if (!wk || JOBS["s_" + wk.id] || p.job !== wk.job) return false; startSpec(w, JOBS[wk.job], wk, p); return true; }
     if (w.jobOpen(c.id)) return false;

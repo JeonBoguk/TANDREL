@@ -127,7 +127,7 @@
       t.check(A.aimOf(W) === rich && /물자/.test(n0.text), n0 && n0.text); near.forEach((x, i) => { x.food = f0[i]; });
       be({ cruelty: 1 }); const big = near.reduce((a, b) => (W.residents(b.id).length > W.residents(a.id).length ? b : a)), aim = A.aimOf(W); t.check(W.residents(aim.id).length === W.residents(big.id).length, `잔혹한 마왕은 사람이 많은 ${jo(aim.name, "을/를")} 노린다`);
       /* 진지는 다음 마을 앞을 막아선다 */
-      B.fell -= 1; G.rebuildMap(W, true); t.check(A.campTown(W) === aim && far(aim.id) < 55 && far(B.id) > 20, `진지: ${aim.name}까지 ${Math.round(far(aim.id))}칸`); t.check(A.dangerOf(W, aim.id) === 0, "전선이 버티는 동안은 피난하지 않는다"); war.front = 10; t.check(A.dangerOf(W, aim.id) > 0 && A.dangerOf(W, near.find((x) => x !== aim).id) === 0, "밀리면 노리는 마을 사람들이 짐을 싼다");
+      B.fell -= 1; G.rebuildMap(W, true); t.check(A.campTown(W) === aim && far(aim.id) < 70 && far(B.id) > 20, `진지: ${aim.name}까지 ${Math.round(far(aim.id))}칸`); t.check(A.dangerOf(W, aim.id) === 0, "전선이 버티는 동안은 피난하지 않는다"); war.front = 10; t.check(A.dangerOf(W, aim.id) > 0 && A.dangerOf(W, near.find((x) => x !== aim).id) === 0, "밀리면 노리는 마을 사람들이 짐을 싼다");
       const says = S.worldLines(W, W.residents(aim.id, true).find((n) => n !== p)); t.check(says.some((x) => x[0] === "aim"), "이웃도 제 마을 차례라고 말한다");
       /* 약탈대: 내가 있는 마을이면 눈앞에서, 없으면 저희끼리 */
       war.front = 30; W.clock = 300; at(aim.id); A.strike(W, aim, true); t.check(war.storm && war.storm.small && !(aim.ruin > 0), "내가 있는 마을이면 낮에 들이친다"); G.startFight(W, "defend"); t.check(G.fight && G.fight.storm === aim.id && G.fight.small, "약탈대와 맞선다"); for (const f of G.fight.foes) f.hp = 0; G.endFight(W, "won"); for (let i = 0; i < 80 && G.fight; i++) G.updateFight(W, 0.05); t.check(!(aim.ruin > 0) && !war.storm, "막아 내면 곳간이 남는다");
@@ -852,6 +852,11 @@
       const g0 = p.gold, v1 = G.siteHaul(W, key, p, 3), v2 = G.siteBuild(W, key, p, 1, 1); t.check(v1 > 0 && v2 > 0 && Math.abs(p.gold - g0 - v1 - v2) < 1e-6 && G.siteOf(W, key).have === 2, `나르기 ${v1.toFixed(2)}닢 · 짓기 ${v2.toFixed(2)}닢`);
       { const k0 = G.siteOf(W, key).done; G.siteBuild(W, key, p, 1, 1.35); const k1 = G.siteOf(W, key).done; G.siteBuild(W, key, p, 1, 0.6); const k2 = G.siteOf(W, key).done; t.check(k1 - k0 > k2 - k1, `잘 지으면 더 나아간다 (${(k1 - k0).toFixed(2)} > ${(k2 - k1).toFixed(2)})`); }
       { const w2 = A.World.deserialize(W.serialize()); G.setup(w2); const S2 = G.siteOf(w2, key), S1 = G.siteOf(W, key); t.check(S2 && Math.abs(S2.done - S1.done) < 0.01 && Math.abs(S2.src.fund - S1.src.fund) < 0.01 && G.buildSites().some((q) => q.key === key), "짓는 도중에 저장했다 불러와도 이어진다"); G.setup(W); }
+      {   /* 주민은 더미에서 자재를 메고 터까지 와서 내려놓고 일한다 */
+        const S = G.buildSites().find((q) => q.key === key), n = W.npcs[G.siteCrew(W, town)[0]], pos = { ...W.ppos }, c0 = W.clock; let met = 0, down = 0; W.ppos = { x: S.at[0] + 3.5, y: S.at[1] + 5.5 }; W.clock = 240; n.life = null;
+        for (let i = 0; i < 160 && !(met && down); i++) { W.clock = 240 + i; n.life = { day: W.day, act: "work" }; n.intent = null; n.fatigue = 0; for (let j = 0; j < 10; j++) G.updateWalkers(W, 0.1); const v = G.visibleNPCs(W).find((q) => q.n === n); if (v && v.k.load) met++; else if (met && v && v.k.work) down++; }
+        t.check(met > 0 && down > 0, `${n.name}: 자재를 메고(${met}) 터에 내려놓고 일한다(${down})`); W.ppos = pos; W.clock = c0;
+      }
       const fac = d.proj.fac, m1 = money(), crew = G.siteCrew(W, town); t.check(crew.length > 0 && crew.every((id) => A.isAdult(W.npcs[id]) && id !== p.id), `오늘의 일꾼: ${crew.map((id) => W.npcs[id].name).join(", ")}`);
       const w0 = W.npcs[crew[0]].gold; G.siteHour(W, W.npcs[crew[0]]); t.check(W.npcs[crew[0]].gold > w0, `주민도 일한 만큼 받는다 (${(W.npcs[crew[0]].gold - w0).toFixed(2)}닢)`);
       for (let k = 0; k < 400 && d.lv[fac] < 2; k++) G.siteHour(W, W.npcs[crew[k % crew.length]]);
@@ -1553,7 +1558,7 @@
       const a = freePlot(W, town);
       A.takeLease(W, boss, a); boss.gold = 500;
       const hs0 = W.hires; W.hires = [];
-      const pay0 = T.pay; T.pay = {}; for (const id of Object.keys(A.JOBS)) T.pay[id] = 100;   // 모두 혼자 벌이가 훨씬 낫다
+      const pay0 = T.pay, payY0 = T.payY; T.pay = T.payY = {}; for (const id of Object.keys(A.JOBS)) T.pay[id] = 100;   // 모두 혼자 벌이가 훨씬 낫다
       const r0 = W.rng.next; W.rng.next = () => 0.01;
       try {
         const w0 = A.wageAsk(boss); boss.wageAsk = w0;
@@ -1564,7 +1569,7 @@
         const w1 = boss.wageAsk; for (let i = 0; i < 2; i++) { const c = W.spawn(town, { race: "human", job: "farmer", ageYears: 25 }); c.dream = null; } W.day += 10; A.hireLife(W);
         const h = A.hiresOf(W, boss.id)[0];
         t.check(!!h && h.wage === Math.max(1, Math.round(w1)) && boss.wageAsk < w1, `올 사람이 여럿이면 들이고 다음엔 덜 부른다 (품삯 ${h && h.wage}, 다음 ${boss.wageAsk.toFixed(2)})`);
-      } finally { W.rng.next = r0; T.pay = pay0; W.hires = [...hs0, ...W.hires.filter((x) => !hs0.includes(x))]; }
+      } finally { W.rng.next = r0; T.pay = pay0; T.payY = payY0; W.hires = [...hs0, ...W.hires.filter((x) => !hs0.includes(x))]; }
     } },
     { id: "rentmarket", name: "일터 세 · 방값도 부른다: 줄 선 일터는 오르고 빈 일터는 내린다, 남는 방에 세 든 사람이 방값을 낸다 (지시서 024)", run(t) {
       const W = t.w, town = t.town(), T = W.towns[town], D = A.DPS;
@@ -1704,7 +1709,7 @@
       rich(1, 50); n.meals = [1, 1, 1, 1]; A._.rTravel(n, W); const g = n.going || {};
       t.check(g.to === B.id && /일거리/.test(g.reason || ""), `${n.name}: 일거리를 찾아 ${B.name} 쪽으로 떠난다`);
       if (!C) { t.note("마을이 셋이 안 된다"); return; }
-      const size = (k) => { const L = W.residents(C.id); for (const m of L.slice(k)) if (m.controller !== "player") { m.town = B.id; m.house = null; } while (W.residents(C.id).length < k) W.spawn(C.id); C.food = 200; C.start_pop = 12; };
+      const size = (k) => { const L = W.residents(C.id, true); for (const m of L.slice(k)) if (m.controller !== "player") { m.town = B.id; m.house = null; } while (W.residents(C.id, true).length < k) W.spawn(C.id, { ageYears: 30 }); C.food = 200; C.start_pop = 12; };
       const come = () => { const k = W.residents(C.id).length; for (let i = 0; i < 200 && W.residents(C.id).length === k; i++) A._.immigration(W); return W.residents(C.id).length - k; };
       W.initialPop = 1; size(4); t.check(come() === 0, "세상에 사람이 넉넉하면 네 명 남은 마을을 바깥 사람이 채우지 않는다");
       size(2); t.check(come() === 1, "두 명만 남은 마을에는 바깥 사람이 들어온다");
@@ -3667,8 +3672,9 @@
       t.check(working.length >= 3, `일하는 중인 주민 ${working.length}명`);
       t.check(working.every(({ k }) => k.dir === "left" || k.dir === "right"), "일하는 사람은 옆을 본다(일하는 자세는 옆모습)");
       t.check(working.every(({ k }) => !(k.path && k.path.length)), "일하는 사람은 걷고 있지 않다");
+      const near = (n, k) => { const key = G.siteKeyOf(W, n), S = key && G.buildSites().find((q) => q.key === key); return !!S && [...S.stand, S.pile || S.at].some((q) => Math.abs(q[0] - k.x) < 3 && Math.abs(q[1] - k.y) < 3); };   /* 공사 터에 나온 사람 */
       const indoorJobs = ["cook", "blacksmith", "priest", "doctor", "alchemist", "mage", "guard", "mercenary", "adventurer", "courier"];
-      t.check(working.every(({ n, k }) => k.inside || !indoorJobs.includes(n.job)), "건물이 일터인 사람은 문 앞 길바닥에서 일하지 않는다(건물 안에서만)");
+      t.check(working.every(({ n, k }) => k.inside || !indoorJobs.includes(n.job) || near(n, k)), "건물이 일터인 사람은 문 앞 길바닥에서 일하지 않는다(건물 안에서만)");
       t.check(working.some(({ k }) => k.inside), "건물 안에서 일하는 사람이 있다");
       // 경비는 일하는 시간에 자리 둘레를 걸어 순찰한다 (순간 이동 없이)
       const gd = ks.filter(({ n, k }) => n.job === "guard" && A.isAdult(n) && !k.inside && !(k.path && k.path.length));
@@ -4827,7 +4833,7 @@
           W.rng.next = () => 0.001; A._.emergeJobs(W); delete W.rng.next; t.check(!W.jobOpen("courier"), "대답을 기다리는 동안 다른 사람이 열지 않는다"); p.dream = null; S.threadDawn(W); const th = e.threads.find((x) => x.kind === "called"), C = S.THREADS.called; t.check(th && th.q, `촌장의 말: ${th && th.q && th.q.say}`);
           const V = A.World.deserialize(W.serialize()); t.check(V.player.called && V.player.called.id === "courier", "저장하고 열어도 기다린다"); const x = W.npcs[th ? th.who : 0]; C.end(W, p, x, {}, "wait"); t.check(!!p.called, "생각해 보겠다고 하면 기다린다");
           const r = C.end(W, p, x, {}, "yes"); t.check(p.job === "courier" && W.jobOpen("courier") && !p.called, `받으면: ${r.text}`); }
-        { const { W, p } = make(); p.called = { kind: "emerge", id: "courier", day: W.day }; A.answerCall(W, false); t.check(!p.called && p.job === "baker" && p.turned.courier === W.day, "사양하면 하던 일을 한다"); p.called = { kind: "emerge", id: "courier", day: W.day - 30 }; W.rng.next = () => 0.001; for (const j of A.CONTENT.jobs) if (j.emerge && j.id !== "courier" && !W.jobsOpen.includes(j.id)) W.jobsOpen.push(j.id); A._.emergeJobs(W); delete W.rng.next; t.check(!p.called && W.jobOpen("courier") && p.job === "baker", "오래 대답이 없으면 다른 사람이 연다"); }
+        { const { W, p } = make(); p.called = { kind: "emerge", id: "courier", day: W.day }; A.answerCall(W, false); t.check(!p.called && p.job === "baker" && p.declined.courier === W.day, "사양하면 하던 일을 한다"); p.turned = W.day; p.called = { kind: "emerge", id: "courier", day: W.day }; t.check(A.answerCall(W, false) && p.turned === W.day, "성격이 바뀐 날(turned)과 사양한 날(declined)은 따로 적는다"); delete p.turned; p.called = { kind: "emerge", id: "courier", day: W.day - 30 }; W.rng.next = () => 0.001; for (const j of A.CONTENT.jobs) if (j.emerge && j.id !== "courier" && !W.jobsOpen.includes(j.id)) W.jobsOpen.push(j.id); A._.emergeJobs(W); delete W.rng.next; t.check(!p.called && W.jobOpen("courier") && p.job === "baker", "오래 대답이 없으면 다른 사람이 연다"); }
         { const { W, p } = make(), j = A.JOBS.farmer, wk = A.worksOf("farmer").find((x) => x.steps && !x.seasons && !A.JOBS["s_" + x.id]); if (wk) { p.job = "farmer"; p.called = { kind: "spec", id: wk.id, day: W.day }; A.answerCall(W, true); t.check(p.job === "s_" + wk.id && p.side === "farmer", `한 가지만 파고든다: ${A.JOBS[p.job].name}`); } }
       } finally { J.emerge.demand = d0; A.newWorld(1, "t"); A.World.deserialize(base); }
     } },

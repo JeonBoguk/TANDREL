@@ -307,6 +307,9 @@
         if (yb < cy + 5 && !jb && !road2(X, yb + 1)) continue;   /* 다리 밑(아래 다섯 칸)까지 냇물이 흘러야 기둥 · 받침이 물과 둑에 제대로 선다. 위는 한 칸이면 된다(길 밑으로 흘러든다) */
         const isRd = (x, y) => { const c = getT(x, y); return c === T.DIRT || c === T.GRAVEL || c === T.PAVE; };
         const clean = [-3, -2, -1, 3, 4, 5].every((k) => !isRd(X + k, cy - 1) && !isRd(X + k, cy + 2));   /* 다리 양쪽 둑의 길이 깔끔한 두 줄(다른 길이 곁에 붙지 않음)이면 다리가 길 띠에 꼭 맞는다 */
+        if (Object.entries(mods["#plotSites"] || {}).some(([t, L]) => t !== town && TOWN_POS[t] && L.some(([px, py]) => { const a = TOWN_POS[t][0] + px, b = TOWN_POS[t][1] + py, on = (x, y) => x >= a && x <= a + 5 && y >= b && y <= b + 4;
+          for (let y = ya + 2; y <= yb - 2; y++) if (on(X + wob(y), y) || on(X + wob(y) + 2, y)) return true;
+          for (let x = X - 4; x <= X + 6; x++) if (on(x, cy) || on(x, cy + 1)) return true; return false; }))) continue;   /* 이웃 마을이 빌려주는 밭 위로 냇물과 다리를 내지 않는다 */
         const score = yb - ya + (clean ? 100 : 0);
         if (!best || score > best.score + 3) best = { side, X, ya, yb, ja, jb, score };
       }
@@ -1822,7 +1825,7 @@
     for (const q of L) { q.path = null; fSpawn(w, fight, q.role, q.x, q.y, foeKinds(w, "demon")); }
     ensureSpell(w); return { ok: true, text: "보초에게 들켰다." };
   }
-  const campNear = (w, tid) => { const c = placeOf(FRONT, "camp"); return !!c && dist(c.x, c.y, ...TOWN_POS[tid]) < 55; };   /* 진지가 곁에 있어 병사들이 달려올 수 있는 마을 (진지는 36칸 앞에 서지만 물가면 마른 땅으로 더 물러난다) */
+  const campNear = (w, tid) => { const c = placeOf(FRONT, "camp"); return !!c && (A.campTown(w).id === tid || dist(c.x, c.y, ...TOWN_POS[tid]) < 55); };   /* 진지가 지키는 마을과 그 곁의 마을에는 병사들이 달려온다 (진지는 36칸 앞에 서지만 물가면 마른 땅으로 더 물러난다) */
   const campLost = (w) => { const t = w.towns[FRONT]; return !!(t && t.fallen && t.fell === w.day); };   /* 마을은 넘어갔는데 진지는 아직 북쪽에 있다 (다음 날 옮긴다) */
   /** 들이치는 때, 그 마을에서 함께 나설 사람: 경비와 싸움꾼, 그리고 겁 없는 사람 */
   const stormAt = (St) => St.day * 1440 + St.hour * 60;
@@ -3984,12 +3987,12 @@
     const onJob = L && L.act === "work";   /* 일하는 때는 사람마다 다르다: 새벽 빵집, 밤 경비 */
     if (!onJob && (h >= 22.5 || h < 6.5)) return houseOf();
     if (!isAdult(n)) return h < 18 ? [cx - 2 + (n.id % 5), cy - 2 + (n.id % 4)] : houseOf();
+    if (workingNow(w, n)) { const key = siteKeyOf(w, n), at = key && siteStand(w, key, n); if (at) return [at[0], at[1]]; }   // 공사 터에 나온 사람: 일하는 동안은 광장에 가지 않고 더미와 터를 오간다
     if (!onJob && h >= 18) return hs < 0.25 + (1 - n.traits.greed) * 0.4 ? spotNear(w, placeOf(t, "tavern"), n.id, 3) : houseOf();
     if (h >= 12 && h < 13.5 && hs < 0.6) return spotNear(w, placeOf(t, "square"), n.id, 3);
     if (h >= 15 && h < 18 && hs > 0.7) return spotNear(w, placeOf(t, "square"), n.id, 3);
     const rn = w.ext && w.ext.reno;
     if (rn && rn.builder === n.id && h >= 8 && h < 17) { const hb = MAP.buildings.find((b) => b.town === rn.town && b.kind === "inn"); if (hb && n.town === rn.town) return [hb.x + hb.w, hb.y + hb.h + 1]; }
-    if (onJob) { const key = siteKeyOf(w, n), at = key && siteStand(w, key, n); if (at) return [at[0], at[1]]; }   // 공사 터에 나온 사람: 더미와 터를 오가며 일한다
     if (onJob && n.job === "guard" && (h >= 18 || h < 7) && A.nightWatch(w, n)) { const beat = ["square", "market", "tavern", "temple", "forge", "inn", "guild"].filter((q) => placeOf(t, q)); return spotNear(w, placeOf(t, beat[(n.id * 3 + Math.floor(h * 3)) % beat.length]), n.id, 2); }   /* 밤을 지키는 경비: 불 꺼진 마을을 한 바퀴씩 돈다 */
     const kind = n.job === "guard" && n.id % 2 ? "square" : (JOBS[n.job] && JOBS[n.job].workplace) || "square";
     const slot = Math.floor(h); // 한 시간마다 자리를 바꾼다
@@ -4459,7 +4462,7 @@
       const wasWork = k.work; k.work = false;   // 일하는 중은 아래의 '일터 자리에 서 있음'에서만 다시 켠다 (말 걸기·도망·추격·걷기 중엔 꺼진다)
       if (w.holdNpc === n.id) continue; // 나와 이야기하는 사람은 그 자리에 선다
       const near = dist(k.x, k.y, px, py) < 45;
-      { const q = near ? siteTurn(w, n) : null; if (k.site && q && k.site.haul && !q.haul) k.load = 2; if (!q || q.haul || (!k.path.length && k.work0)) k.load = 0; k.site = q; k.work0 = wasWork; }   /* 더미에서 돌아서면 자재를 메고 온다 */
+      { const q = near ? siteTurn(w, n) : null; const P = q && q.s.pile; if (P && k.site && k.site.haul && !q.haul && dist(k.x, k.y, P[0] + 1, P[1] + 1) < 2.5) k.load = 2; else if (!q || q.haul || (!k.path.length && k.work0)) k.load = 0; k.site = q; k.work0 = wasWork; }   /* 더미에서 돌아서면 자재를 메고 온다 */
       const goalKey = sx + "," + sy + (ix !== undefined ? ">" + ix + "," + iy + (fl ? "@" + fl : "") : "");
       // 이미 그 건물 안이면 안에서 걸어 자리를 옮긴다 (다른 층이면 계단까지 걸어가 층을 옮긴다)
       if (k.inside && ix !== undefined && k.bd === bid && k.goal !== goalKey) { k.goal = goalKey; k.tix = ix + 0.5; k.tiy = iy + 0.5; k.tf = fl || 0; }
