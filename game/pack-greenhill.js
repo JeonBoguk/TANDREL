@@ -22,19 +22,19 @@
     ],
 
     knowledge: [
-      { id: "beekeeping", name: "벌 치기", domain: ["nature", "craft"], desc: "벌통을 돌보고 꿀을 거둔다" },
-      { id: "mead", name: "꿀술 빚기", desc: "꿀을 삭혀 술을 빚는다", domain: ["craft", "heat"], noun: "꿀술", jobName: "꿀술 장인", workName: "꿀술 빚기",
-        born: { job: "beekeeper", lv: 2, p: 0.0012, text: "꿀단지가 저절로 삭는 것을 보고 ‘{k}’{k:을/를} 깨쳤다" },
+      { id: "beekeeping", name: "양봉", domain: ["nature", "craft"], desc: "벌통을 돌보고 꿀을 채취한다" },
+      { id: "mead", name: "꿀술 빚기", desc: "꿀을 발효시켜 술을 빚는다", domain: ["craft", "heat"], noun: "꿀술", jobName: "꿀술 장인", workName: "꿀술 빚기",
+        born: { job: "beekeeper", lv: 2, p: 0.0012, text: "꿀단지가 저절로 발효되는 것을 보고 ‘{k}’{k:을/를} 터득했다" },
         demand: { events: ["festival", "marriage", "feast"], within: 120, n: 2 }, makes: { needs: { honey: 2 }, gives: { mead: 1 } } },
     ],
     // 경험의 대상: 꿀 (양봉가의 경험이 깊어지면 밀랍 공예 같은 앎이 생긴다)
     subjects: [
-      { id: "honey", name: "꿀", doms: ["art","care","craft","nature","heat"], item: "honey", color: "#e0b02a", names: { art: ["밀랍 공예", "밀랍 장인"], care: ["꿀 처방", "꿀 의원"] } },
+      { id: "honey", name: "꿀", doms: ["art","care","craft","nature","heat"], item: "honey", color: "#e0b02a", names: { art: ["밀랍 공예", "밀랍 장인", "밀랍 공예품 제작", "밀랍 초"], care: ["꿀 처방", "꿀 치료사", "꿀 처방"] } },
     ],
     jobs: [
-      { id: "beekeeper", teaches: ["beekeeping"], exp: [["nature", "honey"], ["craft", "honey"]], name: "양봉가", income: [1.5, 3.5], food: 0.8, entry_cost: 20, weight: 0.5, start_text: "벌통을 놓았다",
+      { id: "beekeeper", teaches: ["beekeeping"], exp: [["nature", "honey"], ["craft", "honey"]], name: "양봉가", income: [1.5, 3.5], food: 0.8, entry_cost: 20, weight: 0.5, start_text: "양봉을 시작했다",
         color: "#e0b02a", icon: "🐝", workplace: "fields", look: { hat: "veil" },
-        skill: { name: "벌통 돌보기", hint: "하루에 한 번, 꿀을 거둔다. 사람에게 쓰면 꿀을 나눠 준다",
+        skill: { name: "양봉", hint: "하루에 한 번, 꿀을 채취한다. 사람에게 쓰면 꿀을 나눠 준다",
           use(api) {
             const { w, p, npc, give, take, out } = api;
             if (npc) {
@@ -46,7 +46,7 @@
             if (e.honeyDay === w.day) return "벌들도 쉬어야 한다. 내일 다시 오자.";
             if (w.season === "겨울") return "겨울엔 벌들이 벌통 안에서 겨울을 난다.";
             e.honeyDay = w.day; give("honey", w.season === "봄" ? 3 : 2);
-            return out("벌통을 살피고 황금빛 꿀을 거뒀다.", 30, 5);
+            return out("벌통을 살피고 황금빛 꿀을 채취했다.", 30, 5);
           } },
         likes: "honey", ask: ["flower", 5, "벌들에게 새 꽃밭을 보여 주고 싶어요."],
         talk: { 봄: "꽃이 피면 벌들이 신이 나요. 저도요!", 여름: "여름 꿀은 진하고 달아요.", 가을: "벌들이 겨울 채비를 해요. 꿀을 너무 많이 가져오면 안 돼요.", 겨울: "벌들이 서로 몸을 붙이고 겨울을 나요. 기특하죠." } },
@@ -55,7 +55,7 @@
     items: {
       honey: { name: "꿀", icon: "🍯", food: 1, energy: 14, sell: 12 },
       honey_cake: { name: "꿀 케이크", icon: "🍰", food: 4, energy: 30, sell: 28 },
-      mead: { name: "꿀술", sell: 16, food: 1, energy: 10, art: ["bottle", "#d8a840"], hint: "잔치에 빠지지 않는다" },
+      mead: { name: "꿀술", sell: 16, food: 1, energy: 10, art: ["bottle", "#d8a840"], hint: "축제에 빠지지 않는 술" },
     },
     recipes: [
       { id: "honey_cake", out: "honey_cake", station: "workbench", needs: { honey: 2, wheat: 2 }, mins: 40, energy: 3, hint: "금화 28닢에 팔린다" },

@@ -142,9 +142,9 @@
   };
 
   /* 일자리 종류: 단계 이름 · 표시 · 업무 이름 · 행동으로 고른다 */
-  const SCENE_RULES = [["quench", /담금|담글/], ["oven", /화덕|꺼내|굽/], ["pan", /뒤집|부치/], ["dough", /반죽|물기 짜기|치즈/], ["candle", /촛불|기도|축복/],
-    ["rock", /캐기|쪼개|광석|바위|정을/], ["anvil", /두드리|망치|쇠|날 세|벼리|모루/], ["tree", /베기|장작|나무/],
-    ["soil", /갈기|밭|파기|심기|씨|잡초|거름|물 주기|거두|볏단|가을걷이/], ["pot", /불|끓|졸이|달이|데우|우유|탕약|국|차리|소금|약/]];
+  const SCENE_RULES = [["quench", /담금|담글/], ["oven", /화덕|꺼내|굽|구이|훈연/], ["pan", /뒤집|부치/], ["dough", /반죽|물기 짜기|치즈/], ["candle", /촛불|기도|축복/],
+    ["rock", /캐기|쪼개|광석|바위|정을/], ["anvil", /두드리|망치|쇠|날 갈|모루|주물|철물|금속/], ["tree", /베기|장작|나무|벌목/],
+    ["soil", /갈기|밭|파기|심기|씨|잡초|거름|물 주기|수확|볏단|재배|발굴|다지기/], ["pot", /불|끓|졸이|달이|데우|우유|탕약|국|차리|소금|약/]];
   const SCENE_DO = { chop: "tree", mine: "rock", till: "soil", dig: "soil", plant: "soil", water: "soil", feed: "soil", reap: "soil", weed: "soil" };
   function sceneOf(s, wk) {
     if (s.tool === "react") return "thief";
@@ -157,11 +157,11 @@
   }
   /* 내리치는 연장과 그 짓의 이름 (박자 맞추기) */
   const SWING = { anvil: "hammer", quench: "hammer", bench: "hammer", tree: "axe", rock: "pick", soil: "hoe" };
-  const VERB = { anvil: "망치질", quench: "망치질", bench: "망치질", tree: "도끼질", rock: "곡괭이질", soil: "괭이질", dough: "치대기" };
+  const VERB = { anvil: "망치질", quench: "망치질", bench: "망치질", tree: "도끼질", rock: "곡괭이질", soil: "괭이질", dough: "반죽" };
   const SPARK = { anvil: [HEAT[2], WHITE], quench: [HEAT[2], WHITE], whet: [HEAT[2], WHITE], rock: [COL.s, WHITE], tree: [COL.n, COL.h], soil: [COL.m, COL.e], dough: [COL.q, WHITE], mortar: [COL.G, COL.g], bench: [COL.n, WHITE], pot: [WHITE], pan: [COL.y], oven: [HEAT[1]], candle: [HEAT[2]] };
 
   /* 형편 소품 (docs/WORK_LOOP.md 3장): 왼쪽 위 창(눈 · 비 · 밤 · 추위), 오른쪽 위 손님 주문 쪽지. 일자리와 겹치지 않는 자리 */
-  const ORDER_WORD = { anvil: "날 세게", quench: "날 세게", whet: "날 세게", oven: "바삭하게", pan: "바삭하게", dough: "쫄깃하게", pot: "진하게", mortar: "곱게", soil: "깊게", tree: "곧게", rock: "크게" };
+  const ORDER_WORD = { anvil: "날카롭게", quench: "날카롭게", whet: "날카롭게", oven: "바삭하게", pan: "바삭하게", dough: "쫄깃하게", pot: "진하게", mortar: "곱게", soil: "깊게", tree: "곧게", rock: "크게" };
   const GEAR_SPOT = { bellows: ["bellows", 0], whetstone: ["wheel", 1], rolling: ["rolling", 0], ladle: ["ladle", 1], lamp: ["lamp", 0], censer: ["censer", 0], candles: ["candles", 1] };   /* 0 왼쪽 · 1 오른쪽 */
   function props(B, t) {
     const c = B.cond, P = B.P, gp = Math.round(P * 1.5);
@@ -272,7 +272,7 @@
   const bakeCol = (v, z) => (v < z[0] - 0.25 ? COL.q : v < z[0] ? COL.y : v <= z[1] ? COL.n : v <= z[1] + 0.15 ? COL.m : COL.k);
   const liquidOf = (wk) => { const s = (wk && wk.name) || ""; return /우유|치즈/.test(s) ? [COL.q, WHITE] : /약|연고|탕|물약/.test(s) ? [COL.g, COL.G] : [COL.m, COL.n]; };
   /** 밭일 갈래 */
-  const soilOf = (s, wk) => { const t = `${s.do || ""} ${s.name || ""} ${(wk && wk.name) || ""}`; return /reap|거두|볏단|가을걷이|베기/.test(t) ? "reap" : /weed|잡초/.test(t) ? "weed" : /plant|심|씨/.test(t) ? "plant" : /water|물 주/.test(t) ? "water" : "till"; };
+  const soilOf = (s, wk) => { const t = `${s.do || ""} ${s.name || ""} ${(wk && wk.name) || ""}`; return /reap|수확|볏단|베기/.test(t) ? "reap" : /weed|잡초/.test(t) ? "weed" : /plant|심|씨/.test(t) ? "plant" : /water|물 주/.test(t) ? "water" : "till"; };
   /** 이 일이 내놓는 물건 (새로 생긴 일은 그 물건 그림을 다듬어 간다) */
   const giveOf = (wk) => (wk && wk.gives ? Object.keys(wk.gives)[0] : null);
   /** 16칸 그림을 상자 안에 정수 배로만 (늘이면 칸이 고르지 않다) */
@@ -500,16 +500,16 @@
     for (let i = -5; i <= 5; i++) { const h = Math.round((7 - Math.abs(i)) * f * (0.7 + 0.3 * Math.sin(t * 30 + i * 2))); for (let j = 0; j < h; j++) B.rect(B.hx + i * 2 * P, B.hy - (j + 1) * P, 2 * P, P, j < h * 0.4 ? HEAT[0] : j < h * 0.8 ? HEAT[1] : HEAT[2]); }
     if (Math.random() < f) B.sparks.push({ x: B.hx + (Math.random() - 0.5) * 16 * P, y: B.hy - 6 * P, vx: (Math.random() - 0.5) * 60 * P, vy: -80 * P, t: 0.4, c: HEAT[2] });
   }
-  const KEY_RHYTHM = { dough: "치대기" };
+  const KEY_RHYTHM = { dough: "반죽" };
   /* 누를 키: 문장 대신 키 모양과 한두 낱말 */
-  const KEYS = { drop: [["1~8", "넣기"], ["Enter", "다 넣었다"]], gauge: [["Space", "누르고 있기"]], rhythm: [["Space", "내리치기"]], timing: [["Space", "멈추기"]], measure: [["Space", "붓기"], ["Enter", "그만 붓기"]], grind: [["← →", "번갈아 갈기"]],
-    react: [["← → ↓", "피하기"], ["Space", "붙잡기"]], trace: [["끌기", "따라 긋기"]], battle: [["방향키", "움직이기"], ["Space", "특기"]],
-    observe: [["방향키", "돋보기"], ["Space", "살피기"]], memory: [["← →", "고르기"], ["Space", "켜기"]], match: [["1~4", "고르기"]] };
-  const KEYS_TOUCH = { drop: [["누르기", "넣기"]], gauge: [["누르고 있기", ""]], rhythm: [["누르기", "내리치기"]], timing: [["누르기", "멈추기"]], measure: [["누르고 있기", "붓기"]], grind: [["왼쪽 · 오른쪽", "번갈아 갈기"]], react: [["누른 쪽", "피하기"], ["누르기", "붙잡기"]], battle: [["끌기", "움직이기"]],
-    observe: [["누르기", "살피기"]], memory: [["누르기", "켜기"]], match: [["누르기", "고르기"]] };
+  const KEYS = { drop: [["1~8", "재료 넣기"], ["Enter", "완료"]], gauge: [["Space", "길게 누르기"]], rhythm: [["Space", "내려치기"]], timing: [["Space", "멈추기"]], measure: [["Space", "붓기"], ["Enter", "완료"]], grind: [["← →", "번갈아 누르기"]],
+    react: [["← → ↓", "회피"], ["Space", "제압"]], trace: [["드래그", "선 따라 그리기"]], battle: [["방향키", "이동"], ["Space", "특기"]],
+    observe: [["방향키", "돋보기 이동"], ["Space", "조사"]], memory: [["← →", "이동"], ["Space", "선택"]], match: [["1~4", "선택"]] };
+  const KEYS_TOUCH = { drop: [["터치", "재료 넣기"]], gauge: [["길게 누르기", ""]], rhythm: [["터치", "내려치기"]], timing: [["터치", "멈추기"]], measure: [["길게 누르기", "붓기"]], grind: [["왼쪽 · 오른쪽", "번갈아 터치"]], react: [["방향 터치", "회피"], ["터치", "제압"]], battle: [["드래그", "이동"]],
+    observe: [["터치", "조사"]], memory: [["터치", "선택"]], match: [["터치", "선택"]] };
   const HANDS = {
     // ---------------------------------------------------------------- 재료 넣기 (솥 옆 선반에서 솥으로. 요리법에 없는 것도 넣을 수 있다)
-    drop: { name: "재료 넣기", how: "선반의 재료를 눌러 솥에 넣는다. 다 넣었으면 Enter", play(ctx) {
+    drop: { name: "재료 넣기", how: "선반의 재료를 선택해 솥에 넣는다. Enter로 완료", play(ctx) {
       const B = bbox(ctx), shelf = (ctx.shelf || []).map((x) => ({ ...x, left: x.n })), fly = [];
       B.cxK = 0.75; B.cx = Math.round(B.W * B.cxK);   /* 왼쪽 반은 선반, 오른쪽 반 가운데에 솥 */
       const need = shelf.filter((x) => x.need).length, put = new Set();
@@ -542,7 +542,7 @@
         vis().forEach(([, i], j) => { const [sx, sy, s] = slot(j); if (x >= sx && x <= sx + s && y >= sy && y <= sy + s) drop(i); });
       };
       B.c.addEventListener("pointerdown", tap);
-      if (lay().pages > 1 && !touchy()) ctx.keys([["1~8", "넣기"], ["← →", "넘기기"], ["Enter", "다 넣었다"]]);
+      if (lay().pages > 1 && !touchy()) ctx.keys([["1~8", "재료 넣기"], ["← →", "페이지"], ["Enter", "완료"]]);
       const stop = B.loop((dt, t) => {
         const P = B.P;
         heat = Math.min(0.72, heat + dt * 0.075); if (heat >= 0.4 && !hissed) { hissed = true; SOUND.hiss(); }
@@ -569,7 +569,7 @@
       return () => { stop(); B.c.removeEventListener("pointerdown", tap); };
     } },
     // ---------------------------------------------------------------- 불 지키기 (솥 · 촛불 아래 불꽃이 커졌다 작아졌다)
-    gauge: { name: "불 세기", how: "누르고 있으면 불이 세지고, 떼면 약해진다. 바늘을 흰 괄호 안에 둔다", play(ctx) {
+    gauge: { name: "화력 조절", how: "누르고 있으면 불이 세지고, 떼면 약해진다. 바늘을 흰 괄호 안에 유지한다", play(ctx) {
       const B = bbox(ctx), c = ctx.cond || {}, secs = ctx.p.secs || 5, hot = HOT[B.kind];
       const zone = narrow(widen(ctx.p.zone || [0.6, 0.8], ctx.ease), (c.order ? 0.75 : 1) * gearK(c, "gauge"));   /* 주문: 구간이 좁다 · 설비는 넓히고 무딘 연장은 좁힌다 */
       const fall = c.cold && hot ? 0.56 : 0.38;   /* 추운 날: 떼면 빨리 식는다 */
@@ -591,7 +591,7 @@
       });
     } },
     // ---------------------------------------------------------------- 박자 맞추기 (모루 · 그루터기 · 바위 · 밭 · 반죽)
-    rhythm: { name: "박자 맞추기", how: "오른쪽에서 오는 마름모가 왼쪽 네모에 닿을 때 누른다", play(ctx) {
+    rhythm: { name: "리듬", how: "오른쪽에서 오는 마름모가 왼쪽 네모와 겹칠 때 누른다", play(ctx) {
       const B = bbox(ctx), c = ctx.cond || {}, n = (ctx.p.beats || 8) + (c.order ? 3 : 0), gap = (60 / (ctx.p.bpm || 90)) * (c.order ? 0.87 : 1), lead = 1.8, win = 0.16 * ctx.ease * gearK(c, "rhythm");   /* 주문: 더 많이, 더 촘촘히 */
       const notes = Array.from({ length: n }, (_, i) => ({ at: lead + i * gap, s: null })), tool = SWING[B.kind], verb = VERB[B.kind] || "";
       if (KEY_RHYTHM[B.kind]) ctx.keys([["Space", KEY_RHYTHM[B.kind]]]);
@@ -614,7 +614,7 @@
       });
     } },
     // ---------------------------------------------------------------- 때 맞추기 (빵이 익어 가고, 쇠가 달아오르고, 달걀이 부쳐진다)
-    timing: { name: "때 맞추기", how: "오가는 바늘이 흰 괄호 안에 올 때 한 번 누른다. 물건의 빛깔도 같이 바뀐다", play(ctx) {
+    timing: { name: "타이밍", how: "움직이는 바늘이 흰 괄호 안에 들어올 때 누른다. 물건의 색도 함께 변한다", play(ctx) {
       const B = bbox(ctx), c = ctx.cond || {}, zone = narrow(widen(ctx.p.zone || [0.65, 0.8], ctx.ease), (c.order ? 0.75 : 1) * gearK(c, "timing"));
       const sp = (ctx.p.speed || 1) * 0.55 * (2 - ctx.ease) * (c.rain && (B.kind === "oven" || B.kind === "dough") ? 0.8 : c.cold && HOT[B.kind] ? 1.15 : 1);   /* 궂은 날 반죽은 더디 부풀고, 추운 날 쇠는 빨리 식는다 */
       let v = 0, dir = 1, stopped = null, ok = null, after = 0, sw = 0;
@@ -632,14 +632,14 @@
         if (stopped === null) { v += dir * sp * dt; if (v > 1) { v = 1; dir = -1; } if (v < 0) { v = 0; dir = 1; } if (t > 12) { stopped = v; ok = false; ctx.done(0); } }
         else after = Math.min(1, after + dt * 3);
         sw = Math.max(0, sw - dt * 4);
-        B.label(ctx.p.label || "알맞은 때"); B.meter(v, zone, stopped === null ? WHITE : ok ? GOOD : BAD);
+        B.label(ctx.p.label || "타이밍"); B.meter(v, zone, stopped === null ? WHITE : ok ? GOOD : BAD);
         drawKind(B, stopped === null ? 0 : B.k, { v, zone, t, stopped: stopped !== null, dip: B.kind === "quench" ? after : 0, out: B.kind === "oven" ? after : 0, flip: B.kind === "pan" ? after : 0, hit: sw, drip: B.kind === "dough" && stopped !== null });
         if (SWING[B.kind] && B.kind !== "quench") B.swing(SWING[B.kind], sw, B.hx, B.hy);
         ctx.prog(stopped === null ? 0 : ok ? 1 : 0.3);
       });
     } },
     // ---------------------------------------------------------------- 붓기 (솥 옆 눈금에 흰 선까지)
-    measure: { name: "붓기", how: "누르고 있으면 차오른다. 흰 선에 맞춰 ‘그만 붓기’(Enter)를 누른다. 넘치면 안 된다", play(ctx) {
+    measure: { name: "붓기", how: "누르고 있으면 차오른다. 흰 선에 맞춰 멈추고 Enter로 완료. 넘치면 실패", play(ctx) {
       const B = bbox(ctx), target = ctx.p.target || 0.6, sp = (ctx.p.speed || 0.5) * (2.1 - ctx.ease) * (((ctx.cond || {}).gear || {}).measure || 1), tol = 0.03 * ctx.ease;
       let v = 0, hold = false, fin = false;
       ctx.press((down) => { hold = down; });
@@ -655,7 +655,7 @@
       });
     } },
     // ---------------------------------------------------------------- 선 따라가기 (종이 위에)
-    trace: { name: "선 따라가기", how: "왼쪽 동그라미에서 시작해 선을 따라 끝까지 끈다", play(ctx) {
+    trace: { name: "선 따라 그리기", how: "왼쪽 동그라미에서 시작해 선을 따라 끝까지 드래그한다", play(ctx) {
       const S = stage(ctx.box, 150), { W, H } = S, shape = ctx.p.shape || "line", N = 48, tol = 12 * ctx.ease;
       const pts = Array.from({ length: N }, (_, i) => { const u = i / (N - 1), x = 24 + u * (W - 48);
         const y = shape === "arc" ? H / 2 + 40 - Math.sin(u * Math.PI) * 70 : shape === "zigzag" ? H / 2 + (Math.abs(((u * 4) % 2) - 1) - 0.5) * 70 : H / 2;
@@ -685,7 +685,7 @@
       });
     } },
     // ---------------------------------------------------------------- 갈기 · 빻기 (숫돌 · 절구 위에서 좌우로)
-    grind: { name: "갈기", how: "←와 →(또는 상자 왼쪽 · 오른쪽)를 번갈아 고르게 누른다", play(ctx) {
+    grind: { name: "연마", how: "←와 →(또는 상자 왼쪽 · 오른쪽)를 일정한 속도로 번갈아 누른다", play(ctx) {
       const B = bbox(ctx), n = ctx.p.n || 14, secs = (ctx.p.secs || 6) * ctx.ease;
       let side = null, good = 0, slip = 0, last = 0, gaps = [], t0 = 0, pos = 0, fin = false;
       const hit = (s) => {
@@ -711,7 +711,7 @@
       });
     } },
     // ---------------------------------------------------------------- 피하고 붙잡기 (덤비는 도둑 · 산적)
-    react: { name: "피하고 붙잡기", how: "덤벼 오는 쪽 화살표대로 피한 뒤, ‘지금’이 뜨면 Space로 붙잡는다 (상자를 눌러도 된다)", play(ctx) {
+    react: { name: "회피와 제압", how: "화살표 방향으로 회피한 뒤, ‘지금!’이 뜨면 Space로 제압한다 (상자를 눌러도 된다)", play(ctx) {
       const B = bbox(ctx), rounds = ctx.p.rounds || 4, win = 0.75 * ctx.ease, ready = 1.4;
       const dirs = [["L", "→"], ["R", "←"], ["U", "↓"]], away = { L: "R", R: "L", U: "D" };   /* 덤벼 오는 쪽에 피할 방향 화살표 */
       let r = 0, sum = 0, phase = "ready", t0 = performance.now(), cur = dirs[Math.floor(Math.random() * 3)], msg = "", dodge = 0, dodged = null, marks = [];
@@ -736,7 +736,7 @@
         const dx = dodged === "L" ? -12 * P : dodged === "R" ? 12 * P : phase === "rest" && msg === "hit" ? (cur[0] === "L" ? 4 : cur[0] === "R" ? -4 : 0) * P : 0, dy = dodged === "D" ? 5 * P : 0;
         if (dy) B.rect(W / 2 - 5 * P + dx, B.floor - 10 * P, 10 * P, 10 * P, WHITE); else B.spr("me", W / 2 - 5 * P + dx, B.floor - bh("me") * P);
         if (phase === "warn") B.text(cur[1], cur[0] === "L" ? 10 * P : cur[0] === "R" ? W - 10 * P : W / 2 + 14 * P, cur[0] === "U" ? B.top + 10 * P : B.floor - 18 * P, Math.max(24, 10 * P), BAD, cur[0] === "L" ? "left" : cur[0] === "R" ? "right" : "center", true);
-        if (phase === "counter" && now > 0.35 && now < 0.35 + win) B.text("지금", W / 2, B.top + 2 * P, fs + 4, WHITE, "center", true);
+        if (phase === "counter" && now > 0.35 && now < 0.35 + win) B.text("지금!", W / 2, B.top + 2 * P, fs + 4, WHITE, "center", true);
         if (phase === "ready") B.text("준비", W / 2, B.top + 2 * P, fs, DIM, "center");
         for (let i = 0; i < rounds; i++) B.rect(W - 8 * P - (rounds - i) * 4 * P, B.top - 4 * P, 3 * P, 3 * P, i < marks.length ? (marks[i] ? GOOD : BAD) : FAINT);
         ctx.prog(r / rounds);
@@ -749,7 +749,7 @@
      * 적 공격 — 활: 세 발씩 흩뿌림 · 화승총: 붉은 조준선 뒤 빠른 탄 · 불꽃: 날아와 터지는 불덩이 · 얼음: 부채꼴 파편(맞으면 느려짐) · 번개: 경고선 뒤 세로 낙뢰
      *   · 대지: 그림자가 먼저 보이고 떨어지는 바위 · 바람: 휘어 오는 칼바람 · 덩굴: 발밑에서 솟는 뿌리(걸리면 묶임) · 빛: 경고 뒤 넓은 빛줄기 · 그림자: 가까이 와야 보이는 화살
      * 내 특기 — 마법이 없으면 세 갈래 공격. 상극 속성으로 치면 1.5배. 솜씨(lv)가 높을수록 특기가 빨리 돌아온다. 다섯 번 맞으면 쓰러진다 */
-    battle: { name: "싸움", how: "화살표(끌기)로 피하고, 공격은 저절로. 숫자키로 속성 바꾸기, Space는 특기", play(ctx) {
+    battle: { name: "전투", how: "화살표(드래그)로 이동하고, 공격은 자동. 숫자키로 속성 변경, Space로 특기", play(ctx) {
       const S = stage(ctx.box, root.innerHeight && root.innerHeight <= 500 ? 190 : 250), P = ctx.p, EL = root.MAGIC_EL || {}, maxHit = 5, dur = 34;
       const kinds = (P.foeKinds && P.foeKinds.length ? P.foeKinds : [P.style === "magic" ? "fire" : P.style || "arrow"]);
       const mine = (P.myEls || []).filter((m) => EL[m.id]);
@@ -770,7 +770,7 @@
       const cdOf = () => Math.max(2, (cel() ? 6 : 4) - (lv() - 1) * 0.8);
       const special = () => {
         if (spec > 0 || over) return; spec = cdOf(); const k = cel(), d = (P.dmg || 1) + lv();
-        if (!k) { for (const a of [-0.25, 0, 0.25]) mybolts.push({ x: me.x, y: me.y - 8, vx: Math.sin(a) * 320, vy: -Math.cos(a) * 320, dmg: (P.dmg || 1) + 1, k: null }); msg = "세 갈래"; return; }
+        if (!k) { for (const a of [-0.25, 0, 0.25]) mybolts.push({ x: me.x, y: me.y - 8, vx: Math.sin(a) * 320, vy: -Math.cos(a) * 320, dmg: (P.dmg || 1) + 1, k: null }); msg = "3연발"; return; }
         msg = EL[k].special;
         if (k === "fire") { const f = nearest(); if (f) { fx.push({ x: f.x, y: f.y, t: 0.5, ring: 44, color: EL.fire.color }); for (const g of live()) if (Math.hypot(g.x - f.x, g.y - f.y) < 44) { dmgTo(g, d, k); g.burn = 2; } } }
         else if (k === "frost") for (const g of live()) { g.frozen = 2 + lv() * 0.4; if (g.kind === "fire") dmgTo(g, 1, k); }
@@ -892,7 +892,7 @@
         if (me.root > 0) { g.strokeStyle = EL.verdant ? EL.verdant.color : col.zone; g.strokeRect(me.x - 9, me.y - 9, 18, 18); }
         // 아래 구석에 내 상태 (위쪽은 적 자리라 비워 둔다)
         for (let i = 0; i < maxHit; i++) bar(g, 8 + i * 11, H - 30, 8, 8, i < maxHit - hits ? col.zone : col.line);
-        label(g, cel() ? `${EL[cel()].name} Lv${lv()}` : "맨 공격", 8, H - 8, cel() ? colOf(cel()) : col.dim, "left", 12);
+        label(g, cel() ? `${EL[cel()].name} Lv${lv()}` : "기본 공격", 8, H - 8, cel() ? colOf(cel()) : col.dim, "left", 12);
         label(g, `${Math.max(0, Math.ceil(dur - t))}초`, W - 8, H - 24, col.dim, "right", 12);
         label(g, spec > 0 ? `${cel() ? EL[cel()].special : "특기"} ${Math.ceil(spec)}` : `${cel() ? EL[cel()].special : "특기"} 준비`, W - 8, H - 8, spec > 0 ? col.dim : col.zone, "right", 12);
         label(g, msg, W / 2, H * 0.45 - 6, col.dim, "center", 12);
@@ -900,7 +900,7 @@
       return () => { stopLoop(); };
     } },
     // ---------------------------------------------------------------- 말 고르기 (사람 대하기)
-    talk: { name: "말 고르기", how: "손님의 기색을 보고 알맞은 말투를 고른다", play(ctx) {
+    talk: { name: "대화 선택", how: "손님의 표정을 보고 알맞은 말투를 고른다", play(ctx) {
       /* 일터 화면에서는 평소 대화창(Sims.talkWin, ui.js)에 손님 얼굴과 기색을 띄우고 말을 고른다. 대화창이 없으면 상자 안 글 판 */
       const n = ctx.client, rounds = ctx.p.rounds || 2, tr = n ? n.traits : { kindness: 0.6, bravery: 0.5, ambition: 0.5, greed: 0.4 };
       const rank = TONES.slice().sort((a, b) => tr[b.trait] - tr[a.trait]), win = ctx.full && root.Sims.talkWin;
@@ -919,7 +919,7 @@
       return close;
     } },
     // ---------------------------------------------------------------- 살피기: 돋보기로 훑어 찾는다 (진료는 아픈 부위, 그 밖엔 물건 줄에서 다른 하나)
-    observe: { name: "살피기", how: "돋보기를 옮겨 가며 살피고, 찾으면 누른다", play(ctx) {
+    observe: { name: "조사", how: "돋보기를 움직여 살펴보고, 찾으면 누른다", play(ctx) {
       const B = bbox(ctx), c = ctx.cond || {}, P = B.P, rounds = ctx.p.rounds || 3, limit = 9 * ctx.ease, part = partOf(ctx.client);
       B.noProps = true;
       const R = (c.night ? 4 : 5) + ((c.gear || {}).lens || 0);   /* 밤엔 돋보기로 보이는 곳이 좁다 · 놋쇠 돋보기는 넓다 */
@@ -974,11 +974,11 @@
           }
         }
         if (!fin) lensRing(B, cx, cy, R, s);
-        B.count(`찾은 것 ${D ? marks.filter((m) => m.found).length : r} / ${total}`); ctx.prog(r / total);
+        B.count(`발견 ${D ? marks.filter((m) => m.found).length : r} / ${total}`); ctx.prog(r / total);
       });
     } },
     // ---------------------------------------------------------------- 순서 외우기: 제단 촛불(기도) · 선반 단지가 차례로 깜빡인다 → 그 차례대로
-    memory: { name: "순서 외우기", how: "차례로 켜지는 것을 보고, 그 차례대로 켠다", play(ctx) {
+    memory: { name: "순서 기억하기", how: "켜지는 순서를 기억했다가 그 순서대로 선택한다", play(ctx) {
       const B = bbox(ctx), c = ctx.cond || {}, P = B.P, altar = B.kind === "candle", feast = altar && c.feast;
       B.noProps = true;
       const len = (ctx.p.len || 4) + (feast ? 1 : 0), K = len >= 5 ? 6 : 5, seq = Array.from({ length: len }, () => Math.floor(Math.random() * K));
@@ -1023,11 +1023,11 @@
           }
           if (input && !fin && k === sel) { const sy = ay - (altar ? hs[k] + 9 : bh("jar") + 5) * P; B.rect(x - 2 * P, sy, 5 * P, P, WHITE); B.rect(x - P, sy + P, 3 * P, P, WHITE); B.rect(x, sy + 2 * P, P, P, WHITE); }
         }
-        B.count(input ? `${got} / ${len}` : "잘 봐 둔다");
+        B.count(input ? `${got} / ${len}` : "순서를 기억하세요");
       });
     } },
     // ---------------------------------------------------------------- 낱말 옮기기: 벽의 사전을 보고 종이의 낯선 글을 우리말로 옮겨 적는다
-    match: { name: "낱말 옮기기", how: "벽의 사전을 보고 낯선 글자가 뜻하는 말을 고른다", play(ctx) {
+    match: { name: "단어 번역", how: "벽의 사전을 보고 낯선 글자의 뜻을 고른다", play(ctx) {
       const B = bbox(ctx), c = ctx.cond || {};
       B.noProps = true;
       const vocab = shuffle(ctx.vocab && ctx.vocab.length >= 4 ? ctx.vocab : ["물", "불", "길", "빛", "돌", "숲"]).slice(0, 6), n = Math.min(4, ctx.p.words || 3), limit = 20 * ctx.ease * (c.order ? 0.7 : 1) * ((c.gear || {}).match || 1);   /* 사전 책: 넉넉하다 */   /* 급한 글: 시간이 짧다 */
@@ -1103,7 +1103,7 @@
     const client = extra.client || null, touch = touchy();
     const who = el("div", { class: "simwho" }, el("b", null, wk.name || ""), client ? el("small", null, client.name) : null);
     host.replaceChildren(...(full ? [el("div", { class: "simtop" }, who, head), body, el("div", { class: "simline" }, done, cnt), foot] : [head, body, foot]));
-    const autoBtn = el("button", { type: "button", class: "wbtn simauto", onclick: () => end({ auto: true }) }, full && !touch ? "[Tab] 맡기기" : "맡기기");
+    const autoBtn = el("button", { type: "button", class: "wbtn simauto", onclick: () => end({ auto: true }) }, full && !touch ? "[Tab] 자동 진행" : "자동 진행");
     foot.append(keys, autoBtn, el("button", { type: "button", class: "wbtn simquit", onclick: () => end(null) }, full && !touch ? "[Esc] 그만두기" : "그만두기"));
     const gi = () => at0 + st.i;   /* 지금 단계의 전체 차례 */
     const chips = () => {

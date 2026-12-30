@@ -118,6 +118,8 @@ Asteria.extend({
   - 약속: 만난 자리의 대화는 `meetTalk`(할 말 표 `TOPICS`), 함께한 기록은 `meets{사람: {n, day, act, said, big}}`.
   - 낚시: `fishBest{물고기: cm}`, 오늘 잡은 것 `fishDay`, 마을 기록 `fishLord`. 물고기 값은 content.js 아이템의 `fish`, 무엇이 무는지는 engine.js `fishOdds`.
 - 잔칫날 겨루기: 그날의 판 `t.fair{day, who{겨루기: [[사람, 솜씨]…]}, done{겨루기: [등수대로 사람]}}`, 지난 승자 `t.champ{겨루기: {id, day, n, s}}`. 종목 · 나올 사람 · 솜씨는 engine.js `feastGames` · `feastRivals` · `gameScore`, 결과와 상금은 `settleGame`. 자리와 구경꾼은 game.js `fairs` · `fairSpot`(소품 칸은 걸을 수 없다). 놀이 규칙과 소품 그리기는 play.js, 소품 도트는 tools/dot/feast.py · fish.py.
+- 꿈: 표는 content.js `dreams`, 플레이어의 길은 story.js `DREAM_PATHS`(`chooseDream` → `dreamPath` → `dreamTick`). 끌리는 일은 engine.js `pulls`. 촌장이 부르는 새 일은 `openJob` · `answerCall`(`p.called`), 나라 세우기는 `foundNation(n, w, opts)`, 왕에게 구한 허락의 답은 `THREADS.verdict`. 앞선 삶이 남긴 출신은 `afterLife`(`p.after`).
+- 화면에 나오는 글은 모두 docs/WORDING.md를 따른다.
 - 처음 직업은 `settleJobs`, 왕이 된 까닭은 `nation.how`, 세상 이야기는 story.js `worldLines(w, n)`(그 세계에 정말 있는 일만).
 - 어른: 종족의 `adultAge`(기본 18)에 이르면 `comeOfAge`가 `n.grown = true`로 바꾼다. 판정은 `Asteria.isAdult(n)`.
 - `w.worldId`: 세계 식별자(새 세계를 만들 때 정함). 창작물·기록이 어느 세계 것인지 가리킨다.

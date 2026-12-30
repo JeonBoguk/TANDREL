@@ -107,7 +107,7 @@
   function land(w) { const f = P.f; f.z = 0; splash(f.x, f.y, 14, 1.1); snd("lift"); G.hitStop = 0.05; P.bx = f.x; P.by = f.y; shoal = shoal.filter((q) => q !== f); P.hold = false; go("up"); }
   function caught(w) {
     const f = P.f, e = G.ext(w), p = w.player, B = (e.fishBest = e.fishBest || {}), best = f.cm > (B[f.id] || 0), n = f.lord ? 4 : (f.cm - f.F.cm[0]) / (f.F.cm[1] - f.F.cm[0]) > 0.75 ? 2 : 1, town = nearTown(f.x, f.y);
-    e.fishN = (e.fishN || 0) + 1; if (best) B[f.id] = f.cm; P.best = best && e.fishN > 1; G.give(w, f.id, n, "물가에서 낚기"); G.popups.pop();   /* 들어 올린 물고기가 곧 그림이다: 줍기 그림은 겹쳐 띄우지 않는다 */
+    e.fishN = (e.fishN || 0) + 1; if (best) B[f.id] = f.cm; P.best = best && e.fishN > 1; G.give(w, f.id, n, "물가에서 낚시"); G.popups.pop();   /* 들어 올린 물고기가 곧 그림이다: 줍기 그림은 겹쳐 띄우지 않는다 */
     p.energy = Math.max(0, p.energy - 1.5 - f.pull * 3); A.lift(p, 0.04); A.hobby(p, "river");
     if (!e.fishDay || e.fishDay.d !== w.day) e.fishDay = { d: w.day, cm: 0, n: 0 }; e.fishDay.n++; if (f.cm > e.fishDay.cm) Object.assign(e.fishDay, { cm: f.cm, id: f.id, town });
     if (f.lord) { (e.fishLord = e.fishLord || {})[town] = f.cm; const nm = lordOf(w, town).name; p.fame = (p.fame || 0) + 3; w.record("fish_lord", `${A.jo(p.name, "이/가")} ${w.towns[town].name} 물에서 ${f.cm}cm짜리 ‘${nm}’${A.jo(nm, "을/를").slice(nm.length)} 낚았다`, { actor: p.id, town, imp: 3 }); }

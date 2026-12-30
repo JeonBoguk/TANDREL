@@ -670,11 +670,11 @@
   /** 내가 목수로서 받은 주민 집 공사를 한다 */
   function doBuildWork(w, mid) {
     const e = ext(w), p = w.player, m = e.missions.find((x) => x.id === mid);
-    if (!m || m.done) return "그 공사는 없다.";
+    if (!m || m.done) return "해당 공사를 찾을 수 없다.";
     if (!m.started) { for (const [id, n] of Object.entries(m.needs)) take(w, id, n); m.started = true; }
     m.got += 2; spend(w, 120, 15); practice(w, "chop");
     const client = w.npcs[m.from];
-    if (m.got < m.work) { if (client) adjust(client, p.id, 1); return `땀 흘려 공사를 이어 갔다 (${m.got}/${m.work}시간).`; }
+    if (m.got < m.work) { if (client) adjust(client, p.id, 1); return `공사를 진행했다 (${m.got}/${m.work}시간).`; }
     applyHouseWork(w, m.town, m.hid, m);
     const pay = client ? Math.min(m.fee, Math.floor(client.gold)) : 0;
     if (client) client.gold -= pay;
@@ -690,7 +690,7 @@
       if (!K.practice || K.practice.stat !== stat) continue;
       if (!A.addXp(p, K.id, k, K.practice.n)) continue; // 익히는 중이거나 이미 안다(아는 기술은 솜씨가 는다)
       w.record("discovery", `${jo(p.name, "이/가")} 누구에게도 배우지 않고 스스로 ‘${K.name}’${jo(K.name, "을/를").slice(K.name.length)} 깨우쳤다`, { actor: p.id, town: p.town, imp: 4, wr: 0.3, data: { skill: K.id, how: "practice" } });
-      log(w, `${K.practice.text || "거듭하다 보니 요령이 생겼다"} ‘${K.name}’${jo(K.name, "을/를").slice(K.name.length)} 익혔다!`, "good", "mail:blue");
+      log(w, `${K.practice.text || "꾸준히 하다 보니 요령이 생겼다."} ‘${K.name}’${jo(K.name, "을/를").slice(K.name.length)} 익혔다!`, "good", "mail:blue");
     }
   }
   /** 건물의 겉모습: 내 집이면 내가 고른 것, 주민 집이면 그 주민이 고친 것 */
@@ -728,7 +728,7 @@
     if (!p.home) return "집이 있어야 한다.";
     const o = renoOptions(w).find((x) => x.r.id === id && (!mod || (x.r.mod && x.r.mod.name === mod.name))) || renoOptions(w).find((x) => x.r.id === id);
     if (!o) return "그 공사는 할 수 없다.";
-    if (p.gold < o.cost) return `금화가 모자라다 (금화 ${o.cost}닢 필요).`;
+    if (p.gold < o.cost) return `금화가 부족하다 (금화 ${o.cost}닢 필요).`;
     for (const [it, n] of Object.entries(o.r.needs || {})) take(w, it, Math.min(n, e.inv[it] || 0));
     p.gold -= o.cost; builder.gold += o.cost;
     e.reno = { id, town: p.home, builder: builder.id, until: w.day + o.r.days, paid: o.cost, mod: o.r.mod || null, name: o.name };
@@ -1171,8 +1171,8 @@
     hoe: { name: "괭이", tool: true, act: "till", price: 20, sell: 12, hint: "밭을 간다" },
     can: { name: "물뿌리개", tool: true, act: "water", price: 15, sell: 5, hint: "작물에 물을 준다" },
     axe: { name: "쇠도끼", tool: true, act: "chop", yield: 3, price: 25, sell: 15, hint: "나무를 벤다 (나무 3)" },
-    dagger: { name: "단검", tool: true, weapon: 2, price: 20, sell: 6, hint: "휘두른다" },
-    sword: { name: "강철 검", tool: true, weapon: 4, price: 90, sell: 30, hint: "휘두른다" },
+    dagger: { name: "단검", tool: true, weapon: 2, price: 20, sell: 6, hint: "가벼운 근접 무기" },
+    sword: { name: "강철 검", tool: true, weapon: 4, price: 90, sell: 30, hint: "강한 근접 무기" },
     skill: { name: "직업 기술", tool: true },
     seed_turnip: { name: "순무 씨앗", seed: "turnip", price: 2 }, seed_potato: { name: "감자 씨앗", seed: "potato", price: 3 },
     seed_wheat: { name: "밀 씨앗", seed: "wheat", price: 2 }, seed_berry: { name: "딸기 씨앗", seed: "strawberry", price: 5 },
@@ -1183,9 +1183,9 @@
     mushroom: { name: "버섯", food: 2, energy: 5, sell: 5 }, herb: { name: "약초", sell: 6 }, flower: { name: "들꽃", sell: 2 },
     meat: { name: "고기", food: 3, energy: 6, sell: 8 }, hide: { name: "가죽", sell: 12 },
     rope: { name: "밧줄", tool: true, price: 6, sell: 2, hint: "달아난 가축에게 목줄을 건다" },
-    rod: { name: "낚싯대", tool: true, act: "fish", price: 9, sell: 3, hint: "물가에서 던진다" },
+    rod: { name: "낚싯대", tool: true, act: "fish", price: 9, sell: 3, hint: "물가에서 낚시할 때 쓴다" },
     egg: { name: "달걀", food: 1, energy: 5, sell: 3 }, milk: { name: "우유", food: 1, energy: 10, sell: 5 }, wool: { name: "양털", sell: 8 },
-    yarn: { name: "털실", sell: 20, hint: "재봉사가 털옷 · 털모자를 짓는다" }, fried_egg: { name: "달걀부침", food: 2, energy: 14, sell: 6 }, cheese: { name: "치즈", food: 2, energy: 18, sell: 16 },
+    yarn: { name: "털실", sell: 20, hint: "털옷 · 털모자를 만드는 재료" }, fried_egg: { name: "달걀부침", food: 2, energy: 14, sell: 6 }, cheese: { name: "치즈", food: 2, energy: 18, sell: 16 },
     milk_stew: { name: "우유 스튜", food: 4, energy: 26, sell: 12 }, egg_bread: { name: "달걀빵", food: 3, energy: 18, sell: 5 }, wood: { name: "나무", sell: 3 },
     bread: { name: "빵", food: 4, energy: 15, price: 5, sell: 3 }, meal: { name: "고기 스튜", food: 5, energy: 30, sell: 10 },
     potion: { name: "치유 물약", heal: 5, price: 15, sell: 8 },
@@ -1202,7 +1202,7 @@
   };
   const SEED_OF = { turnip: "seed_turnip", potato: "seed_potato", wheat: "seed_wheat", strawberry: "seed_berry", pumpkin: "seed_pumpkin" };
   /** 직업 기술은 직업 정의(engine.js·content.js)의 skill에서 온다. 정의가 없으면 기본 기술. */
-  const SKILL = new Proxy({}, { get: (_, id) => (JOBS[id] && JOBS[id].skill) || { name: "성실함", hint: "스스로를 다잡는다. 기력을 조금 되찾는다" } });
+  const SKILL = new Proxy({}, { get: (_, id) => (JOBS[id] && JOBS[id].skill) || { name: "성실함", hint: "마음을 다잡아 기력을 조금 회복한다" } });
   // ================================================================ 플레이어 상태
   /* ext(w): 플레이어로 사는 동안의 상태를 읽고 쓰는 창구. 값은 실제로 세 곳에 나뉘어 산다 (Asteria.extStore 표):
    *   w.land(세계에 남는 흔적) · w.session(화면) · 지금 조종하는 인물의 n.ext(소지품·도감·미션·수배·집…)
@@ -1225,7 +1225,7 @@
     vest: { f: [12, 12], b: [15, 13] }, apron: { f: [14, 22], b: [14, 14] }, overalls: { f: [11, 13], b: [15, 13] } };
   const DESIGN_SLOT = { shirt: "top", tunic: "top", robe: "top", skirt: "bottom", vest: "over", apron: "over", overalls: "over" };
   const DESIGN_BASE_NAME = { shirt: "셔츠", tunic: "튜닉", robe: "로브", skirt: "치마", vest: "조끼", apron: "앞치마", overalls: "멜빵" };
-  const PATTERNS = { plain: "민무늬", stripe: "줄", check: "체크", dots: "물방울", flower: "꽃", star: "별" };
+  const PATTERNS = { plain: "민무늬", stripe: "줄무늬", check: "체크", dots: "물방울", flower: "꽃무늬", star: "별무늬" };
   const designsOf = (w) => { const e = ext(w); if (!e.designs) e.designs = []; return e.designs; };
   let curW = null, previewD = null;   /* 지금 세계 (그림이 도안 번호로 찾는다) · 의뢰서의 입혀 보기 (번호 -1) */
   const designOf = (id, w = curW) => (id === -1 ? previewD : id && w ? designsOf(w).find((d) => d.id === id) || null : null);
@@ -1267,14 +1267,14 @@
   function orderOutfit(w, town, spec) {
     const p = w.player, t = tailorOf(w, town);
     if (!t) return { text: "이 마을엔 재봉사가 없다." };
-    if (ordersOf(w).some((o) => o.town === town)) return { text: "맡긴 옷을 먼저 찾아야 한다." };
+    if (ordersOf(w).some((o) => o.town === town)) return { text: "주문한 옷을 먼저 찾아야 한다." };
     const price = tailorPrice(t); if (p.gold < price) return { text: `금화 ${price}닢이 필요하다.` };
     if (spec.wool && !has(w, "yarn", 2)) return { text: "털실 2가 필요하다." };   // 털옷 (docs/RANCH.md 6 · 7-1)
-    const d = makeDesign(w, { ...spec, by: t.name, seed: t.id, name: spec.wool ? "털 " + DESIGN_BASE_NAME[spec.base] : undefined }); if (!d) return { text: "그런 옷은 지을 수 없다." };
+    const d = makeDesign(w, { ...spec, by: t.name, seed: t.id, name: spec.wool ? "털 " + DESIGN_BASE_NAME[spec.base] : undefined }); if (!d) return { text: "만들 수 없는 옷이다." };
     if (spec.wool) { take(w, "yarn", 2); d.wool = true; }
     d.pending = true; p.gold -= price; t.gold = (t.gold || 0) + price;
     ordersOf(w).push({ did: d.id, town, ready: w.day + 2, tid: t.id });
-    return { ok: true, text: `${t.name}에게 ${jo(d.name, "을/를")} 맡겼다. 이틀 뒤에 찾는다.` };
+    return { ok: true, text: `${t.name}에게 ${jo(d.name, "을/를")} 주문했다. 이틀 뒤에 완성된다.` };
   }
   /** 새 옷을 입는다: 그때의 형편이 옷에 남는다 (주민의 wearDay와 같다) */
   function newClothes(p) { p.wear = 0; p.dress = A.dressBy(p); }
@@ -1322,18 +1322,18 @@
   }
   function orderRacks(w, town) {
     const p = w.player, e = ext(w), st = RACK_STEPS[racksOf(w, town)];
-    if (!st) return { text: "걸이를 더 늘릴 자리가 없다." };
+    if (!st) return { text: "진열 칸을 더 늘릴 수 없다." };
     if (e.rackOrder) return { text: "이미 공사가 진행 중이다." };
     const b = rackBuilder(w, town); if (!b) return { text: "맡길 목수가 없다." };
     if (p.gold < st.gold) return { text: `금화 ${st.gold}닢이 필요하다.` };
     if (!has(w, "wood", st.wood)) return { text: `나무 ${st.wood}개가 필요하다.` };
     take(w, "wood", st.wood); p.gold -= st.gold; b.gold = (b.gold || 0) + st.gold;
     e.rackOrder = { town, to: st.to, until: w.day + 2, builder: b.id };
-    return { ok: true, text: `${jo(b.name, "이/가")} 걸이를 ${st.to}개로 늘린다. 이틀 뒤에 끝난다.` };
+    return { ok: true, text: `${jo(b.name, "이/가")} 진열 칸을 ${st.to}개로 늘린다. 이틀 뒤에 끝난다.` };
   }
   /* ---- 재봉사 일 (docs/TAILOR.md 7): 도안 판은 재봉사만 연다. 주문 쪽지 · 진열대 */
   const DESIGN_PAL = ["#f4f0e6", "#c8c0a8", "#8a8f9a", "#3a3a42", "#7a3a3a", "#c04a4a", "#d0803a", "#e0c060", "#6f8f33", "#3a7a5a", "#3a6a8a", "#4a6aa8", "#6a4a8a", "#a05a8a", "#7a5230", "#5a3d28"];
-  const COLOR_WORD = { 3: "검정", 5: "빨강", 6: "주황", 7: "노랑", 8: "풀빛", 10: "물빛", 11: "파랑", 12: "보라", 14: "밤색" };
+  const COLOR_WORD = { 3: "검정", 5: "빨강", 6: "주황", 7: "노랑", 8: "초록", 10: "하늘색", 11: "파랑", 12: "보라", 14: "갈색" };
   const tjobOf = (w) => { const e = ext(w); if (!e.tjob) e.tjob = { orders: [], day: -1, shelf: [], shelfDay: w.day, earned: 0, seq: 0 }; return e.tjob; };
   const isTailor = (w) => !!(w.player && w.player.job === "tailor");
   /** 내가 그린 도안을 저장한다: 새것이면 번호를 주고 옷장에 넣는다. 고친 것이면 판 번호(v)를 올려 그림을 새로 그리게 한다 */
@@ -1343,7 +1343,7 @@
     const name = String(d.name || "").trim().slice(0, 12) || DESIGN_BASE_NAME[d.base];
     if (old) { Object.assign(old, { name, f: d.f, b: d.b, cols: d.cols.slice() }); old.v = (old.v || 1) + 1; delete old._main; return old; }
     const nd = { id: list.reduce((m, x) => Math.max(m, x.id), 0) + 1, base: d.base, slot: DESIGN_SLOT[d.base], name, cols: d.cols.slice(), f: d.f, fw: d.fw, fh: d.fh, b: d.b, bw: d.bw, bh: d.bh, by: w.player.name, mine: true, day: w.day, v: 1, sold: 0 };
-    list.push(nd); closetOf(w).push({ slot: nd.slot, id: "d:" + nd.id, how: "내가 그림", day: w.day, bound: "world" }); newClothes(w.player);
+    list.push(nd); closetOf(w).push({ slot: nd.slot, id: "d:" + nd.id, how: "직접 만든 도안", day: w.day, bound: "world" }); newClothes(w.player);
     return nd;
   }
   /** 빈 도안 (흰 천) */
@@ -1367,17 +1367,17 @@
     T.orders = T.orders.filter((o) => w.npcs[o.who] && w.npcs[o.who].alive && w.day - o.day <= 5);   /* 닷새 지난 주문은 거둔다 */
     return T.orders;
   }
-  const orderText = (o) => `${DESIGN_BASE_NAME[o.base]} · ${jo(COLOR_WORD[o.ci], "이/가")} 많게`;
+  const orderText = (o) => `${DESIGN_BASE_NAME[o.base]} · ${COLOR_WORD[o.ci]} 위주`;
   /** 주문에 도안을 낸다: 틀이 같고 그 색이 35% 넘으면 품삯. 손님은 그 옷을 입고 다닌다 */
   function fillOrder(w, oid, did) {
     const T = tjobOf(w), o = T.orders.find((x) => x.id === oid), d = designOf(did, w), n = o && w.npcs[o.who];
     if (!o || !d || !n) return { text: "주문이 없다." };
-    if (d.base !== o.base) return { text: `${DESIGN_BASE_NAME[o.base]}여야 한다.` };
-    const sh = colorShare(d, o.ci); if (sh < o.share) return { text: `${jo(COLOR_WORD[o.ci], "이/가")} 모자라다 (${Math.round(sh * 100)}%).` };
+    if (d.base !== o.base) return { text: `${DESIGN_BASE_NAME[o.base]} 도안이 필요하다.` };
+    const sh = colorShare(d, o.ci); if (sh < o.share) return { text: `${jo(COLOR_WORD[o.ci], "이/가")} 부족하다 (${Math.round(sh * 100)}%).` };
     const tip = sh >= 0.6 ? 10 : 0;
     w.player.gold += o.pay + tip; T.earned += o.pay + tip; T.orders = T.orders.filter((x) => x !== o);
     dressNpc(n, d); adjust(n, w.player.id, 6); d.sold = (d.sold || 0) + 1;
-    return { ok: true, text: `${n.name}에게 ${jo(d.name, "을/를")} 건넸다. 품삯 ${o.pay + tip}닢${tip ? " (덤 포함)" : ""}.` };
+    return { ok: true, text: `${n.name}에게 ${jo(d.name, "을/를")} 건넸다. 보수 ${o.pay + tip}닢${tip ? " (팁 포함)" : ""}.` };
   }
   /** 주민에게 도안을 입힌다 (그 사람의 생김새는 그대로, 그 자리 옷만) */
   function dressNpc(n, d) { n.dz = n.dz || {}; n.dz[d.slot] = d.id; }
@@ -1523,7 +1523,7 @@
       if (was === undefined || s.lv <= was || s.lv < 2) continue;
       pushFx(G.popups, { kind: "lvup", x: w.ppos.x, y: w.ppos.y, t: 1.1, max: 1.1, seed: Math.floor(Math.random() * 9999) });
       const K = A.CONTENT.knowledge.find((q) => q.id === k);
-      log(w, `${K ? K.name : k} 솜씨가 ‘${A.SKILL_LV_NAME[s.lv]}’에 올랐다.`, "quiet");   /* 글은 하루 기록에만 (머리 위 말풍선 없이) */
+      log(w, `${K ? K.name : k} 숙련도가 ‘${A.SKILL_LV_NAME[s.lv]}’ 단계로 올랐다.`, "quiet");   /* 글은 하루 기록에만 (머리 위 말풍선 없이) */
     }
   }
   function popHeal(w) { if (w && w.ppos) pushFx(G.popups, { kind: "heal", x: w.ppos.x, y: w.ppos.y, t: 0.65, max: 0.65, seed: Math.floor(Math.random() * 9999) }); }
@@ -1622,12 +1622,12 @@
       return out(`${sp.name}! ${t}${spellLaw(w, beast)}`, 2, 8);
     }
     switch (el) {
-      case "fire": if (take(w, "meat", 1)) { give(w, "meal", 1, "불꽃 마법으로 굽기"); return out("손끝의 불꽃으로 고기를 노릇하게 구웠다."); } return out("손끝에서 불꽃이 춤춘다. 구울 고기가 있으면 좋을 텐데.", 2, 2);
-      case "frost": { let k = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const ff = e.farm[fkey(tx + dx, ty + dy)]; if (ff && ff.crop && ff.watered !== w.day) { ff.watered = w.day; k++; } } return k ? out(`서리를 불러 녹이니 둘레 밭 ${k}이랑이 촉촉해졌다.`) : out("공기가 서늘해졌다. 물이 필요한 밭 앞에서 쓰자.", 2, 2); }
-      case "storm": if (o === O.OAK || o === O.PINE) { if (e.stormDay === w.day) return "오늘은 하늘이 대답하지 않는다."; e.stormDay = w.day; give(w, "wood", 3, "벼락 마법"); return out("하늘을 가르는 벼락이 나무를 쪼갰다. 나무 3을 얻었다.", 10, 12); } return out("손바닥에 번개가 튀었다. 나무 앞에서 쓰면 벼락을 내릴 수 있다.", 2, 2);
-      case "earth": if (o === O.ROCK) { give(w, "stone", 3, "대지 마법"); return out("땅이 울리며 바위가 쪼개졌다. 돌멩이 3을 얻었다."); } return out("발밑의 땅이 웅웅 울린다. 바위 앞에서 쓰면 쪼갤 수 있다.", 2, 2);
-      case "wind": e.hasteUntil = absMin(w) + 60; return out("바람이 등을 떠민다. 한 시간 동안 발이 가볍다.");
-      case "verdant": if (f && f.crop) { if (f.crop.boost === w.day) return "오늘은 이미 돌봤다."; f.crop.boost = w.day; if (f.watered !== w.day) f.watered = w.day; return out(`${jo(CROPS[f.crop.type].name, "이/가")} 초록 기운을 머금었다. 내일은 두 배로 자란다.`); } return out("풀잎이 손끝을 따라 고개를 든다. 작물 앞에서 쓰자.", 2, 2);
+      case "fire": if (take(w, "meat", 1)) { give(w, "meal", 1, "불꽃 마법으로 굽기"); return out("손끝의 불꽃으로 고기를 노릇하게 구웠다."); } return out("손끝에 불꽃이 일었다. 구울 고기가 없다.", 2, 2);
+      case "frost": { let k = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const ff = e.farm[fkey(tx + dx, ty + dy)]; if (ff && ff.crop && ff.watered !== w.day) { ff.watered = w.day; k++; } } return k ? out(`서리를 녹여 주변 밭 ${k}칸에 물을 줬다.`) : out("공기가 서늘해졌다. 물이 필요한 밭 앞에서 쓰자.", 2, 2); }
+      case "storm": if (o === O.OAK || o === O.PINE) { if (e.stormDay === w.day) return "벼락은 하루에 한 번만 내릴 수 있다."; e.stormDay = w.day; give(w, "wood", 3, "벼락 마법"); return out("하늘을 가르는 벼락이 나무를 쪼갰다. 나무 3을 얻었다.", 10, 12); } return out("손바닥에 번개가 튀었다. 나무 앞에서 쓰면 벼락을 내릴 수 있다.", 2, 2);
+      case "earth": if (o === O.ROCK) { give(w, "stone", 3, "대지 마법"); return out("땅이 울리며 바위가 쪼개졌다. 돌멩이 3을 얻었다."); } return out("땅이 울린다. 바위 앞에서 쓰면 쪼갤 수 있다.", 2, 2);
+      case "wind": e.hasteUntil = absMin(w) + 60; return out("바람이 등을 밀어 준다. 한 시간 동안 이동 속도가 빨라진다.");
+      case "verdant": if (f && f.crop) { if (f.crop.boost === w.day) return "오늘은 이미 돌봤다."; f.crop.boost = w.day; if (f.watered !== w.day) f.watered = w.day; return out(`${jo(CROPS[f.crop.type].name, "이/가")} 생기를 얻었다. 내일은 두 배로 자란다.`); } return out("풀잎이 살짝 흔들렸다. 작물 앞에서 쓰자.", 2, 2);
       case "light": if (npc) { npc.health = Math.min(A.healthCap(npc), npc.health + 3); adjust(npc, p.id, 5); return out(`따스한 빛이 ${npc.name}의 상처를 감쌌다.`, 15, 10); } p.health = Math.min(10, p.health + 3); return out("따스한 빛이 몸을 감쌌다. 체력 +3", 15, 10);
       case "shadow": e.shadeUntil = absMin(w) + 60; return out("그림자가 몸에 스며든다. 한 시간 동안 눈에 덜 띈다.");
     }
@@ -1736,7 +1736,7 @@
   /** 이곳을 쓸 수 없는 까닭 (쓸 수 있으면 null) */
   function shutWhy(w, pl) {
     const t = pl.town && w.towns[pl.town]; if (!t || !(t.fallen || t.ruin > 0) || ["camp", "post", "station", "tower"].includes(pl.kind)) return null;
-    return t.fallen ? "마왕군이 차지했다" : pl.b !== undefined && MAP.buildings[pl.b] && ruined(w, MAP.buildings[pl.b]) ? "무너져서 고치는 중이다" : null;
+    return t.fallen ? "마왕군이 차지했다" : pl.b !== undefined && MAP.buildings[pl.b] && ruined(w, MAP.buildings[pl.b]) ? "무너져서 복구 중이다" : null;
   }
   /** 건물 하나가 더 탄다 (들이친 마왕군이 목책을 넘을 때마다) */
   function burnNext(w, tid) { const t = w.towns[tid], n = burnable(tid).length; t.ruin = Math.min((n - 2) / n, (Math.ceil((t.ruin || 0) * n - 1e-6) + 1) / n); t.scar = Math.max(t.scar || 0, t.ruin); t.ruinDay = w.day; }
@@ -1815,11 +1815,11 @@
   /** 싸우지 않는 사람도 거들 일: 군량 나르기 · 부리기, 먹을거리 넘기기 (길드 · 진지 · 초소) */
   function armyMenu(w, pl, add) {
     const e = ext(w), same = (q) => !!q && q.kind === pl.kind && q.town === pl.town && q.i === pl.i, m = (e.missions || []).find((x) => !x.done && x.type === "supply"), c = pl.kind === "guild" && w.towns[pl.town].crate;
-    if (m && same(armySpot(w, m.crate.to))) add({ id: "supply:drop", label: "군량 부리기", min: 20, e: 4, hint: m.what });
+    if (m && same(armySpot(w, m.crate.to))) add({ id: "supply:drop", label: "군량 전달하기", min: 20, e: 4, hint: m.what });
     const to = c && armySpot(w, c.to);
-    if (to && !same(to)) add({ id: "supply:take", label: `군량 나르기 (금화 ${c.fee})`, min: 10, e: 3, hint: `${A.cargoText(c.goods)} · ${spotName(w, to)}까지`, ok: !m, why: "이미 나르는 군량이 있다" });
+    if (to && !same(to)) add({ id: "supply:take", label: `군량 운반하기 (금화 ${c.fee})`, min: 10, e: 3, hint: `${A.cargoText(c.goods)} · ${spotName(w, to)}까지`, ok: !m, why: "이미 운반 중인 군량이 있다" });
     const id = pl.kind === "camp" ? "camp" : natSide(w); if (!id || !same(armySpot(w, id))) return;
-    for (const k of Object.keys(e.inv)) if (e.inv[k] > 0 && ITEMS[k] && (ITEMS[k].food || k === "wheat")) { const q = A.armyBuy(w, id, k, e.inv[k], true); add({ id: "army:" + k, label: `${ITEMS[k].name} ${q.n || e.inv[k]}개 넘기기 (금화 ${(q.n || e.inv[k]) * q.price})`, min: 5, e: 0, hint: "군량으로 넘긴다", ok: q.n > 0, why: "금고가 비었다" }); }
+    for (const k of Object.keys(e.inv)) if (e.inv[k] > 0 && ITEMS[k] && (ITEMS[k].food || k === "wheat")) { const q = A.armyBuy(w, id, k, e.inv[k], true); add({ id: "army:" + k, label: `${ITEMS[k].name} ${q.n || e.inv[k]}개 납품하기 (금화 ${(q.n || e.inv[k]) * q.price})`, min: 5, e: 0, hint: "군량으로 납품한다", ok: q.n > 0, why: "금고가 비었다" }); }
   }
   /** (x, y) 가까이에서 둘레가 트인 빈 땅 (싸움터 자리) */
   function openGround(w, x, y) {
@@ -1919,17 +1919,17 @@
     for (const g of w.residents(tid, true).filter((n) => n.controller !== "player" && JOBS[n.job].guard && n.health > 3).slice(0, 2)) { const [x, y] = spot(2, Math.PI / 2 + allies.length); allies.push({ x, y, hp: 3, cd: 1 + Math.random(), n: g }); }
     fight = { kind: "raid", town: tid, arena: [P.x, P.y], foes, allies, shots: [], warns: [], fx: [], t: 0, dur: 150, hits: 0, maxHit: 5, spec: 0, fire: 0, wall: 0, slow: 0, root: 0, inv: 0, foeName: "산적", myEls: myMagic(w), done: null };
     ensureSpell(w);
-    return { ok: true, text: "산적 떼가 마을로 들이쳤다." };
+    return { ok: true, text: "산적 떼가 마을을 습격했다." };
   }
   /** 습격 시각: 그 마을에 깨어 있으면 맞서 싸우고, 두 시간이 지나도록 없으면 마을 사람들끼리 맞는다 */
   function raidCheck(w) {
     const p = w.player, St = w.war.storm;
     if (St && !fight) {
       const T = w.towns[St.town], at = stormAt(St), now = absMin(w);
-      if (!St.told) { St.told = true; log(w, `${St.small ? "마왕군 한 떼가 내려온다." : "북쪽 들판이 까맣다."} ${clockText({ clock: St.hour * 60 })}쯤 ${St.small ? "약탈대가" : "마왕군이"} ${jo(T.name, "으로/로")} 들이친다.`, "warn", "life"); }
+      if (!St.told) { St.told = true; log(w, `${St.small ? "마왕군 무리가 내려온다." : "마왕군 대군이 몰려온다."} ${clockText({ clock: St.hour * 60 })}쯤 ${St.small ? "약탈대가" : "마왕군이"} ${jo(T.name, "으로/로")} 쳐들어온다.`, "warn", "life"); }
       if (now >= at) {
         const [tx, ty] = TOWN_POS[St.town], here = p.alive && !p.asleep && !(p.jail > 0) && !p.trip && (p.at_war || dist(w.ppos.x, w.ppos.y, tx, ty) < 32);
-        if (here && !(w.autoDays > 0)) { startFight(w, "defend"); log(w, `마왕군이 ${jo(T.name, "으로/로")} 들이친다!`, "warn"); } else { A.stormEnd(w, false); log(w, St.small ? `약탈대가 ${T.name} 곳간을 털어 갔다.` : `${jo(T.name, "이/가")} 마왕군에게 넘어갔다.`, "warn", "life"); }
+        if (here && !(w.autoDays > 0)) { startFight(w, "defend"); log(w, `마왕군이 ${jo(T.name, "으로/로")} 쳐들어온다!`, "warn"); } else { A.stormEnd(w, false); log(w, St.small ? `약탈대가 ${T.name} 곳간을 털어 갔다.` : `${jo(T.name, "이/가")} 마왕군에게 넘어갔다.`, "warn", "life"); }
         return;
       }
     }
@@ -1937,7 +1937,7 @@
     for (const [tid, r] of Object.entries(w.raids)) {
       const at = r.day * 1440 + r.hour * 60, now = absMin(w); if (now < at) continue;
       const here = p.alive && !p.asleep && !(p.jail > 0) && !p.trip && !p.at_war && townAt(w.ppos.x, w.ppos.y) === tid;
-      if (here && now < at + 120) { delete w.raids[tid]; startFight(w, "raid"); log(w, `굶주린 산적 떼가 ${w.towns[tid].name}에 들이쳤다!`, "warn", "life"); return; }
+      if (here && now < at + 120) { delete w.raids[tid]; startFight(w, "raid"); log(w, `굶주린 산적 떼가 ${w.towns[tid].name}에 쳐들어왔다!`, "warn", "life"); return; }
       if (now >= at + 120) { const ev = A.raidResolve(w, tid); if (ev && p.town === tid) log(w, ev.text, ev.kind === "bandit_raid" ? "warn" : "good"); }
     }
   }
@@ -1970,7 +1970,7 @@
     placeCover(w, fight, ax, ay);
     ensureSpell(w);
     /* 싸움 시작은 말로 알리지 않는다: 적이 보이고 싸움 띠가 뜬다 */
-    return { ok: true, text: "산적이 덮쳤다." };
+    return { ok: true, text: "산적이 습격했다." };
   }
   function startFight(w, kind) {
     fW = w;   /* 엮기 기록 등: 싸움 밖에서 부른 피해도 이 세계에 */
@@ -1999,7 +1999,7 @@
     placeCover(w, fight, ax, ay); revealRealm(w, { x: ax, y: ay - 3 });
     ensureSpell(w);
     const what = kinds.map(battleStyleName).join("·");
-    return { ok: true, text: "싸움터로 나섰다." };
+    return { ok: true, text: "전장에 나섰다." };
   }
   /* 2단계 (docs/FIGHT_LAYOUT.md 4-4): 전선 값이 판을 정한다. 밀리면 마을 지키기(목책 · 물결 셋 · 틈 막기), 밀면 관문 치기(적 목책 · 대장 · 깃발) */
   const SIEGE = { defend: { dur: 100, gap: 3, breachMax: 3, waves: [["raider", "pounce", "raider", "shoot"], ["shield", "raider", "bat", "charge", "raider"], ["golem", "raider", "pounce", "raider", "bat", "web"]] },
@@ -2075,8 +2075,8 @@
   const COMBOS = [
     { id: "shatter", name: "얼음 깨기", st: "frozen", el: "storm", color: "#bfe4f4" },
     { id: "wildfire", name: "불길", st: "burn", el: "wind", color: "#f09a30" },
-    { id: "vinefire", name: "덩굴불", st: "rooted", el: "fire", color: "#e0703a" },
-    { id: "steam", name: "김", st: "frozen", el: "fire", color: "#e8e4dc" },
+    { id: "vinefire", name: "덩굴 화염", st: "rooted", el: "fire", color: "#e0703a" },
+    { id: "steam", name: "증기", st: "frozen", el: "fire", color: "#e8e4dc" },
   ];
   function fCombo(f, k) {
     const c = COMBOS.find((x) => x.el === k && (f[x.st] || 0) > 0); if (!c) return null;
@@ -2264,7 +2264,7 @@
         const f2 = fLive().find((g) => g !== f);
         if (f2) fight.shots.push({ x: me.x, y: me.y - 0.5, ox: me.x, oy: me.y - 0.5, vx: 0, vy: 0, kind: "mine", from: "me", k, dmg: dmg * 0.7, life, target: f2 });
       }
-      return "주문을 날렸다";
+      return "주문 시전";
     }
     // 근접 공격: 빠른 연타(0.38초), 마력 소모 0, 적 예고 끊기 & 밀쳐내기
     fight.fire = it && it.weapon ? 0.38 : 0.48; G.onSwing && G.onSwing();
@@ -2286,7 +2286,7 @@
       }
       return "베었다";
     }
-    return "닿지 않는다";
+    return "사거리 밖이다";
   }
   /** G/Z: 5계층 속성 특기 (마법이 없으면 돌진 베기) */
   /** 겨누기 모양 (docs/UI_MAGIC_BOOK.md 8): self 바로 · ring 내 둘레 · area 겨눈 곳 둘레 · target 겨눈 곳의 적 · line 그 방향으로 내달림.
@@ -2642,9 +2642,9 @@
     F.done = how; F.doneT = 2.5; garGrace = 9; root.__battleSpell = fCur(w);
     const qs = [q]; if (how === "down") qs.down = true;
     const r = finishBattle(w, null, F.kind, qs, true);
-    const head = F.kind === "bout" ? "" : F.kind === "lord" && how === "won" ? "마왕을 쓰러뜨렸다!" : F.kind === "defend" && how === "won" ? "목책을 지켜 냈다!" : F.kind === "assault" && how === "won" ? (F.retake ? "광장의 깃발을 꺾었다!" : "관문의 깃발을 꺾었다!") : { won: "적을 모두 물리쳤다!", time: "싸움이 끝났다.", fled: "싸움터에서 물러났다.", down: "쓰러졌다…", breached: "마왕군이 목책을 넘었다…" }[how];
+    const head = F.kind === "bout" ? "" : F.kind === "lord" && how === "won" ? "마왕을 쓰러뜨렸다!" : F.kind === "defend" && how === "won" ? "목책을 지켜 냈다!" : F.kind === "assault" && how === "won" ? (F.retake ? "광장의 깃발을 파괴했다!" : "관문의 깃발을 파괴했다!") : { won: "적을 모두 물리쳤다!", time: "전투가 끝났다.", fled: "전장에서 후퇴했다.", down: "쓰러졌다…", breached: "마왕군이 목책을 넘었다…" }[how];
     log(w, `${head} ${r.text || ""}`.trim(), how === "won" ? "good" : "warn");
-    if (how === "down" && (w.player.health <= 0 || F.kind === "patrol" || F.retake || F.storm) && F.kind !== "lord" && w.player.alive) faint(w, "싸움터에서 쓰러졌다.");
+    if (how === "down" && (w.player.health <= 0 || F.kind === "patrol" || F.retake || F.storm) && F.kind !== "lord" && w.player.alive) faint(w, "전투 중에 쓰러졌다.");
     G.onFightEnd && G.onFightEnd(how, r.text);
   }
   /* 싸움의 상대가 쏘는 것: 마계는 마법. 나라는 종족·문명에 따라 — 엘프 같은 숲의 나라는 마법과 활, 드워프 같은 대장장이 나라는 화승총, 그 밖엔 활 */
@@ -2671,7 +2671,7 @@
     const p = w.player, N = w.natWar, foeNat = id === "frontline" ? "demon" : (natSide(w) === N.a ? N.b : N.a);
     const style = battleStyle(w, foeNat), foe = id === "frontline" ? "마왕군" : `${A.nationName(w, foeNat)} 병사`, kinds = foeKinds(w, foeNat), e = ext(w); ensureSpell(w);
     return { id, name: id === "frontline" ? "전선 전투" : "국경 싸움", job: p.job, mins: 240, energy: 25, place: "guild",
-      steps: [{ name: `${foe}와 싸우기`, tool: "battle", p: { style, foe, foeKinds: kinds, myEls: myMagic(w), spell: e.spell || null, enemies: id === "frontline" ? 5 : 4, tough: id === "frontline" ? 1 : 0, dmg: Math.max(1, weaponDmg(w)), color: id === "frontline" ? "#8a5cc8" : "#c85a4a" } }] };
+      steps: [{ name: `${jo(foe, "과/와")} 싸우기`, tool: "battle", p: { style, foe, foeKinds: kinds, myEls: myMagic(w), spell: e.spell || null, enemies: id === "frontline" ? 5 : 4, tough: id === "frontline" ? 1 : 0, dmg: Math.max(1, weaponDmg(w)), color: id === "frontline" ? "#8a5cc8" : "#c85a4a" } }] };
   }
   A.registerTool("battle", (pp, lv, rng, n) => clamp(0.25 + (n ? n.traits.bravery : 0.5) * 0.3 + (lv - 1) * 0.06 + rng.gauss(0, 0.12), 0, 1), ["body"]);
   /** 싸움이 끝나면: 점수(0~1)만큼 전선이 움직이고, 이기면 금화와 이름, 지면 다친다 */
@@ -2686,10 +2686,10 @@
     if (fight) fight.allies = fight.allies.filter((a) => { const k = a.n && w.npcs[a.n.id] === a.n && walkers.get(a.n.id); if (k) Object.assign(k, { x: a.x, y: a.y, inside: false, goal: null, path: [] }); return !k; });   /* 함께 싸운 주민은 싸우던 자리에서 제 길을 간다 */
     let text;
     if (id === "skirmish") {
-      const N = w.natWar, side = natSide(w); if (!N || !side) return finish(w, "싸움은 이미 끝났다.", 0, 0);
+      const N = w.natWar, side = natSide(w); if (!N || !side) return finish(w, "전투는 이미 끝났다.", 0, 0);
       const dir = side === N.a ? 1 : -1, foe = A.nationName(w, side === N.a ? N.b : N.a);
       N.front = clamp(N.front + dir * (win ? 2 + 6 * q : -(1 + 3 * (1 - q))), 0, 100);
-      text = win ? `${foe} 병사들을 물리쳤다. 전선이 우리 쪽으로 밀렸다.` : `${foe} 병사들에게 밀려 물러났다.`;
+      text = win ? `${foe} 병사들을 물리쳤다. 전황이 유리해졌다.` : `${foe} 병사들에게 밀려 후퇴했다.`;
       if (win) w.record("skirmish", `${jo(p.name, "이/가")} ${w.towns[N.town] ? w.towns[N.town].name : ""} 국경 싸움에서 ${A.nationName(w, side)}의 이름을 높였다`, { actor: p.id, town: N.town, imp: 3, wr: 0.3 });
     } else if (id === "bandit") {
       const town = nearTown(w);
@@ -2697,9 +2697,9 @@
         if (w.rng.next() < 0.3) give(w, "old_coin", 1, "산적에게서", "길목");
         w.record("bandits_beaten", `${jo(p.name, "이/가")} ${w.towns[town].name} 근처 길목에서 산적을 몰아냈다`, { actor: p.id, town, imp: 3, wr: 0.5 }); if (root.Story) root.Story.onBandits(w, town);
         text = "산적을 몰아냈다.";
-      } else { const lost = Math.round(p.gold * 0.3); p.gold -= lost; A.outsideOf(w).gold += lost; text = `산적에게 금화 ${lost}닢을 빼앗겼다.`; if (lost > 0) w.record("bandits_robbed", `${w.towns[town].name} 근처 길목에서 산적이 길손을 털었다`, { target: p.id, town, imp: 2, wr: 0.3 }); }
+      } else { const lost = Math.round(p.gold * 0.3); p.gold -= lost; A.outsideOf(w).gold += lost; text = `산적에게 금화 ${lost}닢을 빼앗겼다.`; if (lost > 0) w.record("bandits_robbed", `${w.towns[town].name} 근처 길목에서 산적이 여행자의 금화를 빼앗았다`, { target: p.id, town, imp: 2, wr: 0.3 }); }
     } else if (id === "raid") {
-      const tid = fight && fight.town, T = w.towns[tid]; if (!T) return finish(w, "싸움이 끝났다.", 0, 0);
+      const tid = fight && fight.town, T = w.towns[tid]; if (!T) return finish(w, "전투가 끝났다.", 0, 0);
       if (win) {
         for (const n of w.residents(tid)) adjust(n, p.id, 4);
         w.record("bandits_beaten", `${jo(p.name, "이/가")} ${T.name}에 쳐들어온 굶주린 산적 떼를 막아 냈다`, { actor: p.id, town: tid, imp: 5, wr: 0.8 });
@@ -2708,11 +2708,11 @@
     } else if (id === "lord") {   /* 마왕성 결전: 이기면 전쟁이 끝나고, 지면(쓰러지면) 용사는 죽는다. 물러나면 전선이 밀린다 */
       if (win) { A.resolveFinal(w, p, true); text = `${jo(A.lordName(w), "을/를")} 쓰러뜨렸다.`; }
       else if (scores && scores.down) { A.resolveFinal(w, p, false); return { text: "마왕에게 졌다." }; }
-      else { w.war.front = clamp(w.war.front - 5, 0, 100); text = "마왕성 앞에서 물러났다."; }
+      else { w.war.front = clamp(w.war.front - 5, 0, 100); text = "마왕성 앞에서 후퇴했다."; }
     } else if (fight && (fight.storm || fight.retake) && (id === "defend" || id === "assault")) {   /* 마을이 걸린 싸움: 막아 내거나 넘어가거나, 되찾거나 */
       const T = w.towns[fight.storm || fight.town];
-      if (fight.storm) { A.stormEnd(w, win); text = win ? `${jo(T.name, "을/를")} 지켜 냈다. 마왕군이 북쪽으로 물러간다.` : fight.small ? `약탈대가 ${T.name} 곳간을 털어 갔다.` : `${jo(T.name, "이/가")} 넘어갔다.`; }
-      else if (win) { w.war.front = Math.max(w.war.front, 60); A.liberate(w, T, `${jo(p.name, "이/가")} 광장의 깃발을 꺾고 ${jo(T.name, "을/를")} 되찾았다`); text = `${jo(T.name, "을/를")} 되찾았다.`; }
+      if (fight.storm) { A.stormEnd(w, win); text = win ? `${jo(T.name, "을/를")} 지켜 냈다. 마왕군이 북쪽으로 후퇴한다.` : fight.small ? `약탈대가 ${T.name} 곳간을 털어 갔다.` : `${jo(T.name, "이/가")} 마왕군에게 넘어갔다.`; }
+      else if (win) { w.war.front = Math.max(w.war.front, 60); A.liberate(w, T, `${jo(p.name, "이/가")} 광장의 깃발을 파괴하고 ${jo(T.name, "을/를")} 되찾았다`); text = `${jo(T.name, "을/를")} 되찾았다.`; }
       else { w.war.front = clamp(w.war.front - 3, 0, 100); text = "광장에서 밀려났다."; regroup(w, garrison(w).guards); }
     } else if (id === "patrol") {   /* 빼앗긴 마을의 보초 */
       const T = w.towns[fight.town];
@@ -2720,16 +2720,16 @@
     } else if (id === "defend" || id === "assault") {
       const big = id === "assault", town = !w.towns[FRONT] ? "국경" : heldTown(w) ? "진지" : w.towns[FRONT].name;
       w.war.front = clamp(w.war.front + (win ? (big ? 6 + 8 * q : 3 + 4 * q) : -(big ? 2 + 2 * (1 - q) : 4 + 4 * (1 - q))), 0, 100);
-      text = big ? (win ? "마계 관문의 깃발을 꺾었다. 전선이 크게 밀려 올라갔다." : "관문 앞에서 밀려났다.") : (win ? `${town} 목책을 지켜 냈다.` : `마왕군이 목책을 넘어 ${jo(town, "으로/로")} 들이쳤다.`);
+      text = big ? (win ? "마계 관문의 깃발을 파괴했다. 전선이 크게 전진했다." : "관문 앞에서 밀려났다.") : (win ? `${town} 목책을 지켜 냈다.` : `마왕군이 목책을 넘어 ${jo(town, "으로/로")} 쳐들어왔다.`);
       const ch = ensureChain(w), nd = ch && big && win && ch.at < ch.nodes.length ? ch.nodes[ch.at] : null;
       if (nd) {   /* 깃발을 꺾으면 그 거점을 빼앗는다 */
         nd.taken = true; ch.at++; w.war.front = 55;
-        text = `${nd.name}의 깃발을 꺾었다.${nd.officer ? ` ${jo(nd.officer, "이/가")} 쓰러졌다.` : ""}`;
-        w.record("deed", `${jo(p.name, "이/가")} ${nd.name}의 깃발을 꺾었다${nd.officer ? ` (${nd.officer})` : ""}`, { actor: p.id, imp: 7, wr: 0 });
-      } else if (win && big) w.record("deed", `${jo(p.name, "이/가")} 마계 관문의 깃발을 꺾었다`, { actor: p.id, imp: 6, wr: 0 });
+        text = `${nd.name}의 깃발을 파괴했다.${nd.officer ? ` ${jo(nd.officer, "이/가")} 쓰러졌다.` : ""}`;
+        w.record("deed", `${jo(p.name, "이/가")} ${nd.name}의 깃발을 파괴했다${nd.officer ? ` (${nd.officer})` : ""}`, { actor: p.id, imp: 7, wr: 0 });
+      } else if (win && big) w.record("deed", `${jo(p.name, "이/가")} 마계 관문의 깃발을 파괴했다`, { actor: p.id, imp: 6, wr: 0 });
     } else {
       w.war.front = clamp(w.war.front + (win ? 1 + 4 * q : -(1 + 2 * (1 - q))), 0, 100);
-      text = win ? "마왕군의 마법사들을 쓰러뜨렸다. 전선이 조금 밀려 올라갔다." : "마왕군의 마법에 밀려 물러났다.";
+      text = win ? "마왕군의 마법사들을 쓰러뜨렸다. 전선이 조금 전진했다." : "마왕군의 마법에 밀려 후퇴했다.";
     }
     if (win) { const g = Math.round(4 + 8 * q); p.gold += g; if (id === "bandit") A.outsideOf(w).gold -= g; p.fame += 1; text += ` (금화 ${g}, 명성 +1)`; }
     else { p.health = Math.max(1, p.health - Math.round(2 + 3 * (1 - q))); if (p.health <= 3) A.fallIll(w, p, "hurt"); text += ` 다쳤다. (체력 ${Math.round(p.health)})`; }
@@ -2767,10 +2767,10 @@
   const ensureTailors = (w) => { for (const t of Object.keys(w.towns)) if (MAP.buildings.some((b) => b.town === t && b.kind === "tailor")) fillPost(w, t, "tailor"); };
   /* ================================================================ 마을 발전 (docs/TOWN_GROWTH.md): 공사 표지판 · 모금 · 공사 일 · 시설 넷 × 단계 셋 */
   const DEV_FAC = {
-    well: { name: "우물", st: ["개울에서 긷기", "우물", "분수"], use: ["", "물뿌리개 채우기", "이틀 적시는 물"], cost: { 2: [200, 6], 3: [500, 12] } },
-    bridge: { name: "다리", st: ["징검다리", "나무다리", "돌다리"], use: ["느리게 건넌다", "제 빠르기로", "장날 먼 장수"], cost: { 2: [260, 8], 3: [600, 14] } },
-    market: { name: "광장", st: ["빈 광장", "천막 노점", "돌 노점"], use: ["", "장날 노점 둘", "장날 노점 넷"], cost: { 2: [180, 5], 3: [450, 10] } },
-    wall: { name: "방벽", st: ["울타리", "나무 방벽", "돌 성벽"], use: ["", "말뚝이 단단하다", "활잡이 둘"], cost: { 2: [300, 8], 3: [800, 16] } },
+    well: { name: "우물", st: ["개울", "우물", "분수"], use: ["", "물뿌리개 채우기", "물 효과 2일"], cost: { 2: [200, 6], 3: [500, 12] } },
+    bridge: { name: "다리", st: ["징검다리", "나무다리", "돌다리"], use: ["이동 속도 감소", "이동 속도 정상", "장날 외지 상인"], cost: { 2: [260, 8], 3: [600, 14] } },
+    market: { name: "광장", st: ["빈 광장", "천막 노점", "돌 노점"], use: ["", "장날 노점 2개", "장날 노점 4개"], cost: { 2: [180, 5], 3: [450, 10] } },
+    wall: { name: "방벽", st: ["울타리", "나무 방벽", "돌 성벽"], use: ["", "목책 내구도 증가", "궁수 2명 배치"], cost: { 2: [300, 8], 3: [800, 16] } },
   };
   const DEV_ORDER = { lumen: ["market", "wall", "well", "bridge"], millbrook: ["well", "bridge", "market", "wall"], greytower: ["wall", "well", "market", "bridge"], granok: ["bridge", "wall", "well", "market"], silvaren: ["well", "market", "bridge", "wall"] };
   const DEV_DEFAULT = ["well", "market", "wall", "bridge"];
@@ -2792,7 +2792,7 @@
   /** 공사가 끝났다: 단계를 올리고, 소식을 남기고, 지도를 다시 그린다 */
   function devFinish(w, town, d) {
     const p = d.proj; d.lv[p.fac] = p.to; d.done.push({ fac: p.fac, to: p.to, day: w.day }); d.proj = null; devOf(w, town);
-    w.record("town_dev", `${w.towns[town].name}에 ${jo(DEV_FAC[p.fac].st[p.to - 1], "이/가")} 섰다${DEV_FAC[p.fac].use[p.to - 1] ? ` (${DEV_FAC[p.fac].use[p.to - 1]})` : ""}`, { town, imp: 3, sent: 3, wr: 0.5 });
+    w.record("town_dev", `${w.towns[town].name}에 ${jo(DEV_FAC[p.fac].st[p.to - 1], "이/가")} 완공됐다${DEV_FAC[p.fac].use[p.to - 1] ? ` (${DEV_FAC[p.fac].use[p.to - 1]})` : ""}`, { town, imp: 3, sent: 3, wr: 0.5 });
     if (w.onMapChange) w.onMapChange(true); else rebuildMap(w);
   }
   /** 아침마다: 주민이 모금함에 보태고(넉넉할수록 많이), 공사가 시작됐으면 일손이 거든다 */
@@ -2812,17 +2812,17 @@
     if (!p || p.started) return { text: "지금은 모금하지 않는다." };
     n = Math.min(n, p.need - p.fund); if (pl.gold < n) return { text: `금화 ${n}닢이 필요하다.` };
     pl.gold -= n; p.fund += n; if (p.fund >= p.need) p.started = true;
-    return { ok: true, text: p.started ? `${devName(p)} 모금이 다 찼다. 공사가 시작된다.` : `${n}닢을 보탰다.` };
+    return { ok: true, text: p.started ? `${devName(p)} 모금이 완료됐다. 공사를 시작한다.` : `${n}닢을 기부했다.` };
   }
   /** 공사 일: 두 시간, 품삯 15닢, 하루 한 번. 일한 날 수 하나 */
   function devWork(w, town) {
     const d = devOf(w, town), p = d.proj, pl = w.player;
     if (!p || !p.started) return { text: "아직 공사가 시작되지 않았다." };
-    if (d.worked === w.day) return { text: "오늘은 이미 거들었다." };
-    if (pl.energy < 15) return { text: "기력이 모자라다." };
+    if (d.worked === w.day) return { text: "오늘은 이미 공사를 도왔다." };
+    if (pl.energy < 15) return { text: "기력이 부족하다." };
     spend(w, 120, 15); pl.gold += 15; d.worked = w.day; p.got += 1;
     const fin = p.got >= p.work; if (fin) devFinish(w, town, d);
-    return { ok: true, text: fin ? `${devName(p)} 공사가 끝났다. 품삯 15닢.` : `${DEV_FAC[p.fac].name} 공사를 거들었다. 품삯 15닢.` };
+    return { ok: true, text: fin ? `${devName(p)} 공사가 끝났다. 보수 15닢.` : `${DEV_FAC[p.fac].name} 공사를 도왔다. 보수 15닢.` };
   }
   /** 공사 표지판 칸이면 그 마을 */
   /* 장날 노점 (docs/TOWN_GROWTH.md 13): 이레마다(day % 7 === 0) 8시~18시. 2단계는 이 마을 것을 조금 싸게, 3단계 뒤 두 노점은 다른 마을 물건 */
@@ -2873,7 +2873,7 @@
   }
   function stallSeller(w, town, i) {
     const v = stallVendor(w, town, i); if (!v) return "주민";
-    return v.far ? `${w.towns[v.n.town].name} 장수 ${v.n.name}` : v.n.name;
+    return v.far ? `${w.towns[v.n.town].name} 상인 ${v.n.name}` : v.n.name;
   }
   /** 장날 노점을 보는 중이면 그 노점 번호 (같은 마을 장수만, 몸이 실제로 선다) */
   function sellingAt(w, n) {
@@ -2962,7 +2962,7 @@
     for (const m of n.mem) if (w.events[m.e]) w.journal.push({ e: m.e, d: w.events[m.e].day, t: 0, s: m.f ? (w.events[m.e].actor === n.id || w.events[m.e].target === n.id ? "self" : "seen") : "told", v: m.v });
     if (kin && n.home === n.town && !n.at_war) { placeIn(w, n.home, "inn"); w.ppos.y += 0.6; }
     setup(w);
-    for (const a of Object.values(w.assets || {})) if (a.owner === n.id && a.pending) log(w, `물려받은 ${jo(A.LEASE_NAME[a.kind], "은/는")} 열흘 안에 그 일을 시작해야 지킬 수 있다.`);
+    for (const a of Object.values(w.assets || {})) if (a.owner === n.id && a.pending) log(w, `물려받은 ${jo(A.LEASE_NAME[a.kind], "은/는")} 열흘 안에 관련 일을 시작해야 유지된다.`);
     w.record("takeover", kin ? `${jo(n.name, "이/가")} ${old.name}의 뒤를 이었다${left.length ? `. 남긴 것은 ${left.join(" · ")}` : ""}` : `${jo(n.name, "이/가")} 새로운 마음가짐으로 하루를 시작했다`, { actor: n.id, target: kin ? old.id : null, town: n.town, imp: kin ? 4 : 3, wr: 0 });
   }
   function newLife(w, opts) {
@@ -2972,7 +2972,7 @@
     const e = ext(w);
     e.inv = {}; e.hot = []; e.codex = {};
     // 누구나 아는 것: 빵, 그리고 맨손으로 모으는 세 가지
-    for (const [id, how] of [["bread", "빵집에서 사기"], ["branch", "나무 밑에서 줍기"], ["stone", "바위 둘레에서 줍기"], ["fiber", "풀 뜯기"]]) note(w, id, how, "", true);
+    for (const [id, how] of [["bread", "빵집에서 구매"], ["branch", "나무 밑에서 줍기"], ["stone", "바위 주변에서 줍기"], ["fiber", "풀 뜯기"]]) note(w, id, how, "", true);
     // 빈손으로 시작한다: 맨손과 직업 기술, 빵 한 조각. 도구는 주워 모아 만들거나 가게에서 산다.
     for (const id of ["hand", "skill", "bread"]) give(w, id, 1);
     placeIn(w, opts.town, "inn");
@@ -3013,9 +3013,9 @@
      w.land.rests / w.land.monuments에 새긴 글까지 함께 적어 둔다 (사건 기록은 저장할 때 솎아지므로) */
   const REST_RACE = { human: "stone", elf: "tree", dwarf: "cairn", beastkin: "pole", halfling: "mound" };
   const REST_VALUE = { honor: "stone", wealth: "stone", harmony: "mound", lore: "book", wild: "tree", craft: "cairn" };
-  const REST_WHERE = { stone: "신전 뒤뜰에 잠들어 있다", tree: "숲가의 나무가 되었다", cairn: "돌무덤에 이름과 솜씨를 새겼다", pole: "바람이 되었다", mound: "들꽃 언덕에 잠들어 있다", book: "마을 책에 이름이 적혀 있다" };
+  const REST_WHERE = { stone: "신전 뒤뜰에 안장됐다", tree: "숲가에 추모 나무를 심었다", cairn: "돌무덤에 이름과 업적을 새겼다", pole: "바람에 유해를 뿌렸다", mound: "들꽃 언덕에 안장됐다", book: "마을 책에 이름을 남겼다" };
   const REST_ANCHOR = { stone: ["temple", 0, -1], tree: ["square", -13, 11], cairn: ["square", 9, -7], pole: ["square", 14, 11], mound: ["square", -13, -9] };
-  const MONUMENT_KINDS = { victory: "승리", liberation: "해방", nation_founded: "나라를 세움", hero: "용사", bandits_beaten: "산적을 물리침", storm_held: "마을을 지킴", independence: "홀로 섬" };
+  const MONUMENT_KINDS = { victory: "승리", liberation: "해방", nation_founded: "건국", hero: "용사", bandits_beaten: "산적 격퇴", storm_held: "마을 수호", independence: "독립" };
   function restKindOf(n) { const r = A.RACES[n.race] || {}; return REST_RACE[n.race] || REST_RACE[r.base] || (r.culture && REST_VALUE[r.culture.value]) || "stone"; }
   const RESTS = (w) => (w.land.rests = w.land.rests || []), MONS = (w) => (w.land.monuments = w.land.monuments || []);
   function freeSpot(w, town, ax, ay, taken, paved) {   /* 앞 칸 둘레에서 풀밭 빈 칸 (길·건물·나무 위가 아닌 곳). paved면 돌마당도 된다 */
@@ -3097,13 +3097,13 @@
     if (!p || !p.alive || p.at_war || (p.hunger || 0) < 2 || e.hungerDay === w.day) return;
     const town = w.towns[p.town] || w.towns[p.home], broke = p.gold < (town ? A.mealPrice(w, town) : 1);   // 집밥 한 끼 값. 마을 밖(떠도는 중)이면 1로 본다
     if (p.hunger >= 4) { e.hungerDay = w.day; log(w, `굶주려 몸이 상하고 있다 (체력 ${Math.round(p.health)}). 빵·사과·고기를 먹거나 주점에서 밥을 사 먹어야 한다.`, "warn"); }
-    else if (broke && w.clock >= 600) { e.hungerDay = w.day; log(w, "배가 고프다. 밥값(곡식 살 돈)이 모자라 오늘 저녁 집밥을 먹지 못한다. 일을 거들어 돈을 벌거나 먹을 것을 구해야 한다.", "warn"); }
+    else if (broke && w.clock >= 600) { e.hungerDay = w.day; log(w, "배가 고프다. 밥값이 부족해 오늘 저녁 집밥을 먹을 수 없다. 일해서 돈을 벌거나 음식을 구해야 한다.", "warn"); }
   }
   function spend(w, mins, energy) {
     const p = w.player;
     if (mins) A.advance(w, mins);
     const ck = energy > 0 ? coldK(w) : 1;   // 겨울 바깥일은 기력이 더 든다 (털옷 · 털모자 · 건물 안이면 그대로)
-    if (ck > 1 && ext(w).coldTold !== Math.floor(w.day / A.DPY)) { ext(w).coldTold = Math.floor(w.day / A.DPY); log(w, "손끝이 시리다."); }
+    if (ck > 1 && ext(w).coldTold !== Math.floor(w.day / A.DPY)) { ext(w).coldTold = Math.floor(w.day / A.DPY); log(w, "추위 때문에 기력이 더 빨리 줄어든다."); }
     p.energy = clamp(p.energy - (energy > 0 ? energy * ck / A.vigor(p) : energy || 0), 0, 100);   // 기분이 좋으면 같은 일도 덜 지친다
     if (afterMidnight(w)) p.energy = Math.max(0, p.energy - mins * 0.12);
     syncPos(w);
@@ -3113,7 +3113,7 @@
   }
   function sleep(w, how) {
     const p = w.player, mins = 1440 - w.clock, hours = mins / 60;
-    let q = 1, text = how === "inn" ? "여관에서 하룻밤을 묵었다." : how === "home" ? "집에서 푹 잠들었다." : how === "guest" ? `${arguments[2] || "친구"}의 집에서 하룻밤 신세를 졌다.` : "바닥에 몸을 누이고 잠들었다.";
+    let q = 1, text = how === "inn" ? "여관에서 하룻밤을 묵었다." : how === "home" ? "집에서 푹 잠들었다." : how === "guest" ? `${arguments[2] || "친구"}의 집에서 하룻밤 신세를 졌다.` : "바닥에 누워 잠들었다.";
     if (how === "inn") A.innStay(w, p.town, p);   // 024: 여관이 부르는 값, 여관 주인(요리사)에게
     if (how === "rough") q = 0.7;
     p.asleep = true; A.advance(w, mins); p.asleep = false; ext(w).round = null;
@@ -3187,7 +3187,7 @@
     if (e.ride) {
       const to = e.ride.to; e.ride = null;
       p.outside = false; p.town = to; placeIn(w, to, "square");
-      log(w, `마차가 ${w.towns[to].name}에 닿았다.`, "good");
+      log(w, `마차가 ${w.towns[to].name}에 도착했다.`, "good");
       if (root.Story) root.Story.onEnterTown(w, to);
     }
   }
@@ -3424,7 +3424,7 @@
   function bringIn(w, a) {
     const led = a.lead || a.carry; a.out = false; a.lead = false; a.carry = false; a.calm = 30;   // 막 들어온 것은 한동안 문 쪽으로 가지 않는다
     if (a.rec) a.rec.out = null; a.stray = null;
-    if (led) log(w, `${jo(a.rec ? a.rec.name : ANIMAL[a.type].name, "을/를")} 우리에 들였다.`);
+    if (led) log(w, `${jo(a.rec ? a.rec.name : ANIMAL[a.type].name, "을/를")} 우리에 넣었다.`);
   }
   /* ---------------------------------------------------------------- 하루 (docs/RANCH.md 4 · 5): 날이 바뀔 때마다 우리마다 한 번 */
   const grazeDay = (w) => w.season !== "겨울" && !(w.weather && ["비", "폭풍", "눈"].includes(w.weather.kind));
@@ -3432,7 +3432,7 @@
   function herdDays(w) {
     const e = ext(w);
     for (const a of Object.values(w.assets || {})) if (a.kind === "plot") {   // 내 우리 공사 (목수, 하루) · 빌린 밭을 돌려주면 다시 밭
-      if (a.penOrder !== undefined && w.day >= a.penOrder) { delete a.penOrder; a.pen = true; a.penOwner = a.owner; rebuildMap(w); if (a.owner === (w.player && w.player.id)) log(w, "내 우리가 다 지어졌다.", "good"); }
+      if (a.penOrder !== undefined && w.day >= a.penOrder) { delete a.penOrder; a.pen = true; a.penOwner = a.owner; rebuildMap(w); if (a.owner === (w.player && w.player.id)) log(w, "내 우리가 완공됐다.", "good"); }
       if (a.pen && a.owner !== a.penOwner) { a.pen = false; rebuildMap(w); }
     }
     if (e.herdDay === undefined) e.herdDay = e.strayDay !== undefined ? Math.min(e.strayDay, w.day) : w.day;   // 2-1단계 저장은 strayDay부터
@@ -3488,7 +3488,7 @@
       if (r.out) continue;
       const fed = graze || (e.trough[town] || 0) > 0;
       if (!graze && fed) e.trough[town]--;
-      if (r.young && day - r.born >= GROW_DAYS) { r.young = false; if (T && w.ppos && townAt(w.ppos.x, w.ppos.y) === town) log(w, `${jo(r.name, "이/가")} 다 컸다.`); }
+      if (r.young && day - r.born >= GROW_DAYS) { r.young = false; if (T && w.ppos && townAt(w.ppos.x, w.ppos.y) === town) log(w, `${jo(r.name, "이/가")} 다 자랐다.`); }
       if (fed && (r.young || r.brood !== undefined && r.brood !== null)) { r.hungry = 0; }   // 새끼 · 알 품는 닭은 산물이 없다
       else if (fed) {
         r.hungry = 0;
@@ -3509,7 +3509,7 @@
     const born = (mother, type) => {
       const baby = newHerd(w, town, type, H.length); baby.young = true; baby.born = day; baby.sex = Math.random() < 0.5 ? "m" : "f"; baby.vari = mother.vari; baby.trust = Math.min(5, mother.trust / 2); H.push(baby);
       if (T) w.record("herd_born", `${T.name} 공동 우리에서 ${jo(mother.name, "이/가")} ${ANIMAL[type].name} 새끼 ${jo(baby.name, "을/를")} 낳았다`, { town, imp: 1, sent: 1 });
-      if (near) log(w, type === "chicken" ? `${mother.name}의 둥지에서 병아리 ${jo(baby.name, "이/가")} 나왔다.` : `${jo(mother.name, "이/가")} 새끼 ${jo(baby.name, "을/를")} 낳았다.`);
+      if (near) log(w, type === "chicken" ? `${mother.name}의 둥지에서 병아리 ${jo(baby.name, "이/가")} 태어났다.` : `${jo(mother.name, "이/가")} 새끼 ${jo(baby.name, "을/를")} 낳았다.`);
       return baby;
     };
     for (const r of H.slice()) if (r.brood !== undefined && r.brood !== null && day - r.brood >= BROOD_DAYS) { r.brood = null; if (room()) born(r, "chicken"); }   // 품던 알이 깼다
@@ -3540,7 +3540,7 @@
   function herdChore(w, a) {
     const R = a.rec; if (!R) return { label: "쓰다듬기", run: () => "순하다." };
     if (R.type === "cow" && R.ready > 0) return { label: "젖 짜기", run: () => { const n = herdYield(R, R.ready); R.ready = 0; const s = shareOut(w, a.town, "milk", n, "젖 짜기"); spend(w, 10, 2); return `${R.name}의 젖을 짜 ${jo(`우유 ${n}`, "을/를")} 얻었다${s}.`; } };
-    if (R.type === "pig" && R.ready >= PIG_DAYS && (w.player.job === "herder" || a.town[0] === "@")) return { label: "잡기", run: () => { herdKilled(w, R); shareOut(w, a.town, "meat", 6, "돼지 잡기"); shareOut(w, a.town, "hide", 2, "돼지 잡기"); spend(w, 30, 6); return `${jo(R.name, "을/를")} 잡았다. 고기 3 · 가죽 1을 얻고 나머지는 마을 곳간에.`; } };   // 목동의 일 (목동이 아니면 도둑질)
+    if (R.type === "pig" && R.ready >= PIG_DAYS && (w.player.job === "herder" || a.town[0] === "@")) return { label: "잡기", run: () => { herdKilled(w, R); shareOut(w, a.town, "meat", 6, "돼지 잡기"); shareOut(w, a.town, "hide", 2, "돼지 잡기"); spend(w, 30, 6); return `${jo(R.name, "을/를")} 잡았다. 고기 3 · 가죽 1을 얻고 나머지는 마을 곳간에 넣었다.`; } };   // 목동의 일 (목동이 아니면 도둑질)
     if (R.type === "sheep" && R.ready > 0 && w.day - R.shorn >= WOOL_DAYS) return { label: "털 깎기", run: () => { const n = herdYield(R, 2); R.ready = 0; R.shorn = w.day; a.sheet = sheetOf(w, R); const s = shareOut(w, a.town, "wool", n, "털 깎기"); spend(w, 15, 3); return `${R.name}의 털을 깎아 ${jo(`양털 ${n}`, "을/를")} 얻었다${s}.`; } };
     return { label: "쓰다듬기", run: () => {
       if (R.pet === w.day) return fillName(TRUST_LINE.find(([k]) => R.trust >= k)[1], R.name);
@@ -3699,7 +3699,7 @@
   }
   // ================================================================ 주민의 움직임
   const walkers = new Map();
-  const INTENT_LABEL = { forage: "먹을 것 찾으러 나감", heal: "몸을 고치러 신전에", job: "새 일자리 알아보는 중", travel: "길 떠날 채비" };
+  const INTENT_LABEL = { forage: "음식을 구하러 나감", heal: "치료받으러 신전에", job: "새 일자리 알아보는 중", travel: "떠날 준비 중" };
   function dailyIntentWindow(w, n) {
     const dur = 2 + Math.floor(h2(n.id, w.day, 31) * 3);
     const start = 8 + Math.floor(h2(n.id, w.day, 37) * (10 - dur));
@@ -3912,12 +3912,12 @@
   function takeSample(w, tx, ty) {
     const s = sampleSpot(w, tx, ty); if (!s) return null;
     const { pu, key } = s, LL = lordLandOf(pu.el);
-    if ((pu.carry || 0) >= PUPIL.carry) return `표본 주머니가 가득 찼다 (${PUPIL.carry}/${PUPIL.carry}). 탑에 가져가 넘기자.`;
+    if ((pu.carry || 0) >= PUPIL.carry) return `표본 주머니가 가득 찼다 (${PUPIL.carry}/${PUPIL.carry}). 탑에 가져가 제출하자.`;
     pu.got = pu.got || {};
-    if (pu.got[key] === w.day) return "여기서는 오늘 이미 떠 왔다. 조금 옆으로 가 보자.";
+    if (pu.got[key] === w.day) return "여기서는 오늘 이미 채집했다. 다른 자리로 가 보자.";
     pu.got[key] = w.day; pu.carry = (pu.carry || 0) + 1;
     spend(w, 10, 1);
-    const t = `${jo(LL.sample, "을/를")} 조금 떠서 표본 주머니에 담았다 (${pu.carry}/${PUPIL.carry}).`; log(w, t); return t;
+    const t = `${jo(LL.sample, "을/를")} 채집해 표본 주머니에 담았다 (${pu.carry}/${PUPIL.carry}).`; log(w, t); return t;
   }
   // ================================================================ 탑 사이와 마탑 학회 (w.land.mt)
   /* 탑 사이: 두 탑마다 -100~100. 기준 = 상극(-25) + 두 탑주의 기질(너그러움은 가깝게, 야망·욕심은 멀게) + 두 탑주끼리의 호감
@@ -3940,7 +3940,7 @@
     return clamp(v, -80, 80);
   }
   function towerTie(w, a, b) { const M = MT(w), k = tieKey(a, b); if (M.ties[k] === undefined) M.ties[k] = Math.round(towerTieBase(w, a, b)); return M.ties[k]; }
-  const tieBandName = (v) => (v >= 30 ? "가까움" : v > -30 ? "무난" : v > -60 ? "서먹" : "앙숙");
+  const tieBandName = (v) => (v >= 30 ? "우호" : v > -30 ? "보통" : v > -60 ? "냉랭" : "적대");
   function towerTieNudge(w, a, b, d) { if (a === b) return; const M = MT(w), k = tieKey(a, b); M.hist[k] = clamp((M.hist[k] || 0) + d, -60, 60); M.ties[k] = clamp(towerTie(w, a, b) + d, -100, 100); }
   /** 이 탑과 가장 가까운 탑·가장 먼 탑 (탑주 대사에 쓴다) */
   function towerFriends(w, el) {
@@ -3958,11 +3958,11 @@
       const La = lordOfTower(w, a), Lb = lordOfTower(w, b); if (!La || !Lb) continue;
       const flip = h2(j, d, 61) < 0.5, x = flip ? a : b, y = flip ? b : a, Lx = flip ? La : Lb, Ly = flip ? Lb : La, town = (towerPlace(x) || {}).town || null;
       if (M.ties[k] >= 30) {
-        const text = h2(i, d, 67) < 0.5 ? `${towerName(x)}의 탑주 ${jo(Lx.name, "이/가")} ${towerName(y)}에 서고의 필사본을 보냈다` : `${jo(towerName(x), "과/와")} ${towerName(y)}의 수습들이 ${jo(lordLandOf(x).sample, "과/와")} ${jo(lordLandOf(y).sample, "을/를")} 나누어 가며 견주었다`;
+        const text = h2(i, d, 67) < 0.5 ? `${towerName(x)}의 탑주 ${jo(Lx.name, "이/가")} ${towerName(y)}에 서고의 필사본을 보냈다` : `${jo(towerName(x), "과/와")} ${towerName(y)}의 수습들이 ${jo(lordLandOf(x).sample, "과/와")} ${jo(lordLandOf(y).sample, "을/를")} 교환해 비교했다`;
         w.record("tower_tie", text, { actor: Lx.id, target: Ly.id, town, imp: 1, sent: 1, wr: 0.15, data: { towers: [x, y], good: true } });
         adjust(Lx, Ly.id, 2); adjust(Ly, Lx.id, 2); M.hist[k] += 1;
       } else if (M.ties[k] <= -30) {
-        w.record("tower_tie", `${towerName(x)}의 탑주 ${jo(Lx.name, "이/가")} ${towerName(y)}의 연구를 두고 “헛된 셈”이라고 깎아내렸다`, { actor: Lx.id, target: Ly.id, town, imp: 1, sent: -1, wr: 0.2, data: { towers: [x, y], good: false } });
+        w.record("tower_tie", `${towerName(x)}의 탑주 ${jo(Lx.name, "이/가")} ${towerName(y)}의 연구를 두고 “시간 낭비”라고 깎아내렸다`, { actor: Lx.id, target: Ly.id, town, imp: 1, sent: -1, wr: 0.2, data: { towers: [x, y], good: false } });
         adjust(Lx, Ly.id, -2); adjust(Ly, Lx.id, -3); M.hist[k] -= 1;
       }
     }
@@ -4019,7 +4019,7 @@
             if (!forfeit) { C.pend = { a, b, key }; return; }
             C.won[key] = C.ents[a].player ? b : a; cupNote(w, C, a, b, C.won[key], "forfeit");
             const m = cupMission(w); if (m) m.done = true;
-            log(w, "학회 대련에 나가지 않아 기권한 것이 되었다.", "warn", "mail:red");
+            log(w, "학회 대련에 나가지 않아 기권 처리됐다.", "warn", "mail:red");
           } else {
             const na = cupWho(w, C, a), nb = cupWho(w, C, b);
             const pa = cupPower(w, na, C.ents[a].el) + h2(na.id, d * 4 + C.r, 71) * 3, pb = cupPower(w, nb, C.ents[b].el) + h2(nb.id, d * 4 + C.r, 71) * 3;
@@ -4060,13 +4060,13 @@
     const N = w.natWar; // 나라끼리 싸우면 그 나라의 마법사들이 먼저 전투 마법사로 불려 간다 (엔진이 전력·전사자에 반영)
     if (N && !(M.levy || (M.levy = {}))[N.since]) {
       M.levy[N.since] = true;
-      for (const side of [N.a, N.b]) { const k = battleMages(w, side).length; if (k) w.record("battle_mages", `${jo(A.nationName(w, side), "이/가")} 마법사 ${k}명을 전투 마법사로 불러 모았다`, { town: N.town, imp: 3, wr: 0.5, data: { side, n: k } }); }
+      for (const side of [N.a, N.b]) { const k = battleMages(w, side).length; if (k) w.record("battle_mages", `${jo(A.nationName(w, side), "이/가")} 마법사 ${k}명을 전투 마법사로 소집했다`, { town: N.town, imp: 3, wr: 0.5, data: { side, n: k } }); }
     }
   }
   /** 이 나라의 전투 마법사가 될 사람: 마을의 마법사들 (탑주·수습은 빠진다) */
   const battleMages = (w, side) => w.alive().filter((n) => n.job === "mage" && !n.towerLord && !n.towerApprentice && A.isAdult(n) && n.controller !== "player" && w.towns[n.town] && w.towns[n.town].nation === side);
   function startDuel(w) {
-    const p = w.player, C = MT(w).cup, o = cupOpp(w, C); if (!o) return { ok: false, text: "지금은 겨룰 판이 없다." };
+    const p = w.player, C = MT(w).cup, o = cupOpp(w, C); if (!o) return { ok: false, text: "지금은 참가할 대련이 없다." };
     const hb = towerOf(C.host), E = EL(), [ax, ay] = openGround(w, hb.door[0] + 0.5, hb.door[1] + 7);
     w.ppos = { x: ax, y: ay + 2 }; if (!walkable(w, Math.floor(ax), Math.floor(ay + 2))) w.ppos = { x: ax, y: ay }; ext(w).facing = "up"; p.outside = true; // 작은 화면에서도 둘이 함께 보이게 가까이
     const lv = Math.max(1, A.skillLv(o.n, "magic_" + o.el)), hp = 5 + lv;
@@ -4087,12 +4087,12 @@
     if (!win) { p.health = Math.max(1, p.health - 1); const m = cupMission(w); if (m) m.done = true; }
     adjust(on, p.id, win ? -1 : 2);
     cupAdvance(w, w.day, false);
-    let text = win ? `${rn}에서 ${jo(on.name, "을/를")} 꺾었다!` : `${rn}에서 ${on.name}에게 졌다.`;
+    let text = win ? `${rn}에서 ${jo(on.name, "을/를")} 이겼다!` : `${rn}에서 ${on.name}에게 졌다.`;
     if (C.done && win) {
       const e = ext(w), trophies = [];
       if (!e.inv.mana_ring) { give(w, "mana_ring", 1, "학회 대련 우승"); trophies.push("마력 반지"); }
       if (!e.inv.staff_ancient) { give(w, "staff_ancient", 1, "학회 대련 우승"); trophies.push("고대 지팡이"); }
-      text += ` 학회 대련 우승! 상금 금화 ${CUP.prize[0]}닢, 명성 +${CUP.fame[0]}.${trophies.length ? ` 우승 부상으로 ${trophies.join("·")}을(를) 받았다!` : ""}`;
+      text += ` 학회 대련 우승! 상금 금화 ${CUP.prize[0]}닢, 명성 +${CUP.fame[0]}.${trophies.length ? ` 우승 부상으로 ${jo(trophies.join("·"), "을/를")} 받았다!` : ""}`;
     }
     else if (C.done && !win && C.last && C.last.lose === me) text += ` 준우승. 상금 금화 ${CUP.prize[1]}닢.`;
     if (!C.done && C.pend) { const o = cupOpp(w, C); text += ` 다음은 ${cupRound(C)}, 상대는 ${towerName(o.el)}의 ${o.name}. 탑에서 ‘학회 대련’으로 나간다.`; }
@@ -4108,16 +4108,16 @@
       A.setJob(p, "mage"); p.towerApprentice = el;
       e.pupil = { el, since: w.day, from, samples: 0, carry: 0, research: 0, got: {} };
       let learned = "";
-      if (!A.knows(p, k)) { A.learn(p, k, "tower"); ensureSpell(w); e.spell = el; learned = ` ${E.name} 마법의 기초부터 배웠다. 가방의 ‘주문’으로 부린다.`; }
+      if (!A.knows(p, k)) { A.learn(p, k, "tower"); ensureSpell(w); e.spell = el; learned = ` ${E.name} 마법의 기초부터 배웠다. ‘마법’ 창에서 장착해 쓴다.`; }
       if (L) adjust(L, p.id, 8);
       if (root.Story) root.Story.addMission(w, { type: "pupil", el });
       w.record("career", `${jo(JOBS[from].name, "이었던/였던")} ${jo(p.name, "이/가")} ${E.tower}에 들어가 ${lord} 밑에서 마법을 배우기 시작했다`, { actor: p.id, target: L ? L.id : null, town: pl.town, imp: 3, wr: 0.3, data: { from, to: "mage", tower: el, pupil: true } });
-      return `${jo(lord, "이/가")} 고개를 끄덕였다. “오늘부터 수습이에요. 탑 둘레 ${LL.name}에서 ${jo(LL.sample, "을/를")} 모아 오고, 연구도 거들어요.”${learned}`;
+      return `${jo(lord, "이/가")} 고개를 끄덕였다. “오늘부터 수습이에요. 탑 주변 ${LL.name}에서 ${jo(LL.sample, "을/를")} 모아 오고, 연구도 도와주세요.”${learned}`;
     }
     const pu = e.pupil;
     if (!pu || p.towerApprentice !== el) return "이 탑의 수습이 아니다.";
     if (id === "t_give") {
-      const n = pu.carry || 0; if (!n) return "넘길 표본이 없다.";
+      const n = pu.carry || 0; if (!n) return "제출할 표본이 없다.";
       pu.samples += n; pu.carry = 0; const g = n * 2; p.gold += g; A.addXp(p, k, n * 2); if (L) adjust(L, p.id, n);
       return `${jo(lord, "이/가")} 표본 ${n}개를 장부에 적었다. 금화 ${g}닢 (표본 ${Math.min(pu.samples, PUPIL.samples)}/${PUPIL.samples}).${pupilReady(pu) ? " “이만하면 수습을 마쳐도 되겠어요.”" : ""}`;
     }
@@ -4456,7 +4456,7 @@
     const mins = 1440 - w.clock; p.asleep = true; A.advance(w, mins); p.asleep = false;
     if (p.jailServed !== w.day) { p.jail = Math.max(0, p.jail - 1); p.jailServed = w.day; } // 갇힌 하루를 센다
     p.energy = Math.min(100, Math.max(p.energy, 60)); syncPos(w);
-    const t = p.jail > 0 ? `차가운 바닥에서 하룻밤을 보냈다. ${p.jail}일 남았다.` : "갇힌 날이 다 지나 풀려났다.";
+    const t = p.jail > 0 ? `차가운 바닥에서 하룻밤을 보냈다. ${p.jail}일 남았다.` : "형기를 마치고 풀려났다.";
     if (!(p.jail > 0)) releaseJail(w);
     log(w, t); return t;
   }
@@ -4530,10 +4530,10 @@
         if (f && f.crop && f.crop.dead) { delete f.crop; return out("시든 작물을 뽑아냈다.", 5, 1); }
         if (f && f.crop && f.crop.g >= CROPS[f.crop.type].days) {
           const c = CROPS[f.crop.type], n = w.rng.randint(c.y[0], c.y[1]) + (p.job === "farmer" && w.rng.next() < 0.4 ? 1 : 0);
-          give(w, c.item, n, "밭에서 거두기"); made(w, c.item, n);
+          give(w, c.item, n, "밭에서 수확"); made(w, c.item, n);
           if (c.regrow) f.crop.g = c.days - c.regrow; else delete f.crop;
           ext(w).tally = ext(w).tally || {}; ext(w).tally.harvest = (ext(w).tally.harvest || 0) + 1; // 첫 걸음 이야기가 센다
-          return out(`${c.name} ${n}개를 거뒀다.`, 5, 1);
+          return out(`${c.name} ${n}개를 수확했다.`, 5, 1);
         }
         if (f && f.crop) return `${jo(CROPS[f.crop.type].name, "이/가")} 자라는 중이다 (${f.crop.g}/${CROPS[f.crop.type].days}일).${f.watered === w.day ? "" : " 오늘은 아직 물을 주지 않았다."}`;
         { const st = takeSample(w, tx, ty); if (st) return st; } // 수습: 탑 둘레 그 속성 땅의 표본
@@ -4548,14 +4548,14 @@
       }
       case "water": {   /* 물뿌리개는 CAN_MAX번 담는다. 물가 · 우물 · 분수에서 채운다 (docs/TOWN_GROWTH.md 13) */
         const src = canSource(w, tx, ty);
-        if (src && !(f && f.crop)) { e.can = CAN_MAX; e.canSoak = src === "fountain"; return src === "fountain" ? "분수에서 맑은 물을 가득 채웠다. 이 물은 땅을 이틀 적신다." : src === "well" ? "우물에서 물을 가득 채웠다." : "물을 가득 채웠다."; }
+        if (src && !(f && f.crop)) { e.can = CAN_MAX; e.canSoak = src === "fountain"; return src === "fountain" ? "분수에서 맑은 물을 가득 채웠다. 이 물을 주면 땅이 이틀 동안 마르지 않는다." : src === "well" ? "우물에서 물을 가득 채웠다." : "물을 가득 채웠다."; }
         if (!f) return "물을 줄 밭이 없다.";
         if (f.watered === w.day) return "오늘은 이미 물을 줬다.";
-        if (canLeft(w) <= 0) return "물뿌리개가 비었다. 물가나 우물에서 채워요.";
+        if (canLeft(w) <= 0) return "물뿌리개가 비었다. 물가나 우물에서 채워야 한다.";
         e.can = canLeft(w) - 1; f.watered = w.day; if (e.canSoak) f.soak = w.day + 1;
         return out(f.crop ? `${CROPS[f.crop.type].name}에 물을 줬다.` : "갈아 둔 땅에 물을 뿌렸다.", 3, 1);
       }
-      case "fish": return "물가에서 던진다.";
+      case "fish": return "물가에서만 쓸 수 있다.";
       case "chop": {
         if (o === O.OAK || o === O.PINE) {
           const y = tool.yield || 2;
@@ -4575,7 +4575,7 @@
           const c = CROPS[tool.seed];
           if (!c.seasons.includes(w.season)) return `${jo(c.name, "은/는")} ${c.seasons.join("·")}에만 자란다.`;
           take(w, item); f.crop = { type: tool.seed, g: richSoil(e, tx, ty), planted: w.day };
-          return out(`${jo(c.name, "을/를")} 심었다. 매일 물을 주면 ${c.days}일 뒤에 거둘 수 있다.`, 3, 1);
+          return out(`${jo(c.name, "을/를")} 심었다. 매일 물을 주면 ${c.days}일 뒤에 수확할 수 있다.`, 3, 1);
         }
         if (tool.food || tool.heal) return eat(w, item);
       }
@@ -4601,7 +4601,7 @@
     }
     const end = hit ? [hit.x, hit.y - 0.3] : [sx + ux * Math.min(R, d0 + 2), sy + uy * Math.min(R, d0 + 2)];
     projectiles.push({ x0: sx, y0: sy, x1: end[0], y1: end[1], t: 0, dur: 0.12 + dist(sx, sy, ...end) * 0.04 });
-    if (!hit) return "돌멩이가 허공을 갈랐다.";
+    if (!hit) return "돌멩이가 빗나갔다.";
     if (w.rng.next() > 0.92 - hd * 0.07) { hit.state = "idle"; return `빗나갔다! ${jo(ANIMAL[hit.type].name, "이/가")} 놀라 달아난다.`; }
     const r = hitAnimal(w, hit, it.dmg || 1, "맞혔다");
     log(w, r);
@@ -4620,7 +4620,7 @@
     if (!st) return null;
     if (st === "home") return p.home ? (nearHome(w) ? null : "내 집 앞에서 만들 수 있다") : "집이 있어야 한다";
     if (e.stations && e.stations[st] && e.stations[st] === p.home) return nearHome(w) ? null : `집 앞 ${STATION_NAME[st] || st}에 가야 한다`;
-    return st === "workbench" ? "집 앞에 작업대를 세워야 한다" : `${STATION_NAME[st] || st}이(가) 있어야 한다`;
+    return st === "workbench" ? "집 앞에 작업대를 설치해야 한다" : `${jo(STATION_NAME[st] || st, "이/가")} 있어야 한다`;
   }
   /** 집 앞에 세운 설비(작업대 등). 누르면 그 설비에서 만들 수 있는 것들이 나온다 */
   function stationPlaces(w) {
@@ -4633,7 +4633,7 @@
     return A.CONTENT.recipes.filter((r) => !(r.build && e.stations && e.stations[r.build] === p.home)).map((r) => {
       const lack = Object.entries(r.needs).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - haveN(w, id)}`);
       const unknown = r.know && !A.knows(p, r.know) ? r.know : null;
-      const where = unknown ? `‘${A.KNOW(unknown).name}’${jo(A.KNOW(unknown).name, "을/를").slice((A.KNOW(unknown).name).length)} 모른다` : stationReady(w, r.station);
+      const where = unknown ? `‘${A.KNOW(unknown).name}’ 지식이 필요하다` : stationReady(w, r.station);
       return { r, lack, where, unknown, ok: !lack.length && !where && p.energy >= (r.energy || 0) };
     });
   }
@@ -4643,12 +4643,12 @@
     const c = recipes(w).find((x) => x.r.id === id);
     if (!c) return "만들 수 없다.";
     if (c.where) return c.where;
-    if (c.lack.length) return `재료가 모자라다: ${c.lack.join(", ")}`;
+    if (c.lack.length) return `재료가 부족하다: ${c.lack.join(", ")}`;
     const r = c.r, e = ext(w), p = w.player;
     for (const [it, n] of Object.entries(r.needs)) take(w, it, n);
     let text;
-    if (r.build) { e.stations = e.stations || {}; e.stations[r.build] = p.home; text = `집 앞에 ${jo(r.name, "을/를")} 세웠다. 이제 더 많은 것을 만들 수 있다.`; w.record("build", `${jo(p.name, "이/가")} 집 앞에 손수 ${jo(r.name, "을/를")} 세웠다`, { actor: p.id, town: p.town, imp: 2, wr: 0.3 }); }
-    else { give(w, r.out, r.n || 1, "만들기", ""); made(w, r.out, r.n || 1); text = (r.n || 1) > 1 ? `${ITEMS[r.out].name} ${r.n}개를 만들었다.` : `${jo(ITEMS[r.out].name, "을/를")} 만들었다.`; }
+    if (r.build) { e.stations = e.stations || {}; e.stations[r.build] = p.home; text = `집 앞에 ${jo(r.name, "을/를")} 설치했다. 이제 더 많은 물건을 제작할 수 있다.`; w.record("build", `${jo(p.name, "이/가")} 집 앞에 직접 ${jo(r.name, "을/를")} 설치했다`, { actor: p.id, town: p.town, imp: 2, wr: 0.3 }); }
+    else { give(w, r.out, r.n || 1, "제작", ""); made(w, r.out, r.n || 1); text = (r.n || 1) > 1 ? `${ITEMS[r.out].name} ${r.n}개를 만들었다.` : `${jo(ITEMS[r.out].name, "을/를")} 만들었다.`; }
     spend(w, r.mins || 0, r.energy || 0);
     log(w, text, "good");
     return text;
@@ -4660,13 +4660,13 @@
     const pick = w.rng.choices(pool, pool.map((l) => l.w));
     if (!pick.id) return { text: pick.text || "아무것도 없었다" };
     const n = pick.n ? w.rng.randint(pick.n[0], pick.n[1]) : 1;
-    give(w, pick.id, n, { ruin: "유적 뒤지기", mound: "흙더미 파기", waste: "황무지 유적" }[where] || "유적 뒤지기");
+    give(w, pick.id, n, { ruin: "유적 조사", mound: "흙더미 파기", waste: "황무지 유적" }[where] || "유적 조사");
     return { id: pick.id, n, text: n > 1 ? `${ITEMS[pick.id].name} ${n}개를 찾았다!` : `${jo(ITEMS[pick.id].name, "을/를")} 찾았다!` };
   }
   function searchRuin(w, x, y) {
     const e = ext(w), i = MAP.I(x, y), p = w.player, o = objAt(w, x, y);
     e.looted = e.looted || {};
-    if (e.looted[i] !== undefined) return o === O.RUIN ? "이미 샅샅이 뒤진 유적이다. 이끼 낀 돌에 알 수 없는 문양만 남아 있다." : "이미 파 본 자리다.";
+    if (e.looted[i] !== undefined) return o === O.RUIN ? "이미 조사한 유적이다. 이끼 낀 돌에 알 수 없는 문양만 남아 있다." : "이미 파 본 자리다.";
     e.looted[i] = w.day;
     const where = o === O.MOUND ? "mound" : MAP.getT(x, y) === T.WASTE ? "waste" : "ruin";
     spend(w, o === O.RUIN ? 60 : 30, o === O.RUIN ? 6 : 10);
@@ -4729,12 +4729,12 @@
     }
     if (o === O.ROCK) {
       if (!forageReady(w, x, y)) return "쓸 만한 돌멩이는 다 주웠다.";
-      const k = w.rng.randint(1, 2); e.picked[i] = w.day; give(w, "stone", k, "바위 둘레에서 줍기"); spend(w, 6, 2);
-      const extra = Object.entries(ITEMS).filter(([, it]) => it.foundAt === "rock" && w.rng.next() < (it.chance || 0.05)).map(([id]) => { give(w, id, 1, "바위 둘레에서 줍기"); return ITEMS[id].name; }); // 팩의 아이템: foundAt·chance
-      return `바위 둘레에서 돌멩이 ${k}개를 주웠다.${extra.length ? ` ${extra.join(", ")}도 하나 나왔다!` : ""}`;
+      const k = w.rng.randint(1, 2); e.picked[i] = w.day; give(w, "stone", k, "바위 주변에서 줍기"); spend(w, 6, 2);
+      const extra = Object.entries(ITEMS).filter(([, it]) => it.foundAt === "rock" && w.rng.next() < (it.chance || 0.05)).map(([id]) => { give(w, id, 1, "바위 주변에서 줍기"); return ITEMS[id].name; }); // 팩의 아이템: foundAt·chance
+      return `바위 주변에서 돌멩이 ${k}개를 주웠다.${extra.length ? ` ${extra.join(", ")}도 하나 나왔다!` : ""}`;
     }
     if (!REGROW[o]) return null;
-    if (!forageReady(w, x, y)) return o === O.APPLE ? (["여름", "가을"].includes(w.season) ? "아직 열매가 다시 열리지 않았다." : "지금은 사과가 열리는 철이 아니다.") : "아직 거둘 게 없다.";
+    if (!forageReady(w, x, y)) return o === O.APPLE ? (["여름", "가을"].includes(w.season) ? "아직 열매가 다시 열리지 않았다." : "지금은 사과가 열리는 철이 아니다.") : "아직 채집할 것이 없다.";
     const [id, n] = { [O.APPLE]: ["apple", w.rng.randint(2, 4)], [O.HERB]: ["herb", 1], [O.SHROOM]: ["mushroom", 1], [O.FLOWER]: ["flower", 1] }[o];
     const k = n * (double ? 2 : 1);
     ext(w).picked[i] = w.day;
@@ -4793,7 +4793,7 @@
         return "약초나 버섯에 써야 한다.";
       }
       case "guard": {
-        if (!npc) return "붙잡을 사람에게 써야 한다.";
+        if (!npc) return "체포할 사람에게 써야 한다.";
         const guilty = w.events.slice(-1500).some((ev) => ev && ev.actor === npc.id && ["theft", "caught", "revenge", "murder", "duel", "assault"].includes(ev.kind) && w.day - ev.day < 40);
         if (!guilty) { adjust(npc, p.id, -10); return out(`${jo(npc.name, "은/는")} 죄가 없다며 화를 냈다.`, 5, 3); }
         npc.jail = Math.max(npc.jail, 5); p.fame += 2;
@@ -4803,9 +4803,9 @@
         return out(`${jo(npc.name, "을/를")} 체포했다.`, 20, 8);
       }
       case "mage": return castSpell(w, tx, ty, npc, f, o);
-      case "adventurer": e.trackUntil = absMin(w) + 180; return out("짐승의 흔적을 읽기 시작했다. 한동안 지도에 짐승이 보인다.", 10, 5);
+      case "adventurer": e.trackUntil = absMin(w) + 180; return out("짐승의 흔적을 추적하기 시작했다. 한동안 지도에 짐승이 표시된다.", 10, 5);
       case "blacksmith":
-        if (npc) { adjust(npc, p.id, 6); p.gold += 4; return out(`${npc.name}의 연장을 손봐 주고 금화 4닢을 받았다.`, 30, 8); }
+        if (npc) { adjust(npc, p.id, 6); p.gold += 4; return out(`${npc.name}의 도구를 손봐 주고 금화 4닢을 받았다.`, 30, 8); }
         e.sharp = true; return out("내 무기를 날카롭게 갈았다.", 30, 6);
       case "baker":
         if (!take(w, "wheat", 2)) return "밀 2개가 필요하다.";
@@ -4843,7 +4843,7 @@
       const hp = handPay(w, town);
       if (hp) return `${hp.text}${food}`;
       const got = Math.round((p.gold - g0) * 10) / 10, J = JOBS[p.job] || {};
-      const later = J.food ? " 곡식 판 돈은 저녁에 일한 만큼 나눠 받는다." : sc <= 0 ? " 오늘 몫은 다 했다." : got > 0 ? "" : A.TOWN_PAID(J) ? " 금고가 비어 품삯을 못 받았다." : " 만든 것이 팔리면 값이 들어온다.";
+      const later = J.food ? " 곡식 판 돈은 저녁에 일한 만큼 나눠 받는다." : sc <= 0 ? " 오늘 몫은 다 했다." : got > 0 ? "" : A.TOWN_PAID(J) ? " 금고가 비어 보수를 못 받았다." : " 만든 물건이 팔리면 대금이 들어온다.";
       return `${got > 0 ? `일해서 금화 ${got}닢을 받았다.` : "일을 마쳤다."}${later}${food}`;
     },
     make(w, wk, { town }) { return finishWork(w, null, wk, null, "plain", town).text; },
@@ -4856,22 +4856,22 @@
   /* 일의 고리 2단계: 일터 설비 (WORK_LOOP 5장). 제 직업 자리를 빌린 사람만 들이고, 설비는 그 자리(a.gear)에 붙는다.
    *  fx: gauge·timing 칸 넓이, rhythm 판정 폭, measure 차오르는 빠르기, lens 돋보기 크기, lamp 밤에도 환하게, wear 연장이 닳는 빠르기 */
   const GEAR = {
-    bellows: { name: "풀무", job: "blacksmith", maker: "blacksmith", needs: { iron_bar: 1, hide: 2 }, price: 120, fx: { timing: 1.3 }, hint: "담금질 칸이 넓다" },
-    hammer_good: { name: "좋은 망치", job: "blacksmith", maker: "blacksmith", needs: { iron_bar: 2, wood: 1 }, price: 90, fx: { rhythm: 1.3 }, hint: "망치질 판정이 너그럽다" },
-    whetstone: { name: "숫돌", job: "blacksmith", maker: "builder", needs: { stone: 4 }, price: 60, fx: { wear: 0.5, sharpen: true }, hint: "연장을 만들면 날 세우기 단계가 붙고, 내 연장이 덜 무뎌진다" },
-    oven: { name: "큰 화덕", job: "baker", maker: "builder", needs: { stone: 6, wood: 2 }, price: 150, fx: { timing: 1.3 }, hint: "꺼낼 때가 넓다" },
-    rolling: { name: "밀대", job: "baker", maker: "builder", needs: { wood: 2 }, price: 60, fx: { rhythm: 1.3 }, hint: "반죽 판정이 너그럽다" },
-    pot: { name: "큰 솥", job: "cook", maker: "blacksmith", needs: { iron_bar: 2 }, price: 110, fx: { gauge: 1.3 }, hint: "불 세기 칸이 넓다" },
-    ladle: { name: "계량 국자", job: "cook", maker: "blacksmith", needs: { iron_bar: 1 }, price: 60, fx: { measure: 0.8 }, hint: "간이 천천히 찬다" },
-    lens: { name: "놋쇠 돋보기", job: "doctor", maker: "blacksmith", needs: { iron_bar: 1 }, price: 90, fx: { lens: 1.5 }, hint: "보이는 곳이 넓다" },
+    bellows: { name: "풀무", job: "blacksmith", maker: "blacksmith", needs: { iron_bar: 1, hide: 2 }, price: 120, fx: { timing: 1.3 }, hint: "담금질 판정 범위가 넓어진다" },
+    hammer_good: { name: "좋은 망치", job: "blacksmith", maker: "blacksmith", needs: { iron_bar: 2, wood: 1 }, price: 90, fx: { rhythm: 1.3 }, hint: "망치질 판정 범위가 넓어진다" },
+    whetstone: { name: "숫돌", job: "blacksmith", maker: "builder", needs: { stone: 4 }, price: 60, fx: { wear: 0.5, sharpen: true }, hint: "도구를 만들 때 날 세우기 단계가 추가되고, 내 도구가 덜 무뎌진다" },
+    oven: { name: "큰 화덕", job: "baker", maker: "builder", needs: { stone: 6, wood: 2 }, price: 150, fx: { timing: 1.3 }, hint: "빵을 꺼내는 판정 범위가 넓어진다" },
+    rolling: { name: "밀대", job: "baker", maker: "builder", needs: { wood: 2 }, price: 60, fx: { rhythm: 1.3 }, hint: "반죽 판정 범위가 넓어진다" },
+    pot: { name: "큰 솥", job: "cook", maker: "blacksmith", needs: { iron_bar: 2 }, price: 110, fx: { gauge: 1.3 }, hint: "불 세기 판정 범위가 넓어진다" },
+    ladle: { name: "계량 국자", job: "cook", maker: "blacksmith", needs: { iron_bar: 1 }, price: 60, fx: { measure: 0.8 }, hint: "간 맞추기 게이지가 천천히 찬다" },
+    lens: { name: "놋쇠 돋보기", job: "doctor", maker: "blacksmith", needs: { iron_bar: 1 }, price: 90, fx: { lens: 1.5 }, hint: "보이는 범위가 넓어진다" },
     plow: { name: "쟁기", job: "farmer", maker: "blacksmith", needs: { iron_bar: 2, wood: 2 }, price: 140, fx: { plow: true }, hint: "한 번에 두 고랑을 간다" },
-    compost: { name: "거름 더미", job: "farmer", maker: "farmer", needs: { wood: 3, fiber: 4 }, price: 50, fx: { compost: true }, hint: "심은 곡식이 하루 앞서 자란다" },
-    lamp: { name: "등잔", job: "doctor", maker: "blacksmith", needs: { iron_bar: 1 }, price: 70, fx: { lamp: true, gauge: 1.15 }, hint: "밤에도 환하다" },
+    compost: { name: "퇴비 더미", job: "farmer", maker: "farmer", needs: { wood: 3, fiber: 4 }, price: 50, fx: { compost: true }, hint: "심은 작물이 하루 빨리 자란다" },
+    lamp: { name: "등잔", job: "doctor", maker: "blacksmith", needs: { iron_bar: 1 }, price: 70, fx: { lamp: true, gauge: 1.15 }, hint: "밤에도 밝다" },
     censer: { name: "향로", job: "priest", maker: "blacksmith", needs: { iron_bar: 1 }, price: 70, fx: { gauge: 1.3 }, hint: "촛불이 덜 흔들린다" },
-    candles: { name: "큰 촛대", job: "priest", maker: "blacksmith", needs: { iron_bar: 2 }, price: 100, fx: { bless: true }, hint: "축복이 깊다: 찾아온 사람이 더 낫고 더 고마워한다" },
+    candles: { name: "큰 촛대", job: "priest", maker: "blacksmith", needs: { iron_bar: 2 }, price: 100, fx: { bless: true }, hint: "축복 효과가 커진다: 찾아온 사람이 더 많이 회복하고 더 고마워한다" },
     /* 통역 · 서기: 낱말 옮기기(match)를 쓰는 일이면 어느 직업이든 (새로 생긴 말 분야 직업). 사전은 제 손으로 엮는다 */
-    dict: { name: "사전 책", mg: "match", maker: "self", needs: { hide: 1, fiber: 3 }, price: 60, fx: { match: 1.4 }, hint: "벽의 사전이 두꺼워 옮길 시간이 넉넉하다" },
-    brush: { name: "좋은 붓", mg: "match", maker: "builder", needs: { wood: 1, hide: 1 }, price: 70, fx: { finish: 0.08 }, hint: "글씨가 고와 완성도가 오른다" },
+    dict: { name: "사전", mg: "match", maker: "self", needs: { hide: 1, fiber: 3 }, price: 60, fx: { match: 1.4 }, hint: "낱말을 옮기는 제한 시간이 늘어난다" },
+    brush: { name: "좋은 붓", mg: "match", maker: "builder", needs: { wood: 1, hide: 1 }, price: 70, fx: { finish: 0.08 }, hint: "글씨가 깔끔해져 완성도가 오른다" },
   };
   /** 숫돌이 있으면 연장을 만드는 일 끝에 '날 세우기'(갈기)가 붙는다. 잘 갈면 완성도가 오른다 */
   const SHARPEN = { do: "craft", name: "날 세우기", mg: "grind", p: { n: 12, secs: 5 }, w: 1.5 };
@@ -4911,7 +4911,7 @@
       const g = gearPut(w, L, o.id, w.npcs[o.maker]);
       e.gearOrders.splice(e.gearOrders.indexOf(o), 1); got.push((g.at >= 0.7 ? g.name + " " : "") + GEAR[o.id].name);
     }
-    if (got.length) log(w, `맞춘 ${jo(got.join(", "), "이/가")} 일터에 들어왔다.`);
+    if (got.length) log(w, `주문한 ${jo(got.join(", "), "이/가")} 일터에 설치됐다.`);
   }
   /* 주민의 설비 주문 (일의 고리 2단계): 돈이 모인 세입자가 제 일터에 설비를 들인다.
    *  만들 사람이 플레이어면 대화창으로 묻고(ext.gearAsk), 맡으면 닷새 안에 만들어 준다(ext.gearJobs). 아니면 마을의 다른 장인에게 */
@@ -4938,14 +4938,14 @@
     n.gold -= price; if (mk === w.player) mk.gold += price; else A.gotPaid(w, mk, price);
     const g = gearPut(w, L, gid, mk), good = g.at >= 0.7, gn = GEAR[gid].name;
     if (good) adjust(n, mk.id, g.id === "master" ? 6 : 3);
-    w.record("gear", `${jo(n.name, "이/가")} ${mk.name}에게 맞춘 ${jo((good ? g.name + " " : "") + gn, "을/를")} 일터에 들였다`, { actor: n.id, town: n.town, imp: good ? 2 : 1, wr: good ? 0.3 : 0.25, data: { gear: gid, maker: mk.id, q: g.id, name: gn, mk: mk.name, mine: mk === w.player } });
+    w.record("gear", `${jo(n.name, "이/가")} ${mk.name}에게 주문한 ${jo((good ? g.name + " " : "") + gn, "을/를")} 일터에 설치했다`, { actor: n.id, town: n.town, imp: good ? 2 : 1, wr: good ? 0.3 : 0.25, data: { gear: gid, maker: mk.id, q: g.id, name: gn, mk: mk.name, mine: mk === w.player } });
     return g;
   }
   function gearDay(w) {
     const p = w.player, e = ext(w);
     for (const j of (e.gearJobs || []).slice()) if (w.day > j.due) {
       const n = w.npcs[j.for]; e.gearJobs.splice(e.gearJobs.indexOf(j), 1);
-      if (n && n.alive) { adjust(n, p.id, -8); log(w, `${jo(n.name, "이/가")} ${GEAR[j.gid].name}을 기다리다 지쳐 주문을 거두었다.`); }
+      if (n && n.alive) { adjust(n, p.id, -8); log(w, `${jo(n.name, "이/가")} ${jo(GEAR[j.gid].name, "을/를")} 기다리다 지쳐 주문을 취소했다.`); }
     }
     for (const n of w.alive()) {
       if (n.controller === "player" || !A.isAdult(n) || n.trip || n.away) continue;
@@ -4990,7 +4990,7 @@
     if (kind === "counter") return take(a.counter, "“좋아요, 그렇게 해요.”");
     if (kind === "no") return leave("“그럼 할 수 없죠.”", 1);
     const top = dealTop(w, n, a.gid); a.round++;
-    if (v <= top) return take(v, v > a.ask ? "“음… 솜씨를 믿고 그 값에 할게요.”" : "“그럼 더 좋죠.”");
+    if (v <= top) return take(v, v > a.ask ? "“음… 실력을 믿고 그 가격에 할게요.”" : "“그럼 더 좋죠.”");
     if (v <= top * 1.3 && a.round < 2) { a.counter = round5(Math.max(a.ask, (a.ask + top) / 2)); return { counter: a.counter, text: `“${v}닢은 좀 비싸요. ${a.counter}닢이면 어때요?”` }; }
     return leave(`“${v}닢이라니, 너무하네요.”`, 4);
   }
@@ -5046,7 +5046,7 @@
       if (g && g.id === "rough") return null; // 서툰 솜씨에 칭찬은 없다
       const p = w.player, n = pick(w, w.residents(town.id, true).filter((x) => x.controller !== "player" && A.isAdult(x) && !x.trip && !x.away && A.opinion(x, p.id) >= 0 && x.gold >= 3)); if (!n) return null;
       n.gold -= 2; p.gold += 2; adjust(n, p.id, 3);
-      const say = g && (g.id === "good" || g.id === "master") ? "솜씨 좋네" : w.rng.choice(["부지런하네", "수고가 많네", "보기 좋다"]);
+      const say = g && (g.id === "good" || g.id === "master") ? "실력 좋네" : w.rng.choice(["부지런하네", "수고가 많네", "보기 좋다"]);
       return `${jo(n.name, "이/가")} 지나가다 한참 구경하더니 “${say}” 하고 금화 2닢을 놓고 갔다.`;
     },
     order(w, wk, town) {
@@ -5059,10 +5059,10 @@
     },
     knack(w, wk) {
       const p = w.player, sk = wk.skill || ((JOBS[p.job] || {}).teaches || [])[0]; if (!sk) return null;
-      A.addXp(p, sk, 4); return "손이 잘 풀리는 날이었다. 솜씨가 조금 늘었다.";
+      A.addXp(p, sk, 4); return "일이 잘 풀리는 날이었다. 숙련도가 조금 올랐다.";
     },
     snag(w, wk) {
-      const tool = { blacksmith: "망치 자루", baker: "화덕 문", farmer: "괭이 날", jeweler: "줄칼", alchemist: "약탕기 뚜껑", cook: "솥 손잡이", guard: "창끝", priest: "향로 줄", merchant: "저울추" }[w.player.job] || "연장";
+      const tool = { blacksmith: "망치 자루", baker: "화덕 문", farmer: "괭이 날", jeweler: "줄칼", alchemist: "약탕기 뚜껑", cook: "솥 손잡이", guard: "창끝", priest: "향로 줄", merchant: "저울추" }[w.player.job] || "도구";
       const how = w.rng.choice(["말썽이라 손보느라", "헐거워져 다시 조이느라", "빠지는 바람에 다시 끼우느라"]);
       return { text: `${jo(tool, "이/가")} ${how} 20분 늦어졌다.`, mins: 20 };
     },
@@ -5092,12 +5092,12 @@
     const a = w.assets[h.asset], boss = w.npcs[h.boss];
     if (!a || !boss || !town || a.town !== town.id || p.job !== boss.job) return null;
     const where = `${boss.name}네 ${A.LEASE_NAME[a.kind]}`;
-    if (h.paid === w.day) return { gold: 0, text: `${where}에서 일했다. 오늘 품삯은 이미 받았다.` };
+    if (h.paid === w.day) return { gold: 0, text: `${where}에서 일했다. 오늘 보수는 이미 받았다.` };
     h.paid = w.day;
-    if ((boss.gold || 0) >= h.wage) { boss.gold -= h.wage; p.gold += h.wage; h.behind = 0; return { gold: h.wage, text: `${where}에서 일하고 품삯 ${h.wage}닢을 받았다.` }; }
+    if ((boss.gold || 0) >= h.wage) { boss.gold -= h.wage; p.gold += h.wage; h.behind = 0; return { gold: h.wage, text: `${where}에서 일하고 보수 ${h.wage}닢을 받았다.` }; }
     h.behind = (h.behind || 0) + 1;
-    if (h.behind >= 3) { A.unhire(w, h, "품삯이 밀려"); return { gold: 0, text: `${boss.name}${jo(boss.name, "이/가").slice(boss.name.length)} 사흘째 품삯을 못 줘서 일손을 그만두었다.` }; }
-    return { gold: 0, text: `${where}에서 일했지만 ${boss.name}${jo(boss.name, "이/가").slice(boss.name.length)} 오늘 품삯을 못 줬다.` };
+    if (h.behind >= 3) { A.unhire(w, h, "보수가 밀려"); return { gold: 0, text: `${boss.name}${jo(boss.name, "이/가").slice(boss.name.length)} 사흘째 보수를 못 줘서 일을 그만두었다.` }; }
+    return { gold: 0, text: `${where}에서 일했지만 ${boss.name}${jo(boss.name, "이/가").slice(boss.name.length)} 오늘 보수를 못 줬다.` };
   }
   /** 아침: 일손 · 주인인 플레이어에게 알린다 (지시서 016) */
   /* 027 내 가게: 빌린(가진) 노점 · 공방이 있는 마을이면 물건을 내놓고 값을 부른다. ext.myShop[마을] = { kind, items: { id: { n, price } } } */
@@ -5133,20 +5133,20 @@
     const mine = A.hiresOf(w, p.id);
     if (mine.length) {
       const got = mine.filter((h) => h.shareDay !== undefined && h.shareDay >= w.day - 1 && h.toldShare !== h.shareDay);
-      if (got.length) { const sum = Math.round(got.reduce((a, h) => a + (h.share || 0), 0)); got.forEach((h) => (h.toldShare = h.shareDay)); if (sum > 0) log(w, `일손이 만든 것이 팔려 ${sum}닢이 들어왔다.`); }
+      if (got.length) { const sum = Math.round(got.reduce((a, h) => a + (h.share || 0), 0)); got.forEach((h) => (h.toldShare = h.shareDay)); if (sum > 0) log(w, `일꾼이 만든 물건이 팔려 ${sum}닢이 들어왔다.`); }
       const gr = mine.filter((h) => h.grainDay !== undefined && h.grainDay >= w.day - 1 && h.toldGrain !== h.grainDay);
-      if (gr.length) { const sum = Math.round(gr.reduce((a, h) => a + (h.grain || 0), 0) * 10) / 10; gr.forEach((h) => (h.toldGrain = h.grainDay)); if (sum > 0) log(w, `일손이 거둔 곡식 ${sum}말이 가방에 들어왔다.`); }
-      for (const h of mine) if (h.behind > 0 && h.toldBehind !== w.day) { h.toldBehind = w.day; const n = w.npcs[h.hand]; log(w, `${n ? n.name : "일손"}에게 품삯을 못 줬다 (${h.behind}일째, 사흘이면 그만둔다).`, "warn"); }
+      if (gr.length) { const sum = Math.round(gr.reduce((a, h) => a + (h.grain || 0), 0) * 10) / 10; gr.forEach((h) => (h.toldGrain = h.grainDay)); if (sum > 0) log(w, `일꾼이 수확한 곡식 ${sum}말이 가방에 들어왔다.`); }
+      for (const h of mine) if (h.behind > 0 && h.toldBehind !== w.day) { h.toldBehind = w.day; const n = w.npcs[h.hand]; log(w, `${n ? n.name : "일꾼"}에게 보수를 못 줬다 (${h.behind}일째, 사흘이면 그만둔다).`, "warn"); }
     }
-    for (const a of A.landsOf(w, p)) if (typeof a.lessor === "number" && a.paidDay !== undefined && a.paidDay >= w.day - 1 && a.toldPaid !== a.paidDay) { a.toldPaid = a.paidDay; const tn = w.npcs[a.owner]; log(w, `${tn ? tn.name + "에게서 " : ""}${A.LEASE_NAME[a.kind]} 세 ${a.rent}닢이 들어왔다.`); }   // 017 세 받기
+    for (const a of A.landsOf(w, p)) if (typeof a.lessor === "number" && a.paidDay !== undefined && a.paidDay >= w.day - 1 && a.toldPaid !== a.paidDay) { a.toldPaid = a.paidDay; const tn = w.npcs[a.owner]; log(w, `${tn ? tn.name + "에게서 " : ""}${A.LEASE_NAME[a.kind]} 임대료 ${a.rent}닢이 들어왔다.`); }   // 017 세 받기
     { const U = A.unionOf(w, p); if (U && w.day % A.DPS === 0 && U.paidDay !== w.day) { U.paidDay = w.day;   // 019 조합 회비: 철이 바뀌는 아침에
       if ((p.gold || 0) >= U.dues) { p.gold -= U.dues; U.chest += U.dues; U.behind[p.id] = 0; log(w, `${U.name} 회비 ${U.dues}닢을 냈다.`); }
-      else if ((U.behind[p.id] = (U.behind[p.id] || 0) + 1) >= 2) { A.leaveUnion(w, U, p.id); log(w, `회비를 두 철 못 내 ${U.name}에서 나왔다.`, "warn"); }
+      else if ((U.behind[p.id] = (U.behind[p.id] || 0) + 1) >= 2) { A.leaveUnion(w, U, p.id); log(w, `회비를 두 계절 내지 못해 ${U.name}에서 탈퇴됐다.`, "warn"); }
       else log(w, `${U.name} 회비를 못 냈다.`, "warn"); } }
     const h = A.hireOfHand(w, p.id);
     if (h && !h.toldOut) {
       const a = w.assets[h.asset];
-      if (a && w.day - h.since > 120 && (p.gold || 0) >= a.rent * 3 && A.freeLease(w, a.town, a.kind)) { h.toldOut = true; log(w, `이제 제 ${jo(A.LEASE_NAME[a.kind], "을/를")} 빌릴 수 있다. 길드에서 빌린다.`); }
+      if (a && w.day - h.since > 120 && (p.gold || 0) >= a.rent * 3 && A.freeLease(w, a.town, a.kind)) { h.toldOut = true; log(w, `이제 내 ${jo(A.LEASE_NAME[a.kind], "을/를")} 빌릴 수 있다. 길드에서 신청한다.`); }
     }
   }
   /* 조작 부품의 손(플레이어 조작 화면). sims.js가 Sims.register로 채운다. 엔진의 자동 모델(A.TOOL_AUTO)과 둘 다 있어야 쓸 수 있다 */
@@ -5258,7 +5258,7 @@
     if (s.do === "talk" || s.do === "give" || s.do === "deliver") return w.residents(pl.town).some((n) => A.isAdult(n) && n.controller !== "player" && !n.trip && !n.away && !n.jail) ? null : 0;
     return null;
   }
-  const NONE_WHY = { till: "갈 땅이 없다", plant: "씨 뿌릴 땅이 없다", water: "물 줄 밭이 없다", weed: "잡초 난 칸이 없다", feed: "거름 줄 밭이 없다", reap: "거둘 것이 없다", talk: "만날 사람이 없다", give: "건넬 사람이 없다", deliver: "받을 사람이 없다" };
+  const NONE_WHY = { till: "갈 땅이 없다", plant: "씨 뿌릴 땅이 없다", water: "물 줄 밭이 없다", weed: "잡초 난 칸이 없다", feed: "퇴비를 줄 밭이 없다", reap: "수확할 작물이 없다", talk: "만날 사람이 없다", give: "건넬 사람이 없다", deliver: "받을 사람이 없다" };
   /** 이 일을 지금 할 수 없는 까닭 (할 거리가 없을 때). 할 수 있으면 null */
   function workNone(w, pl, wk) {
     if (!isStepWork(wk)) return null;
@@ -5273,7 +5273,7 @@
       const world = !s.craft && WORLD_DO.has(s.do), room = world ? wsRoom(w, pl, s, prev) : null;
       out.push({ i, do: s.do, name: s.name, n: world ? (room === null ? s.n : Math.min(s.n, room)) : 1, mo: s.mo, craft: s.craft, mode: world ? "world" : "game", game: s.game, p: s.p, w: s.w,
         tool: world && s.tool && ITEMS[s.tool.item] ? s.tool : null,   /* 게임에 없는 도구 물건이면 맨손으로 */
-        ...(room === 0 ? { none: FIELD_DO.has(s.do) && !placeOf(pl.town, "fields") ? "이 마을엔 공동 밭이 없다" : NONE_WHY[s.do] || "할 거리가 없다" } : {}),
+        ...(room === 0 ? { none: FIELD_DO.has(s.do) && !placeOf(pl.town, "fields") ? "이 마을엔 공동 밭이 없다" : NONE_WHY[s.do] || "할 일이 없다" } : {}),
         ...(s.thief ? { thief: true } : {}), ...(s.catch ? { catch: true } : {}), when: s.when || null, wait: s.wait || 0, law: s.law || null, got: 0,
         ...(s.chance !== undefined ? { chance: s.chance } : {}), ...(s.need !== undefined ? { need: s.need } : {}), ...(s.here ? { here: true } : {}), ...(s.say ? { say: s.say } : {}), ...(s.miss ? { miss: s.miss } : {}) });
     });
@@ -5284,7 +5284,7 @@
     const e = ext(w), p = w.player, plan = planSteps(w, pl, wk), town = w.towns[pl.town];
     const none = plan.find((x) => x.none); if (none) return { text: `${none.none}. 지금은 ${wk.name}${jo(wk.name, "을/를").slice(wk.name.length)} 할 수 없다.` };
     const nd = matNeeds(w, wk);
-    if (Object.entries(nd).some(([id, n]) => !has(w, id, n))) return { text: "재료가 모자라다" };
+    if (Object.entries(nd).some(([id, n]) => !has(w, id, n))) return { text: "재료가 부족하다" };
     const client = wk.client ? A.workClient(w, p, wk) : null;
     const ws = e.ws = { wid: wk.id, job: wk.job, name: wk.name, town: pl.town, place: pl.kind, x: pl.x + 0.5, y: pl.y + 0.5, i: 0, steps: plan, scores: [], given: {}, used: {}, lent: {}, bare: false, client: client ? client.id : null, night: wsNight(w) };
     for (const [id, n] of Object.entries(nd)) take(w, id, n);
@@ -5300,7 +5300,7 @@
       const it = s.tool.item;
       if (s.tool.from === "given") { give(w, it, s.tool.n, wk.name, town.name); ws.given[it] = (ws.given[it] || 0) + s.tool.n; got.push(`${ITEMS[it].name} ${s.tool.n}`); }
       else if (s.tool.from === "own" && !has(w, it) && !ws.lent[it]) {
-        if (ITEMS[it].price || ITEMS[it].sell) { give(w, it, 1, wk.name, town.name); ws.lent[it] = 1; got.push(`${ITEMS[it].name}(빌림)`); }
+        if (ITEMS[it].price || ITEMS[it].sell) { give(w, it, 1, wk.name, town.name); ws.lent[it] = 1; got.push(`${ITEMS[it].name}(대여)`); }
         else { ws.bare = true; s.bare = true; }
       }
     }
@@ -5452,7 +5452,7 @@
     }
     if (s.do === "search") {
       const i = s.spots.map((sp, k) => [k, dist(sp.x, sp.y, P.x, P.y)]).filter(([k, d]) => !s.tried.includes(k) && d < 2.6).sort((a, b) => a[1] - b[1]).map(([k]) => k)[0] ?? -1;   /* 가까이 붙은 곳이 있으면 가장 가까운 곳 */
-      return i < 0 ? null : { label: s.name.replace(/^숨은 곳 /, ""), at: [s.spots[i].x, s.spots[i].y, 20], run: () => wsDo(w, s, i) };
+      return i < 0 ? null : { label: "조사하기", at: [s.spots[i].x, s.spots[i].y, 20], run: () => wsDo(w, s, i) };
     }
     if (s.do === "carry") { const sp = s.spots[0]; return dist(sp.x, sp.y, P.x, P.y) < 2.6 ? { label: s.name, at: [sp.x, sp.y, 20], run: () => wsDo(w, s, null) } : null; }
     return null;
@@ -5505,12 +5505,12 @@
     if (s.due !== undefined && w.day < s.due) return `${s.name}${jo(s.name, "은/는").slice(s.name.length)} ${s.due - w.day}일 뒤에 해요.`;
     if (s.mode === "game" && s.here) return "";
     if (s.mode === "game") { const ws = ext(w).ws; return w.ppos && dist(ws.x, ws.y, w.ppos.x, w.ppos.y) < 3.2 ? "" : `${s.name}${jo(s.name, "은/는").slice(s.name.length)} 일터에서 해요.`; }
-    if (s.tiles) return `금빛 칸에서 ‘${s.name}’를 눌러요.`;
+    if (s.tiles) return `금빛 칸에서 ‘${s.name}’${jo(s.name, "을/를").slice(s.name.length)} 눌러요.`;
     if (s.do === "visit") return `길 안내를 따라 ${s.n}곳을 돌아요.`;
-    if (s.do === "search") return `숨을 만한 곳 ${s.spots.length}군데 가운데 한 곳에 숨어 있어요. 가서 ‘뒤지기’를 눌러요.`;
+    if (s.do === "search") return `숨을 만한 곳 ${s.spots.length}군데 가운데 한 곳에 숨어 있어요. 가서 ‘조사하기’를 눌러요.`;
     if (s.do === "gather") return `맨손으로 ${s.n}번 주워요.`;
-    if (s.who !== undefined && s.who !== null && w.npcs[s.who]) return `${w.npcs[s.who].name}에게 가서 ‘${s.name}’를 눌러요.`;
-    return `‘${s.name}’를 눌러요.`;
+    if (s.who !== undefined && s.who !== null && w.npcs[s.who]) return `${w.npcs[s.who].name}에게 가서 ‘${s.name}’${jo(s.name, "을/를").slice(s.name.length)} 눌러요.`;
+    return `‘${s.name}’${jo(s.name, "을/를").slice(s.name.length)} 눌러요.`;
   }
   /** 지금 미니게임 차례면 이어진 미니게임 단계를 한 판으로 묶어 준다 (손맛은 일터 앞에서) */
   function wsGameWork(w) {
@@ -5553,7 +5553,7 @@
     const r = finishWork(w, pl, { ...wk2, who: ws.client, ...(ws.took ? { needs: undefined, mat: A.matIn(ws.took) } : {}) }, scores, null, null, ws.auto, (ws.added || []).filter((a) => !(ws.took || {})[addOf(a).id]));   /* 재료는 시작할 때 이미 가져갔다 (옛 저장의 일은 끝에서 가져간다) */
     if (ws.took && r.q !== undefined) ws.took = null;   /* 만들었으면 재료는 쓰였다. 못 만들었으면 아래에서 돌려받는다 */
     let text = r.text || "";
-    if (ws.bare && p.gold > g0) { const cut = Math.max(1, Math.round((p.gold - g0) * 0.2)); p.gold -= cut; text += ` 맨손이라 품삯에서 ${cut}닢이 빠졌다.`; }
+    if (ws.bare && p.gold > g0) { const cut = Math.max(1, Math.round((p.gold - g0) * 0.2)); p.gold -= cut; text += ` 맨손이라 보수에서 ${cut}닢이 빠졌다.`; }
     return { ...r, text: text + wsReturn(w, ws) };
   }
   /** 남은 given을 돌려받고 빌린 도구를 돌려준다. 잃은 도구는 값을 문다 (7장 제안) */
@@ -5570,7 +5570,7 @@
     return out.length ? " " + out.join(" ") : "";
   }
   /** 하던 일을 접는다 */
-  function wsCancel(w) { const ws = ext(w).ws; if (!ws) return { text: "" }; ext(w).ws = null; return { text: `${ws.name}${jo(ws.name, "을/를").slice(ws.name.length)} 접었다.${wsReturn(w, ws)}` }; }
+  function wsCancel(w) { const ws = ext(w).ws; if (!ws) return { text: "" }; ext(w).ws = null; return { text: `${ws.name}${jo(ws.name, "을/를").slice(ws.name.length)} 그만두었다.${wsReturn(w, ws)}` }; }
   /** 업무를 마친다. scores: 단계별 점수(직접 조작) 또는 null(맡기기 → 자동, 조금 서툴다). grade를 직접 주면 단계 없이 그 품질로 */
   function finishWork(w, pl, wk, scores, grade, townArg, autoTag, added) {
     const wid = typeof wk === "string" ? wk : wk && wk.id;
@@ -5588,7 +5588,7 @@
     const nd = matNeeds(w, wk), lack = Object.entries(nd).filter(([id, n]) => !has(w, id, n));
     if (!lack.length && (wasNight || hour(w) >= 19.5 || hour(w) < 5)) { e.tally = e.tally || {}; e.tally.night = (e.tally.night || 0) + 1; } // 밤일 (경비병의 밤 순찰)
     if (!lack.length) { e.tally = e.tally || {}; e.tally.work = (e.tally.work || 0) + 1; e.tally.wk = e.tally.wk || {}; e.tally.wk[wk.id] = (e.tally.wk[wk.id] || 0) + 1; }
-    if (lack.length) return { text: "재료가 모자라다" };
+    if (lack.length) return { text: "재료가 부족하다" };
     const auto = !scores && !grade;
     if (auto) scores = A.autoScores(p, wk, w.rng, 0.12);
     const mat = wk.mat || A.matIn(nd), mt = mat && A.MATS[mat];
@@ -5600,16 +5600,16 @@
     if (mp) { for (const id of mp.ids) take(w, id, 1); (e.mixed = e.mixed || {})[`${wk.id}:${mp.key}`] = mo; }
     const got = [];
     for (const [id, n] of Object.entries(mo ? { [mo]: Object.values(wk.gives || {})[0] || 1 } : wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${mt ? jo(mt.word, "으로/로") + " 만든 " : ""}${ITEMS[id].name} ${k}개`);
-      { const sg = A.dishDone(w, p, id, g.id, mat); if (sg) log(w, `내 ${jo(sg.dish, "이/가")} 이름났다. 사람들이 찾아온다.`); }   // 대표 음식
+      { const sg = A.dishDone(w, p, id, g.id, mat); if (sg) log(w, `내 ${jo(sg.dish, "이/가")} 유명해졌다. 사람들이 찾아온다.`); }   // 대표 음식
       if ((g.at >= 0.7 || mt) && ITEMS[id].tool) for (let i = 0; i < k; i++) (e.named = e.named || []).push(mt ? { id, by: p.id, q: g.id, mat } : { id, by: p.id, q: g.id }); }   // 좋은 · 걸작 연장, 품종 재료로 만든 연장에는 내 이름이 적힌다   // 좋은 · 걸작 연장에는 내 이름이 적힌다 (3단계)
     const nursed = !!(wk.effects && wk.effects.nurse), gB = p.gold, hp = nursed ? null : handPay(w, town);
     const fx0 = wk.effects ? A.applyEffects(w, p, wk, q, client) : [];
     const fx = hp ? fx0.filter((t) => !/^금화 \d+닢$/.test(t)) : fx0;
-    if (gf.bless && client) { client.health = Math.min(A.healthCap(client), client.health + 1); adjust(client, p.id, 3); client.mood = Math.min(1, (client.mood ?? 0.6) + 0.05); fx.push("큰 촛대 아래 축복이 깊었다"); }   // 큰 촛대
+    if (gf.bless && client) { client.health = Math.min(A.healthCap(client), client.health + 1); adjust(client, p.id, 3); client.mood = Math.min(1, (client.mood ?? 0.6) + 0.05); fx.push("큰 촛대 덕분에 축복 효과가 커졌다"); }   // 큰 촛대
     if (hp) { p.gold = gB + hp.gold; fx.push(hp.text.replace(/\.$/, "")); }   // 일손은 제 벌이 대신 품삯
     if ((A.JOBS[p.job] || {}).needKnow === "statecraft" || wk.skill === "statecraft") { // 외교관의 일: 내 나라와 가장 사이가 나쁜 나라 사이가 조금 누그러진다
       const my = (w.towns[p.town] || {}).nation, o = my && A.liveNations(w).filter((x) => x !== my).sort((a, b) => A.tieOf(w, my, a) - A.tieOf(w, my, b))[0];
-      if (o) { A.adjustTie(w, my, o, 1 + q * 3); fx.push(`${A.jo(A.nationName(w, o), "과/와")}의 사이가 조금 누그러졌다`); }
+      if (o) { A.adjustTie(w, my, o, 1 + q * 3); fx.push(`${A.jo(A.nationName(w, o), "과/와")}의 관계가 조금 좋아졌다`); }
     }
     if (wk.skill) A.addXp(p, wk.skill, (2 + Math.round(q * 4)) * (hp ? 2 : 1) * A.knack(p, wk.skill));   // 일손은 곁에서 배워 솜씨가 두 배로. 타고난 소질만큼 빨리 는다
     p.mood = Math.max(0, (p.mood ?? A.moodBase(p)) - 0.025 * (wk.mins || 0) / 60);
@@ -5617,14 +5617,14 @@
     e.works = e.works || {}; const rec = e.works[wk.id] || (e.works[wk.id] = { n: 0, best: 0 }); rec.n++; rec.best = Math.max(rec.best, Math.round(q * 100) / 100);
     if (wk.place === "fields") addFieldWork(w, town, wk.mins);
     if (handWork(wk)) e.wear = (e.wear || 0) + ((gearFx(w, p, wk) || {}).wear || 1);   // 손일마다 연장이 닳는다 (숫돌이 있으면 덜)
-    if ((wk.steps || []).some((x) => x.name === "연장 날 세우기")) e.wear = 0;   // 겨울 손질에서 연장 날을 세우면 내 연장도 다시 선다 (농부)
+    if ((wk.steps || []).some((x) => x.name === "농기구 날 갈기")) e.wear = 0;   // 겨울 손질에서 연장 날을 세우면 내 연장도 다시 선다 (농부)
     if (root.Story && root.Story.onWork) root.Story.onWork(w, wk.id, town && town.id);
     if (g.id === "master" && !nursed) {
       p.fame += 1;
       const fm = A.firstMatWork(w, mat);   // 품종 재료로 지은 첫 걸작은 신문에 실린다
-      w.record("masterwork", fm ? A.matWorkText(w, p, wk, mat, town.id) : `${jo(p.name, "이/가")} ${wk.name}에서 걸작을 내놓았다`, { actor: p.id, town: town.id, imp: fm ? 5 : 3, wr: fm ? 0.4 : 0.2, data: { work: wk.id, q: Math.round(q * 100) / 100, ...(mat ? { mat } : {}) } });
+      w.record("masterwork", fm ? A.matWorkText(w, p, wk, mat, town.id) : `${jo(p.name, "이/가")} ${wk.name}에서 걸작을 만들었다`, { actor: p.id, town: town.id, imp: fm ? 5 : 3, wr: fm ? 0.4 : 0.2, data: { work: wk.id, q: Math.round(q * 100) / 100, ...(mat ? { mat } : {}) } });
     }
-    const text = nursed ? `${client.name}의 상처를 돌봤다. ${jo(fx[0], "을/를")} 받았다.` : `${wk.name}${auto || autoTag ? "(손에 익은 대로)" : ""}: ${g.name} 솜씨${client ? `, 손님 ${client.name}` : ""}. ${got.length ? `${got.join(", ")}를 만들었다.` : ""}${fx.length ? ` ${fx.join(", ")}.` : got.length ? "" : "일을 마쳤다."}`.replace(/\s+/g, " ").trim();
+    const text = nursed ? `${client.name}의 상처를 돌봤다. ${jo(fx[0], "을/를")} 받았다.` : `${wk.name}${auto || autoTag ? "(자동)" : ""}: 완성도 ${g.name}${client ? `, 손님 ${client.name}` : ""}. ${got.length ? `${got.join(", ")}를 만들었다.` : ""}${fx.length ? ` ${fx.join(", ")}.` : got.length ? "" : "일을 마쳤다."}`.replace(/\s+/g, " ").trim();
     if (pl) { const ev = workEvent(w, wk, town, g); return { ...finish(w, text + ev.text, wk.mins + ev.mins, wk.energy), ...(mo ? { made: mo } : {}) }; }
     return { text, q, grade: g, ...(mo ? { made: mo } : {}) };
   }
@@ -5641,10 +5641,10 @@
     mins: [30, 60, 90, 120, 180, 240],
     levels: [["쉬움", -0.04], ["보통", 0], ["어려움", 0.08]],
     serve: { // 봉사하는 일의 결과 꼴: 손님 조건과 결과
-      pay: { name: "품삯을 받는 일", client: "any", fx: (m) => ({ gold: [0.5, Math.round(m / 30 * 10) / 10], rel: 3 }) },
+      pay: { name: "보수를 받는 일", client: "any", fx: (m) => ({ gold: [0.5, Math.round(m / 30 * 10) / 10], rel: 3 }) },
       heal: { name: "아픈 사람 돌보기", client: "sick", fx: (m) => ({ heal: 3, gold: [0.5, Math.round(m / 50 * 10) / 10], rel: 6 }) },
-      bond: { name: "다른 사람들과 잇기", client: "foreign", fx: (m) => ({ bond: 3, gold: [0.5, Math.round(m / 50 * 10) / 10], rel: 4 }) },
-      cheer: { name: "마음을 돌보기", client: "any", fx: (m) => ({ rel: 8, gold: [0, Math.round(m / 60 * 10) / 10] }) },
+      bond: { name: "외지인과 주민 이어 주기", client: "foreign", fx: (m) => ({ bond: 3, gold: [0.5, Math.round(m / 50 * 10) / 10], rel: 4 }) },
+      cheer: { name: "위로하기", client: "any", fx: (m) => ({ rel: 8, gold: [0, Math.round(m / 60 * 10) / 10] }) },
     },
   };
   const itemValue = (bag) => Object.entries(bag || {}).reduce((s, [id, n]) => s + ((ITEMS[id] && (ITEMS[id].sell || (ITEMS[id].price || 3) / 3)) || 1) * n, 0);
@@ -5675,23 +5675,23 @@
       const nm = (d.name || "").trim();
       if (nm.length < 2 || nm.length > 10) err.push("직업 이름은 2~10자");
       else if (A.CONTENT.jobs.some((j) => j.name === nm)) err.push("이미 있는 직업 이름이다");
-      if (!d.skill || !A.knows(p, d.skill)) err.push("바탕 기술은 내가 아는 것이어야 한다");
+      if (!d.skill || !A.knows(p, d.skill)) err.push("기반 기술은 내가 배운 기술이어야 한다");
       if (p.gold < JOBMAKE.cost) err.push(`등록하려면 금화 ${JOBMAKE.cost}닢이 필요하다`);
-    } else if (!JOBS[d.addTo] || JOBS[d.addTo].creator !== p.id) err.push("내가 만든 직업에만 업무를 더할 수 있다");
+    } else if (!JOBS[d.addTo] || JOBS[d.addTo].creator !== p.id) err.push("내가 만든 직업에만 업무를 추가할 수 있다");
     const wn = (wd.name || "").trim();
     if (wn.length < 2 || wn.length > 12) err.push("업무 이름은 2~12자");
     if (!wd.steps.length || wd.steps.length > JOBMAKE.maxSteps) err.push(`단계는 1~${JOBMAKE.maxSteps}개`);
-    if (wd.steps.some((s) => !toolReady(s.tool))) err.push("쓸 수 없는 조작 부품이 있다");
+    if (wd.steps.some((s) => !toolReady(s.tool))) err.push("사용할 수 없는 조작 방식이 있다");
     if (wd.kind === "make") {
       const nv = itemValue(wd.needs), gv = itemValue(wd.gives), labor = wd.mins / 30;
-      if (!Object.keys(wd.gives).length) err.push("만들어 낼 물건을 고른다");
-      if (!Object.keys(wd.needs).length) err.push("재료를 하나는 고른다");
-      if (gv > nv + labor) err.push(`결과물 값(${Math.round(gv)})이 재료 값(${Math.round(nv)})과 품삯(${Math.round(labor)})을 넘는다`);
+      if (!Object.keys(wd.gives).length) err.push("제작할 물건을 골라야 한다");
+      if (!Object.keys(wd.needs).length) err.push("재료를 하나 이상 골라야 한다");
+      if (gv > nv + labor) err.push(`결과물 가격(${Math.round(gv)})이 재료비(${Math.round(nv)})와 보수(${Math.round(labor)})를 넘는다`);
       if (Object.keys(wd.gives).some((id) => wd.needs[id])) err.push("재료와 결과물이 같으면 안 된다");
     }
     if (!d.addTo) { // 새 직업은 처음 나오는 일이어야 한다
       const same = sameWork(w, draftWork(d, "draft", "draft"));
-      if (same) err.push(`이미 ‘${same.job.name}’${jo(same.job.name, "이/가").slice(same.job.name.length)} 하는 일이다 (${same.work.name}). 처음 나오는 일이어야 새 직업이 된다`);
+      if (same) err.push(`이미 ‘${same.job.name}’${jo(same.job.name, "이/가").slice(same.job.name.length)} 하는 일이다 (${same.work.name}). 기존에 없던 업무여야 새 직업을 만들 수 있다`);
     }
     return err;
   }
@@ -5713,7 +5713,7 @@
     if (d.addTo) {
       const J = JOBS[d.addTo], wk = draftWork(d, J.id, `${J.id}_w${A.CONTENT.works.filter((x) => x.job === J.id).length + 1}`);
       wk.place = J.workplace; w.defs.works.push(wk); A.applyDefs(w);
-      return { ok: true, text: `${J.name}의 새 업무 ‘${wk.name}’를 짰다.`, work: wk };
+      return { ok: true, text: `${J.name}의 새 업무를 추가했다: ${wk.name}`, work: wk };
     }
     const id = `p${w.defs.jobs.length + 1}_${w.day}`, nm = d.name.trim();
     const job = { id, name: nm, income: [1.5, 4.5], entry_cost: JOBMAKE.cost, weight: 0, shift: false, teaches: [d.skill], needKnow: d.skill,
@@ -5725,7 +5725,7 @@
     A.setJob(p, id); p.pioneer = id; p.fame += 3;
     const K = A.KNOW(d.skill);
     w.record("job_born", `${K.name}${jo(K.name, "을/를").slice(K.name.length)} 익힌 ${jo(p.name, "이/가")} 이 세계에 없던 일, ‘${nm}’${jo(nm, "을/를").slice(nm.length)} 스스로 만들었다`, { actor: p.id, town: p.town, imp: 7, wr: 0.8, data: { job: id, from, skill: d.skill, made: true } });
-    return { ok: true, text: `이제 나는 이 세계 최초의 ${nm}다.${old ? ` (${old} 일을 그만두었다)` : ""}`, job, work: wk };
+    return { ok: true, text: `이제 나는 이 세계 최초의 ${jo(nm, "이다/다")}.${old ? ` (${old} 일을 그만두었다)` : ""}`, job, work: wk };
   }
 
   // ================================================================ 건물 안에서
@@ -5787,66 +5787,66 @@
     const shut = shutWhy(w, pl); if (shut) { add({ id: "shut", label: "들어갈 수 없다", ok: false, why: shut }); return v; }
     armyMenu(w, pl, add);
     if (pl.kind === "camp" || pl.kind === "guild" || pl.kind === "post") { const N = w.natWar, side = natSide(w);
-      if (side && (pl.kind === "post" || (pl.kind === "guild" && A.frontTown(N, side) === pl.town))) add({ id: "skirmish", label: "국경 싸움에 출전하기", min: 240, e: 25, hint: `${A.nationName(w, side)} 편 · 상대는 ${battleStyleName(battleStyle(w, side === N.a ? N.b : N.a))}${weaponDmg(w) > 1 ? "" : " · 맨손이다"}`, ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" }); }
+      if (side && (pl.kind === "post" || (pl.kind === "guild" && A.frontTown(N, side) === pl.town))) add({ id: "skirmish", label: "국경 싸움에 출전하기", min: 240, e: 25, hint: `${A.nationName(w, side)} 편 · 상대는 ${battleStyleName(battleStyle(w, side === N.a ? N.b : N.a))}${weaponDmg(w) > 1 ? "" : " · 무기 없음"}`, ok: p.health > 3 && !A.illOf(p), why: "몸 상태가 좋지 않다" }); }
     if (pl.kind === "post") return v;
     if (pl.kind === "station") {
       for (const c of recipes(w).filter((c) => c.r.station === pl.station && !c.unknown)) {
         const r = c.r, it = ITEMS[r.out];
-        add({ id: "craft:" + r.id, label: `${it.name} 만들기`, min: r.mins, e: r.energy || 0, hint: `${Object.entries(r.needs).map(([id, n]) => `${ITEMS[id].name} ${Math.min(haveN(w, id), n)}/${n}`).join(" · ")}`, ok: c.ok, why: c.lack.length ? `모자라다: ${c.lack.join(", ")}` : c.where || "" });
+        add({ id: "craft:" + r.id, label: `${it.name} 제작`, min: r.mins, e: r.energy || 0, hint: `${Object.entries(r.needs).map(([id, n]) => `${ITEMS[id].name} ${Math.min(haveN(w, id), n)}/${n}`).join(" · ")}`, ok: c.ok, why: c.lack.length ? `부족한 재료: ${c.lack.join(", ")}` : c.where || "" });
       }
       return v;
     }
     const myWorks = [...A.worksOf(p.job), ...(p.side && p.side !== p.job ? A.worksOf(p.side).filter((x) => x.steps) : [])].filter((x) => A.workOpen(w, x)).map((x) => withGear(w, x));
     if (e.round && e.round.town === pl.town && e.round.place === pl.kind) {
-      add({ id: "wk_auto:" + e.round.wid, label: `${e.round.name} 바로 맡기기`, min: 0, e: 0, hint: "직접 돌지 않고 손에 익은 대로 마친다" });
-      add({ id: "round:cancel", label: `${e.round.name} 그만두기`, min: 0, e: 0, hint: `지금 진행: ${e.round.i}/${e.round.spots.length}` });
+      add({ id: "wk_auto:" + e.round.wid, label: `${e.round.name} 자동 완료`, min: 0, e: 0, hint: "직접 돌지 않고 자동으로 끝낸다" });
+      add({ id: "round:cancel", label: `${e.round.name} 그만두기`, min: 0, e: 0, hint: `진행 상황: ${e.round.i}/${e.round.spots.length}` });
     }
     if (e.ws && e.ws.town === pl.town && e.ws.place === pl.kind) add({ id: "ws:cancel", label: `${e.ws.name} 그만두기`, min: 0, e: 0, hint: wsHud(w) });
-    const wkTag = (wk) => [wk.route ? `${wk.route}곳 돌기` : wk.steps ? `${wk.steps.length}단계` : "", ...Object.keys(matNeeds(w, wk)).filter((id) => A.MATS[id]).map((id) => ITEMS[id].name)].filter(Boolean).join(" · ");
+    const wkTag = (wk) => [wk.route ? `${wk.route}곳 방문` : wk.steps ? `${wk.steps.length}단계` : "", ...Object.keys(matNeeds(w, wk)).filter((id) => A.MATS[id]).map((id) => ITEMS[id].name)].filter(Boolean).join(" · ");
     for (const wk of myWorks.filter((x) => x.place === pl.kind)) {
       if (pl.kind === "fields" && pl.town !== p.town) { add({ id: "locked", label: `${wk.name}`, ok: false, why: `${w.towns[pl.town].name} 사람들의 공동 밭이다` }); continue; } // 남의 마을 밭에서는 일하지 않는다
       const lack = Object.entries(matNeeds(w, wk)).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`);
       const client = wk.client ? A.workClient(w, p, wk) : null;
       const busyR = (e.round && e.round.wid === wk.id) || (e.ws && e.ws.wid === wk.id), none = workNone(w, pl, wk);
-      add({ id: "wk:" + wk.id, label: e.ws && e.ws.wid === wk.id ? `${wk.name} (진행 중)` : busyR ? `${wk.name} (진행 중 ${e.round.i}/${e.round.spots.length})` : wkTag(wk) ? `${wk.name} · ${wkTag(wk)}` : wk.name, min: wk.mins, e: wk.energy, hint: [wk.hint, client ? `손님 ${client.name}` : "", handWork(wk) && toolDull(w) ? "연장이 무디다 · 대장간에서 벼리자" : "", wk.needs ? `재료 ${Object.entries(wk.needs).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(", ")}` : ""].filter(Boolean).join(" · "),
-        ok: !busyR && workReady(wk) && !lack.length && (!wk.client || !!client) && !none, why: none && !busyR ? none : busyR ? (e.ws && e.ws.wid === wk.id ? wsHint(w) : `길 안내를 따라 ${e.round.spots[e.round.i] ? e.round.spots[e.round.i].label : "다음 곳"}으로 걸어가자`) : lack.length ? `재료가 모자라다: ${lack.join(", ")}${whereFrom(w, Object.keys(wk.needs).find((id) => !has(w, id, wk.needs[id])))}` : wk.client && !client ? "지금 이 마을엔 이 일을 맡길 손님이 없다" : "아직 할 수 없는 일이다", work: wk, client });
+      add({ id: "wk:" + wk.id, label: e.ws && e.ws.wid === wk.id ? `${wk.name} (진행 중)` : busyR ? `${wk.name} (진행 중 ${e.round.i}/${e.round.spots.length})` : wkTag(wk) ? `${wk.name} · ${wkTag(wk)}` : wk.name, min: wk.mins, e: wk.energy, hint: [wk.hint, client ? `손님 ${client.name}` : "", handWork(wk) && toolDull(w) ? "도구가 무디다 · 대장간에서 수리하자" : "", wk.needs ? `재료 ${Object.entries(wk.needs).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(", ")}` : ""].filter(Boolean).join(" · "),
+        ok: !busyR && workReady(wk) && !lack.length && (!wk.client || !!client) && !none, why: none && !busyR ? none : busyR ? (e.ws && e.ws.wid === wk.id ? wsHint(w) : `길 안내를 따라 ${e.round.spots[e.round.i] ? e.round.spots[e.round.i].label : "다음 곳"}으로 걸어가자`) : lack.length ? `재료가 부족하다: ${lack.join(", ")}${whereFrom(w, Object.keys(wk.needs).find((id) => !has(w, id, wk.needs[id])))}` : wk.client && !client ? "지금 이 마을엔 이 일을 맡길 손님이 없다" : "아직 할 수 없는 일이다", work: wk, client });
     }
     /* 일터 설비 (일의 고리 2단계): 내 직업이 만드는 설비는 내 일터에서 손수. 남이 만드는 것은 그 장인의 일터(대장간 · 길드)로 찾아가 안에서 일하는 사람에게 맞춘다 */
     const myL = myPlace(w, p), gears = gearsFor(p.job).filter((x) => !(myL && (myL.gear || []).includes(x)));
     const selfG = gears.filter((x) => selfMade(GEAR[x], p.job)), ordG = gears.filter((x) => !selfMade(GEAR[x], p.job) && A.JOBS[GEAR[x].maker].workplace === pl.kind);
     if (pl.town === p.town && (selfG.length && myWorks.some((x) => x.place === pl.kind) || ordG.length)) {
-      if (!myL) add({ id: "gear:none", label: "설비 들이기", ok: false, why: `${jo(A.LEASE_NAME[A.ownKind(p.job)], "을/를")} 빌려야 설비를 들인다` });
+      if (!myL) add({ id: "gear:none", label: "설비 설치", ok: false, why: `${jo(A.LEASE_NAME[A.ownKind(p.job)], "을/를")} 빌려야 설비를 설치할 수 있다` });
       else for (const gid of myWorks.some((x) => x.place === pl.kind) ? [...selfG, ...ordG] : ordG) {
         const gd = GEAR[gid], wait = (e.gearOrders || []).find((o) => o.id === gid);
-        if (wait) { add({ id: "gear:wait:" + gid, label: `${gd.name} (맞추는 중)`, ok: false, why: `${Math.max(1, wait.due - w.day)}일 뒤에 들어온다` }); continue; }
+        if (wait) { add({ id: "gear:wait:" + gid, label: `${gd.name} (제작 중)`, ok: false, why: `${Math.max(1, wait.due - w.day)}일 뒤에 도착한다` }); continue; }
         if (selfMade(gd, p.job)) {
           const lack = Object.entries(gd.needs).find(([k, n]) => !has(w, k, n));
-          add({ id: "gear:make:" + gid, label: `${gd.name} 만들어 들이기`, min: 90, e: 8, hint: `${gd.hint} · 재료 ${needText(gd.needs)}`, ok: !lack,
-            why: lack ? `${ITEMS[lack[0]].name} ${lack[1] - (e.inv[lack[0]] || 0)}개가 모자라다${whereFrom(w, lack[0]) || ` · ${(sourcesOf(w, lack[0])[0] || "").split(":")[0]}`}` : "" });
+          add({ id: "gear:make:" + gid, label: `${gd.name} 직접 제작`, min: 90, e: 8, hint: `${gd.hint} · 재료 ${needText(gd.needs)}`, ok: !lack,
+            why: lack ? `${ITEMS[lack[0]].name} ${lack[1] - (e.inv[lack[0]] || 0)}개가 부족하다${whereFrom(w, lack[0]) || ` · ${(sourcesOf(w, lack[0])[0] || "").split(":")[0]}`}` : "" });
         } else {
           const mk = makerAt(w, pl, gd.maker), jn = A.JOBS[gd.maker].name;
-          add({ id: "gear:order:" + gid, label: `${gd.name} 맞추기 (금화 ${gd.price})`, min: 10, e: 0, hint: `${gd.hint} · ${mk ? `${jn} ${mk.name}` : jn} · 사흘 걸린다`, ok: !!mk && p.gold >= gd.price,
-            why: mk ? "금화가 모자라다" : makerIn(w, pl.town, gd.maker) ? `${jo(jn, "이/가")} 지금 ${pl.name || "일터"}에서 일하고 있지 않다` : `이 마을에 ${jo(jn, "이/가")} 없다` });
+          add({ id: "gear:order:" + gid, label: `${gd.name} 제작 의뢰 (금화 ${gd.price})`, min: 10, e: 0, hint: `${gd.hint} · ${mk ? `${jn} ${mk.name}` : jn} · 사흘 걸린다`, ok: !!mk && p.gold >= gd.price,
+            why: mk ? "금화가 부족하다" : makerIn(w, pl.town, gd.maker) ? `${jo(jn, "이/가")} 지금 ${pl.name || "일터"}에서 일하고 있지 않다` : `이 마을에 ${jo(jn, "이/가")} 없다` });
         }
       }
     }
     if (myL && pl.town === p.town && myWorks.some((x) => x.place === pl.kind)) for (const gid of myL.gear || []) {   /* 들인 설비: 누가 만들었나 */
       const gd = GEAR[gid], b = (myL.gearBy || {})[gid], g = b && A.GRADES.find((x) => x.id === b.q), mk = b && (b.by === p.id ? null : w.npcs[b.by]);
       if (!gd || !gearsFor(p.job).includes(gid)) continue;
-      const who = !b ? "" : b.by === p.id ? (g.id === "master" ? " · 내 걸작" : ` · 손수 만든 ${g.name} 것`) : mk ? (g.id === "master" ? ` · ${mk.name}의 걸작` : ` · ${jo(mk.name, "이/가")} 만든 ${g.name} 것`) : "";
+      const who = !b ? "" : b.by === p.id ? (g.id === "master" ? " · 내 걸작" : ` · 직접 만든 ${g.name} 것`) : mk ? (g.id === "master" ? ` · ${mk.name}의 걸작` : ` · ${jo(mk.name, "이/가")} 만든 ${g.name} 것`) : "";
       add({ id: "gear:have:" + gid, label: gd.name + who, ok: false, why: gd.hint });
     }
     if (myWorks.some((x) => x.place === pl.kind)) for (const [i, j] of (e.gearJobs || []).entries()) {   /* 맡은 설비 주문 */
       const n = w.npcs[j.for], gd = GEAR[j.gid], lack = Object.entries(gd.needs).find(([k, c]) => !has(w, k, c));
       add({ id: "gear:deliver:" + i, label: `${n.name}의 ${gd.name} 만들어 주기 (금화 ${j.price})`, min: 90, e: 8, hint: `재료 ${needText(gd.needs)} · ${Math.max(0, j.due - w.day)}일 남음`, ok: !lack && pl.town === n.town,
-        why: lack ? `${ITEMS[lack[0]].name} ${lack[1] - (e.inv[lack[0]] || 0)}개가 모자라다${whereFrom(w, lack[0])}` : `${w.towns[n.town].name}의 일터에서 만든다` });
+        why: lack ? `${ITEMS[lack[0]].name} ${lack[1] - (e.inv[lack[0]] || 0)}개가 부족하다${whereFrom(w, lack[0])}` : `${w.towns[n.town].name}의 일터에서 만든다` });
     }
     // 일손이 여러 일을 거들어 보는 동안: 지금 차례인 남의 일을 그 일터에서 해 본다
     const tr = root.Story && root.Story.trialWork ? root.Story.trialWork(w) : null;
     if (tr && tr.place === pl.kind && pl.town === p.town && !myWorks.some((x) => x.id === tr.id)) {
       const lack = Object.entries(matNeeds(w, tr)).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`), client = tr.client ? A.workClient(w, p, tr) : null;
       const busyR = (e.round && e.round.wid === tr.id) || (e.ws && e.ws.wid === tr.id);
-      add({ id: "wk:" + tr.id, label: busyR ? `${tr.name} (진행 중)` : `${tr.name} 거들어 보기 · ${wkTag(tr)}`, min: tr.mins, e: tr.energy, hint: `${JOBS[tr.job].name}의 일${client ? ` · 손님 ${client.name}` : ""}`, ok: !busyR && workReady(tr) && !lack.length && (!tr.client || !!client) && !workNone(w, pl, tr), why: busyR ? `길 안내를 따라 걸어가자` : workNone(w, pl, tr) || (lack.length ? `재료가 모자라다: ${lack.join(", ")}` : "지금은 손님이 없다"), work: tr, client });
+      add({ id: "wk:" + tr.id, label: busyR ? `${tr.name} (진행 중)` : `${tr.name} 체험 · ${wkTag(tr)}`, min: tr.mins, e: tr.energy, hint: `${JOBS[tr.job].name}의 일${client ? ` · 손님 ${client.name}` : ""}`, ok: !busyR && workReady(tr) && !lack.length && (!tr.client || !!client) && !workNone(w, pl, tr), why: busyR ? `길 안내를 따라 걸어가자` : workNone(w, pl, tr) || (lack.length ? `재료가 부족하다: ${lack.join(", ")}` : "지금은 손님이 없다"), work: tr, client });
     }
     // 이웃 부탁(type: "work"): 농부가 아니어도 그 마을 공동 밭 등에서 거들기 업무가 열린다
     for (const { wk, m } of (root.Story && root.Story.favorWorks ? root.Story.favorWorks(w, pl) : [])) {
@@ -5854,7 +5854,7 @@
       if (wk.who !== undefined) { add({ id: "wk:" + wk.id, label: `${wk.name} · ${w.npcs[wk.who].name}`, min: wk.mins, e: wk.energy, hint: "상처를 살피고 붕대를 감는다", ok: workReady(wk), work: wk }); continue; }
       const lack = Object.entries(matNeeds(w, wk)).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`), client = wk.client ? A.workClient(w, p, wk) : null;
       const who = w.npcs[m.from] ? w.npcs[m.from].name : "이웃";
-      add({ id: "wk:" + wk.id, label: `${wk.name} 거들기${wkTag(wk) ? ` · ${wkTag(wk)}` : ""}`, min: wk.mins, e: wk.energy, hint: `${who}의 부탁${client ? ` · 손님 ${client.name}` : ""}`, ok: workReady(wk) && !lack.length && (!wk.client || !!client) && !workNone(w, pl, wk), why: workNone(w, pl, wk) || (lack.length ? `재료가 모자라다: ${lack.join(", ")}` : "지금은 손님이 없다"), work: wk, client });
+      add({ id: "wk:" + wk.id, label: `${wk.name} 돕기${wkTag(wk) ? ` · ${wkTag(wk)}` : ""}`, min: wk.mins, e: wk.energy, hint: `${who}의 부탁${client ? ` · 손님 ${client.name}` : ""}`, ok: workReady(wk) && !lack.length && (!wk.client || !!client) && !workNone(w, pl, wk), why: workNone(w, pl, wk) || (lack.length ? `재료가 부족하다: ${lack.join(", ")}` : "지금은 손님이 없다"), work: wk, client });
     }
     const jobsHere = A.CONTENT.jobs.filter((j) => (j.workplace || "square") === pl.kind && !j.hidden && !j.tower && w.jobOpen(j.id) && jobReady(j)).map((j) => j.id);
     // 부업: 이 일터의 직업 기술을 안다면, 지금 직업은 그대로 두고 그 일도 맡는다
@@ -5864,14 +5864,14 @@
       const c = p.job === "hand" ? 0 : JOBS[j].entry_cost, nk = JOBS[j].needKnow, known = !nk || A.knows(p, nk); /* 일손이 처음 정하는 일은 밑천을 받지 않는다 */
       add({ id: "job:" + j, label: `${JOBS[j].name}${c ? ` 되기 (금화 ${c})` : " 되기"}`, min: 60, e: 5, hint: "직업을 바꾼다", ok: p.gold >= c && known, why: !known ? `‘${A.KNOW(nk).name}’${jo(A.KNOW(nk).name, "을/를").slice((A.KNOW(nk).name).length)} 알아야 한다` : `금화 ${c}닢이 필요하다` });
     }
-    // 아직 이 세계에 없는 직업: 필요한 지식을 안다면 내가 처음 시작할 수 있다
-    for (const j of A.CONTENT.jobs) if (j.emerge && !w.jobOpen(j.id) && (j.workplace || "square") === pl.kind && j.needKnow && A.knows(p, j.needKnow))
-      add({ id: "pioneer:" + j.id, label: `이 세계 최초의 ${jo(j.name, "이/가")} 되기`, min: 60, e: 5, hint: `‘${A.KNOW(j.needKnow).name}’${jo(A.KNOW(j.needKnow).name, "을/를").slice((A.KNOW(j.needKnow).name).length)} 아는 내가 처음으로 이 일을 시작한다` });
+    // 아직 이 세계에 없는 직업: 드는 지식이 없으면 찾는 사람이 있을 때, 지식이 들면 그것을 알 때 내가 처음 시작할 수 있다
+    for (const j of A.CONTENT.jobs) if (j.emerge && j.emerge.demand && !w.jobOpen(j.id) && (j.workplace || "square") === pl.kind && (j.needKnow ? A.knows(p, j.needKnow) : p.job !== "hand" && (A.jobNeed(w, j) >= 1 || (p.dream && p.dream.job === j.id))))
+      add({ id: "pioneer:" + j.id, label: `이 세계 최초의 ${jo(j.name, "이/가")} 되기`, min: 60, e: 5, hint: j.needKnow ? `‘${A.KNOW(j.needKnow).name}’${jo(A.KNOW(j.needKnow).name, "을/를").slice((A.KNOW(j.needKnow).name).length)} 아는 내가 처음으로 이 일을 시작한다` : "아직 아무도 하지 않는 일", ok: !!j.needKnow || A.jobNeed(w, j) >= 1, why: "아직 찾는 사람이 드물다" });
     if (pl.kind === "house") {
       const bd = MAP.buildings[pl.b], ms = (e.missions || []).filter((m) => !m.done && m.type === "build" && m.town === pl.town && m.hid === bd.hid);
       for (const m of ms) {
         const lack = !m.started ? Object.entries(m.needs).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`) : [];
-        add({ id: "build:" + m.id, label: `${w.npcs[m.from].name}의 집 공사하기 (2시간)`, min: 0, e: 15, hint: `${m.desc} · ${m.got}/${m.work}시간${!m.started ? ` · 재료 ${Object.entries(m.needs).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(", ")}` : ""}`, ok: !lack.length, why: `재료가 모자라다: ${lack.join(", ")}` });
+        add({ id: "build:" + m.id, label: `${w.npcs[m.from].name}의 집 공사하기 (2시간)`, min: 0, e: 15, hint: `${m.desc} · ${m.got}/${m.work}시간${!m.started ? ` · 재료 ${Object.entries(m.needs).map(([id, n]) => `${ITEMS[id].name} ${n}`).join(", ")}` : ""}`, ok: !lack.length, why: `재료가 부족하다: ${lack.join(", ")}` });
       }
       const inv = inviteAt(w, bd), inside = insideBuilding(w) === bd;
       if (inv && inside) {
@@ -5889,89 +5889,89 @@
       if (!ms.length && !inv && !bi) add({ id: "locked", label: "남의 집이다", ok: false, why: p.job === "builder" ? "집주인에게 ‘고칠 데 없어요?’라고 물어 일을 받아 보자" : "문이 잠겨 있다" });
     }
     if (pl.kind === "guild") { const dv = devOf(w, pl.town), pj = dv.proj;   /* 마을 발전: 게시판의 공사 구인 (docs/TOWN_GROWTH.md 5) */
-      if (pj && pj.started) add({ id: "dev:work", label: `공사 일 · ${DEV_FAC[pj.fac].name} (2시간 · 품삯 15)`, min: 120, e: 15, hint: `${devName(pj)} 공사 ${pj.got}/${pj.work}일치`, ok: dv.worked !== w.day, why: "오늘은 이미 거들었다" }); }
+      if (pj && pj.started) add({ id: "dev:work", label: `공사 일 · ${DEV_FAC[pj.fac].name} (2시간 · 보수 15)`, min: 120, e: 15, hint: `${devName(pj)} 공사 ${pj.got}/${pj.work}일`, ok: dv.worked !== w.day, why: "오늘은 이미 공사를 도왔다" }); }
     if (pl.kind === "tailor") {   /* 재봉 가게 (docs/TAILOR.md 6): 재봉사가 아니면 제작 의뢰 */
       const t = tailorOf(w, pl.town), o = ordersOf(w).find((x) => x.town === pl.town);
-      if (p.job !== "tailor") add({ id: "tailor:order", label: t ? `옷 맞추기 (금화 ${tailorPrice(t)})` : "옷 맞추기", min: 0, e: 0, hint: "틀 · 무늬 · 색을 골라 맡긴다. 이틀 뒤에 찾는다", ok: !!t && !o, why: !t ? "재봉사가 없다" : "맡긴 옷을 먼저 찾아야 한다" });
+      if (p.job !== "tailor") add({ id: "tailor:order", label: t ? `옷 맞추기 (금화 ${tailorPrice(t)})` : "옷 맞추기", min: 0, e: 0, hint: "모양 · 무늬 · 색을 골라 주문한다. 이틀 뒤에 완성된다", ok: !!t && !o, why: !t ? "재봉사가 없다" : "주문한 옷을 먼저 찾아야 한다" });
       if (p.job === "tailor") { const ro = ext(w).rackOrder, cur = racksOf(w, pl.town), st = RACK_STEPS[cur], bld = rackBuilder(w, pl.town);
-        if (ro && ro.town === pl.town) add({ id: "tailor:racks", label: `걸이 늘리기 (공사 중)`, ok: false, why: `${ro.until - w.day}일 뒤에 끝난다` });
-        else if (st) add({ id: "tailor:racks", label: `걸이 늘리기 ${cur}→${st.to} (금화 ${st.gold} · 나무 ${st.wood})`, min: 0, e: 0, hint: bld ? `목수 ${bld.name}에게 맡긴다. 이틀 걸린다` : "", ok: !!bld && !ro && p.gold >= st.gold && has(w, "wood", st.wood), why: !bld ? "맡길 목수가 없다" : ro ? "다른 공사가 진행 중이다" : p.gold < st.gold ? "금화가 모자라다" : "나무가 모자라다" }); }
-      if (p.job === "tailor") add({ id: "tailor:job", label: "재봉사 일 (주문 · 진열대)", min: 0, e: 0, hint: "주문을 받아 도안을 그리고, 진열대에 걸어 판다" }, { id: "tailor:draw", label: "도안 그리기", min: 0, e: 0, hint: "흰 옷 틀에 무늬를 찍는다" });
-      if (p.job !== "tailor" && t) add({ id: "tailor:woolhat", label: "털모자 맞추기 (털실 1 · 금화 8)", min: 0, e: 0, hint: "겨울 추위를 막는다", ok: has(w, "yarn", 1) && p.gold >= 8, why: has(w, "yarn", 1) ? "금화가 모자라다" : "털실이 없다" });
-      if (t && t !== p && (p.wear || 0) >= 1) add({ id: "tailor:renew", label: `입은 옷 새로 짓기 (금화 ${A.clothAsk(t)})`, min: 30, e: 0, hint: "같은 모양 · 같은 색으로", ok: p.gold >= A.clothAsk(t), why: "금화가 모자라다" });
-      if (o) add({ id: "tailor:pickup", label: "맞춘 옷 찾기", min: 0, e: 0, hint: "맡긴 옷을 받는다", ok: w.day >= o.ready, why: `${o.ready - w.day}일 뒤에 다 된다` });
+        if (ro && ro.town === pl.town) add({ id: "tailor:racks", label: `진열 칸 늘리기 (공사 중)`, ok: false, why: `${ro.until - w.day}일 뒤에 끝난다` });
+        else if (st) add({ id: "tailor:racks", label: `진열 칸 늘리기 ${cur}→${st.to} (금화 ${st.gold} · 나무 ${st.wood})`, min: 0, e: 0, hint: bld ? `목수 ${bld.name}에게 맡긴다. 이틀 걸린다` : "", ok: !!bld && !ro && p.gold >= st.gold && has(w, "wood", st.wood), why: !bld ? "맡길 목수가 없다" : ro ? "다른 공사가 진행 중이다" : p.gold < st.gold ? "금화가 부족하다" : "나무가 부족하다" }); }
+      if (p.job === "tailor") add({ id: "tailor:job", label: "재봉사 업무 (주문 · 진열대)", min: 0, e: 0, hint: "주문을 받아 도안을 그리고, 진열대에 걸어 판다" }, { id: "tailor:draw", label: "도안 그리기", min: 0, e: 0, hint: "기본 옷에 무늬를 그린다" });
+      if (p.job !== "tailor" && t) add({ id: "tailor:woolhat", label: "털모자 맞추기 (털실 1 · 금화 8)", min: 0, e: 0, hint: "겨울 추위를 막는다", ok: has(w, "yarn", 1) && p.gold >= 8, why: has(w, "yarn", 1) ? "금화가 부족하다" : "털실이 없다" });
+      if (t && t !== p && (p.wear || 0) >= 1) add({ id: "tailor:renew", label: `입은 옷 새로 맞추기 (금화 ${A.clothAsk(t)})`, min: 30, e: 0, hint: "같은 모양 · 같은 색으로", ok: p.gold >= A.clothAsk(t), why: "금화가 부족하다" });
+      if (o) add({ id: "tailor:pickup", label: "맞춘 옷 찾기", min: 0, e: 0, hint: "주문한 옷을 받는다", ok: w.day >= o.ready, why: `${o.ready - w.day}일 뒤에 완성된다` });
     }
     if (pl.kind === "stall") {   /* 장날 노점 */
-      if (!stallOpen(w, pl.town)) { const N = A.marketEvery(w, pl.town); add({ id: "stall:closed", label: "닫힌 노점", ok: false, why: isMarketDay(w, pl.town) ? "8시~18시에 열어요" : `장날은 ${N - (w.day % N)}일 뒤예요` }); return v; }
-      for (const g of stallGoods(w, pl.town, pl.i)) add({ id: `stall:${g.id}`, label: `${ITEMS[g.id].name} 사기 (금화 ${g.price})`, min: 0, e: 0, hint: String(g.src) === String(pl.town) ? "장날 값" : `${w.towns[g.src].name}에서 온 물건`, ok: p.gold >= g.price, why: "금화가 모자라다" });
+      if (!stallOpen(w, pl.town)) { const N = A.marketEvery(w, pl.town); add({ id: "stall:closed", label: "닫힌 노점", ok: false, why: isMarketDay(w, pl.town) ? "8시~18시에 연다" : `장날까지 ${N - (w.day % N)}일 남았다` }); return v; }
+      for (const g of stallGoods(w, pl.town, pl.i)) add({ id: `stall:${g.id}`, label: `${ITEMS[g.id].name} 구매 (금화 ${g.price})`, min: 0, e: 0, hint: String(g.src) === String(pl.town) ? "장날 가격" : `${w.towns[g.src].name}에서 온 물건`, ok: p.gold >= g.price, why: "금화가 부족하다" });
       return v;
     }
     if (pl.kind === "market") {
-      add({ id: "market:open", label: "물건 보기", min: 0, e: 0, hint: "시장 수첩을 펼친다" });
+      add({ id: "market:open", label: "거래하기", min: 0, e: 0, hint: "물건을 사고판다" });
       const tw = w.towns[pl.town], st = tw.stock || {}; seeSrc(w, tw);
       for (const id of Object.keys(st).filter((id) => ITEMS[id] && !["hoe", "axe"].includes(id) && st[id] > 0).sort((a, b) => st[b] - st[a]).slice(0, 6)) {
-        const pr = buyPrice(w, tw, id); add({ id: "buy:" + id, label: `${ITEMS[id].name} 사기 (금화 ${pr})`, min: 0, e: 0, hint: `이 마을 재고 ${st[id]}개${(tw.veins || []).includes(id) ? " · 이 마을에서 난다" : ""}${A.sigOf(w, tw.id, id) ? ` · ${A.sigOf(w, tw.id, id).name}네 것이 이름났다` : ""}`, ok: p.gold >= pr, why: "금화가 모자라다" });
+        const pr = buyPrice(w, tw, id); add({ id: "buy:" + id, label: `${ITEMS[id].name} 구매 (금화 ${pr})`, min: 0, e: 0, hint: `이 마을 재고 ${st[id]}개${(tw.veins || []).includes(id) ? " · 이 마을의 특산물" : ""}${A.sigOf(w, tw.id, id) ? ` · ${A.sigOf(w, tw.id, id).name}네 것이 유명해졌다` : ""}`, ok: p.gold >= pr, why: "금화가 부족하다" });
       }
       if (!(st.bread > 0)) add({ id: "soldout:bread", label: "빵 (품절)", ok: false, why: "빵집에서 아직 굽지 않았다" });
-      if (!e.inv.rope) add({ id: "buy:rope", label: `밧줄 사기 (금화 ${ITEMS.rope.price})`, min: 0, e: 0, hint: ITEMS.rope.hint, ok: p.gold >= ITEMS.rope.price, why: "금화가 모자라다" });
-      for (const id of seedsOnSale(w)) add({ id: "buy:" + id, label: `${ITEMS[id].name} 사기 (금화 ${ITEMS[id].price})`, min: 0, e: 0, hint: id.startsWith("seed") ? `${CROPS[ITEMS[id].seed].days}일이면 자란다` : "기력을 채워 준다", ok: p.gold >= ITEMS[id].price, why: "금화가 모자라다" });
+      if (!e.inv.rope) add({ id: "buy:rope", label: `밧줄 구매 (금화 ${ITEMS.rope.price})`, min: 0, e: 0, hint: ITEMS.rope.hint, ok: p.gold >= ITEMS.rope.price, why: "금화가 부족하다" });
+      for (const id of seedsOnSale(w)) add({ id: "buy:" + id, label: `${ITEMS[id].name} 구매 (금화 ${ITEMS[id].price})`, min: 0, e: 0, hint: id.startsWith("seed") ? `${CROPS[ITEMS[id].seed].days}일이면 자란다` : "먹으면 기력을 회복한다", ok: p.gold >= ITEMS[id].price, why: "금화가 부족하다" });
       const sell = Object.keys(e.inv).filter((id) => ITEMS[id] && ITEMS[id].sell && (!ITEMS[id].tool || sellCount(w, id) > 0));
       const ms = myShopHere(w, pl.town);   /* 내 노점 · 공방: 내가 값을 부른다 (지시서 027) */
       if (ms) {
         for (const [id, g] of Object.entries(ms.items)) if (ITEMS[id]) {
-          add({ id: "myshop:up:" + id, label: `${ITEMS[id].name} ${g.n}개 · 값 부르기 ${g.price}→${g.price + 1}`, min: 0, e: 0, hint: `이 마을 값 ${buyPrice(w, w.towns[pl.town], id)}` });
-          add({ id: "myshop:down:" + id, label: `${ITEMS[id].name} 값 부르기 ${g.price}→${Math.max(1, g.price - 1)}`, min: 0, e: 0, hint: "싸면 빨리 팔린다", ok: g.price > 1, why: "더 내릴 수 없다" });
-          add({ id: "myshop:take:" + id, label: `${ITEMS[id].name} 거두기`, min: 0, e: 0, hint: "가방으로" });
+          add({ id: "myshop:up:" + id, label: `${ITEMS[id].name} ${g.n}개 · 가격 올리기 ${g.price}→${g.price + 1}`, min: 0, e: 0, hint: `이 마을 시세 ${buyPrice(w, w.towns[pl.town], id)}` });
+          add({ id: "myshop:down:" + id, label: `${ITEMS[id].name} 가격 내리기 ${g.price}→${Math.max(1, g.price - 1)}`, min: 0, e: 0, hint: "싸면 빨리 팔린다", ok: g.price > 1, why: "더 내릴 수 없다" });
+          add({ id: "myshop:take:" + id, label: `${ITEMS[id].name} 회수`, min: 0, e: 0, hint: "가방에 넣는다" });
         }
-        for (const id of sell.filter((x) => !ms.items[x])) add({ id: "myshop:put:" + id, label: `${ITEMS[id].name} ×${sellCount(w, id)} 내 ${A.LEASE_NAME[ms.kind]}에 내놓기`, min: 0, e: 0, hint: `처음 값은 이 마을 값 ${buyPrice(w, w.towns[pl.town], id)}` });
+        for (const id of sell.filter((x) => !ms.items[x])) add({ id: "myshop:put:" + id, label: `${ITEMS[id].name} ×${sellCount(w, id)} 내 ${A.LEASE_NAME[ms.kind]}에 진열하기`, min: 0, e: 0, hint: `처음 가격은 이 마을 시세 ${buyPrice(w, w.towns[pl.town], id)}` });
       }
-      for (const id of sell) add({ id: "sell:" + id, label: `${ITEMS[id].name} 팔기 ×${sellCount(w, id)} (개당 ${sellPrice(w, id)})`, min: 0, e: 0, hint: ITEMS[id].tool ? "내가 만든 것만 판다" : "전부 판다" });
+      for (const id of sell) add({ id: "sell:" + id, label: `${ITEMS[id].name} 판매 ×${sellCount(w, id)} (개당 ${sellPrice(w, id)})`, min: 0, e: 0, hint: ITEMS[id].tool ? "내가 만든 것만 판다" : "전부 판다" });
     }
     if (pl.kind === "forge") {
       const tw = w.towns[pl.town], st = tw.stock || {};
       for (const id of ["hoe", "can", "axe", "dagger", "sword"]) if (!e.inv[id]) {
-        if (STOCKED(id) && !(st[id] > 0)) { add({ id: "soldout:" + id, label: `${ITEMS[id].name} (품절)`, ok: false, why: "대장간에 남은 게 없다. 대장장이가 벼려야 한다" }); continue; }
+        if (STOCKED(id) && !(st[id] > 0)) { add({ id: "soldout:" + id, label: `${ITEMS[id].name} (품절)`, ok: false, why: "대장간에 재고가 없다. 대장장이가 만들어야 한다" }); continue; }
         const nx = (tw.named || []).find((x) => x.id === id);
-        add({ id: "buy:" + id, label: `${ITEMS[id].name} 사기 (금화 ${nx ? Math.round(buyPrice(w, tw, id) * (1 + A.nameBonus(w, nx))) : buyPrice(w, tw, id)})`, min: 0, e: 0, hint: nx ? `${A.namedText(w, nx)} · 재고 ${st[id]}개` : ITEMS[id].hint + (STOCKED(id) ? ` · 재고 ${st[id]}개` : ""), ok: p.gold >= buyPrice(w, tw, id), why: "금화가 모자라다" });
+        add({ id: "buy:" + id, label: `${ITEMS[id].name} 구매 (금화 ${nx ? Math.round(buyPrice(w, tw, id) * (1 + A.nameBonus(w, nx))) : buyPrice(w, tw, id)})`, min: 0, e: 0, hint: nx ? `${A.namedText(w, nx)} · 재고 ${st[id]}개` : ITEMS[id].hint + (STOCKED(id) ? ` · 재고 ${st[id]}개` : ""), ok: p.gold >= buyPrice(w, tw, id), why: "금화가 부족하다" });
       }
       if ((e.wear || 0) >= 5) {   /* 내 연장: 손일마다 닳는다. 대장장이는 제 손으로, 아니면 대장장이에게 맡긴다 */
         const self = p.job === "blacksmith", smh = self ? null : makerAt(w, pl, "blacksmith"), v = smh ? A.fixAsk(smh) : 0;
-        add({ id: "toolfix", label: self ? "내 연장 벼리기" : `연장 벼리기 (금화 ${v})`, min: 30, e: self ? 4 : 0, hint: `무뎌짐 ${Math.min(A.TOOL_LIFE, Math.round(e.wear))}/${A.TOOL_LIFE}`, ok: self || (!!smh && p.gold >= v), why: self || smh ? "금화가 모자라다" : makerIn(w, pl.town, "blacksmith") ? "대장장이가 지금 대장간에서 일하고 있지 않다" : "벼려 줄 대장장이가 없다" });
+        add({ id: "toolfix", label: self ? "내 도구 수리" : `도구 수리 (금화 ${v})`, min: 30, e: self ? 4 : 0, hint: `마모도 ${Math.min(A.TOOL_LIFE, Math.round(e.wear))}/${A.TOOL_LIFE}`, ok: self || (!!smh && p.gold >= v), why: self || smh ? "금화가 부족하다" : makerIn(w, pl.town, "blacksmith") ? "대장장이가 지금 대장간에서 일하고 있지 않다" : "수리해 줄 대장장이가 없다" });
       }
-      if (!e.sharp) add({ id: "sharpen", label: "무기 벼리기 (금화 10)", min: 30, e: 0, hint: "무기가 더 아프게 벤다", ok: p.gold >= 10, why: "금화가 모자라다" });
+      if (!e.sharp) add({ id: "sharpen", label: "무기 연마 (금화 10)", min: 30, e: 0, hint: "무기 공격력이 오른다", ok: p.gold >= 10, why: "금화가 부족하다" });
     }
     if (pl.kind === "tavern") {
       { const tm = A.tavernOffer(w, pl.town, p);   /* 주점 밥: 그날 일한 요리사가 부르는 값 (주민과 같은 길, 지시서 022) */
         const sg = tm && tm.cook.sig;   // 요리사네 대표 음식이면 그것이 나온다
-        add({ id: "meal", label: sg ? `${tm.cook.name}네 ${sg.dish} (금화 ${tm.price})` : `따뜻한 식사 (금화 ${tm ? tm.price : "-"})`, min: 40, e: 0, hint: sg ? "끼니 하나 · 기력 +40 · 이름난 음식" : "끼니 하나 · 기력 +30", ok: !!tm, why: tm ? "" : "오늘은 밥을 지을 요리사가 없다" }); }
-      add({ id: "cook", label: "고기 스튜 만들어 달라기 (고기 2, 금화 2)", min: 30, e: 0, hint: "든든한 스튜를 얻는다", ok: has(w, "meat", 2) && p.gold >= 2, why: "고기 2개와 금화 2닢이 필요하다" });
+        add({ id: "meal", label: sg ? `${tm.cook.name}네 ${sg.dish} (금화 ${tm.price})` : tm ? `따뜻한 식사 (금화 ${tm.price})` : "따뜻한 식사", min: 40, e: 0, hint: sg ? "한 끼 식사 · 기력 +40 · 유명한 음식" : "한 끼 식사 · 기력 +30", ok: !!tm, why: tm ? "" : "오늘은 일하는 요리사가 없다" }); }
+      add({ id: "cook", label: "고기 스튜 주문 (고기 2, 금화 2)", min: 30, e: 0, hint: "든든한 스튜를 얻는다", ok: has(w, "meat", 2) && p.gold >= 2, why: "고기 2개와 금화 2닢이 필요하다" });
       add({ id: "drink", label: "술 한 잔 (금화 2)", min: 60, e: 2, hint: "옆자리 사람에게 소문을 듣는다", ok: p.gold >= 2 });
-      add({ id: "prices", label: "여행자에게 다른 마을 시세 묻기 (금화 2)", min: 30, e: 1, hint: "가까운 두 마을의 넉넉한 것·모자란 것", ok: p.gold >= 2, why: "금화가 모자라다" });
-      add({ id: "treat", label: "모두에게 한턱 (금화 15)", min: 60, e: 4, hint: "마을 사람들과 가까워지고 이름이 알려진다", ok: p.gold >= 15 });
+      add({ id: "prices", label: "여행자에게 다른 마을 시세 묻기 (금화 2)", min: 30, e: 1, hint: "가까운 두 마을에 남는 물건·부족한 물건", ok: p.gold >= 2, why: "금화가 부족하다" });
+      add({ id: "treat", label: "모두에게 한턱내기 (금화 15)", min: 60, e: 4, hint: "마을 사람들과 가까워지고 명성이 오른다", ok: p.gold >= 15 });
       add({ id: "story", label: "내가 아는 이야기 들려주기", min: 60, e: 4, hint: "소문을 퍼뜨린다" });
     }
     if (pl.kind === "temple") {
-      add({ id: "heal", label: "치료받기 (금화 4)", min: 30, e: 0, hint: "체력을 되찾는다", ok: p.gold >= 4 && p.health < 10 });
-      add({ id: "buy:potion", label: "치유 물약 사기 (금화 15)", min: 0, e: 0, hint: "언제든 마시면 체력 +5", ok: p.gold >= 15 });
-      if (p.job === "alchemist") add({ id: "brew", label: "물약 빚기 (약초 3)", min: 60, e: 8, hint: "치유 물약 2개", ok: has(w, "herb", 3), why: "약초 3개가 필요하다" });
+      add({ id: "heal", label: "치료받기 (금화 4)", min: 30, e: 0, hint: "체력을 회복한다", ok: p.gold >= 4 && p.health < 10 });
+      add({ id: "buy:potion", label: "치유 물약 구매 (금화 15)", min: 0, e: 0, hint: "언제든 마시면 체력 +5", ok: p.gold >= 15 });
+      if (p.job === "alchemist") add({ id: "brew", label: "물약 제조 (약초 3)", min: 60, e: 8, hint: "치유 물약 2개", ok: has(w, "herb", 3), why: "약초 3개가 필요하다" });
       add({ id: "pray", label: "기도하기", min: 30, e: -5, hint: "마음이 차분해진다" });
     }
     if (pl.kind === "ranch") {   // 공동 우리: 목동에게서 가축을 사고 판다 (docs/RANCH.md 8)
       const hd = townHerder(w, pl.town), open = herdUnlocked(w, pl.town), mk = myPenKey(w), mine = mk ? herdOf(w, mk) : [];
-      if (!open) add({ id: "herd:locked", label: "가축 사기", ok: false, why: hd ? `${jo(hd.name, "와/과")} 더 가까워지면 판다` : "목동이 없다" });
-      else if (!mk) add({ id: "herd:nopen", label: "가축 사기", ok: false, why: "둘 우리가 없다. 빌린 밭을 우리로 고친다" });
+      if (!open) add({ id: "herd:locked", label: "가축 구매", ok: false, why: hd ? `${jo(hd.name, "과/와")} 더 친해져야 살 수 있다` : "목동이 없다" });
+      else if (!mk) add({ id: "herd:nopen", label: "가축 구매", ok: false, why: "가축을 둘 우리가 없다. 빌린 밭을 우리로 개조해야 한다" });
       else {
         for (const type of ["chicken", "sheep", "cow", "pig"]) { const sx = buySex(mine, type), pr = HERD_PRICE[type];
-          add({ id: "herd:buy:" + type, label: `${SEX_NAME[type][sx]} 사기 (금화 ${pr})`, min: 10, e: 0, hint: "내 우리에 들인다", ok: p.gold >= pr && mine.length < OWN_CAP, why: mine.length >= OWN_CAP ? "내 우리가 찼다" : "금화가 모자라다" }); }
-        for (const r of mine.filter((q) => !q.out).slice(0, 8)) add({ id: "herd:sell:" + r.k, label: `${r.name} 팔기 (금화 ${Math.floor(HERD_PRICE[r.type] / 2)})`, min: 10, e: 0, hint: `${SEX_NAME[r.type][r.sex || "f"]}${r.young ? " · 새끼" : ""}` });
+          add({ id: "herd:buy:" + type, label: `${SEX_NAME[type][sx]} 구매 (금화 ${pr})`, min: 10, e: 0, hint: "내 우리에 넣는다", ok: p.gold >= pr && mine.length < OWN_CAP, why: mine.length >= OWN_CAP ? "내 우리가 가득 찼다" : "금화가 부족하다" }); }
+        for (const r of mine.filter((q) => !q.out).slice(0, 8)) add({ id: "herd:sell:" + r.k, label: `${r.name} 판매 (금화 ${Math.floor(HERD_PRICE[r.type] / 2)})`, min: 10, e: 0, hint: `${SEX_NAME[r.type][r.sex || "f"]}${r.young ? " · 새끼" : ""}` });
       }
     }
     if (pl.kind === "plot" && pl.town === p.town) {   // 빌린 밭을 우리로 고치기 (목수)
       const a = plotAsset(w, pl.town, pl.slot);
       if (a && a.owner === p.id && !a.pen && herdUnlocked(w, pl.town)) {
         const b = rackBuilder(w, pl.town);
-        if (a.penOrder !== undefined) add({ id: "plot:pen", label: "우리로 고치기 (공사 중)", ok: false, why: "내일 다 된다" });
-        else add({ id: "plot:pen", label: `우리로 고치기 (금화 40 · 나무 8)`, min: 0, e: 0, hint: b ? `목수 ${b.name}에게 맡긴다. 하루 뒤` : "", ok: !!b && p.gold >= 40 && has(w, "wood", 8), why: !b ? "맡길 목수가 없다" : p.gold < 40 ? "금화가 모자라다" : "나무 8이 필요하다" });
+        if (a.penOrder !== undefined) add({ id: "plot:pen", label: "우리로 개조하기 (공사 중)", ok: false, why: "내일 완공된다" });
+        else add({ id: "plot:pen", label: `우리로 개조하기 (금화 40 · 나무 8)`, min: 0, e: 0, hint: b ? `목수 ${b.name}에게 맡긴다. 하루 걸린다` : "", ok: !!b && p.gold >= 40 && has(w, "wood", 8), why: !b ? "맡길 목수가 없다" : p.gold < 40 ? "금화가 부족하다" : "나무 8이 필요하다" });
       }
     }
     if (pl.kind === "guild") {
@@ -5981,74 +5981,74 @@
         const myL = A.leaseOf(w, p), kind = A.ownKind(p.job), tr = (w.towns[pl.town] && w.towns[pl.town].treasury) || 0;
         if (!myL && kind) {
           const fl = A.freeLease(w, pl.town, kind);
-          if (fl) add({ id: "lease:take", label: `${A.LEASE_NAME[kind]} 빌리기 (철마다 ${fl.rent}닢)`, min: 20, e: 0, hint: `첫 세 ${fl.rent}닢 · 품삯 1.25배`, ok: (p.gold || 0) >= fl.rent, why: `첫 세 ${fl.rent}닢이 모자란다` });
+          if (fl) add({ id: "lease:take", label: `${A.LEASE_NAME[kind]} 빌리기 (계절마다 ${fl.rent}닢)`, min: 20, e: 0, hint: `첫 임대료 ${fl.rent}닢 · 보수 1.25배`, ok: (p.gold || 0) >= fl.rent, why: `첫 임대료 ${fl.rent}닢이 부족하다` });
         }
         {   /* 017 땅 사기 · 팔기 · 세 놓기 */
           const buyA = myL ? (myL.lessor === "town" ? myL : null) : kind ? A.freeLease(w, pl.town, kind) : null;
           if (buyA) { const pr = A.landPrice(w, buyA), g = Math.floor(p.gold || 0), short = Math.max(0, pr - g), viaDebt = short > 0 && short <= pr / 2 && !A.debtOf(w, p) && tr >= short;
-            add({ id: "land:buy", label: `이 자리 사기 (${pr}닢)`, min: 30, e: 0, hint: short > 0 ? (viaDebt ? `모자란 ${short}닢은 빚으로` : `${short}닢 모자란다`) : "세를 더 내지 않는다", ok: short === 0 || viaDebt, why: `금화가 모자란다 (${g}/${pr}닢, 절반까지만 빚으로)` }); }
+            add({ id: "land:buy", label: `${A.LEASE_NAME[buyA.kind]} 구매 (${pr}닢)`, min: 30, e: 0, hint: short > 0 ? (viaDebt ? `부족한 ${short}닢은 빚으로 처리` : `${short}닢 부족하다`) : "더 이상 임대료를 내지 않는다", ok: short === 0 || viaDebt, why: `금화가 부족하다 (${g}/${pr}닢, 절반까지만 빚 가능)` }); }
           const mine = A.landsOf(w, p)[0];
           if (mine) { const pr = A.landPrice(w, mine), by = A.landBuyer(w, mine, p.id), town = w.towns[mine.town];
-            add({ id: "land:sell", label: `${A.LEASE_NAME[mine.kind]} 팔기 (${by ? pr : Math.round(pr * 0.7)}닢)`, min: 30, e: 0, hint: by ? `${by.name}이 산다` : "마을이 값의 0.7배로 산다", ok: !!by || ((town && town.treasury) || 0) >= Math.round(pr * 0.7), why: "마을 금고가 모자란다" });
-            if (mine.lessor === null) { const tn = A.landTenant(w, mine, p.id); add({ id: "land:rent", label: `${A.LEASE_NAME[mine.kind]} 세 놓기 (철마다 ${A.rentAsk(w, mine.town, mine.kind)}닢)`, min: 20, e: 0, hint: tn ? `${tn.name}이 세 든다` : "", ok: !!tn, why: "세 들 사람이 없다" }); } }
+            add({ id: "land:sell", label: `${A.LEASE_NAME[mine.kind]} 판매 (${by ? pr : Math.round(pr * 0.7)}닢)`, min: 30, e: 0, hint: by ? `${jo(by.name, "이/가")} 산다` : "마을이 시세의 0.7배에 산다", ok: !!by || ((town && town.treasury) || 0) >= Math.round(pr * 0.7), why: "마을 금고에 돈이 부족하다" });
+            if (mine.lessor === null) { const tn = A.landTenant(w, mine, p.id); add({ id: "land:rent", label: `${A.LEASE_NAME[mine.kind]} 임대하기 (계절마다 ${A.rentAsk(w, mine.town, mine.kind)}닢)`, min: 20, e: 0, hint: tn ? `${jo(tn.name, "이/가")} 빌린다` : "", ok: !!tn, why: "빌릴 사람이 없다" }); } }
         }
-        if (myL && myL.lessor !== null) add({ id: "lease:end", label: `빌린 ${A.LEASE_NAME[myL.kind]} 돌려주기`, min: 20, e: 0, hint: `세 ${myL.rent}닢 · 다음 ${myL.due}일${myL.kind === "plot" ? " · 심은 것은 두고 간다" : ""}` });
+        if (myL && myL.lessor !== null) add({ id: "lease:end", label: `빌린 ${A.LEASE_NAME[myL.kind]} 돌려주기`, min: 20, e: 0, hint: `임대료 ${myL.rent}닢 · 다음 납부 ${myL.due}일${myL.kind === "plot" ? " · 심은 작물은 두고 간다" : ""}` });
         const myD = A.debtOf(w, p);
         if (!myD) {
           const amt = kind ? A.rentAsk(w, p.town, kind) * 3 : 20;
-          add({ id: "debt:borrow", label: `금고에서 빌리기 (${amt}닢)`, min: 20, e: 0, hint: `금고 ${Math.floor(tr)}닢 · 4철 뒤 갚기`, ok: tr >= amt, why: `마을 금고가 모자란다 (${Math.floor(tr)}/${amt}닢)` });
+          add({ id: "debt:borrow", label: `금고에서 빌리기 (${amt}닢)`, min: 20, e: 0, hint: `금고 ${Math.floor(tr)}닢 · 4계절 뒤 상환`, ok: tr >= amt, why: `마을 금고에 돈이 부족하다 (${Math.floor(tr)}/${amt}닢)` });
         } else {
-          add({ id: "debt:repay", label: `빚 갚기 (남은 ${myD.left}닢)`, min: 10, e: 0, hint: `갚을 날 ${myD.due}일`, ok: Math.floor(p.gold || 0) > 0, why: "가진 금화가 없다" });
+          add({ id: "debt:repay", label: `빚 갚기 (남은 ${myD.left}닢)`, min: 10, e: 0, hint: `상환일 ${myD.due}일`, ok: Math.floor(p.gold || 0) > 0, why: "가진 금화가 없다" });
         }
       }
       const mine = JOBS[p.job] && JOBS[p.job].creator === p.id;
-      add({ id: "jobmake", label: mine ? "내 직업에 업무 더하기" : "새 직업 만들기", min: 0, e: 0, hint: mine ? `${JOBS[p.job].name}의 일을 하나 더 짠다` : "아는 기술로 이 세계에 없던 일을 만든다", ok: A.knownSkills(p).length > 0, why: "바탕이 될 기술을 하나는 알아야 한다" });
-      if (e.wanted.level > 0 && e.wanted.town === pl.town) add({ id: "surrender", label: `자수하기 (벌금 ${15 * e.wanted.level})`, min: 30, e: 0, hint: "감옥에 가지 않고 수배를 푼다", ok: p.gold >= 15 * e.wanted.level, why: "벌금이 모자라다" });
-      if (w.war.active) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: A.isRuler(w, p) ? "다스리는 자리를 내려놓고 떠난다" : "몇 계절 동안 전선에서 싸운다" });
+      add({ id: "jobmake", label: mine ? "내 직업에 업무 추가하기" : "새 직업 만들기", min: 0, e: 0, hint: mine ? `${JOBS[p.job].name}의 업무를 하나 더 만든다` : "아는 기술로 이 세계에 없던 일을 만든다", ok: A.knownSkills(p).length > 0, why: "기반이 될 기술을 하나 이상 배워야 한다" });
+      if (e.wanted.level > 0 && e.wanted.town === pl.town) add({ id: "surrender", label: `자수하기 (벌금 ${15 * e.wanted.level})`, min: 30, e: 0, hint: "감옥에 가지 않고 수배를 푼다", ok: p.gold >= 15 * e.wanted.level, why: "벌금 낼 금화가 부족하다" });
+      if (w.war.active) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: A.isRuler(w, p) ? "통치자 자리에서 물러나고 떠난다" : "몇 계절 동안 전선에서 싸운다" });
     }
     if (pl.kind === "tower") {
       const el = pl.el, E = (root.MAGIC_EL || {})[el] || {}, known = A.knows(p, "magic_" + el), hp = (e.tower || {})[el] || 0;
-      add({ id: "t_help", label: p.job === "mage" ? "마력 연구하기" : "마력 연구 거들기", min: 120, e: 12, hint: known ? `${E.name} 마법 솜씨가 는다 · 품삯` : `${E.name}의 힘이 이 땅에 흐르는 것을 잰다 · 두 번 거들면 기초를 가르쳐 준다 (${Math.min(hp, 2)}/2)` });
-      if (!known) add({ id: "t_learn", label: `${E.name} 마법 배우기${hp >= 2 ? "" : " (금화 40)"}`, min: 180, e: 10, hint: `${E.special}: ${E.specialHint} · 싸움 밖에서는 ${E.use}`, ok: hp >= 2 || p.gold >= 40, why: "연구를 두 번 거들거나 금화 40닢이 있어야 한다" });
+      add({ id: "t_help", label: p.job === "mage" ? "마력 연구하기" : "마력 연구 돕기", min: 120, e: 12, hint: known ? `${E.name} 마법 숙련도가 오른다 · 보수 있음` : `${E.name}의 힘이 흐르는 정도를 측정한다 · 두 번 도우면 기초를 가르쳐 준다 (${Math.min(hp, 2)}/2)` });
+      if (!known) add({ id: "t_learn", label: `${E.name} 마법 배우기${hp >= 2 ? "" : " (금화 40)"}`, min: 180, e: 10, hint: `${E.special}: ${E.specialHint} · 전투 외에는 ${E.use}`, ok: hp >= 2 || p.gold >= 40, why: "연구를 두 번 돕거나 금화 40닢이 있어야 한다" });
       const L = lordOfTower(w, el), pu = e.pupil && p.towerApprentice === el ? e.pupil : null;
       const C = MT(w).cup, mine = myTowerEl(w);
-      if (C && !C.done && C.pend && C.host === el && w.day === C.day) { const o = cupOpp(w, C); add({ id: "t_duel", label: `학회 대련 ${cupRound(C)}: ${o.name}`, min: 0, e: 0, hint: `${towerName(o.el)} · ${(root.MAGIC_EL[o.el] || {}).name} 마법 · 쓰러뜨리면 다음 판으로` }); }
+      if (C && !C.done && C.pend && C.host === el && w.day === C.day) { const o = cupOpp(w, C); add({ id: "t_duel", label: `학회 대련 ${cupRound(C)}: ${o.name}`, min: 0, e: 0, hint: `${towerName(o.el)} · ${(root.MAGIC_EL[o.el] || {}).name} 마법 · 이기면 다음 경기로` }); }
       if (C && !C.done && !C.cur && !C.reg && mine === el && w.day <= C.day) add({ id: "t_cupjoin", label: "학회 대련에 대표로 나가기", min: 10, e: 0, hint: `가을 22일 ${towerName(C.host)} · 우승 금화 ${CUP.prize[0]}` });
-      add({ id: "t_ties", label: "다른 탑들과의 사이", min: 0, e: 0, hint: "탑주들의 사이 · 학회 소식" });
+      add({ id: "t_ties", label: "다른 탑과의 관계", min: 0, e: 0, hint: "탑주들의 관계 · 학회 소식" });
       if (myMagic(w).length > 0 && root.STAFF_TIERS) {
         const curT = staffTierOf(w);
         const nextSt = root.STAFF_TIERS.find((s) => s.tier === curT + 1 && s.price > 0);
         if (nextSt) {
           const hasGem = !nextSt.needGem || (e.inv.gem || 0) >= nextSt.needGem;
           const costTxt = nextSt.needGem ? `금화 ${nextSt.price} · 보석 ${nextSt.needGem}` : `금화 ${nextSt.price}`;
-          add({ id: "t_staff:" + nextSt.id, label: `${nextSt.name} 맞추기 (${costTxt})`, min: 30, e: 0, hint: nextSt.hint, ok: p.gold >= nextSt.price && hasGem, why: !hasGem ? "다듬은 보석이 필요하다 (세공사)" : `금화 ${nextSt.price}닢이 필요하다` });
+          add({ id: "t_staff:" + nextSt.id, label: `${nextSt.name} 제작 의뢰 (${costTxt})`, min: 30, e: 0, hint: nextSt.hint, ok: p.gold >= nextSt.price && hasGem, why: !hasGem ? "다듬은 보석이 필요하다 (세공사)" : `금화 ${nextSt.price}닢이 필요하다` });
         }
       }
       if (pu) { // 이 탑의 수습: 표본 넘기기·마치기·그만두기
-        add({ id: "t_give", label: `모은 표본 넘기기 (${pu.carry || 0})`, min: 20, e: 2, hint: `${lordLandOf(el).sample} · 표본 ${pu.samples}/${PUPIL.samples}`, ok: (pu.carry || 0) > 0, why: `탑 둘레 ${lordLandOf(el).name}에서 맨손으로 표본을 모아 와야 한다` });
+        add({ id: "t_give", label: `모은 표본 제출하기 (${pu.carry || 0})`, min: 20, e: 2, hint: `${lordLandOf(el).sample} · 표본 ${pu.samples}/${PUPIL.samples}`, ok: (pu.carry || 0) > 0, why: `탑 주변 ${lordLandOf(el).name}에서 맨손으로 표본을 모아 와야 한다` });
         add({ id: "t_grad", label: "수습 마치기", min: 60, e: 5, hint: `${E.tower}의 마법사가 된다`, ok: pupilReady(pu), why: `표본 ${pu.samples}/${PUPIL.samples} · 연구 ${pu.research}/${PUPIL.research}` });
         add({ id: "t_quit", label: "수습 그만두기", min: 10, e: 0, hint: `${JOBS[pu.from] ? JOBS[pu.from].name + " 일로 돌아간다" : "하던 일로 돌아간다"} · 탑주가 서운해한다` });
-      } else if (L && p.job !== "mage" && !p.towerApprentice) add({ id: "t_pupil", label: `탑주 ${L.name}의 수습으로 들어가기`, min: 60, e: 5, hint: `표본을 모으고 연구를 거들어 ${E.tower}의 마법사가 된다 · 하던 일은 놓는다`, ok: hp >= 2 || known || A.opinion(L, p.id) >= 20, why: "연구를 두 번 거들어 탑주의 눈에 들어야 한다" });
+      } else if (L && p.job !== "mage" && !p.towerApprentice) add({ id: "t_pupil", label: `탑주 ${L.name}의 수습으로 들어가기`, min: 60, e: 5, hint: `표본을 모으고 연구를 도와 ${E.tower}의 마법사가 된다 · 하던 일은 그만둔다`, ok: hp >= 2 || known || A.opinion(L, p.id) >= 20, why: "연구를 두 번 도와 탑주에게 인정받아야 한다" });
       else if (!L && known && p.job !== "mage") add({ id: "t_join", label: `${E.tower}의 마법사 되기`, min: 60, e: 5, hint: "마법사로 산다. 마을에서는 신전 곁방에서 등불·결계 일을 맡는다" }); // 탑주가 없는 드문 때만 곧장
     }
     if (pl.kind === "inn") {
       if (p.home === pl.town && e.reno) add({ id: "reno_info", label: `공사 중 (${Math.max(0, e.reno.until - w.day)}일 남음)`, ok: false, why: `${jo(w.npcs[e.reno.builder].name, "이/가")} ‘${e.reno.name || "집"}’ 공사를 하고 있다` });
       if (p.home === pl.town && !e.reno) add({ id: "reno_hint", label: "집 고치기", ok: false, why: w.alive().some((n) => n.job === "builder") ? "목수를 찾아가 ‘집을 고치고 싶어요’라고 말하자" : "이 세계엔 아직 목수가 없다" });
-      if (p.home === pl.town) add({ id: "craft", label: "만들기", min: 0, e: 0, hint: e.stations && e.stations.workbench === p.home ? "작업대에서 도구와 물건을 만든다" : "맨손으로 만들거나, 작업대를 세운다" });
+      if (p.home === pl.town) add({ id: "craft", label: "제작", min: 0, e: 0, hint: e.stations && e.stations.workbench === p.home ? "작업대에서 도구와 물건을 만든다" : "맨손으로 만들거나 작업대를 설치한다" });
       if (p.home === pl.town) add({ id: "closet", label: "옷 갈아입기", min: 0, e: 0, hint: "옷장에서 맞춘 옷을 입는다" });
-      if (p.home === pl.town && (p.wear || 0) >= 3) add({ id: "patch", label: "해진 옷 깁기 (1시간)", min: 60, e: 3, hint: "풀섬유 2로 해진 자리를 덧댄다", ok: has(w, "fiber", 2), why: "풀섬유 2가 필요하다" });
+      if (p.home === pl.town && (p.wear || 0) >= 3) add({ id: "patch", label: "해진 옷 수선하기 (1시간)", min: 60, e: 3, hint: "풀섬유 2개로 해진 곳을 덧댄다", ok: has(w, "fiber", 2), why: "풀섬유 2가 필요하다" });
       if (p.home === pl.town) add({ id: "sleep:home", label: "잠자기", min: 0, e: 0, hint: "다음 날 아침까지. 일찍 잘수록 개운하다" });
       else add({ id: "sleep:inn", label: `여관에서 묵기 (금화 ${A.innAsk(w, pl.town)})`, min: 0, e: 0, hint: "다음 날 아침까지", ok: p.gold >= A.innAsk(w, pl.town) });
       if (p.home === pl.town && napTo(w)) add({ id: "nap", label: napTo(w) === 780 ? "저녁까지 눈 붙이기" : "새벽까지 자기", min: 0, e: 0, hint: napTo(w) === 780 ? "밤에 덜 졸린다" : "새벽 네 시에 일어난다" });
     }
-    if (pl.kind === "camp" && w.war.active && !p.at_war) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: A.isRuler(w, p) ? "다스리는 자리를 내려놓고 싸운다" : "전선에서 싸운다" });
+    if (pl.kind === "camp" && w.war.active && !p.at_war) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: A.isRuler(w, p) ? "통치자 자리에서 물러나고 싸운다" : "전선에서 싸운다" });
     if (pl.kind === "camp" && w.war.active && p.at_war) { const ch = ensureChain(w), fr = w.war.front, next = ch && ch.nodes[ch.at], held = ch && ch.at > 0 && ch.nodes[ch.at - 1];
       const lost = heldTown(w), home = w.towns[lost || FRONT].name;
-      if (lost) add({ id: "assault", label: `${home} 되찾기`, min: 240, e: 25, hint: "광장에 꽂힌 깃발을 꺾는다", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
+      if (lost) add({ id: "assault", label: `${home} 되찾기`, min: 240, e: 25, hint: "광장에 꽂힌 깃발을 파괴한다", ok: p.health > 3 && !A.illOf(p), why: "몸 상태가 좋지 않다" });
       const sid = fr < 35 ? "defend" : fr > 65 && next && !lost ? "assault" : null;   /* 전선이 판을 정한다. 거점을 다 빼앗으면 마왕성(4단계) */
-      if (ch && ch.at >= ch.nodes.length && p.role === "hero") add({ id: "lord", label: "마왕성으로", min: 240, e: 25, hint: "지면 돌아오지 못한다", ok: p.health > 5 && !A.illOf(p), why: "몸이 성치 않다" });   /* 거점을 다 빼앗으면 용사만 */
-      if (sid) add({ id: sid, label: sid === "defend" ? `${lost ? "진지" : held ? held.name : home} 지키기` : `${next.name} 치러 가기`, min: 240, e: 25, hint: sid === "defend" ? (lost ? "마왕군이 진지로 몰려온다" : "마왕군이 국경 마을로 몰려온다") : "관문의 깃발을 꺾으면 전선이 크게 오른다", ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" }); }
-    if (pl.kind === "camp" && w.war.active && p.at_war) add({ id: "frontline", label: "마왕군과 싸우러 나가기", min: 240, e: 25, hint: `상대: ${foeKinds(w, "demon").map((k) => battleStyleName(k)).join("·")}`, ok: p.health > 3 && !A.illOf(p), why: "몸이 성치 않다" });
+      if (ch && ch.at >= ch.nodes.length && p.role === "hero") add({ id: "lord", label: "마왕성으로", min: 240, e: 25, hint: "지면 돌아오지 못한다", ok: p.health > 5 && !A.illOf(p), why: "몸 상태가 좋지 않다" });   /* 거점을 다 빼앗으면 용사만 */
+      if (sid) add({ id: sid, label: sid === "defend" ? `${lost ? "진지" : held ? held.name : home} 지키기` : `${next.name} 공격하러 가기`, min: 240, e: 25, hint: sid === "defend" ? (lost ? "마왕군이 진지로 몰려온다" : "마왕군이 국경 마을로 몰려온다") : "관문의 깃발을 파괴하면 전선이 크게 전진한다", ok: p.health > 3 && !A.illOf(p), why: "몸 상태가 좋지 않다" }); }
+    if (pl.kind === "camp" && w.war.active && p.at_war) add({ id: "frontline", label: "마왕군과 싸우러 나가기", min: 240, e: 25, hint: `상대: ${foeKinds(w, "demon").map((k) => battleStyleName(k)).join("·")}`, ok: p.health > 3 && !A.illOf(p), why: "몸 상태가 좋지 않다" });
     return v;
   }
   function doBuilding(w, pl, id, arg) {
@@ -6069,11 +6069,11 @@
     if (id === "tailor:order" && def && def.ok) return { win: "order" };
     if (id === "tailor:job" && def) { const sold = shelfDay(w), down = unhangStale(w); return { win: "tjob", text: [sold.length ? `진열대에서 ${sold.length}벌이 팔렸다.` : "", down.length ? `안 팔린 ${down.length}벌을 내렸다.` : ""].filter(Boolean).join(" ") || null }; }
     if (id === "tailor:racks" && def && def.ok) return { text: orderRacks(w, pl.town).text };
-    if (id === "plot:pen" && def && def.ok) { const a = plotAsset(w, pl.town, pl.slot), b = rackBuilder(w, pl.town); take(w, "wood", 8); p.gold -= 40; if (b) b.gold = (b.gold || 0) + 40; a.penOrder = w.day + 1; return { text: `${jo(b ? b.name : "목수", "이/가")} 밭을 우리로 고친다. 내일 다 된다.` }; }
+    if (id === "plot:pen" && def && def.ok) { const a = plotAsset(w, pl.town, pl.slot), b = rackBuilder(w, pl.town); take(w, "wood", 8); p.gold -= 40; if (b) b.gold = (b.gold || 0) + 40; a.penOrder = w.day + 1; return { text: `${jo(b ? b.name : "목수", "이/가")} 밭을 우리로 개조한다. 내일 완공된다.` }; }
     if (id.startsWith("herd:buy:") && def && def.ok) {
       const type = id.slice(9), mk = myPenKey(w), H = herdOf(w, mk), r = newHerd(w, mk, type, H.length), pr = HERD_PRICE[type], hd = townHerder(w, pl.town);
       r.sex = buySex(H, type); H.push(r); p.gold -= pr; if (hd) hd.gold = (hd.gold || 0) + pr;
-      return { text: `${SEX_NAME[type][r.sex]} ${jo(r.name, "을/를")} 사서 내 우리에 들였다.` };
+      return { text: `${SEX_NAME[type][r.sex]} ${jo(r.name, "을/를")} 사서 내 우리에 넣었다.` };
     }
     if (id.startsWith("herd:sell:")) {
       const mk = myPenKey(w), H = mk ? herdOf(w, mk) : [], r = H.find((q) => String(q.k) === id.slice(10)); if (!r) return { text: "팔 가축이 없다." };
@@ -6083,7 +6083,7 @@
     if (id === "tailor:woolhat" && def && def.ok) return { text: woolHat(w, pl.town).text };
     if (id === "tailor:renew" && def && def.ok) { const t = tailorOf(w, pl.town), v = A.clothAsk(t); p.gold -= v; t.gold = (t.gold || 0) + v; t.clothSold = (t.clothSold || 0) + 1; newClothes(p); return finish(w, `${jo(t.name, "이/가")} 옷을 새로 지어 주었다.`, 30, 0); }
     if (id === "tailor:draw" && def) return { win: "design" };
-    if (id === "tailor:pickup" && def && def.ok) { const d = pickupOutfit(w, pl.town); return d ? { text: `${jo(d.name, "을/를")} 받았다.`, win: "closet" } : { text: "아직 다 짓지 못했다." }; }
+    if (id === "tailor:pickup" && def && def.ok) { const d = pickupOutfit(w, pl.town); return d ? { text: `${jo(d.name, "을/를")} 받았다.`, win: "closet" } : { text: "아직 완성되지 않았다." }; }
     if (id.startsWith("craft:") && def && def.ok) return { text: craft(w, id.slice(6)) };
     if (id.startsWith("build:") && def && def.ok) return { text: doBuildWork(w, +id.slice(6)) };
     if (id.startsWith("steal:") && def && def.ok) {
@@ -6121,17 +6121,16 @@
       return finish(w, text, def.min, def.e);
     }
     if (id.startsWith("pioneer:") && def && def.ok) {
-      const j = JOBS[id.slice(8)], old = JOBS[p.job].name, from = p.job;
-      w.jobsOpen = w.jobsOpen || []; w.jobsOpen.push(j.id); A.setJob(p, j.id); p.pioneer = j.id; p.fame += 3;
-      w.record("job_born", `${old} 일을 하던 ${jo(p.name, "이/가")} 이 세계에서 처음으로 ‘${j.name}’ 일을 시작했다`, { actor: p.id, town: p.town, imp: 7, wr: 0.8, data: { job: j.id, from } });
-      return finish(w, `이제 나는 이 세계 최초의 ${j.name}다! 사람들이 신기한 눈으로 본다.`, 60, 5);
+      const j = JOBS[id.slice(8)]; delete p.called;
+      A.openJob(w, p, j.id, `${JOBS[p.job].name} 일을 하던 ${jo(p.name, "이/가")} 이 세계에서 처음으로 ‘${j.name}’ 일을 시작했다`);
+      return finish(w, `이제 나는 이 세계 최초의 ${jo(j.name, "이다/다")}! 사람들이 신기한 눈으로 본다.`, 60, 5);
     }
     if (!def || !def.ok) return { text: def && def.why ? def.why : "지금은 할 수 없다" };
     const town = w.towns[pl.town];
     let text = "";
-    if (id === "round:cancel") { e.round = null; return { text: "하던 순찰을 접었다." }; }
+    if (id === "round:cancel") { e.round = null; return { text: "하던 순찰을 그만두었다." }; }
     if (id === "ws:cancel") return finish(w, wsCancel(w).text, 0, 0);
-    if (id.startsWith("wk:") && isStepWork(def.work)) { if (e.ws) return { text: "하던 일부터 마쳐요." }; return startWs(w, pl, def.work); }
+    if (id.startsWith("wk:") && isStepWork(def.work)) { if (e.ws) return { text: "하던 일부터 마쳐야 한다." }; return startWs(w, pl, def.work); }
     if (id.startsWith("wk_auto:")) { e.round = null; return finishWork(w, pl, id.slice(8), null); }
     if (id === "jobmake") return { jobmake: true };
     if (id === "knock") return knock(w, MAP.buildings[pl.b]);
@@ -6166,18 +6165,18 @@
         p.gold -= pr; got++; paid += pr;
       }
       if (!got) return { text: "방금 다 팔렸다." };
-      give(w, it, got, "사기", `${town.name} ${pl.name}`); (e.named = e.named || []).push(...mine);
+      give(w, it, got, "구매", `${town.name} ${pl.name}`); (e.named = e.named || []).push(...mine);
       text = `${jo(ITEMS[it].name + (got > 1 ? ` ${got}개` : ""), "을/를")} 금화 ${paid}닢에 샀다.${mine.length ? ` ${A.namedText(w, mine[0])}이다.` : ""}`;
       e.tally = e.tally || {}; e.tally.bought = (e.tally.bought || 0) + got; e.tally.buyGold = (e.tally.buyGold || 0) + paid;
       return finish(w, text, 0, 0);
     } else if (id.startsWith("myshop:")) {
       const [, how, it] = id.split(":"), ms = myShopHere(w, pl.town); if (!ms || !ITEMS[it]) return { text: "내 가게가 아니다." };
       const g = ms.items[it];
-      if (how === "put") { const k = sellCount(w, it); if (!(k > 0)) return { text: "내놓을 것이 없다." }; take(w, it, k); ms.items[it] = { n: k, price: Math.max(1, Math.round(buyPrice(w, town, it))) }; return { text: `${ITEMS[it].name} ${k}개를 내놓았다. 값은 ${ms.items[it].price}닢.` }; }
-      if (!g) return { text: "내놓은 것이 없다." };
-      if (how === "up") { g.price += 1; return { text: `${ITEMS[it].name} 값을 ${g.price}닢으로 불렀다.` }; }
-      if (how === "down") { g.price = Math.max(1, g.price - 1); return { text: `${ITEMS[it].name} 값을 ${g.price}닢으로 불렀다.` }; }
-      if (how === "take") { give(w, it, g.n, "내 가게에서 거둠", town.name); delete ms.items[it]; return { text: `${ITEMS[it].name} ${g.n}개를 거두었다.` }; }
+      if (how === "put") { const k = sellCount(w, it); if (!(k > 0)) return { text: "진열할 물건이 없다." }; take(w, it, k); ms.items[it] = { n: k, price: Math.max(1, Math.round(buyPrice(w, town, it))) }; return { text: `${ITEMS[it].name} ${k}개를 진열했다. 가격은 ${ms.items[it].price}닢.` }; }
+      if (!g) return { text: "진열한 물건이 없다." };
+      if (how === "up") { g.price += 1; return { text: `${ITEMS[it].name} 가격을 ${g.price}닢으로 정했다.` }; }
+      if (how === "down") { g.price = Math.max(1, g.price - 1); return { text: `${ITEMS[it].name} 가격을 ${g.price}닢으로 정했다.` }; }
+      if (how === "take") { give(w, it, g.n, "내 가게에서 회수", town.name); delete ms.items[it]; return { text: `${ITEMS[it].name} ${g.n}개를 회수했다.` }; }
       return { text: "" };
     } else if (id.startsWith("sell:")) {
       /* 가게(마을 금고)가 가진 돈만큼만 산다. 금고가 모자라면 그 마을 상인이 제 돈으로 사 간다 (돈은 생겨나지 않는다, 지시서 023 · 027) */
@@ -6187,7 +6186,7 @@
       const who = [["t", cap(town.treasury)], ["m", mer ? cap(mer.gold) : 0], ["o", cap(O.gold)]].reduce((b, x) => (b[1] >= have || x[1] <= b[1] ? b : x));
       const fromT = who[0] === "t", payer = who[0] === "m" ? mer : null;
       const n = who[1], v = pr1 * n;
-      if (!(have > 0)) return { text: "팔 것이 없다." };
+      if (!(have > 0)) return { text: "팔 물건이 없다." };
       if (!(n > 0)) return { text: "물건 살 돈이 있는 사람이 없다고 한다." };
       if (fromT) town.treasury -= v; else if (payer) payer.gold -= v; else O.gold -= v;
       e.tally = e.tally || {}; e.tally.sold = (e.tally.sold || 0) + 1;
@@ -6198,31 +6197,31 @@
       if (bonus) { if (fromT) town.treasury -= bonus; else if (payer) payer.gold -= bonus; else O.gold -= bonus; }
       e.named = (e.named || []).filter((x) => !nm.includes(x));
       take(w, it, n); p.gold += v + bonus; A.stockAdd(town, it, n); (town.named = town.named || []).push(...nm);
-      text = `${ITEMS[it].name} ${n}개를 팔아 금화 ${v + bonus}닢을 받았다.${bonus ? ` 좋은 것 ${nm.length}개는 이름값으로 ${bonus}닢을 더 받았다.` : ""}`;
+      text = `${ITEMS[it].name} ${n}개를 팔아 금화 ${v + bonus}닢을 받았다.${bonus ? ` 좋은 물건 ${nm.length}개는 이름값으로 ${bonus}닢을 더 받았다.` : ""}`;
       return finish(w, text, 0, 0);
     } else if (id.startsWith("gear:make:")) {
       const gid = id.slice(10), gd = GEAR[gid], L = myPlace(w, p);
       for (const [k, n] of Object.entries(gd.needs)) take(w, k, n);
       const g = gearPut(w, L, gid, p);
-      text = `${jo(gd.name, "을/를")} 손수 만들어 일터에 들였다(${g.name} 솜씨). ${gd.hint}.`;
+      text = `${jo(gd.name, "을/를")} 직접 만들어 일터에 설치했다 (${g.name} 품질). ${gd.hint}.`;
     } else if (id.startsWith("gear:deliver:")) {
       const j = e.gearJobs[+id.slice(13)], n = w.npcs[j.for], gd = GEAR[j.gid];
       for (const [k, c] of Object.entries(gd.needs)) take(w, k, c);
       e.gearJobs.splice(e.gearJobs.indexOf(j), 1); const paid = Math.min(j.price, Math.max(0, n.gold));
       const g = gearBought(w, n, j.gid, p, paid); adjust(n, p.id, 5);
-      text = `${jo(gd.name, "을/를")} 만들어(${g ? g.name : "보통"} 솜씨) ${n.name}의 일터에 들여 주고 금화 ${paid}닢을 받았다.${g && g.id === "master" ? " 걸작이라며 소문이 났다." : ""}`;
+      text = `${jo(gd.name, "을/를")} 만들어(${g ? g.name : "보통"} 품질) ${n.name}의 일터에 설치해 주고 금화 ${paid}닢을 받았다.${g && g.id === "master" ? " 걸작이라며 소문이 났다." : ""}`;
     } else if (id.startsWith("gear:order:")) {
       const gid = id.slice(11), gd = GEAR[gid], mk = makerAt(w, pl, gd.maker);
       p.gold -= gd.price; A.gotPaid(w, mk, gd.price); adjust(mk, p.id, 3);
       (e.gearOrders = e.gearOrders || []).push({ id: gid, town: pl.town, due: w.day + 3, maker: mk.id });
-      text = `${mk.name}에게 ${jo(gd.name, "을/를")} 맞췄다. 사흘 뒤 일터에 들어온다.`;
+      text = `${mk.name}에게 ${gd.name} 제작을 의뢰했다. 사흘 뒤 일터에 도착한다.`;
     } else if (id === "toolfix") {
       const smh = p.job === "blacksmith" ? null : makerAt(w, pl, "blacksmith");
       if (smh) { const v = A.fixAsk(smh); p.gold -= v; A.gotPaid(w, smh, v); smh.fixSold = (smh.fixSold || 0) + 1; }
-      e.wear = 0; text = smh ? `${jo(smh.name, "이/가")} 연장을 벼려 주었다. 날이 다시 선다.` : "숫돌에 연장 날을 다시 세웠다.";
-    } else if (id === "sharpen") { p.gold -= 10; e.sharp = true; text = "대장장이가 무기를 날카롭게 벼려 주었다."; }
-    else if (id === "meal") { const tm = A.tavernOffer(w, town.id, p); if (!tm) return { text: "오늘은 밥을 사 먹을 수 없다." }; const pr = A.tavernServe(w, tm.cook, p, tm.price); if (pr === "refuse") return { text: `${tm.cook.name}${jo(tm.cook.name, "이/가").slice(tm.cook.name.length)} 돈이 없으면 밥을 줄 수 없다고 했다.` }; if (pr !== "paid") log(w, pr === "free" ? `${tm.cook.name}${jo(tm.cook.name, "이/가").slice(tm.cook.name.length)} 오늘은 그냥 먹으라고 했다.` : `${tm.cook.name}에게 밥값 ${tm.price}닢을 외상으로 달았다. 열흘 안에 갚는다.`); A.ateMeal(w, p, hour(w)); p.hunger = 0; const sg = tm.cook.sig; p.energy = Math.min(100, p.energy + (sg ? 40 : 30)); text = sg ? `${tm.cook.name}네 이름난 ${jo(sg.dish, "으로/로")} 배를 채웠다.` : `${tm.cook.name}이 지은 따끈한 스튜와 빵으로 배를 채웠다.`; }
-    else if (id === "cook") { take(w, "meat", 2); p.gold -= 2; give(w, "meal", 1, "여관에 요리 맡기기", town.name); text = "주인장이 고기 스튜를 끓여 주었다."; }
+      e.wear = 0; text = smh ? `${jo(smh.name, "이/가")} 도구를 수리해 주었다.` : "숫돌로 도구를 수리했다.";
+    } else if (id === "sharpen") { p.gold -= 10; e.sharp = true; text = "대장장이가 무기를 날카롭게 갈아 주었다."; }
+    else if (id === "meal") { const tm = A.tavernOffer(w, town.id, p); if (!tm) return { text: "오늘은 밥을 사 먹을 수 없다." }; const pr = A.tavernServe(w, tm.cook, p, tm.price); if (pr === "refuse") return { text: `${tm.cook.name}${jo(tm.cook.name, "이/가").slice(tm.cook.name.length)} 돈이 없으면 밥을 줄 수 없다고 했다.` }; if (pr !== "paid") log(w, pr === "free" ? `${tm.cook.name}${jo(tm.cook.name, "이/가").slice(tm.cook.name.length)} 오늘은 그냥 먹으라고 했다.` : `${tm.cook.name}에게 밥값 ${tm.price}닢을 외상으로 달았다. 열흘 안에 갚는다.`); A.ateMeal(w, p, hour(w)); p.hunger = 0; const sg = tm.cook.sig; p.energy = Math.min(100, p.energy + (sg ? 40 : 30)); text = sg ? `${tm.cook.name}네 유명한 ${jo(sg.dish, "으로/로")} 배를 채웠다.` : `${jo(tm.cook.name, "이/가")} 만든 따끈한 스튜와 빵으로 배를 채웠다.`; }
+    else if (id === "cook") { take(w, "meat", 2); p.gold -= 2; give(w, "meal", 1, "주점에서 요리 주문", town.name); text = "주인장이 고기 스튜를 끓여 주었다."; }
     else if (id === "prices") { p.gold -= 2; text = hearPrices(w, pl.town); }
     else if (id === "drink") {
       p.gold -= 2; A.lift(p, 0.14);
@@ -6256,12 +6255,12 @@
     }
     else if (id.startsWith("t_staff:")) {
       const sid = id.slice(8), st = (root.STAFF_TIERS || []).find((s) => s.id === sid);
-      if (!st || p.gold < st.price || (st.needGem && (e.inv.gem || 0) < st.needGem)) text = "재료나 금화가 모자라다.";
+      if (!st || p.gold < st.price || (st.needGem && (e.inv.gem || 0) < st.needGem)) text = "재료나 금화가 부족하다.";
       else {
         p.gold -= st.price;
         if (st.needGem) take(w, "gem", st.needGem);
-        give(w, st.id, 1, "마탑에서 지팡이 맞춤");
-        text = `${st.name}를 손에 넣었다! 이제 ${st.tier}계층 마법까지 시전할 수 있다.`;
+        give(w, st.id, 1, "마탑에서 지팡이 제작");
+        text = `${jo(st.name, "을/를")} 획득했다! 이제 ${st.tier}계층 마법까지 시전할 수 있다.`;
       }
     }
     else if (id === "t_help" || id === "t_learn" || id === "t_join") {
@@ -6271,13 +6270,13 @@
       if (id === "t_help") {
         const g = Math.round((p.job === "mage" ? 4 : 2) + w.rng.next() * (p.job === "mage" ? 5 : 3)); p.gold += g;
         if (e.pupil && p.towerApprentice === el) e.pupil.research = (e.pupil.research || 0) + 1; // 수습: 연구를 거든 횟수
-        if (A.knows(p, k)) { A.addXp(p, k, 3); text = `${L ? jo(lord, "과/와") : E.tower + "의 마법사들과"} ${E.name}의 흐름을 재고 적었다. ${E.name} 마법이 손에 조금 더 익었다. 품삯 금화 ${g}닢.`; }
-        else { tw[el] = (tw[el] || 0) + 1; text = tw[el] >= 2 ? `마력 재는 일을 거들었다 (금화 ${g}). ${jo(lord, "이/가")} 고개를 끄덕였다. “이제 기초는 가르쳐 줄 수 있겠어요.”` : `${L ? lord + "의 " : ""}마력 재는 일을 거들었다. 물병을 나르고 숫자를 받아 적었다. 품삯 금화 ${g}닢.`; }
+        if (A.knows(p, k)) { A.addXp(p, k, 3); text = `${L ? jo(lord, "과/와") : E.tower + "의 마법사들과"} ${E.name}의 흐름을 측정해 기록했다. ${E.name} 마법 숙련도가 조금 올랐다. 보수 금화 ${g}닢.`; }
+        else { tw[el] = (tw[el] || 0) + 1; text = tw[el] >= 2 ? `마력 측정을 도왔다 (금화 ${g}). ${jo(lord, "이/가")} 고개를 끄덕였다. “이제 기초는 가르쳐 줄 수 있겠어요.”` : `${L ? lord + "의 " : ""}마력 측정을 도왔다. 물병을 나르고 숫자를 받아 적었다. 보수 금화 ${g}닢.`; }
       } else if (id === "t_learn") {
         if ((tw[el] || 0) < 2) p.gold -= 40;
         A.learn(p, k, "tower"); ensureSpell(w); e.spell = el;
         w.record("learn", `${jo(p.name, "이/가")} ${E.tower}에서 ${E.name} 마법을 배웠다`, { actor: p.id, town: pl.town, imp: 2, wr: 0.2 });
-        text = `${L ? lord + "에게서 " : E.tower + "에서 "}${E.name} 마법의 기초를 익혔다. 가방의 ‘주문’으로 부린다. 싸움에서는 특기 ‘${E.special}’.`;
+        text = `${L ? lord + "에게서 " : E.tower + "에서 "}${E.name} 마법의 기초를 익혔다. ‘마법’ 창에서 장착해 쓴다. 전투에서는 특기 ‘${E.special}’.`;
       } else {
         const from = p.job, old = JOBS[from].name; A.setJob(p, "mage"); p.tower = el;
         w.record("career", `${jo(old, "이었던/였던")} ${jo(p.name, "이/가")} ${E.tower}의 마법사가 되었다`, { actor: p.id, town: pl.town, imp: 4, wr: 0.4, data: { from, to: "mage", tower: el } });
@@ -6292,14 +6291,14 @@
       const kind = A.ownKind(p.job), fl = kind && A.freeLease(w, pl.town, kind);
       const hh = A.hireOfHand(w, p.id), boss0 = hh && w.npcs[hh.boss];
       if (fl && A.takeLease(w, p, fl)) {
-        text = `${w.towns[pl.town].name}에서 ${jo(A.LEASE_NAME[kind], "을/를")} 빌렸다. 첫 세 ${fl.rent}닢을 금고에 냈다.`;
-        if (hh) { A.unhire(w, hh, null); w.record("hand_out", `${boss0 ? boss0.name : "남"}의 일터에서 일하던 ${jo(p.name, "이/가")} 제 ${jo(A.LEASE_NAME[kind], "을/를")} 얻었다`, { actor: p.id, target: boss0 ? boss0.id : null, town: pl.town, imp: 3, wr: 0.3, cause: hh.ev ?? null, data: { asset: fl.id, from: hh.asset } }); text += " 일손 일은 그만두었다."; }
+        text = `${w.towns[pl.town].name}에서 ${jo(A.LEASE_NAME[kind], "을/를")} 빌렸다. 첫 임대료 ${fl.rent}닢을 금고에 냈다.`;
+        if (hh) { A.unhire(w, hh, null); w.record("hand_out", `${boss0 ? boss0.name : "남"}의 일터에서 일하던 ${jo(p.name, "이/가")} 자기 ${jo(A.LEASE_NAME[kind], "을/를")} 얻었다`, { actor: p.id, target: boss0 ? boss0.id : null, town: pl.town, imp: 3, wr: 0.3, cause: hh.ev ?? null, data: { asset: fl.id, from: hh.asset } }); text += " 일꾼 일은 그만두었다."; }
       }
       else text = "일터를 빌릴 수 없다.";
     }
     else if (id === "land:buy") {
       const myL = A.leaseOf(w, p), kind = A.ownKind(p.job), a = myL ? (myL.lessor === "town" ? myL : null) : kind ? A.freeLease(w, pl.town, kind) : null, pr = a ? A.landPrice(w, a) : 0;
-      if (a && A.buyFromTown(w, p, a)) { text = `${w.towns[a.town].name}의 ${jo(A.LEASE_NAME[a.kind], "을/를")} 금화 ${pr}닢에 샀다. 이제 세를 내지 않는다.`; const hh = A.hireOfHand(w, p.id); if (hh) A.unhire(w, hh, null); }
+      if (a && A.buyFromTown(w, p, a)) { text = `${w.towns[a.town].name}의 ${jo(A.LEASE_NAME[a.kind], "을/를")} 금화 ${pr}닢에 샀다. 이제 임대료를 내지 않는다.`; const hh = A.hireOfHand(w, p.id); if (hh) A.unhire(w, hh, null); }
       else text = "살 수 없다.";
     }
     else if (id === "land:sell") {
@@ -6309,8 +6308,8 @@
     }
     else if (id === "land:rent") {
       const a = A.landsOf(w, p).find((x) => x.lessor === null), tn = a && A.landTenant(w, a, p.id);
-      if (a && tn && A.rentOut(w, a, tn)) text = `${jo(A.LEASE_NAME[a.kind], "을/를")} ${tn.name}에게 세 놓았다. 철마다 ${a.rent}닢이 들어온다.`;
-      else text = "세 들 사람이 없다.";
+      if (a && tn && A.rentOut(w, a, tn)) text = `${jo(A.LEASE_NAME[a.kind], "을/를")} ${tn.name}에게 임대했다. 계절마다 ${a.rent}닢이 들어온다.`;
+      else text = "빌릴 사람이 없다.";
     }
     else if (id === "lease:end") {
       const myL = A.leaseOf(w, p);
@@ -6321,7 +6320,7 @@
     else if (id === "debt:borrow") {
       const kind = A.ownKind(p.job), amt = kind ? A.rentAsk(w, p.town, kind) * 3 : 20;
       const d = A.borrow(w, p, amt, "길드에서 빌림");
-      text = d ? `마을 금고에서 금화 ${amt}닢을 빌렸다. 갚을 날은 ${d.due}일.` : "금고에서 빌릴 수 없다.";
+      text = d ? `마을 금고에서 금화 ${amt}닢을 빌렸다. 상환일은 ${d.due}일이다.` : "금고에서 빌릴 수 없다.";
     }
     else if (id === "debt:repay") {
       const myD = A.debtOf(w, p);
@@ -6335,13 +6334,13 @@
     else if (id === "supply:take") {
       const c = w.towns[pl.town].crate, what = A.cargoText(c.goods), m = root.Story.addMission(w, { type: "supply", crate: c, what, town: pl.town, due: w.day + 3, reward: c.fee });
       if (!m) return { text: "맡은 일이 너무 많다." };
-      delete w.towns[pl.town].crate; e.nav = m.id; text = `${jo(what, "을/를")} 짊어졌다.`;
+      delete w.towns[pl.town].crate; e.nav = m.id; text = `${jo(what, "을/를")} 챙겼다.`;
     }
     else if (id === "supply:drop") text = root.Story.dropSupply(w);
-    else if (id.startsWith("army:")) { const k = id.slice(5), r = A.armyBuy(w, pl.kind === "camp" ? "camp" : natSide(w), k, e.inv[k]); take(w, k, r.n); p.gold += r.gold; text = `${ITEMS[k].name} ${r.n}개를 넘기고 금화 ${r.gold}닢을 받았다.`; }
+    else if (id.startsWith("army:")) { const k = id.slice(5), r = A.armyBuy(w, pl.kind === "camp" ? "camp" : natSide(w), k, e.inv[k]); take(w, k, r.n); p.gold += r.gold; text = `${ITEMS[k].name} ${r.n}개를 납품하고 금화 ${r.gold}닢을 받았다.`; }
     else if (id === "skirmish" || id === "frontline" || id === "defend" || id === "assault" || id === "lord") { const r = startFight(w, id); return r.ok ? { text: r.text, fight: true } : { text: r.text }; }
     else if (id === "enlist") { enlist(p, w); syncPos(w); text = "전선으로 떠났다."; return finish(w, text, 0, 0); }
-    else if (id === "patch") { take(w, "fiber", 2); p.wear = 2; p.dress = A.dressBy(p); text = "해진 자리를 기웠다."; }
+    else if (id === "patch") { take(w, "fiber", 2); p.wear = 2; p.dress = A.dressBy(p); text = "해진 옷을 수선했다."; }
     else if (id === "nap") return finish(w, nap(w), 0, 0);
     else if (id === "rest") { p.energy = Math.min(100, p.energy + 12); p.health = Math.min(10, p.health + 0.5); p.mood = (p.mood ?? A.moodBase(p)) * 0.95 + A.moodBase(p) * 0.05; text = "한숨 돌렸다."; }
     else if (id === "family") {
@@ -6422,33 +6421,33 @@
     if (!n.alive) return "";
     const I = A.illOf(n), out = [];
     if (I) out.push(I.hurt ? "다쳐서 쉬는 중" : `${jo(I.name, "으로/로")} 앓는 중`);
-    if (n.retired) out.push(`${w.ago(n.retired)} 일을 놓았다`);
+    if (n.retired) out.push(`${w.ago(n.retired)} 은퇴했다`);
     if (n.grief && w.npcs[n.grief.of]) out.push(`${jo(w.npcs[n.grief.of].name, "을/를")} 잃고 상중`);
     return out.join(" · ");
   }
-  const riteWhy = (w, a) => { const R = (w.rites || []).find((x) => x.id === a.rite); return !R ? "다니러" : R.kind === "wedding" ? "혼례 보러" : `${w.npcs[R.a].name}의 장례에`; };
+  const riteWhy = (w, a) => { const R = (w.rites || []).find((x) => x.id === a.rite); return !R ? "방문 중" : R.kind === "wedding" ? "혼례 보러" : `${w.npcs[R.a].name}의 장례에`; };
   function activity(w, n) {
-    if (n.away && w.towns[n.away.at]) { const home = w.towns[n.town].name, a = n.away, hn = a.host !== undefined && w.npcs[a.host] ? w.npcs[a.host].name : ""; return `${home}에서 온 손님 · ${{ see: hn ? jo(hn, "을/를") + " 보러" : "다니러", shop: "장 보러", heal: "몸 고치러", tour: "구경하러", refuge: "피난", care: "다친 이를 돌보러", rite: riteWhy(w, a) }[a.why] || "다니러"}`; }
+    if (n.away && w.towns[n.away.at]) { const home = w.towns[n.town].name, a = n.away, hn = a.host !== undefined && w.npcs[a.host] ? w.npcs[a.host].name : ""; return `${home}에서 온 손님 · ${{ see: hn ? jo(hn, "을/를") + " 보러" : "방문 중", shop: "장 보러", heal: "치료받으러", tour: "구경하러", refuge: "피난", care: "다친 사람을 돌보러", rite: riteWhy(w, a) }[a.why] || "방문 중"}`; }
     if (n.going && !n.trip) return "마차 기다리는 중";
     if (sellingAt(w, n) >= 0) return "장날 노점을 보는 중";
     const towerEl = n.towerLord || n.towerApprentice;
     if (towerEl && !n.trip && !n.away && !n.at_war && !(n.jail > 0) && !(n.life && n.life.day === w.day && n.life.act === "rite")) { // 탑주·수습 마법사
       const k = walkers.get(n.id), h = hour(w), bd = towerOf(towerEl), who = n.towerLord ? "탑주" : "수습", LL = lordLandOf(towerEl);
       const C = MT(w).cup, cupDay = C && C.day === w.day && h >= 9 && h < 17 && n.towerLord;
-      const what = cupDay ? (C.ents && C.ents.some((x) => x.id === n.id) && !C.done ? "학회 대련에 나옴" : "학회 구경 중") : A.asleep(w, n) ? "탑에서 자는 중" : k && k.inside && bd ? `${floorName(bd, k.f || 0) || "탑"}에서 ${w.war.active ? "결계 치는" : n.towerLord ? "연구" : "거드는"} 중` : n.towerApprentice && fieldOut(w, n) ? (k && k.path && k.path.length ? "표본 채집하러 가는 중" : `${LL.name}에서 표본 채집`) : "탑으로 돌아가는 중";
+      const what = cupDay ? (C.ents && C.ents.some((x) => x.id === n.id) && !C.done ? "학회 대련에 나옴" : "학회 구경 중") : A.asleep(w, n) ? "탑에서 자는 중" : k && k.inside && bd ? `${floorName(bd, k.f || 0) || "탑"}에서 ${w.war.active ? "결계 치는" : n.towerLord ? "연구" : "연구 돕는"} 중` : n.towerApprentice && fieldOut(w, n) ? (k && k.path && k.path.length ? "표본 채집하러 가는 중" : `${LL.name}에서 표본 채집`) : "탑으로 돌아가는 중";
       return `${who} · ${what}`;
     }
     { const L = n.life && n.life.day === w.day ? n.life : null, I = A.illOf(n);
       if (I && !n.trip && (!L || ["rest", "sleep"].includes(L.act))) return I.hurt ? "다쳐서 쉬는 중" : `${jo(I.name, "으로/로")} 앓는 중`;
       if (L && L.act === "rite") { const R = (w.rites || []).find((x) => x.id === L.rite); if (R) return R.kind === "wedding" ? ([R.a, R.b].includes(n.id) ? `${jo(w.npcs[n.id === R.a ? R.b : R.a].name, "과/와")} 혼례 올리는 중` : `${jo(w.npcs[R.a].name, "과/와")} ${w.npcs[R.b].name}의 혼례에`) : `${w.npcs[R.a].name}의 장례에`; }
-      if (L && L.act === "help") { const par = w.npcs[L.with]; return `${par ? par.name + " 곁에서 " : ""}${(JOBS[L.job] || {}).name || ""} 일 거드는 중`; } }
+      if (L && L.act === "help") { const par = w.npcs[L.with]; return `${par ? par.name + " 곁에서 " : ""}${(JOBS[L.job] || {}).name || ""} 일 돕는 중`; } }
     const di = dailyIntentActive(w, n);
     if (di) return INTENT_LABEL[di];
     const k = walkers.get(n.id);
     if (!k) return n.at_war ? "전선" : "어딘가";
     if (n.jail > 0) return "감옥";
     const tr = n.trip && (w.trips || []).find((x) => x.id === n.trip);
-    if (tr) { const to = w.towns[tr.to].name, wait = w.day * 1440 + w.clock < tr.t0; return tr.by !== n.id ? `${jo(to, "으로/로")} 마차 타고 가는 중` : wait ? `${jo(to, "으로/로")} 떠날 채비 중` : tr.kind === "goods" ? `${jo(to, "으로/로")} 짐 나르는 중` : tr.kind === "walk" ? `${jo(to, "으로/로")} 걸어가는 중` : `${jo(to, "으로/로")} 마차 모는 중`; }
+    if (tr) { const to = w.towns[tr.to].name, wait = w.day * 1440 + w.clock < tr.t0; return tr.by !== n.id ? `${jo(to, "으로/로")} 마차 타고 가는 중` : wait ? `${jo(to, "으로/로")} 떠날 준비 중` : tr.kind === "goods" ? `${jo(to, "으로/로")} 짐 나르는 중` : tr.kind === "walk" ? `${jo(to, "으로/로")} 걸어가는 중` : `${jo(to, "으로/로")} 마차 모는 중`; }
     const L = n.life && n.life.day === w.day ? n.life : null;
     if (L) {
       const where = { tavern: "주점에서 ", market: "시장에서 ", temple: "신전에서 ", meadow: "들판에서 ", river: "냇가에서 ", hill: "언덕에서 ", square: "광장에서 ", house: "집에서 " }[L.place] || "";
@@ -6457,7 +6456,7 @@
       const together = fw && fw.alive && (fw.controller === "player" ? L.appt !== undefined : FL && FL.with === n.id && FL.place === L.place && FL.act === L.act);
       const withN = together ? ` (${jo(fw.name, "과/와")})` : "";
       if (k.path && k.path.length && L.act !== "sleep") return { work: "일하러 가는 중", meal: "밥 먹으러 가는 중", play: "놀러 가는 중", social: "만나러 가는 중", shop: "장 보러 가는 중", pray: "기도하러 가는 중" }[L.act] || "걷는 중";
-      if (L.act === "work" && n.job === "guard" && A.nightWatch(w, n)) return "밤길 도는 중";
+      if (L.act === "work" && n.job === "guard" && A.nightWatch(w, n)) return "야간 순찰 중";
       if (L.act === "work") return `${(JOBS[n.job] || {}).name || ""} 일하는 중`;
       if (L.feast) return `광장에서 ${A.LIFE_LABEL_FEAST}`;
       return (L.act === "meal" || L.act === "social" || L.act === "play" ? where : "") + A.LIFE_LABEL[L.act] + withN;
@@ -6488,7 +6487,7 @@
    * 새 아이템은 정의에 source: ["…"]를 주면 그 문장이 맨 앞에 붙는다. */
   const FORAGE_SRC = {
     apple: "사과나무에서 딴다 (여름·가을)", berry: "덤불에서 딴다 (봄·여름)", herb: "숲의 약초를 딴다 (겨울 제외)", mushroom: "숲의 버섯을 딴다 (겨울 제외)",
-    flower: "들판의 들꽃을 딴다 (겨울 제외)", branch: "나무 밑에서 줍는다 (맨손, 같은 나무는 2일 뒤 다시)", stone: "바위 둘레에서 줍는다 (맨손, 다음 날 다시)",
+    flower: "들판의 들꽃을 딴다 (겨울 제외)", branch: "나무 밑에서 줍는다 (맨손, 같은 나무는 2일 뒤 다시)", stone: "바위 주변에서 줍는다 (맨손, 다음 날 다시)",
     fiber: "마을 밖 풀밭이나 덤불에서 뜯는다 (맨손)", wood: "도끼로 나무를 벤다",
   };
   const ANIMAL_ZONE = { rabbit: "들판", deer: "들판·숲", boar: "숲", wolf: "북쪽 황무지·숲, 밤", chicken: "공동 우리 (잡으면 범죄)", sheep: "공동 우리 (잡으면 범죄)", cow: "공동 우리 (잡으면 범죄)", pig: "공동 우리 (잡으면 범죄)" };
@@ -6513,7 +6512,7 @@
   function itemDesc(w, id) {
     const it = ITEMS[id] || {}, us = usesOf(id).slice(0, 2).map((o) => ITEMS[o].name);
     const S = (A.SOURCES || {})[id] || {}, maker = A.CONTENT.works.find((x) => x.gives && x.gives[id] && A.JOBS[x.job]);
-    const from = S.by && S.by.includes("@seasonal") ? "밭에서 거둔 것." : S.ranch ? "목장에서 나온 것." : S.by && S.by.includes("adventurer") ? "모험가가 들에서 구해 온 것." : S.by && S.by.includes("builder") ? "목수가 해 온 것." : S.out ? "바깥 상단이 들여오는 것." : maker ? `${A.JOBS[maker.job].name}의 손에서 나온 것.` : `${it.name || id}.`;
+    const from = S.by && S.by.includes("@seasonal") ? "밭에서 수확한 작물." : S.ranch ? "목장에서 생산한 물건." : S.by && S.by.includes("adventurer") ? "모험가가 들에서 구해 온 물건." : S.by && S.by.includes("builder") ? "목수가 구해 온 물건." : S.out ? "바깥 상단이 들여오는 물건." : maker ? `${jo(A.JOBS[maker.job].name, "이/가")} 만든 물건.` : `${it.name || id}.`;
     const what = it.hint ? it.hint.replace(/[.。]?$/, ".") : from;
     const use = us.length ? `${us.length > 1 ? `${jo(us[0], "이나/나")} ${us[1]}` : us[0]}의 재료로 쓰인다.` : "";
     return [what, use].filter(Boolean);

@@ -693,7 +693,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 .irow { display: grid; grid-template-columns: 28px 80px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 8px; border-bottom: 2px dashed #c9b48e; }
 .irow canvas { width: 16px !important; height: 16px !important; }
 .irow b { font-weight: 700; }
-.traits2 { display: grid; grid-template-columns: 56px 1fr; gap: 8px 10px; align-items: center; padding: 0 8px; }
+.traits2 { display: grid; grid-template-columns: max-content 1fr; gap: 8px 10px; align-items: center; padding: 0 8px; }
 .segs { display: flex; gap: 3px; }
 .segs i { width: 18px; height: 14px; background: #dccaa2; border: 2px solid #8a6a48; }
 .badge2 { width: 58px; height: 60px; display: grid; place-items: center; background: url(ui/badge.png) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
@@ -1480,7 +1480,7 @@ html, body, .game { touch-action: manipulation; }
 })();</script>
 
 <div class="game" id="game">
-  <canvas id="world" tabindex="0" aria-label="탄드렐 세계. 땅을 오른쪽 클릭하면 걷고, 사람이나 물건을 오른쪽 클릭하면 말을 걸거나 들어가거나 쓴다. 적을 오른쪽 클릭하면 공격. Q·W·E는 마법, 왼쪽 클릭으로 쏜다"></canvas>
+  <canvas id="world" tabindex="0" aria-label="탄드렐 세계. 땅을 오른쪽 클릭하면 이동, 사람이나 물건을 오른쪽 클릭하면 대화·입장·사용, 적을 오른쪽 클릭하면 공격. Q·W·E로 마법을 고르고 왼쪽 클릭으로 시전"></canvas>
   <div class="tl">
     <div class="bl" id="bl"></div>
     <div class="frame quests"><div class="title"><span>미션</span><button class="toggle" type="button" data-open="missions">전체</button></div><div class="body" id="questBody"></div></div>
@@ -1489,7 +1489,7 @@ html, body, .game { touch-action: manipulation; }
   <div class="tr">
     <div class="almanac"><div class="date" id="date"></div><div class="wx" id="wx" aria-hidden="true"></div><span class="time num" id="clock">06:00</span><canvas id="clockc" width="60" height="60" aria-hidden="true"></canvas><span class="coin num" id="coin"></span></div>
     <div class="frame mini"><div class="title"><span id="where">탄드렐</span><button class="toggle" type="button" data-open="map" aria-label="전체 지도">⤢</button></div><canvas id="minimap" aria-label="미니맵. 누르면 전체 지도"></canvas></div>
-    <div class="frame here"><div class="title"><span id="hereTitle">이곳의 사람들</span><button class="toggle" type="button" id="hereToggle" aria-expanded="true">접기</button></div><div class="body" id="hereBody"></div></div>
+    <div class="frame here"><div class="title"><span id="hereTitle">주변 인물</span><button class="toggle" type="button" id="hereToggle" aria-expanded="true">접기</button></div><div class="body" id="hereBody"></div></div>
   </div>
   <div class="handname" id="handname"></div>
   <div class="frame hotbar" id="hotbar" role="toolbar" aria-label="단축바"></div>
