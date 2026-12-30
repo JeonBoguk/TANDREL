@@ -1,0 +1,17 @@
+X:1
+T:실바렌 장례
+C:실바렌 주제
+M:6/8
+L:1/8
+Q:3/8=40
+K:Glyd
+V:1 name=플루트
+%%MIDI program 플루트
+%%MIDI control 7 90
+d3 B3 | d3 e3 | A3- A3- | A3 B3 | d3 e3 | g3 e3 | d3- d3- | d3 z3 |
+c3 A3 | B3 G3 | E3 G3 | A3 B3 | d3 B3 | A3 E3 | G3- G3- | G3 z3 |
+V:2 name=하프
+%%MIDI program 하프
+%%MIDI control 7 60
+G,3- G,3 | z6 | A,3- A,3 | z6 | E,3- E,3 | z6 | D,3- D,3 | z6 |
+A,3- A,3 | G,3- G,3 | E,3- E,3 | A,3- A,3 | G,3- G,3 | A,3- A,3 | G,3- G,3 | z6 |

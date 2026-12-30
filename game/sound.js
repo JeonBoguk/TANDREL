@@ -31,7 +31,7 @@
     title: [72, 16, 4], field: [66, 16, 4], battle: [152, 16, 4], lord: [138, 16, 4], realm: [56, 16, 4],
     tandrel_town: [112, 16, 4], tandrel_night: [112, 16, 4], tandrel_new: [96, 16, 4], tandrel_feast: [132, 16, 4], tandrel_funeral: [60, 16, 4],
     iron_town: [92, 16, 4], iron_night: [92, 16, 4], iron_new: [80, 16, 4], iron_feast: [120, 16, 4], iron_funeral: [54, 16, 4],
-    silva_town: [108, 16, 3], silva_night: [108, 16, 3], silva_new: [92, 16, 3], silva_feast: [150, 16, 3], silva_funeral: [66, 16, 3],
+    silva_town: [60, 16, 2], silva_night: [60, 16, 2], silva_new: [52, 16, 2], silva_feast: [84, 16, 2], silva_funeral: [40, 16, 2],   /* 6/8: 점4분음표가 한 박 */
   };
   /* 게임에 넣은 곡. 지금은 비어 있다: 악보에서 뽑은 소리는 들어 볼 파일로만 두고, Flow Music 곡을 audio/bgm에 넣으면 여기에 이름을 적는다 */
   const READY = new Set([]);
@@ -159,13 +159,13 @@
   }
   const isDark = (w) => w.clock >= 780;   /* 저녁 7시부터 아침 6시까지 */
   const STRIDE = [1.29, 1.46];   /* 한 발에 걷는 칸: 그림의 발 딛는 때와 맞춘다 (render.js walkP) */
-  const was = { w: null }; let walked = 0, look = 0;
+  const was = { w: null }; let walked = 0, look = 0, near = null;
   /** 장면마다 한 번: 발소리 · 문 · 동전 · 음악 자리. title = 메인 화면, walking = 걷는 중, run = 뛰는 중, talking = 대화 중 */
   function frame(w, { dt = 0, title = false, walking = false, run = false, talking = false } = {}) {
     if (!AC || !w) return;
     const G = root.Game, p = w.player, P = w.ppos;
     if (talking !== talk) { talk = talking; level(); }
-    look -= dt; if (look <= 0) { look = 0.5; music(title ? "title" : whereOf(w, G), !title && isDark(w)); }
+    look -= dt; if (look <= 0) { look = 0.5; const q = title ? "title" : whereOf(w, G); if (q === near || q === "fight" || q === "lord") music(q, !title && isDark(w)); near = q; }   /* 마을 어귀를 오갈 때 곡이 뒤바뀌지 않게 두 번 같아야 바꾼다. 싸움은 곧바로 */
     if (title || !p || !p.alive || !P) { was.w = null; return; }
     const bd = G.insideBuilding(w), id = bd ? bd.id : -1, gold = Math.floor(p.gold);
     if (was.w === w && was.p === p) {

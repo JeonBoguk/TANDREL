@@ -1,0 +1,17 @@
+X:1
+T:실바렌 마을 밤
+C:실바렌 주제
+M:6/8
+L:1/8
+Q:3/8=60
+K:Glyd
+V:1 name=플루트
+%%MIDI program 플루트
+%%MIDI control 7 65
+d2B d2e | A3- A2B | d2e g2e | d3- d3 | c2A B2G | E2G A2B | d2B A2E | G3- G3 |
+z6 | z6 | z6 | z6 | z6 | z6 | z6 | z6 |
+V:2 name=하프
+%%MIDI program 하프
+%%MIDI control 7 80
+G,3 D3 | A,3 E3 | E,3 G,3 | D,3 A,3 | A,3 G,3 | E,3 A,3 | G,3 A,3 | G,3 D3 |
+G,3 D3 | A,3 E3 | E,3 G,3 | D,3 A,3 | A,3 G,3 | E,3 A,3 | G,3 A,3 | G,3 D3 |

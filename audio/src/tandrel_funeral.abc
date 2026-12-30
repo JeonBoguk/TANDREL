@@ -1,0 +1,16 @@
+X:1
+T:탄드렐 장례
+C:탄드렐 주제
+M:4/4
+L:1/8
+Q:1/4=60
+K:Dm
+V:1 name=첼로
+%%MIDI program 첼로
+D,4 A,4 | D6 C2 | B,4 A,4 | F,4 E,4 | D,4 F,4 | A,4 C4 | B,8 | A,8 |
+D4 F4 | E4 D4 | C4 A,4 | B,4 ^C4 | D4 A,4 | F,4 E,4 | D,8- | D,4 z4 |
+V:2 name=현악
+%%MIDI program 현악
+%%MIDI control 7 45
+z8 | z8 | z8 | z8 | z8 | z8 | z8 | z8 |
+[D,A,]8 | [A,,E,]8 | [F,,C,]8 | [G,,D,]4 [A,,E,]4 | [D,A,]8 | [B,,F,]4 [A,,E,]4 | [D,,A,,D,]8- | [D,,A,,D,]4 z4 |

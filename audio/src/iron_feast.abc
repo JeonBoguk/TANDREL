@@ -1,0 +1,28 @@
+X:1
+T:철산 잔치
+C:철산 주제
+M:4/4
+L:1/8
+Q:1/4=120
+K:Edor
+V:1 name=금관
+%%MIDI program 금관
+%%MIDI control 7 90
+E2EE BBBA | G2FG E4 | E2EE B2c2 | d2dc B4 | d2dd c2A2 | B2G2 F2E2 | EFGA F2D2 | E2E2 E4 |
+E2EE B3A | G2F2 E4 | E2EE B2c2 | d4 B4 | d2dd c2A2 | B2G2 F2E2 | E2G2 F2D2 | E8 |
+V:2 name=피리
+%%MIDI program 피리
+%%MIDI control 7 80
+z8 | z8 | z8 | z8 | z8 | z8 | z8 | z8 |
+eege bbab | gbfa e4 | eegb c'2c'b | d'c'd'e' b4 | d'd'd'b c'c'c'a | bbgb f2e2 | egbg fedf | e2e2 e4 |
+V:3 name=첼로
+%%MIDI program 첼로
+%%MIDI control 7 80
+E,,2E,,E,, E,,2E,,E,, | G,,2G,,G,, E,,2E,,E,, | E,,2E,,E,, A,,2A,,A,, | G,,2G,,G,, G,,2G,,G,, | D,,2D,,D,, A,,2A,,A,, | G,,2G,,G,, E,,2E,,E,, | E,,2E,,E,, D,,2D,,D,, | E,,2E,,E,, E,,2E,,E,, |
+E,,2E,,E,, E,,2E,,E,, | G,,2G,,G,, E,,2E,,E,, | E,,2E,,E,, A,,2A,,A,, | G,,2G,,G,, G,,2G,,G,, | D,,2D,,D,, A,,2A,,A,, | G,,2G,,G,, E,,2E,,E,, | E,,2E,,E,, D,,2D,,D,, | E,,2E,,E,, E,,2E,,E,, |
+V:4 name=타악
+%%MIDI channel 10
+K:C
+%%MIDI control 7 90
+C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 [G^D,,][G^D,,] [G^D,,]2 |
+C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | C,,2 [G^D,,]2 C,,C,, [G^D,,]2 | [C,,G^D,,]2 [C,,G^D,,]2 [C,,G^D,,]4 |

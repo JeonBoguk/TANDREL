@@ -5905,6 +5905,7 @@
       if (fs) {
         const lost = Object.entries(S.FILES).flatMap(([f, [n]]) => Array.from({ length: n }, (_, i) => `sfx/${f}_${i + 1}.mp3`)).concat([...S.READY].map((x) => `bgm/${x}.mp3`)).filter((f) => !fs.existsSync(dir + f)); t.check(!lost.length, lost.length ? `파일이 없다: ${lost.join(", ")}` : "파일이 모두 있다");
         const big = fs.readdirSync(dir + "sfx").filter((f) => fs.statSync(dir + "sfx/" + f).size > 30 * 1024); t.check(!big.length, big.length ? `30KB를 넘는다: ${big.join(", ")}` : "효과음 한 벌은 30KB 안이다");
+        const src = require("path").join(__dirname, "../audio/src/"), off = Object.entries(S.SONGS).filter(([k, [bpm, , n]]) => { if (!fs.existsSync(src + k + ".abc")) return true; const x = fs.readFileSync(src + k + ".abc", "utf8"), [, a, b] = /M:(\d+)\/(\d+)/.exec(x), q = /Q:(\d+)\/(\d+)=(\d+)/.exec(x); return +q[3] !== bpm || (a / b) / (q[1] / q[2]) !== n; }).map((x) => x[0]); t.check(!off.length, off.length ? `악보와 다르다: ${off.join(", ")}` : `곡 ${Object.keys(S.SONGS).length}개의 빠르기와 박자가 악보와 같다`);
       }
       const at = ["title", "field", "fight", "lord", "realm", ...["town", "new", "feast", "funeral"].flatMap((k) => ["asteria", "ironhold", "silvaren"].map((n) => k + ":" + n))], odd = at.filter((x) => !S.SONGS[S.songOf(x)] || !S.SONGS[S.songOf(x, true)]);
       t.check(!odd.length && Object.keys(S.BGM).length === at.length, odd.length ? `곡이 없는 곳: ${odd.join(", ")}` : `곳 ${at.length}가지에 곡이 정해져 있다`);

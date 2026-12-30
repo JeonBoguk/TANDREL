@@ -7,6 +7,7 @@ engine.js ─ Asteria      세계 상태(World)·주민·하루 흐름·사건 �
 content.js ─ (extend)     기본 콘텐츠 팩
 pack-*.js  ─ (extend)     추가 콘텐츠 팩 (pack-jeweler.js = 세공사. pack-greenhill.js = 도토리골 마을과 양봉가는 예시로만 두고 기본으로 불러오지 않는다)
 game.js    ─ Game        타일 지도·이동·충돌·아이템·만들기·농사·사냥·건물 메뉴·범죄·공사·도감·업무 마무리
+sound.js   ─ Sound       소리: 효과음과 음악 틀기, 곳마다의 곡 표 (docs/AUDIO.md)
 sims.js    ─ Sims        업무 조작 화면: 조작 부품(손)과 단계 진행기
 story.js   ─ Story       대화 선택지·미션·신문·에피소드
 play.js    ─ Play        지도 위에서 하는 놀이: 낚시, 잔칫날 겨루기, 공사 (조작·판정·그리기. 게이지는 `drawGauge`, 날씨와 밤 빛깔 위에 그린다)

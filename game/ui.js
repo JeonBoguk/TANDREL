@@ -2773,7 +2773,7 @@ G.onFightEnd = () => renderAll();   /* 어떻게 끝났는지는 log가 이미 �
 G.onCodex = (id) => { const m = mailbox().find((x) => x.codex && !x.read && x.d === W.day); if (m) { if (!m.codex.includes(id)) m.codex.push(id); renderMail(); } else post({ codex: [id], seal: "blue", go: ["codex", id] }); };   /* 하루치 도감은 봉투 하나에 모은다 */
 G.onHurt = () => { if (settings.flash !== 0) view.hurt = 0.35; };
 /* 소리는 sound.js가 낸다. 여기는 이름을 넘기고 휴대폰 떨림만 더한다 */
-const BUZZ = { whoosh: 8, small: 18, medium: 18, large: 18, cast: 8, knock: (v) => 8 + v * 16, nib: 10, bite: [30, 25, 45], hook: 40, drag: 22, creak: 8, leap: 16, slap: 6, snap: [50, 30, 90], stick: (v) => 14 + v * 20, slam: [50, 20, 60], pluck: 10, bow: 18, lift: 26, got: 30, knock: (v) => 10 + v * 16 };
+const BUZZ = { whoosh: 8, small: 18, medium: 18, large: 18, cast: 8, nib: 10, bite: [30, 25, 45], hook: 40, drag: 22, creak: 8, leap: 16, slap: 6, snap: [50, 30, 90], stick: (v) => 14 + v * 20, slam: [50, 20, 60], pluck: 10, bow: 18, lift: 26, got: 30, knock: (v) => 8 + v * 16 };
 function sfx(kind, v = 0.5) {
   const z = BUZZ[kind]; if (z && touchMode && navigator.vibrate) try { navigator.vibrate(typeof z === "function" ? z(v) : z); } catch (e) {}
   Sound.play(kind, { v });
