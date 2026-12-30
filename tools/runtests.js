@@ -1,6 +1,6 @@
 global.window = globalThis;
 const dir = require('path').join(__dirname, '../game/');
-for (const f of ['engine', 'content', 'pack-jeweler', 'pack-magic', 'game', 'sims', 'story', 'play', 'test']) require(dir + f + '.js');
+for (const f of ['engine', 'content', 'pack-jeweler', 'pack-magic', 'game', 'sound', 'sims', 'story', 'play', 'test']) require(dir + f + '.js');
 const A = Asteria;
 let all = 0, ok = 0;
 // 화면 쪽 파일(ui.js·render.js…)은 시험이 불러오지 않는다: 문법만이라도 본다 (한 줄 주석이 줄 나머지를 지워 사이트 전체가 멈춘 적이 있다)

@@ -121,24 +121,13 @@
   const bw = (n) => bsprite(n).width, bh = (n) => BIT[n].length;
   const lerp = (a, b, t) => a + (b - a) * t;
 
-  /* 소리: 짧은 쇳소리 · 나무 소리 · 둔탁한 소리 (WebAudio, 파일 없음). Sims.mute면 소리를 내지 않는다 */
-  let AC = null;
-  function tone(f, d, type = "square", v = 0.07, slide = 0, at = 0) {
-    if (root.Sims && root.Sims.mute) return;
-    try {
-      AC = AC || new (root.AudioContext || root.webkitAudioContext)(); if (AC.state === "suspended") AC.resume();
-      const o = AC.createOscillator(), a = AC.createGain(), t = AC.currentTime + at;
-      o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(f * slide, t + d);
-      a.gain.setValueAtTime(v, t); a.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(a).connect(AC.destination); o.start(t); o.stop(t + d + 0.02);
-    } catch (e) { /* 소리 없이 */ }
-  }
-  const METAL = { anvil: 1, quench: 1, whet: 1, rock: 1, pan: 1 };
+  /* 소리: sound.js의 파일. 일자리마다 내리치는 소리가 다르고, 잘 맞을수록 조금씩 높아진다 */
+  const play = (kind, o) => { if (root.Sound) root.Sound.play(kind, o); };
+  const HIT = { anvil: "anvil", quench: "anvil", whet: "anvil", rock: "pick", tree: "axe", soil: "hoe", pan: "pot", pot: "pot", oven: "pot", mortar: "stone", dough: "thud", candle: "tap" };
   const SOUND = {
-    hit: (kind, k) => METAL[kind] ? (tone(880 + k * 40, 0.09, "square", 0.05), tone(1760 + k * 80, 0.05, "triangle", 0.035)) : (tone(220 + k * 12, 0.08, "triangle", 0.12, 0.7), tone(440 + k * 20, 0.04, "square", 0.025)),
-    miss: () => tone(110, 0.16, "triangle", 0.12, 0.6),
-    tick: () => tone(1320, 0.03, "square", 0.025),
-    done: () => { tone(660, 0.12, "square", 0.04); tone(990, 0.2, "square", 0.04, 0, 0.12); },
-    hiss: () => tone(2400, 0.35, "sawtooth", 0.02, 0.3),
+    hit: (kind, k) => play(HIT[kind] || "knock", { r: (kind === "whet" ? 1.3 : 1) + Math.min(k, 12) * 0.012 }),
+    miss: () => play("dull"), tick: () => play("tick"), done: () => play("got", { v: 1 }), hiss: () => play("hiss"),
+    note: (f) => play("pluck", { v: f }),
   };
 
   /* 일자리 종류: 단계 이름 · 표시 · 업무 이름 · 행동으로 고른다 */
@@ -989,7 +978,7 @@
       const light = (k) => {
         if (!input || fin) return;
         sel = k;
-        if (k === seq[i]) { got++; i++; lit.add(k); tone(pitch(k), 0.25, "triangle", 0.08); B.hit(0.6, xs()[k], B.floor - 30 * P); ctx.prog(got / len); if (i >= len) { fin = true; SOUND.done(); setTimeout(() => ctx.done(1), 600); } }
+        if (k === seq[i]) { got++; i++; lit.add(k); SOUND.note(pitch(k)); B.hit(0.6, xs()[k], B.floor - 30 * P); ctx.prog(got / len); if (i >= len) { fin = true; SOUND.done(); setTimeout(() => ctx.done(1), 600); } }
         else { fin = true; B.miss(); setTimeout(() => ctx.done((got / len) * 0.8), 600); }
       };
       ctx.side((d) => { if (d === "L") sel = (sel + K - 1) % K; if (d === "R") sel = (sel + 1) % K; });
@@ -999,7 +988,7 @@
       return B.loop((dt, t) => {
         const P = B.P, X = xs();
         /* 보여 주기: 차례로 하나씩 켰다 끈다 */
-        if (!input) { const k = Math.floor((t - 0.4) / step), on = t - 0.4 - k * step < step * 0.7; if (k >= len) input = true; else if (k >= 0 && on) { if (flash !== k) { flash = k; tone(pitch(seq[k]), 0.25, "triangle", 0.06); } } else flash = -1; }
+        if (!input) { const k = Math.floor((t - 0.4) / step), on = t - 0.4 - k * step < step * 0.7; if (k >= len) input = true; else if (k >= 0 && on) { if (flash !== k) { flash = k; SOUND.note(pitch(seq[k])); } } else flash = -1; }
         const now = !input && flash >= 0 ? seq[flash] : -1;
         /* 차례 칸 */
         for (let j = 0; j < len; j++) { const x = B.W / 2 + (j - (len - 1) / 2) * 9 * P - 3 * P, y = B.top - 3 * P; B.rect(x, y, 6 * P, 6 * P, j < got ? WHITE : FAINT); B.rect(x + P, y + P, 4 * P, 4 * P, j < got ? HEAT[1] : INK); }

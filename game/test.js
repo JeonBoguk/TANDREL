@@ -5897,6 +5897,22 @@
         q.e.threads = []; S.mindDawn(q.W); const h = q.e.threads.find((y) => y.kind === "mind"); if (!h) { t.check(false, "아무도 묻지 않았다"); continue; } h.day = q.W.day; q.W.episodes = []; S.threadDawn(q.W); const z = q.e.threads.find((y) => y.kind === "mind" && y.q); t.check(z && z.who === x.id && z.q.ops.length === 3, z ? `${x.name}: ${z.q.say} [${z.q.ops.map((o) => o[1]).join(" / ")}]` : "오지 않았다"); if (!z) continue;
         const r = S.THREADS.mind.end(q.W, p, x, z.d, c); t.check(c === "yes" ? held(p, "trust") === -1 && q.last().actor === p.id : !held(p, "trust") && p.mind.trust.s > 0, `${r.say} · ${c === "yes" ? S.natureOf(p).pop().join(": ") : "마음을 다잡는다"}`); }
     } },
+    { id: "sound", name: "소리 (docs/AUDIO.md): 부르는 이름마다 파일이 있고 곳마다 곡이 정해져 있다", run(t) {
+      const S = window.Sound, G = window.Game, w = t.w, fs = typeof require === "function" ? require("fs") : null, dir = fs ? require("path").join(__dirname, "audio/") : "";
+      t.check(S.play("coin") === false && S.frame(w, {}) === undefined, "소리를 열기 전에는 조용히 넘어간다");
+      const kinds = ["tick", "cast", "plop", "thud", "nib", "bite", "hook", "reel", "drag", "drag2", "creak", "leap", "slap", "snap", "stick", "slam", "pluck", "bow", "dull", "mute", "lift", "got", "knock", "coin", "whoosh", "small", "medium", "large", "bell", "roll", "magic", "letter", "page", "open", "close", "pickup", "fall", "axe", "hoe", "no", "tap", "door", "door_shut", "coins", "anvil", "pick", "pot", "stone", "hiss", "step_grass", "step_dirt", "step_stone", "step_wood", "step_snow"];
+      const none = kinds.filter((k) => !S.plan(k, 0.5)); t.check(!none.length, none.length ? `모르는 이름: ${none.join(", ")}` : `부르는 이름 ${kinds.length}가지를 모두 안다`);
+      if (fs) {
+        const lost = Object.entries(S.FILES).flatMap(([f, [n]]) => Array.from({ length: n }, (_, i) => `sfx/${f}_${i + 1}.mp3`)).concat([...S.READY].map((x) => `bgm/${x}.mp3`)).filter((f) => !fs.existsSync(dir + f)); t.check(!lost.length, lost.length ? `파일이 없다: ${lost.join(", ")}` : "파일이 모두 있다");
+        const big = fs.readdirSync(dir + "sfx").filter((f) => fs.statSync(dir + "sfx/" + f).size > 30 * 1024); t.check(!big.length, big.length ? `30KB를 넘는다: ${big.join(", ")}` : "효과음 한 벌은 30KB 안이다");
+      }
+      const at = ["title", "field", "fight", "lord", "realm", ...["town", "new", "feast", "funeral"].flatMap((k) => ["asteria", "ironhold", "silvaren"].map((n) => k + ":" + n))], odd = at.filter((x) => !S.SONGS[S.songOf(x)] || !S.SONGS[S.songOf(x, true)]);
+      t.check(!odd.length && Object.keys(S.BGM).length === at.length, odd.length ? `곡이 없는 곳: ${odd.join(", ")}` : `곳 ${at.length}가지에 곡이 정해져 있다`);
+      t.check(Object.values(S.BGM).every((x) => !x[1] || S.lengthOf(x[0]) === S.lengthOf(x[1])), "밤 곡은 낮 곡과 길이가 같다"); t.check([...S.READY].every((x) => S.SONGS[x]), "트는 곡은 모두 표에 있다");
+      const P = w.ppos, was = { ...P }, towns = Object.values(w.towns).filter((x) => !x.fallen), seen = towns.map((x) => { const q = G.placeOf(x.id, "inn") || G.placeOf(x.id, "market"); if (!q) return null; P.x = q.x + 0.5; P.y = q.y + 0.5; return S.whereOf(w, G); }).filter(Boolean); Object.assign(P, was);
+      t.check(seen.length && seen.every((x) => S.BGM[x]) && new Set(seen.map((x) => x.split(":")[1])).size > 1, `마을마다 그 나라의 곡: ${[...new Set(seen)].join(" · ")}`);
+      const a = S.migrate({ music: 0.5, sfx: 0.8, sound: 0 }), b = S.migrate({ music: 0.5, sfx: 0.8, sound: 1 }); t.check(a.music === 0 && a.sfx === 0 && b.music === 0.5 && b.sfx === 0.8 && !("sound" in a) && !("sound" in b), "예전 소리 끄기는 음악과 효과음 둘 다 0으로 옮긴다");
+    } },
   ];
 
   /** 모든 점검을 돌린다. base: 지금 세계를 저장한 JSON. 끝나면 결과 목록을 돌려준다 */

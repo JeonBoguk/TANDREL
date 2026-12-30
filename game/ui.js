@@ -111,14 +111,15 @@ function loadAuto() { // 옛 자동 저장을 저장 칸 하나로 옮긴다
 }
 // ---- 설정 (이 브라우저에만 저장)
 const SETTINGS_KEY = "asteria.settings.v1";
-let settings = { speed: 1, autosave: 30, uiScale: 1, hints: true, shake: 1, flash: 1, sound: 1, keys: 2, ctlV: 2, stickFixed: 0, clockMap: 0, remind: 1 };   /* keys 2: 마우스(오른쪽 클릭 하나로 걷기 · 하기 · 공격, Q·W·E 마법, 롤 방식), 0: 방향키 + A·S·D 마법, 1: WASD + J·K·L 마법 */
+let settings = { speed: 1, autosave: 30, uiScale: 1, hints: true, shake: 1, flash: 1, music: 0.5, sfx: 0.8, keys: 2, ctlV: 2, stickFixed: 0, clockMap: 0, remind: 1 };   /* keys 2: 마우스(오른쪽 클릭 하나로 걷기 · 하기 · 공격, Q·W·E 마법, 롤 방식), 0: 방향키 + A·S·D 마법, 1: WASD + J·K·L 마법 */
 try { Object.assign(settings, JSON.parse(store.get(SETTINGS_KEY)) || {}); } catch (e) {}
+Sound.migrate(settings);
 if (settings.ctlV !== 2) { settings.keys = 2; settings.ctlV = 2; }   /* 2026-12-08 PC 조작을 마우스 방식으로 (사용자 결정): 예전에 저장한 설정도 한 번 옮긴다. 키보드 방식은 설정에서 다시 고른다 */
 if (!settings.saveV) { if (settings.autosave === 90) settings.autosave = 30; settings.saveV = 1; }   /* 2026-12-23 처음 값을 90초에서 30초로: 예전 처음 값이 적혀 있으면 한 번 옮긴다 */
 const mouseMode = () => settings.keys === 2;
 function saveSettings() { try { store.set(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} applySettings(); }
 function applySettings() { const tab = touchMode && Math.min(innerWidth, innerHeight) >= 600 ? 1.25 : 1;   /* 태블릿: 손가락으로 누를 만하게 판과 글자를 키운다 */
-  document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale * tab)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; G.magicKeys = magicKeyList().map((k) => k.toUpperCase()).join("·"); if (G.placeStick) G.placeStick(); }
+  document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale * tab)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; Sound.set(settings.music, settings.sfx); G.magicKeys = magicKeyList().map((k) => k.toUpperCase()).join("·"); if (G.placeStick) G.placeStick(); }
 window.addEventListener("resize", () => applySettings());
 applySettings();
 function freshWorld(seed, name) { return A.freshWorld(seed, name); }
@@ -171,6 +172,7 @@ function frame(now) {
     }
     if (playing() && !busy()) { const a = G.gearAskNow(W); if (a) { deal = { ...a, v: a.ask + 10, step: "ask" }; path = []; keys.clear(); renderTalk(); } }   /* 주민이 설비를 맞추러 왔다 */
     if (playing() && !busy() && e.ws) { const g = G.wsTakeGame(W); if (g) { thinkT = 0; $("#think").hidden = true; bmenu = { pl: g.pl, pick: "sim", sim: g.wk, result: null, anywhere: true }; path = []; keys.clear(); renderTalk(); } }   /* 일 단계: 미니게임 차례 (손맛은 일터 앞에서) */
+    Sound.frame(W, { dt, title: titleOpen, walking, run: keys.has("run"), talking: !!(session || bmenu) });
     const marks = new Set([...W.episodes.map((x) => x.who), ...e.missions.filter((m) => !m.done).flatMap((m) => [m.to, m.b, m.target, m.tell ? m.mentor : null])].filter((x) => x !== null && x !== undefined));
     const navM = playing() && e.nav ? e.missions.find((m) => m.id === e.nav && !m.done) : null;
     if (e.nav && !navM) e.nav = null; // 끝난 미션의 길 안내는 멈춘다
@@ -276,7 +278,7 @@ const MOVE_WASD = { ...MOVE_ARROWS, a: "left", d: "right", w: "up", s: "down" };
 function rollNow() {
   let dx = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0), dy = (keys.has("down") ? 1 : 0) - (keys.has("up") ? 1 : 0);
   if (mouseMode() && !dx && !dy && view.mouse) { const [wx, wy] = view.toWorld(...view.mouse); dx = wx - W.ppos.x; dy = wy - W.ppos.y; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L; }   /* 마우스 방식: 커서 쪽으로 */
-  G.fightRoll(W, dx, dy);
+  if (G.fightRoll(W, dx, dy)) Sound.play("roll");
 }
 function magicKeyList() { return mouseMode() ? ["q", "w", "e"] : settings.keys === 1 ? ["j", "k", "l"] : ["a", "s", "d"]; }
 const keymap = () => (settings.keys === 1 ? MOVE_WASD : MOVE_ARROWS);
@@ -455,6 +457,7 @@ function padAction() {
 /** 세상 행동 한 번: 몸짓을 보이고, 일이 끝났으면 결과를 알린다 */
 function wsRun(wa) {
   const r = wa.run(); if (!r) return;
+  if (r.mo) Sound.play({ till: "hoe", ham: "knock", crouch: "pickup", read: "page" }[r.mo]);
   if (r.mo && !["none", "walk", "stand", "job"].includes(r.mo)) { view.actMo = r.mo; view.actT = 0.9; }
   if (r.text) toast(r.text, r.done ? "good" : undefined);
   renderHotbar(true); renderHud();
@@ -508,11 +511,11 @@ function useSlot(i, aim) {
   const name = G.spellSlots(W)[i], E = window.MAGIC_EL || {}, key = magicKeyList()[i].toUpperCase();
   if (!name) { toast(`${key} 칸이 비어 있어요. 마법 탭에서 장착해요.`); return; }
   const info = G.spellInfo(name), e = G.ext(W), col = (E[info.el] || {}).color || "#a87ce8";
-  if (G.fight && !G.fight.done) { const r = G.fightSpecial(W, i, aim || null); if (r) { view.castT = 0.45; view.castCol = col; }   /* 마법 이름은 띄우지 않는다: 그림이 말한다 */ renderHotbar(true); renderHud(); return; }
+  if (G.fight && !G.fight.done) { const r = G.fightSpecial(W, i, aim || null); if (r) { view.castT = 0.45; view.castCol = col; Sound.play("magic"); }   /* 마법 이름은 띄우지 않는다: 그림이 말한다 */ renderHotbar(true); renderHud(); return; }
   e.spell = info.el; const hi = e.hot.indexOf("spell"); if (hi >= 0) e.sel = hi;
   toast(`${E[info.el].name} 주문을 준비했다. Space로 시전한다.`); renderHotbar(true); renderHud();
 }
-function fightKey(k, aim) { const r = k === "f" ? G.fightAttack(W, aim) : k === "g" ? G.fightSpecial(W) : G.fightCycle(W); if (r && k !== "f") toast(r); const E = window.MAGIC_EL || {}, el = G.ext(W).spell, ec = (E[el] && E[el].color) || "#a87ce8"; if (k === "f" && r) { if (r === "주문 시전") { view.castT = 0.36; view.castCol = ec; } else { view.swing = 0.28; view.swingMax = 0.28; view.slashCol = r.includes("검기") ? ec : null; } } if (k === "g" && r) { if (r === "휘둘러 베기!") { view.swing = 0.32; view.swingMax = 0.32; view.slashCol = null; } else { view.castT = 0.45; view.castCol = ec; } } renderHud(); }
+function fightKey(k, aim) { const r = k === "f" ? G.fightAttack(W, aim) : k === "g" ? G.fightSpecial(W) : G.fightCycle(W); if (r && k !== "f") toast(r); const E = window.MAGIC_EL || {}, el = G.ext(W).spell, ec = (E[el] && E[el].color) || "#a87ce8"; if (k === "f" && r) { if (r === "주문 시전") { view.castT = 0.36; view.castCol = ec; Sound.play("magic", { r: 1.15 }); } else { view.swing = 0.28; view.swingMax = 0.28; view.slashCol = r.includes("검기") ? ec : null; } } if (k === "g" && r) { if (r === "휘둘러 베기!") { view.swing = 0.32; view.swingMax = 0.32; view.slashCol = null; } else { view.castT = 0.45; view.castCol = ec; Sound.play("magic"); } } renderHud(); }
 /** 싸움 띠: 숫자와 칸만 (남은 적 · 버틸 수 있는 횟수 · 남은 시간). 조작 안내 글은 없다 */
 /** 보스 체력 막대 (docs/FIGHT_LAYOUT.md 9-1): 화면 아래 가운데 긴 막대(아이작 · 메이플스토리처럼). 마왕은 단계마다 세 칸, 셋째 단계 막이 서면 보랏빛. 요새 간부는 한 칸 */
 function renderBossBar(F) {
@@ -596,9 +599,10 @@ function holdTick(dt) {
 function useTool(tx, ty, now) {
   const e = G.ext(W), it = G.ITEMS[e.hot[e.sel]];
   if (!now && (e.hot[e.sel] || "hand") === "hand" && holdable(tx, ty)) { holdJob = { tx, ty, t: 0 }; const ddx = tx + 0.5 - W.ppos.x, ddy = ty + 0.5 - W.ppos.y; view.pickDir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? "left" : "right") : ddy < 0 ? "up" : "down"; return; }
-  if (it && it.weapon) { const E = window.MAGIC_EL || {}; view.swing = 0.28; view.swingMax = 0.28; view.slashCol = (G.hasManaRing && G.hasManaRing(W) && e.spell && E[e.spell]) ? E[e.spell].color : null; } else if (it && it.act === "spell") { const E = window.MAGIC_EL || {}; view.castT = 0.45; view.castCol = (E[e.spell] && E[e.spell].color) || "#a87ce8"; }
-  const invSum = () => Object.values(e.inv || {}).reduce((a, b) => a + b, 0), before = invSum();
+  if (it && it.weapon) { const E = window.MAGIC_EL || {}; view.swing = 0.28; view.swingMax = 0.28; view.slashCol = (G.hasManaRing && G.hasManaRing(W) && e.spell && E[e.spell]) ? E[e.spell].color : null; } else if (it && it.act === "spell") { const E = window.MAGIC_EL || {}; view.castT = 0.45; view.castCol = (E[e.spell] && E[e.spell].color) || "#a87ce8"; Sound.play("magic"); }
+  const invSum = () => Object.values(e.inv || {}).reduce((a, b) => a + b, 0), before = invSum(), en = W.player.energy;
   const r = G.useAt(W, tx, ty);
+  if (it && W.player.energy < en) Sound.play({ chop: "axe", till: "hoe" }[it.act]);
   if ((!it || e.hot[e.sel] === "hand") && invSum() > before) { view.pickT = 0.7; const ddx = tx + 0.5 - W.ppos.x, ddy = ty + 0.5 - W.ppos.y; view.pickDir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? "left" : "right") : ddy < 0 ? "up" : "down"; }   // 맨손으로 주웠으면 줍는 쪽(네 방향)을 보고 숙였다 일어난다
   /* 물건이 들고 났으면 글 대신 날아가는 아이콘 · +n 그림으로 보인다: 혼잣말 거품은 안 될 때만 */
   if (r && invSum() === before && !(it && it.weapon && !r)) { if (!G.onLog || !W.todayLog.length || W.todayLog[W.todayLog.length - 1].text !== r) toast(r); }
@@ -1125,7 +1129,6 @@ function renderMenu() {
       Sims.finish(host, text, () => { if (!bmenu) return craftOff(); bmenu.showing = false; bmenu.pick = null; bmenu.sim = null; craftOff();
         if (anywhere) closeMenu(); else { bmenu.result = text; renderTalk(); } renderAll(); refocus(); }, made);
     };
-    Sims.mute = settings.sound === 0;
     Sims.run(host, wk, A.workLv(p, wk), (res) => {
       if (!bmenu) return;
       const anywhere = !!bmenu.anywhere;
@@ -1219,6 +1222,7 @@ function line(text, tone) {
    나에게 온 것은 봉투(열 때까지 남고 사흘 뒤 수첩 '소식 › 편지'로), 삶을 바꾸는 일만 화면을 어둡게 한다 */
 function toast(text, tone) {
   if (!text) return;
+  if (tone === "warn" || tone === "bad") Sound.play("no");
   if (playing() && W.ppos && !win && !titleOpen && !lifeOn && !letterOn) think(text, tone); else line(text, tone);
 }
 let thinkT = 0;
@@ -1258,7 +1262,7 @@ function post(m) {
   const box = mailbox(); m.id = (box.length ? box[box.length - 1].id : 0) + 1; m.d = W.day; m.read = !!m.read;
   const sp = !m.ep && !m.codex && /(?:^|[.!)…] )([^:.!()“”‘’]{1,24}): “([^”]*)”/.exec(m.t || "");   /* "이름: “말”"이 있으면 그 사람이 보낸 편지 */
   if (sp) { m.from = sp[1].trim(); const nm = m.from.split(" ").pop(), n = Object.values(W.npcs).find((x) => x.name === nm && x.alive); if (n) m.who = n.id; }
-  box.push(m); while (box.length > 80) box.shift(); renderMail(); if (!m.read) tipWant("mail");
+  box.push(m); while (box.length > 80) box.shift(); renderMail(); if (!m.read) { tipWant("mail"); Sound.play("letter", { v: 0.2 }); }
 }
 function liveMail() { return playing() ? mailbox().filter((m) => !m.read && W.day - m.d < 3 && (!m.ep || W.episodes.some((x) => x.id === m.ep))) : []; }
 const SEAL_NAME = { red: "급한 소식", gold: "좋은 소식", blue: "알림", green: "반가운 소식" };
@@ -1278,7 +1282,7 @@ function letterBody(m) {   /* 편지 한 장의 속 (봉투를 열었을 때와 
     m.codex ? h("div", { class: "bgrid small" }, m.codex.map((id) => h("button", { class: "bslot", type: "button", title: G.ITEMS[id].name, onclick: () => { m.read = true; closeLetter(); openWin("codex", id); } }, icon(id, 24)))) : null];
 }
 function openLetter(m) {
-  letterOn = m; path = []; keys.clear();
+  letterOn = m; path = []; keys.clear(); Sound.play("letter");
   const ep = m.ep ? W.episodes.find((x) => x.id === m.ep) : null;
   const done = (fn) => () => { m.read = true; closeLetter(); if (fn) fn(); };
   const goto = ep ? () => { epSel = ep.id; openWin("news"); } : m.go ? () => openWin(...m.go) : null;
@@ -1466,10 +1470,11 @@ function openWin(id, arg) {
   if (id === "paperToday" && !arg) arg = W.papers[W.papers.length - 1];
   if (session) { S.endTalk(W, session); session = null; } bmenu = null; if (!blockingEp()) { epView = null; $("#talk").hidden = true; }
   if (id === "codex" && arg) { codexSel = arg; codexCat = arg.startsWith("k:") ? (A.KNOW(arg.slice(2)).lost ? "magic" : "tech") : G.catOf(arg); }
+  Sound.play(win ? "page" : "open");
   if (playing() && GROUP_OF[id]) { lastWin = id; didCard("book"); tipWant("book"); }
   win = id; winArg = arg; path = []; keys.clear(); if ((id === "paper" || id === "paperToday") && arg) arg.unread = false; renderWin(); renderMenubar();
 }
-function closeWin() { win = null; devTown = null; $("#win").hidden = true; $("#game").classList.remove("winopen"); renderAll(); refocus(); }
+function closeWin() { if (win) Sound.play("close"); win = null; devTown = null; $("#win").hidden = true; $("#game").classList.remove("winopen"); renderAll(); refocus(); }
 function tabStrip() {
   const g = GROUPS[groupOf(win)];
   if (!g || g.tabs.length < 2) return null;
@@ -2494,7 +2499,6 @@ function winJobMake() {
     const wk = G.draftWork(d, "draft", "draft");
     trialHost.hidden = false;
     setTimeout(() => trialHost.scrollIntoView({ block: "nearest" }), 50);
-    Sims.mute = settings.sound === 0;
     Sims.run(trialHost, wk, A.workLv(p, wk), (res) => { if (res) { d.tried = true; d.trialQ = res.scores ? A.workQuality(wk, res.scores) : null; } trialHost.hidden = true; re(); }, { client: null, vocab: A.KNOW(d.skill).vocab || null, me: p });
   };
   return [
@@ -2763,58 +2767,18 @@ G.onLog = (text, tone, kind) => {   /* 엔진이 붙인 kind로 모양을 고른
   if (kind === "life") lifeFromLog(text, tone); else if (kind === "tell") tellLine(text); else if (kind && kind.startsWith("mail")) post({ t: text, seal: kind.split(":")[1] || "blue" }); else toast(text, tone);
 };
 G.onPlace = (name) => placeBand(name);
-G.onGain = (id) => flyIcon(id);
-G.onFaint = () => { if (session) { S.endTalk(W, session); session = null; } if (bmenu) closeMenu(); };
+G.onGain = (id) => { Sound.play("pickup"); flyIcon(id); };
+G.onFaint = () => { Sound.play("fall"); if (session) { S.endTalk(W, session); session = null; } if (bmenu) closeMenu(); };
 G.onFightEnd = () => renderAll();   /* 어떻게 끝났는지는 log가 이미 띄웠다 */
 G.onCodex = (id) => { const m = mailbox().find((x) => x.codex && !x.read && x.d === W.day); if (m) { if (!m.codex.includes(id)) m.codex.push(id); renderMail(); } else post({ codex: [id], seal: "blue", go: ["codex", id] }); };   /* 하루치 도감은 봉투 하나에 모은다 */
 G.onHurt = () => { if (settings.flash !== 0) view.hurt = 0.35; };
-/* 공격 느낌: 휘두르면 바람 소리, 맞히면 둔탁한 소리 (WebAudio로 그 자리에서 만든다, 파일 없음). 휴대폰은 짧은 떨림 */
-let AC = null;
-function sfx(kind) {
-  if (settings.sound === 0) return;
-  try {
-    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume();
-    const t = AC.currentTime, out = AC.createGain(); out.connect(AC.destination);
-    const noise = (dur) => { const n = AC.createBuffer(1, Math.floor(AC.sampleRate * dur), AC.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = AC.createBufferSource(); s.buffer = n; return s; };
-    if (kind === "bell") {   /* 약속 알림: 맑은 두 음 */
-      [0, 0.18].forEach((d, i) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = i ? 1320 : 990; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.14, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.5); o.connect(g); g.connect(AC.destination); o.start(t + d); o.stop(t + d + 0.52); });
-    } else if (kind === "whoosh") {   /* 바람: 걸러 낸 잡음이 높은 데서 낮은 데로 */
-      const s = noise(0.16), f = AC.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.2; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.15);
-      out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.16, t + 0.03); out.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-      s.connect(f); f.connect(out); s.start(t); s.stop(t + 0.17);
-    } else {   /* 맞음: 낮게 떨어지는 짧은 북소리 + 잡음 조금 */
-      const big = kind === "medium" || kind === "large", o = AC.createOscillator(); o.type = "triangle"; o.frequency.setValueAtTime(big ? 150 : 210, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.12);
-      out.gain.setValueAtTime(big ? 0.32 : 0.22, t); out.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-      o.connect(out); o.start(t); o.stop(t + 0.15);
-      const s = noise(0.05), g2 = AC.createGain(); g2.gain.setValueAtTime(0.12, t); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); s.connect(g2); g2.connect(AC.destination); s.start(t); s.stop(t + 0.06);
-    }
-  } catch (e) {}
-  if (touchMode && navigator.vibrate) try { navigator.vibrate(kind === "whoosh" ? 8 : 18); } catch (e) {}
+/* 소리는 sound.js가 낸다. 여기는 이름을 넘기고 휴대폰 떨림만 더한다 */
+const BUZZ = { whoosh: 8, small: 18, medium: 18, large: 18, cast: 8, knock: (v) => 8 + v * 16, nib: 10, bite: [30, 25, 45], hook: 40, drag: 22, creak: 8, leap: 16, slap: 6, snap: [50, 30, 90], stick: (v) => 14 + v * 20, slam: [50, 20, 60], pluck: 10, bow: 18, lift: 26, got: 30, knock: (v) => 10 + v * 16 };
+function sfx(kind, v = 0.5) {
+  const z = BUZZ[kind]; if (z && touchMode && navigator.vibrate) try { navigator.vibrate(typeof z === "function" ? z(v) : z); } catch (e) {}
+  Sound.play(kind, { v });
 }
-/* 물가 놀이의 소리와 떨림 (play.js). [파형, 처음 높이, 끝 높이, 길이, 크기, 늦춤] 톤과 [높이, 끝 높이, 길이, 크기, 늦춤] 물소리(걸러 낸 잡음), buzz = 휴대폰 떨림 */
-const TUNES = {
-  knock: (v) => ({ t: [["triangle", 240 + v * 260, 110 + v * 60, 0.07, 0.2], ["square", 1300 + v * 500, 700, 0.014, 0.04]], n: [[1900, 700, 0.04, 0.12]], buzz: 8 + v * 16 }), coin: () => ({ t: [["square", 988, 988, 0.05, 0.05], ["square", 1319, 1319, 0.16, 0.05, 0.05]] }),
-  tick: (v) => ({ t: [["square", 260 + v * 500, 260 + v * 500, 0.018, 0.02]] }), cast: (v) => ({ n: [[900 + v * 1200, 300, 0.2 + v * 0.12, 0.2]], buzz: 8 }),
-  plop: () => ({ t: [["sine", 420, 160, 0.09, 0.1]], n: [[900, 400, 0.12, 0.1]] }), thud: () => ({ t: [["triangle", 140, 60, 0.08, 0.14]] }),
-  nib: () => ({ t: [["sine", 620, 480, 0.05, 0.07]], buzz: 10 }), bite: () => ({ t: [["sine", 300, 110, 0.16, 0.2]], n: [[700, 260, 0.2, 0.22]], buzz: [30, 25, 45] }),
-  hook: () => ({ t: [["triangle", 210, 420, 0.1, 0.2]], n: [[2200, 700, 0.12, 0.16]], buzz: 40 }), reel: (v) => ({ t: [["square", 340 + v * 420, 320 + v * 400, 0.014, 0.022]] }),
-  drag: () => ({ n: [[1500, 500, 0.18, 0.16]], buzz: 22 }), drag2: (v) => ({ t: [["sawtooth", 700 + v * 500, 660, 0.02, 0.022]] }), creak: (v) => ({ t: [["sawtooth", 180 + v * 90, 150, 0.06, 0.035]], buzz: 8 }),
-  leap: () => ({ n: [[1800, 500, 0.24, 0.24]], buzz: 16 }), slap: () => ({ n: [[1100, 420, 0.08, 0.13]], buzz: 6 }), snap: () => ({ t: [["square", 1500, 260, 0.05, 0.16], ["triangle", 180, 70, 0.2, 0.18, 0.04]], buzz: [50, 30, 90] }),
-  stick: (v) => ({ t: [["triangle", 190 + v * 60, 80, 0.09, 0.2], ["square", 900, 420, 0.02, 0.05]], n: [[1600, 500, 0.06, 0.16]], buzz: 14 + v * 20 }), slam: () => ({ t: [["triangle", 130, 46, 0.2, 0.28]], n: [[700, 200, 0.14, 0.26]], buzz: [50, 20, 60] }),
-  pluck: (v) => ({ t: [["triangle", v, v, 0.42, 0.15], ["sine", v * 2, v * 2, 0.2, 0.05], ["square", v * 3, v * 3, 0.03, 0.018]], buzz: 10 }), bow: (v) => ({ t: [["triangle", v, v, 1, 0.14], ["sine", v * 1.5, v * 1.5, 0.9, 0.05], ["sine", v * 2, v * 2, 0.7, 0.035]], buzz: 18 }), dull: () => ({ t: [["triangle", 120, 96, 0.08, 0.1]], n: [[500, 240, 0.05, 0.08]] }), mute: () => ({ n: [[420, 200, 0.05, 0.07]] }),
-  lift: () => ({ n: [[1300, 380, 0.3, 0.26]], buzz: 26 }), got: (v) => ({ t: [["triangle", 523, 523, 0.13, 0.12], ["triangle", 659, 659, 0.13, 0.12, 0.09], ["triangle", 784, 784, 0.24, 0.13, 0.18], ...(v > 1 ? [["triangle", 1046, 1046, 0.4, 0.14, 0.3]] : [])], buzz: 30 }),
-};
-Play.onSound = (kind, v = 0.5) => {
-  const S = TUNES[kind] && TUNES[kind](v); if (!S) return;
-  if (S.buzz && touchMode && navigator.vibrate) try { navigator.vibrate(S.buzz); } catch (e) {}
-  if (settings.sound === 0) return;
-  try {
-    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume();
-    const t0 = AC.currentTime, env = (vol, t, d) => { const g = AC.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); g.connect(AC.destination); return g; };
-    for (const [type, f0, f1, d, vol, late] of S.t || []) { const t = t0 + (late || 0), o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); o.connect(env(vol, t, d)); o.start(t); o.stop(t + d); }
-    for (const [f0, f1, d, vol, late] of S.n || []) { const t = t0 + (late || 0), nb = AC.createBuffer(1, Math.ceil(AC.sampleRate * d), AC.sampleRate), q = nb.getChannelData(0); for (let i = 0; i < q.length; i++) q[i] = Math.random() * 2 - 1; const s = AC.createBufferSource(), f = AC.createBiquadFilter(); s.buffer = nb; f.type = "bandpass"; f.Q.value = 0.9; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d); s.connect(f); f.connect(env(vol, t, d)); s.start(t); s.stop(t + d); }
-  } catch (e) {}
-};
+Play.onSound = sfx;
 G.onSwing = () => sfx("whoosh");
 G.onFeel = (tier) => sfx(tier);
 G.onTalk = (id) => openTalk(id);
@@ -2887,7 +2851,7 @@ function setupTouch() {
     knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
     for (const k of dirs) keys.delete(k);
     /* 막대를 빠르게 두 번 끝까지 밀면 그쪽으로 구른다 (싸움 중) */
-    if (d >= 0.85 && !flick.out) { const now = performance.now(); if (G.fight && !G.fight.done && now - flick.t < 320 && dx * flick.dx + dy * flick.dy > 0.6) { G.fightRoll(W, dx, dy); flick.t = 0; } else flick.t = now; flick.dx = dx; flick.dy = dy; flick.out = true; }
+    if (d >= 0.85 && !flick.out) { const now = performance.now(); if (G.fight && !G.fight.done && now - flick.t < 320 && dx * flick.dx + dy * flick.dy > 0.6) { if (G.fightRoll(W, dx, dy)) Sound.play("roll"); flick.t = 0; } else flick.t = now; flick.dx = dx; flick.dy = dy; flick.out = true; }
     else if (d < 0.5) flick.out = false;
     if (d < 0.25) return;
     if (dx < -0.38) keys.add("left"); if (dx > 0.38) keys.add("right"); if (dy < -0.38) keys.add("up"); if (dy > 0.38) keys.add("down");
@@ -3134,7 +3098,8 @@ function renderTitle() {
       row("글자·창 크기", sel("uiScale", [[0.85, "작게"], [1, "보통"], [1.15, "크게"], [1.3, "아주 크게"]])),
       row("화면 흔들림", sel("shake", [[1, "보통"], [0.5, "약하게"], [0, "끄기"]])),
       row("화면 번쩍임", sel("flash", [[1, "켜기"], [0, "끄기"]])),
-      row("소리", sel("sound", [[1, "켜기"], [0, "끄기"]])),
+      row("음악", sel("music", [[0, "끄기"], [0.25, "작게"], [0.5, "보통"], [0.8, "크게"]])),
+      row("효과음", sel("sfx", [[0, "끄기"], [0.4, "작게"], [0.8, "보통"], [1, "크게"]])),
       row("약속 30분 전 알림", sel("remind", [[1, "켜기"], [0, "끄기"]])),
       row("조작", sel("keys", [[2, "마우스 우클릭 이동·상호작용 · Q W E 마법"], [0, "방향키 이동 · A S D 마법"], [1, "WASD 이동 · J K L 마법"]])),
       row("휴대폰 조이스틱", sel("stickFixed", [[0, "터치한 위치에 표시"], [1, "위치 고정"]])),

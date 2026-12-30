@@ -1475,7 +1475,7 @@ html, body, .game { touch-action: manipulation; }
 
 <div id="boot" role="status" aria-live="polite"><div class="tlogo"><div class="tl1">TANDREL</div></div><div class="bootbar"><span></span></div><div class="bootmsg">불러오는 중</div></div>
 <script>(() => {   /* 스크립트 하나가 다 돌 때마다 막대를 한 칸. n = 아래 <script src> 수(모듈 spellfx.js는 boot 뒤에 돌아 뺀다) */
-  const n = 15, bar = document.querySelector("#boot .bootbar > span"); let k = 0;
+  const n = 16, bar = document.querySelector("#boot .bootbar > span"); let k = 0;
   document.addEventListener("load", (e) => { if (e.target.tagName === "SCRIPT" && bar) bar.style.width = Math.min(100, ++k / n * 100) + "%"; }, true);
 })();</script>
 
@@ -1518,6 +1518,7 @@ html, body, .game { touch-action: manipulation; }
 <script src="pack-jeweler.js"></script>
 <script src="pack-magic.js"></script>
 <script src="game.js"></script>
+<script src="sound.js"></script>
 <script src="sims.js"></script>
 <script src="story.js"></script>
 <script src="play.js"></script>

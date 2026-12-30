@@ -6,13 +6,16 @@
 
 자르는 길이는 --bpm·--bars·--beats(한 마디 박 수, 기본 4)로 정하거나 --length(초)로 바로 준다.
 --start부터 길이만큼 자르고, 그 뒤 --fade초(기본 2)를 처음과 겹쳐 흐리게 잇는다.
-그래서 원본은 start + 길이 + fade보다 길어야 한다. 크기는 -16 LUFS 언저리로 맞춘다.
+그래서 원본은 start + 길이 + fade보다 길어야 한다. 크기는 -16 LUFS로 맞추되 꼭대기가 -1dB을 넘지 않게 한다.
+다 자른 뒤 앞에는 곡의 끝 0.1초를, 뒤에는 곡의 처음 0.1초를 덧댄다. mp3는 풀 때 앞에 빈 소리가 붙어서
+(브라우저마다 다르다) 도는 자리가 조금 밀리는데, 덧댄 만큼 안에서는 밀려도 이어진다. sound.js의 PAD와 같은 값이다.
 필요한 것: ffmpeg, numpy.
 """
-import argparse, subprocess, sys
+import argparse, re, subprocess, sys
 import numpy as np
 
 RATE = 44100
+PAD = 0.1  # game/sound.js의 PAD
 
 
 def load(path):
@@ -34,6 +37,13 @@ def loop(x, start, length, fade):
     return out
 
 
+def lufs(x):
+    """곡 전체의 크기(LUFS)"""
+    r = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-f', 'f32le', '-ac', '2', '-ar', str(RATE), '-i', '-',
+                        '-af', 'ebur128', '-f', 'null', '-'], input=x.tobytes(), capture_output=True)
+    return float(re.findall(r'I:\s+(-?[\d.]+) LUFS', r.stderr.decode('utf-8', 'replace'))[-1])
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('src')
@@ -53,10 +63,12 @@ def main():
         a.length = a.bars * a.beats * 60 / a.bpm
 
     out = loop(load(a.src), a.start, a.length, a.fade)
-    # 크기 맞추기는 한 번에 통째로 재는 방식(linear)만 쓴다. 곡 안에서 크기가 흔들리면 이음매가 드러난다.
+    # 크기는 곡 전체에 한 값만 곱한다. loudnorm처럼 곡 안에서 크기를 움직이면 이음매가 드러난다.
+    out *= min(10 ** ((-16 - lufs(out)) / 20), 10 ** (-1 / 20) / np.abs(out).max())
+    n = round(PAD * RATE)
+    out = np.concatenate([out[-n:], out, out[:n]])
     enc = ['-c:a', 'libmp3lame', '-b:a', f'{a.kbps}k'] if a.out.endswith('.mp3') else []
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ac', '2', '-ar', str(RATE), '-i', '-',
-                    '-af', 'loudnorm=I=-16:TP=-1:LRA=20:linear=true', '-ar', str(RATE), *enc, a.out],
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ac', '2', '-ar', str(RATE), '-i', '-', *enc, a.out],
                    input=out.tobytes(), check=True)
     print(f'{a.out}  {a.length:.2f}초')
 
