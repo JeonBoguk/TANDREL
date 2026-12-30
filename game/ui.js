@@ -142,12 +142,12 @@ function frame(now) {
     if (playing()) {
       if (!paused()) {
         carry += dt * 1 * speed + G.pendingMins; G.pendingMins = 0; // 현실 1초 = 게임 1분 (×2·×4로 빠르게)
-        if (W.autoDays > 0 || G.blockedReason(W)) carry += dt * 60 * speed;
+        if (W.autoDays > 0 || G.blockedReason(W)) carry += dt * 60 * speed; else carry += dt * Play.flow * speed;   /* 함께 보내는 시간에는 세계가 빠르게 흐른다 */
         const whole = Math.floor(carry);
         if (whole >= 1) { carry -= whole; const d0 = W.day; G.tick(W, whole); if (W.day !== d0) onNewDay(); G.lvCheck(W); }
         Play.step(W, G.hitStop > 0 ? 0 : dt, playIn());
         walking = moveStep(dt); if (walking) { didCard("walk"); if (keys.has("run")) didCard("run"); }
-        { const gdt = G.hitStop > 0 ? 0 : dt; G.updateWalkers(W, gdt); G.updateAnimals(W, gdt); G.updateFight(W, gdt); G.ruinFx(W, gdt); sandboxCheck(); } // 멈춤(hit-stop) 동안 사람·짐승·싸움이 선다. 내 걸음과 화면은 돈다
+        { const gdt = G.hitStop > 0 ? 0 : dt; if (Play.mate !== undefined) W.holdNpc = Play.mate; for (let i = Play.flow ? 3 : 1; i--;) G.updateWalkers(W, gdt); delete W.holdNpc; G.updateAnimals(W, gdt); G.updateFight(W, gdt); G.ruinFx(W, gdt); sandboxCheck(); } // 멈춤(hit-stop) 동안 사람·짐승·싸움이 선다. 내 걸음과 화면은 돈다
       } else if ((session || bmenu) && speed !== 0 && !document.hidden && !titleOpen && !win) { // 대화·건물 메뉴 중: 시간은 멈추지만 둘레 사람들은 가던 길을 마저 간다 (말 건 상대만 멈춘다)
         W.holdNpc = session ? session.nid : null; G.updateWalkers(W, dt); G.ruinFx(W, 0); delete W.holdNpc; /* 찾아오던 이웃은 이 동안 말을 걸지 않는다 (game.js k.seek) */
       }
@@ -350,6 +350,11 @@ function siteGo(h) {
 const siteWord = (h) => (h.what === "pile" ? "자재 들기" : Play.load ? "내려놓기" : "공사하기");
 const siteTop = (h) => (h.what === "pile" ? [h.s.pile[0] + 1, h.s.pile[1] + 0.9, 26] : h.s.lot ? [h.s.lot.x + h.s.lot.w / 2, h.s.lot.y + h.s.lot.h, 60] : [h.s.at[0] + 0.5, h.s.at[1] + 0.9, 38]);
 /** 메뉴 · 표지판에서 공사장으로: 그 마을에 있으면 자재 더미까지 걸어간다 */
+/** 함께 보내는 시간 (game.js stayFor · play.js stay): 자리까지 걸어가 앉는다 */
+function stayGo(S) {
+  const go = () => { const no = Play.stay(W, S); if (no) toast(no); renderHud(); };
+  if (!S.me || Math.hypot(S.me.x - W.ppos.x, S.me.y - W.ppos.y) < 0.3) return go(); if (walkTo(Math.floor(S.me.x), Math.floor(S.me.y), go, true) === false) { S.me = null; go(); }
+}
 function siteWalk(key) { const s = G.buildSites().find((q) => q.key === key); if (s) siteGo({ s, what: s.pile && !Play.load ? "pile" : "work" }); }
 /** 잔칫날 광장의 겨루기 (game.js fairs · play.js). 소품을 누르면 그 자리에 가서 선다 */
 const fairHit = (x, y) => G.fairs(W).find((F) => Math.abs(x - F.x - 0.5) < (F.kind === "bow" ? 0.7 : 0.6) && y > F.y - (F.kind === "bow" ? 1 : 0.5) && y < F.y + 1) || null;
@@ -419,6 +424,7 @@ function actionAt() {
     return { label: fm.crop.dead ? "뽑기" : "수확", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 16] };
   { let h = !inHouse && (G.siteAt(W, tx + 0.5, ty + 0.5, 0.15) || G.siteAt(W, W.ppos.x, W.ppos.y, 0.7)); if (h && h.what === "pile" && Play.load && Play.full(W)) h = { s: h.s, what: "work" };   /* 더 들 수 없으면 터로 */
     if (h && !Play.now) return { label: siteWord(h), hold: true, run: () => siteGo(h), at: siteTop(h) }; }
+  if (Play.now && Play.now.kind === "stay") return { label: "일어나기", run: () => Play.press(W, true), at: null };
   if (Play.now || fishFront(true)) return { label: "낚시", hold: true, run: () => (Play.now ? Play.press(W, true) : fishFront()), at: Play.now ? null : [tx + 0.5, ty + 0.5, 10] };
   const dvT = G.devSignAt(W, tx, ty);   /* 공사 표지판: 읽기 (docs/TOWN_GROWTH.md 4) */
   if (dvT) return { label: "읽기", run: () => { devTown = dvT; openWin("dev"); }, at: [tx + 0.5, ty + 0.5, 24] };
@@ -443,6 +449,7 @@ const roadHit = (wx, wy) => { const R = G.ext(W).road; return R && Math.abs(wx -
 function interactFront() { didCard("act"); actionAt().run(); }
 /** 휴대폰 큰 단추가 할 일 (docs/UI_HUD_V2.md 3): 싸움 중 → 공격 · 앞의 사람·문·일터·작물 → 그 일 · 곁에 덤비는 것 → 공격 · 그 밖 → 든 도구 쓰기 */
 function padAction() {
+  if (Play.now && Play.now.kind === "stay") return { label: "일어나기", run: () => Play.press(W, true) };
   if (Play.now && Play.now.F) return { label: { bow: "당기기", arm: "힘주기", song: "연주" }[Play.now.kind] || "관람", hold: true, run: () => Play.press(W, true) };
   if (Play.now && Play.now.kind === "build") return { label: Play.now.ph === "lift" ? "들기" : Play.now.stone ? "놓기" : "망치질", hold: true, run: () => Play.press(W, true) };
   if (Play.now) return { label: ["wait", "fight", "thrash"].includes(Play.now.ph) ? "당기기" : "던지기", hold: true, run: () => Play.press(W, true) };
@@ -1019,7 +1026,7 @@ function openTalk(id, opener) {
   if (k && (k.fight || k.chase)) return;
   path = []; keys.clear();
   if (k && W.ppos) { k.dir = Math.abs(W.ppos.x - k.x) > Math.abs(W.ppos.y - k.y) ? (W.ppos.x > k.x ? "right" : "left") : W.ppos.y > k.y ? "down" : "up"; G.face(W, Math.floor(k.x), Math.floor(k.y)); }
-  session = S.talk(W, id, opener || "talk");
+  session = S.talk(W, id, opener || "talk"); session.live = true;
   renderTalk();
 }
 function renderTalk() {
@@ -1037,7 +1044,7 @@ function renderTalk() {
   const pages = talkPages(), pg = Math.min(session.pg || 0, pages.length - 1), more = pg < pages.length - 1, l = pages[pg] || { text: "" };
   const opts = more ? [] : session.over
     ? [h("button", { class: "opt", type: "button", onclick: endSession }, h("b", null, h("span", { class: "k" }, "1"), "대화를 마친다"))]
-    : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", "data-foot": o.more || o.label === "잘 있어요" || o.label === "처음으로" ? "1" : null, "data-grp": o.grp || null, onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
+    : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", "data-foot": o.more || o.label === "잘 있어요" || o.label === "처음으로" ? "1" : null, "data-grp": o.grp || null, onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && session.stay) return endSession(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
       h("b", null, o.label === "처음으로" ? "‹ 처음으로" : o.label)));
   talkBox(x.name, `${A.RACES[x.race].name} ${A.careerName ? A.careerName(W, x) : W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts, null, endSession);
 }
@@ -1096,7 +1103,7 @@ function renderDeal() {
     h("small", null, `보통 ${gd.price}닢`)) : null;
   talkBox(x.name, `${W.jobName(x)} · ${gd.name} 주문`, portraitCanvas(x, 96), deal.say, false, opts, row, () => dealEnd(G.gearAnswer(W, "no").text));
 }
-function endSession() { if (session) { S.endTalk(W, session); session = null; } renderTalk(); renderAll(); refocus(); }
+function endSession() { const st = session && session.stay; if (session) { S.endTalk(W, session); session = null; } renderTalk(); renderAll(); refocus(); if (st) stayGo(st); }
 // 대화 선택지·단축바·메뉴 버튼을 누른 뒤에도 키보드가 바로 게임에 먹도록 초점을 돌려 둔다
 document.addEventListener("click", (e) => {
   if (!e.target.closest || !e.target.closest(".talk .opt, .slot, .mbtn, .tab")) return;
@@ -1165,7 +1172,8 @@ function renderMenu() {
     opts = verbs.map((v, i) => h("button", { class: "opt", type: "button", title: v.hint || "", disabled: !v.ok, onclick: () => {
       if (/^(job|pioneer):/.test(v.id) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `직업을 바꾼다: ${v.label}. 한 번 더 누르면 바뀐다.`; renderMenu(); return; }   /* 결과 글을 넘기려고 1을 누르다 직업이 바뀌던 것 */
       bmenu.confirm = null;
-      const r = G.doBuilding(W, pl, v.id);
+      const r = G.doBuilding(W, pl, v.id, "stay");
+      if (r.stay) { closeMenu(); renderAll(); stayGo(r.stay); return; }   /* 그 자리에 앉아 함께 보낸다 */
       if (!bmenu) { renderAll(); return; }   /* 일하다 쓰러져 메뉴가 닫혔다 */
       if (r.slept) { bmenu = null; renderTalk(); onNewDay(); renderAll(); return; }
       if (r.board) { bmenu.pick = "board"; renderMenu(); return; }

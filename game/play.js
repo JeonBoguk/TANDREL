@@ -77,6 +77,7 @@
   function aimAt(w, x, y) { const me = w.ppos, L = Math.hypot(x - me.x, y - me.y); if (L > 0.3) { P.ux = (x - me.x) / L; P.uy = (y - me.y) / L; } P.dir = Math.abs(P.ux) > Math.abs(P.uy) * 0.55 ? (P.ux < 0 ? "left" : "right") : P.uy < 0 ? "up" : "down"; G.ext(w).facing = P.dir; }
   /** 누르기 · 떼기. 놀이가 받았으면 true */
   function press(w, down, x, y) {
+    if (P && P.kind === "stay") { if (down && P.t > 0.5) rise(w); return true; }
     if (P && P.F) return pressFair(w, down); if (P && P.kind === "build") return pressBuild(w, down);
     if (!down) { if (!P || !P.hold) return false; P.hold = false; if (P.ph === "charge") cast(w); return true; }
     if (!P) {
@@ -115,9 +116,9 @@
     if (root.Story && root.Story.onCatch) root.Story.onCatch(w, { id: f.id, cm: f.cm, town });
     snd("got", f.lord ? 2 : 1);
   }
-  const stop = () => { if (P && P.F) { P.F.seat = null; if (P.on && !P.over && G.fairOpen(P.w, P.F)) finishFair(P.w); } P = null; };
+  const stop = () => { if (P && P.kind === "stay") return rise(P.w); if (P && P.F) { P.F.seat = null; if (P.on && !P.over && G.fairOpen(P.w, P.F)) finishFair(P.w); } P = null; };
   /** 걸어서 자리를 뜨면 거둔다. 걷는 것을 막는 때(던지는 중 · 버티는 중)면 true */
-  function walkOff() { if (!P) return false; if (P.kind === "build") { if (P.n > 0) go("carry"); else P = null; return false; } if (P.F) { if (P.over || !P.on) { stop(); return false; } return true; } if (["ready", "wait", "back", "snap"].includes(P.ph)) { P = null; return false; } return true; }
+  function walkOff() { if (!P) return false; if (P.kind === "stay") { rise(P.w); return false; } if (P.kind === "build") { if (P.n > 0) go("carry"); else P = null; return false; } if (P.F) { if (P.over || !P.on) { stop(); return false; } return true; } if (["ready", "wait", "back", "snap"].includes(P.ph)) { P = null; return false; } return true; }
 
   function stepFish(w, dt, inp) {
     const me = w.ppos, f = P.f; P.t += dt;
@@ -181,11 +182,11 @@
     if (L < 2.6) P.near = true; else { f.x += ux * step; f.y += uy * step; }   /* 다리나 모래톱에 걸리면 끌려 넘어온다 */
   }
   function step(w, dt, inp) {
-    now += dt; stepShoal(w, dt);
+    now += dt; stepShoal(w, dt); slide = clamp(slide + (P && P.kind === "stay" && P.S.table ? dt : -dt) / 0.45, 0, 1);
     for (const q of drops) { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= (q.soft ? 5 : 13) * dt; if (q.soft && q.vz < -1.1) q.vz = -1.1; if (q.z < 0) q.t = 0; } drops = drops.filter((q) => q.t > 0); for (const q of rings) q.t += dt * 1.3; rings = rings.filter((q) => q.t < 1);
     if (!P) return;
     if (G.blockedReason(w) || (G.fight && !G.fight.done) || !w.player.alive) return stop();
-    if (P.F) stepFair(w, dt, inp); else if (P.kind === "build") stepBuild(w, dt); else stepFish(w, dt, inp);
+    if (P.kind === "stay") stepStay(w, dt); else if (P.F) stepFair(w, dt, inp); else if (P.kind === "build") stepBuild(w, dt); else stepFish(w, dt, inp);
   }
 
   // ================================================================ 공사 (자리 · 돈 · 진척은 game.js 공사 터, docs/TOWN_GROWTH.md 5)
@@ -255,6 +256,42 @@
     if (P.ph === "slide") { P.sx = Math.sin(P.t * P.w + 1.57); return; }
     if (P.ph === "drop" && P.t > 0.16) { if (!P.done2) { P.done2 = true; const good = P.q > 1; snd(good ? "slam" : "thud"); jolt(good ? 0.22 : 0.1); chips(me.x + (P.dir === "left" ? -1 : 1) * 0.95, me.y, 0.15, good ? 4 : 8, true); if (P.q > 1.3) G.hitStop = 0.04; } if (P.t > 0.42) { P.done2 = false; piece(w, P.q); } }
   }
+
+  // ================================================================ 함께 보내는 시간 (규칙은 game.js stayFor)
+  /* 앉거나 무릎을 꿇고 있는 동안 세계가 빠르게 흐른다. 움직이거나 단추를 누르면 일어나고, 머문 만큼만 남는다 */
+  const MIN = (w) => w.day * 1440 + w.clock, REAL = (S) => clamp(3.5 + S.mins / 16, 4, 11), side = (d) => (d === "left" ? -1 : 1);
+  let slide = 0;   /* 남의 집 탁자를 당겨 놓은 정도 */
+  const sits = (act) => act === "sit" || act === "sip", beat = (t, T, a, b, k = 0.5) => ({ held: "hand", prop: null, pose: t % T < T * k ? a : b });
+  const poseOf = (act, t) => (act && act.task ? { work: true, task: act.task } : act === "sit" ? beat(t, 4, "sit0", "sit0") : act === "sip" ? beat(t, 2.8, "sit1", "sit0", 0.3) : act === "kneel" ? beat(t, 4, "kneel0", "kneel1") : act === "cheer" ? beat(t, 1.6, "raise1", "raise0") : act === "talk" ? beat(t, 2.4, "wave0", 0, 0.45) : act === "toast" ? beat(t, 2.8, "raise0", 0, 0.35) : act === "bless" ? beat(t, 2.6, "raise0", "pray0") : act === "fit" ? beat(t, 2.6, "raise0", "crouch1") : { held: "hand", pose: 0 });
+  /** 자리에 앉는다. 못 하면 까닭 */
+  function stay(w, S) {
+    if (!w.player || G.blockedReason(w) || (G.fight && !G.fight.done)) return "";
+    stop(); const no = S.pay && S.pay(); if (no) return no; if (S.pay) snd("coin");
+    const at = S.me, face = G.ext(w).facing, dir = at ? at.dir : face === "left" ? "left" : "right"; if (!S.table && !(at && at.seat !== undefined)) for (const q of ["act", "mateAct"]) if (sits(S[q])) S[q] = S[q] === "sip" ? "toast" : "talk";   /* 앉을 데가 없으면 서서 */
+    P = { kind: "stay", ph: "in", w, S, t: 0, dir, x0: w.ppos.x, y0: w.ppos.y, x: at ? at.x + (sits(S.act) ? 0.06 * side(dir) : 0) : w.ppos.x, y: at ? at.y + (sits(S.act) ? 0.29 : 0) : w.ppos.y, met: false }; G.ext(w).facing = dir; return "";
+  }
+  function rise(w) { const S = P.S; P = null; G.stayEnd(w, S); if (S.after) S.after(S.f); }
+  function stepStay(w, dt) {
+    const S = P.S, me = w.ppos, q = clamp((P.t += dt) / 0.22, 0, 1), k = S.mate != null ? G.walkers.get(S.mate) : null;
+    if (P.px !== undefined && Math.hypot(me.x - P.px, me.y - P.py) > 0.4) return rise(w);   /* 배웅받거나 떠밀렸다 */
+    if (S.mate != null && (!k || Math.hypot(k.x - me.x, k.y - me.y) > 9)) return rise(w);
+    me.x = P.px = lerp(P.x0, P.x, q); me.y = P.py = lerp(P.y0, P.y, q); if (S.me && S.me.seat !== undefined) G.takeSeat(w, G.MAP.buildings[S.b], S.me.seat, w.player.id);
+    if (!P.met) {
+      const T = S.with, d = k && T ? Math.hypot(T.x - k.x, T.y - k.y) : 0, sp = 2.2 * dt; if (d > sp) { k.dir = Math.abs(T.x - k.x) > Math.abs(T.y - k.y) ? (T.x < k.x ? "left" : "right") : T.y < k.y ? "up" : "down"; k.x += (T.x - k.x) / d * sp; k.y += (T.y - k.y) / d * sp; } else if (d) { k.x = T.x; k.y = T.y; }
+      if (q >= 1 && d <= sp) { P.met = true; P.from = MIN(w); } return;
+    }
+    for (const v of G.walkers.values()) if (v.sayT > 0) v.sayT += dt * 2;   /* 둘레는 세 배로 움직여도 말은 읽을 만큼 떠 있다 */
+    G.stayOn(w, S, (MIN(w) - P.from) / S.mins); if (P && P.S === S && S.f >= 1) rise(w);
+  }
+  /** 마주 앉은 상대 · 걸상에 앉은 손님 · 무릎 꿇고 기도하는 사람의 몸짓 (render.js) */
+  function posed(w, n, k) {
+    const mine = P && P.kind === "stay" && P.S.mate === n.id, S = mine && P.S, off = (o, d) => ({ ...o, dir: d, ox: 0.06 * side(d), oy: 0.29 });
+    if (mine) { if (!P.met) return null; const d = S.with ? S.with.dir : k.dir, o = poseOf(S.mateAct, now + n.id); return sits(S.mateAct) ? off(o, d) : { ...o, dir: d, ox: 0, oy: 0 }; }
+    if (!k.inside || k.work) return null; const d = G.seatOf(k), act = n.life && n.life.act; if (d) return off(poseOf(act === "meal" ? "sip" : "sit", now + n.id), d);
+    return act === "pray" && G.MAP.buildings[k.bd] && G.MAP.buildings[k.bd].kind === "temple" ? { ...poseOf("kneel", now + n.id), dir: k.x < G.MAP.buildings[k.bd].x + 3 ? "right" : "left", ox: 0, oy: 0 } : null;
+  }
+  /** 남의 집 탁자와 걸상: 함께 앉을 때 방 가운데로 당겨 놓는다 (칸) */
+  function shift(bd, f) { if (!slide || bd.kind !== "house") return 0; const q = slide * slide * (3 - 2 * slide); return f.type === "table" ? -q : f.type === "stool" ? (f.ox < 0 ? -1.86 : -0.14) * q : 0; }
 
   // ================================================================ 잔칫날 겨루기 (자리는 game.js fairs, 나서는 사람과 상금은 engine feastRivals · settleGame)
   /* 활쏘기: 누르고 있으면 시위가 차오르고, 떼면 날아간다. 오래 당기면 팔이 떨린다. 화살 셋.
@@ -384,11 +421,11 @@
   }
   const HAND = { right: { hold: [6, -13], back: [-6, -15], up: [3.5, -19] }, left: { hold: [-6, -13], back: [6, -15], up: [-3.5, -19] }, down: { hold: [5, -10], back: [5, -12], up: [5, -14] }, up: { hold: [5, -12], back: [5, -13], up: [5, -15] } };
   /** 낚는 동안의 몸짓 (render.js가 내 몸을 그릴 때) */
-  const pose = () => (!P || P.ph === "carry" ? null : P.kind === "build" ? { dir: P.dir, held: "hand", prop: P.stone || P.ph === "lift" || P.ph === "done" ? null : "hammer", pose: P.ph === "lift" ? (P.t < 0.24 ? "crouch0" : "crouch1") : P.ph === "done" ? "raise1" : P.stone ? (P.ph === "drop" ? "crouch1" : "raise0") : P.ph === "raise" ? "ham0" : P.ph === "hit" && P.t < 0.07 ? "ham2" : "ham1" } : P.F ? { dir: P.dir, pose: P.kind === "bow" || P.kind === "arm" ? "raise0" : 0, held: "hand", ox: P.kind === "arm" ? 7 : 0 } : { dir: P.dir, pose: P.dir === "left" || P.dir === "right" ? (P.ph === "charge" ? "atk0" : P.ph === "got" ? "raise1" : "raise0") : 0, held: "hand" });
+  const pose = () => (!P || P.ph === "carry" ? null : P.kind === "stay" ? { ...poseOf(P.S.act, P.t), dir: P.S.act === "look" ? ["right", "up", "left", "down"][Math.floor(P.t) % 4] : P.S.turn ? (Math.floor(P.t / 2.4) % 2 ? "left" : "right") : P.dir } : P.kind === "build" ? { dir: P.dir, held: "hand", prop: P.stone || P.ph === "lift" || P.ph === "done" ? null : "hammer", pose: P.ph === "lift" ? (P.t < 0.24 ? "crouch0" : "crouch1") : P.ph === "done" ? "raise1" : P.stone ? (P.ph === "drop" ? "crouch1" : "raise0") : P.ph === "raise" ? "ham0" : P.ph === "hit" && P.t < 0.07 ? "ham2" : "ham1" } : P.F ? { dir: P.dir, pose: P.kind === "bow" || P.kind === "arm" ? "raise0" : 0, held: "hand", ox: P.kind === "arm" ? 7 : 0 } : { dir: P.dir, pose: P.dir === "left" || P.dir === "right" ? (P.ph === "charge" ? "atk0" : P.ph === "got" ? "raise1" : "raise0") : 0, held: "hand" });
   const bob = (b, x, y, dip) => { const d = dip * 3; if (d < 2.6) { dot(b, x - 1, y - 3 + d, 2, "#d8402f"); dot(b, x - 1, y - 3 + d, 0.5, "#ff8a70"); if (d < 1.4) { b.fillStyle = "#f6f0e2"; b.fillRect(Math.round(x * 2) / 2 - 1, Math.round((y - 1 + d) * 2) / 2, 2, 1); } } };
   function drawTop(V, b, w) {
     for (const q of drops) { const [sx, sy] = V.toBuf(q.x, q.y); dot(b, sx, sy - q.z * 16, q.z > 0.3 ? 1 : 0.5, q.c); }
-    if (P && P.F) { drawFairMe(V, b, w); return; } if (P && P.kind === "build") { if (w.ppos) drawBuild(V, b, w); return; }
+    if (P && P.kind === "stay") return; if (P && P.F) { drawFairMe(V, b, w); return; } if (P && P.kind === "build") { if (w.ppos) drawBuild(V, b, w); return; }
     if (!P || !w.ppos) return;
     const [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), H = HAND[P.dir], hand = P.ph === "charge" ? H.back : P.ph === "got" ? H.up : H.hold, hx = sx + hand[0], hy = sy + hand[1], f = P.f, D = Math.PI / 180;
     const at = (x, y, z = 0) => { const [a, c] = V.toBuf(x, y); return [a, c - z * 16]; };
@@ -438,6 +475,9 @@
   function drawGauge(V, b, w) {
     if (!P || P.over === true || !w.ppos) return;
     const [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), y = P.dir === "up" && !P.F ? sy + 8 : sy - (P.F ? 38 : 41), f = P.f, at = (q, z) => { const [a, c] = V.toBuf(q.x, q.y); return [a, c - z]; };
+    if (P.kind === "stay") {   /* 무엇을 하는 중인지 그림 하나와 머문 만큼 차는 막대 */
+      const top = sy - (sits(P.S.act) || P.S.act === "kneel" ? 36 : 41), ic = P.S.icon && root.WorldView.icon(P.S.icon); meter(b, sx + (ic ? 5 : 0), top, 24, P.S.f, () => (P.S.f >= 1 ? "good" : "gold")); if (ic) b.drawImage(ic, Math.round(sx - 19), Math.round(top - 3), 11, 11); return;
+    }
     if (P.kind === "build") {
       const m = capOf(w); if (P.ph === "lift") { const v = (P.n + Math.min(1, P.t / 0.4)) / m; meter(b, sx, sy - 41, m * 9, v, () => (v > 0.99 ? "good" : "gold")); b.fillStyle = "#2a1612"; for (let i = 1; i < m; i++) b.fillRect(Math.round((sx - m * 4.5) * 2) / 2 + i * 9 - 0.5, Math.round((sy - 41) * 2) / 2, 1, 5); }
       else if (P.ph === "raise") { const B2 = BAND(w); meter(b, sx + (P.pw > SWEET + B2 ? Math.sin(now * 60) * 0.6 : 0), sy - 41, 34, P.pw, (q) => (q < SWEET - B2 ? "calm" : q <= SWEET + B2 ? "good" : "hot"), true); }
@@ -606,7 +646,7 @@
     if (F.kind === "fish") { const d = (w.towns[F.town].fair || {}).day === w.day && w.towns[F.town].fair.done[F.kind]; if (!d && !(P && P.F === F)) body(b, { id: ROWS[G.hashN(w.seed, w.day, F.town) % 8], cm: A.fishCm((F.rivals[0] || [0, 40])[1]) }, x, y - 7, 0, false); }
   }
 
-  const Play = root.Play = { site, full: (w) => !!P && P.kind === "build" && (P.n >= capOf(w) || !pileLeft(w, P.key)), pileLeft, drawHeld, drawPile, drawHeap, fairStart, seated, drawSeated, drawProp, hop, step, press, ready, walkOff, stop, canFish, bankTo, bankSpot, wet, drawWater, drawTop, drawGauge, drawAngler, angling, pose, rollFish,
+  const Play = root.Play = { stay, posed, shift, get flow() { return P && P.kind === "stay" && P.met ? P.S.mins / REAL(P.S) : 0; }, get mate() { return P && P.kind === "stay" && P.S.mate != null ? P.S.mate : undefined; }, site, full: (w) => !!P && P.kind === "build" && (P.n >= capOf(w) || !pileLeft(w, P.key)), pileLeft, drawHeld, drawPile, drawHeap, fairStart, seated, drawSeated, drawProp, hop, step, press, ready, walkOff, stop, canFish, bankTo, bankSpot, wet, drawWater, drawTop, drawGauge, drawAngler, angling, pose, rollFish,
     get now() { return P && P.ph === "carry" ? null : P; }, get load() { return P && P.ph === "carry" ? P : null; },   /* 메고 걷는 동안은 다른 일도 할 수 있다 */ get shoal() { return shoal; }, set shoal(v) { shoal = v; },
     cam: (w) => { if (P && P.kind === "bow" && w.ppos) return { x: P.F.x - 2.6, y: P.F.y }; if (!P || !w.ppos || P.kind !== "fish" || ["charge", "ready", "got"].includes(P.ph)) return null; const x = P.f && P.ph !== "wait" ? P.f.x : P.x, y = P.f && P.ph !== "wait" ? P.f.y : P.y; return x === undefined ? null : { x: lerp(w.ppos.x, x, 0.35), y: lerp(w.ppos.y, y, 0.35) }; } };
 })(typeof window !== "undefined" ? window : globalThis);

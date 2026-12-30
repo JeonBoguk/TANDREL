@@ -1126,7 +1126,7 @@
         if (bd === inBd) { // 안에 들어온 건물: 지붕을 걷고 속을 보여 준다
           items.push({ d: -1e9, f: () => this.interior(b, w, bd) });
           items.push({ d: bd.y + 0.02, f: () => this.interior(b, w, bd, true) });
-          for (const f of G.furnitureIn(w, bd)) items.push({ d: f.block ? bd.y + f.ry + 0.8 : f.type === "stairs_up" ? bd.y + 0.03 : -1e8, f: () => this.furniture(b, bd.x + f.rx, bd.y + f.ry, f.type) });
+          for (const f of G.furnitureIn(w, bd)) items.push({ d: f.block ? bd.y + f.ry + 0.8 : f.type === "stairs_up" ? bd.y + 0.03 : -1e8, f: () => this.furniture(b, bd.x + f.rx + (f.ox || 0) + (PY ? PY.shift(bd, f) : 0), bd.y + f.ry, f.type) });
           items.push({ d: bd.y + bd.h + 0.01, f: () => this.frontWall(b, bd, w) });
         } else items.push({ d: bd.y + bd.h - 0.05, f: () => this.building(b, w, bd) });
       }
@@ -1150,6 +1150,7 @@
         const mv = k.rx !== undefined && Math.hypot(k.x - k.rx, k.y - k.ry) > 0.0005 || (k.rx === undefined && !!(k.path && k.path.length)); k.rx = k.x; k.ry = k.y; // 실제로 움직였을 때만 걷는 그림 (멈춘 동안 제자리걸음 하지 않게)
         if (n.at_war && n.ill && !mv) { items.push({ d: k.y, f: () => this.sickbed(b, n, sx, sy) }); continue; }
         if (n.away && n.away.why === "refuge" && !mv && !k.inside && A.isAdult(n)) { const im = realmImg("bundle"); if (im) items.push({ d: k.y - 0.05, f: () => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(sx + 15, sy, 8, 2, 0, 0, Math.PI * 2); b.fill(); blitFoot(b, im, sx + 15, sy + 1); } }); }   /* 피난 온 사람 곁의 짐수레 */
+        const sit = PY && !mv && PY.posed(w, n, k); if (sit) { const [ax, ay] = this.toBuf(k.x + sit.ox, k.y + sit.oy); items.push({ d: k.y + sit.oy, f: () => this.person(b, n, ax, ay, sit.dir, false, false, sit) }); continue; }   /* 마주 앉은 사람 · 걸상에 앉은 손님 */
         const seat = PY && !mv && PY.seated(w, n, k); if (seat) { const ax = seat.F.kind === "arm" && seat.i < 2 ? (k.dir === "left" ? -7 : k.dir === "right" ? 7 : 0) : 0; items.push({ d: k.y, f: () => { this.person(b, n, sx + ax, sy, k.dir, false, false, { pose: (seat.F.kind === "bow" || seat.F.kind === "arm") && seat.i < 2 && (k.dir === "left" || k.dir === "right") ? "raise0" : 0, held: "hand" }); PY.drawSeated(this, b, w, n, k, seat); } }); continue; }   /* 잔칫날 겨루는 사람 */
         const up = PY && !mv ? PY.hop(n, k) : 0; if (up) { items.push({ d: k.y, f: () => this.person(b, n, sx, sy - up, k.dir, false, false) }); continue; }   /* 가락에 들썩이는 구경꾼 */
         if (PY && !mv && PY.angling(n, k)) { items.push({ d: k.y, f: () => { this.person(b, n, sx, sy, k.dir, false, false, { pose: k.dir === "left" || k.dir === "right" ? "raise0" : 0 }); PY.drawAngler(this, b, n, k); } }); continue; }
@@ -1973,7 +1974,7 @@
       const T = FURN.meta && FURN.meta[type] ? FURN : DECOR.meta && DECOR.meta[type] ? DECOR : null;
       if (T) {   /* 그림이 있으면 그림: 바닥에 붙는 깔개 · 내려가는 계단은 칸 가운데, 나머지는 칸 아래에 세운다. 1.5배로 키우되 한 칸(15) 너비를 넘지 않게: 옆 가구 · 벽과 겹치지 않도록 */
         const m = T.meta[type], k = m.x1 ? 1 : Math.min(1.5, 15 * RES / m.w), dw = m.w / RES * k, dh = m.h / RES * k, flat = type === "rug" || type === "stairs_down";
-        const dx = Math.round((sx + 8 + (m.dx || 0) / RES - dw / 2) * RES) / RES, dy = Math.round((flat ? sy + 8 - dh / 2 : sy + 14 - dh) * RES) / RES;
+        const dx = Math.round((sx + 8 + (m.dx || 0) / RES - dw / 2) * RES) / RES, dy = Math.round((flat ? sy + 8 - dh / 2 : sy + 14 + (m.dy || 0) / RES - dh) * RES) / RES;
         if (!flat && !m.x1) { b.fillStyle = C.shadow; b.fillRect(dx + 1, sy + 12, Math.max(4, dw - 2), 3); }
         if (!flat && m.x1) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(dx + dw / 2 + 1, sy + 14, dw / 2, 2, 0, 0, Math.PI * 2); b.fill(); }
         b.drawImage(T.img[type], dx, dy, dw, dh);
@@ -2559,12 +2560,13 @@
         if (e.k.chase) outline("★", sx, sy - 14, 14, "#ff6a5a");
         if (near || hov) outline(e.n.name, sx, sy, 13, "#ffffff");
         if (e.k.sayT > 0 && e.k.say) {
-          ctx.font = font(13); const tw = ctx.measureText(e.k.say).width + 14;
-          const bx = sx - tw / 2, by = sy - 34;
+          ctx.font = font(13); const L = [""]; for (const q of e.k.say.split(" ")) { const s = L[L.length - 1], t = s ? s + " " + q : q; if (s && ctx.measureText(t).width > 230) L.push(q); else L[L.length - 1] = t; }   /* 긴 말은 여러 줄로 */
+          const tw = Math.max(...L.map((s) => ctx.measureText(s).width)) + 14, th = 5 + 17 * L.length;
+          const bx = sx - tw / 2, by = sy - 12 - th;
           ctx.fillStyle = "rgba(255,250,235,0.95)"; ctx.strokeStyle = "#5a3d1e"; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.roundRect(bx, by, tw, 22, 8); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(sx - 4, by + 22); ctx.lineTo(sx, by + 28); ctx.lineTo(sx + 4, by + 22); ctx.fill();
-          ctx.fillStyle = "#3a2a1c"; ctx.textAlign = "center"; ctx.fillText(e.k.say, sx, by + 16);
+          ctx.beginPath(); ctx.roundRect(bx, by, tw, th, 8); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(sx - 4, by + th); ctx.lineTo(sx, by + th + 6); ctx.lineTo(sx + 4, by + th); ctx.fill();
+          ctx.fillStyle = "#3a2a1c"; ctx.textAlign = "center"; L.forEach((s, i) => ctx.fillText(s, sx, by + 16 + 17 * i));
         }
       }
       for (const [text, x, y, big] of this.tags || []) { const [sx, sy] = P(x, y); outline(text, sx, sy, big ? 17 : 14, big ? "#ffd84a" : "#ffffff"); }

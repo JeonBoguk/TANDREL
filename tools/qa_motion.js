@@ -115,7 +115,7 @@ const ACTION_FRAMES = [
   "atk0", "atk2", "atk1", "cast0", "cast2", "cast1",
   "wave0", "wave1", "pray0", "pray1", "read0", "read2", "read1",
   "sweep0", "sweep2", "sweep1", "stir0", "stir2", "stir1",
-  "raise0", "raise2", "raise1"
+  "raise0", "raise2", "raise1", "sit0", "sit1", "kneel0", "kneel1"
 ];
 
 let totalChecked = 0, failures = [];

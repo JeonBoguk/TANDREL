@@ -251,6 +251,10 @@ const RIG_UV_POSES = {
   stir0:   { hip_dx: -0.4, spine_low: 6,  spine_up: 12,  head: 3,  hipR: 8,  knR: 12, hipL: -6,  knL: 10, shR: 38,   elR: 42, shL: 24,   elL: 34, squash: 1.01, hem_lag: 0.0 },
   stir2:   { hip_dx: -0.2, spine_low: 5,  spine_up: 10,  head: 3,  hipR: 6,  knR: 10, hipL: -4,  knL: 10, shR: 48,   elR: 36, shL: 30,   elL: 30, squash: 1.0,  hem_lag: 0.0 },
   stir1:   { hip_dx: -0.5, spine_low: 7,  spine_up: 14,  head: 4,  hipR: 8,  knR: 12, hipL: -6,  knL: 10, shR: 56,   elR: 28, shL: 34,   elL: 26, squash: 1.01, hem_lag: 0.0 },
+  sit0:    { hip_dx: -1.6, spine_low: 3, spine_up: 5, head: 1, hipR: 84, knR: 80, hipL: 74, knL: 78, shR: 40, elR: 30, shL: 32, elL: 30, squash: 1.02, hem_lag: 0.2 },
+  sit1:    { hip_dx: -1.6, spine_low: 1, spine_up: 2, head: -2, hipR: 84, knR: 80, hipL: 74, knL: 78, shR: 62, elR: 92, shL: 32, elL: 30, squash: 1.0, hem_lag: 0.2 },
+  kneel0:  { hip_dx: -1.0, spine_low: 6, spine_up: 14, head: 4, hipR: 10, knR: 98, hipL: 2, knL: 90, shR: 46, elR: 66, shL: 42, elL: 64, squash: 1.02, hem_lag: 0.4 },
+  kneel1:  { hip_dx: -1.0, spine_low: 10, spine_up: 22, head: 6, hipR: 14, knR: 100, hipL: 6, knL: 92, shR: 50, elR: 70, shL: 46, elL: 68, squash: 1.03, hem_lag: 0.6 },
   raise0:  { hip_dx: -0.2, spine_low: 4,  spine_up: 6,   head: 0,  hipR: 6,  knR: 10, hipL: -6,  knL: 10, shR: 52,   elR: 36, shL: 42,   elL: 34, squash: 1.0,  hem_lag: 0.0 },
   raise2:  { hip_dx: 0.4,  spine_low: -3, spine_up: -6,  head: -2, hipR: 10, knR: 12, hipL: -10, knL: 12, shR: 110,  elR: 24, shL: 96,   elL: 24, squash: 0.98, hem_lag: -0.4 },
   raise1:  { hip_dx: 0.6,  spine_low: -6, spine_up: -12, head: -3, hipR: 12, knR: 14, hipL: -12, knL: 14, shR: 148,  elR: 14, shL: 132,  elL: 16, squash: 0.97, hem_lag: -0.6 },
@@ -448,7 +452,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const G = gaitOf(frame, dir === "left" || dir === "right" ? "right" : dir, L);   // 걸음(w0~w7) · 달리기(r0~r7): 서 있는 조각을 부위별로 옮겨 다시 겹친다
   const PX = 24, PY = 24 + RUN_LIFT, BW = 88, BH = 80;   // 판 40×56 둘레 여백: 길게 뻗은 연장(괭이·지팡이) 끝이 잘리지 않게. 발끝 (PX+20, BH-1), 초상화는 (BW-40)/2·BH-56으로 잰다
   let B = new Buf(BW, BH);
-  const view = dir === "left" || dir === "right" ? "right" : dir, fk = G ? 0 : frame === 1 ? 1 : frame === 3 ? 3 : MQ.views[view] && MQ.views[view][frame] ? frame : 0;   // 반걸음 "h1"·"h3"도
+  const view = dir === "left" || dir === "right" ? "right" : dir, fk = G ? 0 : frame === 1 ? 1 : frame === 3 ? 3 : MQ.views[view] && MQ.views[view][frame] ? frame : view === "right" && RIG_UV_POSES[frame] ? frame : 0;   // 반걸음 "h1"·"h3"도
   const r4 = (r) => [darken(r[0], 0.25), r[0], r[1], r[2]];
   const skin = r4(L.skin), pants = r4(L.pants), boots = L.boots ? [L.boots[0], L.boots[1], lighten(L.boots[1], 0.3)] : ["#3a2620", "#5a3e30", "#8a6a58"];
   let HOX = 0, HOY = 0;   // 머리에 딸린 것(눈·머리카락·모자·귀·뿔)을 옮기는 만큼: 쪼그린 일하는 자세는 머리가 내려간다
@@ -529,8 +533,9 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   const widest = (rows) => rows.reduce((b, r, i) => (r.replace(/\./g, "").length > rows[b].replace(/\./g, "").length ? i : b), 0);
   const HV = !pHat && hatKey && HATS32[hatKey] && !small ? HATS32[hatKey][view === "right" ? "side" : view] || HATS32[hatKey].down : null;
   const hairFrom = small ? 0 : pHat ? widest(pHat.rows) : HV ? HV.y + 5 + widest(HV.rows) : 0;
-  const hand = G ? G.hand : MQ.hands[view][fk];
-  const WK = view === "right" && MQ.work ? MQ.work[fk] || null : (MQ.workv && MQ.workv[view] && MQ.workv[view][fk]) || null;   // 일하는 자세(옆모습): 막대 쥔 자리·방향·주먹 칸·머리 내려감. 정면·뒤 줍기는 머리 내려감만
+  const mk = MQ.views[view][fk] ? fk : "crouch1";   // 앉기 · 무릎 꿇기는 관절 각도만 있고 마네킹 그림은 없다: 머리와 쥔 자리는 반숙임 것을 빌린다
+  const hand = G ? G.hand : MQ.hands[view][mk];
+  const WK = view === "right" && MQ.work ? MQ.work[mk] || null : (MQ.workv && MQ.workv[view] && MQ.workv[view][fk]) || null;   // 일하는 자세(옆모습): 막대 쥔 자리·방향·주먹 칸·머리 내려감. 정면·뒤 줍기는 머리 내려감만
 
   // ---- 몸 뒤: 꼬리·긴 들것
   if (G) { /* 걸음은 아래에서 부위별로 */ }
@@ -577,7 +582,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
   if (!G && !WK && prop && !prop.gen && view === "right" && (dir === "left" || prop.back)) drawProp(false);   // 예전 코드 그림은 그대로
 
   // ---- 마네킹: 피부·바지·신발은 그 사람 색으로
-  const M = MQ.views[view][fk];
+  const M = MQ.views[view][mk];
   const isCustomAct = typeof fk === "string" && /^(atk|cast)[012]$/.test(fk);
   const shirtR = r4(L.shirt);   // 'T'·'U'·'V': 마네킹 윗옷 3톤 (어둠·중간·밝음)
   const legR = isCustomAct && top === "robe" ? shirtR : pants;

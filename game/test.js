@@ -4956,7 +4956,7 @@
       for (const x of Object.keys(W.towns)) W.towns[x].stock = x === home ? { salve: 40 } : {};
       for (const x of Object.keys(W.towns)) W.towns[x].ask = x === home ? { salve: 3 } : { salve: 12 };   /* 값은 파는 사람이 부른다(021): 넘치는 마을은 싸게, 없는 마을은 비싸게 부른다 */
       const r = G.doBuilding(W, pl(home, "tavern"), "prices"); (S.storyTick(W), S.storyReport(W));
-      t.check(m.step === 1 && /여행자/.test(r.text) && /연고/.test(r.text), `주점: ${r.text}`);
+      t.check(m.step === 1 && /주점 손님/.test(r.text) && /연고/.test(r.text), `주점: ${r.text}`);
       const title = S.missionTitle(W, m), d = m.deal;
       t.check(d && d.id === "salve" && d.buy * d.n <= p.gold && d.sell > d.buy, `가진 돈으로 살 수 있는 거래: ${title}`);
       for (let i = 0; i < d.n; i++) G.doBuilding(W, pl(home, "market"), "buy:salve");
@@ -5921,6 +5921,42 @@
       const P = w.ppos, was = { ...P }, towns = Object.values(w.towns).filter((x) => !x.fallen), seen = towns.map((x) => { const q = G.placeOf(x.id, "inn") || G.placeOf(x.id, "market"); if (!q) return null; P.x = q.x + 0.5; P.y = q.y + 0.5; return S.whereOf(w, G); }).filter(Boolean); Object.assign(P, was);
       t.check(seen.length && seen.every((x) => S.BGM[x]) && new Set(seen.map((x) => x.split(":")[1])).size > 1, `마을마다 그 나라의 곡: ${[...new Set(seen)].join(" · ")}`);
       const a = S.migrate({ music: 0.5, sfx: 0.8, sound: 0 }), b = S.migrate({ music: 0.5, sfx: 0.8, sound: 1 }); t.check(a.music === 0 && a.sfx === 0 && b.music === 0.5 && b.sfx === 0.8 && !("sound" in a) && !("sound" in b), "예전 소리 끄기는 음악과 효과음 둘 다 0으로 옮긴다");
+    } },
+    { id: "stay", name: "함께 보내는 시간 (docs/HANDS_ON.md 3)", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), Y = globalThis.Play, T = W.towns[p.home]; Y.stop(); W.episodes = []; W.war.storm = null; p.town = p.home; W.clock = 700;
+      const at = (kind) => { const pl = t.placeOf(kind), bd = G.MAP.buildings[pl.b], [ex, ey] = G.entryOf(bd); W.ppos = { x: ex + 0.5, y: ey - 0.5, f: 0 }; p.outside = false; return pl; };
+      const put = (n, place, act) => { n.away = n.trip = n.ill = null; n.at_war = false; n.life = { day: W.day, act, place, until: 27 }; G.walkers.delete(n.id); };
+      const run = (S, until) => { const no = Y.stay(W, S); if (no) return no; for (let i = 0; i < 2400 && Y.now && S.f < until; i++) { const m = Y.flow / 60; if (m) G.tick(W, m); W.holdNpc = Y.mate; G.updateWalkers(W, 1 / 60); delete W.holdNpc; Y.step(W, 1 / 60, null); } Y.stop(); return ""; };
+      const say = () => W.todayLog[W.todayLog.length - 1].text, sum = (...L) => p.gold + (T.treasury || 0) + L.reduce((a, n) => a + (n.gold || 0), 0);
+      // 주점: 앉아서 마시고, 낸 돈은 요리사에게 간다
+      const grown = t.npcs((n) => A.isAdult(n)), cook = grown.find((n) => n.job === "cook") || grown[0], L = grown.filter((n) => n !== cook && n.job !== "priest").slice(0, 3), tav = at("tavern"); cook.job = "cook"; p.gold = 60; p.energy = 80;
+      put(cook, "tavern", "work"); L.forEach((n, i) => { put(n, "tavern", i ? "meal" : "social"); n.gold = Math.min(n.gold, 30); }); T.food = 90; G.updateWalkers(W, 0.01);
+      const c0 = W.clock, S = G.doBuilding(W, tav, "drink", "stay").stay;
+      t.check(S && S.me && S.me.seat !== undefined && S.mate != null, "걸상에 앉고 마주 앉을 사람이 있다");
+      for (const [id, v] of [["drink", 2], ["prices", 2], ["treat", 15]]) { const a = p.gold, b = sum(cook, ...L); G.doBuilding(W, tav, id, "stay").stay.pay(); t.check(p.gold === a - v && Math.abs(sum(cook, ...L) - b) < 1e-6, `${id}: 낸 ${v}닢이 마을 사람에게 간다`); }
+      run(S, 0.3);
+      t.check(S.f >= 0.3 && S.f < 0.4 && W.clock - c0 > 15 && W.clock - c0 < 40 && /몇 모금/.test(say()), `일어나면 머문 만큼만: ${(S.f * 100).toFixed(0)}% · ${Math.round(W.clock - c0)}분 · ${say()}`);
+      const S2 = G.doBuilding(W, tav, "drink", "stay").stay; run(S2, 1); t.check(S2.f >= 1 && !/한산/.test(say()), `사람이 있으면 한산하다고 하지 않는다: ${say()}`);
+      const near = [...G.walkers.entries()].filter(([i, k]) => i !== p.id && k.inside && k.bd === tav.b && Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y) < 0.4); t.check(!near.length, "내 자리에 겹쳐 서는 사람이 없다");
+      const pr = G.doBuilding(W, tav, "prices", "stay").stay; run(pr, 1); t.check(new RegExp("^" + W.npcs[pr.mate].name).test(say()), `시세는 말해 준 사람 이름으로: ${say()}`);
+      const h0 = (p.hunger = 3), ml = G.doBuilding(W, tav, "meal", "stay").stay; run(ml, 0.5); t.check(p.hunger > 0.5 && p.hunger < h0 - 1, `반쯤 먹으면 반쯤 찬다: ${h0} → ${p.hunger.toFixed(1)}`);
+      // 신전: 고친 만큼만 낫는다
+      const tem = at("temple"); p.health = 4; p.gold = 20; run(G.doBuilding(W, tem, "heal", "stay").stay, 0.5); t.check(p.health > 6 && p.health < 8 && p.gold === 16, `치료 절반: 체력 ${p.health.toFixed(1)}`);
+      // 배우기: 배우다 말면 다음에 이어서
+      const who = L[0], K = Object.keys(who.skills || {}).find((k) => A.knows(who, k) && !A.knows(p, k)) || (A.learn(who, "carpentry"), "carpentry"); delete (p.skills || {})[K]; who.rel[p.id] = 60; p.energy = 90;
+      const sq = t.findTile((x, y) => [0, 1, 2].every((d) => G.walkable(W, x + d, y) && !G.insideBuilding({ ...W, ppos: { x: x + d + 0.5, y: y + 0.5 } })), G.TOWN_POS[p.home]); t.standAt(...sq); G.updateWalkers(W, 0.01);
+      const k = G.walkers.get(who.id); Object.assign(k, { x: sq[0] + 1.8, y: sq[1] + 0.5, inside: false, path: [] });
+      const learn = () => { const s = Story.talk(W, who.id); s.live = true; const o = Story.findOpt(s, (x) => /가르쳐 줄 수/.test(x.label)); if (!o) return null; o.go(); const q = s.options.find((x) => x.label.includes(A.KNOW(K).name)); if (q) q.go(); return s.stay; };
+      const l1 = learn(); t.check(l1 && l1.mate === who.id && l1.act.task !== null, "가르치는 사람과 마주 선다"); if (!l1) return; run(l1, 0.5); const half = e.study[K];
+      t.check(half > 0.45 && half < 0.6 && !A.knows(p, K), `절반 배웠다: ${half.toFixed(2)}`); const l2 = learn(); if (l2) run(l2, 1); t.check(A.knows(p, K) && l2.mins < 70, `이어서 배우면 남은 만큼만 (${Math.round(l2.mins)}분): ${say()}`);
+      // 제자 수업 · 약속한 저녁: 대화에서 고르면 그 자리로 간다
+      const pick1 = (n, re) => { const s = Story.talk(W, n.id); s.live = true; const o = Story.findOpt(s, (x) => re.test(x.label)); if (o) o.go(); return s.stay; };
+      who.apprentice = { master: p.id, until: W.day + 30, job: p.job }; p.stat = p.stat || {}; const n0 = p.stat.lessons || 0, l3 = pick1(who, /일 좀 가르쳐 줄게요/); if (l3) run(l3, 1);
+      t.check(l3 && p.stat.lessons === n0 + 1 && who.apprentice.until < W.day + 28, "제자 수업: 한 시간을 함께 보내면 하루를 가르친 것이다"); who.apprentice = null;
+      const pal = L[1]; W.clock = 725; at("tavern"); put(cook, "tavern", "work"); put(pal, "tavern", "meal"); G.updateWalkers(W, 0.01); p.gold = 60; p.hunger = 3; W.appts = []; const ap = A.makeAppt(W, pal, p, { act: "meal", day: W.day, hour: 18 }); ap.state = "kept"; const r0 = pal.rel[p.id] || 0, l4 = A.tavernOffer(W, p.town, p) ? pick1(pal, /오늘은 내가 살게요/) : null;
+      if (l4) run(l4, 1); t.check(l4 && l4.mate === pal.id && p.hunger < 0.5 && pal.rel[p.id] > r0, `약속한 저녁: 마주 앉아 먹고 가까워진다 (${r0.toFixed(0)} → ${(pal.rel[p.id] || 0).toFixed(0)})`); W.appts = [];
+      // 한 번에 끝내는 길(자동 진행)도 결과가 같다
+      p.health = 4; p.gold = 20; G.doBuilding(W, tem, "heal"); t.check(p.health === 10 && p.gold === 16, "한 번에 끝내면 다 낫는다"); Y.stop();
     } },
   ];
 

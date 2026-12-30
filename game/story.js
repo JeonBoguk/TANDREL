@@ -257,7 +257,7 @@
       { text: "수확한 작물을 시장에 팔기", done: (w, d) => d.soldMade > 0, goal: (w) => place(w, w.player.town, "market", "시장"), reward: 8, say: "첫 수확은 시장에 내 봐. 마을에 모자란 건 값을 더 쳐 줘." },
     ],
     merchant: [
-      { text: "다른 마을 시세 알아보기 (주점 여행자나 짐꾼·마부에게)", done: (w, d, m) => !!dealOf(w, m) || Object.keys(EX(w).stockSeen || {}).filter((t) => t !== w.player.home).length >= 4, /* 남는 거래를 찾거나, 여러 마을을 알아봤으면 */ goal: (w) => place(w, w.player.town, "tavern", "주점 (여행자에게 시세 묻기)"), reward: 4,
+      { text: "다른 마을 시세 알아보기 (주점 손님이나 짐꾼·마부에게)", done: (w, d, m) => !!dealOf(w, m) || Object.keys(EX(w).stockSeen || {}).filter((t) => t !== w.player.home).length >= 4, /* 남는 거래를 찾거나, 여러 마을을 알아봤으면 */ goal: (w) => place(w, w.player.town, "tavern", "주점 (여행자에게 시세 묻기)"), reward: 4,
         say: "장사는 정보가 먼저야. 밑천으로 금화 열다섯 닢 줄게." },
       { text: (w, m) => { const d = dealOf(w, m); return d ? `싸게 사 두기: ${G.ITEMS[d.id].name} ${d.n}개 (여기 ${d.buy}닢 → ${w.towns[d.to].name}에서 ${d.sell}닢쯤)` : "시장에서 물건 3개 사 두기"; },
         done: (w, d, m) => d.bought >= ((m.deal && m.deal.n) || 3), goal: (w) => place(w, w.player.home, "market", "시장"), reward: 4,
@@ -957,11 +957,12 @@
       s.say("me", "어디, 나란히 놓아 봐요."); s.say("npc", win ? (n.traits.bravery > 0.6 ? `${hers}cm… 다음엔 안 져요.` : `저는 ${hers}cm예요. 와, 졌네요!`) : `${hers}cm! 제가 이겼네요!`);
     })));
     if (ap.act === "meal" && !said.includes("eat")) {
-      const tm = A.tavernOffer(w, ap.town, p), eat = (treat) => once("eat", () => {
-        if (treat) payTo(p, n, tm.price);
-        A.tavernServe(w, tm.cook, n, tm.price); A.dayOf(n, w).ate.D = true; const r = G.doBuilding(w, { kind: "tavern", town: ap.town }, "meal"); if (r && r.text) s.say("sys", r.text);
-        warm(treat ? 6 : 2); s.say("npc", treat ? pick(w, ["다음엔 제가 살게요!", "잘 먹을게요. 고마워요."]) : pick(w, ["역시 같이 먹으니 맛있네요.", "이 집은 이게 제일이에요."]));
-      });
+      const tm = A.tavernOffer(w, ap.town, p), eat = (treat) => () => {   /* 마주 앉아 먹는다 */
+        said.push("eat"); if (treat) payTo(p, n, tm.price); A.tavernServe(w, tm.cook, n, tm.price); A.dayOf(n, w).ate.D = true;
+        const pl = G.MAP.places.find((q) => q.kind === "tavern" && q.town === ap.town), r = G.doBuilding(w, pl, "meal", s.live ? { mate: n } : undefined), line = treat ? pick(w, ["다음엔 제가 살게요!", "잘 먹을게요. 고마워요."]) : pick(w, ["역시 같이 먹으니 맛있네요.", "이 집은 이게 제일이에요."]);
+        if (r.stay) { r.stay.after = (f) => { warm((treat ? 6 : 2) * f); if (f >= 0.5) G.say(n.id, line, 4); }; s.stay = r.stay; s.over = true; return; }
+        if (r.text) s.say("sys", r.text); warm(treat ? 6 : 2); s.say("npc", line); back();
+      };
       if (tm) { if (p.gold >= tm.price * 2) opts.push(O("오늘은 내가 살게요", `금화 ${tm.price * 2}`, eat(true), "heart")); if (p.gold >= tm.price) opts.push(O("같이 저녁을 먹는다", `금화 ${tm.price}`, eat(false))); }
     }
     if ((["play", "star"].includes(ap.act) || (ap.act === "meal" && !A.tavernOffer(w, ap.town, p))) && !said.includes("share")) {
@@ -3158,7 +3159,8 @@
     const { inv, host, isHost, pl } = vc, n = w.npcs[s.nid], p = w.player, h = G.hour(w), deep = (inv.deep = inv.deep || {}), fam = (inv.fam = inv.fam || {});
     const act = (id, me, reply) => () => {
       s.say("me", me);
-      const r = G.doBuilding(w, pl, id);
+      const r = G.doBuilding(w, pl, id, s.live ? "stay" : undefined);
+      if (r.stay) { if (reply) r.stay.after = (f) => { if (f >= 0.5) G.say(n.id, reply, 4); }; s.stay = r.stay; s.over = true; return; }
       if (r.slept) { s.slept = true; s.over = true; return; }
       if (r.text) s.say("sys", r.text);
       if (reply) s.say("npc", reply);
@@ -3298,18 +3300,38 @@
 
   // ---- 지식 주고받기
   const knowList = (n) => A.knownSkills(n);
+  // ---- 대화 끝에 함께 보내는 시간 (규칙은 game.js stayFor, 화면은 play.js stay)
+  /** 화면에서는 대화를 마치고 그 자리에서 마주 서서 보내고, 시험 · 자동 진행은 한 번에 지난다. T = { mins, act, mateAct, on(a, b), end(f), after(f) } */
+  function together(w, s, T) {
+    const n = s.nid, S = { e: Math.round(T.mins / 15), f: 0, ...T, ...(s.live ? G.faceSpot(w, n, (T.act || {}).task ? 1.5 : 1.1) : {}), mate: n, on(a, b) { if (opinion(w.player, n) > -20) A.lift(w.player, 0.1 * T.mins / 60 * (b - a)); if (T.on) T.on(a, b); } };
+    if (s.live) { s.stay = S; s.over = true; return; }
+    if (T.pay) T.pay(); if (T.on) T.on(0, 1); s.mins += T.mins; const t = T.end && T.end(1); if (t) s.say("sys", t); if (T.after) T.after(1); toMenu(w, s);
+  }
+  /** 함께 있는 동안 상대가 하는 말: 화면에서는 머리 위, 대화 중이면 대화 줄에 */
+  const chat = (s, text) => { if (s.live) G.say(s.nid, text, 4); else s.say("npc", text); };
+  /** 기술마다 손에 드는 것과 몸짓 */
+  const SKILL_ACT = { nature: ["till", "hoe"], craft: ["ham", "hammer"], heat: ["stir", "ladle"], knowledge: ["read", "book"], language: ["read", "book"] };
+  const skillAct = (k) => { const m = (A.KNOW(k).domain || []).map((d) => SKILL_ACT[d]).find(Boolean); return m ? { task: m } : "talk"; };
+  /** 배우다 만 몫(0~1): 다음에 이어서 배운다 */
+  const studied = (w) => { const e = EX(w); return (e.study = e.study || {}); };
   function learnMenu(w, s, list) {
     tick5(s);
     const p = w.player, n = w.npcs[s.nid], op = opinion(n, p.id);
     s.say("me", "혹시 저한테 가르쳐 줄 수 있는 게 있어요?");
     if (op < 5) { s.say("npc", pick(w, ["내가 왜 당신한테 그걸 가르쳐 줘야 하죠?", "아직 그럴 사이는 아닌 것 같네요."])); toMenu(w, s); return; }
     const fee = op >= 40 ? 0 : 8;
-    s.say("npc", fee ? `음… 금화 ${fee}닢이면 반나절 가르쳐 줄게요.` : "당신이라면 공짜로 알려 줄게요. 잘 봐요.");
-    s.options = [...list.map((k) => O(`‘${A.KNOW(k).name}’ 배우기`, `${A.KNOW(k).desc || ""} · 2시간${fee ? ` · 금화 ${fee}` : ""}`, () => {
-      if (p.gold < fee) { s.say("npc", "돈이 모자라잖아요."); toMenu(w, s); return; }
-      p.gold -= fee; n.gold += fee; A.learn(p, k); s.mins += 120; adjust(n, p.id, 4);
-      w.record("learn", `${jo(p.name, "이/가")} ${n.name}에게 ‘${A.KNOW(k).name}’${jo(A.KNOW(k).name, "을/를").slice((A.KNOW(k).name).length)} 배웠다`, { actor: n.id, target: p.id, town: n.town, imp: 2, sent: 3, wr: 0.2, data: { skill: k } });
-      s.say("sys", `‘${A.KNOW(k).name}’${jo(A.KNOW(k).name, "을/를").slice((A.KNOW(k).name).length)} 익혔다. 만들기(K)나 작업대에서 새로 만들 수 있는 것이 생겼다.`); toMenu(w, s);
+    s.say("npc", fee ? `음… 금화 ${fee}닢이면 가르쳐 줄게요.` : "당신이라면 공짜로 알려 줄게요. 잘 봐요.");
+    const st = studied(w), left = (k) => 1 - (st[k] || 0), cost = (k) => Math.ceil(fee * left(k)), long = (k) => (left(k) > 0.76 ? "2시간" : left(k) > 0.51 ? "1시간 반" : left(k) > 0.26 ? "1시간" : "30분");
+    s.options = [...list.map((k) => O(`‘${A.KNOW(k).name}’ 배우기`, `${A.KNOW(k).desc || ""} · ${long(k)}${fee ? ` · 금화 ${cost(k)}` : ""}`, () => {
+      if (p.gold < cost(k)) { s.say("npc", "돈이 모자라잖아요."); toMenu(w, s); return; }
+      const d0 = st[k] || 0, v = cost(k), nm = `‘${A.KNOW(k).name}’${jo(A.KNOW(k).name, "을/를").slice(A.KNOW(k).name.length)}`;
+      together(w, s, { mins: 120 * (1 - d0), act: skillAct(k), mateAct: skillAct(k), pay() { p.gold -= v; n.gold += v; },
+        on(a, b) { st[k] = d0 + (1 - d0) * b; adjust(n, p.id, 4 * (1 - d0) * (b - a)); },
+        end(f) {
+          if (f < 1) return `${nm} 배우다 말았다. 다음에 이어서 배울 수 있다.`; delete st[k]; A.learn(p, k);
+          w.record("learn", `${jo(p.name, "이/가")} ${n.name}에게 ${nm} 배웠다`, { actor: n.id, target: p.id, town: n.town, imp: 2, sent: 3, wr: 0.2, data: { skill: k } });
+          return `${nm} 익혔다.${A.CONTENT.recipes.some((r) => r.know === k) ? " 만들 수 있는 것이 늘었다." : ""}`;
+        } });
     }, "quest")), back(w, s)];
   }
   function teachMenu(w, s, list) {
@@ -3318,9 +3340,13 @@
     s.say("me", "제가 아는 걸 하나 알려 줄게요.");
     if (opinion(n, p.id) < -10) { s.say("npc", "당신한테 배울 건 없어요."); toMenu(w, s); return; }
     s.options = [...list.map((k) => O(`‘${A.KNOW(k).name}’ 가르치기`, A.KNOW(k).lost ? "잊힌 비술이다. 세상에 퍼지면 무슨 일이 생길지 모른다" : "1시간", () => {
-      A.learn(n, k); s.mins += 60; adjust(n, p.id, 8 + (A.KNOW(k).lost ? 8 : 0)); { const e = EX(w); e.tally = e.tally || {}; e.tally.taught = (e.tally.taught || 0) + 1; } p.fame += A.KNOW(k).lost ? 2 : 0;
-      w.record("learn", `${jo(p.name, "이/가")} ${n.name}에게 ‘${A.KNOW(k).name}’${jo(A.KNOW(k).name, "을/를").slice((A.KNOW(k).name).length)} 가르쳐 주었다`, { actor: p.id, target: n.id, town: n.town, imp: A.KNOW(k).lost ? 6 : 2, sent: 4, wr: 0.3, data: { skill: k } });
-      s.say("npc", A.KNOW(k).lost ? pick(w, ["이, 이런 게 세상에 있었다니…!", "평생 잊지 않을게요. 이건 정말 대단한 거예요."]) : pick(w, ["오, 그렇게 하는 거군요!", "고마워요. 써먹을게요."])); toMenu(w, s);
+      const lost = !!A.KNOW(k).lost, nm = `‘${A.KNOW(k).name}’${jo(A.KNOW(k).name, "을/를").slice(A.KNOW(k).name.length)}`;
+      together(w, s, { mins: 60, act: skillAct(k), mateAct: skillAct(k), on: (a, b) => adjust(n, p.id, (lost ? 16 : 8) * (b - a)),
+        end(f) {
+          if (f < 1) return `${nm} 가르치다 말았다.`; A.learn(n, k); const e = EX(w); e.tally = e.tally || {}; e.tally.taught = (e.tally.taught || 0) + 1; p.fame += lost ? 2 : 0;
+          w.record("learn", `${jo(p.name, "이/가")} ${n.name}에게 ${nm} 가르쳐 주었다`, { actor: p.id, target: n.id, town: n.town, imp: lost ? 6 : 2, sent: 4, wr: 0.3, data: { skill: k } });
+          chat(s, lost ? pick(w, ["이, 이런 게 세상에 있었다니…!", "평생 잊지 않을게요. 이건 정말 대단한 거예요."]) : pick(w, ["오, 그렇게 하는 거군요!", "고마워요. 써먹을게요."])); return "";
+        } });
     })), back(w, s)];
   }
 
@@ -3339,21 +3365,23 @@
     const p = w.player, n = w.npcs[s.nid], e = EX(w), nA = A.nationName(w, med.nid), nB = A.nationName(w, med.other), my = realmRuledBy(w, p);
     s.say("me", my ? (med.war ? "이 싸움, 여기서 끝냅시다." : "우리 두 나라, 이제 잘 지내 봅시다.") : med.war ? `${jo(nB, "과/와")}의 싸움을 멈춰 주십시오. 국경 마을 사람들이 죽어 가고 있습니다.` : `${jo(nB, "과/와")} 이대로 등을 돌리면 언젠가 피를 보게 됩니다. 사절을 보내 주십시오.`);
     if (e.mediated && w.day - e.mediated < 14) { s.say("npc", "그 얘기는 얼마 전에도 들었소. 조금 더 지켜봅시다."); toMenu(w, s); return; }
-    e.mediated = w.day; s.mins += 120;
+    e.mediated = w.day;
     const iA = A.nationInfluence(p, med.nid), iB = A.nationInfluence(p, med.other), dip = (A.JOBS[p.job] || {}).needKnow === "statecraft";
     const chance = Math.min(0.9, (iA + iB) / 160 + (dip ? 0.2 : 0) + (n.traits.kindness - 0.5) * 0.3 - (med.war ? 0.15 : 0));
-    if (w.rng.next() < chance) {
-      if (med.war) { A.natEnd(w, `${my ? `${p.name}의 담판으로` : `${p.name}의 중재로`} ${nA}${jo(nA, "과/와").slice(nA.length)} ${jo(nB, "이/가")} 전쟁을 끝내고 강화를 맺었다`); s.say("npc", "…알겠소. 당신 말이라면 믿어 보겠소. 사신을 보내 강화를 청하리다."); }
-      else { A.adjustTie(w, med.nid, med.other, 15 + Math.round(iB / 10)); s.say("npc", `당신이 그렇게까지 말하니… 좋소. ${nB}에 사절을 보내겠소.`); }
-      p.fame += 2; adjust(n, p.id, 5);
-      w.record("mediate", `${jo(p.name, "이/가")} ${n.title || n.name} 앞에서 ${nA}${jo(nA, "과/와").slice(nA.length)} ${nB}의 관계를 ${my ? "회복했다" : "중재했다"}`, { actor: p.id, target: n.id, town: n.town, imp: med.war ? 8 : 6, wr: 0.8, sent: 3 });
-      s.say("sys", med.war ? "전쟁이 끝났다. 명성 +2" : `두 나라의 관계가 좋아졌다. 명성 +2`);
-    } else {
-      adjust(n, p.id, -4);
-      s.say("npc", iB < 15 ? `${nB} 사람들은 당신을 모르오. 누가 당신 말을 듣겠소?` : "아직은 때가 아니오. 저쪽이 먼저 고개를 숙여야지.");
-      s.say("sys", `중재가 받아들여지지 않았다. (${nA}에서 영향력 ${Math.round(iA)}, ${nB}에서 ${Math.round(iB)})`);
-    }
-    toMenu(w, s);
+    together(w, s, { mins: 120, act: "talk", mateAct: "stand", end(f) {
+      if (f < 1) return "이야기를 끝맺지 못했다.";
+      if (w.rng.next() < chance) {
+        if (med.war) { A.natEnd(w, `${my ? `${p.name}의 담판으로` : `${p.name}의 중재로`} ${nA}${jo(nA, "과/와").slice(nA.length)} ${jo(nB, "이/가")} 전쟁을 끝내고 강화를 맺었다`); chat(s, "…알겠소. 당신 말이라면 믿어 보겠소. 사신을 보내 강화를 청하리다."); }
+        else { A.adjustTie(w, med.nid, med.other, 15 + Math.round(iB / 10)); chat(s, `당신이 그렇게까지 말하니… 좋소. ${nB}에 사절을 보내겠소.`); }
+        p.fame += 2; adjust(n, p.id, 5);
+        w.record("mediate", `${jo(p.name, "이/가")} ${n.title || n.name} 앞에서 ${nA}${jo(nA, "과/와").slice(nA.length)} ${nB}의 관계를 ${my ? "회복했다" : "중재했다"}`, { actor: p.id, target: n.id, town: n.town, imp: med.war ? 8 : 6, wr: 0.8, sent: 3 });
+        return (med.war ? "전쟁이 끝났다. 명성 +2" : `두 나라의 관계가 좋아졌다. 명성 +2`);
+      } else {
+        adjust(n, p.id, -4);
+        chat(s, iB < 15 ? `${nB} 사람들은 당신을 모르오. 누가 당신 말을 듣겠소?` : "아직은 때가 아니오. 저쪽이 먼저 고개를 숙여야지.");
+        return (`중재가 받아들여지지 않았다. (${nA}에서 영향력 ${Math.round(iA)}, ${nB}에서 ${Math.round(iB)})`);
+      }
+    } });
   }
 
   // ---- 내 꿈 고르기
@@ -3398,10 +3426,12 @@
     toMenu(w, s);
   }
   function lesson(w, s) {
-    const p = w.player, n = w.npcs[s.nid], k = mainSkill(p); logTalk(w, n.id, "lesson"); s.mins += 60;
-    s.say("me", "오늘은 이걸 해 봐요. 제가 옆에서 볼게요."); A.addXp(n, k, 6 * A.knack(n, k)); n.apprentice.until -= 3; p.stat.lessons = (p.stat.lessons || 0) + 1; adjust(n, p.id, 3); adjust(p, n.id, 2);
-    s.say("npc", A.knack(n, k) > 1.2 ? pick(w, ["아, 이렇게 하는 거군요!", "해 보니까 되네요!"]) : pick(w, ["어렵네요… 한 번만 더 보여 줘요.", "손이 말을 안 들어요. 그래도 해 볼게요."]));
-    toMenu(w, s);
+    const p = w.player, n = w.npcs[s.nid], k = mainSkill(p); logTalk(w, n.id, "lesson");
+    s.say("me", "오늘은 이걸 해 봐요. 제가 옆에서 볼게요.");
+    together(w, s, { mins: 60, act: "talk", mateAct: skillAct(k), on(a, b) {
+      A.addXp(n, k, 6 * A.knack(n, k) * (b - a)); if (n.apprentice) n.apprentice.until -= 3 * (b - a); adjust(n, p.id, 3 * (b - a)); adjust(p, n.id, 2 * (b - a)); if (a >= 0.5 || b < 0.5) return;
+      p.stat.lessons = (p.stat.lessons || 0) + 1; chat(s, A.knack(n, k) > 1.2 ? pick(w, ["아, 이렇게 하는 거군요!", "해 보니까 되네요!"]) : pick(w, ["어렵네요… 한 번만 더 보여 줘요.", "손이 말을 안 들어요. 그래도 해 볼게요."]));
+    } });
   }
   /** 새 나라에 함께하자고 한다. 주민이 뜻을 품었을 때와 같은 잣대: 정, 야심과 용기, 지금 왕을 어떻게 여기나 */
   function nationAsk(w, s) {
