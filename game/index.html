@@ -197,7 +197,7 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 /* 아래 왼쪽: 내 상태 */
 .bl { position: absolute; left: 10px; bottom: calc(58px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; align-items: flex-end; pointer-events: none; }
 .bl > * { pointer-events: auto; }
-.portrait { width: 64px; height: 64px; border-radius: var(--r2); border: 1px solid var(--line-2); background: var(--raised); overflow: hidden; flex: none; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.portrait { width: 64px; height: 64px; border-radius: var(--r2); border: 1px solid var(--line-2); background: var(--raised); overflow: hidden; flex: none; display: grid; place-items: center; place-content: center; cursor: pointer; padding: 0; }
 .portrait canvas { image-rendering: pixelated; }
 .bar { display: grid; grid-template-columns: 40px 1fr 52px; white-space: nowrap; gap: 6px; align-items: center; font-size: 12px; font-family: var(--pix); }
 .bar .track { height: 8px; border-radius: 4px; background: var(--sunk); border: 1px solid var(--line); overflow: hidden; }
@@ -207,7 +207,7 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 
 /* 단축바 */
 .hotbar { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 4px; padding: 4px; max-width: calc(100% - 20px); overflow-x: auto; }
-.slot { width: 44px; height: 44px; flex: none; position: relative; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r1); display: grid; place-items: center; padding: 0; }
+.slot { width: 44px; height: 44px; flex: none; position: relative; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r1); display: grid; place-items: center; place-content: center; padding: 0; }
 .slot[aria-pressed="true"] { border: 2px solid var(--accent); }
 .slot .k { position: absolute; top: 1px; left: 3px; font-size: 12px; color: var(--text-3); font-family: var(--pix); }
 .hotbar .sep { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--line); flex: none; }
@@ -672,7 +672,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 @media (max-height: 500px) { .marketwin .ptab canvas { display: none; } .marketwin .ptab { padding: 2px 4px 0; font-size: 12px; min-height: 30px; font-family: var(--pix); } .marketwin .ptabs { gap: 1px; } .marketwin .mdetail { padding-bottom: 0; } .marketwin .mpic canvas { width: 32px !important; height: 32px !important; } .marketwin .mcell { grid-template-columns: 38px 1fr; } .marketwin .bbig { width: 80px; height: 84px; } .marketwin .mdetail { gap: 6px; } }
 /* 가방 쪽 */
 .bgrid { display: grid; grid-template-columns: repeat(5, 76px); gap: 4px; padding: 6px 4px; }
-.bslot { width: 76px; height: 76px; position: relative; display: grid; place-items: center; padding: 0; border: 16px solid transparent; border-image: url(ui/slot.png) 8 fill / 16px stretch; background: none; image-rendering: pixelated; }
+.bslot { width: 76px; height: 76px; position: relative; display: grid; place-items: center; place-content: center; padding: 0; border: 16px solid transparent; border-image: url(ui/slot.png) 8 fill / 16px stretch; background: none; image-rendering: pixelated; }
 .bslot canvas { width: 48px !important; height: 48px !important; }
 .bslot[aria-pressed="true"] { border-image-source: url(ui/slot_sel.png); }
 .bslot.empty { opacity: .55; }

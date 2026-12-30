@@ -81,6 +81,11 @@ with sync_playwright() as pw:
         r = p.evaluate("""() => { const W = asteriaWorld(), A = Asteria, pic = (n, o, me) => drawPerson({ ...n, dz: null, ...o }, 'down', 1, me).toDataURL(), n = W.alive().find((x) => x !== W.player && A.isAdult(x) && x.job === 'farmer' && !x.at_war && !x.gear), nat = Object.keys(W.nations);
           return [new Set([{ dress: 0, wear: 0 }, { dress: 1, wear: 0 }, { dress: 2, wear: 0 }, { dress: 1, wear: 3.5 }].map((o) => pic(n, o, false))).size, new Set(Object.values(W.towns).map((t) => t.nation)).size > 1 ? new Set(Object.values(W.towns).map((t) => pic(n, { job: 'guard', town: t.id, dress: 1, wear: 0 }, false))).size : 2, new Set([{ dress: 1, wear: 0 }, { dress: 0, wear: 0 }, { dress: 1, wear: 3.5 }].map((o) => pic(W.player, o, true))).size === 3]; }""")
         check('옷에 형편과 나라가 보인다', r[0] == 4 and r[1] >= 2 and r[2], str(r))
+        # 휴대폰 크기에서 칸보다 큰 그림도 한가운데에 있다 (단축바 · 얼굴)
+        p.set_viewport_size({'width': 812, 'height': 375}); r = p.evaluate("""() => { const g = document.querySelector('.game'), had = g.classList.contains('touch'); g.classList.add('touch');
+          const m = (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, L = [...document.querySelectorAll('#hotbar .slot canvas, .tl .portrait canvas')].map((c) => { const a = m(c), b = m(c.parentElement); return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])); });
+          if (!had) g.classList.remove('touch'); return [L.length, Math.max(...L)]; }"""); p.set_viewport_size({'width': 1280, 'height': 800})
+        check('휴대폰 단축바와 얼굴 그림이 칸 한가운데에 있다', r[0] > 3 and r[1] < 1, str(r))
         # 삶이 끝나면: 그 화면이 저절로 뜨고, 한 일이 적힌다. 잠든 사람의 묘비도 보인다
         p.evaluate("""() => { const W = asteriaWorld(), A = Asteria, q = W.player, x = W.residents(q.town, true).find((n) => n.id !== q.id && n.race === 'human') || W.alive().find((n) => n.race === 'human' && n.id !== q.id); window.__x = x.name;
           const y = W.alive().find((n) => n !== q && n !== x && A.isAdult(n) && !n.at_war && !n.role); q.children = [y.id]; y.parents = [q.id]; window.__y = y.id; q.gold = 33; W.debts = []; Game.give(W, 'cheese', 2);
