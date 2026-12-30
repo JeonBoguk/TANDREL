@@ -5901,7 +5901,9 @@
       const S = window.Sound, G = window.Game, w = t.w, fs = typeof require === "function" ? require("fs") : null, dir = fs ? require("path").join(__dirname, "audio/") : "";
       t.check(S.play("coin") === false && S.frame(w, {}) === undefined, "소리를 열기 전에는 조용히 넘어간다");
       const kinds = ["tick", "cast", "plop", "thud", "nib", "bite", "hook", "reel", "drag", "drag2", "creak", "leap", "slap", "snap", "stick", "slam", "pluck", "bow", "dull", "mute", "lift", "got", "knock", "coin", "whoosh", "small", "medium", "large", "bell", "roll", "magic", "letter", "page", "open", "close", "pickup", "fall", "axe", "hoe", "no", "tap", "door", "door_shut", "coins", "anvil", "pick", "pot", "stone", "hiss", "step_grass", "step_dirt", "step_stone", "step_wood", "step_snow"];
-      const none = kinds.filter((k) => !S.plan(k, 0.5)); t.check(!none.length, none.length ? `모르는 이름: ${none.join(", ")}` : `부르는 이름 ${kinds.length}가지를 모두 안다`);
+      const none = kinds.filter((k) => !S.plan(k, S.NOTES[k] ? 330 : 0.5)); t.check(!none.length, none.length ? `모르는 이름: ${none.join(", ")}` : `부르는 이름 ${kinds.length}가지를 모두 안다`);
+      const sour = Object.entries(S.NOTES).flatMap(([k, [f, len]]) => [262, 294, 330, 392, 440, 523, 587, 659, ...(k === "pluck" ? [784] : [])].filter((v) => { const q = S.plan(k, v); return !(Math.abs(f[q.k] * q.r - v) < 0.01 && q.r > 0.75 && q.r < 1.85 && len <= 1); }).map((v) => k + v)), many = Object.entries(S.NOTES).every(([k, [f]]) => f.length === S.FILES[k][0]);
+      t.check(!sour.length && many, sour.length ? `음이 어긋난다: ${sour.join(", ")}` : "하프와 바이올린은 부른 높이로 난다");
       if (fs) {
         const lost = Object.entries(S.FILES).flatMap(([f, [n]]) => Array.from({ length: n }, (_, i) => `sfx/${f}_${i + 1}.mp3`)).concat([...S.READY].map((x) => `bgm/${x}.mp3`)).filter((f) => !fs.existsSync(dir + f)); t.check(!lost.length, lost.length ? `파일이 없다: ${lost.join(", ")}` : "파일이 모두 있다");
         const big = fs.readdirSync(dir + "sfx").filter((f) => fs.statSync(dir + "sfx/" + f).size > 30 * 1024); t.check(!big.length, big.length ? `30KB를 넘는다: ${big.join(", ")}` : "효과음 한 벌은 30KB 안이다");

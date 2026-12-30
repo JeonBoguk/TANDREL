@@ -9,8 +9,10 @@
     door: [2, 0.6], door_shut: [3, 0.6], pickup: [3, 0.6], coin: [3, 0.45], coins: [3, 0.5],
     swing: [3, 0.6], hit: [3, 0.9], hit_mid: [3, 1], hit_big: [3, 1.2], roll: [2, 0.6], fall: [1, 1], magic: [1, 0.7],
     open: [2, 0.55], close: [2, 0.55], page: [3, 0.4], letter: [2, 0.5], tap: [3, 0.35], no: [2, 0.5], bell: [1, 0.6], good: [1, 0.55], great: [1, 0.65],
-    plop: [3, 0.7], nib: [2, 0.5], bite: [1, 1], slap: [3, 0.6], reel: [2, 0.3], creak: [4, 0.4], snap: [1, 1], stick: [3, 0.9],
+    plop: [3, 0.7], nib: [2, 0.5], bite: [1, 1], slap: [3, 0.6], reel: [2, 0.3], creak: [4, 0.4], snap: [1, 1], stick: [3, 0.9], pluck: [2, 0.6], bow: [2, 0.65],
   };
+  /* 음이 있는 소리: v가 음높이(Hz)다. 벌마다 잰 높이가 달라 가장 가까운 벌을 골라 빠르기로 맞춘다. [벌마다 높이, 낼 길이(초), 줄기 시작하는 때(초)] */
+  const NOTES = { pluck: [[291.5, 437.5], 1, 0.5], bow: [[265.55, 392], 1, 0.35] };
   /* 부르는 이름이 파일 이름과 다르거나 세기 v(0~1)를 타는 것: v → [파일, 크기 배율, 빠르기]. 빠르기가 곧 높이다 */
   const KINDS = {
     knock: (v) => ["knock", 0.55 + v * 0.5, 0.94 + v * 0.12], stick: (v) => ["stick", 0.6 + v * 0.4, 1], cast: (v) => ["swing", 0.7 + v * 0.4, 0.85 + v * 0.3],
@@ -18,11 +20,9 @@
     got: (v) => [v > 1 ? "great" : "good", 1, 1], hook: () => ["swing", 1.1, 1.35], dull: () => ["no", 0.8, 0.95], mute: () => ["pickup", 0.5, 0.9],
     whoosh: () => ["swing", 1, 1], small: () => ["hit", 1, 1], medium: () => ["hit_mid", 1, 1], large: () => ["hit_big", 1, 1],
   };
-  /* 아직 음원이 없어 그 자리에서 만드는 것 (docs/AUDIO.md 4장). t = [파형, 처음 높이, 끝 높이, 길이, 크기], n = 걸러 낸 잡음 [높이, 끝 높이, 길이, 크기] */
+  /* 아직 음원이 없어 그 자리에서 만드는 것 (docs/AUDIO.md 4장): 걸러 낸 잡음 [높이, 끝 높이, 길이, 크기] */
   const SYNTH = {
-    leap: () => ({ n: [[1800, 500, 0.24, 0.24]] }), drag: () => ({ n: [[1500, 500, 0.18, 0.16]] }), lift: () => ({ n: [[1300, 380, 0.3, 0.26]] }), hiss: () => ({ n: [[5200, 2600, 0.45, 0.1]] }),
-    pluck: (v) => ({ t: [["triangle", v, v, 0.42, 0.15], ["sine", v * 2, v * 2, 0.2, 0.05], ["square", v * 3, v * 3, 0.03, 0.018]] }),
-    bow: (v) => ({ t: [["triangle", v, v, 1, 0.14], ["sine", v * 1.5, v * 1.5, 0.9, 0.05], ["sine", v * 2, v * 2, 0.7, 0.035]] }),
+    leap: [1800, 500, 0.24, 0.24], drag: [1500, 500, 0.18, 0.16], lift: [1300, 380, 0.3, 0.26], hiss: [5200, 2600, 0.45, 0.1],
   };
   const UI = new Set(["open", "close", "page", "letter", "no", "coin", "coins"]);   /* 이 소리가 난 누름에는 단추 소리를 겹치지 않는다 */
 
@@ -84,9 +84,10 @@
 
   // ---------------------------------------------------------------- 효과음
   const last = {}, turnOf = {}; let uiAt = -1;
-  /** 이름 → { f 파일, g 크기, r 빠르기 } 또는 { s 합성 } 또는 null */
+  /** 이름 → { f 파일, g 크기, r 빠르기, k 정해진 벌 } 또는 { s 합성 } 또는 null */
   function plan(kind, v = 0.5) {
-    if (SYNTH[kind]) return { s: SYNTH[kind](v) };
+    if (SYNTH[kind]) return { s: SYNTH[kind] };
+    if (NOTES[kind]) { const f = NOTES[kind][0], d = f.map((q) => Math.abs(Math.log(v / q))), k = d.indexOf(Math.min(...d)); return { f: kind, g: FILES[kind][1], r: v / f[k], k }; }
     const [f, g, r] = KINDS[kind] ? KINDS[kind](v) : [kind, 0.75 + v * 0.5, 1];
     return FILES[f] ? { f, g: g * FILES[f][1], r } : null;
   }
@@ -99,21 +100,19 @@
     if (x && AC.createStereoPanner) { end = AC.createStereoPanner(); end.pan.value = Math.max(-0.7, Math.min(0.7, x / 12)); g.connect(end); }
     end.connect(fxs);
     if (P.s) { g.gain.value = far; synth(P.s, g); return true; }
-    const n = FILES[P.f][0], k = turnOf[P.f] = n < 2 ? 0 : ((turnOf[P.f] ?? -1) + 1 + Math.floor(Math.random() * (n - 1))) % n;   /* 바로 앞의 벌은 다시 고르지 않는다 */
-    g.gain.value = P.g * far * (0.9 + Math.random() * 0.2);
+    const n = FILES[P.f][0], tone = NOTES[P.f], k = turnOf[P.f] = tone ? P.k : n < 2 ? 0 : ((turnOf[P.f] ?? -1) + 1 + Math.floor(Math.random() * (n - 1))) % n;   /* 바로 앞의 벌은 다시 고르지 않는다 */
+    const loud = P.g * far * (0.9 + Math.random() * 0.2); g.gain.value = loud;
     load(`sfx/${P.f}_${k + 1}`).then((b) => {
       if (!b || AC.currentTime - now > 0.15) return;   /* 받느라 늦었으면 내지 않는다 */
-      const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = P.r * r * (0.95 + Math.random() * 0.1); s.connect(g); s.start(0, startOf(b));
+      const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = P.r * r * (tone ? 1 : 0.95 + Math.random() * 0.1); s.connect(g); s.start(0, startOf(b));   /* 음이 있는 소리는 높이를 흔들지 않는다 */
+      if (tone) { const t = AC.currentTime; g.gain.setValueAtTime(loud, t + tone[2]); g.gain.exponentialRampToValueAtTime(loud * 0.01, t + tone[1]); s.stop(t + tone[1]); }
     });
     return true;
   }
-  function synth(S, to) {
-    const t = AC.currentTime, env = (g0, d) => { const g = AC.createGain(); g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); g.connect(to); return g; };
-    for (const [type, f0, f1, d, g] of S.t || []) { const o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); o.connect(env(g, d)); o.start(t); o.stop(t + d); }
-    for (const [f0, f1, d, g] of S.n || []) {
-      const b = AC.createBuffer(1, Math.ceil(AC.sampleRate * d), AC.sampleRate), q = b.getChannelData(0); for (let i = 0; i < q.length; i++) q[i] = Math.random() * 2 - 1;
-      const s = AC.createBufferSource(), f = AC.createBiquadFilter(); s.buffer = b; f.type = "bandpass"; f.Q.value = 0.9; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d); s.connect(f); f.connect(env(g, d)); s.start(t);
-    }
+  function synth([f0, f1, d, loud], to) {
+    const t = AC.currentTime, b = AC.createBuffer(1, Math.ceil(AC.sampleRate * d), AC.sampleRate), q = b.getChannelData(0); for (let i = 0; i < q.length; i++) q[i] = Math.random() * 2 - 1;
+    const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = b; f.type = "bandpass"; f.Q.value = 0.9; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d);
+    g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(f); f.connect(g); g.connect(to); s.start(t);
   }
 
   // ---------------------------------------------------------------- 음악
@@ -185,5 +184,5 @@
     document.addEventListener("visibilitychange", () => { if (AC) try { if (document.hidden) AC.suspend(); else AC.resume(); } catch (e) { /* 소리 없이 */ } });
     document.addEventListener("click", (e) => { if (AC && e.target.closest && e.target.closest("button")) { const t = AC.currentTime; setTimeout(() => { if (uiAt < t) play("tap"); }, 0); } }, true);
   }
-  root.Sound = { play, music, frame, set, migrate, plan, songOf, whereOf, groundOf, lengthOf, FILES, KINDS, SYNTH, SONGS, BGM, READY };
+  root.Sound = { play, music, frame, set, migrate, plan, songOf, whereOf, groundOf, lengthOf, FILES, KINDS, NOTES, SYNTH, SONGS, BGM, READY };
 })(typeof window !== "undefined" ? window : globalThis);

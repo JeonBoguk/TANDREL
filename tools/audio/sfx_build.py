@@ -4,9 +4,9 @@
     python3 tools/audio/sfx_build.py <묶음 폴더> [이름 ...]     # 이름을 적으면 그 소리만
     python3 tools/audio/sfx_build.py <묶음 폴더> --check        # 만든 파일을 다시 풀어 잰다
 
-묶음 폴더에는 kenney-impact · kenney-rpg · kenney-ui · oga-rpg가 들어 있어야 한다(출처: game/audio/CREDITS.md).
+묶음 폴더에는 kenney-impact · kenney-rpg · kenney-ui · oga-rpg · vsco가 들어 있어야 한다(출처: game/audio/CREDITS.md).
 한 벌 = 겹칠 소리의 목록. 소리 하나는 "파일" 또는 ("파일", {설정}):
-    db 크기 · rate 빠르기(높이도 같이) · at 늦춤(초) · cut (처음, 끝)초 · hp · lp 거르기(Hz)
+    db 크기 · rate 빠르기(높이도 같이) · at 늦춤(초) · cut (처음, 끝)초 · fade 서서히 커지는 시간(초) · hp · lp 거르기(Hz)
 필요한 것: ffmpeg, numpy, scipy.
 """
 import os, subprocess, sys
@@ -17,7 +17,7 @@ RATE = 44100
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', '..', 'game', 'audio', 'sfx')
 LOUD, PEAK, GAP = -20.0, -2.0, 7.0   # 0.1초 창에서 잰 가장 큰 크기(LKFS)와 넘지 않을 꼭대기(dBFS). 소리마다의 크기는 sound.js의 표가 정한다
-I, R, U, O = 'kenney-impact/', 'kenney-rpg/', 'kenney-ui/', 'oga-rpg/'
+I, R, U, O, V = 'kenney-impact/', 'kenney-rpg/', 'kenney-ui/', 'oga-rpg/', 'vsco/'
 
 
 def many(n, f):
@@ -74,6 +74,9 @@ SOUNDS = {
     'creak': [[(f'{R}creak3.ogg', dict(cut=(.02, .25)))], [(f'{R}creak1.ogg', dict(cut=(.36, .56)))], [(f'{R}creak2.ogg', dict(cut=(0, .2)))], [(f'{R}creak2.ogg', dict(cut=(.5, .67)))]],
     'snap': [[f'{U}pluck_002.ogg', (f'{O}swing2.wav', dict(rate=1.5, db=-4)), (f'{I}impactWood_light_000.ogg', dict(rate=1.3, db=-3))]],
     'stick': [[(f'{I}impactWood_medium_00{k}.ogg', dict(rate=1.1)), (f'{I}impactWood_light_00{k}.ogg', dict(db=-3)), (f'{I}impactGeneric_light_00{k}.ogg', dict(db=-9, rate=1.4))] for k in (0, 2, 4)],
+    # 음이 있는 소리: 벌마다 높이가 다르다. 높이를 다시 재어 sound.js의 NOTES에 적는다. 바이올린은 활이 자리 잡은 고른 가운데를 쓴다
+    'pluck': [[(f'{V}KSHarp_D4_mf.wav', dict(hp=80, cut=(0, 1.35)))], [(f'{V}KSHarp_A4_mf.wav', dict(hp=80, cut=(0, 1.85)))]],
+    'bow': [[(f'{V}LLVln_ArcoVib_C4_p.wav', dict(hp=150, cut=(7.65, 8.95), fade=.06))], [(f'{V}LLVln_ArcoVib_G4_p.wav', dict(hp=150, cut=(8.7, 10.45), fade=.06))]],
 }
 
 
@@ -92,7 +95,7 @@ def layer(base, spec, cache):
         a, b = (int(v * RATE) for v in o['cut'])
         x = x[a:b].copy(); n = min(len(x), int(.012 * RATE)); x[-n:] *= np.linspace(1, 0, n)
         if a:
-            m = int(.002 * RATE); x[:m] *= np.linspace(0, 1, m)
+            m = int(o.get('fade', .002) * RATE); x[:m] *= np.linspace(0, 1, m)
     if o.get('rate', 1) != 1:
         q = round(o['rate'] * 200); x = resample_poly(x, 200, q)   # 빨리 틀면 높아지고 짧아진다
     for key, kind in (('hp', 'highpass'), ('lp', 'lowpass')):

@@ -4,7 +4,7 @@
 
 ## 효과음
 
-118개 모두 CC0(퍼블릭 도메인) 음원을 자르고 겹치고 빠르기와 크기를 다듬은 것이다. 2026-12-30에 `tools/audio/sfx_build.py`로 만들었고, 어떻게 다듬었는지는 그 파일의 `SOUNDS` 표에 있다. 새로 합성한 소리는 없다. CC0라 출처를 밝히지 않아도 되고 팔아도 된다.
+122개 모두 CC0(퍼블릭 도메인) 음원을 자르고 겹치고 빠르기와 크기를 다듬은 것이다. 2026-12-30에 `tools/audio/sfx_build.py`로 만들었고, 어떻게 다듬었는지는 그 파일의 `SOUNDS` 표에 있다. 새로 합성한 소리는 없다. CC0라 출처를 밝히지 않아도 되고 팔아도 된다.
 
 | 묶음 | 이름 | 만든 이 | 라이선스 | 곳 |
 |---|---|---|---|---|
@@ -12,8 +12,9 @@
 | `kenney-rpg` | RPG Audio | Kenney | CC0 1.0 | https://kenney.nl/assets/rpg-audio |
 | `kenney-ui` | Interface Sounds | Kenney | CC0 1.0 | https://kenney.nl/assets/interface-sounds |
 | `oga-rpg` | RPG Sound Pack | artisticdude | CC0 1.0 | https://opengameart.org/content/rpg-sound-pack |
+| `vsco` | VSCO 2 Community Edition | Sam Gossner · Simon Dalzell(녹음), Elan Hickler(자르기) | CC0 1.0 | https://github.com/sgossner/VSCO-2-CE |
 
-묶음은 2026-12-08에 받았다. 묶음 원본은 저장소에 넣지 않았다.
+묶음은 2026-12-08에 받았다. `vsco`는 2026-12-30에 파일 네 개(`Strings/Harp`에서 둘, `Strings/Solo Violin/Arco Vib`에서 둘)만 받았고, 라이선스는 저장소의 `LICENSE`(CC0 1.0 Universal)에서 확인했다. 묶음 원본은 저장소에 넣지 않았다.
 
 | 파일 | 쓴 음원 |
 |---|---|
@@ -135,6 +136,10 @@
 | `sfx/stick_1.mp3` | kenney-impact/impactWood_medium_000.ogg + kenney-impact/impactWood_light_000.ogg + kenney-impact/impactGeneric_light_000.ogg |
 | `sfx/stick_2.mp3` | kenney-impact/impactWood_medium_002.ogg + kenney-impact/impactWood_light_002.ogg + kenney-impact/impactGeneric_light_002.ogg |
 | `sfx/stick_3.mp3` | kenney-impact/impactWood_medium_004.ogg + kenney-impact/impactWood_light_004.ogg + kenney-impact/impactGeneric_light_004.ogg |
+| `sfx/pluck_1.mp3` | vsco/KSHarp_D4_mf.wav |
+| `sfx/pluck_2.mp3` | vsco/KSHarp_A4_mf.wav |
+| `sfx/bow_1.mp3` | vsco/LLVln_ArcoVib_C4_p.wav |
+| `sfx/bow_2.mp3` | vsco/LLVln_ArcoVib_G4_p.wav |
 
 ## 음악
 
