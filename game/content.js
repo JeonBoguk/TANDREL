@@ -151,8 +151,8 @@
       { id: "builder", teaches: ["woodwork"], needKnow: "woodwork", name: "목수", opens: 7, income: [2.0, 5.0], entry_cost: 30, weight: 0.7, color: "#a0703a", icon: "🔨", workplace: "guild", look: { hat: "cap", apron: "#7a5230" },
         emerge: { demand: (w) => ((w.founded || []).length >= 1 ? 1 : 0) + A.recent(w, ["marriage"], 120) / 6 + w.alive().filter((n) => n.gold > 150).length / 12, know: "woodwork",
           text: (n, w, old) => (w.founded || []).length ? `새 나라에 지을 집이 모자라자, ${old} 일을 하던 ${jo(n.name, "이/가")} 망치를 들었다. 사람들은 처음으로 ${jo(n.name, "을/를")} ‘목수’라 불렀다` : `결혼하는 사람이 늘어 집이 모자라자, ${old} 일을 하던 ${jo(n.name, "이/가")} 처음으로 집 짓는 일을 시작했다. 사람들은 ${jo(n.name, "을/를")} ‘목수’라 불렀다` },
-        skill: { name: "손보기", hint: "사람에게 쓰면 집을 손봐 주고 금화를 받는다",
-          use(api) { const { p, npc, out } = api; if (!npc) return "손봐 줄 집의 주인에게 써야 한다."; api.adjust(npc, p.id, 5); p.gold += 5; return out(`${npc.name}의 삐걱대는 문을 고쳐 주고 금화 5닢을 받았다.`, 40, 8); } },
+        skill: { name: "손보기", hint: "집주인에게 쓰면 낡은 집을 고치기 시작한다",
+          use(api) { const { w, npc, out } = api; return npc ? out(root.Game.startFor(w, npc, "fix_house"), 0, 0) : "고칠 집의 주인에게 써야 한다."; } },
         likes: "wood", ask: ["wood", 6, "지붕을 고쳐야 하는데 나무가 모자라요."],
         says: ["집은 지붕보다 바닥이에요. 바닥이 기울면 다 기울어요.", "제가 지은 집 앞을 지날 땐 꼭 한 번 쳐다봐요."], talk: "요즘은 짓겠다는 집이 끝도 없어요. 좋은 나무만 있으면 뭐든 지어 드리죠." },
       { id: "courier", teaches: ["wayfind"], name: "우편배달부", opens: 6, income: [1.5, 3.5], entry_cost: 10, weight: 0.5, color: "#3a7a5a", icon: "✉️", workplace: "inn", look: { hat: "cap" },
@@ -331,6 +331,12 @@
         steps: [{ do: "carry", name: "약초 나르기", at: "pot" },
           { do: "craft", name: "약초 빻기", mg: "grind", p: { n: 14, secs: 5 } },
           { do: "craft", name: "졸이기", mg: "gauge", p: { zone: [0.5, 0.66], secs: 6, label: "불 세기" }, w: 1.5 }] },
+      /* 지도 위에서 이어지는 일 (hand: true): 규칙 · 그림은 handwork.js, 설명은 docs/WORK_STEPS.md 8장 */
+      { id: "haul_load", job: "hand", hand: true, name: "짐 나르기", mins: 60, energy: 7, hint: "짐을 안고 걸어서 옮긴다" },
+      { id: "chop_wood", job: "hand", hand: true, name: "장작 패기", mins: 60, energy: 9, skill: "woodwork", hint: "통나무마다 알맞은 힘이 다르다" },
+      { id: "fix_house", job: "builder", hand: true, name: "집 수리", mins: 90, energy: 14, skill: "woodwork", hint: "낡은 집의 들뜬 널에 못을 박는다" },
+      { id: "drive_herd", job: "herder", hand: true, name: "풀밭 몰이", mins: 90, energy: 6, skill: "husbandry", hint: "가축을 풀밭까지 몰고 갔다가 데려온다" },
+      { id: "tend_pen", job: "herder", hand: true, name: "우리 돌보기", mins: 40, energy: 6, skill: "husbandry", hint: "여물 · 달걀 · 젖 · 털 가운데 오늘 할 것" },
     ],
     recipes: [
       { id: "stone_axe", out: "stone_axe", needs: { branch: 3, stone: 2, fiber: 3 }, mins: 30, energy: 4, hint: "나무를 벨 수 있다" },

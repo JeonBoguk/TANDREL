@@ -1099,8 +1099,9 @@
       else for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.ground(b, w, x, y, pal, e);
       if (ART) this.burnt(b, w, x0, x1, y0, y1);
       const PY = root.Play; this.tags = []; if (PY) PY.drawWater(this, b);   /* 물속 그림자 · 물결 (play.js) */
+      const HW = state.showPlayer && w.ppos && G.handNow(w); if (HW && HW.ground) HW.ground(this, b, w, G.ext(w).ws);   /* 손으로 하는 일: 땅 위 표시 (handwork.js) */
       // 깊이순으로 세울 것들
-      const items = [], room = state.showPlayer ? G.insideBuilding(w) : null;
+      const items = [], room = state.showPlayer ? G.insideBuilding(w) : null; if (state.showPlayer && w.ppos) for (const q of G.handItems(this, b, w)) items.push(q);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const o = G.objAt(w, x, y);
         if (o && !(o === O.DECOR && room && x >= room.x - 1 && x <= room.x + room.w && y >= room.y - 1 && y <= room.y + room.h)) items.push({ d: y + 0.9, f: () => this.object(b, w, x, y, o, pal) });   /* 방 안에서는 그 건물 곁 살림을 그리지 않는다 (벽에 겹친다) */
@@ -1350,7 +1351,7 @@
         this.playerBuf = [sx, sy];
         const PP = PY && PY.pose();
         if (PP) { const me = () => this.person(b, p, sx + (PP.ox || 0), sy, PP.dir, false, true, { ...state, ...PP }), rod = () => PY.drawTop(this, b, w); items.push({ d: w.ppos.y, f: PP.dir === "up" ? () => { rod(); me(); } : () => { me(); rod(); } }); }
-        else if (PY && PY.load) { const LD = PY.load; items.push({ d: w.ppos.y, f: () => { const load = () => { PY.drawHeld(b, sx, sy, e.facing, LD.n, LD.stone, LD.wob); PY.drawTop(this, b, w); }; if (e.facing === "up") load(); this.person(b, p, sx, sy, e.facing, state.walking, true, { ...state, held: "hand", flash: G.meFlash > 0 && G.flashOn !== false }); if (e.facing !== "up") load(); } }); }
+        else if (PY && PY.load) { const LD = PY.load; items.push({ d: w.ppos.y, f: () => { const load = () => { if (!LD.X) PY.drawHeld(b, sx, sy, e.facing, LD.n, LD.stone, LD.wob); PY.drawTop(this, b, w); }; if (e.facing === "up") load(); this.person(b, p, sx, sy, e.facing, state.walking, true, { ...state, held: "hand", flash: G.meFlash > 0 && G.flashOn !== false }); if (e.facing !== "up") load(); } }); }
         else items.push({ d: w.ppos.y, f: () => this.person(b, p, sx, sy, e.facing, state.walking, true, { ...state, held: (e.hot || [])[e.sel || 0] || "hand", flash: G.meFlash > 0 && G.flashOn !== false }) });
       } else this.playerBuf = null;
       items.sort((a, c) => a.d - c.d);

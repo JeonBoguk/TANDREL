@@ -11,6 +11,7 @@ sound.js   ─ Sound       소리: 효과음과 음악 틀기, 곳마다의 곡 
 sims.js    ─ Sims        업무 조작 화면: 조작 부품(손)과 단계 진행기
 story.js   ─ Story       대화 선택지·미션·신문·에피소드
 play.js    ─ Play        지도 위에서 하는 놀이: 낚시, 잔칫날 겨루기, 공사, 함께 보내는 시간 (조작·판정·그리기. 게이지는 `drawGauge`, 날씨와 밤 빛깔 위에 그린다)
+handwork.js ─ Game       지도 위에서 하는 업무: 짐 나르기, 장작 패기, 집 수리, 풀밭 몰이, 우리 돌보기 (조작은 `Play.begin`)
 test.js    ─ AsteriaTest 시나리오 테스트 (세계 복사본에서 실행)
 art16.js   ─ Art16       도트 키트 (art/ 폴더를 bundle_art.py로 묶은 것)
 sprites16.js ─ Spr16     작은 그림 (작물·동물·들풀·소품)
@@ -69,6 +70,8 @@ Asteria.extend({
   - 직업의 생애(engine `jobLife`, 한 달에 한 번): 전문화(업무의 `specName`), 소멸(`job_gone`)·부활(`job_revived`). 부업은 인물의 `n.side`.
   - 직업 플래그: `hidden`(일손처럼 목록·주민에게 나오지 않음), `tower`(마법사처럼 일터의 '~ 되기'·처음 고르는 목록에 없고 마탑에서만). 마탑은 `MAGIC_EL[el].tower`·`land`가 있는 속성마다 지도를 빚을 때 세운다(장소 kind "tower", `el`).
   - 새 직업은 팩 하나로 더할 수 있다: `game/pack-jeweler.js`가 예. 아이템의 `foundAt: "rock"`, `chance`로 바위에서 나오게 할 수 있다. 직업 그림은 `look.hat`·`look.prop`.
+- 지도 위에서 하는 업무는 `hand: true`로 적고 조작은 `game/handwork.js`에 둔다(`Game.registerHandWork(id, {start, spots, tick, check …})`, docs/WORK_STEPS.md 8장). 이런 업무가 있는 직업에는 '반나절 일하기'가 붙지 않는다.
+- 플레이어에게 줄 돈은 `p.gold`에 바로 더하지 않는다. 맡긴 사람이 있으면 `Story.owe`, 누가 들고 오거나 마을이 주는 돈이면 `Story.handTo`, 가게 수입이면 `Asteria.gotPaid`를 쓴다(docs/WORK_STEPS.md 8-2).
 - 직업의 일은 `works`에 적는다. `sim`은 처리 이름으로, game.js의 `SIMS` 등록표(`shift`: 반나절 일하기, `make`: 재료 → 물건)에 있어야 한다. 새 처리는 `Game.registerSim(id, (w, work, {town, pl}) => 결과 문장)`. 처리가 등록된 일이 없는 직업은 플레이어에게 열리지 않는다(`Game.jobReady`). 목록은 `Asteria.worksOf(직업)`.
 - 직업별로 손에 드는 것은 `render.js`의 `PROP16`.
 
