@@ -690,10 +690,10 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
       if (q) { const [ax, ay] = q.stand || [q.x, q.y]; return { snap: !q.animal && q.npc === undefined, label: q.label, at: [q.x, q.y, q.h || 20], run: () => (q.far ? wsRun(q) : goDo(ax, ay, q.stand ? 0.7 : q.r || 1.5, () => wsRun(q), [Math.floor(q.x), Math.floor(q.y)])) }; }
       const a = !hit && G.handSpots(W).find((o) => o.aim); if (a && Math.hypot(wx - me.x, wy - me.y) < 9 && G.walkable(W, tx, ty)) return { label: a.label, at: [wx, wy, 6], run: () => goDo(wx, wy, 0.7, () => wsRun(a)) };   /* 땅을 짚는 일: 짚을 자리를 누르면 가서 짚는다 */
     }
-    if (s && s.armed && s.mode === "world" && (s.do === "carry" || s.do === "search")) {   /* 그곳에서 하는 단계(나르기 · 뒤지기): 그 자리나 그 건물을 누르면 앞까지 걸어가서 한다 */
+    if (s && s.armed && s.mode === "world" && s.do === "carry") {   /* 그곳에서 하는 단계(나르기): 그 자리나 그 건물을 누르면 앞까지 걸어가서 한다 */
       const bPl = hit && hit.building ? G.MAP.places.find((q) => q.b === hit.building.id) : null;
-      const k = s.spots.findIndex((sp, i) => !(s.tried || []).includes(i) && (Math.hypot(sp.x - wx, sp.y - wy) < 2 || (bPl && Math.hypot(bPl.x + 0.5 - sp.x, bPl.y + 0.5 - sp.y) < 1)));
-      if (k >= 0) { const sp = s.spots[k]; return { snap: true, label: s.do === "search" ? "조사하기" : s.name, at: [sp.x, sp.y, 20], run: () => goDo(sp.x, sp.y + 1, 1.2, () => { const wa = G.wsHere(W, Math.floor(sp.x), Math.floor(sp.y), null); if (wa) wsRun(wa); }) }; }
+      const k = s.spots.findIndex((sp) => Math.hypot(sp.x - wx, sp.y - wy) < 2 || (bPl && Math.hypot(bPl.x + 0.5 - sp.x, bPl.y + 0.5 - sp.y) < 1));
+      if (k >= 0) { const sp = s.spots[k]; return { snap: true, label: s.name, at: [sp.x, sp.y, 20], run: () => goDo(sp.x, sp.y + 1, 1.2, () => { const wa = G.wsHere(W, Math.floor(sp.x), Math.floor(sp.y), null); if (wa) wsRun(wa); }) }; }
     }
   }
   { const tg = spellTarget(tool, hit); if (tg) return { label: "마법 시전", at: [tg.x, tg.y, 18], run: () => goDo(tg.x, tg.y, SPELL_R, () => useTool(Math.floor(tg.x), Math.floor(tg.y))) }; }
@@ -1312,7 +1312,7 @@ function headAt(dy) {   /* 내 머리 위 dy(버퍼 픽셀) 자리의 화면 좌
   return [r.left - g.left + sx * view.px, r.top - g.top + (sy - dy) * view.px];
 }
 function placeThink(dt) {
-  const b = $("#think"); if (b.hidden) return;
+  const b = $("#think"); if (b.hidden) return; const busy = !!(Play.now && Play.now.X); b.style.visibility = busy ? "hidden" : ""; if (busy) return;   /* 손을 놀리는 동안은 머리 위에 눈금이 있다: 다 하고 나서 보인다 */
   thinkT -= dt; if (thinkT <= 0 || !playing() || !W.ppos) { b.hidden = true; return; }
   const [x, y] = headAt(Play.now ? 50 : 34); b.style.left = `${Math.round(x)}px`; b.style.top = `${Math.round(y)}px`;
 }

@@ -43,9 +43,24 @@
     return was || ground(w);
   }
 
+  K.ground = ground;   /* handwork.js 살피기도 쓴다 */
+
   // ================================================================ 그림
   const IRON = ["#6e7686", "#4c5262", "#343846"], ROCK = ["#c4bfb4", "#9a958a", "#726c64"], PLANK = ["#dcac6c", "#c08c50", "#94643a"], SKIN = ["#c89468", "#a87448", "#80542f"];
   const CLOTH = { "": ["#e6d08c", "#c8ac60", "#987a3c"], wool: ["#fbf6ea", "#e2dac8", "#b4aa96"], dye: ["#e6d08c", "#c8ac60", "#987a3c"], hide: SKIN }, DYE = ["#d88a78", "#b85c4c", "#8c4036"];
+  /** 볏단: 가운데를 묶어 세운 것(stand)과 눕혀 놓고 묶는 것. 이삭은 위(오른쪽)로 벌어진다 */
+  const STRAW = ["#f2d484", "#d8ac4c", "#a8782c"], sheaf = () => draw("sheaf", 24, 34, (x, y) => { const u = Math.abs(x - 11.5), w = y < 9 ? 6.5 + y * 0.42 - (x % 3) * 0.9 : y < 19 ? 10.2 - (y - 9) * 0.5 : 5.2 + (y - 19) * 0.3, top = y < 2 + (x * 7 % 4); if (u > w || top) return null; if (u > w - 1.1 || y === 33) return OUT; if (y >= 17 && y <= 20) return y === 17 || y === 20 ? OUT : x < 9 ? "#b07c46" : "#7e4d2a"; if (y < 9 && (x + y * 2) % 5 < 2) return "#fff0b4"; return (x * 5 + (y >> 3)) % 7 === 0 ? STRAW[2] : x < 9 ? STRAW[0] : x > 15 ? STRAW[2] : STRAW[1]; });
+  /** 아직 안 묶은 짚 한 아름: 허리가 넓고 위아래로 퍼진다. 줄은 허리(y 20)를 건너간다 */
+  const armful = () => draw("armful", 46, 38, (x, y) => { const u = Math.abs(x - 22.5), w = y < 20 ? 17 + (20 - y) * 0.27 - (x * 5 % 4) * 0.5 : 17 + (y - 20) * 0.16, top = y < 2 + (x * 7 % 5); if (u > w || top) return null; if (u > w - 1.1 || y === 37) return OUT; if (y < 10 && (x + y * 2) % 5 < 2) return "#fff0b4"; return (x * 5 + (y >> 3)) % 7 === 0 ? STRAW[2] : x < 17 ? STRAW[0] : x > 31 ? STRAW[2] : STRAW[1]; });
+  /** 볏단 묶기: 앞에 선 짚의 허리로 줄이 건너가고, 묶은 볏단은 그 너머 빈 땅에 선다 */
+  function bundles(P, b, V, w) {
+    const z = P.z, d = P.at.x < w.ppos.x ? -1 : 1, W = 34;
+    if (!z.lot) { z.lot = []; const at = [0, 1, 2, 3].flatMap((c) => [[P.at.x + d * (1.2 + c * 0.8), P.at.y - 0.12], [P.at.x + d * (1.6 + c * 0.8), P.at.y - 0.52]]), back = [0, 1, 2, 3].flatMap((c) => [[w.ppos.x - d * (1.05 + c * 0.8), P.at.y - 0.12], [w.ppos.x - d * (1.45 + c * 0.8), P.at.y - 0.52]]); z.lot = [...at, ...back].filter(([x, y]) => { const X = Math.floor(x), Y = Math.floor(y); return [-1, 0, 1].every((i) => (y - Y < 0.4 ? [-1, 0] : [0]).every((j) => Math.abs(X + i + 0.5 - x) > 0.95 || (land(w, X + i, Y + j) && !G.MAP.obj[G.MAP.I(X + i, Y + j)]))); }); }   /* 팻말 · 울타리 · 꽃과 겹치지 않는 빈 땅. 이쪽이 좁으면 등 뒤에 */
+    z.lot.slice(0, P.h.i).sort((a, c) => a[1] - c[1]).forEach(([x, y]) => { const [a, c] = V.toBuf(x, y); shadow(b, a, c, 6); K.put(b, sheaf(), half(a - 6), half(c - 16)); });
+    if (P.ph === "rest" || P.h.i >= P.n) return; const [x, y] = V.toBuf(P.at.x, P.at.y), X = half(x - 11.5), Y = half(y - 18.5), x0 = d > 0 ? X + 3 : X + 20, L = (P.ph === "pull" ? Math.min(z.len / z.W, 1.2) : 0) * W / 2; shadow(b, x, y, 11); K.put(b, armful(), X, Y);
+    const far = x0 + d * W / 2, tip = half(x0 + d * L); if (L > 0) { const a = Math.min(x0, tip), n = Math.abs(tip - x0); b.fillStyle = OUT; b.fillRect(a, Y + 9, n, 3); b.fillStyle = "#b07c46"; b.fillRect(a, Y + 9.5, n, 2); b.fillStyle = "#e0b070"; for (let q = 0; q < n; q += 2) b.fillRect(a + q, Y + 9.5, 1, 1); }
+    dot(b, far - 1, Y + 8.5, 2, OUT); dot(b, far - 1, Y + 11, 2, OUT); dot(b, far - 0.5, Y + 9, 1, "#b07c46"); dot(b, far - 0.5, Y + 11.5, 1, "#b07c46"); dot(b, tip - 1.5, Y + 9, 3, OUT); dot(b, tip - 1, Y + 9.5, 2, P.ph === "pull" || Math.floor(K.now * 3) % 2 ? "#ffe08a" : "#fff8e4");
+  }
   /** 자를 것 · 갈 것: 나뭇결, 돌 얼룩, 가죽 */
   const slab = (of, W, H) => { const c = { stone: ROCK, rune: ROCK, hide: SKIN, iron: IRON }[of] || PLANK, wood = c === PLANK;
     return draw(`slab${of}${W}`, W, H, (x, y) => { if (!x || !y || x === W - 1 || y === H - 1) return OUT; if (y < 3) return c[0]; if (y > H - 4) return c[2]; const v = Math.sin(x * 12.9 + y * 78.2) * 43758.5, r = v - Math.floor(v);
@@ -169,8 +184,9 @@ if (J.build) return;   /* 세우는 작업대는 drawBench */
       press(P, w, down) { if (down && P.ph === "stand") { P.ph = "pull"; P.t = 0; P.z.len = 0; P.z.tk = 0; } else if (!down && P.ph === "pull") STEP.weave.tie(P, w); },
       tie(P, w) { const z = P.z, e = z.len - z.W; z.rows.push(clamp(e, -9, 5)); P.hold = false; P.ph = "stand"; P.t = 0; snd("stick", Math.abs(e) < 2 ? 0.8 : 0.2); unit(P, w, 1 - (Math.abs(e) - 1) / 7); },
       step(P, w, dt) { const z = P.z; if (P.ph !== "pull") return; z.len += (z.W * 0.55 + P.t * z.W * 0.6) * dt; if (z.len - z.tk > 4) { z.tk = z.len; snd("tick", z.len / z.W); } if (z.len > z.W + 5) STEP.weave.tie(P, w); },
-      pose: (P) => ({ pose: P.ph === "pull" ? "stir1" : "stir0" }), draw(P, b, V, w) { if (P.on === "bench" || P.J.help !== undefined) piece(P, b, V, w); },
+      pose: (P) => ({ pose: P.ph === "pull" ? "stir1" : "stir0" }), draw(P, b, V, w) { if (P.s.of === "straw") return bundles(P, b, V, w); if (P.on === "bench" || P.J.help !== undefined) piece(P, b, V, w); },
       gauge(P, V, b, w) {
+        if (P.s.of === "straw") return;
         const z = P.z, c = CLOTH[P.s.of] || CLOTH[""], bind = P.s.kind === "bind", R = 3, H = P.n * R, [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), X = half(sx - z.W / 2), Y = half(sy - 41 - H);
         if (bind) { b.fillStyle = OUT; b.fillRect(X - 5, Y + H / 2 - 3, z.W + 10, 6); b.fillStyle = PLANK[1]; b.fillRect(X - 4, Y + H / 2 - 2, z.W + 8, 4); b.fillStyle = PLANK[0]; b.fillRect(X - 4, Y + H / 2 - 2, z.W + 8, 1); }
         else { b.fillStyle = OUT; b.fillRect(X - 1, Y - 2, z.W + 2, H + 4); b.fillStyle = "#4a3424"; b.fillRect(X, Y - 1, z.W, H + 2); b.fillStyle = mix(c[2], "#2a1a14", 0.35); for (let i = 1; i < z.W; i += 3) b.fillRect(X + i, Y - 1, 1, H + 2); }
@@ -363,7 +379,7 @@ if (J.build) return;   /* 세우는 작업대는 drawBench */
   }
   function settle(P, w) { w.ppos.x = P.to.x; w.ppos.y = P.to.y; P.dir = P.face; G.ext(w).facing = P.dir; P.ph = "stand"; P.t = 0; }
   function finish(P, w) {
-    const h = P.h, q = h.s / Math.max(1, h.c), J = P.J, food = J.out && ITEMS[J.out].food; K.end(); { const k = J.help !== undefined && G.walkers.get(J.help); if (k) k.come = null; } J.crack = h.crack; const burnt = !!food && h.burn >= h.c, r = G.makeEnd(w, J, q, burnt); if (r.got === false || J.find !== undefined) snd(r.got === false ? "dull" : "good"); else G.rankDone(burnt ? 0 : q); G.log(w, r.text, r.loud && r.got === false ? "good" : "quiet", "think"); if (Play.onDone) Play.onDone(r);
+    const h = P.h, q = h.s / Math.max(1, h.c), J = P.J; if (J.done) { K.end(); J.done(q); return; } const food = J.out && ITEMS[J.out].food; K.end(); { const k = J.help !== undefined && G.walkers.get(J.help); if (k) k.come = null; } J.crack = h.crack; const burnt = !!food && h.burn >= h.c, r = G.makeEnd(w, J, q, burnt); if (r.got === false || J.find !== undefined) snd(r.got === false ? "dull" : "good"); else G.rankDone(burnt ? 0 : q); G.log(w, r.text, r.loud && r.got === false ? "good" : "quiet", "think"); if (Play.onDone) Play.onDone(r);
   }
   /** 함께 일하는 사람을 제자리로: 집 앞으로는 제 발로 걸어오고(beckon), 탑주는 위층에 있었으면 계단으로 내려온다 */
   function join(P, w, dt) {
@@ -386,6 +402,11 @@ if (J.build) return;   /* 세우는 작업대는 drawBench */
     quit(P) { const k = P.J.help !== undefined && G.walkers.get(P.J.help); if (k) k.come = null; },
     draw(P, V, b, w) { if (P.ph !== "walk") STEP[P.s.kind].draw(P, b, V, w); }, gauge(P, V, b, w) { if (P.ph !== "walk") STEP[P.s.kind].gauge(P, V, b, w); },
   };
+  /** 일의 한 단계를 같은 손일로 (handwork.js step:make). 재료와 시간은 그 일이 셈한다. h 하다 만 것. 반환: 지금의 h */
+  Play.makeStep = (w, o, h, done) => {
+    const J = { name: "", needs: {}, kin: "step", key: "step", mins: 0, energy: 6, lv: 1, ...o, done }, L = parse(J), n = L.map((s) => s.n); if (!h) h = { k: 0, i: 0, s: 0, c: 0, n };
+    enter(Play.begin(w, MAKE, { J, L, h, all: n.reduce((a, q) => a + q, 0), m: 0, quick: 1, base: null }), w); return h;
+  };
   /** 만들기 시작. 반환: 못 하면 { no 까닭 }, 되면 { x, y 설 자리, run() } */
   Play.make = (w, id) => {
     const why = G.blockedReason(w); if (why) return { no: why }; if (id.startsWith("craft:")) { const c = G.recipes(w).find((x) => x.r.id === id.slice(6)); if (!c || !c.ok) return { no: (c && (c.where || (c.lack.length && `재료가 부족하다: ${c.lack.join(", ")}`))) || "기력이 부족하다" }; }
@@ -399,5 +420,5 @@ if (J.build) return;   /* 세우는 작업대는 drawBench */
     } };
   };
   /** 미션 창의 '지금 하는 일' (game.js workNow) */
-  Play.making = () => { const P = K.P; if (!P || P.X !== MAKE) return null; return { name: P.J.title || `${P.J.name} 제작`, now: MAKE.word, who: P.J.order ? P.J.order.for : P.J.help ?? null, note: "", list: P.L.map((s, i) => ({ t: s.kind === "roast" ? (s.of === "iron" ? "달구기" : "굽기") : s.kind === "boil" ? "끓이기" : STEP[s.kind].word({ s }), n: `${i < P.h.k ? P.h.n[i] : i === P.h.k ? P.h.i : 0}/${P.h.n[i]}`, done: i < P.h.k, on: i === P.h.k })) }; };
+  Play.making = () => { const P = K.P; if (!P || P.X !== MAKE || P.J.done) return null; return { name: P.J.title || `${P.J.name} 제작`, now: MAKE.word, who: P.J.order ? P.J.order.for : P.J.help ?? null, note: "", list: P.L.map((s, i) => ({ t: s.kind === "roast" ? (s.of === "iron" ? "달구기" : "굽기") : s.kind === "boil" ? "끓이기" : STEP[s.kind].word({ s }), n: `${i < P.h.k ? P.h.n[i] : i === P.h.k ? P.h.i : 0}/${P.h.n[i]}`, done: i < P.h.k, on: i === P.h.k })) }; };
 })(typeof window !== "undefined" ? window : globalThis);

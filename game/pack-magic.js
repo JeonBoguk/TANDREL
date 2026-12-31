@@ -158,10 +158,10 @@
     ],
     works: [
       { id: "mage_lamp", job: "mage", name: "마법 등불 설치", specName: "등불 마법사", mins: 120, energy: 10, client: "any", hint: "어두운 집에 꺼지지 않는 등불을 설치한다",
-        steps: [{ name: "마력 모으기", tool: "gauge", p: { zone: [0.62, 0.8], secs: 5, label: "마력" } }, { name: "주문 새기기", tool: "trace", p: { shape: "arc" }, w: 1.5 }],
+        steps: [{ do: "craft", name: "마력 모으기", mg: "gauge", how: "flow:3", p: { zone: [0.62, 0.8], secs: 5 } }, { do: "craft", name: "등불 주문 새기기", mg: "trace", how: "line.rune:1", home: true, p: { shape: "arc" }, w: 1.5 }],
         effects: { gold: [2, 6], rel: 4, record: { kind: "service", text: "{me:이/가} {client}의 집에 꺼지지 않는 마법 등불을 설치해 주었다", imp: 2, p: 0.08 } } },
       { id: "mage_ward", job: "mage", name: "집 결계 설치", specName: "결계 술사", mins: 180, energy: 14, client: "any", hint: "도둑과 마물을 막는 결계를 설치한다",
-        steps: [{ name: "결계 그리기", tool: "trace", p: { shape: "zigzag" } }, { name: "주문 조율", tool: "timing", p: { zone: [0.44, 0.56], speed: 1.1, label: "마력 주입" }, w: 1.5 }],
+        steps: [{ do: "craft", name: "마력 모으기", mg: "gauge", how: "flow:3", p: { zone: [0.44, 0.56], secs: 5 } }, { do: "craft", name: "결계석 놓기", mg: "timing", play: "ward", p: { zone: [0.44, 0.56], speed: 1.1 }, w: 1.5 }],
         effects: { gold: [4, 9], rel: 5, fame: 1, record: { kind: "service", text: "{me:이/가} {client}의 집에 결계를 설치해 주었다", imp: 2, p: 0.08 } } },
     ],
     eventKinds: { spell: "사람들" },
