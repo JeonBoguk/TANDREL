@@ -402,9 +402,10 @@
           }
           for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = I(x, y), edge = y === Y0 || y === Y1 || x === X0 || x === X1; if (!edge) setT(x, y, T.FIELD);   /* 울타리 밑은 둘레 땅 그대로 */ obj[i] = edge && !(y === Y0 && x === gx) ? O.FENCE : 0; }
           if (owner) places.push({ town, kind: "plot", slot, name: `${owner}네 밭`, x: gx, y: Y0 - 1 });
-          for (const [g, x] of [["compost", X0 - 1], ["plow", X1 + 1]]) {   /* 들인 농부 설비: 울타리 밖 아래 모서리 (빈 풀밭일 때만) */
-            const y = Y1 + 1, i = I(x, y);
-            if ((((mods["#plotGear"] || {})[town] || {})[slot] || []).includes(g) && inb(x, y) && solid[i] < 0 && !obj[i] && !onRoad[i] && !door(x, y) && [T.GRASS, T.FLOOR, T.SAND, T.DIRT].includes(getT(x, y))) obj[i] = g === "plow" ? O.PLOW : O.COMPOST;
+          for (const [g, x, d] of [["compost", X0 - 1, 1], ["plow", X1 + 1, -1]]) {   /* 들인 농부 설비: 울타리 밖 아래 모서리. 길이나 집에 막혔으면 그 곁의 빈 풀밭 (들였는데 안 보이는 일이 없게) */
+            if (!(((mods["#plotGear"] || {})[town] || {})[slot] || []).includes(g)) continue;
+            const at = [[x, Y1 + 1], [x, Y1], [x + d, Y1 + 1], [x, Y1 - 1], [x + 2 * d, Y1 + 1], [x, Y0], [x, Y0 - 1]].find(([u, v]) => inb(u, v) && solid[I(u, v)] < 0 && !obj[I(u, v)] && !onRoad[I(u, v)] && !door(u, v) && [T.GRASS, T.FLOOR, T.SAND, T.DIRT].includes(getT(u, v)));
+            if (at) obj[I(...at)] = g === "plow" ? O.PLOW : O.COMPOST;
           }
         }
         list.push({ slot, x0: X0 + 1, x1: X1 - 1, y0: Y0 + 1, y1: Y1 - 1, gx, gy: Y0, rel: [s.x0, s.y0] });   /* x0~y1은 밭 안쪽(심는 칸) */
@@ -860,7 +861,7 @@
       let bad = 0, n = 0;
       for (let yy = y - 11; yy <= y + 16; yy += 3) for (let xx = x - 17; xx <= x + 16; xx += 3) { const t = MAP.getT(xx, yy); n++; if (t === T.WATER || t === T.DEEP || t === T.CLIFF || t === T.WASTE) bad++; }
       if (bad / n > 0.18) continue;
-      const sc = -dist(x, y, origin[0], origin[1]) + w.rng.next() * 40;
+      const sc = -dist(x, y, origin[0], origin[1]) + w.rng.next() * 40 - (((w.land || {}).ruins || []).some(([rx, ry]) => Math.abs(rx - x) < 26 && Math.abs(ry - y) < 22) ? 80 : 0);   /* 옛 유적을 깔고 앉지 않는 자리부터 */
       if (sc > bs) { bs = sc; best = [x, y]; }
     }
     return best;
@@ -1032,6 +1033,8 @@
   /* ---------------------------------------------------------------- 우리 문 (docs/RANCH.md 4-1): 플레이어만 연다. 열어 두면 가축이 빠져나간다 */
   const gateTown = (x, y) => { for (const [t, P] of Object.entries(MAP.pens || {})) if (P.gx === x && P.gy === y) return t; return null; };
   const gateOpen = (w, town) => !!(town !== null && (ext(w).penGate || {})[town]);
+  /** 문짝이 열려 보이나: 열어 두었거나 주민이 지나는 중 */
+  const gateAjar = (w, x, y) => { if (gateOpen(w, gateTown(x, y))) return true; for (const k of walkers.values()) if (!k.inside && Math.abs(k.x - x - 0.5) < 0.6 && Math.abs(k.y - y - 0.5) < 1) return true; return false; };
   function toggleGate(w, town) {
     const e = ext(w); e.penGate = e.penGate || {}; e.penGate[town] = !e.penGate[town];
     const P = MAP.pens[town];
@@ -1223,7 +1226,8 @@
     return null;
   }
   const placeOf = (town, kind) => MAP.places.find((p) => p.town === town && p.kind === kind);
-  function findPath(w, sx, sy, tx, ty, limit = 9000) {
+  /** folk: 주민은 닫힌 우리 문도 여닫고 지나간다 (목동이 우리에 갇히거나 못 들어가던 것) */
+  function findPath(w, sx, sy, tx, ty, limit = 9000, folk = false) {
     sx = Math.floor(sx); sy = Math.floor(sy); tx = Math.floor(tx); ty = Math.floor(ty);
     if (!walkable(w, tx, ty)) {
       let best = null, bd = 1e9;
@@ -1241,7 +1245,7 @@
       const cx = c % MW, cy = (c / MW) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = cx + dx, ny = cy + dy, ni = ny * MW + nx;
-        if (prev.has(ni) || !walkable(w, nx, ny) || !crossOK(cx, cy, nx, ny)) continue;
+        if (prev.has(ni) || !(walkable(w, nx, ny) || (folk && MAP.obj[ni] === O.GATE)) || !crossOK(cx, cy, nx, ny)) continue;
         prev.set(ni, c); q.push(ni);
       }
     }
@@ -3810,6 +3814,7 @@
   }
   const animals = [];
   let animalSeq = 0;
+  const NEAR2 = [-2, 0, 2].flatMap((i) => [-2, 0, 2].map((j) => [i, j]));
   function updateAnimals(w, dt) {
     herdDays(w);
     if (hour(w) >= 19 || hour(w) < 6) for (const town of Object.keys((ext(w).penGate) || {})) if (gateOpen(w, town) && townHerder(w, town)) {   // 해 질 녘 목동의 문단속
@@ -3853,7 +3858,7 @@
       if (n + killed < 4) { const x = cx + 6 + (n % 3), y = cy + 10 + Math.floor(n / 3); if (walkable(w, x, y)) animals.push({ id: ++animalSeq, type: "chicken", town, x: x + 0.5, y: y + 0.5, hp: 1, vx: 0, vy: 0, t: 0, state: "idle", hurt: 0, cd: 0 }); }
     }
     const safe = !!insideBuilding(w) || !!townAt(px, py);   /* 집 안이나 마을에 있으면 들짐승이 더 쫓지 않는다 */
-    const byTown = (x, y) => [[0, 0], [-3, 0], [3, 0], [0, -3], [0, 3]].map(([i, j]) => townAt(x + i, y + j)).find(Boolean) || null, wallBy = (x, y) => [-1, 1].some((i) => MAP.solid[MAP.I(Math.floor(x + i), Math.floor(y))] >= 0);
+    const byTown = (x, y) => [[0, 0], [-3, 0], [3, 0], [0, -3], [0, 3]].map(([i, j]) => townAt(x + i, y + j)).find(Boolean) || null, wallBy = (x, y, chase) => (chase ? [[-1, 0], [1, 0]] : NEAR2).some(([i, j]) => MAP.inb(Math.floor(x + i), Math.floor(y + j)) && MAP.solid[MAP.I(Math.floor(x + i), Math.floor(y + j))] >= 0);
     for (const a of animals) {
       const def = ANIMAL[a.type], d = dist(a.x, a.y, px, py);
       if (a.flock && a.rec) { a.flock(a, dt); continue; }   /* 풀밭 몰이 중 (handwork.js) */
@@ -3878,7 +3883,7 @@
       const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
       const inPen = (x, y) => x >= a.pen.x0 + 0.2 && x <= a.pen.x1 + 0.8 && y >= a.pen.y0 + 0.35 && y <= a.pen.y1 + 0.9;   /* 가축은 우리 안에서만. 빠져나온 것은 그 마을 땅 안에서 */
       if (a.pen && herdMove(w, a, def, dt, inPen)) continue;
-      const okA = (x, y) => walkable(w, Math.floor(x), Math.floor(y)) && MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] < 0 && (a.pen ? (a.out ? townAt(x, y) === a.pen.town : inPen(x, y)) : (def.town || !townAt(x, y) || townAt(a.x, a.y)) && (!def.town || townAt(x, y) === a.town) && (!def.chase || ((a.state === "chase" || !byTown(x, y) || byTown(a.x, a.y)) && (!wallBy(x, y) || wallBy(a.x, a.y))))); /* 몸이 긴 짐승은 벽에 바짝 붙지 않는다 */ // 짐승은 건물(마탑 포함) 안으로 들어오지 않는다
+      const okA = (x, y) => walkable(w, Math.floor(x), Math.floor(y)) && MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] < 0 && (a.pen ? (a.out ? townAt(x, y) === a.pen.town : inPen(x, y)) : (def.town || !townAt(x, y) || townAt(a.x, a.y)) && (!def.town || townAt(x, y) === a.town) && (!def.chase || ((a.state === "chase" || !byTown(x, y) || byTown(a.x, a.y)) && (!wallBy(x, y, a.state === "chase") || wallBy(a.x, a.y, a.state === "chase"))))); /* 몸이 긴 짐승은 벽에 바짝 붙지 않는다. 쫓을 때가 아니면 두 칸 띄운다 (마을 틀 밖으로 나온 집도) */ // 짐승은 건물(마탑 포함) 안으로 들어오지 않는다
       const bx = !okA(nx, a.y), by = !okA(bx ? a.x : nx, ny);   /* 가로로 간 자리에서 세로를 본다: 모서리에 대각선으로 파고들지 않게 */
       if (!bx) a.x = nx; if (!by) a.y = ny;
       if (bx || by) {   // 막혔다: 되튀어 같은 구석으로 다시 박지 않게, 트인 쪽으로 몸을 돌려 잠깐 그 길로 간다 (쫓기 · 달아나기도 그동안은 벽을 따라 돈다)
@@ -4597,15 +4602,18 @@
       if (k.seek && !k.come && w.ppos && !w.war.storm && !fight && !k.exit && !(root.Play && root.Play.now && root.Play.now.kind === "stay") && !onMyWay(w)) {   /* 난리 통이거나 내가 누구와 앉아 있거나, 쫓고 지키는 중이면 인사하러 오지 않는다 */
         const d0 = dist(k.x, k.y, px, py), way = k.way && k.way[0];
         if (way) { stepToward(w, k, way[0], way[1], 3.2 * dt); if (dist(k.x, k.y, way[0], way[1]) < 0.1) k.way.shift(); }
-        else if (d0 >= 1.3) { stepToward(w, k, px, py, 3.2 * dt); if (d0 - dist(k.x, k.y, px, py) < dt) { k.way = findPath(w, k.x, k.y, px, py, 4000); if (!k.way || !k.way.length) k.seek = k.way = null; } }   /* 곧장 못 오면 돌아서 오고, 길이 없으면 다음에 다시 온다 */
+        else if (d0 >= (root.Play && root.Play.now ? 3 : 1.3)) { stepToward(w, k, px, py, 3.2 * dt);   /* 일하는 중이면 두어 걸음 떨어져 기다린다 (환자나 거드는 사람과 겹치지 않게) */
+          if (d0 - dist(k.x, k.y, px, py) < dt) { k.way = findPath(w, k.x, k.y, px, py, 4000); if (!k.way || !k.way.length) k.seek = k.way = null; } }   /* 곧장 못 오면 돌아서 오고, 길이 없으면 다음에 다시 온다 */
         if (k.seek && dist(k.x, k.y, px, py) < 1.3 && w.holdNpc === undefined && !(root.Play && root.Play.now)) {   /* 망치질 · 낚시 중이면 하던 동작이 끝날 때까지 옆에서 기다린다 */
           const f = k.seek; k.seek = k.way = null; f(); }
         continue;
       }
       const enter = (walked) => { k.inside = !!inside; k.bd = bid; k.tix = undefined; k.f = k.tf = fl || 0; if (ix !== undefined) { k.x = ix + 0.5; k.y = iy + 0.5; k.tix = k.x; k.tiy = k.y; const b = walked && MAP.buildings[bid]; if (b && insideBuilding(w) === b) { const [ex, ey] = entryOf(b); k.x = ex + 0.5; k.y = ey + 0.5; } } }; // 문에 닿으면 안쪽 자리로. 내가 그 안에 있으면 문간부터 걸어 들어온다
+      const cell = near ? MAP.solid[MAP.I(Math.floor(k.x), Math.floor(k.y))] : -1, shut = cell >= 0 && cell !== MAP.solid[MAP.I(Math.floor(tx), Math.floor(ty))] && MAP.buildings[cell]; if (shut && !k.inside && !k.path.length) k.goal = null;
       if (k.goal !== goalKey) {
         k.goal = goalKey; k.inside = false; k.bd = undefined; k.tix = undefined; k.f = 0; k.amble = null;
-        k.path = near ? findPath(w, k.x, k.y, tx, ty, 4000) || [] : [];
+        k.path = near ? findPath(w, k.x, k.y, tx, ty, k.come ? 16000 : 4000, true) || [] : [];   /* 불려 가는 사람은 돌아가는 길도 찾는다 (도둑이 숨을 데까지 못 가고 서 있던 것) */
+        if (shut && !k.path.length) { k.x = shut.door[0] + 0.5; k.y = shut.door[1] + 0.5; k.path = findPath(w, k.x, k.y, tx, ty, k.come ? 16000 : 4000, true) || []; }   /* 안에 있다가 밖으로 불려 나온 사람은 문 앞에서 나선다 (벽 안에 갇히지 않게) */
         if (!near) { k.x = tx; k.y = ty; enter(); }
         else if (!k.path.length && dist(k.x, k.y, tx, ty) < 1.5) enter(); // 이미 문 앞이면 바로 들어간다 (문 앞에서 서성이지 않게)
       }
@@ -7029,7 +7037,7 @@
     setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, insideOf, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     beckon, handGiven, rollLoot, findAt, updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, wagePaid, wearOrder, gearBought, startFor, boxAt, tillAt, tillPlaces, takeBox, takeTill, hireDawn, myShopHere, myShopDay,
     buildingMenu, srcKnown, seeSrc, workCond, doBuilding, stayOn, stayEnd, stayAll, faceSpot, seatOf, takeSeat, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, rankDone, lvCheck, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateAjar, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, rankDone, lvCheck, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;

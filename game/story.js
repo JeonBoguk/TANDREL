@@ -2366,7 +2366,7 @@
   }
   function speak(w, n, text, how = "heard") {
     const p = w.player, tn = tone(n), banmal = tn === "bold";
-    const sub = (name, forms) => { if (!name) return; text = text.replace(new RegExp(name + "(에게|한테|이|가|을|를|은|는|과|와|의)?(?=[\\s,.·]|$)", "g"), (_, j) => forms[j || ""] ?? forms[""]); };
+    const sub = (name, forms) => { if (!name) return; text = text.replace(new RegExp("(?<![가-힣])" + name + "(에게|한테|이|가|을|를|은|는|과|와|의)?(?=[\\s,.·]|$)", "g"), (_, j) => forms[j || ""] ?? forms[""]); };
     if (p && p.name !== n.name) sub(p.name, banmal ? { 이: "네가", 가: "네가", 을: "너를", 를: "너를", 은: "너는", 는: "너는", 과: "너와", 와: "너와", 의: "네", 에게: "너에게", 한테: "너한테", "": "너" } : { 이: "당신이", 가: "당신이", 을: "당신을", 를: "당신을", 은: "당신은", 는: "당신은", 과: "당신과", 와: "당신과", 의: "당신의", 에게: "당신에게", 한테: "당신한테", "": "당신" });
     sub(n.name, banmal ? { 이: "내가", 가: "내가", 을: "나를", 를: "나를", 은: "나는", 는: "나는", 과: "나와", 와: "나와", 의: "내", 에게: "나에게", 한테: "나한테", "": "나" } : { 이: "제가", 가: "제가", 을: "저를", 를: "저를", 은: "저는", 는: "저는", 과: "저와", 와: "저와", 의: "제", 에게: "저에게", 한테: "저한테", "": "저" });
     const cs = text.replace(/ \(원인: [^)]*\)/g, "").replace(/\.\s*$/, "").split(/(?<=다)\. /);
@@ -3367,7 +3367,8 @@
     s.say("me", "제 돈을 훔친 사람, 혹시 봤어요?");
     if (n === x && n.traits.kindness > 0.65 && opinion(n, p.id) >= 20) { s.say("npc", "…미안해요. 제가 그랬어요."); probeFound(w, s, m); return; }
     if (tier(w, n) === "hostile") s.say("npc", "내가 왜 알려 줘야 하죠?");
-    else if (covers(n, x, p)) { s.say("npc", h < 0.5 ? "글쎄요. 못 봤는데요." : "왜 저한테 그런 걸 물어요?"); if (n.traits.bravery < 0.55) s.say("sys", `${jo(n.name, "이/가")} 눈을 피한다.`); }
+    else if (covers(n, x, p) && !(i >= 0 && i < 2 && !A.family(n).has(x.id))) {   /* 온 마을이 감싸도 본 사람 둘은 입을 연다 (단서가 하나뿐이면 찾을 길이 없다). 식구는 빼고 */
+      s.say("npc", h < 0.5 ? "글쎄요. 못 봤는데요." : "왜 저한테 그런 걸 물어요?"); if (n.traits.bravery < 0.55) s.say("sys", `${jo(n.name, "이/가")} 눈을 피한다.`); }
     else if (i >= 0) {
       const L = marksOf(w, x).map((f, k) => [A.lhash(m.ev, k, 63), f]).sort((a, b) => a[0] - b[0]), f = L[i % L.length][1];
       s.say("npc", `그날 급히 뛰어가는 사람을 봤어요. ${f[0]}.`); m.clues.push({ by: n.id, t: f[1] });

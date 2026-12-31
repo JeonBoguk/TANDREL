@@ -838,11 +838,11 @@
     move(n, tid, withFamily = true) {
       if (n.town === tid && n.house) return; // 이미 그 마을에 산다
       const old = n.town, house = n.controller === "player" ? null : pickHouse(this, tid);
-      n.town = tid;
+      n.town = tid; if (n.away && n.away.at === tid) n.away = null;   /* 다니러 와 있던 마을로 이사하면 이제 손님이 아니다 */
       if (house) settleIn(this, n, house);
       if (withFamily) for (const fid of family(n)) {
         const f = this.npcs[fid];
-        if (f.alive && f.town === old && !f.at_war && f.controller !== "player" && !isRuler(this, f) && (fid === n.spouse || !isAdult(f))) { f.town = tid; if (house) settleIn(this, f, house); }
+        if (f.alive && f.town === old && !f.at_war && f.controller !== "player" && !isRuler(this, f) && (fid === n.spouse || !isAdult(f))) { f.town = tid; if (f.away && f.away.at === tid) f.away = null; if (house) settleIn(this, f, house); }
       }
     }
 

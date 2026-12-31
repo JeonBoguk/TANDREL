@@ -1370,6 +1370,7 @@
             if (f.rooted > 0) { b.fillStyle = (ELc.verdant || {}).color || "#6cbf5a"; b.fillRect(sx - 8, sy - 1, 16, 3); }
             return;
           }
+          if (!f.n) return;   /* 넘어간 마을의 보초는 사람 모습이 없다: 마왕군 그림을 다 읽을 때까지 비워 둔다 */
           if (f.role === "shield" && f.face && f.face[1] < -0.3) this.shieldPlate(b, f, sx, sy);   /* 등을 보이면 방패가 몸 뒤로 */
           const calm = FG && (FG.hold || FG.done === "left");   /* 말이 오가는 동안은 서 있고, 말로 끝나면 등을 돌려 걸어간다 */
           this.person(b, f.n, sx, sy, foe && !(FG && FG.done === "left") ? "down" : "up", !(FG && FG.hold) && !f.frozen && !f.rooted && !(f.wind > 0) && !(f.rec > 0) && !(f.stag > 0), false, f.hurt > 0 || f.stag > 0.25 ? { flash: true } : undefined);   // 예고·빈틈·비틀거림엔 선다
@@ -1676,10 +1677,10 @@
       if (o === O.BED) {   /* 화단에 심은 것 (tools/dot/bed.py) */
         const yk = MAP.yard ? MAP.yard[MAP.I(x, y)] : 0, cold = w.season === "겨울", k = yk === 3 ? (cold ? "bed_h_w" : "bed_h") : cold ? "bed_w" : `bed_${"abc"[yk - 4]}_${{ 봄: 0, 여름: 1, 가을: 2 }[w.season] || 0}`;
         objPic(b, k, cx, by + (yk === 3 ? -1.5 : -2)); return; }
-      if (o === O.GATE && objPic(b, G.gateOpen(w, G.gateTown(x, y)) ? "gate_open" : "gate_shut", cx, by + 2)) return;
+      if (o === O.GATE && objPic(b, G.gateAjar(w, x, y) ? "gate_open" : "gate_shut", cx, by + 2)) return;
       if (ART && o === O.GATE) {   /* 우리 문 (docs/RANCH.md 4-1): 닫히면 널문, 열리면 문짝이 안쪽으로 젖혀진다 */
         const Wd = ART.RAMP.wood, R = (ox, oy, w2, h2, c) => { b.fillStyle = c; b.fillRect(sx + ox, by + oy, w2, h2); };
-        if (!G.gateOpen(w, G.gateTown(x, y))) {
+        if (!G.gateAjar(w, x, y)) {
           R(0, -11, TS, 9, "#2a2226"); R(1, -10, TS - 2, 7, Wd[3]); R(1, -10, TS - 2, 1, Wd[5]);   /* 널 두 장 + 사선 버팀대 하나 */
           R(8, -10, 1, 7, "#2a2226");
           for (let k = 0; k < 7; k++) R(1 + k * 2, -4 - Math.floor(k * 5 / 6), 2, 1, Wd[1]);
