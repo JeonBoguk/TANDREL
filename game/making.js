@@ -363,7 +363,7 @@ if (J.build) return;   /* 세우는 작업대는 drawBench */
   }
   function settle(P, w) { w.ppos.x = P.to.x; w.ppos.y = P.to.y; P.dir = P.face; G.ext(w).facing = P.dir; P.ph = "stand"; P.t = 0; }
   function finish(P, w) {
-    const h = P.h, q = h.s / Math.max(1, h.c), J = P.J, food = J.out && ITEMS[J.out].food; K.end(); { const k = J.help !== undefined && G.walkers.get(J.help); if (k) k.come = null; } J.crack = h.crack; const burnt = !!food && h.burn >= h.c, r = G.makeEnd(w, J, q, burnt); snd(burnt || r.got === false ? "dull" : q >= 0.9 ? "great" : "good"); G.log(w, r.text, r.loud ? "good" : "quiet", "think"); if (Play.onDone) Play.onDone(r);
+    const h = P.h, q = h.s / Math.max(1, h.c), J = P.J, food = J.out && ITEMS[J.out].food; K.end(); { const k = J.help !== undefined && G.walkers.get(J.help); if (k) k.come = null; } J.crack = h.crack; const burnt = !!food && h.burn >= h.c, r = G.makeEnd(w, J, q, burnt); if (r.got === false || J.find !== undefined) snd(r.got === false ? "dull" : "good"); else G.rankDone(burnt ? 0 : q); G.log(w, r.text, r.loud && r.got === false ? "good" : "quiet", "think"); if (Play.onDone) Play.onDone(r);
   }
   /** 함께 일하는 사람을 제자리로: 집 앞으로는 제 발로 걸어오고(beckon), 탑주는 위층에 있었으면 계단으로 내려온다 */
   function join(P, w, dt) {

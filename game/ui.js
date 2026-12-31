@@ -149,7 +149,7 @@ function frame(now) {
         walking = moveStep(dt); if (walking) { didCard("walk"); if (keys.has("run")) didCard("run"); }
         { const gdt = G.hitStop > 0 ? 0 : dt; if (Play.mate !== undefined) W.holdNpc = Play.mate; for (let i = Play.flow ? 3 : 1; i--;) G.updateWalkers(W, gdt); delete W.holdNpc; G.updateAnimals(W, gdt); G.updateFight(W, gdt); G.ruinFx(W, gdt); sandboxCheck(); } // 멈춤(hit-stop) 동안 사람·짐승·싸움이 선다. 내 걸음과 화면은 돈다
       } else if ((session || bmenu) && speed !== 0 && !document.hidden && !titleOpen && !win) { // 대화·건물 메뉴 중: 시간은 멈추지만 둘레 사람들은 가던 길을 마저 간다 (말 건 상대만 멈춘다)
-        W.holdNpc = session ? session.nid : null; G.updateWalkers(W, dt); G.ruinFx(W, 0); delete W.holdNpc; /* 찾아오던 이웃은 이 동안 말을 걸지 않는다 (game.js k.seek) */
+        W.holdNpc = session ? session.nid : null; W.holdApart = !!session; G.updateWalkers(W, dt); G.ruinFx(W, 0); delete W.holdNpc; delete W.holdApart; /* 찾아오던 이웃은 이 동안 말을 걸지 않는다 (game.js k.seek) */
       }
       renderFight(); aimTick();
     } else {
@@ -160,14 +160,14 @@ function frame(now) {
     }
     G.updateProjectiles(dt);
     // 건물 메뉴(업무 창)는 그 자리에 있을 때만: 쓰러져 신전에서 깨거나, 붙잡혀 가거나, 죽거나, 마차를 타면 닫는다
-    if (bmenu && playing() && (!W.player.alive || W.player.jail > 0 || W.player.trip || (!bmenu.anywhere && Math.hypot(bmenu.pl.x + 0.5 - W.ppos.x, bmenu.pl.y + 0.5 - W.ppos.y) > 3))) closeMenu();
+    if (bmenu && playing() && (!W.player.alive || W.player.jail > 0 || W.player.trip || (!bmenu.anywhere && Math.hypot(bmenu.pl.x + 0.5 - W.ppos.x, bmenu.pl.y + 0.5 - W.ppos.y) > 3 && (bmenu.pl.b === undefined || (G.insideBuilding(W) || {}).id !== bmenu.pl.b)))) closeMenu();
     if (bmenu && !playing()) closeMenu();
     const e = G.ext(W);
     if (playing() && !busy() && e.round && e.round.ready) {
       const rd = G.takeReadyRound(W);
       if (rd) {
         if (rd.wk.steps) { bmenu = { pl: rd.pl, pick: "sim", sim: rd.wk, result: null, anywhere: true }; path = []; keys.clear(); renderTalk(); }
-        else { const r = G.finishWork(W, rd.pl, rd.wk, null); toast(r.text, "good"); renderAll(); }
+        else { const r = G.finishWork(W, rd.pl, rd.wk, null); if (!r.fin) toast(r.text); renderAll(); }
       }
     }
     if (playing() && !busy()) { const a = G.gearAskNow(W); if (a) { deal = { ...a, v: a.ask + 10, step: "ask" }; path = []; keys.clear(); renderTalk(); } }   /* 주민이 설비를 맞추러 왔다 */
@@ -177,7 +177,7 @@ function frame(now) {
     const navM = playing() && e.nav ? e.missions.find((m) => m.id === e.nav && !m.done) : null;
     if (e.nav && !navM) e.nav = null; // 끝난 미션의 길 안내는 멈춘다
     const rGoal = playing() ? G.roundGoal(W) || G.wsGoal(W) : null;
-    view.draw(W, { dt, follow: playing(), showPlayer: playing(), walking, running: walking && keys.has("run"), item: e.hot[e.sel], marks, wanted: e.wanted.level, target: aimTile(), wsTiles: playing() ? G.wsTiles(W) : null, nav: rGoal || (navM ? S.missionGoal(W, navM) : null) });
+    view.draw(W, { dt, follow: playing(), lift: panelLift(), showPlayer: playing(), walking, running: walking && keys.has("run"), item: e.hot[e.sel], marks, wanted: e.wanted.level, target: aimTile(), wsTiles: playing() ? G.wsTiles(W) : null, nav: rGoal || (navM ? S.missionGoal(W, navM) : null) });
     if (G.fight && (G.fight.intro > 0 || $("#bossIntro"))) renderIntro(G.fight);   /* 등장 연출은 매 장면 */
     hudT -= dt; miniT -= dt; hereT -= dt;
     if (hudT <= 0) { hudT = 0.25; renderHud(); renderHotbar(); renderMail(); refreshHint(); }
@@ -327,6 +327,7 @@ document.addEventListener("pointerdown", (e) => { if (e.button === 2 && e.pointe
 document.addEventListener("pointerup", (e) => { if (e.button === 2) lHold = false; if (e.button === 2 || e.pointerType !== "mouse") Play.press(W, false); });
 document.addEventListener("pointercancel", () => Play.press(W, false));
 document.addEventListener("pointerdown", (e) => {   /* 휴대폰: 놀이 중엔 화면 어디를 누르고 있어도 손에 힘이 들어간다 */
+  tapSkip = false;   /* 손가락이 미끄러져 뗀 손짓은 onWorldClick까지 오지 않는다: 새로 누를 때 푼다 */
   if (e.pointerType === "mouse" || !Play.now || !playing() || busy() || win || !e.target || e.target.id !== "world") return;
   const r = e.target.getBoundingClientRect(), [x, y] = view.toWorld(e.clientX - r.left, e.clientY - r.top); if (playTap(x, y)) tapSkip = true;
 });
@@ -426,7 +427,7 @@ function actionAt() {
   if (an && (it.weapon || it.act === "throw" || it.act === "spell")) return { label: it.act === "spell" ? "마법 시전" : "공격", run: () => useTool(tx, ty) };   // 맨손이면 짐승은 Space(주먹질)로 친다: E는 그대로 줍기
   if (item === "hand" && G.sampleSpot && G.sampleSpot(W, tx, ty)) return { label: "표본 채집", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 14] }; // 마탑 수습
   const inB = G.insideBuilding(W), myHome = inB && G.MAP.buildings.find((b) => b.town === W.player.home && b.kind === "inn");
-  const myFurn = myHome && inB.id === myHome.id && ((e.furn || {})[inB.id] || []).some((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
+  const myFurn = myHome && inB.id === myHome.id && ((e.furn || {})[G.furnKey(inB)] || []).some((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
   { const q = item === "hand" || it.act === "till" ? G.findAt(W, tx + 0.5, ty + 0.5, 1.1) : null; if (q) return { label: q.label, run: () => findGo(q), at: [q.x, q.y, 14] }; }
   const fm = item === "hand" && (e.farm || {})[tx + "," + ty];
   if (fm && fm.crop && (fm.crop.dead || (G.CROPS[fm.crop.type] && fm.crop.g >= G.CROPS[fm.crop.type].days)))
@@ -477,7 +478,7 @@ function wsRun(wa) {
   const r = wa.run(lHold || actKeyHeld || padHeld); playAt = Play.now && view.mouse ? [...view.mouse] : null; if (!r) return;
   if (r.mo) Sound.play({ till: "hoe", ham: "knock", crouch: "pickup", read: "page" }[r.mo]);
   if (r.mo && !["none", "walk", "stand", "job"].includes(r.mo)) { view.actMo = r.mo; view.actT = 0.9; }
-  if (r.text) toast(r.text, r.done ? "good" : undefined);
+  if (r.text && !r.fin) toast(r.text, r.done ? "good" : undefined);   /* 마친 일은 말풍선 없이 소리와 몸짓으로 (G.onRank) */
   renderHotbar(true); renderHud();
 }
 /** Space: 곁(1.6칸)에 덤비는 짐승이나 나와 싸우는 사람이 있으면 그쪽을 보고 친다. 없으면 앞 칸에 손에 든 도구를 쓴다(맨손이면 주먹질). 사람에게 말 걸기·건물 메뉴·줍기는 E */
@@ -630,7 +631,12 @@ function useTool(tx, ty, now) {
 /* 마우스 방식 (2026-12-09 사용자: "롤은 원래 우클릭인가? 그걸로 통일하고 싶네"): 오른쪽 클릭 하나로 이동 · 공격 · 말 걸기 · 들어가기, 누를 것 위엔 오른쪽 클릭 표시 팝업.
  * 누른 곳에 할 일이 있으면 그 일(멀면 걸어가서), 없으면 그 자리로 걷는다. 왼쪽 클릭은 겨눈 마법 쏘기와 사람 고르기(정보 보기)만. 휴대폰 · 키보드 방식은 예전 onWorldClick 그대로 */
 /** 그 칸 앞에 서서 그 칸을 보고 E와 같은 일(actionAt)을 한다: 문 · 표지판 · 노점 · 비석 · 가축처럼 앞에 서야 하는 것 */
-const actFacing = (tx, ty) => () => { G.face(W, tx, ty); interactFront(); };
+/** 그 칸을 보고 쓴다. 두 칸 떨어져 있거나 비스듬하면 바로 앞 칸이 그 칸이 아니라서, 맞닿은 칸으로 한 걸음 옮긴 뒤에 */
+const actFacing = (tx, ty) => () => {
+  const act = () => { G.face(W, tx, ty); interactFront(); }; G.face(W, tx, ty); const [fx, fy] = G.facingTile(W); if (fx === tx && fy === ty) return act();
+  const s = [[0, 1], [0, -1], [1, 0], [-1, 0]].map(([dx, dy]) => [tx + dx, ty + dy]).filter(([x, y]) => G.walkable(W, x, y)).sort((a, b) => Math.hypot(a[0] + 0.5 - W.ppos.x, a[1] + 0.5 - W.ppos.y) - Math.hypot(b[0] + 0.5 - W.ppos.x, b[1] + 0.5 - W.ppos.y))[0];
+  if (!s || walkTo(s[0], s[1], act, true) === false) act();
+};
 /** 우리 문: 두 칸 안이면 바로 여닫고, 멀면 문에 닿는 칸 가운데 가장 가까이 걸어갈 수 있는 곳까지 가서 여닫는다 (문 아래 칸이 울타리여도) */
 /** (tx, ty) 칸에 닿는 둘레 칸 가운데 가장 가까이 걸어갈 수 있는 칸으로 가서 f. 앞이 울타리 · 벽 · 물로 막혀도 다른 쪽으로 돈다 */
 function walkNear(tx, ty, f) {
@@ -658,7 +664,7 @@ function foeAt(wx, wy) {
 }
 /** 누른(가리킨) 곳에 할 일: { label, at: [x, y, 위로 띄울 높이], run } 또는 null(그 자리로 걷기) */
 /** 건물 안 대표 물건: 이걸 누르면 그 건물의 할 일이 열린다 (주점 · 시장 계산대, 대장간 모루 · 화덕, 신전 제단, 길드 · 마탑 책상, 재봉 가게 베틀 · 재봉 탁자) */
-const MAIN_FURN = { tavern: ["counter"], market: ["counter"], forge: ["anvil", "furnace"], temple: ["altar"], guild: ["desk"], tower: ["desk"], tailor: ["loom", "sewtable"] };
+const MAIN_FURN = { tavern: ["counter"], market: ["counter"], forge: ["anvil", "furnace"], temple: ["altar"], guild: ["desk"], tower: ["desk"], tailor: ["loom", "sewtable"], inn: ["bed", "chest"] };
 const mainFurn = (bd) => bd && MAIN_FURN[bd.kind] ? G.furnitureIn(W, bd).filter((f) => !f.item && MAIN_FURN[bd.kind].includes(f.type)) : [];
 /** 지금 길 안내가 가리키는 곳 (화면 화살표와 같은 것) */
 function navGoal() { const e = G.ext(W), m = e.nav ? e.missions.find((q) => q.id === e.nav && !q.done) : null; return G.roundGoal(W) || G.wsGoal(W) || (m ? S.missionGoal(W, m) : null); }
@@ -694,7 +700,7 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
   if (tool && tool.act === "throw" && hit && hit.animal) { const a = hit.animal; return { label: "던지기", at: [a.x, a.y, 18], run: () => { const r = G.throwAt(W, a.x, a.y, item); if (r) toast(r); renderHotbar(true); renderHud(); } }; }
   if (hit && (hit.k || hit.animal)) {   /* 가리킨 칸에 칸 대상(문 · 표지판 · 노점 · 작물 · 작업대 …)이 있고 잡힌 사람 · 짐승의 발이 그 칸 밖이면 칸 대상 먼저 (tasks/033) */
     const b = hit.k || hit.animal;
-    if (!(Math.floor(b.x) === tx && Math.floor(b.y) === ty)) { const ti = clickIntent({ wx, wy, tx, ty, hit: null }); if (ti) return ti; }
+    if (!(Math.floor(b.x) === tx && Math.floor(b.y) === ty) && !(hit.k && G.insideBuilding(W) && Math.abs(wx - b.x) < 0.45 && wy < b.y + 0.1 && wy > b.y - 1.7)) {   /* 가게 안에선 계산대 앞뒤에 선 사람의 몸을 누르면 사람 */ const ti = clickIntent({ wx, wy, tx, ty, hit: null }); if (ti) return ti; }
   }
   if (hit && hit.npc !== undefined && hit.k) {
     const k = hit.k, n = hit.npc;
@@ -712,7 +718,7 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
   if (st) return { snap: true, label: st.name || "이용하기", at: [st.x + 0.5, st.y + 0.5, 26], run: () => goDo(st.x + 0.5, st.y + 1.5, 1.6, () => openMenu(st), [st.x, st.y]) };
   const inB = G.insideBuilding(W);
   if (inB) {   /* 건물 안: 내 가구 → 쓰기, 안쪽 벽 → 할 일 보기, 바닥 → 걷기 (예전엔 바닥을 누르면 맨손 쓰기가 되어 바깥 풀을 뜯었다) */
-    const furn = ((e.furn || {})[inB.id] || []).some((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
+    const furn = ((e.furn || {})[G.furnKey(inB)] || []).some((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
     if (furn) return { snap: true, label: "쓰기", at: [tx + 0.5, ty + 0.5, 20], run: () => goDo(tx + 0.5, ty + 0.5, 1.9, () => { G.face(W, tx, ty); useTool(tx, ty); }) };
     const pl = G.MAP.places.find((q) => q.b === inB.id), mf = mainFurn(inB), m = pl && mf.find((f) => inB.x + f.rx === tx && inB.y + f.ry === ty);
     if (m) { const fx = inB.x + m.rx, fy = inB.y + m.ry; return { snap: true, label: "이용하기", at: [fx + 0.5, fy + 0.5, 22], run: () => goDo(fx + 0.5, fy + 1.5, 1.6, () => { G.face(W, fx, fy); openMenu(pl); }, [fx, fy]) }; }
@@ -731,7 +737,7 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
   const o = G.objAt(W, tx, ty);
   if (o === G.O.GATE) { const gt = G.gateTown(tx, ty); if (gt !== null) return { snap: true, label: G.gateOpen(W, gt) ? "문 닫기" : "문 열기", at: [tx + 0.5, ty + 0.5, 22], run: () => gateGo(tx, ty, gt) }; }
   if (G.devSignAt(W, tx, ty) || G.monumentAt(W, tx, ty) || (G.restAt(W, tx, ty) || []).length) return { snap: true, label: "읽기", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty), [tx, ty]) };
-  if (G.stallAt(W, tx, ty)) return { snap: true, label: G.stallOpen(W) ? "거래하기" : "노점", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty), [tx, ty]) };
+  if (G.stallAt(W, tx, ty)) return { snap: true, label: G.stallOpen(W, G.stallAt(W, tx, ty).town) ? "거래하기" : "노점", at: [tx + 0.5, ty + 0.5, 26], run: () => goDo(tx + 0.5, ty + 1.5, 1.6, actFacing(tx, ty), [tx, ty]) };
   if (o === G.O.SIGN) { const pl = G.MAP.places.find((q) => q.kind === "fields" && Math.abs(q.x - tx) <= 2 && Math.abs(q.y - ty) <= 2); if (pl) return { snap: true, label: "밭 보기", at: [tx + 0.5, ty + 0.5, 22], run: () => menuAt(pl) }; }
   const wp = G.warPosts(W).find((q) => Math.abs(wx - q.x - 1) < 1.2 && wy > q.y - (q.kind === "post" ? 2.4 : 0.6) && wy < q.y + 1.2);   /* 국경 초소 · 불탄 자리 */
   if (wp) return wp.kind === "post" ? { label: wp.name, at: [wp.x + 1, wp.y + 1, 56], run: () => menuAt(wp) }
@@ -745,7 +751,7 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     if (G.sampleSpot && G.sampleSpot(W, tx, ty)) return useHere("표본 채집");
     if (G.MAP.getT(tx, ty) === G.T.FIELD) {   /* 맨손으로 밭 칸: 길 안내가 이 밭을 가리킬 때만 밭 메뉴, 아니면 걷는다 (밭을 가로질러 걷기만 해도 메뉴가 열렸다) */
       const pl = G.MAP.places.find((q) => q.kind === "fields" && q.town === G.townAt(tx + 0.5, ty + 0.5)), g = navGoal();
-      if (pl && g && Math.hypot(g.x - pl.x, g.y - pl.y) < 6) return { label: "밭 보기", at: [tx + 0.5, ty + 0.5, 16], run: () => menuAt(pl) };
+      if (pl && g && !G.wsNow(W) && Math.hypot(g.x - pl.x, g.y - pl.y) < 6) return { label: "밭 보기", at: [tx + 0.5, ty + 0.5, 16], run: () => menuAt(pl) };
     }
     return null;
   }
@@ -780,6 +786,7 @@ function onWorldClick({ wx, wy, tx, ty, hit, right }) {
   if (tapSkip) { tapSkip = false; return; }
   if (busy() || G.blockedReason(W)) return;
   if (G.fight && !G.fight.done) { if (right) walkTo(tx, ty, null, true, { x: wx, y: wy }); else { G.face(W, tx, ty); fightKey("f", { x: wx, y: wy }); } return; }   /* 싸움: 오른쪽 클릭 걷기, 왼쪽 클릭 그쪽 치기 */
+  if (touchMode) return mouseClick({ wx, wy, tx, ty, hit, right: true });   /* 휴대폰도 한 번 누르기로 같은 일을 한다 (예전엔 금빛 칸을 눌러도 밭 메뉴가 떴다) */
   const e = G.ext(W), item = e.hot[e.sel] || "hand", tool = G.ITEMS[item];
   const reach = (x, y) => Math.hypot(x - W.ppos.x, y - W.ppos.y);
   if (right) { walkTo(tx, ty, null, mouseMode(), { x: wx, y: wy }); return; }
@@ -831,7 +838,7 @@ function onWorldClick({ wx, wy, tx, ty, hit, right }) {
   if (G.forageReady(W, tx, ty) || farm) { if (near) useTool(tx, ty); else walkTo(tx, ty, () => useTool(tx, ty)); return; }
   if (G.MAP.getT(tx, ty) === G.T.FIELD) {
     const ft = G.townAt(tx + 0.5, ty + 0.5), pl = G.MAP.places.find((p) => p.kind === "fields" && p.town === ft);
-    if (pl) { if (near) openMenu(pl); else walkTo(tx, ty, () => openMenu(pl)); return; }
+    if (pl && !G.wsNow(W)) { if (near) openMenu(pl); else walkTo(tx, ty, () => openMenu(pl)); return; }
   }
   walkTo(tx, ty);
 }
@@ -943,13 +950,13 @@ function renderQuests() {
   const e = G.ext(W), job = playing() ? G.workNow(W) : null, act = e.missions.filter((m) => !m.done).sort((a, b) => (b.id === e.nav) - (a.id === e.nav));   /* 지금 하는 일, 안내 중인 미션, 나머지 */
   const sig = act.map((m) => S.missionTitle(W, m) + S.missionWhere(W, m)).join("|") + playing() + "|" + e.nav + (job ? job.name + job.now : "");
   if ($("#questBody").dataset.sig === sig) return;
-  $("#questBody").dataset.sig = sig;
+$("#questBody").dataset.sig = sig;
   // 미션을 누르면 그 미션으로 길 안내를 켜고 끈다 (자세한 것은 '전체' → 미션 탭)
   if (job) act.length = Math.min(act.length, 2);
   $("#questBody").replaceChildren(...(job ? [h("button", { class: "q nav", type: "button", title: "누르면 자세히", onclick: () => { misSel = "job"; openWin("missions"); } }, h("span", { class: "qt" }, "▸ " + job.name), h("span", { class: "where" }, job.now))] : []),
     ...(act.length || job ? act.slice(0, 3).map((m) => h("button", { class: "q" + (e.nav === m.id && !job ? " nav" : ""), type: "button", title: "누르면 자세히", "aria-pressed": String(e.nav === m.id),
-      onclick: () => { if (m.type === "story" && m.job === "hand" && W.player.job === "hand" && !S.trialWork(W)) { openWin("jobpick"); return; } misSel = m.id; openWin("missions"); } },   /* 누르면 그 미션 자세히 (길 안내는 그 쪽 버튼) */
-      h("span", { class: "qt" }, (e.nav === m.id && !job ? "▸ " : "") + S.missionTitle(W, m)), h("span", { class: "where" }, S.missionWhere(W, m))))
+      onclick: () => { if (m.type === "story" && m.job === "hand" && W.player.job === "hand" && !m.tell && !S.trialWork(W)) { openWin("jobpick"); return; } misSel = m.id; openWin("missions"); } },   /* 누르면 그 미션 자세히 (길 안내는 그 쪽 버튼) */
+      h("span", { class: "qt" }, (e.nav === m.id && !job ? "▸ " : "") + S.missionLine(W, m)), h("span", { class: "where" }, S.missionWhere(W, m))))
     : [h("div", { class: "muted small q" }, playing() ? "할 일 없음" : "—")]), h("button", { class: "qall", type: "button", title: "미션 전체", onclick: () => openWin("missions") }, "전체"));
 }
 let hotSig = "";
@@ -1028,7 +1035,7 @@ function renderMenubar() {
     btn("map", "지도", "M"),
     btn("codex", "도감", "B"),
     h("span", { class: "msep", "aria-hidden": "true" }),
-    playing() ? h("button", { class: "mbtn", type: "button", onclick: () => { if (G.blockedReason(W) || busy()) return; G.sleep(W, "rough"); onNewDay(); renderAll(); } }, "여기서 자기") : h("button", { class: "mbtn primary", type: "button", onclick: () => openWin("born") }, W.player ? "다시 시작" : "태어나기"),
+    playing() ? h("button", { class: "mbtn", type: "button", onclick: (ev) => { if (G.blockedReason(W) || busy()) return; const b = ev.currentTarget, B = G.insideBuilding(W), home = B && B.kind === "inn" && B.town === W.player.home; if (!b.dataset.ask) { b.dataset.ask = 1; b.textContent = home ? "집에서 자기" : "바닥에서 자기"; b.classList.add("primary"); return; } G.sleep(W, home ? "home" : "rough"); onNewDay(); renderAll(); } }, "여기서 자기") : h("button", { class: "mbtn primary", type: "button", onclick: () => openWin("born") }, W.player ? "다시 시작" : "태어나기"),
     btn("help", "안내", "H"), btn("test", "테스트"),
     h("button", { class: "mbtn", type: "button", onclick: () => openTitle() }, "메뉴"));
 }
@@ -1057,6 +1064,12 @@ function visitAt(id) {
   const [ex, ey] = G.entryOf(bd);
   walkTo(ex, ey, () => { const k = G.walkers.get(id); if (G.insideBuilding(W) === bd && k && k.bd === bd.id) goDo(k.x, k.y, 1.7, () => openTalk(id)); }, true);
 }
+/** 아래 창이 나와 상대를 가리면 그만큼 화면을 올린다 (화면 높이에 대한 비율) */
+function panelLift() {
+  const b = !$("#talk").hidden ? $("#talk") : $("#craft .simwrap"); if (!b || !W.ppos || !b.getClientRects().length) return 0;
+  const h = innerHeight, top = b.getBoundingClientRect().top, k = session && G.walkers.get(session.nid), low = k ? Math.max(0, Math.min(2, k.y - W.ppos.y)) : 0, tile = (view.toBuf(0, 1)[1] - view.toBuf(0, 0)[1]) * view.px;
+  return top < 96 ? 0 : Math.max(0, h / 2 + (0.6 + low) * tile - top) / h;   /* 창이 화면을 거의 다 덮으면 올릴 자리가 없다 */
+}
 function openTalk(id, opener, line) {
   if (!playing() || busy() || G.blockedReason(W)) return;
   const x = W.npcs[id], k = G.walkers.get(id);
@@ -1081,10 +1094,9 @@ function renderTalk() {
   if (bmenu) return renderMenu();
   if (deal) return renderDeal();
   const x = W.npcs[session.nid], tag = S.relTag(W.player, x);
-  const pages = talkPages(), pg = Math.min(session.pg || 0, pages.length - 1), more = pg < pages.length - 1, l = pages[pg] || { text: "" };
-  const opts = more ? [] : session.over
-    ? [h("button", { class: "opt", type: "button", onclick: endSession }, h("b", null, h("span", { class: "k" }, "1"), "대화를 마친다"))]
-    : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", "data-foot": o.more || o.label === "잘 있어요" || o.label === "처음으로" ? "1" : null, "data-grp": o.grp || null, onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && (session.stay || session.make || session.win)) return endSession(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
+  const pages = talkPages(), pg = Math.min(session.pg || 0, pages.length - 1), more = session.over || pg < pages.length - 1, l = pages[pg] || { text: "" };
+  const opts = more ? [] : session.options.map(   /* 끝인사는 고를 것 없이 넘기면 닫힌다 */
+    (o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", "data-foot": o.more || o.label === "잘 있어요" || o.label === "처음으로" ? "1" : null, "data-grp": o.grp || null, onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && (session.stay || session.make || session.win)) return endSession(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
       h("b", null, o.label === "처음으로" ? "‹ 처음으로" : o.label)));
   talkBox(x.name, `${A.RACES[x.race].name} ${A.careerName ? A.careerName(W, x) : W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts, null, endSession);
 }
@@ -1098,12 +1110,19 @@ function sayChunks(t) {
   if (cur) out.push(cur);
   return out;
 }
-function talkNext() { if (session && (session.pg || 0) < talkPages().length - 1) { session.pg = (session.pg || 0) + 1; renderTalk(); return true; } return false; }
+function talkNext() { if (session && (session.pg || 0) < talkPages().length - 1) { session.pg = (session.pg || 0) + 1; renderTalk(); return true; } if (session && session.over) { endSession(); return true; } return false; }
 /** 대화 판 (docs/TALK_CHOICES.md 12): 테두리는 판 하나. 얼굴 · 이름 · 말 · 닫기는 판 안에 테 없이, 고를 말은 판 안의 글줄.
  *  고른 줄만 연두 띠와 ▶. '다른 말…' · '잘 있어요' · '처음으로'는 아래 작은 줄. '다른 말…' 안은 무리(묻기 · 주고받기 · 마음 · 거친 말)마다 한 칸씩.
  *  대화 · 대기 중인 요청이 같이 쓴다. 줄 번호(1~9 키)는 판에 놓인 차례대로 */
+let pressAt = 0, optsAt = 0;   /* 말을 넘기거나 땅을 누르던 손가락 아래에 고를 말이 막 나타나면 0.3초는 받지 않는다 (잘못 고르지 않게) */
+for (const k of ["pointerdown", "pointerup"]) document.addEventListener(k, () => { pressAt = performance.now(); }, true);
+document.addEventListener("click", (e) => {
+  if (e.isTrusted && e.target.closest && e.target.closest("#talk .opt") && performance.now() - optsAt < 300) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+const fresh = (box) => { if (!box.querySelector(".opt") && performance.now() - pressAt < 300) optsAt = performance.now(); };
 function talkBox(name, sub, face, text, more, opts, head, onClose) {
   const box = $("#talk"); box.className = "talk one";
+  if (opts.length) fresh(box);
   const x = onClose ? h("button", { class: "tx", type: "button", "aria-label": "닫기", onclick: (ev) => { ev.stopPropagation(); onClose(); } }, "×") : null;
   const main = opts.filter((o) => !o.dataset.foot && !o.dataset.grp), foot = opts.filter((o) => o.dataset.foot), grouped = opts.filter((o) => o.dataset.grp);
   const groups = []; for (const o of grouped) { const g = o.dataset.grp; let G0 = groups.find((q) => q.g === g); if (!G0) groups.push(G0 = { g, list: [] }); G0.list.push(o); }
@@ -1170,26 +1189,27 @@ function renderMenu() {
     if ($("#craft .simwrap") && ((window.Sims && Sims.running()) || bmenu.showing)) return;
     const wk = bmenu.sim, host = h("div", { class: "simwrap" }), cr = $("#craft");
     cr.replaceChildren(host); cr.hidden = false;
-    /* 끝나면 같은 화면 가운데에 결과 판. 닫으면 마을로 (건물 메뉴에서 시작했으면 그 메뉴로) */
-    const showResult = (text, anywhere, made) => {
-      bmenu.showing = true;
-      Sims.finish(host, text, () => { if (!bmenu) return craftOff(); bmenu.showing = false; bmenu.pick = null; bmenu.sim = null; craftOff();
-        if (anywhere) closeMenu(); else { bmenu.result = text; renderTalk(); } renderAll(); refocus(); }, made);
+    /* 만든 물건이 있으면 같은 화면 가운데에 결과 판. 닫으면 마을로 (건물 메뉴에서 시작했으면 그 메뉴로) */
+    const showResult = (r, anywhere) => {
+      const leave = () => { if (!bmenu) return craftOff(); bmenu.showing = false; bmenu.pick = null; bmenu.sim = null; craftOff();
+        if (anywhere) closeMenu(); else { bmenu.result = r.fin ? null : r.text; renderTalk(); } renderAll(); refocus(); };
+      if (r.fin && !r.rank) return leave();
+      bmenu.showing = true; Sims.finish(host, r, leave);
     };
     Sims.run(host, wk, A.workLv(p, wk), (res) => {
       if (!bmenu) return;
       const anywhere = !!bmenu.anywhere;
       if (res && res.auto) {   /* 맡긴 일도 내 인물이 일터에서 한다 */
         bmenu.pick = null; bmenu.sim = null; closeMenu();
-        stayGo(G.autoStay(W, pl, wk, (r) => { renderHotbar(true); renderHud(); if (r.text) toast(r.text, "good"); renderAll(); })); return;
+        stayGo(G.autoStay(W, pl, wk, (r) => { renderHotbar(true); renderHud(); if (r.text && !r.fin) toast(r.text); renderAll(); })); return;
       }
       if (wk.ws) {   /* 일 단계의 미니게임 판: 끝나면 다음 단계로 (그만두면 일을 접는다) */
         const r = res ? G.wsGameDone(W, res.scores, res.added) : G.wsCancel(W);
         renderHotbar(true); renderHud();
-        if (r.done && r.text) return showResult(r.text, anywhere, r.made);   /* 일 전체가 끝났다 */
-        bmenu.pick = null; bmenu.sim = null; closeMenu(); if (r.text) toast(r.text, "good"); renderAll(); return;   /* 다음 단계는 지도에서 */
+        if (r.done && r.text) return showResult(r, anywhere);   /* 일 전체가 끝났다 */
+        bmenu.pick = null; bmenu.sim = null; closeMenu(); if (r.text && !r.fin) toast(r.text, "good"); renderAll(); return;   /* 다음 단계는 지도에서 */
       }
-      if (res) { const r = G.finishWork(W, pl, wk.id, res.scores, null, null, null, res.added); renderHotbar(true); renderHud(); return showResult(r.text, anywhere, r.made); }
+      if (res) { const r = G.finishWork(W, pl, wk.id, res.scores, null, null, null, res.added); renderHotbar(true); renderHud(); return showResult(r, anywhere); }
       bmenu.pick = null; bmenu.sim = null; craftOff();
       if (anywhere) { closeMenu(); return; }
       renderTalk(); renderHotbar(true); renderHud(); refocus();
@@ -1198,7 +1218,7 @@ function renderMenu() {
   }
   const inv = pl.kind === "house" ? G.inviteAt(W, G.MAP.buildings[pl.b]) : null;
   const name = pl.kind === "inn" && p.home === pl.town ? "내 집" : inv ? `${W.npcs[inv.to].name}의 집` : pl.kind === "house" ? "주민의 집" : pl.name;
-  const placeIcon = window.itemIcon({ tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "bread", fields: "wheat", camp: "spear", post: "spear", tower: "spell", station: "table", house: "chair" }[pl.kind] || "chair", 44);
+  const placeIcon = window.itemIcon({ tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "chair", fields: "wheat", camp: "spear", post: "spear", tower: "spell", station: "table", house: "chair" }[pl.kind] || "chair", 44);
   let opts;
   if (bmenu.pick === "board") {
     const list = (G.ext(W).board || {})[pl.town] || [];
@@ -1215,6 +1235,7 @@ function renderMenu() {
     const verbs = G.buildingMenu(W, pl).filter((v) => !(pl.kind === "market" && /^(buy|sell|soldout):/.test(v.id)));   /* 시장 사고팔기는 '물건 보기' 수첩에서 (9-5) */
     opts = verbs.map((v, i) => h("button", { class: "opt", type: "button", title: v.hint || "", disabled: !v.ok, onclick: () => {
       if (/^(job|pioneer):/.test(v.id) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `직업을 바꾼다: ${v.label}. 한 번 더 누르면 바뀐다.`; renderMenu(); return; }   /* 결과 글을 넘기려고 1을 누르다 직업이 바뀌던 것 */
+      if (/^sleep:/.test(v.id) && W.clock < 720 && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = "아직 낮이다. 한 번 더 누르면 내일 아침까지 잔다."; renderMenu(); return; }
       bmenu.confirm = null;
       const r = G.doBuilding(W, pl, v.id, "stay");
       if (r.stay) { closeMenu(); renderAll(); stayGo(r.stay); return; }   /* 그 자리에 앉아 함께 보낸다 */
@@ -1231,7 +1252,7 @@ function renderMenu() {
       if (r.sim) { if (r.text) line(r.text); bmenu.pick = "sim"; bmenu.sim = r.sim; bmenu.result = null; renderMenu(); return; }
       if (r.knock !== undefined) { closeMenu(); knockAt(G.MAP.buildings[r.knock]); return; }
       if (r.fight) { closeMenu(); renderAll(); return; } // 지도 위 싸움이 시작됐다 (말로 알리지 않는다)
-      bmenu.result = r.text; renderMenu(); renderHotbar(true); renderHud();
+      bmenu.result = r.fin ? null : r.text; renderMenu(); renderHotbar(true); renderHud();
     } }, h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, v.label), h("span", { class: "oc" }, v.ok ? `${v.min ? `${v.min >= 60 ? Math.floor(v.min / 60) + "시간" + (v.min % 60 ? ` ${v.min % 60}분` : "") : v.min + "분"}` : ""}` : v.why || "지금은 할 수 없다")));
     // 이 건물 안(같은 층)에서 일하는 사람에게 말 걸기: 좁은 실내라 바로 앞 칸에 설 수 없어도 말을 걸 수 있게
     const inB = G.insideBuilding(W);
@@ -1241,7 +1262,7 @@ function renderMenu() {
   }
   const sign = h("div", { class: "sign" }, placeIcon, h("b", null, name), h("small", null, pl.kind === "station" ? (G.recipes(W).some((c) => c.r.station === pl.station && !c.unknown) ? "재료를 모아 오면 만들 수 있다" : "배운 제작법이 없다") : pl.kind === "post" ? A.nationName(W, pl.side) : pl.town ? W.towns[pl.town].name : ""), h("button", { class: "tclose", type: "button", "aria-label": "나가기", onclick: closeMenu }, "×"));
   if (bmenu.result) talkBox(name, null, null, bmenu.result, false, opts, sign, closeMenu);
-  else { const box = $("#talk"); box.className = "talk menuonly"; box.replaceChildren(h("div", { class: "topts" }, sign, h("div", { class: "opts" }, opts))); }
+  else { const box = $("#talk"); box.className = "talk menuonly"; fresh(box); box.replaceChildren(h("div", { class: "topts" }, sign, h("div", { class: "opts" }, opts))); }
 }
 
 // ------------------------------------------------------------ 알림
@@ -1276,7 +1297,7 @@ function line(text, tone) {
 function toast(text, tone) {
   if (!text) return;
   if (tone === "warn" || tone === "bad") Sound.play("no");
-  if (playing() && W.ppos && !win && !titleOpen && !lifeOn && !letterOn) think(text, tone); else line(text, tone);
+  if (playing() && W.ppos && !win && !titleOpen && !lifeOn && !letterOn) { if (!sayNear(text)) think(text, tone); } else line(text, tone);
 }
 let thinkT = 0;
 /* 휴대폰은 큰 버튼에 동사가 떠 있으니, 튜토리얼('하기' 카드)을 마친 뒤엔 '…를 눌러요' 안내를 빼고 나머지만 보인다. PC는 그대로 */
@@ -1375,7 +1396,7 @@ function lifeFromLog(text, tone) {   /* 엔진 기록 한 줄을 판으로: 첫 
 function sayNear(text) {   /* "이름: “말”" 꼴이고 말이 짧고 그 사람이 가까이 보이면 머리 위로 띄운다 */
   const m = /^([^:“”]{1,30}): “([^”]{1,36})”$/.exec(text || ""); if (!m || !playing() || !W.ppos) return false;
   const nm = m[1].trim().split(" ").pop(), n = Object.values(W.npcs).find((x) => x.name === nm && x.alive), k = n && G.walkers.get(n.id);
-  if (!k || k.inside || Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y) > 8) return false;
+  const bd = G.insideBuilding(W); if (!k || (k.inside ? !bd || k.bd !== bd.id : bd) || Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y) > 8) return false;
   k.say = m[2]; k.sayT = Math.min(5, 2 + m[2].length * 0.08); return true;
 }
 const greeted = new Map(); let greetCd = 0;
@@ -1383,7 +1404,7 @@ function greetTick() {   /* 곁을 지나는 주민이 하루 한 번 인사한�
   if (!playing() || busy() || !W.ppos || (G.fight && !G.fight.done) || (Play.now && Play.now.X) || --greetCd > 0) return;   /* 손을 쓰는 동안에는 말풍선이 게이지를 가린다 */
   const p = W.player, hr = 6 + W.clock / 60, wet = /비|눈|폭풍/.test((W.weather || {}).kind || "");
   for (const [id, k] of G.walkers) {
-    const n = W.npcs[id]; if (!n || !n.alive || n === p || k.inside || A.asleep(W, n) || k.chase || k.fight || k.exit || k.flee > 0 || W.war.storm || k.sayT > 0 || greeted.get(id) === W.day) continue;
+    const n = W.npcs[id]; if (!n || !n.alive || n === p || k.inside || A.asleep(W, n) || k.chase || k.come || k.fight || k.exit || k.flee > 0 || W.war.storm || k.sayT > 0 || greeted.get(id) === W.day) continue;
     if (Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y) > 2.2 || Math.random() > 0.35) continue;
     const t = A.opinion(n, p.id); greeted.set(id, W.day); if (t <= -20) continue;
     const pool = (W.towns[k.town] || {}).ruin ? ["무사했군요", "다시 지어야죠", t >= 20 ? "살아 있어서 다행이에요" : "다들 고생이 많아요"] : t >= 20 ? ["또 만났네요!", `${p.name} 씨, 안녕하세요!`] : [hr >= 28 ? "일찍 나왔네요" : hr >= 22 ? "밤길 조심해요" : hr < 11 ? "좋은 아침이에요" : hr < 17 ? "안녕하세요" : "좋은 저녁이에요", hr >= 22 ? "늦게까지 다니네요" : wet ? "날이 궂네요" : "날이 좋네요"];
@@ -2760,7 +2781,7 @@ function winBorn() {
   if (!T || !ch) { iv = null; return [h("p", null, "그 마을에는 안내해 줄 사람이 없다. 다른 마을을 선택하자.")]; }
   const c = ch.n, cr = A.RACES[c.race] || {};
   const say = (text) => h("div", { class: "row", style: "gap:12px;align-items:flex-start;margin:0 0 12px" }, portraitCanvas(c, 64),
-    h("div", { style: "min-width:0;flex:1 1 0" }, h("div", { class: "small muted" }, `${T.name}의 ${ch.title} ${c.name} · ${cr.name || ""}`), h("p", { style: "margin:4px 0 0" }, text)));
+    h("div", { style: "min-width:0;flex:1 1 0" }, h("div", { class: "small muted" }, `${T.name}의 ${ch.title} ${c.name} · ${cr.name || ""}`), h("p", { style: "margin:4px 0 0" }, S.voice(c, text))));
   const back = h("button", { class: "mirback", type: "button", title: "이전 질문", "aria-label": "이전 질문", onclick: () => next({ step: { name: "town", race: "name", gender: "race", look: "gender", origin: "look", done: "origin" }[iv.step] }) }, "<");   /* 뒤로는 큰 < 하나 */
   if (iv.step === "name") {
     if (!iv.name) iv.name = nickName();
@@ -2769,19 +2790,20 @@ function winBorn() {
     const form = h("form", { class: "reply" }, input, dice, h("button", { class: "wbtn gold", type: "submit" }, "말하기"));   /* 이름 칸은 촌장에게 하는 내 대답 */
     form.addEventListener("submit", (e) => { e.preventDefault(); const nm = input.value.trim().slice(0, 10); if (nm) next({ name: nm, step: "race" }); });
     setTimeout(() => input.focus(), 30);
-    return [say(`어서 오시오. 나는 ${T.name}의 ${ch.title} ${c.name}이오. 먼 길 오느라 고생했구려. 이름이 어떻게 되시오?`), form, back];
+    return [say(`어서 와요. 저는 ${T.name} ${ch.title} ${jo(c.name, "이에요/예요")}. 오느라 고생했죠? 이름이 뭐예요?`), form, back];
   }
-  if (iv.step === "race") return [say(`${iv.name}… 좋은 이름이오. 종족이 어떻게 되시오?`), h("div", { class: "opts" }, races.map((r) => btn(r.name, RACE_WORD(r), () => next({ race: r.id, step: "gender" })))), back];
+  if (iv.step === "race") return [say(`${iv.name}… 좋은 이름이네요. 어느 종족이에요?`), h("div", { class: "opts" }, races.map((r) => btn(r.name, RACE_WORD(r), () => next({ race: r.id, step: "gender" })))), back];
   if (iv.step === "gender") {
     const same = iv.race === c.race, rn = (A.RACES[iv.race] || {}).name || "";
-    const react = same ? `같은 ${cr.name}${jo(cr.name || "", "이로군/로군").slice((cr.name || "").length)}. 반갑소.` : Object.keys(T.races || {}).includes(iv.race) ? `우리 마을에도 ${jo(rn, "이/가")} 여럿 살고 있소. 금방 익숙해질 거요.` : `우리 마을엔 ${jo(rn, "이/가")} 드무니 다들 신기해할 거요. 너무 마음 쓰지 마시오.`;
-    return [say(`${react} 그리고 실례지만, 어떻게 불러 드리면 되겠소?`), h("div", { class: "opts" }, [["남자", "형씨라고 불러도 좋소"], ["여자", "아가씨라고 불러도 좋소"], ["말하지 않겠다", "이름으로 불러 주시오"]].map(([g, hint]) => btn(g, hint, () => { mirTab = "머리"; next({ gender: g, step: "look", look: iv.look && iv.lookRace === iv.race ? iv.look : (iv.lookRace = iv.race, A.randomLook({ race: iv.race })) }); }))), back];
+    const react = same ? `저랑 같은 ${jo(cr.name || "", "이네요/네요")}. 반가워요.` : Object.keys(T.races || {}).includes(iv.race) ? `우리 마을에도 ${jo(rn, "이/가")} 여럿 살아요. 금방 익숙해질 거예요.` : `우리 마을엔 ${jo(rn, "이/가")} 드물어서 다들 신기해할 거예요. 너무 신경 쓰지 마요.`;
+    return [say(`${react} 마을 장부에 적을 건데, 성별은 어떻게 적을까요?`), h("div", { class: "opts" }, [["남자", ""], ["여자", ""], ["말하지 않겠다", "이름만 적어 주세요"]].map(([g, hint]) => btn(g, hint, () => { mirTab = "머리"; next({ gender: g, step: "look", look: iv.look && iv.lookRace === iv.race ? iv.look : (iv.lookRace = iv.race, A.randomLook({ race: iv.race })) }); }))), back];
   }
   if (iv.step === "look") return winMirror(say, back);
-  if (iv.step === "origin") return [say("이 마을에 오기 전에는 어떻게 지내셨소?"), h("div", { class: "opts" }, [...(mode === "here" && S.afterLife(W) ? [S.afterLife(W)] : []), ...S.ORIGINS, { id: null, name: "말하지 않겠다", line: "지난 일은 묻지 마시오" }].map((o) => btn(o.name, o.line, () => next({ origin: o.of !== undefined ? o : o.id, step: "done" }), o.of !== undefined))), back];
+  if (iv.step === "origin") return [say("여기 오기 전에는 어떻게 지냈어요?"), h("div", { class: "opts" }, [...(mode === "here" && S.afterLife(W) ? [S.afterLife(W)] : []), ...S.ORIGINS, { id: null, name: "말하지 않겠다", line: "지난 일은 묻지 말아 주세요" }].map((o) => btn(o.name, o.line, () => next({ origin: o.of !== undefined ? o : o.id, step: "done" }), o.of !== undefined))), back];
   // 5) 마무리: 당장 일을 정하지 않는다. 며칠 이것저것 거들어 보고 고른다 (마법사는 여기서 고르는 일이 아니다: 마탑에서)
-  const pals = S.originFriends(W, iv.town, iv.origin), pal = pals.length > 1 ? `${T.name}에 그대를 아는 이가 ${["", "", "둘", "셋"][pals.length]}이나 있더군. ` : pals.length ? `${A.JOBS[pals[0].job].name} ${jo(pals[0].name, "이/가")} 그대를 안다고 하더군. ` : "";
-  return [say(`${pal}직업은 며칠 일해 보고 정합시다. 방은 여관에 마련해 두겠소. 오늘부터 ${iv.name}${jo(iv.name, "은/는").slice(iv.name.length)} ${T.name} 사람이오.`),
+  const pals = S.originFriends(W, iv.town, iv.origin), ack = iv.origin ? (iv.origin.of !== undefined ? "그랬군요. 그 이름은 저도 들어 봤어요." : (S.ORIGINS.find((x) => x.id === iv.origin) || {}).ack || "그랬군요.") : "지난 일은 묻지 않을게요.",
+    pal = pals.length > 1 ? ` 참, ${T.name}에 ${jo(iv.name, "을/를")} 안다는 사람이 ${["", "", "둘", "셋"][pals.length]}이나 있어요.` : pals.length ? ` 참, ${A.JOBS[pals[0].job].name} ${jo(pals[0].name, "이/가")} ${jo(iv.name, "을/를")} 안대요. 한번 찾아가 봐요.` : "";
+  return [say(`${ack}${pal} 직업은 며칠 일해 보고 정해요. 방은 여관에 마련해 뒀어요.`),
     h("button", { class: "wbtn gold full", type: "button", onclick: () => { const o = { name: iv.name, race: iv.race, job: "hand", town: iv.town, gender: iv.gender, look: iv.look, origin: iv.origin, from: ((iv.origin && iv.origin.of !== undefined ? iv.origin : S.ORIGINS.find((x) => x.id === iv.origin)) || {}).name }; iv = null; birth(o); } }, `${T.name}에서 시작하기`), back];
 }
 /* 일손이 제 일을 정하는 창: 거들어 본 일이 먼저 나온다. 마법사는 없다(마탑에서 된다) */
@@ -2834,6 +2856,9 @@ G.onLog = (text, tone, kind) => {   /* 엔진이 붙인 kind로 모양을 고른
 };
 G.onPlace = (name) => placeBand(name);
 G.onGain = (id) => { Sound.play("pickup"); flyIcon(id); };
+G.onRank = (r, stamp) => {   /* 소리와 몸짓만. 만든 물건이 있는 일(stamp)은 미니게임 창의 결과판이 도장을 찍는다 */
+  if (stamp && !$("#craft").hidden) return; const c = r[0]; Sound.play(c === "S" ? "great" : c === "F" ? "dull" : "good"); if (!path.length && (c === "S" || c === "A" || c === "F")) { view.actMo = c === "F" ? "slump" : "yay"; view.actT = 0.9; }
+};
 G.onFaint = () => { if (Play.now) Play.stop(); Sound.play("fall"); if (session) { S.endTalk(W, session); session = null; } if (bmenu) closeMenu(); };
 G.onFightEnd = () => renderAll();   /* 어떻게 끝났는지는 log가 이미 띄웠다 */
 G.onCodex = (id) => { const m = mailbox().find((x) => x.codex && !x.read && x.d === W.day); if (m) { if (!m.codex.includes(id)) m.codex.push(id); renderMail(); } else post({ codex: [id], seal: "blue", go: ["codex", id] }); };   /* 하루치 도감은 봉투 하나에 모은다 */
@@ -2856,7 +2881,7 @@ S.onEpisode = () => {   /* 대기 중인 요청: 빨간 봉투. 가족의 부고
   if (ep.kind === "mourning" && S.familyList(W, W.player).some((f) => f.x.id === ep.who)) lifeCard({ who: ep.who, title: ep.text, sub: ep.title, ep: ep.id });
   else post({ seal: "red", ep: ep.id, who: ep.who, title: ep.title });
 };
-S.onMission = () => renderQuests();
+S.onMission = (m) => { renderQuests(); const q = m && (m.tell || m.ready || m.type === "arc") && $("#questBody .q"); if (q) { q.classList.add("fresh"); Sound.play("good"); } };   /* 한 단계를 마치면 글로 알리지 않고 미션 줄이 반짝인다 */
 
 window.asteriaWorld = () => W; // 디버그·모드용: 지금 세계
 window.asteriaView = () => view; // 디버그: 화면 (peek = {x,y}로 카메라만 옮겨 보기)

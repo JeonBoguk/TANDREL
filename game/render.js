@@ -83,7 +83,7 @@
     const dzSrc = (lk && lk.dz) || n.dz, dz = dzSrc && G.designOf ? { top: G.designOf(dzSrc.top), over: G.designOf(dzSrc.over), bottom: G.designOf(dzSrc.bottom) } : null;
     if (worn && dz) for (const k in dz) if (dz[k]) dz[k] = { ...dz[k], _main: null, cols: dz[k].cols.map(live) };   /* 산 옷도 해지면 바랜다 */   /* 주민은 n.dz (진열대에서 산 옷) */   /* 입은 옷 도안 (docs/TAILOR.md) */
     const dzKey = dz ? ["top", "over", "bottom"].map((k) => (dz[k] ? dz[k].id + "." + (dz[k].v || 0) : "")).join(",") : "";
-    const cloth = dz && dz.top ? G.designMain(dz.top) : lk && lk.topC ? live(lk.topC) : n.role === "hero" ? "#e3c14b" : live(shade(mixc(base, pool, 0.4 + hsh(9) * 0.4), hsh(10) * 0.28 - 0.14));
+    const cloth = dz && dz.top ? G.designMain(dz.top) : n.dyed ? live(n.dyed) : lk && lk.topC ? live(lk.topC) : n.role === "hero" ? "#e3c14b" : live(shade(mixc(base, pool, 0.4 + hsh(9) * 0.4), hsh(10) * 0.28 - 0.14));
     const pants = lk && lk.bottomC ? live(lk.bottomC) : live(shade(PANTS_POOL[Math.floor(hsh(12) * PANTS_POOL.length)], hsh(5) * 0.3 - 0.15));
     /* 해진 옷, 돈이 없어 집에서 기운 옷에는 덧댄 자리가 보인다 */
     const mend = n.role !== "hero" && !kid && (worn || (dress === 0 && (n.wear || 0) >= 2)), bit = mend ? CLOTH_POOL[Math.floor(hsh(14) * 9)] : null, apron = kid || !jl.apron ? null : live(jl.apron), low = mend && !apron && hsh(15) < 0.45;   /* 덧댄 천은 다른 옷에서 떼어 온 것이라 덜 바랬다. 앞치마를 둘렀으면 앞치마에 */
@@ -93,7 +93,7 @@
     const beardOwn = own("beard"), hornOwn = own("horns"), marksOwn = own("marks");
     const war = G.armyLook ? G.armyLook(n) : null;   /* 전장에 나간 사람은 군장 */
     return {
-      key: `${war ? war.war : ""}${n.race}|${n.job}|${n.id}.${no}|${kid ? 1 : 0}|${old ? 1 : 0}|${n.role || ""}|${isPlayer ? 1 : 0}|${(lk && lk.sig) || ""}|${dzKey}|${nid || ""}${dress}${worn ? "w" : ""}${mend ? "m" : ""}`, dress, natC, live,
+      key: `${war ? war.war : ""}${n.race}|${n.job}|${n.id}.${no}|${kid ? 1 : 0}|${old ? 1 : 0}|${n.role || ""}|${isPlayer ? 1 : 0}|${(lk && lk.sig) || ""}|${dzKey}|${nid || ""}${dress}${worn ? "w" : ""}${mend ? "m" : ""}${n.dyed || ""}`, dress, natC, live,
       skin: lk ? lk.skin : skins[Math.floor(hsh(1) * skins.length)], hair: old ? "#d8d8d2" : lk ? lk.hair : hairs[Math.floor(hsh(2) * hairs.length)],
       style: lk ? lk.style : rl.curly ? "curly" : HAIR_STYLES[Math.floor(hsh(3) * HAIR_STYLES.length)], eye: lk ? lk.eye : ["#2a1e16", "#2b4a7a", "#3d6a3a", "#6a3a1a"][Math.floor(hsh(4) * 4)],
       ears: rl.ears || null, horns: rl.horns ? (lk && lk.hornC) || rl.horns : null, hornShape: hornOwn || rl.hornShape || null, hornColor: (lk && lk.hornC) || rl.hornColor || null,
@@ -943,6 +943,7 @@
     raise: [["raise0", 2], ["raise2", 0.35], ["raise1", 1.1], ["raise2", 0.35]], crouch: [[0, 1.1], ["crouch1", 0.14], ["crouch0", 1.3], ["crouch1", 0.14]],   // 줍기: 서기 → 반숙임(crouch1) → 쪼그려 줍기(crouch0) → 반숙임
     pray: [[0, 1.4], ["pray0", 2.6], ["pray1", 2.4], ["pray0", 0.8]], read: [["read0", 3], ["read2", 0.3], ["read1", 0.7], ["read2", 0.3]],
     knock: [["ham0", 0.1], ["ham1", 0.14], ["ham0", 0.1], ["ham1", 0.14], ["ham0", 0.1], ["ham1", 0.32]],   /* 문 두드리기: 세 번 */
+    yay: [["raise2", 0.12], ["raise1", 0.26], ["raise2", 0.1], ["raise1", 0.42]], slump: [["crouch1", 0.9]],   /* 마친 일의 랭크를 보고: 두 팔 번쩍 · 어깨가 처진다 */
     wave: [["wave0", 1.8], [0, 2.2], ["wave1", 1.1], [0, 2.6]] };
   const WORK_LEN = Object.fromEntries(Object.entries(WORK_SEQ).map(([k, v]) => [k, v.reduce((a, q) => a + q[1], 0)]));
   const workFrame = (m, t) => { const seq = WORK_SEQ[m]; let x = t % WORK_LEN[m]; for (const [f, d] of seq) { if (x < d) return f; x -= d; } return seq[0][0]; };
@@ -1079,7 +1080,7 @@
         this.mouse = [e.clientX - r.left, e.clientY - r.top];
         this.hover = this.pick(...this.mouse);
         if (!drag) return;
-        if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 8) drag.moved = true;
+        if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > (e.pointerType === "mouse" ? 8 : 16)) drag.moved = true;   /* 손가락은 누르는 동안에도 조금 미끄러진다 */
         if (drag.moved && !this.opts.hasPlayer()) { this.cam.x = drag.cam.x - (e.clientX - drag.x) / this.px / TS; this.cam.y = drag.cam.y - (e.clientY - drag.y) / this.px / TS; }
       });
       this.c.addEventListener("pointerup", (e) => {
@@ -1116,7 +1117,7 @@
       if (this.pickT > 0) this.pickT -= state.dt;
       if (this.castT > 0) this.castT -= state.dt;
       if (this.actT > 0) this.actT -= state.dt;
-      if (w.ppos && state.follow && !this.peek) { const tg = (G.fightCam && G.fightCam(w)) || (root.Play && root.Play.cam(w)) || w.ppos, k = Math.min(1, state.dt * (tg === w.ppos ? 8 : 4)); this.cam.x += (tg.x - this.cam.x) * k; this.cam.y += (tg.y - 0.3 - this.cam.y) * k; }   /* 싸움 중엔 나와 적 사이 */
+      if (w.ppos && state.follow && !this.peek) { const tg = (G.fightCam && G.fightCam(w)) || (root.Play && root.Play.cam(w)) || w.ppos, k = Math.min(1, state.dt * (tg === w.ppos ? 8 : 4)); this.cam.x += (tg.x - this.cam.x) * k; this.cam.y += (tg.y - 0.3 + (state.lift || 0) * H / TS - this.cam.y) * k; }   /* 싸움 중엔 나와 적 사이 */
       const halfW = W / 2 / TS, halfH = H / 2 / TS;
       this.cam.x = Math.max(halfW, Math.min(MW - halfW, this.cam.x));
       this.cam.y = Math.max(halfH, Math.min(MH - halfH, this.cam.y));
@@ -1804,7 +1805,6 @@
       const sign = ["tavern", "forge", "temple", "guild", "market", "inn"].includes(bd.kind);
       if (sign) { b.fillStyle = "#6b4a2b"; b.fillRect(sx + dx + 10, roofBottom + 3, 9, 8); b.fillStyle = "#f2e2b8"; b.fillRect(sx + dx + 11, roofBottom + 4, 7, 6); bd._signAt = [sx + dx + 14.5, roofBottom + 7.5]; }
       const p = w.player;
-      if (bd.kind === "inn" && p && p.home === bd.town) { b.fillStyle = "#ffd75a"; b.fillRect(sx + W / 2 - 2, top - 6, 4, 4); }
       if (sty.scaffold) { // 공사 중: 비계
         b.fillStyle = "#8a6238"; for (let k = -2; k <= W; k += 12) b.fillRect(sx + k, top - 4, 2, H + 6); b.fillRect(sx - 3, roofBottom - 2, W + 6, 2); b.fillRect(sx - 3, top + 6, W + 6, 2);
         b.fillStyle = "#e8c04a"; b.fillRect(sx + W / 2 - 6, sy + H - 20, 12, 4); b.fillStyle = "#26180f"; b.fillRect(sx + W / 2 - 4, sy + H - 19, 2, 2); b.fillRect(sx + W / 2 + 2, sy + H - 19, 2, 2);
@@ -1834,7 +1834,6 @@
       const top = sy + H - s.ay;
       bd._signAt = [sx + W / 2, top - 4];
       const p = w.player;
-      if (bd.kind === "inn" && p && p.home === bd.town) { b.fillStyle = "#26180f"; b.fillRect(sx + W / 2 - 3, top - 9, 6, 6); b.fillStyle = "#ffd75a"; b.fillRect(sx + W / 2 - 2, top - 8, 4, 4); }
       const fx = gone ? null : G.buildSites().find((q) => (q.kind === "job" || q.kind === "fix") && q.town === bd.town && q.lot.hid === bd.hid && bd.kind === "house"), FS = fx && G.siteOf(w, fx.key);
       if (FS) {
         const J = FS.src, m = J.kind === "expand" ? J.mod : null, nb = m ? { ...bd, w: bd.w + (m.dw || 0) } : bd, s2 = buildingSprite(w, nb, m ? sty : { ...sty, [J.kind + "Key"]: J.style }), pic = s2.full || s2.c, d = s2.full ? RES : 1, h = pic.height / d, up = Math.round(h * FS.k * RES) / RES, x2 = sx + (m ? (m.dx || 0) * TS : 0);
@@ -2466,7 +2465,7 @@
         b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
         const fax = spr.width / 2, fay = spr.height - 1;   // 발끝 (판 40×56이면 (20, 55), 여백 둔 88×80이면 (44, 79))
         const srcImg = state && state.flash ? this.whiteFlash(spr) : spr;
-        b.drawImage(srcImg, Math.round((sx + HP.dx) * RES - fax * sc), Math.round(sy * RES - fay * sc), Math.round(spr.width * sc), Math.round(spr.height * sc));
+        b.drawImage(srcImg, Math.round((sx + HP.dx) * RES - fax * sc), Math.round(sy * RES - fay * sc) - (isPlayer && this.actT > 0 && this.actMo === "yay" ? Math.round(Math.abs(Math.sin((0.9 - this.actT) * 7)) * 6) : 0), Math.round(spr.width * sc), Math.round(spr.height * sc));
         b.restore();
       } else if (ART) {
         const frame = moving ? Math.floor(this.t * 7 + n.id) % 4 : 0, spr = person16(n, L, dir || "down", frame);
@@ -2566,12 +2565,12 @@
         const [bx, by] = this.toBuf(bd.x, bd.y);
         if (bx < -100 || by < -60 || bx > this.bw + 100 || by > this.bh + 60) continue;
         const [sx, sy] = P(bd._signAt[0], bd._signAt[1]);
-        const sg = { tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", inn: "bread", tailor: "fiber" }[bd.kind]; // 간판 그림
-        if (sg && !(w.towns[bd.town] || {}).fallen && !G.wrecked(w, bd)) { const sz = Math.round(this.px * 7); ctx.imageSmoothingEnabled = false; ctx.drawImage(itemIconCanvas(sg), Math.round(sx - sz / 2), Math.round(sy - sz / 2), sz, sz); }
+        const sg = { tavern: "meal", forge: "axe", temple: "potion", guild: "sword", market: "old_coin", tailor: "fiber" }[bd.kind]; // 간판 그림 (여관은 벽에 침대 간판이 걸려 있다)
+        if (sg && G.insideBuilding(w) !== bd && !(w.towns[bd.town] || {}).fallen && !G.wrecked(w, bd)) { const sz = Math.round(this.px * 7); ctx.imageSmoothingEnabled = false; ctx.drawImage(itemIconCanvas(sg), Math.round(sx - sz / 2), Math.round(sy - sz / 2), sz, sz); }
         const near = w.ppos && Math.hypot(bd.x + bd.w / 2 - w.ppos.x, bd.door[1] + 0.5 - w.ppos.y) < 5;
         if (bd.kind === "tower") { outline(bd.name, sx, sy, 13, ((window.MAGIC_EL || {})[bd.el] || {}).color || "#ffe9a8"); continue; } // 마탑 이름은 멀리서도 보인다
         if (root.Play && root.Play.now && G.insideBuilding(w) === bd) continue;   /* 안에서 일하는 동안에는 간판이 손과 게이지를 가리지 않게 */
-        if (near || (this.hover && this.hover.building === bd)) { const [tx, ty] = P(...this.toBuf(bd.x + bd.w / 2, bd.y - 0.7)); outline(bd.kind === "inn" && w.player && w.player.home === bd.town ? "내 집" : bd.name, tx, ty, 14, "#ffe9a8"); }
+        if (near || (this.hover && this.hover.building === bd)) { const [tx, ty] = P(...this.toBuf(bd.x + bd.w / 2, bd.y - 0.7)); outline(bd.kind === "inn" && w.player && w.player.home === bd.town ? `${bd.name} · 내 집` : bd.name, tx, ty, 14, "#ffe9a8"); }
       }
       // 마을 이름
       for (const [id, [x, y]] of Object.entries(G.TOWN_POS)) {
@@ -2582,7 +2581,7 @@
       // 주민 이름과 말풍선
       const pp = this.playerBuf;
       for (const e of this.ents) {
-        if (!e.npc) continue;
+        if (e.npc === undefined) continue;   /* 번호가 0인 사람도 사람이다 */
         const [sx, sy] = P(e.x, e.y - 30);
         const near = pp && Math.hypot(e.x - pp[0], e.y - pp[1]) < 40;
         const hov = this.hover && this.hover.npc === e.npc;
@@ -2590,7 +2589,7 @@
           const S = Math.max(1, Math.round(this.px)), bob = Math.sin(this.t * 4) > 0 ? S : 0, ox = Math.round(sx - 4.5 * S), oy = Math.round(sy - 14.5 * S - bob);
           MARK.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const c = MARK_C[row[i]]; if (c) { ctx.fillStyle = c; ctx.fillRect(ox + i * S, oy + j * S, S, S); } } });
         }
-        else if (e.k.gazeEnd > Date.now() && e.k.gazeAt !== undefined && w.npcs[e.k.gazeAt]) { const b = thoughtBubble(w.npcs[e.k.gazeAt]), q = Math.max(1, Math.round(this.px / 2)); ctx.imageSmoothingEnabled = false; ctx.drawImage(b, Math.round(sx - 10 * q), Math.round(sy - 2 - b.height * q), b.width * q, b.height * q); }   /* 032 눈치: 마음에 둔 사람 얼굴 */
+        else if (e.k.gazeEnd > Date.now() && e.k.gazeAt !== undefined && w.npcs[e.k.gazeAt] && !(typeof Play !== "undefined" && Play.now && Play.now.X)) { const b = thoughtBubble(w.npcs[e.k.gazeAt]), q = Math.max(1, Math.round(this.px / 2)); ctx.imageSmoothingEnabled = false; ctx.drawImage(b, Math.round(sx - 10 * q), Math.round(sy - 2 - b.height * q), b.width * q, b.height * q); }   /* 032 눈치: 마음에 둔 사람 얼굴 */
         if (e.k.chase) outline("★", sx, sy - 14, 14, "#ff6a5a");
         if (near || hov) outline(e.n.name, sx, sy, 13, "#ffffff");
         if (e.k.sayT > 0 && e.k.say) {

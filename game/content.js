@@ -332,6 +332,12 @@
           { do: "craft", name: "졸이기", mg: "gauge", p: { zone: [0.5, 0.66], secs: 6, label: "불 세기" }, w: 1.5 }] },
       /* 지도 위에서 이어지는 일 (hand: true): 규칙 · 그림은 handwork.js, 설명은 docs/WORK_STEPS.md 8장 */
       { id: "haul_load", job: "hand", hand: true, name: "짐 나르기", mins: 60, energy: 7, hint: "짐을 안고 걸어서 옮긴다" },
+      { id: "calm_quarrel", job: "guard", hand: true, name: "다툼 중재", mins: 40, energy: 6, skill: "speech", hint: "다투는 두 사람 사이에서 번갈아 달랜다" },
+      { id: "counsel", job: "priest", hand: true, name: "고민 상담", mins: 45, energy: 4, skill: "speech", hint: "고민이 있는 사람과 숨을 맞춘다" },
+      { id: "dye_clothes", job: "alchemist", hand: true, name: "옷 염색", mins: 60, energy: 6, skill: "herbal", hint: "들꽃 물감을 섞어 견본 천과 같은 빛깔을 낸다" },
+      { id: "far_letter", job: "courier", hand: true, name: "먼 마을 편지", mins: 150, energy: 12, skill: "letters", hint: "다른 마을에 편지를 전하고 답장을 받아 온다" },
+      { id: "make_furniture", job: "builder", hand: true, name: "가구 제작", mins: 120, energy: 14, skill: "woodwork", hint: "주문받은 가구를 만들어 집 안에 놓아 준다" },
+      { id: "spar", job: "mercenary", hand: true, name: "검술 지도", mins: 50, energy: 10, skill: "battle", hint: "막고 빈틈을 치는 법을 가르친다" },
       { id: "chop_wood", job: "hand", hand: true, name: "장작 패기", mins: 60, energy: 9, skill: "woodwork", hint: "통나무마다 알맞은 힘이 다르다" },
       { id: "fix_house", job: "builder", hand: true, name: "집 수리", mins: 90, energy: 14, skill: "woodwork", hint: "낡은 집의 들뜬 널에 못을 박는다" },
       { id: "sew_clothes", job: "tailor", hand: true, name: "옷 제작", mins: 60, energy: 8, skill: "weaving", hint: "치수를 재고 옷감을 잘라 꿰맨다" },

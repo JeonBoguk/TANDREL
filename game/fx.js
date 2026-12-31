@@ -441,6 +441,67 @@
     }
   }
 
-  root.PFX = { stamp, night, flicker, flame, torch, campfire, rain, snow, fog, rays, fireflies, bay, hit, pickup, heal, lvup, smoke,
+  /* 랭크 글자: 9×10 밑그림을 세 배로 부드럽게 키워(scale3x) 한 재질 세 톤으로 칠하고 굵은 외곽선을 두른다. 빛은 왼쪽 위 */
+  const RANK_BITS = {
+    S: "..#####..|.#######.|###...###|####.....|.######..|..######.|.....####|###...###|.#######.|..#####..",
+    A: "...###...|..#####..|.#######.|.###.###.|###...###|###...###|#########|#########|###...###|###...###",
+    B: "#######..|########.|###..####|###...##.|#######..|########.|###...###|###...###|########.|#######..",
+    C: "..######.|.########|####..###|###......|###......|###......|###......|####..###|.########|..######.",
+    D: "#######..|########.|###..####|###...###|###...###|###...###|###...###|###..####|########.|#######..",
+    F: "#########|#########|###......|###......|#######..|#######..|###......|###......|###......|###......",
+    "+": "..##..|..##..|######|######|..##..|..##..", "-": "######|######",
+  };
+  const RANK_TONE = { S: ["#fbe6a0", "#e8b040", "#a8641e"], A: ["#f0a488", "#cc5a40", "#8a3432"], B: ["#a4c8e4", "#5486ba", "#345684"], C: ["#bcd488", "#76a44c", "#48703a"], D: ["#e0c8a0", "#b08e62", "#785a3e"], F: ["#9c8a90", "#665860", "#443a42"] };
+  const rankCv = new Map();
+  /** 글자 하나: { im 그림, face 외곽선 안쪽만 흰색 } */
+  function rankImg(ch, tone) {
+    const key = ch + tone; if (rankCv.has(key)) return rankCv.get(key);
+    const at = (m, x, y) => (m[y] && m[y][x] ? 1 : 0), src = RANK_BITS[ch].split("|").map((r) => [...r].map((c) => (c === "#" ? 1 : 0))), m = src.flatMap(() => [[], [], []]);
+    src.forEach((row, y) => row.forEach((E, x) => {   /* scale3x */
+      const a = at(src, x - 1, y - 1), b = at(src, x, y - 1), c = at(src, x + 1, y - 1), d = at(src, x - 1, y), f = at(src, x + 1, y), g = at(src, x - 1, y + 1), h = at(src, x, y + 1), i = at(src, x + 1, y + 1), db = d === b && d !== h && b !== f, bf = b === f && b !== d && f !== h, dh = d === h && d !== b && h !== f, hf = h === f && d !== h && b !== f;
+      const v = [db ? d : E, (db && E !== c) || (bf && E !== a) ? b : E, bf ? f : E, (db && E !== g) || (dh && E !== a) ? d : E, E, (bf && E !== i) || (hf && E !== c) ? f : E, dh ? d : E, (dh && E !== i) || (hf && E !== g) ? h : E, hf ? f : E];
+      v.forEach((q, k) => { m[y * 3 + Math.floor(k / 3)][x * 3 + (k % 3)] = ch === "+" || ch === "-" ? E : q; });   /* 부호는 각지게 */
+    }));
+    const im = document.createElement("canvas"), face = document.createElement("canvas"); im.width = face.width = m[0].length + 4; im.height = face.height = m.length + 4;
+    const c = im.getContext("2d"), z = face.getContext("2d"), T = RANK_TONE[tone], each = (f) => m.forEach((row, y) => row.forEach((v, x) => { if (v) f(x, y); }));
+    c.fillStyle = "#2a2226"; each((x, y) => { c.fillRect(x, y + 1, 5, 3); c.fillRect(x + 1, y, 3, 5); }); z.fillStyle = "#fffaf0";
+    each((x, y) => { const dim = !at(m, x, y + 2) || !at(m, x + 2, y), lit = !at(m, x, y - 2) || !at(m, x - 2, y); c.fillStyle = T[dim ? 2 : lit ? 0 : 1]; c.fillRect(x + 2, y + 2, 1, 1); z.fillRect(x + 2, y + 2, 1, 1); });
+    const r = { im, face }; rankCv.set(key, r); return r;
+  }
+  const RANK_HIT = 0.14;   /* 떨어져 찍히는 순간 (초). 소리 · 흔들림도 이때 */
+  let sweepCv = null;
+  /** 한 글자: 크게 떨어져 → 눌리며 찍히고 → 튀어 오르고 → 제 크기. 글자 발치(fx, fy)가 붙어 있다 */
+  function rankGlyph(ctx, ch, fx, fy, t, k, o) {
+    if (t < 0) return; const { im, face } = rankImg(ch, o.tone), w = im.width * k, h = im.height * k; let sx = 1, sy = 1, up = 0, al = 1, white = false;
+    if (t < RANK_HIT) { const e = t / RANK_HIT; sx = sy = 2.6 - 1.6 * e * e; up = 26 * (1 - e * e); al = 0.35 + 0.65 * e; }
+    else if (t < 0.2) { sx = 1.34; sy = 0.62; white = true; }
+    else if (t < 0.27) { sx = 0.86; sy = 1.2; up = 3; }
+    else if (t < 0.33) { sx = 1.08; sy = 0.93; }
+    const dw = Math.max(1, Math.round(w * sx)), dh = Math.max(1, Math.round(h * sy)); ctx.save(); ctx.globalAlpha *= al; ctx.translate(Math.round(fx), Math.round(fy - up * k)); if (o.tilt) { ctx.translate(-w / 2, 0); ctx.rotate(o.tilt); ctx.translate(w / 2, 0); }
+    ctx.drawImage(im, -Math.round(dw / 2), -dh, dw, dh); if (white) ctx.drawImage(face, -Math.round(dw / 2), -dh, dw, dh);
+    if (o.shine > 0 && o.shine < 1) {   /* 빛이 왼쪽에서 오른쪽으로 훑고 지나간다 */
+      sweepCv = sweepCv || document.createElement("canvas"); sweepCv.width = im.width; sweepCv.height = im.height; const g = sweepCv.getContext("2d"), x0 = Math.round(-14 + o.shine * (im.width + 26)); g.fillStyle = "#fffaf0";
+      for (let y = 0; y < im.height; y++) { const q = x0 - Math.floor(y / 2); g.fillRect(q, y, 5, 1); g.fillRect(q + 7, y, 2, 1); } g.globalCompositeOperation = "destination-in"; g.drawImage(face, 0, 0); g.globalCompositeOperation = "source-over"; ctx.globalAlpha *= 0.85; ctx.drawImage(sweepCv, -Math.round(dw / 2), -dh, dw, dh);
+    }
+    ctx.restore();
+  }
+  /** 랭크 도장. (x, y) 글자 가운데, age 초, k 정수 배. + · -는 뒤따라 따로 박힌다 */
+  function rank(ctx, x, y, r, age, k = 1) {
+    const ch = r[0], top = ch === "S", good = top || ch === "A", bad = ch === "F", t = age - RANK_HIT, fy = y + 17 * k, X = r[1] ? x - 6 * k : x;
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    if (top && t > 0) {   /* 뒤에서 도는 빛살 */
+      const n = 8, L = Math.min(1, t / 0.18) * (r[1] ? 34 : 29) * k; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + age * 0.7; for (let d = 17 * k; d < L; d += 2 * k) { ctx.fillStyle = d > L * 0.8 ? "#fbe6a0" : "#ffd994"; const s = d > L * 0.75 ? k : 2 * k; ctx.fillRect(Math.round(X + Math.cos(a) * d), Math.round(y + Math.sin(a) * d), s, s); } }
+    }
+    const shine = good ? ((t - 0.35) / 0.4) % (top ? 2.2 : 99) : 0, tilt = ch === "F" && t > 0.4 ? Math.min(1, (t - 0.4) / 0.12) * (t < 0.62 ? 0.3 : 0.24) : 0;
+    rankGlyph(ctx, ch, X, fy, age, k, { tone: ch, shine: t > 0.35 ? shine : 0, tilt });
+    if (r[1]) rankGlyph(ctx, r[1], X + 24 * k, fy - (r[1] === "+" ? 14 : 19) * k, age - 0.34, k, { tone: ch });
+    if (t > 0 && t < 0.28) {   /* 찍힌 자리에서 튀는 먼지 · 불꽃 */
+      const e = t / 0.28, n = top ? 14 : good ? 10 : bad ? 4 : 7; for (let i = 0; i < n; i++) { const a = Math.PI * (i / (n - 1)), d = (12 + (top ? 30 : good ? 22 : 14) * (1 - (1 - e) * (1 - e))) * k, px0 = X - Math.cos(a) * d, py0 = fy - Math.sin(a) * d * (top ? 0.9 : 0.35); if (hash(i, 3, 5) > 1.15 - e) continue; ctx.fillStyle = good ? (i % 2 ? "#fff0cf" : RANK_TONE[ch][0]) : "#d8cdb4"; const s = (e < 0.5 ? 3 : 2) * k; ctx.fillRect(Math.round(px0), Math.round(py0), s, s); }
+    }
+    if (top && t > 0.4) for (let i = 0; i < 3; i++) { const z = (t * 1.1 + i * 0.33) % 1; if (z < 0.42) cross(ctx, Math.round(X + [-17, 15, 3][i] * k), Math.round(y + [-11, 11, -19][i] * k), (z > 0.12 && z < 0.3 ? 4 : 2) * k, "#ffd994", "#ffffff"); }
+    ctx.restore();
+  }
+
+  root.PFX = { rank, RANK_HIT, stamp, night, flicker, flame, torch, campfire, rain, snow, fog, rays, fireflies, bay, hit, pickup, heal, lvup, smoke,
     _: { px, dot, seg, cross, puff, hash, bay, noise } };   /* 마법 효과(spellfx.js)가 같은 붓을 쓴다 */
 })(typeof window !== "undefined" ? window : globalThis);

@@ -294,7 +294,7 @@
   function posed(w, n, k) {
     const mine = P && P.kind === "stay" && P.S.mate === n.id, S = mine && P.S, off = (o, d) => ({ ...o, dir: d, ox: 0.06 * side(d), oy: 0.29 });
     if (mine) { if (!P.met) return null; const d = S.with ? S.with.dir : k.dir, o = poseOf(S.mateAct, now + n.id); return sits(S.mateAct) ? off(o, d) : { ...o, dir: d, ox: 0, oy: 0 }; }
-    if (P && P.X && P.X.mate && P.mate === n.id) { const o = P.X.mate(P); return o ? { held: "hand", prop: null, pose: 0, ...o, dir: k.dir, ox: 0, oy: 0 } : null; }   /* 나와 나란히 일하는 사람 (making.js) */
+    if (P && P.X && P.X.mate && (P.mate === n.id || (P.mates || []).includes(n.id))) { const o = P.X.mate(P, n.id); return o ? { held: "hand", prop: null, pose: 0, ox: 0, oy: 0, ...o, dir: k.dir } : null; }   /* 나와 나란히 일하는 사람 (making.js) */
     if (!k.inside || k.work) return null; const d = G.seatOf(k), act = n.life && n.life.act; if (d) return off(poseOf(act === "meal" ? "sip" : "sit", now + n.id), d);
     return act === "pray" && G.MAP.buildings[k.bd] && G.MAP.buildings[k.bd].kind === "temple" ? { ...poseOf("kneel", now + n.id), dir: k.x < G.MAP.buildings[k.bd].x + 3 ? "right" : "left", ox: 0, oy: 0 } : null;
   }

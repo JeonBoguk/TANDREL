@@ -328,15 +328,18 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
 .simwrap.full .simstop { position: absolute; left: 6%; bottom: 8%; color: #efe7d2; background: #17110c; border: 2px solid #efe7d2; border-radius: 0; font-family: inherit; }
 .simwrap.full .simline { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 15px; font-family: "Galmuri14", var(--pix); }
 .simwrap.full .simdone { display: flex; align-items: center; gap: 12px; }
-.simwrap.full .simdone i { display: block; width: min(240px, 28vw); height: 16px; padding: 2px; border: 2px solid #efe7d2; box-sizing: border-box; }
+.simwrap.full .simdone i { display: block; position: relative; width: min(320px, 34vw); height: 24px; padding: 2px; border: 2px solid #efe7d2; box-sizing: border-box; }
 .simwrap.full .simdone i b { display: block; height: 100%; width: 0; background: #f09a30; transition: width 0.2s; }
-.simwrap.full .simdone em { font-style: normal; }
+.simwrap.full .simdone s { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; box-sizing: border-box; border-left: 2px solid #5a4a38; color: #8a7a62; font: 12px var(--pix); text-decoration: none; }
+.simwrap.full .simdone s.on { color: #fff4dc; border-color: #a8641e; text-shadow: 1px 0 #17110c, -1px 0 #17110c, 0 1px #17110c, 0 -1px #17110c; }
+.simstep .rk { margin-left: 5px; font-weight: 400; } .rkS { color: #f2c14e; } .rkA { color: #e47a5c; } .rkB { color: #78aadc; } .rkC { color: #92ba70; } .rkD { color: #c8a878; } .rkF { color: #9c8a90; }
+.simstep .rk.new { display: inline-block; animation: rkpop 0.24s steps(4); } @keyframes rkpop { from { transform: scale(2.4); opacity: 0; } }
 .simwrap.full .simfoot { display: flex; flex-wrap: nowrap; justify-content: flex-end; align-items: center; gap: 20px; }
 .simwrap.full .simkeys { margin-right: auto; gap: 16px; color: #8a7a62; font-size: 15px; font-family: "Galmuri14", var(--pix); }
 .simwrap.full .simkeys kbd { min-width: 0; padding: 0; font-weight: 400; color: #8a7a62; background: none; border: 0; border-radius: 0; }
 .simwrap.full .simkeys kbd::before { content: "["; } .simwrap.full .simkeys kbd::after { content: "]"; }
-.simwrap.full .simfoot .wbtn, .simwrap.full .simresult .wbtn { min-height: 28px; padding: 0 2px; color: #8a7a62; background: none; border: 0; border-radius: 0; font: inherit; font-size: 15px; font-family: "Galmuri14", var(--pix); }
-.simwrap.full .simfoot .wbtn:hover, .simwrap.full .simresult .wbtn:hover, .simwrap.full .wbtn:focus-visible { color: #efe7d2; }
+.simwrap.full .simfoot .wbtn, .simwrap.full .simline .wbtn, .simwrap.full .simresult .wbtn { min-height: 28px; padding: 0 2px; color: #8a7a62; background: none; border: 0; border-radius: 0; font: inherit; font-size: 15px; font-family: "Galmuri14", var(--pix); }
+.simwrap.full .simfoot .wbtn:hover, .simwrap.full .simline .wbtn:hover, .simwrap.full .simresult .wbtn:hover, .simwrap.full .wbtn:focus-visible { color: #efe7d2; }
 .simwrap.full .simresult { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .simwrap.full .simresult p { margin: 0; font-size: 15px; line-height: 1.5; font-family: "Galmuri14", var(--pix); }
 .touch:has(#craft:not([hidden])) .pad { display: none; }
@@ -345,8 +348,8 @@ canvas.icon { image-rendering: pixelated; flex: none; vertical-align: middle; }
   .craft .simwrap.full { gap: 6px; padding: 6px 10px; }
   .simwrap.full .simwho b { font-size: 15px; font-family: "Galmuri14", var(--pix); } .simwrap.full .simwho small { font-size: 12px; font-family: var(--pix); }
   .simwrap.full .simsteps { font-size: 12px; gap: 6px; font-family: var(--pix); }
-  .simwrap.full .simline, .simwrap.full .simresult p { font-size: 12px; font-family: var(--pix); } .simwrap.full .simdone i { height: 12px; }
-  .simwrap.full .simkeys, .simwrap.full .simfoot .wbtn, .simwrap.full .simresult .wbtn { font-size: 12px; font-family: var(--pix); }
+  .simwrap.full .simline, .simwrap.full .simresult p { font-size: 12px; font-family: var(--pix); } .simwrap.full .simdone i { height: 20px; }
+  .simwrap.full .simkeys, .simwrap.full .simfoot .wbtn, .simwrap.full .simline .wbtn, .simwrap.full .simresult .wbtn { font-size: 12px; font-family: var(--pix); }
   .simwrap.full .simcard { padding: 8px 12px; gap: 8px; font-size: 15px; font-family: "Galmuri14", var(--pix); }
 }
 .simfoot { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
@@ -508,7 +511,8 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 .tpanel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r2); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; max-height: 72vh; overflow: auto; }
 .tpanel h3 { margin: 0; font-size: 15px; font-family: "Galmuri14", var(--pix); }
 #win[data-win="born"] .title > span { visibility: hidden; }
-.nats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 10px; overflow-x: auto; margin: 0 0 8px; }   /* 나라가 늘면 옆으로 */
+.nats:has(> :nth-child(5)) .tpick::after { display: none; }   /* 나라가 다섯이면 좁은 칸: 이름이 먼저 */
+.nats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(136px, 1fr); gap: 8px; overflow-x: auto; margin: 0 0 8px; }   /* 나라가 늘면 옆으로 */
 .nat { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border: 1px solid var(--line); border-radius: 4px; min-width: 0; }
 .nat > canvas { margin-bottom: 4px; }
 .natn { font-size: 15px; text-align: center; font-family: "Galmuri14", var(--pix); }
@@ -522,7 +526,8 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 .tpick:hover, .tpick:focus-visible { border-image-source: url(ui/slot_sel.png); outline: none; }
 .tpick .tpname { display: flex; flex-direction: column; line-height: 1.2; }
 .tpick .tpname small { color: var(--text-2); font-size: 12px; font-family: var(--pix); }
-@media (max-height: 500px) { .nat > canvas { width: 26px !important; height: auto !important; } .tpick canvas { width: 32px !important; height: 32px !important; } .nat { padding: 6px 4px; } }   /* 태어나는 창은 제목 없이 촌장의 말로 */
+@media (max-height: 500px) { .nat > canvas { width: 26px !important; height: auto !important; } .tpick canvas { width: 32px !important; height: 32px !important; } .nat { padding: 6px 4px; flex-flow: row wrap; justify-content: center; align-content: flex-start; } .nat > canvas { margin: 0 4px 0 0; } .natl, .ntowns { flex: 0 0 100%; } .ntowns { margin-top: 2px; }
+  #win[data-win="born"] .title { margin-bottom: -26px; } #win[data-win="born"] .body > .mirback { position: absolute; top: 2px; right: 74px; } }   /* 태어나는 창은 제목 없이 촌장의 말로 */
 .reply { display: flex; align-items: center; gap: 6px; margin: 0 0 10px auto; max-width: 420px; padding: 8px 10px; background: #f6ecd6; border: 2px solid #3a2416; border-radius: 10px 10px 2px 10px; }
 .reply .field { flex: 1; min-width: 0; background: transparent; border: 0; border-bottom: 2px dashed #c9b48e; border-radius: 0; font-size: 15px; padding: 4px 2px; font-family: "Galmuri14", var(--pix); }
 .reply .field:focus { outline: none; border-bottom-color: #6b3f10; }
@@ -1079,6 +1084,8 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .flyicon { position: absolute; z-index: 6; pointer-events: none; line-height: 0; filter: drop-shadow(0 1px 0 #3a2416); }
 .flyicon canvas { width: 32px; height: 32px; image-rendering: pixelated; }
 .ping { animation: ping 0.45s ease-out; }
+@keyframes qfresh { 0%, 60% { background: rgba(255,216,106,0.55); } 100% { background: rgba(255,216,106,0); } }
+.q.fresh { animation: qfresh 1.6s steps(8) 1; }
 @keyframes ping { 0% { filter: brightness(1.8); transform: scale(1.12); } 100% { filter: none; transform: none; } }
 .placeband { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); z-index: 4; padding: 4px 26px; border: 9px solid transparent; border-image: url(ui/plaque.png) 6 fill / 9px stretch; image-rendering: pixelated; font-family: var(--pix); font-size: 24px; line-height: 1.2; color: #3a2416; white-space: nowrap; pointer-events: none; opacity: 0; }
 .placeband.on { animation: band 2.8s ease-in-out forwards; }
@@ -1207,6 +1214,7 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 /* U5 대화 (docs/UI_U5_TALK.md): 종이 상자(이름표 · 큰 얼굴 · 지금 하는 말 · ▼) + 오른쪽 고르기 줄. 대화 중엔 HUD를 접는다 */
 .talk:not(.sim) { left: calc(50% / var(--ui-zoom, 1)); transform: translateX(-50%); bottom: calc(100dvh - (100dvh - calc(18px + env(safe-area-inset-bottom, 0px))) / var(--ui-zoom, 1)); width: min(980px, calc((100% - 24px) / var(--ui-zoom, 1))); max-height: none; display: flex; align-items: flex-end; gap: 14px; overflow: visible; box-shadow: none; background: none; border: 0; border-image: none; }
 .talk.menuonly { justify-content: center; }
+@media (min-height: 501px) { .talk.menuonly .topts { max-height: calc((100dvh - 40px) / var(--ui-zoom, 1)); } }   /* 할 일이 많은 길드도 한눈에 */
 /* 대화 판 (docs/TALK_CHOICES.md 12): 판 하나, 안쪽은 테 없는 글줄 */
 .talk.one { display: block; width: min(680px, calc((100% - 24px) / var(--ui-zoom, 1))); }
 .tpanel { position: relative; padding: 12px 16px 10px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; color: #3a2416; }
