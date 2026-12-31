@@ -78,7 +78,6 @@
     shroom: { pal: { r: "#b4403a", R: "#d86a54", w: "#f2ecdc", s: "#d8ccb4" }, rows: ["...rRr........", "..rRwRr..rr...", "..rrrrr.rRwr..", "....s...rrrr..", "....s.....s...", "....s.....s..."] },
     tent: { pal: { a: "#8a7450", b: "#bca47a", B: "#d8c49a", d: "#5a4630", o: "#3a2a22", p: "#6a4630" }, rows: ["..........p.........", ".........bBp........", "........bbBBp.......", ".......bbbBBap......", "......bbbbBBaap.....", ".....bbbbBoBaaap....", "....bbbbBooBaaaap...", "...bbbbbBooBaaaaap..", "..bbbbbbBooBaaaaaap.", ".dddddddddddddddddd."] },
     sign: { pal: { a: "#7f5c45", A: "#ad8a68", d: "#4d362b", t: "#33241f" }, rows: [".AAAAAAAAAA.", ".aaaaaaaaaa.", ".atttttttaa.", ".aaaaaaaaaa.", ".attttttaaa.", ".dddddddddd.", ".....da.....", ".....da.....", ".....da.....", ".....da....."] },
-    ruin: { pal: { s: "#868890", S: "#a2a4a8", T: "#bfc0c0", d: "#55565e", m: "#678a5e", M: "#82a26e" }, rows: ["..TTSS..........", "..SSSs..........", "..Sssd....TTS...", "..Sssd....SSsd..", "..Sm sd...Sssd..", "..Ssdsd...Ssmd..", "..Sssd....Sssd..", "..Mssd....SssdM.", ".mMmsdm..mSmsdm.", "mmmmmmm.mmmmmmmm"] },
     mound: { pal: { o: "#80603f", O: "#9c784e", P: "#b89060", d: "#5e4230" }, rows: ["....OPPPO.....", "..OOPPPOOoo...", ".oOOOOOooood..", "ooooooooodddd."] },
   };
   const FLOWER_C = [["#d6bc66", "#ece0a0"], ["#dcdcd6", "#ffffff"], ["#b494b8", "#d8c0d6"], ["#7894c6", "#a8bce0"]];

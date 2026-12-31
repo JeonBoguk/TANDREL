@@ -621,6 +621,12 @@
   let echo = [];   /* 땅을 짚은 울림 {x, y, t, k}. 저장하지 않는다 */
   const SOIL = [{ c: 0.55, k: 0.13, col: ["#a87848", "#7a5430"] }, { c: 0.82, k: 0.1, col: ["#8a8478", "#5e5a52"] }, { c: 0.68, k: 0.12, col: ["#94643c", "#684528"] }], LID = { c: 0.34, k: 0.09 };
   const soil = (h) => (h.d >= h.n - 1 ? LID : SOIL[h.s[h.d] || 0]);
+  /** 판 구덩이와 옆에 쌓인 흙. d/n 판 만큼, c 흙빛 */
+  function pit(b, x, y, d, n, c) {
+    const f = d / n, el = (rx, ry, col) => { b.fillStyle = col; for (let j = -ry; j <= ry; j += 0.5) { const q = Math.round(Math.sqrt(Math.max(0, 1 - (j / ry) ** 2)) * rx * 2) / 2; b.fillRect(Math.round((x - q) * 2) / 2, Math.round((y + j) * 2) / 2, q * 2, 0.5); } };
+    el(8, 4, OUT); el(7.5, 3.5, c[0]); if (d > 0) { el(4 + f * 3, 1.6 + f * 1.4, c[1]); y += 0.5; el(3.5 + f * 3, 1 + f * 1.4, "#22140c"); y -= 0.5; for (let i = 0; i < d * 3; i++) dot(b, x + 9 + (i * 7 % 9) * 0.9, y + 2 - (i % 4), 2, c[i % 2]); }
+  }
+  Object.assign(K, { pit, SOIL, LID });
   const DIG = {
     word: "파기", press,
     step(P, w, dt) {
@@ -652,8 +658,7 @@
       const h = ws.h; for (const q of echo) { const [x, y] = V.toBuf(q.x, q.y), hue = K.HUE[q.k > 0.8 ? "hot" : q.k > 0.5 ? "gold" : q.k > 0.2 ? "good" : "calm"][1], m = 1 + Math.floor(q.k * 3.99); for (let i = 0; i < m; i++) { const t = q.t - i * 0.16; if (t < 0 || t > 1.1) continue; const r = t * 26; b.globalAlpha = 1 - t / 1.1; for (let j = 0; j < r * 5; j++) { const a = j / (r * 5) * 6.283; dot(b, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.6, 1.5, hue); } } b.globalAlpha = clamp((6 - q.t) / 2, 0, 1) * 0.9; dot(b, x - 1.5, y - 1.5, 3, OUT); dot(b, x - 1, y - 1, 2, hue); } b.globalAlpha = 1;   /* 짚은 자리에 남는 점: 뜨거울수록 가깝다 */
     },
     items(V, b, w, ws) {   /* 판 구덩이와 상자. 다 파고 떠나도 그날은 남는다 */
-      const h = ws.h; return h.st !== "dig" ? [] : [{ d: h.y - 0.4, f: () => { const [x, y] = V.toBuf(h.x + 0.5, h.y + 0.6), f = h.d / h.n, c = SOIL[h.s[Math.min(h.d, h.n - 1)] || 0].col, el = (rx, ry, col, dy = 0) => { b.fillStyle = col; for (let j = -ry; j <= ry; j += 0.5) { const q = Math.round(Math.sqrt(Math.max(0, 1 - (j / ry) ** 2)) * rx * 2) / 2; b.fillRect(Math.round((x - q) * 2) / 2, Math.round((y + j + dy) * 2) / 2, q * 2, 0.5); } };
-        el(8, 4, OUT); el(7.5, 3.5, c[0]); if (h.d > 0) { el(4 + f * 3, 1.6 + f * 1.4, "#2a1a10"); for (let i = 0; i < h.d * 3; i++) dot(b, x + 9 + (i * 7 % 9) * 0.9, y + 2 - (i % 4), 2, c[i % 2]); }
+      const h = ws.h; return h.st !== "dig" ? [] : [{ d: h.y - 0.4, f: () => { const [x, y] = V.toBuf(h.x + 0.5, h.y + 0.6); pit(b, x, y, h.d, h.n, SOIL[h.s[Math.min(h.d, h.n - 1)] || 0].col);
         if (h.d >= h.n - 1) { const im = V.decor("chest"); if (im) b.drawImage(im, 0, 0, im.width, Math.ceil(im.height * 0.6), Math.round(x - im.width / 4), Math.round(y - 3 - (h.d >= h.n ? 3 : 0)), im.width / 2, Math.ceil(im.height * 0.6) / 2); } } }];
     },
   });

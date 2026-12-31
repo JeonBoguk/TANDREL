@@ -65,10 +65,18 @@
   }
   const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 
+  /** 옛 유적 터의 짜임. w · h 바닥돌의 반지름, parts [조각, 가로, 세로, 칸 수], slabs 들춰 볼 석판이 놓인 칸 */
+  const RELICS = {
+    temple: { w: 5, h: 3, parts: [["rl_pair", 0, -2], ["rl_tall", -3, -2], ["rl_half", 3, -2], ["rl_stump", 5, -2], ["rl_altar", 0, -1], ["rl_half", -5, 1], ["rl_fallen", 3, 2, 2]], slabs: [[-2, 1], [2, 0]] },
+    gate: { w: 5, h: 2, parts: [["rl_arch", 0, -1], ["rl_wall", 3, -1, 2], ["rl_wall", -4, -1, 2], ["rl_stump", 5, 1], ["rl_fallen", -5, 2, 2]], slabs: [[-2, 1], [2, 1]] },
+    shrine: { w: 3, h: 2, parts: [["rl_statue", 0, -1], ["rl_half", -2, -1], ["rl_stump", 2, -1], ["rl_wall", 2, 2, 2]], slabs: [[0, 1]] },
+    hall: { w: 6, h: 2, parts: [["rl_tall", -5, -2], ["rl_half", -2, -2], ["rl_tall", 1, -2], ["rl_stump", 4, -2], ["rl_stump", -5, 1], ["rl_fallen", -3, 2, 2], ["rl_half", 5, 1]], slabs: [[-1, 0], [2, 0]] },
+  };
   function buildMap(defs, mods = {}) {
     for (const k of Object.keys(TOWN_POS)) delete TOWN_POS[k];
     for (const t of defs) TOWN_POS[t.id] = t.pos;
     const tile = new Uint8Array(MW * MH), obj = new Uint8Array(MW * MH), solid = new Int16Array(MW * MH).fill(-1);
+    const glade = new Uint8Array(MW * MH);   /* 유적 둘레의 공터 */
     const yard = new Uint8Array(MW * MH);    /* 발전한 마을의 돌마당: 1 마당 · 2 나무나 비석을 두른 풀 칸 · 3~6 화단(둥근 나무 · 꽃 셋) */
     const block = new Uint8Array(MW * MH);   /* 3등급 길(넓힌 큰길 · 마찻길 · 그 마을 광장)이 깔린 칸: 돌길과 같은 칸인데 네모 블록으로 그린다 */
     const I = (x, y) => y * MW + x;
@@ -553,13 +561,57 @@
       tile[i] = T.WASTE; if (obj[i] !== O.TENT) obj[i] = 0;
     }
     for (let y = REALM.y1 - 4; y <= gy - 22; y++) setT(gx, y, T.DIRT);   // 진지에서 관문으로 가는 길
+    /* ---------------------------------------------------------------- 옛 유적 터 (docs/HANDS_ON.md 2-3): 오가는 길에서 멀지 않은 곳에 몇 군데. 나무가 물러난 공터에 깨진 바닥돌과 기둥이 서고, 길 쪽으로 옛길의 돌이 띄엄띄엄 이어진다.
+     *  어디에 무엇이 서는지는 세계마다 다르고(mods["#seed"]), 한 번 정한 자리는 세계에 적어 두고(mods["#ruins"]) 그대로 쓴다. 나중에 길이나 집이 들어서면 그 칸의 조각만 사라진다 */
+    const relic = new Uint8Array(MW * MH), sites = [], slabs = [];
+    {
+      const seed = mods["#seed"] || 0, wildT = new Set([T.GRASS, T.FLOOR, T.WASTE, T.SAND]), roadT = new Set([T.DIRT, T.GRAVEL, T.PAVE, T.BRIDGE]);
+      const free = (x, y) => inb(x, y) && wildT.has(tile[I(x, y)]) && solid[I(x, y)] < 0 && !clear[I(x, y)] && !obj[I(x, y)] && !(y <= gy - 14 && Math.abs(x - gx) < 60) && !(Math.abs(x - gx) < 10 && Math.abs(y - gy + 18) < 9);
+      const far = (x, y, L, r) => L.every(([u, v]) => dist(u, v, x, y) >= r);
+      const pickSites = () => {
+        const R = new Int16Array(MW * MH).fill(99), q = [], out = [], cand = [];   /* R: 길까지의 거리 (열여섯 칸까지) */
+        for (let i = 0; i < MW * MH; i++) if (roadT.has(tile[i])) { R[i] = 0; q.push(i); }
+        for (let k = 0; k < q.length; k++) { const i = q[k]; if (R[i] >= 16) continue; for (const j of [i - 1, i + 1, i - MW, i + MW]) if (j >= 0 && j < MW * MH && R[j] > R[i] + 1) { R[j] = R[i] + 1; q.push(j); } }
+        for (let y = 14; y < MH - 12; y += 2) for (let x = 14; x < MW - 14; x += 2) if (R[I(x, y)] > 8 && R[I(x, y)] <= 16) cand.push([h2(x, y, seed % 9973 + 71), x, y]);
+        const towns = Object.values(TOWN_POS), n = 6 + Math.floor(h2(seed % 997, 3, 72) * 4);
+        for (const [h, x, y] of cand.sort((a, b) => a[0] - b[0])) {
+          if (out.length >= n) break; if (!far(x, y, towns, 30) || !far(x, y, A.CONTENT.frontier || [], 26) || !far(x, y, out, 34)) continue;
+          const pool = Object.keys(RELICS).filter((k) => out.filter((s) => s[2] === k).length <= out.length / 4), kind = pool[Math.floor(h2(x, y, seed % 9973 + 73) * pool.length)], K = RELICS[kind]; let ok = true;
+          for (let v = -K.h - 1; v <= K.h + 2 && ok; v++) for (let u = -K.w - 1; u <= K.w + 1 && ok; u++) ok = free(x + u, y + v);
+          if (ok) out.push([x, y, kind, h2(x, y, seed % 9973 + 74) < 0.5 ? 1 : 0]);
+        }
+        for (let k = 0; k < 400; k++) {   /* 북쪽 황무지에도 하나: 멀고 길이 없지만 다른 데 없는 것이 나온다 */
+          const x = 14 + Math.floor(h2(seed % 9973, k, 81) * (MW - 28)), y = 6 + Math.floor(h2(seed % 9973, k, 82) * 24), K = RELICS.shrine; let ok = far(x, y, towns, 20) && far(x, y, out, 20);
+          for (let v = -K.h - 1; v <= K.h + 2 && ok; v++) for (let u = -K.w - 1; u <= K.w + 1 && ok; u++) ok = free(x + u, y + v) && tile[I(x + u, y + v)] === T.WASTE;
+          if (ok) { out.push([x, y, "shrine", k & 1]); break; }
+        }
+        return out;
+      };
+      for (const [cx, cy, kind, flip] of mods["#ruins"] || pickSites()) {
+        const K = RELICS[kind], s = flip ? -1 : 1, S = { x: cx, y: cy, kind, flip, parts: [] }; if (!K) continue;
+        const ground = (x, y, d) => { if (!free(x, y)) return; const i = I(x, y); relic[i] = Math.max(relic[i], d); };
+        for (let v = -K.h - 5; v <= K.h + 6; v++) for (let u = -K.w - 5; u <= K.w + 5; u++) {   /* 공터: 가장자리는 들쭉날쭉하게. 남쪽은 나무 갓이 터를 가리지 않게 넉넉히 */
+          const x = cx + u, y = cy + v, q = (u / (K.w + 3.4)) ** 2 + ((v - 0.8) / (K.h + 3.8)) ** 2; if (!inb(x, y) || q > 0.82 + vnoise(x, y, 3, 75) * 0.5) continue;
+          if (tile[I(x, y)] === T.FLOOR && solid[I(x, y)] < 0 && !clear[I(x, y)]) tile[I(x, y)] = T.GRASS; if (free(x, y)) glade[I(x, y)] = Math.abs(u) <= K.w + 2 && v >= -K.h - 3 && v <= K.h + 2 ? 2 : 1; }
+        for (let v = -K.h; v <= K.h; v++) for (let u = -K.w; u <= K.w; u++) ground(cx + u, cy + v, 88 - Math.round(((u / K.w) ** 2 + (v / K.h) ** 2) * 26));
+        { let to = null, bd = 1e9; for (let v = -18; v <= 18; v++) for (let u = -18; u <= 18; u++) if (inb(cx + u, cy + v) && roadT.has(getT(cx + u, cy + v)) && Math.hypot(u, v) < bd) { bd = Math.hypot(u, v); to = [cx + u, cy + v]; }   /* 옛길: 가까운 길까지 곧게, 멀어질수록 성기게 */
+          if (to) for (let k = 0; k <= bd * 2; k++) { const t = k / (bd * 2), x = Math.round(cx + (to[0] - cx) * t), y = Math.round(cy + (to[1] - cy) * t); ground(x, y, 84 - Math.round(t * 40)); ground(x + 1, y, 46 - Math.round(t * 26)); for (let e = -1; e <= 1; e++) for (let f = -1; f <= 2; f++) if (free(x + e, y + f)) glade[I(x + e, y + f)] = glade[I(x + e, y + f)] || 1; } }
+        for (const [p, dx, dy, n = 1] of K.parts) {   /* n: 두 칸에 걸친 조각. 칸이 막혔으면 그 조각은 없다 */
+          const x = cx + dx * s - (flip && n === 2 ? 1 : 0), y = cy + dy, cells = p === "rl_arch" ? [-2, -1, 1, 2] : p === "rl_pair" ? [-1, 1] : n === 2 ? [0, 1] : [0]; if (!cells.every((c) => free(x + c, y))) continue;
+          for (const c of cells) { obj[I(x + c, y)] = O.RUIN; relic[I(x + c, y)] = Math.max(relic[I(x + c, y)], 90); } S.parts.push({ p, x: x + n / 2, y, flip: !!flip !== (dx < 0) }); }
+        for (const [dx, dy] of K.slabs) { const x = cx + dx * s, y = cy + dy; if ([-1, 0, 1, 2].every((c) => free(x + c, y))) slabs.push({ i: I(x, y), x, y }); }   /* 왼쪽에 서서 오른쪽으로 넘긴다 */
+        sites.push(S);
+      }
+      for (const { i } of slabs) clear[i] = clear[i - 1] = clear[i + 1] = clear[i + 2] = 1;
+    }
     // 자연물
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
       const i = I(x, y), t = tile[i];
       if (obj[i] || solid[i] >= 0 || clear[i] || inTown(x, y)) continue;
       const r = h2(x, y, 11), r2 = h2(x, y, 12);
       const r3 = h2(x, y, 31);
-      if ((t === T.FLOOR && r3 < 0.004) || (t === T.WASTE && r3 < 0.01) || (t === T.GRASS && x >= 150 && r3 < 0.0015)) { obj[i] = O.RUIN; continue; } // 옛 유적
+      if (t === T.WASTE && r3 < 0.01 && y <= REALM.y1 + 1 && Math.abs(x - REALM.gx) <= 47) { obj[i] = O.RUIN; continue; }   /* 마계의 죽은 나무 · 뼈 토템 (render.js) */
+      if (glade[i] || relic[i]) { if (r > (relic[i] ? 0.97 : 0.94)) obj[i] = r2 < 0.65 ? O.FLOWER : r2 < 0.85 || relic[i] || glade[i] > 1 ? O.HERB : O.BUSH; continue; }   /* 유적의 공터에는 풀꽃만, 덤불은 가장자리에 */
       if ((t === T.GRASS || t === T.FLOOR) && r3 > 0.9975) { obj[i] = O.MOUND; continue; } // 수상한 흙더미
       if (t === T.FLOOR) obj[i] = r < 0.42 ? (r2 < 0.5 ? O.OAK : O.PINE) : r < 0.45 ? O.SHROOM : r < 0.48 ? O.HERB : r < 0.5 ? O.BUSH : 0;
       else if (t === T.GRASS) obj[i] = r < 0.03 ? O.OAK : r < 0.036 ? O.APPLE : r < 0.046 ? O.BUSH : r < 0.054 ? O.ROCK : r < 0.06 ? O.HERB : r < 0.1 ? O.FLOWER : 0;
@@ -572,7 +624,7 @@
       let at = null; for (const low of [7, 4]) for (let r = 0; r <= 32 && !at; r++) for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r && !at; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && fit(hx + dx, hy + dy, low)) at = [hx + dx, hy + dy];
       if (at) { for (const [ox, oy] of tents) obj[I(c.x + ox, c.y + oy)] = 0; cells(at[0], at[1], (u, v) => { obj[I(u, v)] = 0; return true; }, 4); [c.x, c.y] = at; for (const [ox, oy] of tents) obj[I(c.x + ox, c.y + oy)] = O.TENT; }
     }
-    return { tile, obj, solid, block, yard, lines, buildings, places, I, getT, inb, creeks, siteList, pens, plots, sig: defs.map((t) => t.id).join(",") };
+    return { tile, obj, solid, block, yard, relic, sites, slabs, lines, buildings, places, I, getT, inb, creeks, siteList, pens, plots, sig: defs.map((t) => t.id).join(",") };
   }
   const REALM = { gx: 0, gy: 0, y1: -1 };   /* 마계 땅의 자리 (buildMap이 채운다) */
   const MAP = buildMap(A.CONTENT.towns);
@@ -612,7 +664,7 @@
   // ================================================================ 집 공사
   /* ext.home[town] = { done: [공사 id…], dx, dw, dh, roof, wall, floor }, ext.reno = 진행 중인 공사 { id, town, builder, until, paid } */
   function homeMods(w) {
-    const e = w && w.ext && w.ext.home ? w.ext.home : {}, out = {};
+    const e = w && w.ext && w.ext.home ? w.ext.home : {}, out = {}; if (w) out["#seed"] = w.seed; if (w && w.land && w.land.ruins) out["#ruins"] = w.land.ruins;   // 유적 터는 처음 정한 자리 그대로
     for (const [town, h] of Object.entries(e)) if (h.dx || h.dw || h.dh) out[town] = { dx: h.dx || 0, dw: h.dw || 0, dh: h.dh || 0 };
     for (const a of Object.values((w && w.assets) || {})) { const h = a.mods || {}; if (a.kind === "house" && (h.dx || h.dw || h.dh)) out[`${a.town}:${a.hid}`] = { dx: h.dx || 0, dw: h.dw || 0, dh: h.dh || 0 }; }
     const extra = {}; for (const t of Object.values((w && w.towns) || {})) if (t.extra && t.extra.length) extra[t.id] = [...t.extra];
@@ -824,6 +876,7 @@
     if (w.land) { const ps = w.land.plotSites = w.land.plotSites || {}; let add = false;
       { const rl = w.land.roadLines = w.land.roadLines || {}, now = JSON.stringify(MAP.lines); if (JSON.stringify(rl) !== now) { w.land.roadLines = JSON.parse(now); add = true; }
         for (const [town, c] of Object.entries(MAP.creeks || {})) { const d = c.cart && (w.land.townDev || {})[town]; if (d && (d.lv.bridge || 1) < 2 && !(d.proj && d.proj.fac === "bridge")) { d.lv.bridge = 2; add = true; } } }   /* 마찻길을 낼 때 나무다리도 놓았다 */
+      if (!w.land.ruins) { w.land.ruins = MAP.sites.map((s) => [s.x, s.y, s.kind, s.flip]); add = true; }
       for (const [town, list] of Object.entries(MAP.plots || {})) if (!ps[town]) { ps[town] = list.map((q) => q.rel); add = true; }
       if (add) MAP.sig = defs.map((t) => t.id).join(",") + JSON.stringify(homeMods(w)); }   /* 그림은 같다: 서명만 새로 */
     { const farm = w.ext && w.ext.farm; if (farm) for (const [town, list] of Object.entries(MAP.plots || {})) for (const pl of list) {   /* 돌려주거나 넘긴 밭: 심어 둔 것은 두고 간다 */
@@ -3470,7 +3523,7 @@
   function canTill(w, x, y) {
     const p = w.player, t = MAP.getT(x, y);
     if (objAt(w, x, y) && objAt(w, x, y) !== O.FLOWER) return false;
-    if (MAP.solid[MAP.I(x, y)] >= 0) return false;
+    if (MAP.solid[MAP.I(x, y)] >= 0 || MAP.relic[MAP.I(x, y)]) return false;
     if (t === T.FIELD) { const pl = plotAt(x, y); if (pl) { const a = (w.assets || {})[`plot:${pl.town}:${pl.slot}`]; return !!a && a.owner === p.id; } }   // 빌린 밭은 빌린 사람만
     if (t === T.FIELD) return townAt(x, y) === p.town; // 공동 밭은 그 마을 사람만
     if (t === T.GRASS && p.home) {
@@ -4685,11 +4738,7 @@
       if (item === "hand" && here >= 0) { const f = list.splice(here, 1)[0]; give(w, f.id, 1); return out(`${jo(ITEMS[f.id].name, "을/를")} 가방에 넣었다.`, 3, 0); }
     }
     if (tool.teaches) return readScroll(w, item);
-    if (o === O.RUIN && (item === "hand" || tool.act === "till")) return out(searchRuin(w, tx, ty), 0, 0);
-    if (o === O.MOUND) {
-      if (tool.act === "till") return out(searchRuin(w, tx, ty), 0, 0);
-      if (item === "hand") return "흙이 단단하다. 괭이가 있으면 파 볼 수 있겠다.";
-    }
+    { const q = item === "hand" || tool.act === "till" ? findAt(w, tx + 0.5, ty + 0.5, 1.1) : null; if (q) return q.no || makeNow(w, q.id).text; }   /* 화면에서는 손으로 한다 (making.js) */
     switch (tool.act || item) {
       case "hand": {
         if (npcHere) { G.onTalk && G.onTalk(npcHere.id); return null; }
@@ -4814,7 +4863,7 @@
     });
   }
   /* 만드는 일 하나 (docs/HANDS_ON.md 2): 재료와 결과는 여기, 손일은 making.js. 한꺼번에 끝내는 길(craft · doBuilding)도 같은 makeEnd를 쓴다.
-   * id: "craft:제작법" · "gear:make:설비" · "gear:deliver:번호" · "brew" · "patch" · "toolfix" · "sharpen" · "t_help:속성" · "t_learn:속성" · "help:주민". key는 하다 만 것의 이름표(ext.half), kin은 같은 물건: 만들어 본 만큼 손이 빨라진다(ext.makeN) */
+   * id: "craft:제작법" · "gear:make:설비" · "gear:deliver:번호" · "brew" · "patch" · "toolfix" · "sharpen" · "t_help:속성" · "t_learn:속성" · "help:주민" · "ruin:칸" · "dig:칸". key는 하다 만 것의 이름표(ext.half), kin은 같은 물건: 만들어 본 만큼 손이 빨라진다(ext.makeN) */
   const halfOf = (w, key) => (ext(w).half || {})[key] || null;
   /* 거들 일: 그 사람의 직업마다 다르다. [이름, 차례, 앞에 놓는 재료, 되어 가는 모양] */
   const HELP = {
@@ -4836,6 +4885,7 @@
       return { key: id, kin: t, how: learn ? "cast:3" : "flow:4", name: E.name, title: learn ? `${E.name} 마법 배우기` : "마력 연구", needs: {}, mins: learn ? 180 : 120, energy: learn ? 10 : 12, el, learn, mate: L ? L.id : undefined, lv: know("magic_" + el),
         start() { if (learn && ((ext(w).tower || {})[el] || 0) < 2) payTo(w, lordOfTower(w, el), w.towns[towerPlace(el).town], 40); } };   /* 수업료는 시작할 때 탑주에게 */
     }
+    if (id.startsWith("ruin:") || id.startsWith("dig:")) { const i = +id.split(":")[1], ruin = id[0] === "r"; return { key: id, kin: ruin ? "ruin" : "dig", how: ruin ? "rock:1 dig.hand:3" : "dig:4", name: ruin ? "석판" : "흙더미", title: ruin ? "유적 조사" : "흙더미 파기", needs: {}, mins: ruin ? 60 : 30, energy: ruin ? 6 : 10, find: i, x: i % MW, y: Math.floor(i / MW), lv: know("wayfind") }; }
     if (id === "brew") return { key: id, kin: id, how: "beat:5 boil:4", name: ITEMS.potion.name, needs: { herb: 3 }, mins: 60, energy: 8, out: "potion", n: 2, lv: know("herbal") };
     const j = id.startsWith("gear:deliver:") ? ext(w).gearJobs[+id.slice(13)] : null, gid = j ? j.gid : id.slice(10), gd = GEAR[gid];
     return { key: j ? `gear:${gid}:${j.for}` : `gear:${gid}`, kin: `gear:${gid}`, how: gd.how, name: gd.name, needs: gd.needs, mins: 90, energy: 8, gear: gid, order: j, lv: Math.max(1, ...((JOBS[p.job] || {}).teaches || []).map(know)) };
@@ -4844,6 +4894,7 @@
   function makeEnd(w, J, q = null, burnt = false) {
     const e = ext(w), p = w.player, g = q === null ? null : A.gradeOf(q), fine = g && g.at >= 0.7 ? g.name + " " : ""; if (e.half) delete e.half[J.key];
     if (J.help !== undefined) return root.Story.aided(w, J.help, J.name, burnt ? 0 : q);
+    if (J.find !== undefined) return digEnd(w, J);
     if (burnt) return { text: `${jo(J.name, "이/가")} 까맣게 타 버렸다.`, loud: true };
     if (g) (e.makeN = e.makeN || {})[J.kin] = (e.makeN[J.kin] || 0) + 1;
     if (J.el) return towerEnd(w, J, q);
@@ -4899,25 +4950,28 @@
     { id: null, w: 24, text: "안은 비어 있었다. 누가 먼저 다녀간 모양이다." }, { id: null, w: 16, text: "삭은 헝겊과 녹슨 못뿐이었다." }, { id: "rope", w: 8 },
     { id: "old_coin", n: [1, 3], w: 28 }, { id: "rough_gem", n: [1, 2], w: 9 }, { id: "relic", w: 5 }, { id: "gem", w: 4 }, { id: "old_coin", n: [6, 10], w: 2 },
   ];
-  function rollLoot(w, where) {
+  function rollLoot(w, where, crack) {
     const box = where === "chest" || where === "cracked", L = A.CONTENT.loot.filter((l) => !l.where || (!box && l.where.includes(where)));
-    const pool = box ? [...CHEST, ...L.filter((l) => (ITEMS[l.id] || {}).teaches).map((l) => ({ ...l, w: l.w * 0.7 }))] : L, pick = w.rng.choices(pool, pool.map((l) => l.w));
+    const pool = box ? [...CHEST, ...L.filter((l) => (ITEMS[l.id] || {}).teaches).map((l) => ({ ...l, w: l.w * 0.7 }))] : L.map((l) => ({ ...l, w: l.w * (l.id && ITEMS[l.id].teaches ? (where === "mound" ? 0.4 : 0.8) : where === "mound" ? 1 : !l.id ? 0.6 : { stone: 0.25, relic: 2 }[l.id] || 1) })), pick = w.rng.choices(pool, pool.map((l) => l.w));
     if (where === "cracked" && pick.id === "relic") return { text: "안에 있던 유물도 산산조각이 났다." };
+    if (crack && pick.id === "relic") return { text: "유물이 괭이 끝에 부서졌다." };
     if (!pick.id) return { text: pick.text || "아무것도 없었다" };
     const n = pick.n && where !== "cracked" ? w.rng.randint(pick.n[0], pick.n[1]) : 1;
     give(w, pick.id, n, { ruin: "유적 조사", mound: "흙더미 파기", waste: "황무지 유적", chest: "보물찾기", cracked: "보물찾기" }[where] || "유적 조사");
     return { id: pick.id, n, text: n > 1 ? `${ITEMS[pick.id].name} ${n}개를 찾았다!` : `${jo(ITEMS[pick.id].name, "을/를")} 찾았다!` };
   }
-  function searchRuin(w, x, y) {
-    const e = ext(w), i = MAP.I(x, y), p = w.player, o = objAt(w, x, y);
-    e.looted = e.looted || {};
-    if (e.looted[i] !== undefined) return o === O.RUIN ? "이미 조사한 유적이다. 이끼 낀 돌에 알 수 없는 문양만 남아 있다." : "이미 파 본 자리다.";
-    e.looted[i] = w.day;
-    const where = o === O.MOUND ? "mound" : MAP.getT(x, y) === T.WASTE ? "waste" : "ruin";
-    spend(w, o === O.RUIN ? 60 : 30, o === O.RUIN ? 6 : 10);
-    const r = rollLoot(w, where);
-    if (r.id && ITEMS[r.id].teaches) w.record("find", `${jo(p.name, "이/가")} ${where === "waste" ? "마왕군 땅의 무너진 보고" : where === "mound" ? "흙더미" : "숲속 유적"}에서 ${jo(ITEMS[r.id].name, "을/를")} 찾아냈다`, { actor: p.id, imp: 5, wr: 0 });
-    return `${o === O.RUIN ? "무너진 돌기둥 사이를 한 시간 동안 뒤졌다." : "흙더미를 파헤쳤다."} ${r.text}`;
+  /** (x, y)에서 뒤져 볼 것: 유적의 석판 · 수상한 흙더미. 이미 뒤진 것은 null */
+  function findAt(w, x, y, r = 0.8) {
+    const lt = ext(w).looted || {}, s = MAP.slabs.find((q) => lt[q.i] === undefined && Math.abs(x - q.x - 0.5) < r && y > q.y - 0.1 && y < q.y + 1.1); if (s) return { id: "ruin:" + s.i, label: "조사하기", x: s.x + 0.5, y: s.y + 0.6 };
+    const tx = Math.floor(x), ty = Math.floor(y); if (objAt(w, tx, ty) !== O.MOUND) return null;
+    return { id: "dig:" + MAP.I(tx, ty), label: "파기", x: tx + 0.5, y: ty + 0.6, no: Object.keys(ext(w).inv).some((k) => ITEMS[k] && ITEMS[k].act === "till" && has(w, k)) ? "" : "흙이 단단하다. 괭이가 필요하다." };
+  }
+  /** 석판 밑 · 흙더미 속에서 나온 것 (한 자리에 한 번) */
+  function digEnd(w, J) {
+    const e = ext(w), i = J.find, p = w.player, mound = J.kin === "dig", where = mound ? "mound" : MAP.tile[i] === T.WASTE ? "waste" : "ruin"; (e.looted = e.looted || {})[i] = w.day;
+    const r = rollLoot(w, where, mound && J.crack);
+    if (r.id && ITEMS[r.id].teaches) w.record("find", `${jo(p.name, "이/가")} ${where === "waste" ? "마왕군 땅의 무너진 보고" : where === "mound" ? "흙더미" : "옛 유적"}에서 ${jo(ITEMS[r.id].name, "을/를")} 찾아냈다`, { actor: p.id, imp: 5, wr: 0 });
+    return { text: `${mound ? "흙더미" : "석판 밑"}${r.id ? "에서 " + r.text : r.text.startsWith("유물") ? "에서 나온 " + r.text : "에는 " + r.text + "."}`, got: !!r.id };
   }
   /** 두루마리를 읽어 지식을 익힌다. 익힌 지식은 다른 사람에게 가르칠 수 있다 */
   function readScroll(w, item) {
@@ -5844,14 +5898,27 @@
     return sub && pl ? { wk: sub, pl } : null;
   }
   /** 미니게임 판이 끝났다. scores: 직접 한 점수, null이면 손에 익은 대로(자동, 조금 서툴다) */
-  function wsGameDone(w, scores, added) {
+  function wsGameDone(w, scores, added, upto) {
     const ws = ext(w).ws, wk = wsWork(w); if (!ws || !wk) return { text: "" };
     if (added && added.length) ws.added = [...(ws.added || []), ...added];   /* 솥에 넣은 것: 끝낼 때 쓴다 */
     const sub = wsGameWork(w); if (!sub) return { text: "" };
     const auto = !scores;
     const sc = auto ? A.autoScores(w.player, sub, w.rng, 0.12) : scores;
-    for (let k = 0; k < sub.steps.length; k++) { ws.scores[ws.i] = sc[k] ?? 0.5; if (auto) ws.auto = true; const r = wsAdvance(w); if (r) return { ...r, done: true }; if (wsNow(w) && wsNow(w).mode !== "game") break; }
+    for (let k = 0; k < Math.min(upto ?? 99, sub.steps.length); k++) { ws.scores[ws.i] = sc[k] ?? 0.5; if (auto) ws.auto = true; const r = wsAdvance(w); if (r) return { ...r, done: true }; if (wsNow(w) && wsNow(w).mode !== "game") break; }
     return { text: "" };
+  }
+  /* 자동 진행 (docs/HANDS_ON.md 2-5): 조작을 맡기면 내 인물이 일터에서 그 단계들을 한다. 시간이 흐른 만큼만 일이 되고, 도중에 자리를 뜨면 남은 단계는 그대로 남는다 */
+  const AUTO_ACT = { blacksmith: ["ham", "hammer"], jeweler: ["ham", "hammer"], baker: ["stir", "ladle", true], cook: ["stir", "ladle", true], alchemist: ["stir", "ladle", true], doctor: ["read", "book"], priest: ["pray", null], mage: ["raise", "staff"], mercenary: ["ham", "sword"] }, PROP_ACT = { hammer: ["ham", "hammer"], staff: ["raise", "staff"], book: ["read", "book"], sword: ["ham", "sword"] };
+  function autoStay(w, pl, wk, after) {
+    const p = w.player, e = ext(w), bd = MAP.buildings[pl.b], job = wk.job || p.job, n = wk.steps.length, all = wk.all ? wk.all.filter((s) => !s.skip).length : n, mins = Math.max(10, Math.round((wk.mins || 60) * n / Math.max(n, all)));
+    /* 모루 · 작업대 · 제단 곁에 선다. 곁이 막혔으면 아무 빈자리 */
+    const fur = bd ? furnitureIn(w, bd, 0) : [], shut = (x, y) => x < 0 || x >= bd.w || fur.some((f) => f.block && f.rx === x && f.ry === y), by = ["anvil", "counter", "altar", "desk"].flatMap((t) => fur.filter((f) => f.type === t)).flatMap((f) => [1, -1].map((d) => [f.rx + d, f.ry, d])).find(([x, y]) => !shut(x, y)), c = bd && !by && workSpot(w, bd, p, 0);
+    const me = by ? { x: bd.x + by[0] + 0.5 - by[2] * 0.05, y: bd.y + by[1] + 0.8, dir: by[2] > 0 ? "left" : "right" } : c ? { x: c[3] + 0.5, y: c[4] + 0.75, dir: sideDir(p) } : null;
+    return { mins, b: pl.b, f: 0, me, act: { task: AUTO_ACT[job] || PROP_ACT[((JOBS[job] || {}).look || {}).prop] || ["crouch", null] }, after(f) {
+      const k = Math.floor(f * n + 0.001), ran = mins * f; if (wk.ws && !e.ws) return;
+      if (wk.ws) { e.ws.ran = (e.ws.ran || 0) + ran; after(k ? wsGameDone(w, null, null, k) : { text: "" }); return; }
+      e.ran = ran; after(f >= 1 ? finishWork(w, pl, wk.id, null) : { text: "" });
+    } };
   }
   /** 다 했다: 업무를 마치고(finishWork), 건넨 것·빌려준 것을 돌려받는다 */
   function wsFinish(w) {
@@ -5860,7 +5927,7 @@
     if (!wk || !pl) { const back = wsReturn(w, ws); return { text: `일을 마치지 못했다.${back}` }; }
     const scores = wk.steps.map((s, i) => ws.scores[i] ?? worldScore(w, wk));
     const g0 = p.gold;
-    e.roundNight = !!ws.night; /* 밤에 시작한 일은 밤일로 센다 (경비병의 밤 순찰) */
+    e.ran = ws.ran || 0; e.roundNight = !!ws.night; /* 밤에 시작한 일은 밤일로 센다 (경비병의 밤 순찰) */
     const quiet = ws.steps.some((s) => s.skip), wk2 = quiet && wk.effects ? { ...wk, effects: { ...wk.effects, record: undefined, fame: undefined } } : wk;   /* 일이 일어나지 않았으면 기록 · 명성도 없다 */
     const r = finishWork(w, pl, { ...wk2, who: ws.client, ...(ws.took ? { needs: undefined, mat: A.matIn(ws.took) } : {}) }, scores, null, null, ws.auto, (ws.added || []).filter((a) => !(ws.took || {})[addOf(a).id]));   /* 재료는 시작할 때 이미 가져갔다 (옛 저장의 일은 끝에서 가져간다) */
     if (ws.took && r.q !== undefined) ws.took = null;   /* 만들었으면 재료는 쓰였다. 못 만들었으면 아래에서 돌려받는다 */
@@ -5895,7 +5962,7 @@
       wk = [...A.worksOf(p.job), ...(p.side ? A.worksOf(p.side) : []), ...(tr ? [tr] : []), ...fv].find((x) => x.id === wk);
     }
     if (!wk) return { text: "할 수 없는 일이다" };
-    const e = ext(w), wasNight = !!e.roundNight; e.roundNight = false;
+    const e = ext(w), wasNight = !!e.roundNight, ran = e.ran || 0; e.roundNight = false; e.ran = 0;   /* ran: 자동 진행으로 이미 흐른 시간 */
     if (e.round && e.round.wid === wk.id) e.round = null;
     const nd = matNeeds(w, wk), lack = Object.entries(nd).filter(([id, n]) => !has(w, id, n));
     if (lack.length) return { text: "재료가 부족하다" };
@@ -5941,7 +6008,7 @@
       w.record("masterwork", fm ? A.matWorkText(w, p, wk, mat, town.id) : `${jo(p.name, "이/가")} ${wk.name}에서 걸작을 만들었다`, { actor: p.id, town: town.id, imp: fm ? 5 : 3, wr: fm ? 0.4 : 0.2, data: { work: wk.id, q: Math.round(q * 100) / 100, ...(mat ? { mat } : {}) } });
     }
     const text = nursed ? `${client.name}의 상처를 돌봤다. 보수 ${jo(fx[0], "은/는")} ${w.towns[p.home].name} 길드에서 받는다.` : `${wk.name}${auto || autoTag ? "(자동)" : ""}: 완성도 ${g.name}${client ? `, 손님 ${client.name}` : ""}. ${got.length ? `${got.join(", ")}를 만들었다.` : ""}${fx.length ? ` ${fx.join(", ")}.` : got.length ? "" : "일을 마쳤다."}`.replace(/\s+/g, " ").trim();
-    if (pl) { const ev = workEvent(w, wk, town, g); return { ...finish(w, text + ev.text, wk.mins + ev.mins, wk.energy), ...(mo ? { made: mo } : {}) }; }
+    if (pl) { const ev = workEvent(w, wk, town, g); return { ...finish(w, text + ev.text, Math.max(0, wk.mins + ev.mins - ran), wk.energy), q, grade: g, ...(mo ? { made: mo } : {}) }; }
     return { text, q, grade: g, ...(mo ? { made: mo } : {}) };
   }
 
@@ -6921,17 +6988,17 @@
     if (id === "bread" || id.startsWith("seed_")) out.push(`시장에서 산다 (금화 ${it.price})`);
     if (id === "potion") out.push(`신전에서 산다 (금화 ${it.price})`);
     if (SKILL_SRC[id]) out.push(SKILL_SRC[id]);
-    if (A.CONTENT.loot.some((l) => l.id === id)) out.push("숲속 유적·흙더미에서 드물게 나온다");
+    if (A.CONTENT.loot.some((l) => l.id === id)) out.push("옛 유적의 석판 밑이나 흙더미에서 드물게 나온다");
     return out.length ? out : ["얻는 곳이 알려지지 않았다"];
   }
 
   const G = { litBd, tiredAt, haveN, hashN, fairs, fairOpen, fairSeat, banditNews, holdFight, sendOff, startBout, roadStep, roadPerson, roadNear, boardCoach, rideFare, lifeState,
-    nationCloth, townNation, CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, workNow, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, wsCancel, registerHandWork, handNow, handSpots, handTick, handDone, handItems, handCheck, handStop, bringIn, penSpot, inPenRect, grazeDay, faceOf, mixShelf, mixOut, mixLook, mixDish, nameDish, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, armyLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
+    nationCloth, townNation, CAN_MAX, canLeft, canSource, isMarketDay, stallOpen, stallAt, stallGoods, stallSeller, stallVendor, stallCount, sellingAt, STALL_AT, wallLevelAt, bridgeLevelAt, creekAt, creekCross, get fight() { return fight; }, startRound, stepRound, roundGoal, takeReadyRound, roundSpots, workNow, WORLD_DO, isStepWork, planSteps, workNone, thiefAtLarge, startWs, wsNow, wsDo, wsHere, stepWs, wsGathered, wsGoal, wsTiles, wsHud, wsHint, wsTakeGame, wsGameWork, wsGameDone, autoStay, wsCancel, registerHandWork, handNow, handSpots, handTick, handDone, handItems, handCheck, handStop, bringIn, penSpot, inPenRect, grazeDay, faceOf, mixShelf, mixOut, mixLook, mixDish, nameDish, whenOk, farmTiles, DEV_FAC, DEV_ORDER, devOf, devDawn, devDonate, devSignAt, devName, nextProject, closetOf, grantOutfit, closetIds, RACK_STEPS, racksOf, orderRacks, rackBuilder, unhangStale, DESIGN_PAL, COLOR_WORD, tjobOf, isTailor, saveDesign, blankDesign, colorShare, tailorOrders, orderText, fillOrder, dressNpc, hangDesign, unhangDesign, shelfDay, wearers, tailorLine, tailorLines, setPreview, designOf, designMain, designsOf, makeDesign, orderOutfit, pickupOutfit, myDesigns, wearDesign, takeOffDesign, tailorOf, tailorStars, tailorPrice, ordersOf, DESIGN_SIZE, DESIGN_SLOT, DESIGN_BASE_NAME, PATTERNS, syncRests, restAt, monumentAt, restOf, restKindOf, startFight, testLordFight, skipIntro: () => { if (fight && fight.intro > 0.5) fight.intro = 0.5; }, updateFight, fightAttack, fightSpecial, fightCycle, fightRoll, fightCam, coverAt, inBush, fightRepair, SIEGE, LORD, LORD_MOVES, LEAD, leadAt, COMBOS, lordPhase, ensureChain, realmSeen, revealRealm, inRealm, nodeAt, REALM, endFight, banditCheck, banditNews, raidCheck, myMagic, ensureSpell, castSpell, staffTierOf, magicTier, hasManaRing, spellOf, spellsOf, pickSpell, soldierLook, armyLook, spellAim, spellSlots, spellInfo, knowsSpell, canSwapSpells, equipSpell, unequipSpell, foeKinds, absMin, natSide, battleWork, battleStyle, finishBattle, placeIn, buyPrice, STOCKED, bestDeal, workEvent, WORK_EVENTS, syncGenItems, JOBMAKE, jobDraft, checkJobDraft, workSig, sameWork, draftWork, createJob, itemValue, HANDS, registerHand, toolReady, workReady, finishWork, GEAR, gearFx, myPlace, gearArrive, gearDay, gearAskNow, gearAnswer, dealTop, gearPut, namedGear, jobReady, houseAsset, furnKey, sourcesOf, note, codexHas, catOf, CODEX_CATS, knownRecipes, zoneName,
     makeJob, makeEnd, makeNow, lordHere, halfOf, take, benchAt, benchDone,
     ruined, wrecked, scorched, burntTown, heldTown, fires, fireGrow, fireAt, mending, burnOf, ruinFx, ruinList, shutWhy, garrison, garrisonCheck, BURN, warPosts, postGuards, armySpot, spotName, MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, startBuildWork, siteOf, siteAt, siteHaul, siteBuild, siteRate, siteKeyOf, siteTurn, siteHour, buildSites, syncSites, siteCrew, startFix, spend, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
     setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
-    beckon, handGiven, rollLoot, updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, wagePaid, wearOrder, gearBought, startFor, boxAt, tillAt, tillPlaces, takeBox, takeTill, hireDawn, myShopHere, myShopDay,
+    beckon, handGiven, rollLoot, findAt, updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, wagePaid, wearOrder, gearBought, startFor, boxAt, tillAt, tillPlaces, takeBox, takeTill, hireDawn, myShopHere, myShopDay,
     buildingMenu, srcKnown, seeSrc, workCond, doBuilding, stayOn, stayEnd, stayAll, faceSpot, seatOf, takeSeat, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
     fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, lvCheck, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,

@@ -699,9 +699,9 @@
     ],
     loot: [ // 유적(ruin)·흙더미(mound)·황무지 유적(waste)에서 나오는 것. w: 비중
       { id: null, w: 5, text: "흙과 돌 부스러기뿐이었다" },
-      { id: "stone", n: [2, 4], w: 4 }, { id: "old_coin", n: [1, 3], w: 5 }, { id: "relic", n: [1, 1], w: 2 },
+      { id: "stone", n: [2, 4], w: 4 }, { id: "old_coin", n: [1, 3], w: 5 }, { id: "relic", n: [1, 2], w: 2 },
       { id: "scroll_medicine", w: 1 }, { id: "scroll_rune", w: 1 }, { id: "scroll_elixir", w: 1 },
-      { id: "scroll_dragon", w: 0.7, where: ["ruin", "waste"] }, { id: "relic", n: [1, 2], w: 3, where: ["waste"] },
+      { id: "scroll_dragon", w: 0.7, where: ["ruin", "waste"] },
     ],
     /* 혼례와 장례의 풍습: 종족마다(없으면 그 종족 문화가 귀하게 여기는 것마다) 자리와 모습이 다르다.
      *  place: temple·forge·square·meadow·hill·river (마을 안 건물이나 마을 밖 자리), text: 사건 문장에 들어가는 모습 */

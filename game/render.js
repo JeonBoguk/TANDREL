@@ -304,6 +304,20 @@
     im.src = `tex/${n}.png`;
   }
   const texReady = () => texLoaded === TEXN.length + TEXO.length;
+  /** 블록 길 그림의 돌마다 가운데가 어디인지 (한 번만 센다): on 돌인가, dx · dy 가운데까지 */
+  let STONES = null;
+  function stoneMid() {
+    if (STONES) return STONES;
+    const { w, h, d } = TEX.block, on = new Uint8Array(w * h), dx = new Int16Array(w * h), dy = new Int16Array(w * h), seen = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) on[i] = d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2] > 380 ? 1 : 0;
+    for (let s = 0; s < w * h; s++) if (on[s] && !seen[s]) {
+      const q = [[s % w, (s / w) | 0]]; seen[s] = 1; let sx = 0, sy = 0;   /* 그림 끝을 넘어 이어지는 돌도 한 덩어리로 (좌표는 넘어간 채로) */
+      for (let k = 0; k < q.length; k++) { const [x, y] = q[k]; sx += x; sy += y; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const j = ((y + b + h) % h) * w + ((x + a + w) % w); if (on[j] && !seen[j]) { seen[j] = 1; q.push([x + a, y + b]); } } }
+      sx = Math.round(sx / q.length); sy = Math.round(sy / q.length);
+      for (const [x, y] of q) { const j = ((y + h) % h) * w + ((x + w) % w); dx[j] = sx - x; dy[j] = sy - y; }
+    }
+    return (STONES = { on, dx, dy });
+  }
   const GRASS32 = {   // [아주 어두움, 그늘(풀잎), 바탕, 밝음] — 참고 그림(B 시안)의 풀처럼 바탕 한 색이 대부분
     봄: ["#5a6630", "#7a7e38", "#9b9540", "#aea654"],
     여름: ["#46592c", "#5e7034", "#78883e", "#8c9a4c"],
@@ -401,6 +415,21 @@
         n /= 25; return !town ? n : on(tx, ty) || (out && n > 0.5 ? n : 0); });   /* 마을 어귀: 두 길 사이에 낀 좁은 틈은 메운다 */
     /* 돌마당도 큰길과 한 덩어리로 테두리 돌을 두른다 */
     const yb = !hasY || !TEX.yard ? null : shape(() => {}, (tx, ty) => (yardAt(tx, ty) || isB(tx, ty) || MAP.getT(tx, ty) === T.BRIDGE ? 1 : 0), (tx, ty, on) => on(tx, ty));
+    /* 옛 유적의 바닥돌(MAP.relic): 블록 길의 돌을 하나씩, 돌 가운데가 놓인 칸의 촘촘한 만큼만 깐다. 1 돌 · 2 둘레의 짙은 선 · 3 돌 밑 그늘 */
+    let rel = null;
+    if (TEX.block && MAP.relic) for (let ty = 0; ty < nT && !rel; ty++) for (let tx = 0; tx < nT; tx++) if (MAP.inb(x0t + tx, y0t + ty) && MAP.relic[MAP.I(x0t + tx, y0t + ty)]) { rel = new Uint8Array(W * H); break; }
+    if (rel) {
+      const B = stoneMid(), bw = TEX.block.w, bh = TEX.block.h, seen = new Map(), P = TS * R;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x; if (f[i] === 1 || f[i] === 2 || f[i] === 5) continue;
+        const gx = gx0 + x, gy = gy0 + y, o = (((gy % bh) + bh) % bh) * bw + (((gx % bw) + bw) % bw); if (!B.on[o]) continue;
+        const mx = gx + B.dx[o], my = gy + B.dy[o], key = mx * 65536 + my; let s = seen.get(key);
+        if (s === undefined) { const tx = Math.floor(mx / P), ty = Math.floor(my / P), den = MAP.inb(tx, ty) ? MAP.relic[MAP.I(tx, ty)] : 0; s = ART.hash(mx, my, 77) * 100 < den ? (ART.hash(mx, my, 78) < 0.35 ? 2 : 1) : 0; seen.set(key, s); }
+        if (s && !(s === 2 && ART.fbm(gx / 9, gy / 9, 79) > 0.6)) rel[i] = 1;   /* 셋에 하나는 귀가 떨어진 돌 */
+      }
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (!rel[i] && (rel[i - 1] === 1 || rel[i + 1] === 1 || rel[i - W] === 1 || rel[i + W] === 1)) rel[i] = 2; }
+      for (let y = 2; y < H - 1; y++) for (let x = 2; x < W - 1; x++) { const i = y * W + x; if (!rel[i] && (rel[i - W] === 2 || rel[i - 1] === 2 || rel[i - W * 2] === 2)) rel[i] = 3; }
+    }
     const KERB = ["#5f554b", "#cabeaa", "#bcae9a", "#bcae9a", "#ae9f8b", "#998b78", "#7c7063"].map(hex2), BEDF = hex2("#8a7d6b"), BRF = hex2("#6d6257"), ARCH = hex2("#23323c");
     const near = (i, x, y, pred, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && pred(f[yy * W + xx])) return true; } return false; };
     const G = (GRASS32[w.season] || GRASS32.봄).map(hex2), S = TEX;
@@ -456,6 +485,11 @@
       if (hasWater && toWater[i] <= 4) { samp("sand", gx, gy, i); if (toWater[i] <= 1) dim(i, 0.8); continue; }   // 물가 모래
       if ((bd && bd[i]) || (yb && yb[i])) { kerbed(bd && bd[i] ? bd : yb, i, gx, gy); continue; }
       if (inc[i]) { samp("pave", gx, gy, i); continue; }
+      if (rel && (rel[i] === 1 || rel[i] === 2)) {   /* 유적 바닥돌: 볕에 바랜 빛, 틈으로 풀이 올라온다 */
+        if (rel[i] === 2) { put(i, 74, 68, 56); continue; }
+        if (ART.fbm(gx / 13, gy / 13, 80) > 0.63) { grass(gx, gy, i, 1); continue; }
+        samp("block", gx, gy, i); out[i * 4] *= 0.86; out[i * 4 + 1] *= 0.88; out[i * 4 + 2] *= 0.82; continue;
+      }
       if (tile === T.FIELD && k === 1) { samp("field", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); continue; }
       if (k === 3) { samp("sand", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); continue; }
       if (k === 4) { const nn = (ART.fbm(gx / 23, gy / 23, 41) - 0.5) * 6; samp(root.Game.inRealm && root.Game.inRealm(gx / (TS * R) + nn, gy / (TS * R) + nn) ? "ash" : "waste", gx, gy, i); if (near(i, x, y, (v) => v === 0, 1)) dim(i, 0.86); continue; }   /* 마계 땅은 잿빛(tex/ash, tools/art_map/tex_gen.py), 둘레는 잡음으로 섞는다 */
@@ -474,7 +508,7 @@
         put(i, cc[0], cc[1], cc[2]); continue;
       }
       grass(gx, gy, i, anyFloor ? shadeF[i] : 0);
-      if (stoneShadow(i, x, y)) dim(i, 0.8);
+      if (stoneShadow(i, x, y) || (rel && rel[i] === 3)) dim(i, 0.8);
     }
     ctx.putImageData(img, 0, 0);
     const cc2 = document.createElement("canvas"); cc2.width = CPX * R; cc2.height = CPX * R;
@@ -1104,8 +1138,11 @@
       const items = [], room = state.showPlayer ? G.insideBuilding(w) : null; if (state.showPlayer && w.ppos) for (const q of G.handItems(this, b, w)) items.push(q);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const o = G.objAt(w, x, y);
-        if (o && !(o === O.DECOR && room && x >= room.x - 1 && x <= room.x + room.w && y >= room.y - 1 && y <= room.y + room.h)) items.push({ d: y + 0.9, f: () => this.object(b, w, x, y, o, pal) });   /* 방 안에서는 그 건물 곁 살림을 그리지 않는다 (벽에 겹친다) */
+        if (PY && MAP.obj[MAP.I(x, y)] === O.MOUND && PY.dugAt(w, MAP.I(x, y))) items.push({ d: y + 0.3, f: () => PY.drawFind(this, b, w, MAP.I(x, y), false) });   /* 파는 중이거나 파고 난 흙더미 */
+        else if (o && !(o === O.DECOR && room && x >= room.x - 1 && x <= room.x + room.w && y >= room.y - 1 && y <= room.y + room.h)) items.push({ d: y + 0.9, f: () => this.object(b, w, x, y, o, pal) });   /* 방 안에서는 그 건물 곁 살림을 그리지 않는다 (벽에 겹친다) */
       }
+      for (const s of MAP.sites || []) if (s.x > x0 - 12 && s.x < x1 + 12 && s.y > y0 - 8 && s.y < y1 + 12) for (const q of s.parts) items.push({ d: q.y + 0.9, f: () => this.relic(b, q) });   /* 옛 유적의 기둥 · 담 · 석상 */
+      if (PY) for (const s of MAP.slabs || []) if (s.x > x0 - 4 && s.x < x1 + 3 && s.y > y0 - 2 && s.y < y1 + 3) items.push({ d: s.y + 0.3, f: () => PY.drawFind(this, b, w, s.i, true) });
       // 공동 밭: 마을 농부들이 일한 만큼 이랑이 심기고 자라고 거둬진다 (내가 일군 칸은 내 작물)
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         if (RGT(x, y) !== G.T.FIELD || e.farm[x + "," + y]) continue;
@@ -1567,7 +1604,16 @@
         b.fillStyle = "rgba(0,0,0,0.18)"; for (let k = 3; k < TS; k += 4) b.fillRect(sx + 1, sy + k, TS - 2, 1);
       }
     }
+    /** 옛 유적의 조각 하나 (tools/art_bld/relic_gen.py). 그림자는 발치에 */
+    relic(b, q) {
+      const m = OBJT.meta && OBJT.meta[q.p]; if (!m) return; const [sx, sy] = this.toBuf(q.x, q.y), by = sy + 15, dw = m.w / RES, dh = m.h / RES;
+      b.fillStyle = C.shadow; for (const [ox, r] of q.p === "rl_arch" ? [[-20, 13], [20, 13]] : q.p === "rl_pair" ? [[-17, 9], [17, 9]] : [[0, dw / 2 + 1]]) { b.beginPath(); b.ellipse(sx + ox + 1.5, by - 0.5, r, 2.5, 0, 0, Math.PI * 2); b.fill(); }
+      const x = Math.round((sx - dw / 2) * RES) / RES;
+      if (!q.flip) { b.drawImage(OBJT.img[q.p], x, by - dh, dw, dh); return; }
+      b.save(); b.translate(x + dw, 0); b.scale(-1, 1); b.drawImage(OBJT.img[q.p], 0, by - dh, dw, dh); b.restore();
+    }
     object(b, w, x, y, o, pal) {
+      if (o === O.RUIN && !G.inRealm(x + 0.5, y + 0.5)) return;   /* 마계 밖의 유적은 relic이 그린다 */
       if (!this.oldOnly && (o === O.SITE || (o >= O.WELL && o <= O.STONEWV)) && G.buildSites().some((q) => q.kind === "dev" && q.fac !== "bridge" && q.at[0] === x && q.at[1] === y)) return;   /* 짓는 중인 칸은 siteWork가 그린다 */
       if (o === O.BENCH) { if (root.Play && G.objAt(w, x - 1, y) !== o) root.Play.drawBench(this, b, w); return; }   /* 집 옆의 작업대 (두 칸) */
       const [sx, sy] = this.toBuf(x, y), cx = sx + 8, by = sy + 14, v = hash(x, y);
@@ -1600,9 +1646,9 @@
             b.drawImage(DECOR.img[it], Math.round((fx - dw / 2) * RES) / RES, Math.round((fy + 1 - dh) * RES) / RES, dw, dh); });
         return;
       }
-      const PIC = { [O.TENT]: "tent", [O.SIGN]: "sign", [O.RUIN]: "ruin", [O.MOUND]: "mound", [O.SHROOM]: "shroom", [O.HERB]: ready ? "herb" : "herb_small", [O.FLOWER]: "flower" + Math.floor(v * 8) }[o];
+      const PIC = { [O.TENT]: "tent", [O.SIGN]: "sign", [O.MOUND]: "mound", [O.SHROOM]: "shroom", [O.HERB]: ready ? "herb" : "herb_small", [O.FLOWER]: "flower" + Math.floor(v * 8) }[o];
       const SP = root.Spr16;
-      if (SP && [O.HERB, O.SHROOM, O.FLOWER, O.TENT, O.SIGN, O.RUIN, O.MOUND].includes(o)) {
+      if (SP && [O.HERB, O.SHROOM, O.FLOWER, O.TENT, O.SIGN, O.MOUND].includes(o)) {
         let s = null;
         if ((o === O.SHROOM && !ready) || (o === O.FLOWER && (w.season === "겨울" || !ready))) return;
         const pic = OBJT.meta && OBJT.meta[PIC];
@@ -1610,11 +1656,10 @@
         else if (o === O.HERB) s = SP.obj(ready ? "herb" : "herbSmall");
         else if (o === O.SHROOM) { if (!ready) return; s = SP.obj("shroom"); }
         else if (o === O.FLOWER) { if (w.season === "겨울" || !ready) return; s = SP.obj("flower", Math.floor(v * 4)); }
-        else s = SP.obj({ [O.TENT]: "tent", [O.SIGN]: "sign", [O.RUIN]: "ruin", [O.MOUND]: "mound" }[o]);
-        if (o === O.TENT || o === O.RUIN) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 9, 2.5, 0, 0, Math.PI * 2); b.fill(); }
+        else s = SP.obj({ [O.TENT]: "tent", [O.SIGN]: "sign", [O.MOUND]: "mound" }[o]);
+        if (o === O.TENT) { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by + 1, 9, 2.5, 0, 0, Math.PI * 2); b.fill(); }
         if (o === O.TENT) this.fires.push([cx + 13, by + 4, x * 31 + y]);   // 천막 앞 모닥불 (밤에 불을 피운다)
         if (pic) objPic(b, PIC, cx, by + 2); else b.drawImage(s.c, cx - s.ax, by + 1 - s.ay);
-        if (o === O.RUIN) { const lt = G.ext(w).looted || {}; if (lt[MAP.I(x, y)] === undefined && Math.floor(this.t * 2 + x) % 4 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 4, by - 13, 1, 1); b.fillRect(cx + 3, by - 12, 3, 1); b.fillRect(cx + 4, by - 11, 1, 1); } }
         if (o === O.MOUND && Math.floor(this.t * 2 + y) % 3 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 2, by - 7, 1, 1); }
         return;
       }
@@ -1681,10 +1726,6 @@
         case O.FENCE: { b.fillStyle = C.fenceD; b.fillRect(sx + 2, by - 10, 2, 10); b.fillRect(sx + 12, by - 10, 2, 10); b.fillStyle = C.fence; b.fillRect(sx, by - 8, TS, 2); b.fillRect(sx, by - 4, TS, 2); break; }
         case O.STUMP: b.fillStyle = C.trunk; b.fillRect(cx - 3, by - 4, 6, 4); b.fillStyle = "#c9a26b"; b.fillRect(cx - 3, by - 5, 6, 2); break;
         case O.TENT: sh(9); b.fillStyle = "#b9a77c"; b.beginPath(); b.moveTo(cx - 10, by); b.lineTo(cx, by - 14); b.lineTo(cx + 10, by); b.closePath(); b.fill(); b.fillStyle = "#6b5a3a"; b.fillRect(cx - 2, by - 6, 4, 6); break;
-        case O.RUIN: { sh(8); b.fillStyle = "#26180f"; b.fillRect(cx - 8, by - 15, 7, 16); b.fillRect(cx + 1, by - 10, 7, 11);
-          b.fillStyle = "#9aa0a0"; b.fillRect(cx - 7, by - 14, 5, 14); b.fillRect(cx + 2, by - 9, 5, 9); b.fillStyle = "#c2c8c8"; b.fillRect(cx - 7, by - 14, 5, 2); b.fillRect(cx + 2, by - 9, 5, 2);
-          b.fillStyle = "#5a8a4a"; b.fillRect(cx - 7, by - 5, 3, 2); b.fillRect(cx + 4, by - 3, 3, 2); b.fillStyle = "#6a7070"; b.fillRect(cx - 6, by - 10, 3, 1); b.fillRect(cx - 5, by - 8, 1, 3);
-          const lt = G.ext(w).looted || {}; if (lt[MAP.I(x, y)] === undefined && Math.floor(this.t * 2 + x) % 4 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 4, by - 13, 1, 1); } break; }
         case O.MOUND: { b.fillStyle = "#26180f"; b.fillRect(cx - 7, by - 5, 14, 6); b.fillStyle = "#8a6038"; b.fillRect(cx - 6, by - 4, 12, 4); b.fillStyle = "#a87a48"; b.fillRect(cx - 4, by - 5, 8, 2);
           if (Math.floor(this.t * 2 + y) % 3 === 0) { b.fillStyle = "#fff6b0"; b.fillRect(cx + 2, by - 7, 1, 1); } break; }
         case O.SIGN: b.fillStyle = C.fenceD; b.fillRect(cx - 1, by - 8, 2, 8); b.fillStyle = C.fence; b.fillRect(cx - 6, by - 14, 12, 7); b.fillStyle = "#5a3d1e"; b.fillRect(cx - 4, by - 12, 8, 1); b.fillRect(cx - 4, by - 10, 6, 1); break;

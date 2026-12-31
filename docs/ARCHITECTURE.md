@@ -12,7 +12,7 @@ sims.js    ─ Sims        업무 조작 화면: 조작 부품(손)과 단계 �
 story.js   ─ Story       대화 선택지·미션·신문·에피소드
 play.js    ─ Play        지도 위에서 하는 놀이: 낚시, 잔칫날 겨루기, 공사, 함께 보내는 시간 (조작·판정·그리기. 게이지는 `drawGauge`, 날씨와 밤 빛깔 위에 그린다)
 handwork.js ─ Game       지도 위에서 하는 업무: 짐 나르기, 장작 패기, 집 수리, 풀밭 몰이, 우리 돌보기 (조작은 `Play.begin`)
-making.js  ─ Play        손으로 만들기: 도구 · 가구 · 음식 · 물약 · 일터 설비 · 마탑 일 · 수선 · 주민 일 거들기 (`Play.make`, 차례는 제작법의 `how`, docs/HANDS_ON.md 2-1 · 2-2)
+making.js  ─ Play        손으로 만들기: 도구 · 가구 · 음식 · 물약 · 일터 설비 · 마탑 일 · 수선 · 주민 일 거들기 · 유적의 석판 · 흙더미 (`Play.make`, 차례는 제작법의 `how`, docs/HANDS_ON.md 2-1 ~ 2-3)
 test.js    ─ AsteriaTest 시나리오 테스트 (세계 복사본에서 실행)
 art16.js   ─ Art16       도트 키트 (art/ 폴더를 bundle_art.py로 묶은 것)
 sprites16.js ─ Spr16     작은 그림 (작물·동물·들풀·소품)
@@ -84,7 +84,7 @@ Asteria.extend({
 - 독립: `foundNation`은 마을이 통째로 갈라질 때 왕이 있으면 바로 선포하지 않고 `plead`로 넘긴다(`n.plea{nid, name, style, race, day}`). 주민 왕은 그 자리에서 `answerPlea(w, n, how, give)`로 답하고(`talk` · `free` · `force`), 플레이어 왕이면 `N.ask`에 `plea`가 들어가 그 사람이 직접 찾아온다(`THREADS.plea`). `ANSWER`일이 지나면 `pleaDay`가 `breakAway`로 선포한다. 바로 세우게 하려면 `foundNation(n, w, { go: true })`. 무엇을 바라는지는 `pleaWant`, 붙잡힐 가능성은 `holdOdds`, 마음을 돌린 날은 `n.held`. 배웅받은 나라는 `N.bless`라 갈라져 나온 원한이 없다.
 
 - `Game.ext(w)`는 **창구**다. 값은 `Asteria.extStore(키)` 표에 따라 세 곳에 산다.
-  - `w.land`: 세계에 남는 흔적 (밭 `farm`, 채집 `picked`, 벌목 `removed`, 유적 `looted`, 의뢰 게시판 `board` …)
+  - `w.land`: 세계에 남는 흔적 (밭 `farm`, 채집 `picked`, 벌목 `removed`, 유적 터 `ruins` · 뒤진 자리 `looted`, 의뢰 게시판 `board` …)
   - `w.session`: 화면·조작 (`facing`, `trail`)
   - 지금 조종하는 인물의 `n.ext`: 그 밖의 모든 것 (가방 `inv`, 단축바 `hot`, 도감 `codex`, 미션 `missions`, 수배 `wanted`, 집 `home`·`furn`·`stations`·`reno`, 데이트 `dates`, 아는 꿈 `dreams` …)
 - 새 값을 ext에 넣을 때 세계 쪽이면 engine.js `EXT_STORE`에 등록한다. 등록하지 않으면 인물 쪽이다.
