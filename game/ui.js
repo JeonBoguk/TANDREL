@@ -1058,7 +1058,7 @@ function renderTalk() {
   const pages = talkPages(), pg = Math.min(session.pg || 0, pages.length - 1), more = pg < pages.length - 1, l = pages[pg] || { text: "" };
   const opts = more ? [] : session.over
     ? [h("button", { class: "opt", type: "button", onclick: endSession }, h("b", null, h("span", { class: "k" }, "1"), "대화를 마친다"))]
-    : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", "data-foot": o.more || o.label === "잘 있어요" || o.label === "처음으로" ? "1" : null, "data-grp": o.grp || null, onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && session.stay) return endSession(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
+    : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", "data-foot": o.more || o.label === "잘 있어요" || o.label === "처음으로" ? "1" : null, "data-grp": o.grp || null, onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && (session.stay || session.make)) return endSession(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
       h("b", null, o.label === "처음으로" ? "‹ 처음으로" : o.label)));
   talkBox(x.name, `${A.RACES[x.race].name} ${A.careerName ? A.careerName(W, x) : W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts, null, endSession);
 }
@@ -1117,7 +1117,7 @@ function renderDeal() {
     h("small", null, `보통 ${gd.price}닢`)) : null;
   talkBox(x.name, `${W.jobName(x)} · ${gd.name} 주문`, portraitCanvas(x, 96), deal.say, false, opts, row, () => dealEnd(G.gearAnswer(W, "no").text));
 }
-function endSession() { const st = session && session.stay; if (session) { S.endTalk(W, session); session = null; } renderTalk(); renderAll(); refocus(); if (st) stayGo(st); }
+function endSession() { const st = session && session.stay, mk = session && session.make; if (session) { S.endTalk(W, session); session = null; } renderTalk(); renderAll(); refocus(); if (st) stayGo(st); if (mk) makeGo(mk); }
 // 대화 선택지·단축바·메뉴 버튼을 누른 뒤에도 키보드가 바로 게임에 먹도록 초점을 돌려 둔다
 document.addEventListener("click", (e) => {
   if (!e.target.closest || !e.target.closest(".talk .opt, .slot, .mbtn, .tab")) return;
@@ -1350,7 +1350,7 @@ function sayNear(text) {   /* "이름: “말”" 꼴이고 말이 짧고 그 �
 }
 const greeted = new Map(); let greetCd = 0;
 function greetTick() {   /* 곁을 지나는 주민이 하루 한 번 인사한다. 사이가 나쁘면 하지 않는다 (규칙으로 고른다) */
-  if (!playing() || busy() || !W.ppos || (G.fight && !G.fight.done) || --greetCd > 0) return;
+  if (!playing() || busy() || !W.ppos || (G.fight && !G.fight.done) || (Play.now && Play.now.X) || --greetCd > 0) return;   /* 손을 쓰는 동안에는 말풍선이 게이지를 가린다 */
   const p = W.player, hr = 6 + W.clock / 60, wet = /비|눈|폭풍/.test((W.weather || {}).kind || "");
   for (const [id, k] of G.walkers) {
     const n = W.npcs[id]; if (!n || !n.alive || n === p || k.inside || A.asleep(W, n) || k.chase || k.fight || k.exit || k.flee > 0 || W.war.storm || k.sayT > 0 || greeted.get(id) === W.day) continue;
@@ -3027,6 +3027,7 @@ function autoStep() {
       if (goThen(pl.x, pl.y, () => { if (!m.started) G.startBuildWork(W, m); const key = `job:${m.town}:${m.id}`; for (let i = 0; i < 6; i++) if (G.siteOf(W, key)) { G.siteHaul(W, key, p, 1); G.siteBuild(W, key, p, 1); G.spend(W, 5, 1.9); } }, `${W.npcs[m.from].name}의 집 공사하러 간다`)) return; }
     const talkTo = (id, label) => { const x = W.npcs[id], k = x && G.walkers.get(id); if (!k || k.inside || !x.alive) return false; return goThen(Math.floor(k.x), Math.floor(k.y), () => autoTalk(x, [label]), `${jo(x.name, "을/를")} 찾아간다`); };
     if (m.ready) { if (m.from !== null && m.from !== undefined) { if (talkTo(m.from, "부탁하신 일 끝냈어요")) return; } else if (m.board === p.town) { const g = G.MAP.places.find((q) => q.town === p.town && q.kind === "guild"); if (g && goThen(g.x, g.y, () => autoSay(`의뢰 보고 ${S.deliverToBoard(W).n}건`), "길드에 보고하러 간다")) return; } continue; }
+    if (m.type === "aid" && talkTo(m.from, { work: "일 도와주러", teach: "일 배우러", spar: "연습하러", intro: "이웃들을 소개" }[m.act])) return;
     if (m.type === "parcel" && talkTo(m.to, m.what || "꾸러미")) return;
     if (m.type === "message" && talkTo(m.to, `${W.npcs[m.from].name}의 안부`)) return;
     if (m.type === "fetch" && G.has(W, m.item, m.n)) { if (m.from !== null && m.from !== undefined) { if (talkTo(m.from, `${I[m.item].name} ${m.n}개를`)) return; } else { const g = G.MAP.places.find((q) => q.town === p.town && q.kind === "guild"); if (goThen(g.x, g.y, () => autoSay(`납품 ${S.deliverToBoard(W).n}건`), "길드에 납품하러 간다")) return; } }

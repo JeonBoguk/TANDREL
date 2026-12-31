@@ -362,22 +362,23 @@
     word: "꿰매기",
     press(P, w, down) {
       if (!down) return; if (P.ph === "stand") { P.ph = "go"; P.t = 0; return; } if (P.ph !== "go") return; P.dip = 0.14; const g = P.at[P.i], e = g === undefined ? 9 : Math.abs(P.x - g); if (e > 2.8) { P.ok -= 0.25; snd("dull", 0); return; }
-      const s = clamp(1 - (e - 0.7) / 2.6, 0.2, 1); P.ok += s; P.st.push(P.x); P.streak = s > 0.8 ? P.streak + 1 : 0; P.i++; snd("stick", 0.4 + Math.min(0.6, P.streak * 0.08)); G.spend(w, 1, 0.15);
+      const s = clamp(1 - (e - 0.7) / 2.6, 0.2, 1); P.ok += s; P.st.push(P.x); P.streak = s > 0.8 ? P.streak + 1 : 0; P.i++; snd("stick", 0.4 + Math.min(0.6, P.streak * 0.08)); if (!P.own) G.spend(w, 1, 0.15);
     },
     step(P, w, dt) {
       if (P.mate !== undefined && !near(w, who(P.mate), 2.4)) return Play.stop(); if (P.ph !== "go") return; P.dip = Math.max(0, (P.dip || 0) - dt); P.x += (12.5 + P.i * 0.35) * dt;
       if (P.i < P.at.length && P.x > P.at[P.i] + 2.8) { P.st.push(null); P.i++; P.streak = 0; snd("dull", 0); }
-      if (P.x >= SW) { const f = P.done, q = clamp(P.ok / P.at.length, 0, 1); K.end(); f(w, q); }
+      if (P.x >= SW) { const f = P.done, q = clamp(P.ok / P.at.length, 0, 1); if (!P.own) K.end(); f(w, q); }
     },
     pose: (P) => ({ pose: P.mate !== undefined ? "crouch0" : P.dip > 0 ? "stir1" : "stir0" }), draw() {},
     gauge(P, V, b, w) {
-      const h = WS(w).h, c = dye(h), [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), [X, Y] = spread(b, sx, sy - 41 - SH, c), m = Y + SH / 2;
-      if (P.mate !== undefined) { b.fillStyle = OUT; b.fillRect(X + 5, m - 1.5, SW - 10, 3); b.fillStyle = c[2]; b.fillRect(X + 6, m - 1, SW - 12, 2); } else { b.fillStyle = c[2]; b.fillRect(X, m - 0.5, SW, 1); b.fillStyle = c[0]; b.fillRect(X, m + 0.5, SW, 0.5); }   /* 해진 틈 · 맞댄 솔기 */
+      const c = dye(P.own || WS(w).h), [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), [X, Y] = spread(b, sx, sy - 41 - SH, c), m = Y + SH / 2;
+      if (P.mate !== undefined || P.own) { b.fillStyle = OUT; b.fillRect(X + 5, m - 1.5, SW - 10, 3); b.fillStyle = c[2]; b.fillRect(X + 6, m - 1, SW - 12, 2); } else { b.fillStyle = c[2]; b.fillRect(X, m - 0.5, SW, 1); b.fillStyle = c[0]; b.fillRect(X, m + 0.5, SW, 0.5); }   /* 해진 틈 · 맞댄 솔기 */
       P.at.forEach((x, i) => { if (i >= P.i) { dot(b, X + x - 1.5, m - 1.5, 3, OUT); dot(b, X + x - 1, m - 1, 2, i === P.i ? "#ffd84a" : "#fff8e4"); } });
       P.st.forEach((x, i) => { if (x !== null) for (let j = -3; j <= 3; j++) { dot(b, X + x + j * 0.5 - 0.5, m + j - 0.5, 1.5, OUT); dot(b, X + x + j * 0.5, m + j, 0.5, "#fff2c0"); } else { dot(b, X + P.at[i] - 2, m - 1, 4, c[2]); } });
       K.put(b, K.pic("needle", NEEDLE, NEEDLEC), X + P.x - 0.5, m - 5 - (P.dip > 0 ? 0 : 4 + Math.sin(P.t * 9)));
     },
   };
+  Object.assign(K, { SEW, holes, dye });   /* 내 옷 수선(making.js)도 쓴다: own = 그 일의 옷감 */
   const sewing = (w, o) => Play.begin(w, SEW, { x: 0, i: 0, st: [], ok: 0, streak: 0, at: holes(w, WS(w).h), ...o });
   const table = (w, town) => { const bd = G.MAP.buildings.find((q) => q.kind === "tailor" && q.town === town), f = bd && G.furnitureIn(w, bd, 0).find((q) => q.type === "sewtable"); return f ? [bd.x + f.rx, bd.y + f.ry] : null; };
   const wearing = (w, town, lo, v) => about(w, town, v).filter((n) => (n.wear || 0) >= lo).sort((a, b) => b.wear - a.wear || a.id - b.id);
