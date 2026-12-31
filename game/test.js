@@ -677,6 +677,7 @@
       const W = t.w, p = t.p(), e = t.e();
       const save = { job: p.job, missions: e.missions }; e.missions = []; p.job = "hand";
       W.day = Math.floor(W.day / A.DPY) * A.DPY + 5;   /* 봄: 갈 땅이 있다 (할 거리 없는 밭일은 거들 일로 고르지 않는다) */
+      { const L = t.npcs((n) => A.isAdult(n) && !A.isRuler(W, n) && n.job !== "farmer"); L[0].job = "baker"; L[1].job = "guard"; }   /* 하는 사람이 없는 일은 시키지 않으니, 빵집 주인과 경비병이 있는 마을에서 본다 */
       const m = plain(S.beginStory(W));
       t.check(m.trial && m.trial.length === 3 && m.trial[0].job === "farmer" && /마을 일 돕기 1\/4/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
       for (let i = 0; i < 3; i++) {
@@ -1153,6 +1154,17 @@
       t.check(!A.debtOf(W, p) || A.debtOf(W, p).left < left0, "debt:repay로 빚 상환");
       const otherG = G.MAP.places.find((x) => x.kind === "guild" && x.town !== town);
       if (otherG) t.check(!G.buildingMenu(W, otherG).some((x) => x.id.startsWith("lease:") || x.id.startsWith("debt:")), "다른 마을 길드에서는 일터·빚 메뉴 미표시");
+    } },
+    { id: "mapstay", name: "지도를 다시 만들어도 그대로인 것: 새 마을이 서도 마탑은 옮겨 가지 않고, 마을 공사가 끝나도 건물 안 사람은 있던 자리에 있다. 자리가 없는 주점에서도 약속한 사람과 함께 먹는다", run(t) {
+      const W = t.w, p = t.p(), M = G.MAP, tw = () => JSON.stringify(M.buildings.filter((b) => b.kind === "tower").map((b) => [b.el, b.x, b.y, b.town])), a = tw(), n = t.npcs((x) => A.isAdult(x) && !A.isRuler(W, x)), N0 = Object.keys(W.towns).length;
+      t.check(Object.keys(W.land.towers || {}).length === JSON.parse(a).length && JSON.parse(a).length > 3, "마탑 자리는 세계에 적힌다");
+      A.foundNation(n[0], W, { land: true }); if (Object.keys(W.towns).length === N0) t.note("새 마을이 설 빈터가 없다"); else t.check(tw() === a, `새 마을이 서도 마탑은 그 자리 (마을 ${N0} → ${Object.keys(W.towns).length})`);
+      const tav = t.placeOf("tavern"), bd = M.buildings[tav.b], q = n.find((x) => x.town === p.town), k = { x: bd.x + 2.5, y: bd.y + 3.5, town: p.town, inside: true, bd: bd.id, path: [], goal: null, dir: "left", hitCd: 0, sayT: 0, flee: 0 };
+      G.walkers.set(q.id, k); const v = M.ver, d = (W.land.townDev = W.land.townDev || {})[p.town] = W.land.townDev[p.town] || { lv: {} }; d.lv.well = d.lv.well === 2 ? 3 : 2; G.rebuildMap(W); const k2 = G.walkers.get(q.id), b2 = k2 && M.buildings[k2.bd];
+      t.check(M.ver > v && k2 === k && k2.x === bd.x + 2.5 && b2.kind === "tavern" && b2.town === p.town, "공사가 끝나도 주점 안 사람은 앉은 자리에 있다");
+      const [ex, ey] = G.entryOf(b2); W.ppos = { x: ex + 0.5, y: ey - 0.5, f: 0 }; p.gold = 60; W.clock = 700; { const c = n.find((x) => x !== q && x.town === p.town && !x.at_war && !x.trip); c.job = "cook"; c.ill = c.away = null; A.dayOf(c, W).worked = 1; } W.towns[p.town].food = 90;
+      [901, 902, 903].forEach((id, i) => G.takeSeat(W, b2, i, id)); const T = G.doBuilding(W, G.MAP.places.find((x) => x.kind === "tavern" && x.town === p.town), "meal", { mate: q }).stay;
+      t.check(T && T.mate === q.id, "걸상이 다 차도 약속한 사람과 함께 먹는다");
     } },
     { id: "plotmap", name: "빌린 밭을 지도에: 마을마다 자리 넷까지(겹치지 않고 그 마을 땅), 빌리면 울타리 밭과 이름, 주인만 갈고 공동 밭 일엔 빠짐, 돌려주면 풀밭과 심은 것 지움, 같은 시드면 같은 자리", run(t) {
       const W = t.w, p = t.p(), town = p.town, M = G.MAP, T = W.towns[town];
@@ -2708,7 +2720,7 @@
       const W = t.w, p = t.p(); const job0 = p.job; A.setJob(p, "tailor");
       const d = G.blankDesign("shirt"); d.f = "5".repeat(d.f.length); d.name = "들꽃 셔츠"; const sd = G.saveDesign(W, d);
       const T = G.tjobOf(W); T.shelf = []; G.hangDesign(W, sd.id); const f0 = p.fame || 0;
-      for (const n of W.alive()) if (n.dz && n.dz[sd.slot] === sd.id) delete n.dz[sd.slot];
+      for (const n of W.alive()) { if (n.dz && n.dz[sd.slot] === sd.id) delete n.dz[sd.slot]; if (n.town === p.town && n !== p) n.gold = Math.max(n.gold, 80); }   /* 옷값이 있는 마을에서 본다 */
       const rr = W.rng.next; W.rng.next = () => 0.5;
       for (let k = 0; k < 6 && G.wearers(W, sd.id) < 5; k++) { T.shelfDay = W.day - 7; G.shelfDay(W); }
       W.rng.next = rr;
@@ -3821,7 +3833,8 @@
       for (const n of W.residents(B.id, true).slice(4)) W.die(n, "돌림병으로");
       for (let d = 0; d < 200 && A.linkRoad(W, T.id, B.id) === 3; d++) { W.day++; A._.roadLife(W); }
       t.check(A.linkRoad(W, T.id, B.id) < 3, `사람이 줄자 길이 ${A.ROAD_NAME[A.linkRoad(W, T.id, B.id)]}로 낡았다`);
-      { G.rebuildMap(W); let bl = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.block[M.I(mx + dx, my + dy)]) bl++; t.check(bl === 0, "낡은 길에서는 블록이 걷힌다"); }
+      { const key = T.id < B.id ? `${T.id}|${B.id}` : `${B.id}|${T.id}`; W.roads.l = { [key]: W.roads.l[key] };   /* 그사이 곁을 지나는 다른 마을 길도 마찻길이 될 수 있다: 두 마을 사이 길만 본다 */
+        G.rebuildMap(W); let bl = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (M.block[M.I(mx + dx, my + dy)]) bl++; t.check(bl === 0, "낡은 길에서는 블록이 걷힌다"); }
       // 저장해도 남는다
       const w2 = A.World.deserialize(JSON.parse(W.serialize()));
       t.check(A.linkRoad(w2, T.id, B.id) === A.linkRoad(W, T.id, B.id), "불러와도 길 등급이 남는다");
@@ -5064,7 +5077,7 @@
       const chop = (wid, job, town) => { e.handDay = null; const q0 = begin(wid, job, town); if (q0.no) return q0.no; let said = ""; Play.onDone = (z) => (said = z.text); for (let k = 0; k < 400 && e.ws; k++) { if (!Play.now) { const q = G.handSpots(W)[0]; if (!q) return "자리가 없다"; go(q); q.run(true); } const P = Play.now; Play.press(W, true); let n = 0; while (Play.now === P && P.ph !== "raise" && n++ < 80) tick(1); const want = P.c; while (Play.now === P && P.ph === "raise" && P.pw < want) tick(1); Play.press(W, false); tick(12); } return said; };
       const on = Play.onDone; m0 = p.gold; g0 = worth(); let s = chop("chop_wood", "hand"); who = (e.missions.find((q) => q.ready && !q.done && q.wid === "chop_wood") || {}).from; t.check(!e.ws && /장작을 쌓았다/.test(s) && p.gold === m0, `장작 패기: ${s}`); R = report(who); t.check(R.dp > 0 && Math.abs(R.dp - R.dn) < 0.01, `${R.title} → ${R.said} (+${R.dp})`);
       /* 하다 말고 손님을 만나면: 남은 것을 짚고, 한 만큼만 준다 */
-      r = begin("chop_wood", "hand"); if (e.ws) { who = e.ws.h.who; W.npcs[who].gold = 60; const ask = (l) => { const x = S.talk(W, who), o = S.findOpt(x, (q) => q.label.startsWith("부탁하신 일 말인데요")); if (!o) return ""; const c = p.gold; o.go(); const left = x.lines[x.lines.length - 1].text; S.findOpt(x, (q) => q.label.startsWith(l)).go(); return { left, dp: p.gold - c, said: x.lines.slice(-3).map((q) => q.text).join(" / ") }; }; let z = ask("마저"); t.check(z && /남았던데요/.test(z.left) && z.dp === 0 && !!e.ws, `다 안 끝났으면 돈을 안 준다: ${z && z.left}`); e.ws.h.i = Math.ceil(e.ws.h.n / 2); const full = e.ws.h.fee; z = ask("여기까지"); t.check(z && !e.ws && z.dp > 0 && z.dp < full, `한 만큼만: ${z && z.said} (+${z && z.dp} / ${full})`); }
+      r = begin("chop_wood", "hand"); if (e.ws) { who = e.ws.h.who; W.npcs[who].gold = 60; const ask = (l) => { const x = S.talk(W, who), o = S.findOpt(x, (q) => q.label.startsWith("부탁하신 일 말인데요")); if (!o) return ""; const c = p.gold; o.go(); const left = x.lines[x.lines.length - 1].text; S.findOpt(x, (q) => q.label.startsWith(l)).go(); return { left, dp: p.gold - c, said: x.lines.slice(-3).map((q) => q.text).join(" / ") }; }; let z = ask("마저"); t.check(z && /남았던데/.test(z.left) && z.dp === 0 && !!e.ws, `다 안 끝났으면 돈을 안 준다: ${z && z.left}`); e.ws.h.i = Math.ceil(e.ws.h.n / 2); const full = e.ws.h.fee; z = ask("여기까지"); t.check(z && !e.ws && z.dp > 0 && z.dp < full, `한 만큼만: ${z && z.said} (+${z && z.dp} / ${full})`); }
       // 집 수리
       const ho = Object.values(W.assets).filter((a) => a.kind === "house" && a.town === home && a.owner != null && W.npcs[a.owner] && W.npcs[a.owner].alive && W.npcs[a.owner] !== p && W.npcs[a.owner].town === home)[0]; for (const a of Object.values(W.assets)) if (a.kind === "house") a.worn = 0; if (ho) { ho.worn = 2.4; W.npcs[ho.owner].gold = 90; }
       m0 = p.gold; g0 = worth(); s = chop("fix_house", "builder"); t.check(!ho || (!e.ws && /집을 고쳤다/.test(s) && p.gold === m0 && ho.worn < 1), `집 수리: ${s} (낡음 ${ho && ho.worn.toFixed(2)})`); Play.onDone = on;

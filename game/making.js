@@ -9,6 +9,7 @@
   const A = root.Asteria, G = root.Game, Play = root.Play; if (!A || !G || !Play) return;
   const K = Play.kit, { clamp, snd, jolt, dot, draw, stump, shadow, open, seen, OUT } = K, ITEMS = G.ITEMS;
   const land = (w, x, y) => open(w, x, y) && G.MAP.getT(x, y) !== G.T.FIELD;   /* 밭에는 판을 벌이지 않는다 */
+  const bare = (w, x, y) => land(w, x, y) && !G.MAP.obj[G.MAP.I(x, y)] && !(G.MAP.yard[G.MAP.I(x, y)] > 1);   /* 꽃 · 풀 · 화단도 없는 빈 땅 */
   const parse = (J) => (J.how || "tap:4").split(" ").map((s) => { const [a, n] = s.split(":"), [kind, of] = a.split("."); return { kind, of: of || "", n: +n }; });
   const icon = (id) => (id && ITEMS[id] ? root.WorldView.icon(id === "fish" ? "trout" : id) : null), half = (v) => Math.round(v * 2) / 2;
   const mats = (J) => J.show || Object.keys(J.needs), pick = (J, L) => L.find((id) => mats(J).includes(id));
@@ -24,10 +25,10 @@
     }
     return { x: w.ppos.x, y: w.ppos.y, dir: "right", at: { x: w.ppos.x + 1.05, y: w.ppos.y }, on: "ground" };
   }
-  /** 나란히 일할 자리: 그 사람 집 앞, 문간을 비켜 세 칸이 트인 곳 (나 · 일감 · 그 사람). 벽 · 울타리 · 화단에서 한 줄 떨어지고 꽃이나 풀이 겹치지 않는 데부터 */
+  /** 나란히 일할 자리: 그 사람 집 앞, 문간을 비켜 세 칸이 트인 곳 (나 · 일감 · 그 사람). 벽 · 울타리 · 화단에서 한 줄 떨어지고 꽃이나 풀이 겹치지 않는 데부터 (발 앞에 일감을 펼칠 두 줄이 비었으면 더 좋다) */
   function yard(w, id) {
-    const h = G.houseOfNpc(w.npcs[id]), bd = h && G.MAP.buildings.find((q) => q.kind === "house" && q.town === h.town && q.hid === h.hid && Math.hypot(q.door[0] - w.ppos.x, q.door[1] - w.ppos.y) < 60), k = G.walkers.get(id), [X, Y] = bd ? [bd.door[0], bd.door[1] + 1] : [Math.floor((k || w.ppos).x), Math.floor((k || w.ppos).y)]; let tries = 6; const bare = (x, y) => land(w, x, y) && !G.MAP.obj[G.MAP.I(x, y)];
-    for (const [see, room] of [[true, true], [true, false], [false, false]]) for (let r = 0; r < 9; r++) for (let dy = 0; dy <= Math.min(r, 5); dy++) for (const dx of [r, -r - 2]) if ([0, 1, 2].every((i) => land(w, X + dx + i, Y + dy) && !(bd && X + dx + i === X && dy < 2) && (!see || seen(w, X + dx + i, Y + dy)) && (!room || [-1, 0, 1].every((q) => bare(X + dx + i, Y + dy + q)))) && tries-- > 0 && (Math.hypot(X + dx + 0.5 - w.ppos.x, Y + dy + 0.5 - w.ppos.y) < 0.8 || (G.findPath(w, w.ppos.x, w.ppos.y, X + dx, Y + dy, 20000) || []).length)) { const x = X + dx + 0.5, y = Y + dy + 0.6; return { x, y, dir: "right", at: { x: x + 1, y: y + 0.02 }, with: { x: x + 2, y, dir: "left" }, on: "ground" }; }
+    const h = G.houseOfNpc(w.npcs[id]), bd = h && G.MAP.buildings.find((q) => q.kind === "house" && q.town === h.town && q.hid === h.hid && Math.hypot(q.door[0] - w.ppos.x, q.door[1] - w.ppos.y) < 60), k = G.walkers.get(id), [X, Y] = bd ? [bd.door[0], bd.door[1] + 1] : [Math.floor((k || w.ppos).x), Math.floor((k || w.ppos).y)]; let tries = 6;
+    for (const [see, room] of [[true, 2], [true, 1], [true, 0], [false, 0]]) for (let r = 0; r < 9; r++) for (let dy = 0; dy <= Math.min(r, 5); dy++) for (const dx of dy === r ? Array.from({ length: 2 * r + 3 }, (_, i) => r - i) : [r, -r - 2]) if ([0, 1, 2].every((i) => land(w, X + dx + i, Y + dy) && !(bd && X + dx + i === X && dy < 2) && (!see || seen(w, X + dx + i, Y + dy)) && (!room || [-1, 0, 1].every((q) => bare(w, X + dx + i, Y + dy + q)))) && (room < 2 || [-1, 0, 1, 2, 3].every((i) => [1, 2].every((q) => bare(w, X + dx + i, Y + dy + q)))) && tries-- > 0 && (Math.hypot(X + dx + 0.5 - w.ppos.x, Y + dy + 0.5 - w.ppos.y) < 0.8 || (G.findPath(w, w.ppos.x, w.ppos.y, X + dx, Y + dy, 20000) || []).length)) { const x = X + dx + 0.5, y = Y + dy + 0.6; return { x, y, dir: "right", at: { x: x + 1, y: y + 0.02 }, with: { x: x + 2, y, dir: "left" }, on: "ground" }; }
     return ground(w);
   }
   /** 작업대 앞: 등으로 가리지 않게 왼쪽으로 비켜 선다 */
@@ -55,7 +56,7 @@
   /** 볏단 묶기: 앞에 선 짚의 허리로 줄이 건너가고, 묶은 볏단은 그 너머 빈 땅에 선다 */
   function bundles(P, b, V, w) {
     const z = P.z, d = P.at.x < w.ppos.x ? -1 : 1, W = 34;
-    if (!z.lot) { z.lot = []; const at = [0, 1, 2, 3].flatMap((c) => [[P.at.x + d * (1.2 + c * 0.8), P.at.y - 0.12], [P.at.x + d * (1.6 + c * 0.8), P.at.y - 0.52]]), back = [0, 1, 2, 3].flatMap((c) => [[w.ppos.x - d * (1.05 + c * 0.8), P.at.y - 0.12], [w.ppos.x - d * (1.45 + c * 0.8), P.at.y - 0.52]]); z.lot = [...at, ...back].filter(([x, y]) => { const X = Math.floor(x), Y = Math.floor(y); return [-1, 0, 1].every((i) => (y - Y < 0.4 ? [-1, 0] : [0]).every((j) => Math.abs(X + i + 0.5 - x) > 0.95 || (land(w, X + i, Y + j) && !G.MAP.obj[G.MAP.I(X + i, Y + j)]))); }); }   /* 팻말 · 울타리 · 꽃과 겹치지 않는 빈 땅. 이쪽이 좁으면 등 뒤에 */
+    if (!z.lot) { z.lot = []; const at = [0, 1, 2, 3].flatMap((c) => [[P.at.x + d * (1.2 + c * 0.8), P.at.y - 0.12], [P.at.x + d * (1.6 + c * 0.8), P.at.y - 0.52]]), back = [0, 1, 2, 3].flatMap((c) => [[w.ppos.x - d * (1.05 + c * 0.8), P.at.y - 0.12], [w.ppos.x - d * (1.45 + c * 0.8), P.at.y - 0.52]]); z.lot = [...at, ...back].filter(([x, y]) => { const X = Math.floor(x), Y = Math.floor(y); return [-1, 0, 1].every((i) => (y - Y < 0.4 ? [-1, 0] : [0]).every((j) => Math.abs(X + i + 0.5 - x) > 0.95 || bare(w, X + i, Y + j))); }); }   /* 팻말 · 울타리 · 꽃과 겹치지 않는 빈 땅. 이쪽이 좁으면 등 뒤에 */
     z.lot.slice(0, P.h.i).sort((a, c) => a[1] - c[1]).forEach(([x, y]) => { const [a, c] = V.toBuf(x, y); shadow(b, a, c, 6); K.put(b, sheaf(), half(a - 6), half(c - 16)); });
     if (P.ph === "rest" || P.h.i >= P.n) return; const [x, y] = V.toBuf(P.at.x, P.at.y), X = half(x - 11.5), Y = half(y - 18.5), x0 = d > 0 ? X + 3 : X + 20, L = (P.ph === "pull" ? Math.min(z.len / z.W, 1.2) : 0) * W / 2; shadow(b, x, y, 11); K.put(b, armful(), X, Y);
     const far = x0 + d * W / 2, tip = half(x0 + d * L); if (L > 0) { const a = Math.min(x0, tip), n = Math.abs(tip - x0); b.fillStyle = OUT; b.fillRect(a, Y + 9, n, 3); b.fillStyle = "#b07c46"; b.fillRect(a, Y + 9.5, n, 2); b.fillStyle = "#e0b070"; for (let q = 0; q < n; q += 2) b.fillRect(a + q, Y + 9.5, 1, 1); }
@@ -150,6 +151,7 @@ if (J.build) return;   /* 세우는 작업대는 drawBench */
   const orb = (b, x, y, r, c) => { for (let i = 0; i < 3; i++) { const a = K.now * 5 + i * 2.1; dot(b, half(x + Math.cos(a) * (r + 2)), half(y + Math.sin(a) * (r + 2) * 0.7), 1, mix(c, "#ffffff", 0.5)); } for (const [q, k] of [[r + 0.5, OUT], [r, c], [r * 0.55, mix(c, "#ffffff", 0.7)]]) { b.fillStyle = k; for (let j = -q; j <= q; j += 0.5) { const h = Math.sqrt(Math.max(0, q * q - j * j)); b.fillRect(half(x - h), half(y + j), half(h * 2), 0.5); } } };
   const CELLS = 26, nicks = (P, w) => { const c = Array(CELLS).fill(0); for (let i = 0; i < 3; i++) { const h = G.hashN(w.seed, w.day, P.h.c, i), at = 1 + i * 8 + h % 5, n = 2 + (h >> 4) % 3; for (let j = 0; j < n; j++) c[at + j] = 1; } return c; };
   const TAPS = [0.74, 0.62, 0.82, 0.68, 0.78];
+  const lay = (P, V, b, w, W, H) => K.lay(V, b, w, W, H, P.on === "ground" ? P.at : null);
   const LINE_H = 21, SEG = 15.5, line = (z, x) => LINE_H / 2 + (z.rune ? (Math.abs(((x / 13 + z.a) % 2) - 1) - 0.5) * 11 : Math.sin(x * 0.11 + z.a) * 4.4 + Math.sin(x * 0.26 + z.a * 2) * 1.6);
   const STEP = {
     tap: {
@@ -173,7 +175,7 @@ if (J.build) return;   /* 세우는 작업대는 drawBench */
       },
       pose: (P) => ({ pose: P.ph === "go" && Math.floor(P.t * 5) % 2 ? "stir0" : "stir1" }), draw: piece,
       gauge(P, V, b, w) {
-        const z = P.z, im = slab(P.s.of, z.W * 2 + 2, LINE_H * 2 + 2), [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), X = half(sx - z.W / 2), Y = half(sy - 41 - LINE_H); K.put(b, im, X - 1, Y - 1);
+        const z = P.z, im = slab(P.s.of, z.W * 2 + 2, LINE_H * 2 + 2), [X, Y] = lay(P, V, b, w, z.W, LINE_H); K.put(b, im, X - 1, Y - 1);
         z.cut.forEach((q, i) => { b.fillStyle = z.rune ? "#7fd8ff" : OUT; b.fillRect(X + i / 2, half(Y + q - 0.75), 0.5, 1.5); }); for (let i = Math.ceil(z.x * 2); i < z.W * 2; i++) if (i % 8 < 5) dot(b, X + i / 2, half(Y + line(z, i / 2) - 0.5), 1, "#fffdf2");
         const saw = !P.s.of, T = K.pic(saw ? "saw" : P.s.of === "hide" ? "knife" : "chisel", saw ? SAW : P.s.of === "hide" ? KNIFE : CHISEL, TOOLC), bob = P.ph === "go" && saw ? Math.sin(P.t * 22) * 1.5 : 0; K.put(b, T, X + z.x - T.width / 4, Y + z.y - T.height / 2 + (saw ? 3 : 0) + bob);
       },
@@ -187,7 +189,7 @@ if (J.build) return;   /* 세우는 작업대는 drawBench */
       pose: (P) => ({ pose: P.ph === "pull" ? "stir1" : "stir0" }), draw(P, b, V, w) { if (P.s.of === "straw") return bundles(P, b, V, w); if (P.on === "bench" || P.J.help !== undefined) piece(P, b, V, w); },
       gauge(P, V, b, w) {
         if (P.s.of === "straw") return;
-        const z = P.z, c = CLOTH[P.s.of] || CLOTH[""], bind = P.s.kind === "bind", R = 3, H = P.n * R, [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), X = half(sx - z.W / 2), Y = half(sy - 41 - H);
+        const z = P.z, c = CLOTH[P.s.of] || CLOTH[""], bind = P.s.kind === "bind", R = 3, H = P.n * R, [X, Y] = lay(P, V, b, w, z.W, H);
         if (bind) { b.fillStyle = OUT; b.fillRect(X - 5, Y + H / 2 - 3, z.W + 10, 6); b.fillStyle = PLANK[1]; b.fillRect(X - 4, Y + H / 2 - 2, z.W + 8, 4); b.fillStyle = PLANK[0]; b.fillRect(X - 4, Y + H / 2 - 2, z.W + 8, 1); }
         else { b.fillStyle = OUT; b.fillRect(X - 1, Y - 2, z.W + 2, H + 4); b.fillStyle = "#4a3424"; b.fillRect(X, Y - 1, z.W, H + 2); b.fillStyle = mix(c[2], "#2a1a14", 0.35); for (let i = 1; i < z.W; i += 3) b.fillRect(X + i, Y - 1, 1, H + 2); }
         for (const x of [X - 2, X + z.W]) { b.fillStyle = OUT; b.fillRect(x - 0.5, Y - 3, 3, H + 6); b.fillStyle = PLANK[0]; b.fillRect(x, Y - 2.5, 2, H + 5); }
@@ -254,7 +256,7 @@ if (J.build) return;   /* 세우는 작업대는 drawBench */
       next(P, w) { P.z = { ph: "stand", t: 0, x: 0, i: 0, st: [], ok: 0, streak: 0, at: K.holes(w, { who: P.h.c }), own: { c: G.hashN(w.seed, P.J.kin.length) }, done(w2, q) { if (unit(P, w2, q) && P.ph !== "rest") STEP.sew.next(P, w2); } }; },
       press(P, w, down) { K.SEW.press(P.z, w, down); P.hold = false; }, step(P, w, dt) { if (P.ph === "rest") return; P.z.t += dt; K.SEW.step(P.z, w, dt); },
       pose: (P) => ({ pose: P.z.dip > 0 ? "stir1" : "stir0" }),
-      draw(P, b, V) { if (P.J.help === undefined) return; const [x, y] = V.toBuf(P.at.x, P.at.y), c = K.dye(P.z.own); shadow(b, x, y, 9); K.put(b, stump("block", 27, 17), x - 6.75, y - 7.5); [5, 4.5, 4].forEach((r, i) => { const q = i % 2 ? CLOTH.wool : c, X = half(x - r), Y = half(y - 8.5 - i * 2.5); b.fillStyle = OUT; b.fillRect(X - 0.5, Y - 0.5, r * 2 + 1, 4); b.fillStyle = q[1]; b.fillRect(X, Y, r * 2, 3); b.fillStyle = q[0]; b.fillRect(X, Y, r * 2 - 1, 1); b.fillStyle = q[2]; b.fillRect(X, Y + 2, r * 2, 0.5); }); },   /* 꿰맬 옷가지 */ gauge(P, V, b, w) { if (P.ph !== "rest") K.SEW.gauge(P.z, V, b, w); },
+      draw(P, b, V) { if (P.J.help === undefined) return; const [x, y] = V.toBuf(P.at.x, P.at.y), c = K.dye(P.z.own); shadow(b, x, y, 9); K.put(b, stump("block", 27, 17), x - 6.75, y - 7.5); [5, 4.5, 4].forEach((r, i) => { const q = i % 2 ? CLOTH.wool : c, X = half(x - r), Y = half(y - 8.5 - i * 2.5); b.fillStyle = OUT; b.fillRect(X - 0.5, Y - 0.5, r * 2 + 1, 4); b.fillStyle = q[1]; b.fillRect(X, Y, r * 2, 3); b.fillStyle = q[0]; b.fillRect(X, Y, r * 2 - 1, 1); b.fillStyle = q[2]; b.fillRect(X, Y + 2, r * 2, 0.5); }); },   /* 꿰맬 옷가지 */ gauge(P, V, b, w) { if (P.ph !== "rest") K.SEW.gauge(P.z, V, b, w, P.on === "ground" ? P.at : null); },
     },
     hone: {   /* 날이 숫돌 위를 오간다. 이가 빠진 데서만 누른다. 멀쩡한 데를 누르면 달아오른다 */
       word: () => "갈기", press() {}, init(P, w) { P.z = { x: 0, d: 1, c: nicks(P, w), hot: 0, over: 0, tk: 0 }; },
@@ -267,7 +269,8 @@ if (J.build) return;   /* 세우는 작업대는 drawBench */
       pose: (P) => ({ pose: P.hold ? "stir1" : "stir0" }),
       draw(P, b, V) { const [x, y] = V.toBuf(P.at.x, P.at.y), im = V.decor("grindstone"); shadow(b, x, y, 9); if (im) K.put(b, im, x - im.width / 4, y - im.height / 2); },
       gauge(P, V, b, w) {
-        const z = P.z, [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), W = CELLS * 2, X = half(sx - W / 2 + 4), Y = half(sy - 60), T = (x, y, W2, H2, c) => { b.fillStyle = c; b.fillRect(half(x), half(y), W2, H2); };
+        const z = P.z, W = CELLS * 2, low = P.on === "ground", [X0, Y] = lay(P, V, b, w, W, low ? 25 : 19), X = X0 + 4, T = (x, y, W2, H2, c) => { b.fillStyle = c; b.fillRect(half(x), half(y), W2, H2); };
+        if (low) { T(X - 18, Y - 3, W + 22, 29, OUT); T(X - 17, Y - 2, W + 20, 27, PLANK[1]); T(X - 17, Y - 2, W + 20, 1.5, PLANK[0]); T(X - 17, Y + 11, W + 20, 0.5, PLANK[2]); T(X - 17, Y + 23, W + 20, 2, PLANK[2]); }   /* 땅에 놓은 받침판 */
         T(X - 15, Y + 1.5, 15, 6, OUT); T(X - 14, Y + 2.5, 13, 4, "#7e4d2a"); T(X - 14, Y + 2.5, 13, 1.5, "#b07c46"); T(X - 2, Y - 1, 3, 11, OUT); T(X - 1.5, Y - 0.5, 2, 10, "#6a7080");   /* 자루와 코등이 */
         for (let i = 0; i < CELLS; i++) { const x = X + i * 2, tip = Math.max(0, i - CELLS + 7) * 0.9, n = Math.max(0, z.c[i]) * 3.5, warm = z.hot > 0 ? clamp(z.hot - Math.abs(i - z.x) * 0.12, 0, 1) : 0; T(x, Y + tip - 0.5, 2, 10 - tip - n + 0.5, OUT); T(x, Y + tip + 0.5, 2, Math.max(0, 8.5 - tip - n), "#8a94a4"); T(x, Y + tip + 0.5, 2, 1.5, "#c4ccd8"); T(x, Y + 8 - n, 2, 1.5, n > 0.3 ? "#4c5262" : warm > 0.1 ? mix("#f4f8ff", "#ff6a30", warm) : "#f4f8ff"); }
         T(X + W, Y + 6, 1, 3.5, OUT); const gx = X + z.x * 2, up = P.hold ? 0 : 3; ringOf(b, gx, Y + 16 + up, 5, OUT); b.fillStyle = ROCK[1]; b.beginPath(); b.arc(gx, Y + 16 + up, 4.6, 0, Math.PI * 2); b.fill(); b.fillStyle = ROCK[0]; b.fillRect(half(gx - 2), half(Y + 12.5 + up), 3, 1.5); for (let i = 0; i < 3; i++) { const a = K.now * 14 + i * 2.1; dot(b, half(gx + Math.cos(a) * 2.8), half(Y + 16 + up + Math.sin(a) * 2.8), 1, ROCK[2]); }

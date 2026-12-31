@@ -358,6 +358,8 @@
       const im = K.pic("shear", SHEAR, SHEARC); K.put(b, im, X + P.x - 5.5, Y + P.y - 3.3 + (P.ph === "go" && Math.floor(P.t * 9) % 2 ? 0.5 : 0));
     },
   };
+  /** 크게 보여 주는 일감(옷감 · 베틀 · 판자 · 갈 칼)의 왼쪽 위: 바깥(at)에서는 발 앞 땅에 내려놓는다. 집 안에서는 머리 위 */
+  const lay = (V, b, w, W, H, at) => { const [x, y] = V.toBuf((at || w.ppos).x, (at || w.ppos).y), X = Math.round((x - W / 2) * 2) / 2, Y = Math.round((at ? y + 6 : y - 41 - H) * 2) / 2; if (at) { b.fillStyle = "rgba(20,14,18,.28)"; b.fillRect(X - 1, Y + H, W + 2, 2.5); } return [X, Y]; };
   /** 땀 자리: 사이가 조금씩 다르다 */
   const holes = (w, h) => { const out = []; let x = 11; for (let i = 0; x < SW - 4; i++) { out.push(x); x += 4.6 + (hash(w, h.who, "땀", i) % 5) * 0.8; } return out; };
   const SEW = {
@@ -372,15 +374,15 @@
       if (P.x >= SW) { const f = P.done, q = clamp(P.ok / P.at.length, 0, 1); if (!P.own) K.end(); f(w, q); }
     },
     pose: (P) => ({ pose: P.mate !== undefined ? "crouch0" : P.dip > 0 ? "stir1" : "stir0" }), draw() {},
-    gauge(P, V, b, w) {
-      const c = dye(P.own || WS(w).h), [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y), [X, Y] = spread(b, sx, sy - 41 - SH, c), m = Y + SH / 2;
+    gauge(P, V, b, w, at) {
+      const k = P.mate !== undefined && !G.insideBuilding(w) && who(P.mate), c = dye(P.own || WS(w).h), [X0, Y0] = lay(V, b, w, SW, SH, at || (k ? { x: (k.x + w.ppos.x) / 2, y: Math.max(k.y, w.ppos.y) } : null)), [X, Y] = spread(b, X0 + SW / 2, Y0, c), m = Y + SH / 2;
       if (P.mate !== undefined || P.own) { b.fillStyle = OUT; b.fillRect(X + 5, m - 1.5, SW - 10, 3); b.fillStyle = c[2]; b.fillRect(X + 6, m - 1, SW - 12, 2); } else { b.fillStyle = c[2]; b.fillRect(X, m - 0.5, SW, 1); b.fillStyle = c[0]; b.fillRect(X, m + 0.5, SW, 0.5); }   /* 해진 틈 · 맞댄 솔기 */
       P.at.forEach((x, i) => { if (i >= P.i) { dot(b, X + x - 1.5, m - 1.5, 3, OUT); dot(b, X + x - 1, m - 1, 2, i === P.i ? "#ffd84a" : "#fff8e4"); } });
       P.st.forEach((x, i) => { if (x !== null) for (let j = -3; j <= 3; j++) { dot(b, X + x + j * 0.5 - 0.5, m + j - 0.5, 1.5, OUT); dot(b, X + x + j * 0.5, m + j, 0.5, "#fff2c0"); } else { dot(b, X + P.at[i] - 2, m - 1, 4, c[2]); } });
       K.put(b, K.pic("needle", NEEDLE, NEEDLEC), X + P.x - 0.5, m - 5 - (P.dip > 0 ? 0 : 4 + Math.sin(P.t * 9)));
     },
   };
-  Object.assign(K, { SEW, holes, dye });   /* 내 옷 수선(making.js)도 쓴다: own = 그 일의 옷감 */
+  Object.assign(K, { SEW, holes, dye, lay });   /* 내 옷 수선(making.js)도 쓴다: own = 그 일의 옷감 */
   const sewing = (w, o) => Play.begin(w, SEW, { x: 0, i: 0, st: [], ok: 0, streak: 0, at: holes(w, WS(w).h), ...o });
   const table = (w, town) => { const bd = G.MAP.buildings.find((q) => q.kind === "tailor" && q.town === town), f = bd && G.furnitureIn(w, bd, 0).find((q) => q.type === "sewtable"); return f ? [bd.x + f.rx, bd.y + f.ry] : null; };
   const wearing = (w, town, lo, v) => about(w, town, v).filter((n) => (n.wear || 0) >= lo).sort((a, b) => b.wear - a.wear || a.id - b.id);

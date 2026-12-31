@@ -230,12 +230,13 @@
     // 속성마다, 가장 가까운 마을별로 가장 좋은 자리를 하나씩 구한 뒤, 모든 마을에 탑이 고루 서도록(한 마을에 둘까지) 짝을 고른다
     const TWR = Object.entries(root.MAGIC_EL || {}).filter(([, E]) => E.tower && LAND[E.land]), TOWNS = Object.keys(TOWN_POS);
     const nearestTown = (x, y) => TOWNS.reduce((a, k) => (dist(x, y, ...TOWN_POS[k]) < dist(x, y, ...TOWN_POS[a]) ? k : a), TOWNS[0]);
-    const cand = TWR.map(([, E]) => {
+    const twAt = mods["#towers"], onPlot = (x, y) => Object.entries(mods["#plotSites"] || {}).some(([t, L]) => TOWN_POS[t] && L.some(([px, py]) => { const a = TOWN_POS[t][0] + px, b = TOWN_POS[t][1] + py; return x + 5 >= a && x - 2 <= a + 5 && y + 6 >= b && y - 2 <= b + 4; }));   /* 이미 빌려주는 밭 위에는 세우지 않는다 */
+    const cand = twAt ? [] : TWR.map(([, E]) => {   /* 한 번 선 탑은 그 자리 그대로다: 새 마을이 서도 옮겨 가지 않게 세계에 적어 둔다 */
       const want = new Set(LAND[E.land]), per = {};
       for (let y = 14; y < MH - 10; y += 3) for (let x = 4; x < MW - 10; x += 3) { /* 위쪽 끝은 탑 꼭대기가 지도 밖으로 나가 피한다 */
         let okFoot = true;
         for (let yy = y - 1; yy <= y + 5 && okFoot; yy++) for (let xx = x - 1; xx <= x + 4; xx++) { const c = getT(xx, yy); if (!inb(xx, yy) || c === T.WATER || c === T.DEEP || c === T.CLIFF || c === T.FIELD || c === T.PAVE || c === T.BRIDGE || solid[I(xx, yy)] >= 0) { okFoot = false; break; } }
-        if (!okFoot) continue;
+        if (!okFoot || onPlot(x, y)) continue;
         const town = nearestTown(x, y), near = dist(x, y, ...TOWN_POS[town]);
         if (near < 28 || near > 75 || dist(x, y, gx, gy - 17) < 32) continue;
         let land = 0; for (let yy = y - 6; yy <= y + 9; yy++) for (let xx = x - 6; xx <= x + 9; xx++) if (want.has(getT(xx, yy))) land++;
@@ -262,7 +263,7 @@
     };
     walk(0, [], {});
     TWR.forEach(([el, E], i) => {
-      const best = pick && pick.at[i];
+      const f = twAt && twAt[el], best = twAt ? f && { x: f[0], y: f[1], town: TOWN_POS[f[2]] ? f[2] : nearestTown(f[0], f[1]) } : pick && pick.at[i];
       if (!best) return;
       const { x: bx, y: by } = best;
       const bd = { town: best.town, kind: "tower", el: el, name: E.tower, x: bx, y: by, w: 4, h: 4, hid: 0, door: [bx + 2, by + 4] };
@@ -674,6 +675,7 @@
     { const L = w && w.towns ? A.lostTowns(w).filter((t) => (t.fell ?? -1) < w.day && TOWN_POS[t.id]).map((t) => TOWN_POS[t.id]) : [];   // 물러난 진지 (함락된 다음 날부터): 다음에 노리는 마을 앞을 막아선다. 노리는 마을이 없으면 마지막에 넘어간 마을 남쪽
       if (L.length) { const aim = w.war.active && A.aimOf(w), b = aim && TOWN_POS[aim.id], a = b ? [...L].sort((p, q) => dist(...p, ...b) - dist(...q, ...b))[0] : L[0], [ux, uy] = b ? [b[0] - a[0], b[1] - a[1]] : [0, 1], d = Math.hypot(ux, uy) || 1, r = Math.max(27, b ? d - 36 : 0); out["#camp"] = [Math.round(a[0] + ux / d * r), Math.round(a[1] + uy / d * r)]; } }
     if (w && w.land && w.land.plotSites) out["#plotSites"] = w.land.plotSites;
+    if (w && w.land && w.land.towers) out["#towers"] = w.land.towers;
     if (w && w.land && w.land.roadLines && Object.keys(w.land.roadLines).length) out["#lines"] = w.land.roadLines;   // 곧게 낸 길: 한 번 낸 자리 그대로
     if (w && w.land && rd) for (const r of [...(w.land.rests || []), ...(w.land.monuments || [])]) if (r.x !== undefined && r.town && (rd.t || {})[r.town] >= 3) ((out["#green"] = out["#green"] || {})[r.town] = out["#green"][r.town] || []).push(r.x + "," + r.y);   // 돌마당 안의 무덤 · 비석은 풀 한 칸을 남긴다
     for (const a of Object.values((w && w.assets) || {})) if (a.kind === "plot" && !a.pen && a.owner !== null && a.owner !== undefined && (a.gear || []).some((g) => g === "plow" || g === "compost")) ((out["#plotGear"] = out["#plotGear"] || {})[a.town] = (out["#plotGear"] || {})[a.town] || {})[a.slot] = a.gear.filter((g) => g === "plow" || g === "compost");   // 빌린 밭에 들인 농부 설비 (지도에 놓인다)
@@ -867,15 +869,17 @@
   function rebuildMap(w) {
     const defs = A.allTownDefs(w), mods = homeMods(w), sig = defs.map((t) => t.id).join(",") + JSON.stringify(mods);
     if (MAP.sig === sig) return false;
-    Object.assign(MAP, buildMap(defs, mods));
+    const was = MAP.buildings; Object.assign(MAP, buildMap(defs, mods));
     MAP.sig = sig;
     MAP.ver = (MAP.ver || 0) + 1;
-    for (const [id, k] of walkers) if (k.inside || !walkable(w, Math.floor(k.x), Math.floor(k.y))) walkers.delete(id); else { k.goal = null; k.path = []; }   /* 밖에 있던 사람은 그 자리에서 가던 길을 다시 찾는다 */
+    const same = (i) => { const a = was[i]; return a && MAP.buildings.find((b) => b.kind === a.kind && b.town === a.town && b.x === a.x && b.y === a.y && b.w === a.w && b.h === a.h); };   /* 바뀌지 않은 건물 안의 사람은 있던 자리에 그대로 있다 (번호만 새로) */
+    for (const [id, k] of walkers) if (k.inside && k.bd !== undefined && same(k.bd)) { k.bd = same(k.bd).id; k.goal = null; } else if (k.inside || !walkable(w, Math.floor(k.x), Math.floor(k.y))) walkers.delete(id); else { k.goal = null; k.path = []; }   /* 밖에 있던 사람은 그 자리에서 가던 길을 다시 찾는다 */
     if (w.land) stampRests(w);
     if (w.towns && w.player !== undefined) syncSites(w);
     if (w.land) { const ps = w.land.plotSites = w.land.plotSites || {}; let add = false;
       { const rl = w.land.roadLines = w.land.roadLines || {}, now = JSON.stringify(MAP.lines); if (JSON.stringify(rl) !== now) { w.land.roadLines = JSON.parse(now); add = true; }
         for (const [town, c] of Object.entries(MAP.creeks || {})) { const d = c.cart && (w.land.townDev || {})[town]; if (d && (d.lv.bridge || 1) < 2 && !(d.proj && d.proj.fac === "bridge")) { d.lv.bridge = 2; add = true; } } }   /* 마찻길을 낼 때 나무다리도 놓았다 */
+      if (!w.land.towers) { w.land.towers = Object.fromEntries(MAP.buildings.filter((b) => b.kind === "tower").map((b) => [b.el, [b.x, b.y, b.town]])); add = true; }
       if (!w.land.ruins) { w.land.ruins = MAP.sites.map((s) => [s.x, s.y, s.kind, s.flip]); add = true; }
       for (const [town, list] of Object.entries(MAP.plots || {})) if (!ps[town]) { ps[town] = list.map((q) => q.rel); add = true; }
       if (add) MAP.sig = defs.map((t) => t.id).join(",") + JSON.stringify(homeMods(w)); }   /* 그림은 같다: 서명만 새로 */
@@ -5383,6 +5387,7 @@
       const r = WORK_EVENTS[k](w, wk, town, g); if (!r) continue;
       e.workEvs = [...recent, k].slice(-2); return { text: " " + r, kind: k };
     }
+    e.workEvs = [...recent, ""].slice(-2);   /* 나올 것이 없었던 것도 한 번으로 친다: 혼자 일하는 사람에게도 잘 풀리는 날은 또 온다 */
     return { text: "" };
   }
   /* 플레이어가 남의 일손일 때 (지시서 016): 그 일터 마을에서 그 직업 일을 하면 playerWage 대신 품삯을 받는다.
@@ -6483,11 +6488,11 @@
   /** 값을 치른다: 받을 사람이 없으면 마을 금고로 간다. 돈은 옮겨 다닐 뿐 사라지지 않는다 */
   function payTo(w, who, t, v) { if (who === w.player) return; w.player.gold -= v; if (who) A.gotPaid(w, who, v); else t.treasury = (t.treasury || 0) + v; }
   /** 앉을 탁자: 함께할 만한 사람(cand)의 맞은편부터, 없으면 빈 탁자에 앉고 그 가운데 하나가 맞은편으로 온다 */
-  function tableFor(w, pl, cand) {
+  function tableFor(w, pl, cand, must) {   /* must: 꼭 그 사람과 함께 (약속한 저녁) */
     const bd = MAP.buildings[pl.b]; if (!bd || bd.kind !== "tavern") return cand && cand.length ? { mate: cand[0].id } : {};
     const L = SEATS.tavern, own = L.map((_, i) => seatOwner(w, bd, i)), at = (i) => ({ x: bd.x + L[i][0] + 0.5, y: bd.y + L[i][1] + 0.5, dir: L[i][2], seat: i }), free = L.map((_, i) => i).filter((i) => own[i] === null || own[i] === w.player.id);
-    const by = free.find((i) => cand && cand.some((n) => n.id === own[L[i][3]])), empty = by ?? free.find((i) => free.includes(L[i][3])), i = empty ?? free[0];
-    if (i === undefined) { const L2 = (cand || []).filter((n) => !own.includes(n.id)), n = L2.length ? w.rng.choice(L2) : null; return n ? { mate: n.id, ...faceSpot(w, n.id) } : {}; }   /* 자리가 없으면 서서 */
+    const by = free.find((i) => cand && cand.some((n) => n.id === own[L[i][3]])), empty = by ?? free.find((i) => free.includes(L[i][3])), i = empty ?? (must ? undefined : free[0]);
+    if (i === undefined) { const L2 = (cand || []).filter((n) => must || !own.includes(n.id)), n = L2.length ? w.rng.choice(L2) : null; return n ? { mate: n.id, ...faceSpot(w, n.id) } : {}; }   /* 자리가 없으면 서서 */
     const n = by !== undefined ? w.npcs[own[L[i][3]]] : empty !== undefined && cand && cand.length ? w.rng.choice(cand) : null; return { me: at(i), mate: n ? n.id : null, with: n ? at(L[i][3]) : null };
   }
   /** 그 자리에서 마주 선다: 상대가 내 옆으로 온다. 설 데가 없으면 있던 자리에서 본다 */
@@ -6506,7 +6511,7 @@
     const got = new Set(), round = (L0, f) => (a, b) => { const L = company(w, pl) || L0; for (const x of L) if (!got.has(x) && got.size < Math.round(b * L.length)) { got.add(x); f(x, got.size); } };   /* 지금 여기 있는 사람들에게 한 명씩. 나중에 들어온 사람도 낀다 */
     if (id === "meal") {
       const tm = A.tavernOffer(w, pl.town, p), c = tm.cook, sg = c.sig;
-      return put({ ...tableFor(w, pl, mate ? [mate] : null), act: "sip", mateAct: "sip", icon: "meal",
+      return put({ ...tableFor(w, pl, mate ? [mate] : null, !!mate), act: "sip", mateAct: "sip", icon: "meal",
         pay() { const r = A.tavernServe(w, c, p, tm.price); if (r === "refuse") return `${c.name}: “${root.Story ? root.Story.voice(c, "돈이 없으면 밥은 못 드려요.") : "돈이 없으면 밥은 못 드려요."}”`; if (r !== "paid") tells(w, c, r === "free" ? "오늘은 그냥 먹어요. 돈은 됐어요." : `${tm.price}닢은 달아 둘게요. 열흘 안에 갚아요.`); },
         bye: [c, sg ? `우리 집 ${jo(sg.dish, "은/는")} 어땠어요?` : "맛있게 먹었어요?"],
         on: (a, b) => eat(a, b, sg ? 40 : 30),
