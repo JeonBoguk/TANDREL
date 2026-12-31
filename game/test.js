@@ -5354,9 +5354,9 @@
       // 마을 돈: 길드에 맡겨 두고, 길드에서 받는다
       const gl = t.placeOf("guild"), menu = () => G.buildingMenu(W, gl).find((o) => o.id === "box"); t.check(!menu(), "맡겨 둔 것이 없으면 메뉴도 없다");
       T.treasury = 100; T.treasury -= 12; S.handTo(W, 12, { board: home, what: "참전 보수" }); const b = menu(); t.check(b && b.ok && /참전 보수 12닢/.test(b.hint) && p.gold === g0 + 7, `${b && b.label} · ${b && b.hint}`);
-      W.clock = 200; t.standAt(gl.x, gl.y); const r = G.doBuilding(W, gl, "box"); t.check(p.gold === g0 + 19 && !menu(), r.text);
+      W.clock = 200; t.standAt(gl.x, gl.y); const r = G.doBuilding(W, gl, "box"); t.check(Math.abs(p.gold - g0 - 19) < 1e-6 && !menu(), r.text);
       // 가게 수입: 돈궤에 모였다가 일터에서 꺼낸다
-      A.gotPaid(W, p, 4.5); const at = G.tillPlaces(W, home).map((k) => G.placeOf(home, k))[0], tl = G.buildingMenu(W, at).find((o) => o.id === "till"); t.check(tl && p.gold === g0 + 19, `${at.name}: ${tl && tl.label}`);
+      A.gotPaid(W, p, 4.5); const at = G.tillPlaces(W, home).map((k) => G.placeOf(home, k))[0], tl = G.buildingMenu(W, at).find((o) => o.id === "till"); t.check(tl && Math.abs(p.gold - g0 - 19) < 1e-6, `${at.name}: ${tl && tl.label}`);
       const r2 = G.doBuilding(W, at, "till"); t.check(Math.abs(p.gold - g0 - 23.5) < 1e-6, r2.text);
       // 일하지 않았으면 마을 물건이 팔려도 내 몫이 없다
       const c0 = JSON.stringify([p.till, p.gold]); A.paySale(W, T, "bread", 20, null, 1); t.check(JSON.stringify([p.till, p.gold]) === c0, "굽지 않은 빵 값은 들어오지 않는다");
