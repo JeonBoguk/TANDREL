@@ -378,3 +378,21 @@
 - <https://i.flipline.com/games/papaspizzeria/faq.html>
 - <https://starofprovidence.wiki.gg/wiki/Ranks>
 - <https://osu.ppy.sh/wiki/en/Gameplay/Grade>
+
+### 8-4. 여러 단계짜리 일도 마을에서 (만드는 중, tasks/034)
+
+길드에서 받는 일 가운데 **물건이 나오지 않는 일**은 끝까지 마을에서 한다. 검은 미니게임 창은 물건을 만드는 일에만 쓴다.
+
+| 일 | 마을에서 하는 단계 |
+|---|---|
+| 순찰 | 도둑이 있으면 발자국을 따라가 붙잡는다 (`step:chase`) |
+| 호위 | 떠나는 주민과 고갯길까지 걷고, 산적이 나오면 싸운다 (`step:escort`) |
+| 기도 | 바람이 불 때 촛불을 손으로 감싼다 (`step:pray`) |
+| 진료 | 손이 아픈 자리를 지날 때 누른다 (`step:exam`) |
+| 밭일 | 짚에 줄을 감아 볏단을 묶고, 숫돌에 날을 간다 (`step:make`) |
+| 마법 | 손님 집 앞에 등불을 세우고, 집 네 귀에 결계석을 놓는다 (`step:make` · `step:ward`) |
+
+- 단계에 `play`를 적으면 handwork.js의 `step:<이름>`이 맡는다. 끝나면 `G.stepDone(w, 점수)`.
+- 하는 동안 시계가 조금씩 간다(`along`). 끝나는 순간 몇 시간이 한꺼번에 흐르지 않는다.
+- 눈금은 머리 위에 띄우지 않고 앞에 놓인 물건에 바로 그린다. 머리 위에 띄우면 뒤쪽 집에 걸린 물건처럼 보인다.
+- 시험: `game/test.js`의 `handsteps`.

@@ -726,8 +726,8 @@
     step(P, w, dt) {
       const h = WS(w).h, k = who(h.who); if (!k || dist(k.x, k.y, w.ppos.x, w.ppos.y) > 3) return Play.stop(); k.hold = 0.4; k.dir = P.dir === "left" ? "right" : "left"; const T = 3 + h.calm * 2.4; P.a = (P.a || 0) + dt / T; P.r = 0.5 - 0.5 * Math.cos(P.a * Math.PI * 2); P.m = clamp((P.m ?? 0) + (P.hold ? 1 : -1) * dt * 2.1 / T, 0, 1);
       const o = Math.abs(P.r - P.m); P.near = o < 0.2 ? 1 : o < 0.36 ? 0.4 : -0.5; h.calm = clamp(h.calm + P.near * dt * 0.075, 0, 1); h.t += dt; G.spend(w, 0, dt * 0.06); const n = Math.floor(P.a); if (n !== P.n) { P.n = n; snd("tap", 0.2); }
-      if (!h.mid && h.calm > 0.5) { h.mid = true; G.say(h.who, { grief: "…같이 있을 때 더 잘해 줄걸 그랬어요.", war: "…무사히 돌아오겠죠?", poor: "…그래도 굶지는 않았으니까요.", tired: "…좀 쉬어도 되는 거겠죠?", lonely: "…이렇게 이야기하니 좋네요.", foe: "…제가 먼저 말을 걸어 볼까요.", low: "…누가 들어 주니까 좀 낫네요." }[h.k], 3); }
-      if (h.calm >= 1 || h.t > 45) return heardOut(w);
+      if (!h.step && !h.mid && h.calm > 0.5) { h.mid = true; G.say(h.who, { grief: "…같이 있을 때 더 잘해 줄걸 그랬어요.", war: "…무사히 돌아오겠죠?", poor: "…그래도 굶지는 않았으니까요.", tired: "…좀 쉬어도 되는 거겠죠?", lonely: "…이렇게 이야기하니 좋네요.", foe: "…제가 먼저 말을 걸어 볼까요.", low: "…누가 들어 주니까 좀 낫네요." }[h.k], 3); }
+      if (h.calm >= 1 || h.t > 45) return h.step ? over(w, clamp(h.calm, 0.25, 1)) : heardOut(w);
     },
     pose: (P) => ({ prop: null, pose: P.m > 0.55 ? "pray0" : "pray1" }), draw() {},
     mate: (P) => ({ pose: P.r > 0.55 ? "crouch1" : 0 }),
@@ -735,6 +735,8 @@
       const h = WS(w).h, m = mid(V, w, h); if (m) K.meter(b, m[0], m[1] + 17, 30, h.calm, () => (h.calm > 0.66 ? "good" : h.calm > 0.33 ? "gold" : "calm"));
     },
   };
+  /* 숨: 두 사람 발치의 고리. 밝은 것이 상대, 빛깔이 바뀌는 것이 나 */
+  function hoops(V, b, w, ws) { const P = B(), m = P && P.X === BREATH && mid(V, w, ws.h); if (!m) return; const [x, y] = m, R = (v) => 13 + v * 15; for (const [v, c, s] of [[P.r || 0, "#fff2c0", 1.5], [P.m || 0, K.HUE[P.near > 0.9 ? "good" : P.near > 0 ? "gold" : "calm"][1], 2]]) { hoop(b, x, y, R(v), OUT, s + 1, 0.5); hoop(b, x, y, R(v), c, s, 0.5); } }
   function heardOut(w) {
     const h = WS(w).h, n = w.npcs[h.who], q = h.calm; K.end(); h.st = "done"; n.mood = Math.min(1, (n.mood ?? 0.6) + 0.04 + 0.12 * q); if (n.grief) n.grief.until = Math.max(w.day + 1, n.grief.until - Math.round((n.grief.until - w.day) * 0.35 * q)); if (h.k === "tired") n.fatigue = Math.max(0, (n.fatigue || 0) - 0.25 * q); A._.adjust(n, w.player.id, Math.round(2 + 4 * q));
     return tell(w, G.handDone(w, `${n.name}의 고민을 들어 주었다.`, clamp(q, 0.2, 1), h.who));
@@ -743,9 +745,8 @@
     none: (w, pl) => (worried(w, pl.town).length ? null : "오늘은 고민이 있는 사람이 없다"),
     start(w, pl, ws) { const [n, q] = worried(w, pl.town)[0]; served(w).push(n.id); ws.h = { who: n.id, k: q.k, line: q.line, calm: 0, t: 0, st: "find" }; return `${jo(n.name, "이/가")} 요즘 고민이 있는 듯하다.`; },
     inside: () => true,
-    /* 숨: 두 사람 발치의 고리. 밝은 것이 상대, 빛깔이 바뀌는 것이 나 */
-    ground(V, b, w, ws) { const P = B(), m = P && P.X === BREATH && mid(V, w, ws.h); if (!m) return; const [x, y] = m, R = (v) => 13 + v * 15; for (const [v, c, s] of [[P.r || 0, "#fff2c0", 1.5], [P.m || 0, K.HUE[P.near > 0.9 ? "good" : P.near > 0 ? "gold" : "calm"][1], 2]]) { hoop(b, x, y, R(v), OUT, s + 1, 0.5); hoop(b, x, y, R(v), c, s, 0.5); } },
-    spots: (w, ws) => (Play.now ? [] : meet(w, ws.h.who, "고민 듣기", () => { const h = ws.h, k = who(h.who), d = toward(w, k.x, k.y), s0 = d === "left" || (d !== "right" && w.ppos.x > k.x) ? -1 : 1, s = [s0, -s0].find((v) => G.walkable(w, Math.floor(k.x - v * 1.05), Math.floor(k.y))) || s0; if (G.walkable(w, Math.floor(k.x - s * 1.05), Math.floor(k.y))) { w.ppos.x = k.x - s * 1.05; w.ppos.y = k.y; } G.say(h.who, h.line, 3.2); Play.begin(w, BREATH, { dir: s > 0 ? "right" : "left", mate: h.who }); return null; })),
+    ground: hoops,
+    spots: (w, ws) => (Play.now ? [] : meet(w, ws.h.who, "고민 듣기", () => { const h = ws.h, dir = beside(w, h.who); G.say(h.who, h.line, 3.2); Play.begin(w, BREATH, { dir, mate: h.who }); return null; })),
     check(w, h) { const n = w.npcs[h.who], v = ["poor"].includes(h.k) ? 0 : Math.min(2, Math.floor(Math.max(0, A.needCash(w, n)))); return { part: h.st === "done" ? 1 : 0, pay: v, short: h.st !== "done", left: "…아니에요, 다음에 이야기해요.", me: "마음은 좀 어때요?", see: h.calm > 0.7 ? "한결 가벼워졌어요. 들어 줘서 고마워요." : h.calm > 0.35 ? "털어놓으니 조금은 낫네요. 고마워요." : "잘 모르겠어요. 그래도 들어 줘서 고마워요." }; },
   });
 
@@ -871,5 +872,210 @@
     check(w, h) { const ok = h.st === "done", nm = LOADS[h.kind].name; return { part: ok ? 1 : 0, pay: Math.max(1, h.fee - h.drops * 3), short: !ok, left: `${jo(nm, "은/는")} 아직이죠? 기다리고 있어요.`, me: `${jo(nm, "을/를")} 놓아 드렸어요.`, see: h.drops ? "모서리가 좀 긁혔네요. 그만큼은 빼고 드릴게요." : say(w, h, ["튼튼하네요! 오래 쓸게요.", "자리에 꼭 맞네요. 고마워요!", "집이 한결 나아 보여요. 고마워요."]) }; },
     items(V, b, w, ws) { const h = ws.h, L = LOADS[h.kind]; return h.fell.map((q) => ({ d: q.y, f: () => { const [x, y] = V.toBuf(q.x, q.y); shadow(b, x, y, 6); load(V, b, L, x, y); } })); },
     ground(V, b, w, ws) { const h = ws.h, bd = homeOf(w.npcs[h.who]); if (h.st !== "carry" || G.insideBuilding(w) !== bd) return; const at = nook(w, bd); if (at) mark(V, b, bd.x + at[0] + 0.5, bd.y + at[1] + 0.6, 7); },
+  });
+
+  // ================================================================ 여러 단계짜리 일의 손맛을 마을에서 (docs/WORK_STEPS.md 8-4)
+  /* 물건이 나오지 않는 일(밭일 · 순찰 · 호위 · 기도 · 진료 · 마법)은 검은 창을 열지 않는다. game.js planSteps가 그런 단계에 "step:이름"을 붙이고, 차례가 오면 start로 연다(false면 건너뛴다).
+   * 끝나면 over(점수)로 다음 단계가 이어진다. make 만들기와 같은 손일 · exam 살피기 · talk 숨 맞추기 · pray 기도 · chase 추격 · escort 호위 · ward 결계석 */
+  const over = (w, q) => { if (B()) K.end(); const r = G.stepDone(w, q); if (r) tell(w, r); return r; };
+  const cry = (w, id, text, t = 2.6) => G.say(id, S0().voice(w.npcs[id], text), t);
+  const kit = (w, ws, k) => (G.workCond(w, w.player, A.worksOf(ws.job).find((q) => q.id === ws.wid) || {}).gear || {})[k] || 1;   /* 내 일터의 설비 (향로 · 돋보기) */
+  const guest = (w, ws) => { for (let i = ws.i; i >= 0; i--) if (ws.steps[i].who !== undefined && ws.steps[i].who !== null) return ws.steps[i].who; return ws.client; };
+  /** 그 사람 옆에 나란히 선다. 반환: 내가 볼 쪽 */
+  function beside(w, id) {
+    const k = who(id), d = toward(w, k.x, k.y), s0 = d === "left" || (d !== "right" && w.ppos.x > k.x) ? -1 : 1, fits = (v) => G.walkable(w, Math.floor(k.x - v * 1.05), Math.floor(k.y)), s = [s0, -s0].find(fits) || s0;
+    if (fits(s)) { w.ppos.x = k.x - s * 1.05; w.ppos.y = k.y; } return s > 0 ? "right" : "left";
+  }
+  const pips = (b, x, y, n, i, c) => { for (let j = 0; j < n; j++) { dot(b, x - n * 2 + j * 4, y, 3, OUT); dot(b, x - n * 2 + j * 4 + 0.5, y + 0.5, 2, j < i ? c : "#6a5a4a"); } };
+
+  /* 만들기와 같은 손일(making.js)을 일터나 손님 집 앞에서 한다. how는 단계에 적고, 없으면 손맛 종류를 따른다 */
+  const HOW = { timing: "beat:4", grind: "hone:2", gauge: "flow:3", trace: "line.rune:1", measure: "beat:4" };
+  G.registerHandWork("step:make", {
+    inside: () => true,
+    start(w, pl, ws, s) {
+      const n = s.home && w.npcs[ws.client], bd = n && homeOf(n), fx = bd ? front(w, bd).filter((x) => seen(w, x, bd.y + bd.h)).sort((a, b) => Math.abs(a - bd.door[0]) - Math.abs(b - bd.door[0])) : [];
+      ws.h = { at: bd ? [(fx.length ? fx[0] : bd.door[0]) + 0.5, bd.y + bd.h + 0.6] : [ws.x, ws.y], b: bd ? bd.id : null }; if (n) return `${n.name}의 집에서 할 일이다.`;
+    },
+    spots(w, ws) {
+      if (Play.now) return []; const s = G.wsNow(w), h = ws.h, [x, y] = h.at, wk = A.worksOf(ws.job).find((q) => q.id === ws.wid) || {}, lamp = s.home;
+      return [{ x, y, h: 20, r: 1.9, label: s.name, name: s.name, run: () => { h.m = Play.makeStep(w, { how: s.how || HOW[s.game] || "tap:5", el: "light", lv: A.workLv(w.player, { skill: wk.skill, job: ws.job }), show: lamp ? ["stone"] : ["wood"] }, h.m, (q) => { if (lamp) place(w, "lamp", x, y); return over(w, q); }); } }];
+    },
+  });
+  /** 내가 놓은 등불 · 결계석은 그 집 앞에 그대로 남는다 */
+  const place = (w, k, x, y) => { const e = G.ext(w); (e.placed = (e.placed || []).filter((q) => q.k !== k || dist(q.x, q.y, x, y) > 0.8)).push({ k, x, y }); };
+  const sealPic = (on) => draw("seal" + (on ? 1 : 0), 14, 20, (x, y) => { const u = (x - 6.5) / 6.5, w = y < 6 ? Math.sqrt(1 - ((6 - y) / 6.4) ** 2) : 1; if (Math.abs(u) > w || (y > 17 && Math.abs(u) > 0.9)) return null; if (Math.abs(u) > w - 0.17 || y === 19 || y === 0) return OUT; if ((x === 6 || x === 7) && y > 4 && y < 15) return on ? "#d8f6ff" : "#5a6470"; if ((y === 6 || y === 11) && Math.abs(u) < 0.5) return on ? "#7fd8ff" : "#5a6470"; return u < -0.35 ? "#c4bfb4" : u > 0.4 || y > 16 ? "#726c64" : "#9a958a"; });
+  Play.drawPlaced = (V, b, q) => {
+    const [x, y] = V.toBuf(q.x, q.y), im = q.k === "lamp" ? V.decor("lamppost") : sealPic(q.k === "ward"); if (!im) return; shadow(b, x, y, 5); K.put(b, im, x - im.width / 4, y - im.height / 2);
+    if (q.k !== "seal") V.lamps.push([Math.round(x * 2), Math.round(y * 2) - (q.k === "lamp" ? im.height - 8 : 10), 5]);
+  };
+
+  /* 살피기: 손이 몸을 오르내린다. 아픈 데를 지나면 움찔하니, 손이 그 자리에 왔을 때 누른다. 사람이 아니면 일감 위를 훑고 흠이 반짝인다 */
+  const HANDP = ["...oo.oo..", "..oshoshoo", "..oshoshsho", "oo.oshshsho", "oshohhhhsho", ".oshhhhhhso", "..oshhhhhso", "...oshhhso.", "....osssso.", "....ooooo.."].map((r) => r.padEnd(11, "."));
+  const tint = (c, k) => "#" + [1, 3, 5].map((i) => clamp(Math.round(parseInt(c.slice(i, i + 2), 16) * k), 0, 255).toString(16).padStart(2, "0")).join(""), skinOf = (V, w) => { const c = V.tones(w.player)[0] || "#f1c9a5"; return { o: OUT, s: tint(c, 0.86), h: c }; };
+  const EXAM = {
+    word: "살피기", reach: 3,
+    press(P, w, down) {
+      if (!down || P.ph === "got") return; const h = WS(w).h, e = Math.abs(P.y - h.at[h.i]);
+      if (e < 0.13 * h.g) { h.q += Math.max(0.3, 1 - Math.max(0, e - 0.04) * 3 - P.bad * 0.22); h.i++; P.ph = "got"; P.t = 0; P.hit = h.at[h.i - 1]; snd("great", 0.6); jolt(0.08); G.hitStop = 0.03; G.spend(w, 3, 0.8); } else { P.bad++; P.no = 0.3; snd("dull", 0.4); }
+    },
+    step(P, w, dt) {
+      const h = WS(w).h; if (h.who !== null) { const k = who(h.who); if (!k || dist(k.x, k.y, w.ppos.x, w.ppos.y) > 3) return Play.stop(); k.hold = 0.4; k.dir = P.dir === "left" ? "right" : "left"; } if (w.player.energy < 1) return Play.stop();
+      P.wince = Math.max(0, (P.wince || 0) - dt); P.no = Math.max(0, (P.no || 0) - dt);
+      if (P.ph === "got") { if (P.t < 0.7) return; if (h.i >= h.at.length) return over(w, h.q / h.at.length); P.ph = "scan"; P.bad = 0; }
+      const y0 = P.y; P.a += dt * Math.PI * 2 / (3.1 - h.i * 0.45); P.y = 0.5 - 0.5 * Math.cos(P.a); const s = h.at[h.i]; if ((y0 - s) * (P.y - s) <= 0 && y0 !== P.y) { P.wince = 0.24; snd(h.who === null ? "tick" : "creak", 0.5); }
+    },
+    pose: (P) => ({ prop: null, pose: P.y < 0.35 ? "raise0" : P.y < 0.72 ? "stir0" : "crouch0" }), draw() {},
+    mate: (P) => ({ pose: P.wince > 0 ? "crouch1" : 0, ox: P.wince > 0 ? Math.sin(K.now * 60) * 0.03 : 0 }),
+    gauge(P, V, b, w) {
+      const h = WS(w).h, k = h.who === null ? { x: P.ox, y: P.oy } : who(h.who); if (!k) return; const [x, y] = V.toBuf(k.x, k.y), H = h.who === null ? 15 : 27, Y = (v) => y - 2 - (1 - v) * H, burst = (v, c, r0) => { for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; dot(b, x + Math.cos(a) * r0 - 0.75, Y(v) + Math.sin(a) * r0 * 0.8 - 0.75, 1.5, c); } };
+      if (P.wince > 0) burst(h.at[h.i], h.who === null ? "#fff2c0" : "#ff6a4a", 4 + (0.24 - P.wince) * 18);
+      if (P.ph === "got") burst(P.hit, "#8fe08a", 4 + P.t * 10); else { const c = skinOf(V, w), im = K.pic("examhand" + c.h, HANDP, c); K.put(b, im, x - im.width / 4 + (P.no > 0 ? Math.sin(K.now * 50) : 0), Y(P.y) - im.height / 4); }
+      pips(b, x, y + 4, h.at.length, h.i, "#8fe08a");
+    },
+  };
+  G.registerHandWork("step:exam", {
+    along: (h) => h.i / 3,
+    inside: () => true,
+    start(w, pl, ws) { const wk = A.worksOf(ws.job).find((q) => q.id === ws.wid) || {}, body = wk.client === "sick" || !!((wk.effects || {}).heal), id = body ? guest(w, ws) : null; if (body && !who(id)) return false; let v = 0.1; const at = [0, 1, 2].map((i) => { v = (v + 0.27 + (hash(w, ws.wid, i, served(w).length) % 40) / 100) % 0.84; return Math.round((0.08 + v) * 100) / 100; }); ws.h = { who: id, g: kit(w, ws, "lens"), i: 0, q: 0, at }; },
+    items: (V, b, w, ws) => (ws.h.who === null && ws.h.o ? [{ d: ws.h.o[1], f: () => { const [x, y] = V.toBuf(...ws.h.o), im = V.decor("basket"); shadow(b, x, y, 9); K.put(b, stump("block", 27, 17), x - 6.75, y - 7.5); if (im) b.drawImage(im, 0, 0, 17, im.height, x - 4.5, y - 9 - im.height / 2, 8.5, im.height / 2); } }] : []),
+    spots(w, ws) {
+      if (Play.now) return []; const h = ws.h, s = G.wsNow(w), go = (o) => { Play.begin(w, EXAM, { ph: "scan", a: 0, y: 0, bad: 0, ...o }); };
+      if (h.who !== null) return meet(w, h.who, s.name, () => go({ dir: beside(w, h.who), mate: h.who }));
+      return [{ x: ws.x, y: ws.y, h: 20, r: 1.9, label: s.name, name: s.name, run: () => { const q = K.ground(w); w.ppos.x = q.x; w.ppos.y = q.y; h.o = [q.at.x, q.at.y]; go({ dir: q.dir, ox: q.at.x, oy: q.at.y - 0.5 }); } }];
+    },
+  });
+
+  /* 말을 주고받는 일(통역 · 흥정): 고민 상담과 같은 숨 맞추기 */
+  G.registerHandWork("step:talk", {
+    along: (h) => h.calm,
+    inside: () => true, ground: hoops,
+    start(w, pl, ws) { const id = guest(w, ws), k = who(id) ? id : (about(w, ws.town)[0] || {}).id; if (k === undefined) return false; ws.h = { who: k, calm: 0, t: 0, step: true }; },
+    spots: (w, ws) => (Play.now ? [] : meet(w, ws.h.who, G.wsNow(w).name, () => { Play.begin(w, BREATH, { dir: beside(w, ws.h.who), mate: ws.h.who }); })),
+  });
+
+  /* 기도: 두 사람 사이에 촛불을 켜 두고 기도한다. 바람이 불어오면 누르고 있는 동안 손으로 불을 가린다. 가린 동안에는 기도가 멈추고, 오래 가리면 불이 숨이 막힌다 */
+  const wax = () => draw("prayer", 16, 20, (x, y) => { const u = Math.abs(x - 7.5); if (y >= 15) return u > (y < 18 ? 7.4 : 5) ? null : y === 15 || y === 19 || u > (y < 18 ? 6.4 : 4) ? OUT : y === 16 ? "#e0b050" : "#a87830"; if (u > 3.6) return null; return u > 2.6 || y === 0 ? OUT : x < 6 ? "#fffaf0" : x < 9 ? "#efe4cc" : "#cbb894"; });
+  const CUP = ["...ooo..", "..ohho..", ".ohhso..", ".ohso...", "ohhso...", "ohso....", "ohso....", "ohhso...", ".ohso...", ".ohhso..", "..ohhso.", "...ohhso", "....oooo"];
+  const PRAY = {
+    word: "기도", reach: 3, press(P, w, down) { if (down) snd("tap", 0.2); },
+    step(P, w, dt) {
+      const h = WS(w).h, k = who(h.who); if (!k || dist(k.x, k.y, w.ppos.x, w.ppos.y) > 3 || w.player.energy < 1) return Play.stop(); k.hold = 0.4; k.dir = P.dir === "left" ? "right" : "left"; G.spend(w, 0, dt * 0.05);
+      if (P.wind) { const q = P.wind; q.t += dt; q.on = q.t > 0.65 && q.t < 0.65 + q.T; if (q.on && !q.s) { q.s = true; snd("whoosh", 0.4); } if (q.t > 0.9 + q.T) { P.wind = null; P.next = rnd(1.5, 3.2); } } else if ((P.next -= dt) <= 0) P.wind = { t: 0, T: rnd(1.1, 1.6), d: P.dir === "left" ? -1 : 1 };   /* 바람은 늘 내 등 뒤에서 온다: 막는 손이 촛불의 내 쪽에 선다 */
+      if (P.out > 0) { P.out -= dt; if (P.out <= 0) { h.f = 0.55; snd("hiss", 0.4); } return; }
+      const blow = P.wind && P.wind.on; h.f = clamp(h.f + dt * (P.hold ? -0.16 : blow ? -1 / h.g : 0.3), 0, 1); h.sum += h.f * dt; h.t += dt; if (!P.hold && !blow) h.p = Math.min(1, h.p + dt / 11);
+      if (h.f <= 0) { P.out = 1.3; h.outs++; snd("dull", 0.5); } if (h.p >= 1) { snd("good"); return over(w, clamp(0.35 + 0.65 * h.sum / h.t - h.outs * 0.2, 0.1, 1)); }
+    },
+    pose: (P) => ({ prop: null, pose: P.out > 0 ? "crouch0" : P.hold ? "stir0" : K.now % 3 < 1.5 ? "pray0" : "pray1" }), draw() {}, mate: () => ({ pose: K.now % 3.4 < 1.7 ? "pray0" : "pray1" }),
+    gauge(P, V, b, w) {
+      const h = WS(w).h, m = mid(V, w, h); if (!m) return; const [x, y] = m, q = P.wind;
+      if (q) for (let i = 0; i < 9; i++) { const u = (q.t * 1.5 + i * 0.37) % 1, L = 5 + i % 3 * 3; b.globalAlpha = (q.on ? 0.9 : 0.45) * Math.sin(u * Math.PI); b.fillStyle = "#ffffff"; b.fillRect(Math.round((x + q.d * (u * 64 - 32) - L / 2) * 2) / 2, Math.round((y - 4 - (i * 7 % 30)) * 2) / 2, L, 1); } b.globalAlpha = 1;
+      if (P.hold && !(P.out > 0)) { const c = skinOf(V, w), d = P.dir === "left" ? 1 : -1, im = K.pic("cup" + c.h, CUP, c); b.save(); b.translate(Math.round((x + d * 3.5) * 2) / 2, y - 9); b.scale(d < 0 ? 1 : -1, 1); K.put(b, im, -im.width / 4, -im.height / 4); b.restore(); }   /* 촛불을 손으로 감싼다 */
+      K.meter(b, x, y + 9, 30, h.p, () => "gold");
+    },
+  };
+  G.registerHandWork("step:pray", {
+    along: (h) => h.p,
+    inside: () => true,
+    start(w, pl, ws) { const id = guest(w, ws); if (!who(id)) return false; ws.h = { who: id, g: kit(w, ws, "gauge"), p: 0, f: 1, outs: 0, sum: 0, t: 0 }; },
+    items(V, b, w, ws) {
+      const P = B(), h = ws.h, m = P && P.X === PRAY && mid(V, w, h); if (!m) return []; return [{ d: w.ppos.y + 0.2, f: () => {
+        const [x, y0] = m, y = y0 + 3, lean = P.wind && P.wind.on ? P.wind.d * (P.hold ? 0 : 0.8) : 0, X = Math.round(x * 2), Y = Math.round(y * 2); shadow(b, x, y, 5); K.put(b, wax(), x - 4, y - 10);
+        if (h.f > 0 && !(P.out > 0)) { V.lamps.push([X, Y - 24, 5]); b.save(); b.scale(0.5, 0.5); b.transform(1, 0, -lean, 1, X, Y - 19); if (root.PFX) root.PFX.flame(b, 0, 0, 5 + h.f * 11, 2.6, K.now, 7, 1); b.restore(); } else for (let i = 0; i < 4; i++) { const u = (K.now * 0.8 + i / 4) % 1; b.globalAlpha = 0.6 * (1 - u); dot(b, x + Math.sin(u * 6 + i) * 1.5, y - 11 - u * 12, 1 + u, "#e8e4dc"); b.globalAlpha = 1; }
+      } }];
+    },
+    spots: (w, ws) => (Play.now ? [] : meet(w, ws.h.who, G.wsNow(w).name, () => { Play.begin(w, PRAY, { dir: beside(w, ws.h.who), mate: ws.h.who, next: 2.2 }); })),
+  });
+
+  /* 추격(순찰): 훔치고 달아난 사람이 건물 뒤 어딘가에 숨어 있다. 마지막으로 돈 곳에서 발자국이 이어진다. 가까이 가면 달아나니 뒤쫓아 붙잡는다. 오래 뛰면 지친다 */
+  const BOOT = ["oo", "oo", "oo", "..", "oo"], tile = (v) => Math.floor(v);
+  function lurk(w, town) {
+    const me = w.ppos, L = []; for (let j = -16; j <= 16; j++) for (let i = -20; i <= 20; i++) { const x = tile(me.x) + i, y = tile(me.y) + j, d = Math.hypot(i, j); if (d > 9 && d < 20 && G.townAt(x, y) === town && open(w, x, y) && !G.objAt(w, x, y)) L.push([(seen(w, x, y) ? 100 : 0) + hash(w, x, y) % 90, x, y]); }
+    for (const [, x, y] of L.sort((a, b) => a[0] - b[0]).slice(0, 14)) { const P = G.findPath(w, me.x, me.y, x, y, 6000); if (P && P.length > 8 && P.length < 46) return { x, y, P }; } return null;
+  }
+  /** 나에게서 멀어지는 쪽으로 달아날 자리. 막다른 데면 null */
+  function bolt(w, k) {
+    const me = w.ppos, a0 = Math.atan2(k.y - me.y, k.x - me.x), d0 = dist(k.x, k.y, me.x, me.y);
+    for (let i = 0; i < 12; i++) { const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.42, r = i < 7 ? 13 : 8, x = tile(k.x + Math.cos(a) * r), y = tile(k.y + Math.sin(a) * r * 0.85); if (!open(w, x, y)) continue; const P = G.findPath(w, k.x, k.y, x, y, 2500); if (P && P.length > 3 && P.length < r * 2.2 && !P.slice(0, 5).some(([u, v]) => dist(u, v, me.x, me.y) < d0 - 0.7)) return [x, y]; } return null;
+  }
+  G.registerHandWork("step:chase", {
+    along: (h) => h.got / h.pts.length,
+    start(w, pl, ws) {
+      const k = who(ws.thief), at = k && w.ppos && lurk(w, ws.town); if (!at) return false; let v = 0; ws.h = { who: ws.thief, den: [at.x, at.y], got: 0, st: "trail", t: 0, pts: at.P.map(([x, y], i) => { v = (v * 3 + (hash(w, i, "비틀") % 7) - 3) / 4; return [Math.round((x + v * 0.12) * 10) / 10, Math.round((y + v * 0.12) * 10) / 10]; }) };
+      if (k.inside || dist(k.x, k.y, w.ppos.x, w.ppos.y) > 12) Object.assign(k, { x: at.x + 0.5, y: at.y + 0.5, inside: false, bd: undefined, tix: undefined, f: 0, tf: 0, path: [], goal: null });   /* 눈에 띄지 않는 데 있었으면 벌써 숨어 있다 */
+    },
+    spots(w, ws) {
+      const h = ws.h, k = who(h.who); if (!k || Play.now) return []; if (h.st === "trail") return h.got || !h.pts.length ? [] : [{ x: h.pts[0][0], y: h.pts[0][1], r: 0, w: 0, far: true, label: "발자국", run: () => null }];
+      return [{ npc: h.who, x: k.x, y: k.y, h: 40, r: 1.35, label: "붙잡기", name: "도둑", run: () => { const q = clamp(1.08 - h.t * 0.03, 0.4, 1); G.ext(w).facing = toward(w, k.x, k.y); snd("thud"); jolt(0.3); G.hitStop = 0.07; K.dust(k.x, k.y, 9); cry(w, h.who, ["…들켰네요. 갈게요, 간다고요.", "아야! 알았어요, 놓아줘요.", "돈이 급해서 그랬어요…"][hash(w, h.who) % 3], 3.4); G.nabThief(w, w.npcs[h.who]); return over(w, q); } }];
+    },
+    tick(w, ws, dt) {
+      const h = ws.h, me = w.ppos, k = who(h.who), n = w.npcs[h.who]; if (!me || !k || !n.alive || n.jail > 0) { over(w, 0.3); return; } const d = dist(k.x, k.y, me.x, me.y);
+      if (h.st === "trail") {
+        h.pts.forEach(([x, y], i) => { if (i >= h.got && i < h.got + 6 && dist(x, y, me.x, me.y) < 3) h.got = i + 1; }); G.beckon(w, h.who, ...h.den, "down");
+        if (d < 3.7 && !k.inside && !G.insideBuilding(w)) { h.st = "run"; h.t = 0; snd("leap"); cry(w, h.who, ["앗!", "경비병이다!", "이런!"][hash(w, h.who, 1) % 3], 1.6); } return;
+      }
+      h.t += dt; if (!h.to || dist(k.x, k.y, h.to[0] + 0.5, h.to[1] + 0.5) < 1.3 || (h.still = Math.hypot(k.x - (h.lx ?? 0), k.y - (h.ly ?? 0)) < dt ? (h.still || 0) + dt : 0) > 0.4) { h.to = bolt(w, k); h.still = 0; } h.lx = k.x; h.ly = k.y;
+      const sp = h.t < 4 ? 4.9 : Math.max(3.2, 4.9 - (h.t - 4) * 0.3); if (h.to) G.beckon(w, h.who, ...h.to, k.dir, sp); else G.beckon(w, h.who, tile(k.x), tile(k.y), k.dir);
+      if ((h.puff = (h.puff || 0) + dt) > 0.22) { h.puff = 0; if (h.to) K.dust(k.x, k.y + 0.1, 1); } h.far = d > 17 ? (h.far || 0) + dt : 0; if (h.far > 1.2 || h.t > 30) { G.log(w, `${ws.name}: 도둑을 놓쳤다.`, "quiet"); snd("dull"); over(w, 0.25); }
+    },
+    ground(V, b, w, ws) { const h = ws.h; if (h.st !== "trail") return; h.pts.forEach(([x, y], i) => { const d = dist(x, y, w.ppos.x, w.ppos.y); if (d > 5.4) return; const [x2, y2] = h.pts[Math.min(i + 1, h.pts.length - 1)], [x1, y1] = h.pts[Math.max(0, i - 1)], a = Math.atan2(y2 - y1, x2 - x1), s = i % 2 ? 1 : -1, [sx, sy] = V.toBuf(x - Math.sin(a) * 0.15 * s, y + Math.cos(a) * 0.15 * s), im = K.pic("boot", BOOT, { o: "#3a2a1c" }); b.save(); b.globalAlpha = clamp((5.4 - d) / 2, 0, 1) * 0.75; b.translate(Math.round(sx * 2) / 2, Math.round(sy * 2) / 2); b.rotate(Math.round((a + Math.PI / 2) / (Math.PI / 4)) * Math.PI / 4); b.drawImage(im, -1, -2.5, 2, 5); b.restore(); }); },
+  });
+
+  /* 호위: 이웃 마을로 가는 사람과 함께 걷는다. 그 사람은 내 발자국을 따라온다. 길에서 산적이 덮치면 정말로 싸우고(startFight), 고갯길을 벗어나면 값을 받고 헤어진다. 그 사람은 그대로 그 마을까지 걸어간다 */
+  const WALK = 0.35, FAR = 54; let steps = [];   /* 내가 지나온 자리 */
+  function wayOut(w, town) {
+    const L = Object.keys(w.towns).filter((id) => id !== town && !w.towns[id].fallen).map((id) => [id, A.routeOf(w, town, id)]).filter(([, r]) => r && r.path.length === 2 && r.len > 70).sort((a, b) => a[1].len - b[1].len);
+    for (const [to, r] of L.slice(0, 3)) for (const D of [FAR, FAR - 8, FAR - 16]) { const q = A.tripPoint(w, { path: r.path, len: r.len, t0: 0, t1: r.len }, D); if (!q) continue; const x = tile(q[0]), y = tile(q[1]); if (!G.townAt(x, y) && open(w, x, y) && (!w.ppos || (G.findPath(w, w.ppos.x, w.ppos.y, x, y, 24000) || []).length)) return { to, D, x, y }; } return null;
+  }
+  const goer = (w, town) => { const L = about(w, town, 3).filter((n) => !A.JOBS[n.job].fighter && !A.JOBS[n.job].guard && !n.going && !n.towerLord && !n.ill && !A.isRuler(w, n) && !(G.ext(w).missions || []).some((m) => !m.done && [m.from, m.mentor, m.target, m.to, m.who, m.a, m.b].includes(n.id))); return L.length ? L[hash(w, town, "길손", served(w).length) % L.length] : null; };
+  G.registerHandWork("step:escort", {
+    along: (h) => h.f,
+    pick: (w, town) => (w.ppos ? goer(w, town) : null),
+    none: (w, pl) => (!w.ppos ? null : !goer(w, pl.town) ? "지금은 호위를 맡길 사람이 없다" : wayOut(w, pl.town) ? null : "지금은 나설 길이 없다"), inside: (w, ws) => ws.h.st === "meet",
+    start(w, pl, ws) { const n = w.npcs[ws.client] || goer(w, ws.town), q = wayOut(w, ws.town); if (!n || !q) return false; served(w).push(n.id); steps = []; ws.client = n.id; ws.face = true; ws.h = { who: n.id, ...q, st: "meet", q: 0.8, amb: hash(w, n.id, "산적") % 100 < (G.isNight(w) ? 90 : 70) ? 0.3 + (hash(w, n.id, "목") % 30) / 100 : null }; return `${n.name}의 부탁: ${w.towns[q.to].name} 가는 길, 고개까지 함께 가 주기.`; },
+    spots(w, ws) { const h = ws.h; return h.st === "meet" ? meet(w, h.who, "같이 가기", () => { h.st = "go"; h.d0 = dist(w.ppos.x, w.ppos.y, h.x, h.y); steps = []; cry(w, h.who, "잘 부탁해요. 저는 뒤에서 따라갈게요.", 3); return null; }) : h.st === "go" ? [{ x: h.x + 0.5, y: h.y + 0.5, r: 0, w: 0, far: true, label: `${w.towns[h.to].name} 가는 길`, run: () => null }] : []; },
+    tick(w, ws, dt) {
+      const h = ws.h, me = w.ppos, k = who(h.who), n = w.npcs[h.who], F = G.fight; if (!me || h.st === "meet") return; if (!k || !n.alive) { G.log(w, G.wsCancel(w).text, "quiet"); return; } const d = dist(k.x, k.y, me.x, me.y);
+      if (h.st === "fight") {
+        G.beckon(w, h.who, tile(k.x), tile(k.y), k.dir); if (F) { if (F.done) { h.end = F.done; h.hits = F.hits; } return; }
+        if (d > 30) { cry(w, h.who, "저… 저 먼저 돌아갈게요!"); G.log(w, G.wsCancel(w).text, "quiet"); return; }   /* 쓰러져 실려 갔다 */
+        h.st = "go"; steps = []; h.q = h.end === "won" ? clamp(1 - (h.hits || 0) * 0.08, 0.5, 1) : 0.4; cry(w, h.who, h.end === "won" ? "덕분에 살았어요!" : "휴… 얼른 가요.", 3); return;
+      }
+      const L = steps[steps.length - 1]; if (!L || dist(L[0], L[1], me.x, me.y) > 0.6) { steps.push([me.x, me.y]); if (steps.length > 4) steps.shift(); }
+      if (d > 16) { G.beckon(w, h.who, tile(k.x), tile(k.y), k.dir); if ((h.call = (h.call || 0) - dt) <= 0) { h.call = 5; cry(w, h.who, "같이 가요!"); } } else if (d > 1.7) G.beckon(w, h.who, tile(steps[0][0]), tile(steps[0][1]), undefined, d > 6 ? 6 : d > 3 ? 4.8 : 4);
+      const left = dist(me.x, me.y, h.x, h.y); if (d < 8) h.f = Math.max(h.f || 0, 1 - left / h.d0); if (h.amb !== null && !F && d < 8 && left < h.d0 * h.amb && !G.townAt(tile(me.x), tile(me.y))) { h.amb = null; if (G.startFight(w, "bandit").ok) { h.st = "fight"; cry(w, h.who, "산적이에요!"); } return; }
+      if (left < 2.6 && d < 4) { cry(w, h.who, "여기서부터는 혼자 갈 수 있어요. 고마웠어요!", 4); snd("coins"); over(w, h.q); setOff(w, n, h); }
+    },
+    leave(w, ws) { if (ws.h.st !== "meet") A._.adjust(w.npcs[ws.h.who], w.player.id, -3); },
+  });
+  /** 헤어진 사람은 그 자리에서부터 남은 길을 걷는다 */
+  function setOff(w, n, h) { n.going = { kind: "visit", to: h.to, stay: 2, why: "see" }; const now = w.day * 1440 + w.clock, tr = A.startTrip(w, n, "walk", A.locOf(n), h.to, now, { speed: WALK }); if (!tr) { n.going = null; return; } const el = (tr.t1 - tr.t0) * h.D / tr.len; tr.t0 -= el; tr.t1 -= el; }
+
+  /** 돌 옆에 설 자리: 집 반대쪽부터 */
+  const side4 = (w, x, y, mid) => { const o = x + 0.5 < mid ? -1 : 1, q = [[o, 0], [0, 1], [0, -1], [-o, 0]].find(([i, j]) => open(w, x + i, y + j)) || [0, 1]; return [x + q[0] + 0.5, y + q[1] + 0.7]; };
+  /* 결계(마법사): 집 네 귀에 결계석을 세우고 돌마다 마력을 넣는다. 다 서면 돌과 돌 사이로 빛이 이어진다 */
+  const SEAL = {
+    word: "마력 넣기", press,
+    step(P, w, dt) {
+      const h = WS(w).h; if (w.player.energy < 1) return Play.stop();
+      swing(P, w, dt, P.c0, 0.11 + skill(w, "magic_light") * 0.01, (o, off) => { h.q += o ? Math.max(0.3, 1 - off * 0.28) : 1 - off * 0.15; h.done.push(P.i); snd(o ? "knock" : "great", 0.6); jolt(0.08); for (let i = 0; i < 10; i++) K.spray({ x: h.pts[P.i][0] + 0.5, y: h.pts[P.i][1] + 0.6, z: 0.4, vx: rnd(-1.2, 1.2), vy: rnd(-0.3, 0.3), vz: rnd(0.8, 2.4), t: 0.9, c: i % 2 ? "#7fd8ff" : "#e4faff" }); G.spend(w, 6, 1.5); P.end = true; }, 1.1);
+      if (P.end && P.ph === "stand") { K.end(); if (h.done.length >= h.pts.length) { h.st = "shine"; h.t = 0; snd("good"); for (const [x, y] of h.pts) place(w, "ward", x + 0.5, y + 0.7); } }
+    },
+    pose: (P) => ({ prop: "staff", pose: P.ph === "raise" ? "raise1" : "raise0" }), draw() {}, gauge(P, V, b, w) { force(P, V, b, w, P.c0, 0.11 + skill(w, "magic_light") * 0.01); },
+  };
+  G.registerHandWork("step:ward", {
+    along: (h) => h.done.length / h.pts.length,
+    start(w, pl, ws) {
+      const n = w.npcs[ws.client], bd = n && homeOf(n); if (!bd) return false; const used = [], near4 = (x, y) => { for (let r = 0; r < 3; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && open(w, x + i, y + j) && !G.objAt(w, x + i, y + j) && !used.some(([u, v]) => dist(u, v, x + i, y + j) < 2)) return [x + i, y + j]; return null; };
+      for (const [x, y] of [[bd.x - 1, bd.y + bd.h], [bd.x - 1, bd.y + 1], [bd.x + bd.w, bd.y + 1], [bd.x + bd.w, bd.y + bd.h]]) { const q = near4(x, y); if (q) used.push(q); } if (used.length < 2) return false;
+      ws.h = { who: n.id, pts: used, mid: bd.x + bd.w / 2, done: [], q: 0, st: "set" }; return `${n.name}의 집 둘레에 결계석을 세운다.`;
+    },
+    spots(w, ws) { const h = ws.h; if (Play.now || h.st !== "set") return []; return h.pts.map(([x, y], i) => ({ i, x: x + 0.5, y: y + 0.7, stand: side4(w, x, y, h.mid), h: 22, r: 1.6, label: "마력 넣기", name: "결계석", run: () => { G.ext(w).facing = toward(w, x + 0.5, y + 0.7); Play.begin(w, SEAL, { i, c0: 0.5 + (hash(w, i, "돌") % 38) / 100 }); return null; } })).filter((q) => !h.done.includes(q.i)).sort((a, c) => dist(a.x, a.y, w.ppos.x, w.ppos.y) - dist(c.x, c.y, w.ppos.x, w.ppos.y)); },
+    tick(w, ws, dt) { const h = ws.h; if (h.st === "shine" && (h.t += dt) > 1.9) over(w, h.q / h.pts.length); },
+    items(V, b, w, ws) {   /* 빛은 땅을 따라 돌과 돌을 잇는다: 집 뒤쪽 줄은 집에 가린다 */
+      const h = ws.h, L = h.pts; if (h.st === "set") return L.map(([x, y], i) => ({ d: y + 0.7, f: () => Play.drawPlaced(V, b, { k: h.done.includes(i) ? "ward" : "seal", x: x + 0.5, y: y + 0.7 }) })); if (h.st !== "shine") return [];
+      const f = clamp(h.t / 1.1, 0, 1) * L.length, out = [];
+      L.forEach(([x, y], i) => { const [u, v] = L[(i + 1) % L.length], n = Math.ceil(dist(x, y, u, v) * 2), k = clamp(f - i, 0, 1) * n; for (let j = 0; j < k; j++) { const q = Math.min(1, k - j), X = x + 0.5 + (u - x) * j / n, Y = y + 0.72 + (v - y) * j / n, X2 = X + (u - x) / n * q, Y2 = Y + (v - y) / n * q; out.push({ d: Math.min(Y, Y2) - 0.03, f: () => { const [a, c] = V.toBuf(X, Y), [e, g] = V.toBuf(X2, Y2), m = Math.max(1, Math.ceil(Math.hypot(e - a, g - c) / 1.5)), z = 7 + Math.sin(K.now * 5 + i * 2 + j) * 2; b.save(); const A0 = clamp((1.9 - h.t) / 0.5, 0, 1); for (let s = 0; s <= m; s++) { const px = Math.round((a + (e - a) * s / m) * 2) / 2, py = Math.round((c + (g - c) * s / m) * 2) / 2; b.globalAlpha = A0 * 0.28; b.fillStyle = "#7fd8ff"; b.fillRect(px - 0.75, py - z, 1.5, z); b.globalAlpha = A0; b.fillRect(px - 1, py - 1, 2, 2); b.fillStyle = "#ffffff"; b.fillRect(px - 0.5, py - 0.5, 1, 1); } b.restore(); } }); } });
+      return out;
+    },
   });
 })(typeof window !== "undefined" ? window : globalThis);

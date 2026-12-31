@@ -3718,6 +3718,9 @@
       p.health = 10; W.ppos = { ...put(5), f: 0 }; let a = wolf(7); for (let i = 0; i < 30; i++) G.updateAnimals(W, 0.05); t.check(p.health < 10, `들에서는 물린다 (체력 ${p.health.toFixed(1)})`);
       p.health = 10; W.ppos = { ...put(1), f: 0 }; a = wolf(6); let inT = 0, far = 0; for (let i = 0; i < 200; i++) { G.updateAnimals(W, 0.05); if (G.townAt(a.x, a.y)) inT++; far = Math.max(far, Math.hypot(a.x - W.ppos.x, a.y - W.ppos.y)); }
       t.check(!inT && p.health === 10 && a.state !== "chase" && far > 6, `마을에 들어서면 늑대는 마을로 들어오지 않고 물러난다 (${far.toFixed(1)}칸)`);
+      { const bs = M.buildings.filter((b) => b.town === p.town && b.kind === "house"), gap = (b) => Math.hypot(Math.max(b.x - a.x, 0, a.x - b.x - b.w), Math.max(b.y - a.y, 0, a.y - b.y - b.h)); let near = 99; a = wolf(4); W.ppos = { ...put(0), f: 0 };
+        for (let i = 0; i < 1600; i++) { G.updateAnimals(W, 0.05); G.animals.length = 1; if (i > 200) near = Math.min(near, ...bs.map(gap)); }
+        t.check(near > 1.9, `물러난 뒤에는 가장자리 집 벽에도 붙지 않는다 (가장 가까이 ${near.toFixed(1)}칸)`); }
       G.animals.length = 0;
     } },
     { id: "work", name: "일하는 몸짓: 일하는 시간에 일터 자리에 닿은 주민은 옆을 보고 일하는 중이 된다", run(t) {
@@ -5140,6 +5143,52 @@
       if (h) { const n = W.npcs[h.who], x0 = A.skillXp ? 0 : ((n.skills || {}).battle || {}).xp || 0, l0 = A.skillLv(n, "battle"); play((P, q, pr) => { if ((P.ph === "wind" && P.gap / P.win < 0.2) || (P.ph === "open" && P.t > 0.2)) { pr(true); pr(false); } }); t.check(!e.ws && h.st === "done" && h.good >= h.n && (A.skillLv(n, "battle") > l0 || (((n.skills || {}).battle || {}).xp || 0) > x0), `검술 지도: ${said} (${h.good}/${h.n * 2}, 수준 ${l0} → ${A.skillLv(n, "battle")})`); r = paid(h.who); t.check(fair(r, 5), `${r.said} (+${r.dp})`); }
       Play.stop(); Play.onDone = on;
     } },
+    { id: "handsteps", name: "여러 단계짜리 일도 마을에서 손으로: 순찰 추격 · 호위 · 기도 · 진료 · 볏단 · 날 갈기 · 등불 · 결계석 (검은 창은 물건을 만드는 일에만)", run(t) {
+      const W = t.w, p = t.p(), e = G.ext(W), on = Play.onDone; let said = "", D = W.day; W.weather = { kind: "맑음", until: W.day + 400 }; W.natWar = null; for (const m of e.missions) if (m.type === "levy") m.done = true;
+      const works = A.CONTENT.works.filter((x) => x.steps), black = works.filter((x) => !A.ranked(x) && G.planSteps(W, G.placeOf(p.town, "guild"), x).some((s) => s.mode === "game")); t.check(!black.length, `물건이 나오지 않는 일은 창을 열지 않는다 ${black.map((x) => x.id)}`);
+      { const bake = works.find((x) => A.ranked(x) && x.steps.some((s) => s.do === "craft")); t.check(G.planSteps(W, G.placeOf(p.town, "guild"), bake).some((s) => s.mode === "game"), `물건을 만드는 일은 그대로 창에서 한다 (${bake.name})`); }
+      const at = (x, y) => { W.ppos = { x, y }; }, tick = (n = 1) => { for (let i = 0; i < n; i++) { G.updateWalkers(W, 1 / 30); G.handTick(W, 1 / 30); Play.step(W, 1 / 30, null); if (G.fight) G.updateFight(W, 1 / 30); } };
+      const walk = (x, y, sp, stop, sec = 90) => { let path = [], n = 0; for (; n < sec * 30; n++) { if (stop && stop()) return true; if (Math.hypot(x - W.ppos.x, y - W.ppos.y) < 0.3) return true; if (!path.length || n % 60 === 0) { path = (G.findPath(W, W.ppos.x, W.ppos.y, Math.floor(x), Math.floor(y), 24000) || []).slice(); const nr = (c) => Math.hypot(c[0] + 0.5 - W.ppos.x, c[1] + 0.5 - W.ppos.y); while (path.length > 1 && nr(path[0]) < 1 && nr(path[1]) < 1.5) path.shift(); if (Math.hypot(x - W.ppos.x, y - W.ppos.y) < 1.6) path = []; } const q = path[0] || [x - 0.5, y - 0.5], dx = q[0] + 0.5 - W.ppos.x, dy = q[1] + 0.5 - W.ppos.y, d = Math.hypot(dx, dy) || 1, s = Math.min(d, sp / 30); W.ppos.x += dx / d * s; W.ppos.y += dy / d * s; if (d < 0.35) path.shift(); tick(); } return false; };
+      const begin = (wid, job, clock = 240, town = p.town) => { Play.stop(); e.ws = null; e.handDay = null; said = ""; p.town = town; A.setJob(p, job); Object.assign(p, { energy: 100, health: 10, hunger: 0, outside: true }); W.clock = clock; const q = G.placeOf(town, A.JOBS[job].workplace), wk = A.worksOf(job).find((x) => x.id === wid); if (!q || !wk) return `자리나 일이 없다 ${wid}`; at(q.x + 0.5, q.y + 1.5); G.updateWalkers(W, 0.05); G.updateWalkers(W, 0.05); const no = G.workNone(W, q, wk); if (no) return no; const r = G.startWs(W, q, wk); return e.ws ? "" : r.text; };
+      Play.onDone = (z) => (said = z.text);
+      const spot = () => G.handSpots(W).find((z) => !z.any), go = () => { const q = spot(); if (!q) return null; const [x, y] = q.stand || [q.x - 1, q.y]; at(x, y); if (!q.r) { const k = q.npc !== undefined && G.walkers.get(q.npc); if (k) { k.inside = false; k.path = []; } return null; } const z = q.run(false); if (z && z.text) said = z.text; return q; };
+      const play = (f, n = 6000) => { const i0 = e.ws && e.ws.i; for (let i = 0; i < n && e.ws && e.ws.i === i0; i++) { p.energy = 100; const P = Play.now; if (!P) { if (i % 6 === 0) go(); } else f(P, e.ws.h, (d) => { if (!!P.hold !== d) Play.press(W, d); }); tick(); } }, talkTo = () => { const s = G.wsNow(W); if (s && s.do === "talk") G.wsDo(W, s, s.who); };
+      /* 잘하는 손 (만들기와 같은 손일) */
+      const hand = (P, h, press) => { const z = P.z, k = P.s && P.s.kind; if (P.ph === "walk" || P.ph === "rest") return; if (k === "bind") { if (P.ph === "pull") { if (z.len >= z.W - 0.5) press(false); } else { press(false); press(true); } } else if (k === "line") { if (P.ph === "stand") { press(false); press(true); } else press(z.y > (z.want || 10)); } else if (k === "hone") { const i = Math.floor(z.x); press(z.c[i] > 0 || z.c[i + z.d] > 0); } else press(z.v + z.u * 0.5 < (z.c || 0.6)); };
+      const bring = (id) => { const k = G.walkers.get(id); if (k) Object.assign(k, { x: W.ppos.x + 1, y: W.ppos.y, inside: false, bd: undefined, path: [], goal: null }); };
+      // 1. 순찰: 세 곳을 돌면 훔친 사람의 발자국이 이어지고, 다가가면 달아나고, 뒤쫓아 붙잡는다
+      const town = p.town; W.day += 30; let no = "", th = null; for (const n of W.residents(town)) if (n !== p && n.jail > 0) n.jail = 0; { const g = G.placeOf(town, "guild"); W.clock = 600; at(g.x + 0.5, g.y + 1.5); tick(3); }
+      th = W.residents(town, true).find((n) => n !== p && A.isAdult(n) && !n.trip && !n.at_war && G.walkers.get(n.id)); W.record("theft_unknown", "누군가 장터에서 물건을 훔쳤다", { town, secret: th.id, imp: 2 });
+      no = begin("patrol", "guard", 600, town); t.check(!no && G.wsNow(W).do === "visit", `순찰을 시작한다 ${no}`);
+      if (!no) { for (const s of G.wsNow(W).spots.slice()) { at(s.x, s.y); G.stepWs(W); } const s = G.wsNow(W), h = e.ws && e.ws.h, k = G.walkers.get(th.id);
+        if (!s || !s.play) t.note(`숨을 데가 없다: ${said}`); else { t.check(s.play === "step:chase" && h.who === th.id && h.pts.length > 8 && !G.wsTakeGame(W), `세 곳을 돌면 발자국이 이어진다 (${h.pts.length}칸, ${th.name})`); t.check(!!G.wsGoal(W), "화살표가 첫 발자국을 가리킨다");
+          walk(h.den[0] + 0.5, h.den[1] + 0.5, 4.2, () => h.st === "run"); t.check(h.st === "run" && h.got > 0, `다가가면 달아난다 (발자국 ${h.got}/${h.pts.length})`); const j0 = p.fame; let q = null, n = 0;
+          for (; n < 1000 && e.ws; n++) { q = spot(); if (q && Math.hypot(q.x - W.ppos.x, q.y - W.ppos.y) < q.r) { q.run(); break; } if (k) walk(k.x, k.y, 6, () => Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y) < 1.2 || !e.ws, 0.4); }
+          t.check(!e.ws && th.jail > 0 && p.fame >= j0 + 2, `뒤쫓아 붙잡으면 제 발로 감옥에 간다 (${h.t.toFixed(1)}초, ${th.name} ${th.jail}일)`); } }
+      // 놓치면 순찰만 끝난다
+      { const th2 = W.residents(town, true).find((n) => n !== p && n !== th && A.isAdult(n) && !n.trip && !n.at_war && !(n.jail > 0) && G.walkers.get(n.id)); if (th2) { W.day += 30; th.jail = 0; W.record("theft_unknown", "누군가 장터에서 물건을 훔쳤다", { town, secret: th2.id, imp: 2 }); no = begin("patrol", "guard", 600, town); if (!no) { for (const s of G.wsNow(W).spots.slice()) { at(s.x, s.y); G.stepWs(W); } const h = e.ws && e.ws.h; if (h && h.den) { walk(h.den[0] + 0.5, h.den[1] + 0.5, 4.2, () => h.st === "run"); const n0 = (e.tally.wk || {}).patrol || 0; for (let i = 0; i < 1200 && e.ws; i++) tick(); t.check(!e.ws && !(th2.jail > 0) && (e.tally.wk || {}).patrol === n0 + 1, "가만히 서 있으면 놓치고, 순찰은 끝난다"); } } } }
+      // 2. 호위: 손님이 뒤따라오고, 고갯길에서 직접 값을 받고, 손님은 남은 길을 걸어간다
+      for (const amb of [false, true]) { no = ""; for (const id of Object.keys(W.towns)) { if (W.towns[id].fallen) continue; for (const n of W.residents(id)) if (n !== p) n.gold = Math.max(n.gold || 0, 30); no = begin("escort", "mercenary", 240, id); if (!no) break; } if (no) { t.note(`호위: ${no}`); break; }
+        const h = e.ws.h, n = W.npcs[h.who]; t.check(h.st === "meet" && A.locOf(n) === p.town && e.ws.client === n.id, `호위: 이 마을에 있는 ${n.name}의 부탁 (${W.towns[h.to].name} 쪽 ${h.D}칸)`); h.amb = amb ? 0.4 : null; bring(h.who); for (let i = 0; i < 40 && h.st === "meet"; i++) { tick(6); go(); } t.check(h.st === "go", "만나서 함께 나선다"); const g0 = p.gold;
+        let far = 0, fought = false; const okw = walk(h.x + 0.5, h.y + 0.5, 4.2, () => { const k = G.walkers.get(h.who); if (k) far = Math.max(far, Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y)); if (h.st === "fight" && G.fight && !G.fight.done) { fought = true; for (const f of G.fight.foes) f.hp = 0; G.endFight(W, "won"); } return !e.ws; }, 60);
+        for (let i = 0; i < 200 && e.ws; i++) { walk(h.x + 0.5, h.y + 0.5, 4.2, () => !e.ws, 0.2); tick(4); } t.check(!e.ws && (amb || far < 9), `손님이 끝까지 뒤따라왔다 (가장 멀 때 ${far.toFixed(1)}칸, ${h.st})`); if (amb) t.check(fought && h.q >= 0.5, `길목에서 산적과 직접 싸웠다 (${h.q})`);
+        t.check(p.gold > g0 && !e.missions.some((m) => m.ready && !m.done && m.wid === "escort"), `그 자리에서 값을 받았다 (+${(p.gold - g0).toFixed(1)})`); t.check(!!n.trip, `${n.name}은(는) 남은 길을 걸어간다`); Play.stop(); }
+      // 3. 기도: 바람이 불면 손으로 가린다
+      for (const good of [true, false]) { no = ""; for (const id of Object.keys(W.towns)) { no = W.towns[id].fallen ? "없다" : begin("bless", "priest", 240, id); if (!no) break; } if (no) { t.note(`기도: ${no}`); break; } const who = e.ws.client ?? G.wsNow(W).who; talkTo(); const h = e.ws && e.ws.h, s = G.wsNow(W); t.check(s && s.play === "step:pray" && h.who === who, "이야기를 듣고 나면 곁에서 기도한다"); if (!h) break; const sco = e.ws.scores; play((P, q, press) => press(!!(good && P.wind && P.wind.t > 0.4 && P.ph !== "out"))); t.check(!e.ws && (good ? sco[s.i] > 0.8 && !h.outs : h.outs > 0 && sco[s.i] < 0.75), `${good ? "가리면 꺼지지 않는다" : "내버려 두면 꺼진다"} (점수 ${(sco[s.i] || 0).toFixed(2)}, 꺼짐 ${h.outs}, ${h.t.toFixed(0)}초)`); }
+      // 4. 진료: 움찔하는 데를 짚는다
+      { const sick = W.residents(p.town, true).find((n) => n !== p && A.isAdult(n) && !n.trip); if (sick) { sick.ill = null; sick.health = 3; } G.give(W, "potion", 3); no = ""; for (const id of [p.town, ...Object.keys(W.towns)]) { no = W.towns[id].fallen ? "없다" : begin("treat", "doctor", 240, id); if (!no) break; } if (no) t.note(`진료: ${no}`); else { talkTo(); const h = e.ws.h, s = G.wsNow(W), sco = e.ws.scores; t.check(s.play === "step:exam" && h.who !== null, "환자 몸을 살핀다"); play((P, q, press) => { if (P.ph === "scan" && Math.abs(P.y - q.at[q.i]) < 0.05) { Play.press(W, true); Play.press(W, false); } }); t.check(sco[s.i] > 0.85 && e.ws && G.wsNow(W).do === "give", `세 군데를 짚고 약을 건넨다 (${(sco[s.i] || 0).toFixed(2)})`); G.wsCancel(W); } }
+      // 5. 밭일: 볏단 묶기 · 날 갈기
+      { const ws0 = { 가을: "field_reap", 겨울: "field_prep" }; for (const [sn, wid] of Object.entries(ws0)) { W.day = Math.floor(W.day / A.DPY) * A.DPY + A.SEASONS.indexOf(sn) * A.DPS + 6; const wk = A.worksOf("farmer").find((x) => x.id === wid); no = ""; for (const id of Object.keys(W.towns)) { no = W.towns[id].fallen ? "없다" : begin(wid, "farmer", 240, id); if (!no) break; } if (no) { t.note(`${wid}: ${no}`); continue; } if (sn === "겨울") e.wear = A.TOOL_LIFE; const q0 = G.wsNow(W); if (q0.tiles) for (const tl of q0.tiles.slice()) if (G.wsNow(W) === q0) G.wsDo(W, q0, tl); const s = G.wsNow(W), sco = e.ws && e.ws.scores; t.check(s && s.play === "step:make", `${wk.name}: ${s && s.name}은(는) 그 자리에서 한다`); if (!s || !s.play) continue; play(hand); t.check(!e.ws && sco[s.i] > 0.6, `${s.name} (${(sco[s.i] || 0).toFixed(2)}) ${said}`); if (sn === "겨울") t.check(!(e.wear > 0), "내 연장도 함께 벼렸다"); } }
+      // 6. 마법사: 집 앞에 등불을 달고, 집 둘레에 결계석을 세운다. 둘 다 그대로 남는다
+      for (const [wid, k, n] of [["mage_lamp", "lamp", 1], ["mage_ward", "ward", 2]]) { e.placed = []; no = ""; for (const id of Object.keys(W.towns)) { no = W.towns[id].fallen ? "없다" : begin(wid, "mage", 240, id); if (!no) break; } if (no) { t.note(`${wid}: ${no}`); continue; } const sco = e.ws.scores, client = e.ws.client; play(hand); const s = G.wsNow(W); t.check(s && s.i === 1 && sco[0] > 0.5, `마력을 모았다 (${(sco[0] || 0).toFixed(2)})`); if (!s) continue; const goal = G.wsGoal(W), hb = G.MAP.buildings.find((b) => W.npcs[client].house === `house:${b.town}:${b.hid}`); t.check(goal && hb && Math.hypot(goal.x - hb.x - hb.w / 2, goal.y - hb.y - hb.h / 2) < 5, "맡긴 사람의 집으로 간다");
+        play((P, h, press) => (P.X.word === "마력 넣기" ? press(P.ph === "raise" ? P.pw < P.c0 : P.ph === "stand") : hand(P, h, press))); t.check(!e.ws && (e.placed || []).filter((q) => q.k === k).length >= n && sco[1] > 0.6, `${wid === "mage_lamp" ? "등불" : "결계석"} ${(e.placed || []).length}개가 남았다 (${(sco[1] || 0).toFixed(2)}) ${said}`); }
+      // 7. 새로 생긴 직업도 창을 열지 않는다
+      { const bad = []; for (const d of ["nature", "craft", "art", "heat", "care", "language", "social", "knowledge", "magic", "body"]) { const { work } = A.makeJobDef(W, { id: "t_hs_" + d, name: "시험", noun: "시험", domain: [d] }); if (!A.ranked(work) && G.planSteps(W, G.placeOf(p.town, "guild"), work).some((s) => s.mode === "game")) bad.push(d); } t.check(!bad.length, `새로 생긴 직업의 손맛도 그 자리에서 한다 ${bad}`); }
+      // 8. 그만두면 받은 것을 돌려주고 끝난다. 예전 저장에서 열려 있던 단계는 정리된다
+      no = begin("bless", "priest", 240, p.town); if (!no) { talkTo(); if (e.ws && e.ws.h) { go(); tick(3); const z = G.wsCancel(W); t.check(!e.ws && !Play.now && /그만두/.test(z.text), z.text); } }
+      { e.ws = { wid: "patrol", job: "guard", name: "순찰 돌기", town: p.town, place: "guild", x: 1, y: 1, i: 1, steps: [{ i: 0, do: "visit", mode: "world" }, { i: 1, do: "search", mode: "world", spots: [], tried: [], hid: 0 }], scores: [1], given: {}, used: {}, lent: {}, day: W.day }; G.setup(W); t.check(!G.ext(W).ws, "예전 저장의 수색 단계는 접는다"); }
+      Play.stop(); Play.onDone = on; W.day = Math.max(D, W.day);
+    } },
     { id: "making", name: "손으로 만들기: 여섯 가지 손일 · 하다 만 것 이어 하기 · 익숙해지면 짧아지기 · 태우기 · 일터 설비 · 물약", run(t) {
       const W = t.w, p = t.p(), e = G.ext(W), inn = G.MAP.buildings.find((b) => b.town === t.town() && b.kind === "inn"), on = Play.onDone, kinds = new Set(); let said = ""; Play.onDone = (r) => (said = r.text); W.weather = { kind: "맑음", until: W.day + 9 };
       for (const k of ["weaving", "woodwork", "herbal", "medicine", "farming_tools", "baking"]) A.learn(p, k);
@@ -5801,33 +5850,21 @@
       const sr = G.doBuilding(W, gp, "wk:patrol");
       const vs = G.wsNow(W);
       t.check(!!sr.round && !!e.ws && vs && vs.do === "visit" && vs.spots.length === 3 && !!G.wsGoal(W), `순찰 시작: ${sr.text}`);
-      t.check(!/가리기|제압/.test(G.wsHud(W)), `일어날지 모르는 단계는 미리 보이지 않는다: ${G.wsHud(W)}`);
-      { const q = G.workNow(W); t.check(q && q.name === e.ws.name && q.now.includes(vs.spots[0].label) && q.list.some((z) => z.on && z.n === "0/3") && !q.list.some((z) => /가리기|제압/.test(z.t)), `미션 창: ${q && q.name} · ${q && q.now}`); }
+      t.check(!/추격/.test(G.wsHud(W)), `일어날지 모르는 단계는 미리 보이지 않는다: ${G.wsHud(W)}`);
+      { const q = G.workNow(W); t.check(q && q.name === e.ws.name && q.now.includes(vs.spots[0].label) && q.list.some((z) => z.on && z.n === "0/3") && !q.list.some((z) => /추격/.test(z.t) && !z.hide), `미션 창: ${q && q.name} · ${q && q.now}`); }
       t.check(G.buildingMenu(W, gp).some((v) => v.id === "ws:cancel"), "순찰 중엔 그만두기 선택지가 열린다");
       for (const sp of vs.spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
-      /* 숨은 곳 뒤지기: 숨을 만한 곳 넷 가운데 한 곳에 실제로 숨어 있다. 헛짚으면 발자국이 숨은 쪽을 가리킨다 */
-      const se = G.wsNow(W), dig = (k) => { W.ppos.x = se.spots[k].x; W.ppos.y = se.spots[k].y; const a = G.wsHere(W, Math.floor(W.ppos.x), Math.floor(W.ppos.y), null); return a ? a.run() : null; };
-      t.check(se && se.do === "search" && se.spots.length >= 2 && !G.wsTakeGame(W) && /수색/.test(G.wsHud(W)), `세 곳을 돌면 숨은 곳 뒤지기 (${se && se.spots.map((q) => q.label).join(", ")})`);
-      const wrong = se.spots.findIndex((q, k) => k !== se.hid), wr = dig(wrong);
-      t.check(/없다\. 발자국이 [동서남북]쪽/.test((wr && wr.text) || "") && G.wsNow(W) === se, `헛짚으면 발자국: ${wr && wr.text}`);
-      const n0 = (e.tally && e.tally.night) || 0, p0 = (e.tally && e.tally.wk && e.tally.wk.patrol) || 0;
-      dig(se.hid);
-      const rd2 = G.wsTakeGame(W);
-      t.check(!!rd2 && rd2.wk.steps.length === 1 && rd2.wk.steps[0].tool === "react", "잘 찾아내면 제압하기가 이어진다");
-      G.wsGameDone(W, [0.9]);
-      t.check((e.tally.wk.patrol || 0) === p0 + 1 && (e.tally.night || 0) === n0 + 1 && !e.ws, "순찰 마무리로 순찰 횟수와 밤 순찰이 함께 오른다");
-      t.check(thief.jail > 0 && G.thiefAtLarge(W, gp.town) !== thief, `제압하면 그 도둑이 갇힌다 (${thief.name}, 옥살이 ${thief.jail}일)`);
+      /* 추격은 handsteps에서 끝까지 해 본다. 여기서는 순찰이 이어지고 끝나는 짜임만 본다 */
+      const se = G.wsNow(W), n0 = (e.tally && e.tally.night) || 0, p0 = (e.tally && e.tally.wk && e.tally.wk.patrol) || 0;
+      t.check(!se || (se.play === "step:chase" && !G.wsTakeGame(W) && /추격/.test(G.wsHud(W))), `세 곳을 돌면 도둑의 발자국을 쫓는다: ${G.wsHud(W)}`);
+      if (se) { G.nabThief(W, thief); G.stepDone(W, 0.9); }
+      t.check(!se || ((e.tally.wk.patrol || 0) === p0 + 1 && (e.tally.night || 0) === n0 + 1 && !e.ws), "순찰 마무리로 순찰 횟수와 밤 순찰이 함께 오른다");
+      t.check(!se || (thief.jail > 0 && G.thiefAtLarge(W, gp.town) !== thief), `붙잡으면 그 도둑이 갇힌다 (${thief.name}, 옥살이 ${thief.jail}일)`);
       // 조용한 순찰: 훔친 사람이 없으면 세 곳만 돌고 끝, 명성 · 기록 없음 (그새 다른 주민이 훔쳤을 수 있으니 다 가둬 두고 본다)
       for (let o, k = 0; (o = G.thiefAtLarge(W, gp.town)) && k < 50; k++) o.jail = 5;
       p.energy = 100; t.standAt(gp.x, gp.y); G.doBuilding(W, gp, "wk:patrol");
       const f0 = p.fame; for (const sp of G.wsNow(W).spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
-      t.check(!e.ws && p.fame === f0 && (e.tally.wk.patrol || 0) === p0 + 2, `조용한 순찰은 세 곳을 돌면 끝난다 (명성 ${f0} → ${p.fame})`);
-      // 놓친 순찰: 살피기를 못 하면 제압하기 없이 끝
-      const thief2 = plantThief(); p.energy = 100; t.standAt(gp.x, gp.y); G.doBuilding(W, gp, "wk:patrol");
-      for (const sp of G.wsNow(W).spots.slice()) { W.ppos.x = sp.x; W.ppos.y = sp.y; G.stepWs(W); }
-      const se2 = G.wsNow(W), dig2 = (k) => { W.ppos.x = se2.spots[k].x; W.ppos.y = se2.spots[k].y; const a = G.wsHere(W, Math.floor(W.ppos.x), Math.floor(W.ppos.y), null); if (a) a.run(); };
-      se2.spots.forEach((q, k) => { if (k !== se2.hid) dig2(k); }); dig2(se2.hid);
-      t.check(se2.spots.length < 4 || (!e.ws && (e.tally.wk.patrol || 0) === p0 + 3 && G.thiefAtLarge(W, gp.town) === thief2), "다 헛짚고 마지막에 찾으면 도둑이 눈치채 달아나고 순찰이 끝난다");
+      t.check(!e.ws && p.fame === f0 && (e.tally.wk.patrol || 0) === p0 + (se ? 2 : 1), `조용한 순찰은 세 곳을 돌면 끝난다 (명성 ${f0} → ${p.fame})`);
       // 3. 새 직업(makeJobDef): 분야별 자연스러운 순서 + 몸 분야는 현장 돌기(route) + 첫 걸음 자동 생성
       const kHeat = { id: "t_kiln", name: "가마 굽기", noun: "가마", domain: ["heat"], makes: { needs: { stone: 2 }, gives: { basket: 1 } } };
       const kBody = { id: "t_watch", name: "성벽 살피기", noun: "성벽", domain: ["body"] };
