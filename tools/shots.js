@@ -28,8 +28,8 @@ async function start(p) {
     else if (await p.locator('#win .opt').count()) await c('#win .opt >> nth=0');
     await p.waitForTimeout(1200);
   }
-  await p.waitForTimeout(1500);
-  for (let k = 0; k < 10 && !(await p.evaluate(() => document.querySelector('#talk').hidden)); k++) { await p.click('#talk .tpanel', { timeout: 2000 }).catch(() => {}); await p.waitForTimeout(350); }
+  await p.waitForSelector('#talk .tsay', { timeout: 12000 }).catch(() => {});   // 촌장이 다가와 첫 일을 말한다
+  for (let k = 0; k < 14 && !(await p.evaluate(() => document.querySelector('#talk').hidden)); k++) { await p.waitForTimeout(550); await p.click(await p.locator('#talk .opt').count() ? '#talk .opt >> nth=0' : '#talk .tpanel', { timeout: 2000 }).catch(() => {}); }
 }
 /** 화면 밖으로 나간 것, 서로 겹치는 HUD, 가로 스크롤 */
 const LAYOUT = () => {

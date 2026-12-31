@@ -41,9 +41,11 @@ def born(p):
                 else: p.locator(sel).first.click()
                 break
         p.wait_for_timeout(250)
+    try: p.wait_for_selector('#talk .tsay', timeout=8000); p.first = p.locator('#talk .tsay').inner_text()   # 촌장이 다가와 첫 일을 말한다
+    except Exception: p.first = ''
     for _ in range(20):
         if p.evaluate("document.querySelector('#talk').hidden"): break
-        p.locator('#talk .tpanel').click(); p.wait_for_timeout(150)
+        o = p.locator('#talk .opt'); p.wait_for_timeout(550); (o.first if o.count() else p.locator('#talk .tpanel')).click()
 with sync_playwright() as pw:
     b = getattr(pw, os.environ.get('BROWSER', 'chromium')).launch()
     try:
@@ -51,9 +53,10 @@ with sync_playwright() as pw:
         p = tab(cx, errs)
         p.evaluate("() => { const f = Asteria.freshWorld; Asteria.freshWorld = (...a) => { const b = document.querySelector('.tbtn:disabled'); window.__btn = b && getComputedStyle(b).borderImageSource; return f(...a); }; }")
         born(p); check('새 게임으로 태어난다', p.evaluate('!!asteriaWorld().player'))
+        check('첫 일은 글 상자가 아니라 대화로 듣는다', '첫 일부터' in p.first and p.evaluate("document.querySelector('#tell').hidden && document.querySelector('#talk').hidden"), p.first)
         check('세계를 빚는 동안 단추 배경이 남는다', '/btn.png' in (p.evaluate('window.__btn') or ''), str(p.evaluate('window.__btn')))   # 밝은 그림을 그때 받으면 화면이 멈춘 동안 배경이 빈다
         a = p.evaluate('[asteriaWorld().ppos.x, asteriaWorld().ppos.y]')
-        for x, y in ((760, 400), (520, 400), (640, 520), (640, 280)): p.mouse.click(x, y, button='right'); p.wait_for_timeout(500)
+        for x, y in ((520, 400), (640, 520), (640, 280), (760, 400)): p.mouse.click(x, y, button='right'); p.wait_for_timeout(500)
         check('오른쪽 클릭으로 걷는다', p.evaluate(f'Math.hypot(asteriaWorld().ppos.x - {a[0]}, asteriaWorld().ppos.y - {a[1]}) > 0.3'))
         # 떠나는 길마다: 방금 번 돈이 남아 있나
         for i, (way, go) in enumerate((('탭 닫기', lambda q: q.close()), ('새로 고침', lambda q: q.reload()), ('다른 주소로 가기', lambda q: q.goto('about:blank')))):

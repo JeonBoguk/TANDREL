@@ -2867,7 +2867,7 @@
   /** 졸음이 몰려오는 때: 여느 사람은 자정. 타고난 잠에 따라 이르거나 늦고, 그날 눈을 붙인 만큼 미뤄진다 */
   const tiredAt = (w) => { const p = w.player, N = p && ext(w).nap; return p ? clamp(1080 + A.owl(p) * 60 + (N && N.day === w.day ? N.h * 60 : 0), 1000, 1440) : 1080; };
   const afterMidnight = (w) => w.clock >= tiredAt(w);
-  /** kind: 알림 모양(U4, docs/UI_U4_NOTICE.md). "mail:색" 봉투 · "life" 삶을 바꾸는 일 · "tell" 선배가 일러 주는 다음 할 일(화면 아래 한 줄) · 없으면 머리 위 생각 거품 */
+  /** kind: 알림 모양(U4, docs/UI_U4_NOTICE.md). "mail:색" 봉투 · "life" 삶을 바꾸는 일 · 없으면 머리 위 생각 거품 */
   function log(w, text, tone, kind) { w.todayLog.push({ t: clockText(w), d: w.day, text, tone }); if (w.todayLog.length > 80) w.todayLog.shift(); G.onLog && G.onLog(text, tone, kind); }
 
   /** 자리마다 한 사람: 비었으면 그 마을 어른 가운데 지금 일보다 그 일이 가장 맞는 사람이 이어받고 한 해는 해 본다 (docs/ECONOMY.md 14-1).

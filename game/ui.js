@@ -1521,7 +1521,7 @@ function moreMarks() {
 }
 let tellT = 0;
 function hideTell() { tellT = 0; $("#tell").hidden = true; }
-function tellLine(text) {   /* 선배·촌장이 일러 주는 다음 할 일: 화면 아래 한 줄로 9초. 지난 말은 수첩 '편지'에 남는다 */
+function tellLine(text) {   /* 약속 시간 알림: 화면 아래 한 줄로 9초. 미션이나 남의 말은 여기 띄우지 않는다 (사람이 와서 대화로 한다) */
   const b = $("#tell"); b.textContent = text; b.hidden = false; tellT = 9;
   post({ t: text, seal: "gold", read: true });
 }
@@ -2686,7 +2686,7 @@ function birth(opts) {
     if (opts.look) { W.player.gender = opts.gender; W.player.look = { ...(W.player.look || {}), ...opts.look }; W.player.look.sig = lookSig(W.player.look); }   /* 거울에서 고른 생김새 */
     else if (opts.gender) { W.player.gender = opts.gender; const L = W.player.look || {}; const pool = opts.gender === "여자" ? ["long", "pony", "bun", "bob"] : opts.gender === "남자" ? ["short", "spiky", "curly"] : null; if (pool && !pool.includes(L.style)) W.player.look = { ...L, style: pool[Math.floor(Math.random() * pool.length)] }; } // 부를 말에 따라 머리 모양
     view.cam = { x: W.ppos.x, y: W.ppos.y }; speed = settings.speed; obsRun = false; hotSig = ""; $("#bl").dataset.pid = ""; bornMode = null; waitKid = null;
-    S.takeOrigin(W, opts.origin); S.welcomePaper(W); { const m = S.beginStory(W), st = m && S.stepOf(W, m), c = m && W.npcs[m.mentor]; if (st && st.say && c) tellLine(`${c.name}: “${S.voice(c, `첫 일은요, ${st.say}`)}”`); } // 직업마다 첫 걸음 이야기 (길 안내가 켜진다)
+    S.takeOrigin(W, opts.origin); S.welcomePaper(W); S.firstWord(W, S.beginStory(W));   /* 첫 일은 촌장이 다가와 대화로 말한다 (길 안내가 켜진다) */
     autosave(); closeWin(); renderCards();   /* 조작은 왼쪽 위 조작 카드가 알려 준다 (docs/UI_TUTORIAL.md) */
   }
 /* 새 삶: 직업을 고르는 서류 대신, 고른 마을의 촌장과 마주 앉는다. 촌장이 이름·겨레·부를 말·잘하는 일을 묻고,
@@ -2916,7 +2916,7 @@ G.onLog = (text, tone, kind) => {   /* 엔진이 붙인 kind로 모양을 고른
   if (tone === "quiet" || !text) return;
   if (!kind && sayNear(text)) return;   /* 가까이 있는 사람의 짧은 말은 머리 위 말풍선 */
   if (kind && kind.startsWith("remind")) { if (settings.remind === 0) return; G.ext(W).nav = +kind.split(":")[1]; sfx("bell"); tellLine(text); return; }   /* 약속 30분 전: 아래 한 줄 + 종소리, 길 안내를 약속으로 */
-  if (kind === "life") lifeFromLog(text, tone); else if (kind === "tell") tellLine(text); else if (kind && kind.startsWith("mail")) post({ t: text, seal: kind.split(":")[1] || "blue" }); else toast(text, tone);
+  if (kind === "life") lifeFromLog(text, tone); else if (kind && kind.startsWith("mail")) post({ t: text, seal: kind.split(":")[1] || "blue" }); else toast(text, tone);
 };
 G.onPlace = (name) => placeBand(name);
 G.onGain = (id) => { Sound.play("pickup"); flyIcon(id); };
@@ -2945,7 +2945,7 @@ S.onEpisode = () => {   /* 대기 중인 요청: 빨간 봉투. 가족의 부고
   if (ep.kind === "mourning" && S.familyList(W, W.player).some((f) => f.x.id === ep.who)) lifeCard({ who: ep.who, title: ep.text, sub: ep.title, ep: ep.id });
   else post({ seal: "red", ep: ep.id, who: ep.who, title: ep.title });
 };
-S.onMission = (m) => { renderQuests(); const q = m && (m.tell || m.ready || m.type === "arc") && $("#questBody .q"); if (q) { q.classList.add("fresh"); Sound.play("good"); } };   /* 한 단계를 마치면 글로 알리지 않고 미션 줄이 반짝인다 */
+S.onMission = (m) => { renderQuests(); const q = m && (m.tell || m.ready || m.type === "arc" || m.type === "dream") && $("#questBody .q"); if (q) { q.classList.add("fresh"); Sound.play("good"); } };   /* 한 단계를 마치면 글로 알리지 않고 미션 줄이 반짝인다 */
 
 window.asteriaWorld = () => W; // 디버그·모드용: 지금 세계
 window.asteriaView = () => view; // 디버그: 화면 (peek = {x,y}로 카메라만 옮겨 보기)

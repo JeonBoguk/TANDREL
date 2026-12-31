@@ -3287,6 +3287,29 @@
       t.check(logs.some(([x]) => x.includes("굶주려 몸이 상하고")), "굶주려 몸이 상하면 알린다");
       p.gold = g0; p.hunger = h0; p.health = hp0; G.onLog = L0;
     } },
+    { id: "firstword", name: "첫 일 · 저녁 약속 · 징집령은 글로 뜨지 않고 사람이 다가와 대화로 말한다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), logs = [], L0 = G.onLog, K0 = S.onOpenTalk; let s = null;
+      const walk = (n) => { const k = G.walkers.get(n.id), f = k && k.seek; if (f) { k.seek = null; f(); } return !!f; };
+      G.onLog = (x, tone, kind) => logs.push([x, tone, kind]); S.onOpenTalk = (id, op) => { s = S.talk(W, id, op); };
+      try {
+        e.missions = e.missions.filter((m) => !["story", "appt"].includes(m.type)); W.appts = []; W.clock = 2; p.job = "hand"; const [cx, cy] = G.TOWN_POS[p.town]; W.ppos = { x: cx + 0.5, y: cy + 1.5 }; p.outside = true;
+        const m = plain(S.beginStory(W)), n = W.npcs[m.mentor]; S.firstWord(W, m); if (!n) { t.note("촌장이 없다"); return; }
+        const k = G.walkers.get(n.id); t.check(m.tell === "begin" && k && dist(k.x, k.y, W.ppos.x, W.ppos.y) < 4 && !logs.some(([, tone, kd]) => tone !== "quiet" && kd), "촌장이 곁에서 다가오고, 상자나 편지는 뜨지 않는다");
+        t.check(walk(n) && s && s.lines.some((l) => /첫 일부터/.test(l.text)) && !m.tell, `첫 일을 말로 듣는다: ${s && s.lines.map((l) => l.text).join(" / ").slice(0, 90)}`);
+        const o = s.options.find((q) => q.label.startsWith("좋아요")); t.check(!!o && !e.missions.some((x) => x.type === "appt"), "저녁 약속은 물어보고 정한다"); if (o) o.go();
+        const am = e.missions.find((x) => x.type === "appt" && x.to === n.id); t.check(am && am.welcome && s.over, "좋다고 하면 약속이 생기고 이야기가 끝난다"); S.endTalk(W, s);
+        /* 자리를 놓쳤으면 찾아가 듣는다 */
+        m.tell = "begin"; m.dine = false; const o2 = S.findOpt(S.talk(W, n.id), (x) => x.label.startsWith("무엇부터")); t.check(!!o2 && /이야기 듣기/.test(S.missionTitle(W, m)), "못 들었으면 미션 칸이 찾아가라고 한다"); if (o2) o2.go(); t.check(!m.tell, "찾아가 말을 걸면 듣는다");
+        /* 징집령 */
+        W.war.active = false; W.natWar = null; e.levied = {}; const my = W.towns[p.home].nation, other = A.liveNations(W).find((x) => x !== my); if (other) A.declareNatWar(W, other, my) || A.declareNatWar(W, my, other);
+        const h = S.herald(W, p.town); if (!W.natWar || !h) { t.note("싸울 나라가 없다"); return; }
+        p.job = "mage"; p.tower = null; W.clock = 300; h.ill = null; G.walkers.set(h.id, { x: cx + 3, y: cy + 3, inside: false, town: p.town, path: [] }); logs.length = 0; s = null; e.levyCall = null; S.levyTick(W);
+        t.check(!e.missions.some((x) => x.type === "levy" && !x.done) && walk(h) && s && s.lines.some((l) => /소집령|징집령/.test(l.text)), `촌장이 와서 전한다: ${s && s.lines.map((l) => l.text).join(" / ")}`);
+        t.check(e.missions.some((x) => x.type === "levy" && !x.done) && !logs.some(([, , kd]) => kd === "mail:red"), "들으면 미션이 생긴다");
+        e.missions = e.missions.filter((x) => x.type !== "levy"); e.levied = {}; e.levyCall = { war: W.natWar.since, at: W.day * 1440 + W.clock - 200 }; S.levyTick(W);
+        t.check(e.missions.some((x) => x.type === "levy") && logs.some(([, , kd]) => kd === "mail:red"), "끝내 만나지 못하면 징집령이 편지로 온다");
+      } finally { G.onLog = L0; S.onOpenTalk = K0; W.natWar = null; }
+    } },
     { id: "tutorial", name: "초반 안내: 선배의 말은 팝업이 아니라 찾아가 말을 걸어 듣는다 (마친 단계도 알려야 품삯 · 다음 할 일)", run(t) {
       const W = t.w; const logs = []; const L0 = G.onLog; G.onLog = (x, tone, kind) => logs.push([x, tone, kind]);
       try {
@@ -5022,29 +5045,35 @@
     { id: "chores", name: "농부의 기다림: 순무가 자라는 동안 아침마다 짧은 일 (감자 더 심기 → 이웃 밭 잡초 뽑기 → 산딸기 따다 주기)", run(t) {
       const W = t.w, p = t.p(), e = t.e();
       e.missions = []; e.chore = null; p.job = "farmer"; const m = plain(S.beginStory(W)); m.step = 2;
-      const morning = () => { W.clock = (8 - 6) * 60; };
-      morning(); S.farmChores(W);
+      const morning = () => { W.clock = (8 - 6) * 60; }, logs = [], L0 = G.onLog; G.onLog = (x, tone, kind) => logs.push(kind);
+      const [hx, hy] = G.TOWN_POS[p.town]; W.ppos = { x: hx + 0.5, y: hy + 1.5 }; for (const n of W.residents(p.town, true)) if (n.controller !== "player") { n.ill = null; n.trip = null; n.away = null; }
+      const hear = (label) => { for (const n of W.residents(p.town, true)) if (n.controller !== "player") G.walkers.set(n.id, { x: hx + 3, y: hy + 3, inside: false, town: p.town, path: [] }); e.choreAsk = null; S.farmChores(W);   /* 맡길 사람이 걸어와 말한다 */
+        const id = [...G.walkers.keys()].find((q) => G.walkers.get(q).seek); if (id === undefined) return false; const f = G.walkers.get(id).seek, keep = S.onOpenTalk; G.walkers.get(id).seek = null;
+        S.onOpenTalk = (nid, op) => { const s = S.talk(W, nid, op), o = s.options.find((q) => q.label.startsWith(label)); if (o) o.go(); S.endTalk(W, s); }; try { f(); } finally { S.onOpenTalk = keep; } return true; };
+      const say = "좋아요"; morning(); hear(say);
       t.check(!e.missions.some((x) => x.type === "chore"), "첫날은 잔일을 주지 않는다");
-      W.day += 1; morning(); S.farmChores(W);
+      W.day += 1; morning(); S.farmChores(W); t.check(!e.missions.some((x) => x.type === "chore"), "말을 듣기 전에는 미션이 생기지 않는다"); for (const k of G.walkers.values()) k.seek = null; hear(say);
       const c1 = e.missions.find((x) => x.type === "chore" && !x.done);
       t.check(c1 && c1.kind === "plant" && /감자/.test(S.missionTitle(W, c1)) && /씨앗 사기/.test((S.missionGoal(W, c1) || {}).label), `첫날 아침: ${c1 && S.missionTitle(W, c1)} → ${c1 && (S.missionGoal(W, c1) || {}).label}`);
-      S.farmChores(W); t.check(e.missions.filter((x) => x.type === "chore").length === 1, "하루에 하나만");
+      t.check(!hear(say) && e.missions.filter((x) => x.type === "chore").length === 1, "하루에 하나만");
       e.farm = e.farm || {}; e.farm["9001"] = { crop: { type: "potato", g: 0 }, owner: p.id }; e.farm["9002"] = { crop: { type: "potato", g: 0 }, owner: p.id };
       const g0 = p.gold, pays = (m) => { if (m.from !== null && m.from !== undefined) W.npcs[m.from].gold += 50; if (m.ready) t.tell(m); }; S.choreTick(W); t.check(c1.ready && p.gold === g0, "마쳤다고 바로 돈이 생기지 않는다"); pays(c1);
       t.check(c1.done && p.gold === g0 + c1.reward, `감자를 두 이랑 더 심었다 (금화 ${c1.reward})`);
       delete e.farm["9001"]; delete e.farm["9002"];
-      W.day += 1; morning(); S.farmChores(W);
+      W.day += 1; morning(); hear(say);
       const c2 = e.missions.find((x) => x.type === "chore" && !x.done);
       t.check(c2 && c2.kind === "weed" && /잡초 뽑기/.test(S.missionTitle(W, c2)), `이튿날: ${c2 && S.missionTitle(W, c2)}`);
       e.works = e.works || {}; e.works.tend_field = { n: ((e.works.tend_field || {}).n || 0) + 1, best: 0.5 }; S.choreTick(W); if (c2) pays(c2);
       t.check(c2 && c2.done, "밭 가꾸기를 한 번 하면 잡초 뽑기 끝");
-      W.day += 1; morning(); S.farmChores(W);
+      W.day += 1; morning(); hear(say);
       const c3 = e.missions.find((x) => !x.done && x.type === "fetch" && x.item === "berry");
       t.check(c3 && c3.from !== null, `사흘째: ${c3 && S.missionTitle(W, c3)}`);
-      W.day += 1; morning(); const n0 = e.missions.length; S.farmChores(W);
+      W.day += 1; morning(); const n0 = e.missions.length; hear(say);
       t.check(e.missions.length === n0, "세 가지가 끝나면 더 주지 않는다");
-      m.step = 3; e.chore = null; W.day += 1; morning(); S.farmChores(W);
+      m.step = 3; e.chore = null; W.day += 1; morning(); hear(say);
       t.check(e.missions.length === n0, "기다리는 단계가 아니면 주지 않는다");
+      m.step = 2; W.day += 1; morning(); t.check(hear("오늘은") && e.missions.length === n0, "거절하면 미션이 생기지 않는다");
+      G.onLog = L0; t.check(!logs.includes("tell"), "잔일을 글 상자로 띄우지 않는다");
     } },
     { id: "merchant", name: "상인 첫 걸음: 주점에서 다른 마을 시세 듣기 → 가진 돈으로 살 만한 것 사 두기 → 그 마을에 가서 팔기 → 장사로 금화 남기기", run(t) {
       const W = t.w, p = t.p(), e = t.e();

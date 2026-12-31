@@ -64,7 +64,7 @@
 
 ## 6. 고칠 것 (U4와 겹치는 곳)
 
-- 첫 걸음 미션의 선배 말(`beginStory`, 단계마다 다음 할 일)은 봉투가 아니라 **지금 할 일 한 줄**과 그 사람 머리 위 말로 보인다. 봉투에는 지난 말로 남긴다.
+- 첫 걸음 미션의 선배 말(`beginStory`, 단계마다 다음 할 일)은 봉투도 글 상자도 아니라 **대화**로 듣는다: 첫날은 촌장이 다가와 말하고(`firstWord`), 그 뒤에는 찾아가 말한다.
 - 태어난 직후의 조작 한 줄은 없애고 조작 카드로 바꾼다.
 - `Tab`을 수첩 열기(마지막에 본 장)로 새로 잡는다. 지금은 수첩을 여는 키가 장마다 따로다(C·I·N·P·M·B). 처음 사람이 하나를 기억하기 어렵다.
 - 도움말(H)은 창 대신 수첩 '안내' 장으로 옮긴다.
@@ -78,7 +78,7 @@
 
 ## 8. 만든 것 (2026-12-04)
 
-- `game/ui.js` '초반 안내' 묶음: renderCards · didCard, refreshHint · placeHint(actionAt의 `at`), tellLine(엔진 kind "tell"), TIPS · tipWant · tutTick, winHelp('안내' 장). 상태는 `G.ext(W).tut`.
+- `game/ui.js` '초반 안내' 묶음: renderCards · didCard, refreshHint · placeHint(actionAt의 `at`), tellLine(약속 30분 전 알림에만), TIPS · tipWant · tutTick, winHelp('안내' 장). 상태는 `G.ext(W).tut`.
 - 쪽지는 걸어 본 뒤부터, 게임 한 시간에 하나. 수첩·싸움 쪽지는 바로.
 - 키 표시는 E로 하는 일만. 도구(Space) 자리 표시는 다음에.
 - 가로 휴대폰은 막대 자리라 조작 카드를 접는다.
