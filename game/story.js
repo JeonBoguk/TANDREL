@@ -2055,7 +2055,7 @@
       case "probe": return `도둑 찾기${seenN(m) ? ` (단서 ${seenN(m)}개)` : ""}`;
       case "bounty": return `현상금: ${N(m.target)} 붙잡기`;
       case "bandits": return `${w.towns[m.town].name} 길목의 산적 토벌`;
-      case "work": { const wn = m.title || `${(A.CONTENT.works.find((x) => x.id === m.work) || {}).name || "일"} 돕기`; return `${wn} (${N(m.from)}의 부탁)`; }
+      case "work": { const wn = m.title || `${(A.CONTENT.works.find((x) => x.id === m.work) || {}).name || "일"} 돕기`; return `${m.town && m.town !== w.player.town && w.towns[m.town] ? w.towns[m.town].name + " " : ""}${wn} (${N(m.from)}의 부탁)`; }
       case "appt": { const ap = (w.appts || []).find((a) => a.id === m.appt); return ap ? `${N(m.to)}${jo(N(m.to), "과/와").slice(N(m.to).length)} 약속: ${A.apptWhen(w, ap)} ${A.apptText(ap)}` : `${jo(N(m.to), "과/와")}의 약속`; }
     }
     return "미션";
@@ -2067,7 +2067,7 @@
     if (m.type === "supply") { const q = m.crate && G.armySpot(w, m.crate.to); return q ? G.spotName(w, q) : ""; }
     if (["levy", "work", "bandits", "probe"].includes(m.type)) return w.towns[m.town] ? w.towns[m.town].name : "";
     if (m.type === "pupil" || m.type === "cup") return ((root.MAGIC_EL || {})[m.el] || {}).tower || "";
-    if (m.type === "story" && !m.tell && stepOf(w, m).trial) { const t = stepOf(w, m).trial, q = G.placeOf(w.player.town, (A.worksOf(t.job).find((x) => x.id === t.wid) || {}).place); if (q) return q.name || w.towns[w.player.town].name; }
+    if (m.type === "story" && !m.tell && (stepOf(w, m).trial || wkOf(stepOf(w, m)))) { const t = stepOf(w, m).trial || { job: m.job, wid: wkOf(stepOf(w, m)) }, q = G.placeOf(w.player.town, (A.worksOf(t.job).find((x) => x.id === t.wid) || {}).place); if (q) return q.name || w.towns[w.player.town].name; }
     if (["story", "arc", "chore", "dream", "dreampick"].includes(m.type)) return w.player && w.towns[w.player.town] ? w.towns[w.player.town].name : "";
     const id = m.type === "build" ? m.from : m.type === "visit" || m.type === "appt" ? m.to : m.type === "message" || m.type === "parcel" ? m.to : m.type === "match" ? m.b : m.type === "beat" || m.type === "bounty" ? m.target : m.type === "aid" || (m.type === "fetch" && m.from !== null && m.from !== undefined) ? m.from : null;
     if (id === null || id === undefined) return m.type === "hunt" ? "들판과 숲" : m.board ? `${w.towns[m.board].name} 길드` : "";
@@ -2132,7 +2132,9 @@
     const e = G.ext(w), N = (id) => (w.npcs[id] ? w.npcs[id].name : "누군가");
     const npcAt = (id, label) => {
       const n = w.npcs[id]; if (!n || !n.alive || n.at_war) return null;
-      const k = G.walkers.get(id), pos = k ? [k.x, k.y] : G.TOWN_POS[A.locOf(n)];
+      const k = G.walkers.get(id), bd = k && k.inside && G.MAP.buildings[k.bd], my = G.insideBuilding(w);
+      if (bd && bd.door && !(my && my.id === bd.id)) return { x: bd.door[0] + 0.5, y: bd.door[1] + 0.5, label: label || n.name };   /* 건물 안에 있으면 지붕이 아니라 문을 가리킨다 */
+      const pos = k ? [k.x, k.y] : G.TOWN_POS[A.locOf(n)];
       return pos ? { x: pos[0], y: pos[1], label: label || n.name, who: k ? id : undefined } : null;
     };
     const place = (town, kind, label) => { const pl = town && G.placeOf(town, kind); return pl ? { x: pl.x + 0.5, y: pl.y + 0.5, label } : null; };
@@ -4191,8 +4193,9 @@
     // 방금 나눈 사정(s.jobCue)에 맞는 부탁을 먼저 청한다
     if (cue) {
       if (cue.kind === "field") {
+        const ft = cue.town || n.town, far = w.ppos && G.townAt(w.ppos.x, w.ppos.y) !== ft && w.towns[ft];   /* 딴 마을 밭이면 그렇다고 말한다 */
         const reward = 12, fw = A.fieldWorkFor(w), wid = cue.work || (fw && fw.id) || "field_sow", wnm = (A.worksOf("farmer").find((x) => x.id === wid) || fw || {}).name || "밭일";
-        s.say("npc", `${cue.why} 공동 밭에서 ‘${wnm}’ 한 번만 도와줄래요? 금화 ${reward}닢 줄게요.`);
+        s.say("npc", `${cue.why} ${far ? w.towns[ft].name + " " : ""}공동 밭에서 ‘${wnm}’ 한 번만 도와줄래요? 금화 ${reward}닢 줄게요.`);
         s.options = [O("도와줄게요", "미션", () => { took(addMission(w, { type: "work", work: wid, town: cue.town || n.town, place: "fields", title: cue.title || "공동 밭 돕기", from: n.id, reward })); { const fp = G.placeOf(n.town, "fields"); s.say("npc", fp && w.ppos && Math.hypot(fp.x - w.ppos.x, fp.y - w.ppos.y) < 14 ? "정말 고마워요! 그럼 부탁할게요." : "정말 고마워요! 밭에서 봐요."); } toMenu(w, s); }, "quest"), no("다음에요")];
         return;
       }
@@ -4705,7 +4708,7 @@
   function relGraph(w, limit = 14) {
     const p = w.player;
     const ids = new Set(familyList(w, p).filter((f) => f.x.alive).map((f) => f.x.id));
-    const scored = w.npcs.filter((x) => x.id !== p.id && x.alive && (Math.abs(opinion(p, x.id)) >= 8 || Math.abs(opinion(x, p.id)) >= 15))
+    const scored = w.npcs.filter((x) => x.id !== p.id && x.alive && (EX(w).met || {})[x.id] !== undefined && (Math.abs(opinion(p, x.id)) >= 8 || Math.abs(opinion(x, p.id)) >= 15))
       .sort((a, b) => Math.max(Math.abs(opinion(p, b.id)), Math.abs(opinion(b, p.id))) - Math.max(Math.abs(opinion(p, a.id)), Math.abs(opinion(a, p.id))));
     for (const x of scored) { if (ids.size >= limit) break; ids.add(x.id); }
     const nodes = [...ids].map((id) => w.npcs[id]).map((x) => ({ id: x.id, name: x.name, mine: opinion(p, x.id), theirs: opinion(x, p.id), tag: relTag(p, x) }));
@@ -4729,7 +4732,7 @@
 
   A.handTo = handTo;
   const Story = { guideBack, buyGoal, speak, probeStart, probeNext, suspects, clueLines, marksOf, probeDawn, handTo, today, owe, owed, aided, afterLife, dreamDawn, DREAM_PATHS, foes, herald, natureOf, mindTold, moodOf, mindDawn, openTopic, onFair, feastWord, metAp, meetTalk, meetEnd, fishMate, onCatch, onBandits, boardIdeas, parley, boutEnd, roadPick, roadTalk, roadGone, rideMeet, comersDawn, ROAD_NAME, later, THREADS, threadDawn, threadTick, giveUp, settle, worldLines, dropSupply, supplyTick, engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionLine, missionWhere, missionGoal, beginStory, chiefOf, ORIGINS, originFriends, takeOrigin, startsOf, earlyVisits, storyTick, storyReport, checkAppts, apptMission, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
-    onKill, onItem, onWork, onHitNPC, onArrest, onEnterTown, talk, toMenu, findOpt, talksOf, topicsOf, talky, valueOf, repOf, repGroups, endTalk, tone, voice, needsOf, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
+    stepOf, onKill, onItem, onWork, onHitNPC, onArrest, onEnterTown, talk, toMenu, findOpt, talksOf, topicsOf, talky, valueOf, repOf, repGroups, endTalk, tone, voice, needsOf, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
     onEpisode: null, onOpenTalk: null, onMission: null };
   root.Story = Story;
 })(typeof window !== "undefined" ? window : globalThis);

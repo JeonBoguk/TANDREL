@@ -6402,7 +6402,7 @@
       add({ id: "story", label: "내가 아는 이야기 들려주기", min: 60, e: 4, hint: "소문을 퍼뜨린다", ok: !alone && !!tale(w), why: alone ? "주점에 아무도 없다" : "들려줄 만한 이야기가 없다" });
     }
     if (pl.kind === "temple") {
-      add({ id: "heal", label: "치료받기 (금화 4)", min: 30, e: 0, hint: "체력을 회복한다", ok: p.gold >= 4 && p.health < 10 });
+      add({ id: "heal", label: "치료받기 (금화 4)", min: 30, e: 0, hint: "체력을 회복한다", ok: p.gold >= 4 && p.health < 10, why: p.health >= 10 ? "다친 데가 없다" : "금화가 모자란다" });
       add({ id: "buy:potion", label: "치유 물약 구매 (금화 15)", min: 0, e: 0, hint: "언제든 마시면 체력 +5", ok: p.gold >= 15 });
       if (p.job === "alchemist") add({ id: "brew", label: halfOf(w, "brew") ? "물약 이어서 제조" : "물약 제조 (약초 3)", min: 60, e: 8, hint: "치유 물약 2개", ok: !!halfOf(w, "brew") || has(w, "herb", 3), why: "약초 3개가 필요하다" });
       add({ id: "pray", label: "기도하기", min: 30, e: -5, hint: "마음이 차분해진다" });

@@ -6437,6 +6437,17 @@
       t.check(!G.sourcesOf(W, "bread").concat(G.sourcesOf(W, "hoe")).some((x) => /금화/.test(x)), "가방 설명에 시장과 다른 값을 적지 않는다");
       { const T = p.town; for (const n of W.residents(T, true)) if (n.job === "guard") n.job = "farmer"; t.standAt(Math.floor(G.TOWN_POS[T][0]), Math.floor(G.TOWN_POS[T][1])); W.todayLog = []; G.crime(W, "theft", L.find((n) => n.town === T), 1, "시험"); t.check(!W.todayLog.some((x) => /쫓아온다/.test(x.text)) && W.todayLog.some((x) => /경비병이 없다/.test(x.text)), "경비병이 없는 마을에서는 쫓아온다고 하지 않는다"); e.wanted = { town: null, level: 0, lastSeen: 0 }; }
     } },
+    { id: "refund_start", name: "환불 검수 3: 집 안 사람은 문을 가리키고, 딴 마을 부탁은 마을 이름을 대고, 못 하는 까닭을 말하고, 첫 일을 일러 준다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), T = p.town, L = t.npcs((x) => A.isAdult(x) && x.town === T);
+      { const m = S.beginStory(W), st = m && S.stepOf(W, m); t.check(st && typeof st.say === "string" && st.say.length > 5, "첫 단계에는 일러 줄 말이 있다"); }
+      { const n = L[0], b = G.MAP.buildings.find((x) => x.town === T && x.kind === "house" && x.door), k = G.walkers.get(n.id) || { id: n.id }; Object.assign(k, { inside: true, bd: b.id, x: b.x + 1.5, y: b.y + 1.5 }); G.walkers.set(n.id, k);
+        const g = S.missionGoal(W, { type: "aid", from: n.id, act: "work" }); t.check(g && g.x === b.door[0] + 0.5 && g.y === b.door[1] + 0.5, `건물 안 사람: 화살표 ${g && [g.x, g.y]}, 문 ${b.door}`); }
+      { const o = Object.keys(W.towns).find((x) => x !== T && !W.towns[x].fallen), m = (town) => S.missionTitle(W, { type: "work", work: "field_sow", town, place: "fields", from: L[0].id });
+        t.check(m(o).startsWith(W.towns[o].name) && !m(T).startsWith(W.towns[T].name), `딴 마을 부탁: ${m(o)}`); }
+      { const pl = G.placeOf(T, "temple"); if (pl) { const heal = () => G.buildingMenu(W, pl).find((x) => /치료/.test(x.label)); W.clock = 300; p.gold = 50; p.health = 10; const a = heal(); p.health = 5; p.gold = 0; const b = heal();
+        if (a && b) t.check(!a.ok && a.why === "다친 데가 없다" && !b.ok && b.why === "금화가 모자란다", `치료를 못 받는 까닭: ${a.why} / ${b.why}`); else t.note("신전이 닫혀 있다"); } }
+      { const n = L[1]; delete (e.met || {})[n.id]; n.rel[p.id] = 40; p.rel[n.id] = 40; const no = S.relGraph(W).nodes.some((x) => x.id === n.id); (e.met = e.met || {})[n.id] = W.day - 5; t.check(!no && S.relGraph(W).nodes.some((x) => x.id === n.id), "만난 적 없는 사람은 관계도에 없다"); }
+    } },
   ];
 
   /** 모든 점검을 돌린다. base: 지금 세계를 저장한 JSON. 끝나면 결과 목록을 돌려준다 */

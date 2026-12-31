@@ -250,6 +250,7 @@ function aimTile() {
   return Math.hypot(tx + 0.5 - W.ppos.x, ty + 0.5 - W.ppos.y) < 2 ? [tx, ty] : null;
 }
 function onNewDay() {
+  if (playing()) { const e = G.ext(W), cur = e.hot[e.sel]; e.hot = e.hot.filter((id) => id === "hand" || id === "skill" || id === "spell" || (e.inv[id] || 0) > 0); e.sel = Math.max(0, e.hot.indexOf(e.hot.includes(cur) ? cur : "hand")); hotSig = ""; }   /* 다 쓴 물건 칸을 비운다 */
   const pp = W.papers[W.papers.length - 1];
   if (pp && pp.unread && pp.day === W.day && playing() && !G.blockedReason(W) && !busy()) openWin("paper", pp);
   autosave();
@@ -685,6 +686,8 @@ const MAIN_FURN = { tavern: ["counter"], market: ["counter"], forge: ["anvil", "
 const mainFurn = (bd) => bd && MAIN_FURN[bd.kind] ? G.furnitureIn(W, bd).filter((f) => !f.item && MAIN_FURN[bd.kind].includes(f.type)) : [];
 /** 지금 길 안내가 가리키는 곳 (화면 화살표와 같은 것) */
 function navGoal() { const e = G.ext(W), m = e.nav ? e.missions.find((q) => q.id === e.nav && !q.done) : null; return G.roundGoal(W) || G.wsGoal(W) || (m ? S.missionGoal(W, m) : null); }
+/** 사람에게 쓰는 직업 재주인가 (연마 · 흥정 · 체포…). 빵 굽기 같은 재주는 사람을 눌러도 말을 건다 */
+const skillAtFolk = () => /에게 쓰면/.test(G.SKILL[W.player.job].hint || "");
 function clickIntent({ wx, wy, tx, ty, hit }) {
   const e = G.ext(W), item = e.hot[e.sel] || "hand", tool = G.ITEMS[item] || null, me = W.ppos;
   if (G.fight && !G.fight.done) {
@@ -722,7 +725,7 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
   if (hit && hit.npc !== undefined && hit.k) {
     const k = hit.k, n = hit.npc;
     if (tool && tool.weapon && (k.fight || k.chase)) return { label: "공격", at: [k.x, k.y, 34], run: () => goDo(k.x, k.y, 1.7, () => useTool(Math.floor(k.x), Math.floor(k.y))) };
-    if (item === "skill") return { label: "기술 쓰기", at: [k.x, k.y, 34], run: () => goDo(k.x, k.y, 1.7, () => useTool(Math.floor(k.x), Math.floor(k.y))) };
+    if (item === "skill" && skillAtFolk()) return { label: "기술 쓰기", at: [k.x, k.y, 34], run: () => goDo(k.x, k.y, 1.7, () => useTool(Math.floor(k.x), Math.floor(k.y))) };
     return { label: "말 걸기", at: [k.x, k.y, 34], run: () => goDo(k.x, k.y, 1.7, () => openTalk(n)) };
   }
   if (hit && hit.animal) {
@@ -819,7 +822,7 @@ function onWorldClick({ wx, wy, tx, ty, hit, right }) {
   { const tg = spellTarget(tool, hit); if (tg) { if (reach(tg.x, tg.y) < SPELL_R) useTool(Math.floor(tg.x), Math.floor(tg.y)); else walkTo(tg.x, tg.y); return; } }
   if (hit && hit.npc !== undefined) {
     const k = hit.k;
-    if ((tool && tool.weapon) || item === "skill") { if (reach(k.x, k.y) < 1.7) useTool(Math.floor(k.x), Math.floor(k.y)); else walkTo(k.x, k.y, item === "skill" ? () => useTool(Math.floor(k.x), Math.floor(k.y)) : null); return; }
+    if ((tool && tool.weapon) || (item === "skill" && skillAtFolk())) { if (reach(k.x, k.y) < 1.7) useTool(Math.floor(k.x), Math.floor(k.y)); else walkTo(k.x, k.y, item === "skill" ? () => useTool(Math.floor(k.x), Math.floor(k.y)) : null); return; }
     if (reach(k.x, k.y) < 1.7) openTalk(hit.npc); else walkTo(k.x, k.y, () => openTalk(hit.npc));
     return;
   }
@@ -1257,7 +1260,8 @@ function renderMenu() {
     opts = verbs.map((v, i) => h("button", { class: "opt", type: "button", title: v.hint || "", disabled: !v.ok, onclick: () => {
       if (/^(job|pioneer):/.test(v.id) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `직업을 바꾼다: ${v.label}. 한 번 더 누르면 바뀐다.`; renderMenu(); return; }   /* 결과 글을 넘기려고 1을 누르다 직업이 바뀌던 것 */
       if (v.id === "debt:borrow" && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `${v.label}. 이자가 붙고, 네 계절 뒤에 갚는다. 한 번 더 누르면 빌린다.`; renderMenu(); return; }
-      if (/^side:/.test(v.id) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `${v.label}. 한 번 더 누르면 정해진다.`; renderMenu(); return; }
+      if (/^side:/.test(v.id) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `${v.hint}. 한 번 더 누르면 정해진다.`; renderMenu(); return; }
+      if (v.id === "t_learn" && /금화/.test(v.label) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `${v.label}. 세 시간 걸린다. 한 번 더 누르면 시작한다.`; renderMenu(); return; }
       if (/^sleep:/.test(v.id) && (W.clock < 720 || apptToday()) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `${apptToday() || "아직 낮이다."} 한 번 더 누르면 내일 아침까지 잔다.`; renderMenu(); return; }
       bmenu.confirm = null;
       const r = G.doBuilding(W, pl, v.id, "stay");
@@ -1276,7 +1280,7 @@ function renderMenu() {
       if (r.knock !== undefined) { closeMenu(); knockAt(G.MAP.buildings[r.knock]); return; }
       if (r.fight) { closeMenu(); renderAll(); return; } // 지도 위 싸움이 시작됐다 (말로 알리지 않는다)
       bmenu.result = r.fin ? null : r.text; renderMenu(); renderHotbar(true); renderHud();
-    } }, h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, v.label), h("span", { class: "oc" }, v.ok ? `${v.min ? `${v.min >= 60 ? Math.floor(v.min / 60) + "시간" + (v.min % 60 ? ` ${v.min % 60}분` : "") : v.min + "분"}` : ""}` : v.why || "지금은 할 수 없다")));
+    } }, h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, v.label), h("span", { class: "oc" }, v.ok ? `${v.min ? `${v.min >= 60 ? Math.floor(v.min / 60) + "시간" + (v.min % 60 ? ` ${v.min % 60}분` : "") : v.min + "분"}` : ""}` : v.why || (/금화 (\d+)/.test(v.label) && W.player.gold < +/금화 (\d+)/.exec(v.label)[1] ? "금화가 모자란다" : "지금은 할 수 없다"))));
     // 이 건물 안(같은 층)에서 일하는 사람에게 말 걸기: 좁은 실내라 바로 앞 칸에 설 수 없어도 말을 걸 수 있게
     const inB = G.insideBuilding(W);
     if (inB && inB.id === pl.b) for (const { n, k } of G.visibleNPCs(W).filter((v) => v.k.inside && v.k.bd === inB.id))
@@ -1363,7 +1367,7 @@ function post(m) {
 }
 function liveMail() { return playing() ? mailbox().filter((m) => !m.read && W.day - m.d < 3 && (!m.ep || W.episodes.some((x) => x.id === m.ep))) : []; }
 const SEAL_NAME = { red: "급한 소식", gold: "좋은 소식", blue: "알림", green: "반가운 소식" };
-function letterTitle(m) { return m.codex ? "도감에 새로 등록했다" : m.title || (m.from ? `${m.from}에게서` : SEAL_NAME[m.seal] || "편지"); }
+function letterTitle(m) { return m.codex ? `도감: ${(G.ITEMS[m.codex[0]] || {}).name || "새 물건"}${m.codex.length > 1 ? ` 외 ${m.codex.length - 1}개` : ""}` : m.title || (m.from ? `${m.from}에게서` : SEAL_NAME[m.seal] || "편지"); }
 function renderMail() {
   const box = $("#mail"), list = playing() && !titleOpen ? liveMail() : [], sig = list.map((m) => m.id + (m.codex ? m.codex.length : "")).join();
   if (box.dataset.sig === sig) return; box.dataset.sig = sig;
@@ -1525,7 +1529,7 @@ const TIPS = {
 const tipQ = [];
 function tipWant(id) { if (!playing()) return; const t = tut(); if (t.off || t.tips[id] || tipQ.includes(id) || tipOn === id) return; tipQ.push(id); }
 function tipCard(id, again) {   /* 쪽지 한 장. again: 수첩 '안내'에서 다시 볼 때 (세상을 멈추지 않는다) */
-  const [title, line0, img] = TIPS[id], line = mouseMode() ? ({ hunger: "음식을 들고 내 캐릭터를 우클릭해요", fight: "적을 우클릭해 공격해요" }[id] || line0) : line0;   /* 마우스 방식 글 */
+  const [title, line0, img] = TIPS[id], line = touchMode ? ({ hunger: "음식을 고르고 큰 버튼을 눌러요", fight: "큰 버튼으로 공격해요", craft: "재료가 다 모였어요" }[id] || line0) : mouseMode() ? ({ hunger: "음식을 들고 내 캐릭터를 우클릭해요", fight: "적을 우클릭해 공격해요" }[id] || line0) : line0;   /* 마우스 방식 글 */
   return h("div", { class: "tipcard" + (again ? " again" : "") }, h("i", { class: "seal gold", "aria-hidden": "true" }),
     h("span", { class: "tpic", style: `background-image:url(${img})`, "aria-hidden": "true" }), h("div", null, h("b", null, title), h("p", null, line)));
 }
@@ -1549,6 +1553,7 @@ function tutTick() {   /* 1초마다: 처음 일어난 일을 살피고, 밀린 
   if (t.season && t.season !== W.season) tipWant("season"); t.season = W.season;
   if (++tutN % 5 === 0 && !t.tips.craft && G.recipes(W).some((c) => c.ok && !c.unknown && (!c.r.station || c.r.station === "home"))) tipWant("craft");
   if (Play.now) { if (tipOn) { delete t.tips[tipOn]; tipQ.unshift(tipOn); tipOn = null; $("#tip").hidden = true; } return; }   /* 일하는 동안에는 접어 두었다가 다시 꺼낸다 (게이지를 가린다) */
+  if (tipQ[0] === "mail" && !mailbox().some((m) => !m.read)) { t.tips.mail = W.day + 1; tipQ.shift(); }   /* 스스로 읽었으면 봉투 안내는 필요 없다 */
   if (!tipQ.length || tipOn || lifeOn || letterOn || session || bmenu || epView || !t.cards.walk) return;   /* 걸어 보기 전에는 쪽지를 띄우지 않는다 */
   if (t.last !== undefined && G.absMin(W) - t.last < 60 && tipQ[0] !== "book" && tipQ[0] !== "fight") return;
   showTip(tipQ.shift());
@@ -1834,7 +1839,7 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
   if (mm.length) G.ensureSpell(W);
   const catT = G.staffTierOf ? G.staffTierOf(W) : 1, bm = !!(G.hasManaRing && G.hasManaRing(W));
   const right = [pghead("능력"),
-    h("h3", null, "성격"), h("div", { class: "traits2" }, [["탐욕", "greed", "#c8963a"], ["친절", "kindness", "#6c9a4a"], ["용기", "bravery", "#b9563f"], ["야망", "ambition", "#5a74a8"]].map(([l, k, c]) => [h("span", null, l), seg(p.traits[k], c)]), h("span", null, "기분"), seg((p.mood ?? A.moodBase(p)) * 2 - 1, "#b07a92"), S.natureOf(p).map(([l, v]) => [h("span", null, l), h("span", null, v)])),
+    h("h3", null, "성격"), h("div", { class: "traits2" }, [["탐욕", "greed", "#c8963a"], ["친절", "kindness", "#6c9a4a"], ["용기", "bravery", "#b9563f"], ["야망", "ambition", "#5a74a8"]].map(([l, k, c]) => [h("span", null, l), seg(p.traits[k] * 2 - 1, c)]), h("span", null, "기분"), seg((p.mood ?? A.moodBase(p)) * 2 - 1, "#b07a92"), S.natureOf(p).map(([l, v]) => [h("span", null, l), h("span", null, v)])),
     h("h3", null, "직업 기술"), h("div", { class: "skillrow" }, h("span", { class: "badge2" }, icon("skill", 28)), h("div", null, h("b", null, G.SKILL[p.job].name), G.SKILL[p.job].hint ? h("div", { class: "faint" }, G.SKILL[p.job].hint) : null)),
     mm.length ? [h("h3", null, `마법 · 촉매 ${catT}계층${bm ? " · 마력 반지" : ""}`), h("div", { class: "mgmini" }, G.spellSlots(W).map((nm, i) => h("button", { type: "button", class: "mgslot", title: nm || "비어 있음", onclick: () => openWin("magic") }, h("span", { class: "mgc" }, nm ? spellIcon(nm, 40) : null), h("kbd", null, magicKeyList()[i].toUpperCase()))))] : null,
     h("h3", null, "지식"), (() => { const ks = A.CONTENT.knowledge.filter((k) => A.knows(p, k.id));   /* 아는 것만 (모르는 것의 수는 알려 주지 않는다) */
@@ -1945,9 +1950,14 @@ function magicPreview(name) {
   };
   requestAnimationFrame(tick); return c;
 }
+/** 가장 가까운 마탑이 있는 쪽: '북쪽 ○○의 ' */
+function towerWay() {
+  const P = W.ppos, q = P && G.MAP.places.filter((x) => x.kind === "tower").sort((a, b) => Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y))[0]; if (!q) return "";
+  const dx = q.x - P.x, dy = q.y - P.y; return `가장 가까운 곳은 ${Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "동" : "서") : dy > 0 ? "남" : "북"}쪽 ${q.name || ((window.MAGIC_EL || {})[q.el] || {}).tower || "마탑"}이에요. `;
+}
 function winMagic() {
   const mm = G.myMagic(W), EL = window.MAGIC_EL || {};
-  if (!mm.length) return [spread([pghead("마법"), h("p", { class: "faint" }, "아직 배운 마법이 없어요. 마탑에서 배울 수 있어요.")], [])];
+  if (!mm.length) return [spread([pghead("마법"), h("p", { class: "faint" }, `아직 배운 마법이 없어요. ${towerWay()}마탑에서 배울 수 있어요.`)], [])];
   const firstOf = (el) => (G.spellsOf(el).find((s) => s.tier <= G.magicTier(W, el)) || {}).name;
   if (!mm.some((m) => m.id === magicEl)) magicEl = (mm.find((m) => m.id === G.ext(W).spell) || mm[0]).id;
   const slots = G.spellSlots(W), keysU = magicKeyList().map((k) => k.toUpperCase()), ut = G.magicTier(W, magicEl);
@@ -2235,7 +2245,7 @@ function winInfluence() {
         t.here && rank ? h("div", { class: "line" }, h("span", { class: "t" }, `마을 영향력 ${rank}위`)) : null,
         ch ? h("div", { class: "line" }, h("span", { class: "t" }, ch === p ? "내가 이 마을의 촌장이다." : `촌장: ${ch.name}`)) : null,
         k && k.alive && k.town === tid ? h("div", { class: "line" }, h("span", { class: "t" }, `국왕 거주지: ${N.rulerTitle || "국왕"} ${k.name}`)) : null),
-      h("p", { class: "faint" }, `이 마을에 살면서 최근 ${A.INF_ACTIVE}일 안에 기록에 남을 활동을 하면 오른다. 떠나거나 활동을 쉬면 줄어든다.`)];
+      h("p", { class: "faint" }, `이 마을에 살면서 최근 ${A.INF_ACTIVE}일 안에 기록에 남을 활동을 하면 오른다. 떠나거나 활동을 쉬면 줄어든다. 마을에서 가장 높으면 촌장으로 추대된다.`)];
   } else {
     const nid = infSel.slice(2), N = W.nations[nid], king = N.ruler !== null && N.ruler !== undefined ? W.npcs[N.ruler] : null;
     right = [pghead(A.nationName(W, nid)), h("div", { class: "bigmeter" }, meter(A.nationInfluence(p, nid) / 100, "#c8963a")),
@@ -2343,7 +2353,7 @@ function winPeople() {   /* 왼쪽 쪽: 보기 탭 + 찾기 + 얼굴·이름·�
   const sel = (label, val, opts, set) => h("select", { "aria-label": label, onchange: (e) => { set(e.target.value); renderWin(); } }, opts.map(([v, l]) => h("option", { value: v, selected: val === v }, l)));
   const left = [pghead("인물", h("span", null, `${list.length}명`)),
     ptabs([["alive", "주민"], ["follow", "관심 ★"], ["dead", "고인"]], pMode, (v) => { pMode = v; bioId = null; renderWin(); })   /* 탭을 바꾸면 그 탭의 첫 사람 */,
-    h("div", { class: "filters" }, h("input", { type: "search", placeholder: "이름 (엔터)", "aria-label": "이름 검색", value: pSearch, onchange: (e) => { pSearch = e.target.value; renderWin(); } }),
+    h("div", { class: "filters" }, h("input", { type: "search", placeholder: touchMode ? "이름" : "이름 (엔터)", "aria-label": "이름 검색", value: pSearch, onchange: (e) => { pSearch = e.target.value; renderWin(); } }),
       sel("마을", pTown, [["", "모든 마을"], ...Object.values(W.towns).map((t) => [t.id, t.name])], (v) => { pTown = v; }),
       sel("직업", pJob, [["", "모든 직업"], ...A.CONTENT.jobs.map((j) => [j.id, j.name])], (v) => { pJob = v; })),
     h("div", { class: "plist" }, list.map((n) => pickRow(bioId === n.id, () => { bioId = n.id; renderWin(); }, [
@@ -2576,12 +2586,12 @@ const KB = [["Tab", "Q", "W", "E", "R"], ["A", "S", "D", "F", "G", "H"], ["Shift
 const KB_WORD = { W: "이동", E: "상호작용", Shift: "달리기", Tab: "수첩", H: "안내", F: "공격" };
 function winHelp() {   /* 수첩 '안내' 장: 왼쪽 쪽 조작(키보드 그림, 쓰는 키에 한 단어), 오른쪽 쪽 지금까지 본 쪽지 (docs/UI_TUTORIAL.md) */
   const k = (a, b) => [h("span", null, a.split(" ").map((x) => h("kbd", null, x))), h("span", null, b)];
-  const kw = mouseMode() ? { ...KB_WORD, Q: "마법", W: "마법", E: "마법" } : settings.keys === 1 ? KB_WORD : { ...KB_WORD, W: "", A: "마법", S: "마법", D: "마법" }, lit = new Set([...(settings.keys === 1 ? ["W", "A", "S", "D"] : []), ...Object.keys(kw).filter((x) => kw[x])]);
+  const kw = mouseMode() ? (playing() && G.myMagic(W).length ? { ...KB_WORD, Q: "마법", W: "마법", E: "마법" } : { ...KB_WORD, W: "", Q: "미션" }) : settings.keys === 1 ? KB_WORD : { ...KB_WORD, W: "", A: "마법", S: "마법", D: "마법" }, lit = new Set([...(settings.keys === 1 ? ["W", "A", "S", "D"] : []), ...Object.keys(kw).filter((x) => kw[x])]);
   const left = [pghead("조작"),
     touchMode ? h("div", { class: "lines" }, [["조이스틱", "이동"], ["큰 버튼", "상호작용 (버튼에 표시된 행동)"], ["단축바", "도구 선택"], ["수첩 아이콘", "수첩 열기"]].map(([a, b]) => h("div", { class: "line" }, h("span", { class: "d" }, a), h("span", { class: "t" }, b))))
       : [h("div", { class: "kbd" }, KB.map((row, r) => h("div", { class: "kbrow", style: `margin-left:${r * 16}px` }, row.map((x) => h("span", { class: "kb" + (lit.has(x) ? " on" : "") + (x.length > 1 ? " wide" : "") }, h("kbd", null, x), kw[x] ? h("small", null, kw[x]) : null)))),
           h("div", { class: "kbrow" }, h("span", { class: "kb on space" }, h("kbd", null, "Space"), h("small", null, "도구")))),
-        h("p", { class: "faint" }, mouseMode() ? "우클릭: 땅은 이동 · 사람과 물건은 상호작용 · 적은 공격 · Q W E 마법(누르고 좌클릭) · Space 도구 (싸움에선 구르기) · 1 ~ 0 단축바 · 휠 확대" : `${settings.keys === 1 ? "W A S D" : "방향키"} 걷기 · ${magicKeyList().join(" ").toUpperCase()} 마법 · 1 ~ 0 단축바 · 휠 확대`)],
+        h("p", { class: "faint" }, mouseMode() ? `우클릭: 땅은 이동 · 사람과 물건은 상호작용 · 적은 공격 · ${playing() && G.myMagic(W).length ? "Q W E 마법(누르고 좌클릭) · " : ""}Space 도구 (싸움에선 구르기) · 1 ~ 0 단축바 · 휠 확대` : `${settings.keys === 1 ? "W A S D" : "방향키"} 걷기 · ${magicKeyList().join(" ").toUpperCase()} 마법 · 1 ~ 0 단축바 · 휠 확대`)],
     h("details", { class: "morekeys" }, h("summary", null, "더 보기"), h("div", { class: "keys" }, k(settings.keys === 1 ? "W A S D" : "← ↑ ↓ →", "걷기"), k(magicKeyList().join(" ").toUpperCase(), "장착한 마법 3개"), k("Shift", "달리기 (기력 소모). 전투 중에는 구르기"), k("E", "상호작용: 사람에게 말 걸기, 건물 들어가기, 들고 있는 도구 사용. Enter로도 된다"), k("Space", "공격·도구 사용: 가까운 짐승을 먼저 공격한다. 주문을 준비했으면 6칸 안의 짐승에게 시전한다. 맨손이면 주먹으로 공격한다 (줍기는 E)"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭 공격 (범죄로 처리된다)"), k("1 … 0", "단축바 고르기"),
       ...(mouseMode() ? [k("우클릭", "땅은 이동 · 사람과 물건은 상호작용 · 적은 공격 (누르고 있으면 계속 이동)"), k("좌클릭", "조준한 마법 시전 · 인물 정보 보기")] : [k("좌클릭", "도구 사용 · 이동 · 말 걸기"), k("우클릭", "이동")]), k("휠", "확대 · 축소"), k("C I K R Q", "나: 정보·가방·제작·관계·미션"), k("N J", "소식: 신문·이야기"), k("P T", "세계: 인물·마을"), k("M B H", "지도 · 도감 · 도움말"), k("Esc", "창 닫기")))];
   const t = playing() ? tut() : { tips: {} }, seen = Object.keys(TIPS).filter((id) => t.tips[id]);
@@ -2661,12 +2671,13 @@ function birth(opts) {
     if (opts.look) { W.player.gender = opts.gender; W.player.look = { ...(W.player.look || {}), ...opts.look }; W.player.look.sig = lookSig(W.player.look); }   /* 거울에서 고른 생김새 */
     else if (opts.gender) { W.player.gender = opts.gender; const L = W.player.look || {}; const pool = opts.gender === "여자" ? ["long", "pony", "bun", "bob"] : opts.gender === "남자" ? ["short", "spiky", "curly"] : null; if (pool && !pool.includes(L.style)) W.player.look = { ...L, style: pool[Math.floor(Math.random() * pool.length)] }; } // 부를 말에 따라 머리 모양
     view.cam = { x: W.ppos.x, y: W.ppos.y }; speed = settings.speed; obsRun = false; hotSig = ""; $("#bl").dataset.pid = ""; bornMode = null; waitKid = null;
-    S.takeOrigin(W, opts.origin); S.welcomePaper(W); S.beginStory(W); // 직업마다 첫 걸음 이야기 (길 안내가 켜진다)
+    S.takeOrigin(W, opts.origin); S.welcomePaper(W); { const m = S.beginStory(W), st = m && S.stepOf(W, m), c = m && W.npcs[m.mentor]; if (st && st.say && c) tellLine(`${c.name}: “${S.voice(c, `첫 일은요, ${st.say}`)}”`); } // 직업마다 첫 걸음 이야기 (길 안내가 켜진다)
     autosave(); closeWin(); renderCards();   /* 조작은 왼쪽 위 조작 카드가 알려 준다 (docs/UI_TUTORIAL.md) */
   }
 /* 새 삶: 직업을 고르는 서류 대신, 고른 마을의 촌장과 마주 앉는다. 촌장이 이름·겨레·부를 말·잘하는 일을 묻고,
  * 같은 일 하는 선배가 있으면 그 사람에게, 없으면 자기가 일러 주겠다며 여관 방을 내준다. 새 세계는 마을을 고르는 순간 빚는다 */
 let iv = null; // 면담 { mode, step: town|name|race|gender|look|origin|done, town, name, race, gender, look, origin, busy }
+const originPerk = (o) => (o.id === null ? "" : [o.skill ? A.KNOW(o.skill).name : "", o.gold ? `금화 ${o.gold}닢` : "", ...Object.entries(o.bag || {}).map(([id, k]) => `${G.ITEMS[id].name}${k > 1 ? ` ${k}` : ""}`), o.friends ? `아는 사람 ${o.friends}명` : "", o.towns ? `가 본 마을 ${o.towns}곳` : "", o.foe ? "빚쟁이" : ""].filter(Boolean).join(" · "));   /* 이 출신이면 가지고 시작하는 것 */
 const JOB_ASK_WORD = { farmer: "작물을 재배해 판매한다", baker: "빵을 구워 판매한다", blacksmith: "도구와 무기를 만든다", merchant: "물건을 사고판다", guard: "마을을 순찰하고 지킨다", adventurer: "마을 밖을 탐험한다", alchemist: "약초로 약을 만든다", priest: "기도하고 주민을 돌본다", cook: "요리를 만들어 판매한다", jeweler: "보석을 세공한다", doctor: "환자를 치료한다", builder: "집과 시설을 짓는다", courier: "편지와 물건을 배달한다", mercenary: "보수를 받고 싸운다", herder: "가축을 기른다", tailor: "옷을 만들고 수선한다" };
 const RACE_WORD = (r) => [r.lifespan ? `수명 ${r.lifespan[0]}~${r.lifespan[1]}년` : "", r.adultAge ? `${r.adultAge}세에 성인` : "", r.traits && r.traits.bravery > 0.1 ? "용감함" : r.traits && r.traits.kindness > 0.05 ? "너그러움" : r.traits && r.traits.greed > 0.05 ? "계산에 밝음" : ""].filter(Boolean).join(" · ");
 /* 거울 (docs/UI_CHARACTER.md): 겨레를 고른 뒤 생김새를 고른다. 자리·고를 거리는 A.CONTENT.lookSlots·wardrobe에서 그리므로
@@ -2787,7 +2798,7 @@ function winBorn() {
   const next = (patch) => { Object.assign(iv, patch); renderWin(); };
   const peek = (id) => { if (G.TOWN_POS[id]) { const [tx, ty] = G.TOWN_POS[id]; view.cam = { x: tx + 0.5, y: ty + 0.5 }; } };   /* 마을에 손을 올리면 뒤 풍경이 그 마을로 */
   const townBtn = (t, go) => h("button", { class: "tpick", type: "button", title: `${t.feat[1]}${t.races ? " · " + Object.keys(t.races).map((r) => (A.RACES[r] || {}).name).filter(Boolean).join("·") : ""}`, onclick: go, onmouseenter: () => peek(t.id), onfocus: () => peek(t.id) },
-    window.drawSigil(A.sigilOf(wseed, t), crests[t.nid], 2), h("span", { class: "tpname" }, h("b", null, t.name), h("small", null, t.feat[0])));   /* 마을 휘장 + 이름 + 특징 한 낱말 */
+    window.drawSigil(A.sigilOf(wseed, t), crests[t.nid], 2), h("span", { class: "tpname" }, h("b", null, t.name), h("small", null, [t.feat[0], (A.RACES[Object.entries(t.races || {}).sort((a, b) => b[1] - a[1]).map(([r]) => r)[0]] || {}).name].filter(Boolean).join(" · "))));   /* 마을 휘장 + 이름 + 특징 한 낱말 */
   const natCols = (go) => { const by = new Map(); for (const t of towns) { if (!by.has(t.nid)) by.set(t.nid, []); by.get(t.nid).push(t); }   /* 나라마다 세로 칸: 깃발 · 이름 · 한 줄 · 마을들 */
     return h("div", { class: "nats" }, [...by].map(([nid, ts]) => h("section", { class: "nat" }, window.drawBanner(crests[nid], 3), h("b", { class: "natn" }, ts[0].nation),
       h("span", { class: "natl" }, A.CONTENT.nationLines[nid] || "신생 국가"), h("div", { class: "ntowns" }, ts.map((t) => townBtn(t, () => go(t))))))); };
@@ -2837,16 +2848,16 @@ function winBorn() {
     return [say(`${react} 마을 장부에 적을 건데, 성별은 어떻게 적을까요?`), h("div", { class: "opts" }, [["남자", ""], ["여자", ""], ["말하지 않겠다", "이름만 적어 주세요"]].map(([g, hint]) => btn(g, hint, () => { mirTab = "머리"; next({ gender: g, step: "look", look: iv.look && iv.lookRace === iv.race ? iv.look : (iv.lookRace = iv.race, firstLook(c)) }); }))), back];
   }
   if (iv.step === "look") return winMirror(say, back);
-  if (iv.step === "origin") return [say("여기 오기 전에는 어떻게 지냈어요?"), h("div", { class: "opts" }, [...(mode === "here" && S.afterLife(W) ? [S.afterLife(W)] : []), ...S.ORIGINS, { id: null, name: "말하지 않겠다", line: "지난 일은 묻지 말아 주세요" }].map((o) => btn(o.name, o.line, () => next({ origin: o.of !== undefined ? o : o.id, step: "done" }), o.of !== undefined))), back];
+  if (iv.step === "origin") return [say("여기 오기 전에는 어떻게 지냈어요?"), h("div", { class: "opts" }, [...(mode === "here" && S.afterLife(W) ? [S.afterLife(W)] : []), ...S.ORIGINS, { id: null, name: "말하지 않겠다", line: "지난 일은 묻지 말아 주세요" }].map((o) => btn(o.name, [o.line, originPerk(o)].filter(Boolean).join(" · "), () => next({ origin: o.of !== undefined ? o : o.id, step: "done" }), o.of !== undefined))), back];
   // 5) 마무리: 당장 일을 정하지 않는다. 며칠 이것저것 거들어 보고 고른다 (마법사는 여기서 고르는 일이 아니다: 마탑에서)
   const pals = S.originFriends(W, iv.town, iv.origin), ack = iv.origin ? (iv.origin.of !== undefined ? "그랬군요. 그 이름은 저도 들어 봤어요." : (S.ORIGINS.find((x) => x.id === iv.origin) || {}).ack || "그랬군요.") : "지난 일은 묻지 않을게요.",
     pal = pals.length > 1 ? ` 참, ${T.name}에 ${jo(iv.name, "을/를")} 안다는 사람이 ${["", "", "둘", "셋"][pals.length]}이나 있어요.` : pals.length ? ` 참, ${A.JOBS[pals[0].job].name} ${jo(pals[0].name, "이/가")} ${jo(iv.name, "을/를")} 안대요. 한번 찾아가 봐요.` : "";
-  return [say(`${ack}${pal} 직업은 며칠 일해 보고 정해요. 방은 여관에 마련해 뒀어요.`),
+  return [say(`${ack}${pal} 며칠 이 일 저 일 거들어 보고, 맞는 일로 자리를 잡으면 돼요. 이웃도 사귀고요. 방은 여관에 마련해 뒀어요.`),
     h("button", { class: "wbtn gold full", type: "button", onclick: () => { const o = { name: iv.name, race: iv.race, job: "hand", town: iv.town, gender: iv.gender, look: iv.look, origin: iv.origin, from: ((iv.origin && iv.origin.of !== undefined ? iv.origin : S.ORIGINS.find((x) => x.id === iv.origin)) || {}).name }; iv = null; birth(o); } }, `${T.name}에서 시작하기`), back];
 }
 /* 일손이 제 일을 정하는 창: 거들어 본 일이 먼저 나온다. 마법사는 없다(마탑에서 된다) */
 let jobSel = null;   /* 일 고르기: 카드를 고르면 오른쪽에 그 일 옷을 입은 내 모습과 정보판. 정하기는 정보판 단추로 (한 번 눌러 평생 일이 정해지지 않게) */
-const JOB_EMBLEM = { farmer: "hoe", herder: "milk", baker: "bread", cook: "meal", blacksmith: "axe", builder: "wood", tailor: "wool", jeweler: "gem", alchemist: "salve", merchant: "old_coin", guard: "sword", priest: "potion", doctor: "potion", adventurer: "relic", courier: "letter", mercenary: "sword" };
+const JOB_EMBLEM = { farmer: "hoe", herder: "milk", baker: "bread", cook: "meal", blacksmith: "axe", builder: "wood", tailor: "wool", jeweler: "gem", alchemist: "salve", merchant: "old_coin", guard: "sword", priest: "potion", doctor: "herb", adventurer: "relic", courier: "letter", mercenary: "sword" };
 const jobEmblem = (id) => { const wk = A.worksOf(id).find((x) => x.gives); return JOB_EMBLEM[id] || (wk && Object.keys(wk.gives)[0]) || "lost_bag"; };   /* 새로 생긴 직업은 만드는 물건, 없으면 짐 꾸러미 */
 const JOB_GROUPS = [["식량", ["farmer", "herder", "baker", "cook"]], ["제작", ["blacksmith", "builder", "tailor", "jeweler", "alchemist"]], ["서비스", ["merchant", "guard", "priest", "doctor", "adventurer", "courier", "mercenary"]]];
 function winJobPick() {
@@ -2869,7 +2880,7 @@ function winJobPick() {
     h("div", { class: "jpstage" }, fig),
     h("div", { class: "jpplate" },
       h("div", { class: "jpname" }, icon(jobEmblem(sel.id), 24), h("b", null, sel.name)),
-      h("div", { class: "jpask" }, JOB_ASK_WORD[sel.id] || ""),
+      h("div", { class: "jpask" }, JOB_ASK_WORD[sel.id] || (A.worksOf(sel.id)[0] || {}).hint || ""),
       fact("일터", pl ? pl.name : "마을 밖"),
       fact("예상 수입", `일 ${inc[0]}~${inc[1]}닢`),
       fact(`${town.name} ${sel.name}`, `${peers.length}명`),
@@ -3193,7 +3204,7 @@ function renderTitle() {
     h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "load"; renderTitle(); } }, "불러오기", h("small", null, `저장 칸 ${slots.length}/${MAX_SLOTS}`)),
     h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "settings"; renderTitle(); } }, "설정"),
     W && playing() && !taken ? h("button", { class: "tbtn", type: "button", onclick: () => { if (cur && held !== slotId) go(cur); else closeTitle(); } }, "게임으로 돌아가기") : null,
-    h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "quit"; renderTitle(); } }, "종료"));
+    h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "quit"; renderTitle(); } }, "저장하고 마치기"));
   else if (titlePanel === "dup") body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "이어하기"),
     h("p", null, "이 세계는 다른 탭에 열려 있다."),
     h("div", { class: "tbar" }, h("span", { class: "tbarq" }, "여기서 이어할까요?"),
@@ -3204,7 +3215,7 @@ function renderTitle() {
   else if (titlePanel === "load") {   /* 위는 세계 목록(눌러서 고르기), 아래는 붙박이 띠: 크게 불러오기 + 공유 · 지우기 · 시드로 받기 */
     if (!slots.some((x) => x.id === selSlot)) selSlot = slots.length ? (slots.find((x) => x.id === slotId) || slots[0]).id : null;
     const sel = slots.find((x) => x.id === selSlot), full = slots.length >= MAX_SLOTS;
-    const ico = (name, label, go, off) => h("button", { class: "ticon", type: "button", title: label, "aria-label": label, disabled: !!off, onclick: go }, h("img", { src: `ui/ic_${name}.png`, alt: "" }));
+    const ico = (name, label, go, off) => h("button", { class: "ticon", type: "button", title: label, "aria-label": label, disabled: !!off, onclick: go }, h("img", { src: `ui/ic_${name}.png`, alt: "" }), h("small", null, label.replace(/ .*/, "")));
     const share = async () => { const seed = sel.seed || ((await loadSlotLocal(sel.id)) || {}).seed; if (!seed) return; const done = () => { shareMsgT = `시드 ${seed} 복사 완료`; renderTitle(); }; if (navigator.clipboard) navigator.clipboard.writeText(String(seed)).then(done, done); else done(); };
     const bar = barMode === "seed" ? [h("input", { class: "field num", id: "seedIn", type: "number", min: 1, max: 999999, placeholder: "시드 입력", "aria-label": "시드 입력" }),
         h("button", { class: "wbtn gold", type: "button", disabled: full, onclick: (ev) => { const v = parseInt($("#seedIn").value, 10); if (v >= 1 && v <= 999999) newSeedWorld(v, ev.currentTarget); } }, "시작하기"),
@@ -3214,7 +3225,7 @@ function renderTitle() {
         h("button", { class: "link small", type: "button", onclick: () => { barMode = null; renderTitle(); } }, "취소")]
       : [h("button", { class: "wbtn gold tbig", type: "button", disabled: !sel, onclick: () => go(sel) }, "불러오기"),
         ico("share", "공유 (시드 복사)", share, !sel), ico("del", "삭제", () => { barMode = "del"; shareMsgT = ""; renderTitle(); }, !sel),
-        ico("get", "시드로 받기", () => { barMode = "seed"; shareMsgT = ""; renderTitle(); setTimeout(() => { const i = $("#seedIn"); if (i) i.focus(); }, 30); })];
+        ico("get", "시드 입력", () => { barMode = "seed"; shareMsgT = ""; renderTitle(); setTimeout(() => { const i = $("#seedIn"); if (i) i.focus(); }, 30); })];
     body = h("div", { class: "tpanel tload" }, h("h3", { class: "thead" }, back, "불러오기"),
       slots.length ? h("ul", { class: "wlist" }, slots.map((sl) => h("li", null, h("button", { class: "wrow" + (sl.id === selSlot ? " on" : ""), type: "button", "aria-pressed": String(sl.id === selSlot),
         onclick: () => { selSlot = sl.id; barMode = null; shareMsgT = ""; renderTitle(); } },
@@ -3238,7 +3249,7 @@ function renderTitle() {
       row("조작", sel("keys", [[2, "마우스 우클릭 이동·상호작용 · Q W E 마법"], [0, "방향키 이동 · A S D 마법"], [1, "WASD 이동 · J K L 마법"]])),
       row("휴대폰 조이스틱", sel("stickFixed", [[0, "터치한 위치에 표시"], [1, "위치 고정"]])),
       h("p", { class: "small muted" }, "설정은 이 브라우저에만 저장된다."));
-  } else body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "종료"), h("p", null, W && W.player ? "저장을 마쳤다. 이 탭을 닫아도 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫아도 된다."));
+  } else body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "저장하고 마치기"), h("p", null, W && W.player ? "저장을 마쳤다. 이 탭을 닫아도 된다. 다시 열면 ‘이어하기’로 계속할 수 있다." : "이 탭을 닫아도 된다."));
   el.replaceChildren(h("div", { class: "ttbox" + (titlePanel === "main" ? "" : " sub") }, h("div", { class: "tlogo" }, h("div", { class: "tl1" }, "TANDREL"), h("div", { class: "tl2" }, "각자의 이야기가 엮여 역사가 되는 곳")), body));
   $("#game").classList.add("titling");
 }

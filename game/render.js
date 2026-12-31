@@ -2657,7 +2657,7 @@
         if (!G.inRealm(x + 1, y + 1) || G.realmSeen(w, x + 1, y + 1)) continue; const [a, c] = pt(x, y); ctx.fillStyle = "#2b2329"; ctx.fillRect(a, c, 2 * s + 0.5, 2 * s + 0.5);
       }
       const ch = w.war && w.war.active && G.ensureChain && G.ensureChain(w);
-      if (ch) for (const nd of [...ch.nodes, { ...ch.castle, kind: "castle" }]) { if (!G.realmSeen(w, nd.x, nd.y - 1)) continue; const [a, c] = pt(nd.x, nd.y - 1), r = full ? 5 : 3; ctx.fillStyle = "#2a2226"; ctx.fillRect(a - r - 1, c - r - 1, r * 2 + 2, r * 2 + 2); ctx.fillStyle = nd.taken ? "#526a80" : "#8a6a94"; ctx.fillRect(a - r, c - r, r * 2, r * 2); }
+      if (ch) for (const nd of [...ch.nodes, { ...ch.castle, kind: "castle", name: "마왕성" }]) { if (!G.realmSeen(w, nd.x, nd.y - 1)) continue; if (full && nd.name) { const [q, z] = pt(nd.x, nd.y - 1); ctx.font = "700 12px Galmuri11, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.8)"; ctx.strokeText(nd.name, q, z - 9); ctx.fillStyle = "#e8d0f0"; ctx.fillText(nd.name, q, z - 9); } const [a, c] = pt(nd.x, nd.y - 1), r = full ? 5 : 3; ctx.fillStyle = "#2a2226"; ctx.fillRect(a - r - 1, c - r - 1, r * 2 + 2, r * 2 + 2); ctx.fillStyle = nd.taken ? "#526a80" : "#8a6a94"; ctx.fillRect(a - r, c - r, r * 2, r * 2); }
     }
     ctx.font = "700 12px Galmuri11, sans-serif"; ctx.textAlign = "center";
     if (A.gateTowns) {   /* 바깥 길 (지시서 023): 가장자리 마을에서 지도 끝으로 난 길과 그 끝의 표지. 바깥 상단이 이 길로 들고 난다 */

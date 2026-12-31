@@ -544,7 +544,8 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
 .tbar .tbig { flex: 1; min-height: 44px; font-size: 15px; font-family: "Galmuri14", var(--pix); }
 .tbar .field { flex: 1; min-width: 0; }
 .tbarq { flex: 1; }
-.ticon { flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.ticon small { font-size: 12px; line-height: 1; color: #5a3d20; }
+.ticon { flex: none; width: 52px; height: 52px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 4px; cursor: pointer; }
 .ticon:hover:not(:disabled) { background: rgba(107, 63, 16, 0.08); }
 .ticon:disabled { opacity: 0.35; cursor: default; }
 .ticon img { width: 32px; height: 32px; image-rendering: pixelated; }
@@ -1008,7 +1009,7 @@ ul.mini { margin: 0; padding-left: 1em; font-size: 12px; font-family: var(--pix)
   .speed button { min-width: 30px; min-height: 30px; }
   .tr { width: auto; right: 8px; top: max(8px, env(safe-area-inset-top, 0px)); }
   .mini canvas { height: 92px; }
-  .touch kbd, .menubar kbd { display: none; }
+  .touch kbd, .touch .mgc .key, .menubar kbd { display: none; }
   .hotbar { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
   .book { width: 70px; height: 68px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
   .slot { width: 40px; height: 40px; }
