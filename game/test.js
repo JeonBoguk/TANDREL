@@ -218,6 +218,7 @@
       const inn = G.MAP.buildings.find((b) => b.town === t.town() && b.kind === "inn"); t.standAt(inn.door[0], inn.door[1] + 1);
       const r = G.craft(t.w, "workbench"); t.check(t.e().stations && t.e().stations.workbench === t.town(), `작업대: ${r}`);
       const st = G.stationPlaces(t.w)[0]; t.check(!!st, "집 옆에 작업대가 보인다");
+      const q = G.benchAt(t.w), O = G.O, at = (dx, dy = 0) => G.objAt(t.w, q.tx + dx, q.ty + dy); t.check(q.tx > inn.x + inn.w && at(0) === O.BENCH && at(1) === O.BENCH && at(2) !== O.BENCH && !G.walkable(t.w, q.tx, q.ty) && G.walkable(t.w, q.tx, q.ty + 1), "집 벽에서 한 칸 떨어져, 울타리 두 칸을 걷은 자리에 선다. 밭 문은 막지 않는다");
       if (st) t.check(G.buildingMenu(t.w, st).some((v) => v.id.startsWith("craft:")), "작업대를 누르면 만들 것이 나온다");
     } },
     { id: "codex", name: "도감은 얻은 것만 쌓인다", run(t) {
@@ -5054,6 +5055,48 @@
       /* 하다 말고 접으면 */
       h = begin("arrange_meet", "matchmaker"); if (h) { go(); tick(30); const z = G.wsCancel(W); t.check(!e.ws && /그만두었다/.test(z.text) && !Play.now && !e.missions.some((q) => q.ready && !q.done && q.wid === "arrange_meet"), z.text); }
       Play.stop(); Play.onDone = on;
+    } },
+    { id: "making", name: "손으로 만들기: 여섯 가지 손일 · 하다 만 것 이어 하기 · 익숙해지면 짧아지기 · 태우기 · 일터 설비 · 물약", run(t) {
+      const W = t.w, p = t.p(), e = G.ext(W), inn = G.MAP.buildings.find((b) => b.town === t.town() && b.kind === "inn"), on = Play.onDone, kinds = new Set(); let said = ""; Play.onDone = (r) => (said = r.text); W.weather = { kind: "맑음", until: W.day + 9 };
+      for (const k of ["weaving", "woodwork", "herbal", "medicine", "farming_tools", "baking"]) A.learn(p, k);
+      /* 잘하는 손. miss만큼 어긋나게도 한다 */
+      const hand = (P, miss) => { const z = P.z, k = P.s.kind, press = (d) => { if (P.hold !== d) Play.press(W, d); };
+        if (k === "tap") { if (P.ph === "raise") { if (P.pw >= P.c - 0.02 + miss) press(false); } else if (P.ph === "stand") press(true); }
+        else if (k === "line") { if (P.ph === "stand") { press(false); press(true); } else press(miss ? false : z.y > (z.want || 10)); }
+        else if (k === "weave" || k === "bind") { if (P.ph === "pull") { if (z.len >= z.W - 0.5 - miss * 30) press(false); } else { press(false); press(true); } }
+        else if (k === "beat") { P.hold = false; if (!z.lock && z.b > -0.03 && z.b < 0.05) press(true); } else if (k === "roast") { P.hold = false; if (z.v >= 0.72 - miss) press(true); } else press(z.v + z.u * 0.5 < (z.c || 0.6)); };
+      const work = (stop, miss = 0) => { let n = 0; for (; n < 9000 && Play.now; n++) { const P = Play.now; if (stop && stop(P)) return n; if (P.ph !== "walk" && P.ph !== "rest") { kinds.add(P.s.kind); P.X.pose(P); hand(P, miss); } Play.step(W, 1 / 30, null); } return n; };
+      const ready = (needs) => { e.inv = {}; for (const [k, n] of Object.entries(needs)) G.give(W, k === "fish" ? "trout" : k, n); p.energy = 100; W.clock = 200; };
+      const start = (id) => { const m = Play.make(W, id); if (m.no) return m.no; W.ppos.x = m.x; W.ppos.y = m.y; m.run(); return Play.now ? "" : "시작하지 않았다"; };
+      const recipe = (id) => A.CONTENT.recipes.find((r) => r.id === id), go = (id, stop, miss) => { t.standAt(inn.door[0], inn.door[1] + 1); ready(recipe(id).needs); const no = start("craft:" + id); if (no) { t.note(`${id}: ${no}`); return -1; } return work(stop, miss); };
+      /* 단추는 만들기를 시작할 뿐이다: 재료는 손을 댈 때 쓰고, 다 두드려야 생긴다 */
+      t.standAt(inn.door[0], inn.door[1] + 1); ready(recipe("stone_axe").needs); const c0 = W.clock, e0 = p.energy; let no = start("craft:stone_axe");
+      t.check(!no && !e.inv.stone_axe && !(e.inv.stone > 0) && W.clock === c0, `시작하면 재료만 들어가고 물건은 아직 없다 ${no}`);
+      const wn = G.workNow(W); t.check(wn && wn.name === "돌도끼 제작" && wn.list.length === 2 && wn.list[0].on, "미션 창에 지금 하는 일과 차례가 보인다");
+      work((P) => P.h.i >= 2); Play.stop(); const h = e.half["craft:stone_axe"]; t.check(h && h.k === 0 && h.i === 2 && !e.inv.stone_axe, "자리를 뜨면 하다 만 것이 그대로 남는다");
+      const rc = G.recipes(W).find((c) => c.r.id === "stone_axe"); t.check(rc.half && rc.ok && !rc.lack.length, "재료 없이 이어서 만들 수 있다");
+      no = start("craft:stone_axe"); t.check(!no && Play.now.h.i === 2, `남겨 둔 데서 이어진다 ${no}`); work();
+      t.check(e.inv.stone_axe === 1 && !e.half["craft:stone_axe"] && W.clock > c0 && p.energy < e0, `끝까지 두드려야 생긴다: ${said}`);
+      t.check((e.named || []).some((x) => x.id === "stone_axe" && x.by === p.id), "잘 만든 도구에는 내 이름이 적힌다");
+      /* 익숙해지면 손이 덜 간다 */
+      const len = () => { t.standAt(inn.door[0], inn.door[1] + 1); ready(recipe("salve").needs); start("craft:salve"); const n = Play.now ? Play.now.all : 0; Play.stop(); e.half = {}; return n; };
+      const l0 = len(); e.makeN["craft:salve"] = 9; const l1 = len(); t.check(l0 === 6 && l1 === 3, `자주 만든 것은 절반까지 짧아진다 (${l0} → ${l1})`);
+      /* 태우면 못 먹는다. 덜 맞아도 완성은 된다 */
+      go("roast", null, 0.3); const ok = e.inv.roast || 0; t.standAt(inn.door[0], inn.door[1] + 1); ready(recipe("roast").needs); start("craft:roast"); for (let i = 0; i < 2000 && Play.now; i++) Play.step(W, 1 / 30, null);
+      t.check(ok === 1 && !e.inv.roast && /타 버렸다/.test(said), `서둘러 뒤집은 고기는 먹을 수 있고, 내버려 두면 탄다: ${said}`);
+      /* 제작법 모두 */
+      const bad = []; e.stations = { workbench: p.home }; for (const r of A.CONTENT.recipes) { if (r.build) { e.stations = {}; go(r.id); if (!G.ext(W).stations.workbench) bad.push(r.id); continue; } for (const k of [r.know].flat().filter(Boolean)) A.learn(p, k); const n = go(r.id); if (n < 0 || n >= 9000 || !e.inv[r.out]) bad.push(`${r.id}(${n})`); }
+      t.check(!bad.length, `제작법 ${A.CONTENT.recipes.length}가지를 모두 손으로 끝까지 만든다 ${bad}`); t.check(["tap", "line", "weave", "bind", "beat", "roast", "boil"].every((k) => kinds.has(k)), `손일: ${[...kinds]}`);
+      /* 일터 설비: 화덕 앞에서 달구고 모루 옆에서 두드린다 */
+      const old = A.leaseOf(W, p); if (old) A.endLease(W, old); p.job = "blacksmith"; p.gold = 600; A.ensureLeases(W, t.town()); let a = A.freeLease(W, t.town(), "workshop"); if (!a) { a = Object.values(W.assets).find((y) => y.town === t.town() && y.kind === "workshop"); if (a.lessor === "town") A.endLease(W, a); else { a.lessor = "town"; a.owner = null; } } A.takeLease(W, p, a);
+      const forge = t.placeOf("forge"), bd = G.MAP.buildings.find((b) => b.town === t.town() && b.kind === "forge"), inside = () => { W.ppos = { x: bd.x + 2.5, y: bd.y + bd.h - 1.4 }; p.outside = false; p.asleep = false; };
+      ready({ iron_bar: 1, hide: 2 }); inside(); W.clock = 200; const r = G.doBuilding(W, forge, "gear:make:bellows", "stay"); t.check(r.make === "gear:make:bellows" && !(a.gear || []).includes("bellows"), `단추는 만들기를 시작할 뿐이다: ${r.make || r.text}`);
+      const spots = new Set(); no = start("gear:make:bellows"); work((P) => { spots.add(P.on); }); t.check((a.gear || []).includes("bellows") && spots.has("furnace") && spots.has("anvil"), `풀무를 손으로 만들어 들였다 (${[...spots]}) ${no}${said}`);
+      const n1 = t.npcs((x) => A.isAdult(x) && x.town === t.town())[0], la = Object.values(W.assets).find((x) => x.town === t.town() && x.kind === "workshop" && x !== a) || a; e.gearJobs = [{ for: n1.id, gid: "hammer_good", price: 70, due: W.day + 3 }]; t.note(`주문 자리 ${la.id}`);
+      ready({ iron_bar: 2, wood: 1 }); inside(); no = start("gear:deliver:0"); work(); const m = (e.missions || []).find((x) => x.from === n1.id && x.gear === "hammer_good"); t.check(!no && m && m.q > 0.7 && m.grade && !e.gearJobs.length, `주문받은 망치는 손일만큼의 솜씨로 맡긴 사람에게 간다: ${no}${said}`);
+      /* 물약 */
+      p.job = "alchemist"; const tm = G.MAP.buildings.find((b) => b.town === t.town() && b.kind === "temple"); if (tm) { ready({ herb: 3 }); W.ppos = { x: tm.x + 2.5, y: tm.y + tm.h - 1.4 }; no = start("brew"); work(); t.check(!no && e.inv.potion >= 2, `약초를 찧고 끓여 물약 ${e.inv.potion || 0}병 ${no}`); }
+      Play.stop(); Play.onDone = on; e.half = { brew: { k: 1, i: 2, s: 6, c: 7, n: [5, 4] } }; const w2 = A.World.deserialize(W.serialize()), e2 = G.ext(w2); t.check(JSON.stringify([e2.makeN, e2.half]) === JSON.stringify([e.makeN, e.half]), "하다 만 것과 만들어 본 횟수가 저장된다");
     } },
     { id: "honestpay", name: "말없이 들어오는 돈은 없다: 준 사람이 찾아와 건네고, 마을 돈은 길드에서, 가게 수입은 돈궤에서 (docs/WORK_STEPS.md 8장)", run(t) {
       const W = t.w, p = t.p(), e = t.e(), home = p.home, T = W.towns[home]; e.threads = []; e.missions = []; W.episodes = [];

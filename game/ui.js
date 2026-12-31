@@ -356,6 +356,11 @@ function stayGo(S) {
   const go = () => { const no = Play.stay(W, S); if (no) toast(no); renderHud(); };
   if (!S.me || Math.hypot(S.me.x - W.ppos.x, S.me.y - W.ppos.y) < 0.3) return go(); if (walkTo(Math.floor(S.me.x), Math.floor(S.me.y), go, true) === false) { S.me = null; go(); }
 }
+/** 손으로 만들기 (making.js): 만들 자리까지 걸어가 시작한다. 재료는 그때 쓴다 */
+function makeGo(id) {
+  const m = Play.make(W, id); if (m.no) { toast(m.no); return; }
+  goDo(m.x, m.y, 0.7, () => { m.run(); renderHotbar(true); renderHud(); });
+}
 function siteWalk(key) { const s = G.buildSites().find((q) => q.key === key); if (s) siteGo({ s, what: s.pile && !Play.load ? "pile" : "work" }); }
 /** 잔칫날 광장의 겨루기 (game.js fairs · play.js). 소품을 누르면 그 자리에 가서 선다 */
 const fairHit = (x, y) => G.fairs(W).find((F) => Math.abs(x - F.x - 0.5) < (F.kind === "bow" ? 0.7 : 0.6) && y > F.y - (F.kind === "bow" ? 1 : 0.5) && y < F.y + 1) || null;
@@ -699,7 +704,7 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
     return { label: tool && tool.weapon ? "공격" : "잡기", at: [a.x, a.y, 18], run: () => goDo(a.x, a.y, 1.6, () => useTool(Math.floor(a.x), Math.floor(a.y))) };
   }
   { const h = G.insideBuilding(W) ? null : G.siteAt(W, wx, wy); if (h && !(hit && hit.building && h.s.kind !== "job")) return { snap: true, label: siteWord(h), at: siteTop(h), run: () => siteGo(h) }; }
-  const st = G.stationPlaces(W).find((q) => q.x === tx && (q.y === ty || q.y - 1 === ty));
+  const st = G.stationPlaces(W).find((q) => (q.x === tx || q.x + 1 === tx) && (q.y === ty || q.y - 1 === ty));
   if (st) return { snap: true, label: st.name || "이용하기", at: [st.x + 0.5, st.y + 0.5, 26], run: () => goDo(st.x + 0.5, st.y + 1.5, 1.6, () => openMenu(st), [st.x, st.y]) };
   const inB = G.insideBuilding(W);
   if (inB) {   /* 건물 안: 내 가구 → 쓰기, 안쪽 벽 → 할 일 보기, 바닥 → 걷기 (예전엔 바닥을 누르면 맨손 쓰기가 되어 바깥 풀을 뜯었다) */
@@ -790,7 +795,7 @@ function onWorldClick({ wx, wy, tx, ty, hit, right }) {
   }
   if (hit && hit.animal) { const a = hit.animal; if (reach(a.x, a.y) < 1.7) useTool(Math.floor(a.x), Math.floor(a.y)); else walkTo(a.x, a.y); return; }
   { const h = G.insideBuilding(W) ? null : G.siteAt(W, wx, wy); if (h && !(hit && hit.building && h.s.kind !== "job")) { siteGo(h); return; } }
-  const st = G.stationPlaces(W).find((p) => p.x === tx && (p.y === ty || p.y - 1 === ty));
+  const st = G.stationPlaces(W).find((p) => (p.x === tx || p.x + 1 === tx) && (p.y === ty || p.y - 1 === ty));
   if (st) { if (reach(st.x + 0.5, st.y + 0.5) < 1.6) openMenu(st); else walkTo(st.x, st.y + 1, () => openMenu(st)); return; }
   const inB = G.insideBuilding(W);
   if (hit && hit.building && inB && hit.building.id === inB.id && ty > inB.y) { // 건물 안을 누름: 바닥이면 걸어가고, 가구·내 물건이면 쓴다
@@ -1183,6 +1188,7 @@ function renderMenu() {
       bmenu.confirm = null;
       const r = G.doBuilding(W, pl, v.id, "stay");
       if (r.stay) { closeMenu(); renderAll(); stayGo(r.stay); return; }   /* 그 자리에 앉아 함께 보낸다 */
+      if (r.make) { closeMenu(); renderAll(); makeGo(r.make); return; }   /* 손으로 만든다 */
       if (!bmenu) { renderAll(); return; }   /* 일하다 쓰러져 메뉴가 닫혔다 */
       if (r.slept) { bmenu = null; renderTalk(); onNewDay(); renderAll(); return; }
       if (r.board) { bmenu.pick = "board"; renderMenu(); return; }
@@ -1203,7 +1209,7 @@ function renderMenu() {
       opts.push(h("button", { class: "opt", type: "button", onclick: () => { closeMenu(); openTalk(n.id); } }, h("b", null, `${n.name}에게 말 걸기`), h("span", null, G.activity(W, n))));
     opts.push(h("button", { class: "opt", type: "button", onclick: closeMenu }, h("b", null, "나가기")));
   }
-  const sign = h("div", { class: "sign" }, placeIcon, h("b", null, name), h("small", null, pl.kind === "station" ? "재료를 모아 오면 만들 수 있다" : pl.kind === "post" ? A.nationName(W, pl.side) : pl.town ? W.towns[pl.town].name : ""), h("button", { class: "tclose", type: "button", "aria-label": "나가기", onclick: closeMenu }, "×"));
+  const sign = h("div", { class: "sign" }, placeIcon, h("b", null, name), h("small", null, pl.kind === "station" ? (G.recipes(W).some((c) => c.r.station === pl.station && !c.unknown) ? "재료를 모아 오면 만들 수 있다" : "배운 제작법이 없다") : pl.kind === "post" ? A.nationName(W, pl.side) : pl.town ? W.towns[pl.town].name : ""), h("button", { class: "tclose", type: "button", "aria-label": "나가기", onclick: closeMenu }, "×"));
   if (bmenu.result) talkBox(name, null, null, bmenu.result, false, opts, sign, closeMenu);
   else { const box = $("#talk"); box.className = "talk menuonly"; box.replaceChildren(h("div", { class: "topts" }, sign, h("div", { class: "opts" }, opts))); }
 }
@@ -1987,7 +1993,7 @@ function winCraft() {   /* 왼쪽 쪽: 아는 만드는 법 격자(만들 수 �
     h("h3", null, "재료"), needRows(Object.entries(r.needs)),
     h("p", { class: "faint", style: "text-align:center" }, c.where || `소요 시간 ${r.mins >= 60 ? r.mins / 60 + "시간" : r.mins + "분"} · 기력 ${r.energy || 0}`),
     h("div", { class: "pagefoot" }, !r.build && G.codexHas(W, r.out) ? h("button", { class: "linkbtn", type: "button", onclick: () => openWin("codex", r.out) }, "도감에서 보기") : null,
-      h("button", { class: "wbtn gold", type: "button", disabled: !c.ok, onclick: () => { toast(G.craft(W, r.id), "good"); renderWin(); renderHotbar(true); renderHud(); } }, r.build ? "설치" : "제작"))];
+      h("button", { class: "wbtn gold", type: "button", disabled: !c.ok, onclick: () => { closeWin(); makeGo("craft:" + r.id); } }, c.half ? "이어서 제작" : r.build ? "설치" : "제작"))];
   return [spread(left, right)];
 }
 function drawFullMap() {

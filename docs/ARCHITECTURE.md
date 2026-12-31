@@ -12,6 +12,7 @@ sims.js    ─ Sims        업무 조작 화면: 조작 부품(손)과 단계 �
 story.js   ─ Story       대화 선택지·미션·신문·에피소드
 play.js    ─ Play        지도 위에서 하는 놀이: 낚시, 잔칫날 겨루기, 공사, 함께 보내는 시간 (조작·판정·그리기. 게이지는 `drawGauge`, 날씨와 밤 빛깔 위에 그린다)
 handwork.js ─ Game       지도 위에서 하는 업무: 짐 나르기, 장작 패기, 집 수리, 풀밭 몰이, 우리 돌보기 (조작은 `Play.begin`)
+making.js  ─ Play        손으로 만들기: 도구 · 가구 · 음식 · 물약 · 일터 설비 (`Play.make`, 차례는 제작법의 `how`, docs/HANDS_ON.md 2-1)
 test.js    ─ AsteriaTest 시나리오 테스트 (세계 복사본에서 실행)
 art16.js   ─ Art16       도트 키트 (art/ 폴더를 bundle_art.py로 묶은 것)
 sprites16.js ─ Spr16     작은 그림 (작물·동물·들풀·소품)

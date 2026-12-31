@@ -2175,7 +2175,7 @@
       if (m.type !== "report") { const ask = m.reward; completeMission(w, m, "", true); sum += m.reward; if (m.reward < ask) tail = "가진 게 이것뿐이라 미안해요."; continue; }
       m.done = true;
       if (m.wage) { const r = G.wagePaid(w, n, m); sum += r.v; tail = r.tail || tail; guideBack(w, m); continue; }
-      if (m.gear) { const k = Math.min(m.reward, Math.max(0, Math.floor(n.gold))), g = G.gearBought(w, n, m.gear, p, k); guideBack(w, m); if (!g) tail = "그런데 일터를 정리해서 이제 쓸 데가 없어요. 미안해요."; else { adjust(n, p.id, 5); sum += k; if (k < m.reward) tail = "가진 게 이것뿐이라 미안해요."; } continue; }
+      if (m.gear) { const k = Math.min(m.reward, Math.max(0, Math.floor(n.gold))), g = G.gearBought(w, n, m.gear, p, k, m.grade); guideBack(w, m); if (!g) tail = "그런데 일터를 정리해서 이제 쓸 데가 없어요. 미안해요."; else { adjust(n, p.id, 5); sum += k; if (k < m.reward) tail = "가진 게 이것뿐이라 미안해요."; } continue; }
       const v = c ? c.pay : m.reward, r = v > 0 ? A.payOrCredit(w, p, n, v) : ""; if (c && r !== "refuse") G.handGiven(w, m); if (m.did !== undefined && r !== "refuse") G.wearOrder(w, m, r === "paid" ? v : 0); adjust(n, p.id, c && c.short ? 1 : 3); guideBack(w, m);
       if (r === "paid") sum += v; else if (r === "credit") tail = `금화 ${v}닢은 외상으로 해 주세요. 꼭 갚을게요.`; else if (r === "free") tail = "낼 돈이 없는데… 그냥 해 주신다고요? 잊지 않을게요."; else if (r) tail = "미안해요. 지금은 낼 돈이 없어요.";
     }

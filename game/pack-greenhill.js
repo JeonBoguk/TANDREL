@@ -58,7 +58,7 @@
       mead: { name: "꿀술", sell: 16, food: 1, energy: 10, art: ["bottle", "#d8a840"], hint: "축제에 빠지지 않는 술" },
     },
     recipes: [
-      { id: "honey_cake", out: "honey_cake", station: "workbench", needs: { honey: 2, wheat: 2 }, mins: 40, energy: 3, hint: "금화 28닢에 팔린다" },
+      { id: "honey_cake", out: "honey_cake", station: "workbench", needs: { honey: 2, wheat: 2 }, how: "beat.dough:5 roast.pan:1", mins: 40, energy: 3, hint: "금화 28닢에 팔린다" },
     ],
 
     // 이름과 사연이 있는 주민. 세계에 한 번만 들어온다 (id로 구분)

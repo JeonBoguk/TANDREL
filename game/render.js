@@ -1569,6 +1569,7 @@
     }
     object(b, w, x, y, o, pal) {
       if (!this.oldOnly && (o === O.SITE || (o >= O.WELL && o <= O.STONEWV)) && G.buildSites().some((q) => q.kind === "dev" && q.fac !== "bridge" && q.at[0] === x && q.at[1] === y)) return;   /* 짓는 중인 칸은 siteWork가 그린다 */
+      if (o === O.BENCH) { if (root.Play && G.objAt(w, x - 1, y) !== o) root.Play.drawBench(this, b, w); return; }   /* 집 옆의 작업대 (두 칸) */
       const [sx, sy] = this.toBuf(x, y), cx = sx + 8, by = sy + 14, v = hash(x, y);
       const sh = (r) => { b.fillStyle = C.shadow; b.beginPath(); b.ellipse(cx, by, r, r * 0.35, 0, 0, Math.PI * 2); b.fill(); };
       const blob = (c, ox, oy, r) => { b.fillStyle = c; b.beginPath(); b.arc(cx + ox, by + oy, r, 0, Math.PI * 2); b.fill(); };
@@ -1798,18 +1799,10 @@
         if (up > 0) { b.save(); b.beginPath(); b.rect(x2 - 30, sy + H - s2.ay + h - up, pic.width / d + 60, up); b.clip(); b.drawImage(pic, x2 - s2.ax, sy + H - s2.ay, pic.width / d, h); b.restore(); }
       }
       if (sty.scaffold || mend !== null || FS) this.scaffold(b, sx, sy + H, W, sy + H - top);
-      if (gone || (w.towns[bd.town] || {}).fallen) return;   /* 사람이 없는 집: 굴뚝 연기도 작업대도 없다 */
-      const ex = G.ext(w);
+      if (gone || (w.towns[bd.town] || {}).fallen) return;   /* 사람이 없는 집: 굴뚝 연기도 없다 */
       if ((BKIND[bd.kind] || {}).chimney) {   // 그림에 굴뚝이 있으면 그 꼭대기에서, 없으면 연기도 없다
         if (s.chim) this.chimneySmoke(b, w, bd, Math.round(sx - s.ax + s.chim[0]), Math.round(sy + H - s.ay + s.chim[1]));
         else if (!s.full) this.chimneySmoke(b, w, bd, sx + Math.round(W * 0.7), top + 2);
-      }
-      if (bd.kind === "inn" && p && p.home === bd.town && ex.stations && ex.stations.workbench === bd.town) {
-        const wx = sx + W + 3, wy = sy + H - 9;
-        b.fillStyle = C.shadow; b.fillRect(wx, wy + 9, 14, 2);
-        b.fillStyle = "#26180f"; b.fillRect(wx - 1, wy - 1, 16, 6); b.fillStyle = "#b07a44"; b.fillRect(wx, wy, 14, 4); b.fillStyle = "#d29a5c"; b.fillRect(wx, wy, 14, 1);
-        b.fillStyle = "#7a5230"; b.fillRect(wx + 1, wy + 4, 2, 6); b.fillRect(wx + 11, wy + 4, 2, 6);
-        b.fillStyle = "#9aa0a8"; b.fillRect(wx + 3, wy - 2, 4, 2); b.fillStyle = "#8a6a3a"; b.fillRect(wx + 9, wy - 3, 1, 3);
       }
     }
     /** 짓는 중인 것: 땅에서부터 지은 만큼 올라온다. 고쳐 짓는 것이면 아직 안 고친 윗부분은 예전 모습 그대로 */
@@ -2381,7 +2374,7 @@
     }
     /** 겨루기 그림이 빌려 쓰는 것 (play.js): 살빛과 옷 빛, 소품 그림 */
     tones(n) { const L = lookOf(n, n === (this.w || {}).player); return [L.skin, L.cloth]; }
-    decor(k) { return DECOR.img[k] || null; }
+    decor(k) { return DECOR.img[k] || FURN.img[k] || null; }
     person(b, n, sx, sy, dir, moving, isPlayer, state) {
       let L = lookOf(n, isPlayer);
       if (state && state.held !== undefined) { const hp = HELD16(state.held); L = { ...L, held: hp, key: L.key + "|" + hp }; } // 내 손에는 지금 고른 도구

@@ -115,6 +115,8 @@
   const swingPose = (P, prop) => ({ prop, pose: P.ph === "raise" ? "ham0" : P.ph === "hit" && P.t < 0.07 ? "ham2" : "ham1" });
   function force(P, V, b, w, c, k) { if (P.ph !== "raise") return; const [sx, sy] = V.toBuf(w.ppos.x, w.ppos.y); K.meter(b, sx + (P.pw > c + k ? Math.sin(K.now * 60) * 0.6 : 0), sy - 41, 34, P.pw, (q) => (q < c - k ? "calm" : q <= c + k ? "good" : "hot"), true); }
 
+  Object.assign(K, { swing, press, swingPose, force, draw, stump, shadow, open, seen, toward, OUT });   /* 손으로 만들기(making.js)도 쓴다 */
+
   // ================================================================ 일꾼: 장작 패기
   /* 통나무마다 알맞은 힘이 다르다: 가는 것은 살짝, 굵은 것은 세게, 옹이 진 것은 딱 맞게. 약하면 도끼가 박히고, 세면 통나무가 넘어간다 */
   const LOGS = [{ id: "thin", W: 13, H: 19, c: 0.5, k: 0.1 }, { id: "mid", W: 18, H: 20, c: 0.68, k: 0.1 }, { id: "thick", W: 23, H: 21, c: 0.86, k: 0.09 }, { id: "knot", W: 18, H: 20, c: 0.74, k: 0.055, knot: true }];
