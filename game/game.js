@@ -51,6 +51,16 @@
     { hid: 9, x: 19, y: -4, wide: true }, { hid: 10, x: 19, y: 4, wide: true }, { hid: 11, x: -23, y: -4, wide: true },
     { hid: 12, x: -23, y: 4, wide: true }, { hid: 13, x: -13, y: 18, wide: true }, { hid: 14, x: 9, y: 18, wide: true },
   ].map((b) => ({ kind: "house", name: "", w: 4, h: 3, ...b }));
+  /* 마을마다 다른 배치 (tasks/035 6번). 자리표 하나를 네 가지로 쓴다: 1이 켜지면 좌우를 뒤집고, 2가 켜지면 신전과 주점, 여관과 2번 집이 자리를 바꾼다.
+   *  뒤집어도 마을 틀(TOWN_BOX)이 그대로이게 축은 0과 -1 사이. 새로 만든 세계(w.land.lay)에만 쓴다: 하던 세계의 마을은 옮기지 않는다 */
+  let LAY = {};   /* 지금 지도의 { 마을: 0~3 } (buildMap이 정한다) */
+  const layOf = (town) => LAY[town] || 0, flipX = (x, w = 1) => -x - w, flipB = (b) => ({ ...b, x: flipX(b.x, b.w) });
+  const SWAP = BUILD_DEF.map((b) => (b.kind === "temple" ? { ...b, x: 5, y: -9 } : b.kind === "tavern" ? { ...b, x: -13, y: -10 } : b.kind === "inn" ? { ...b, x: 12, y: -5 } : b.hid === 2 ? { ...b, x: -10, y: 8 } : b));
+  const BUILDS = [BUILD_DEF, BUILD_DEF.map(flipB), SWAP, SWAP.map(flipB)], EXTRAS = [EXTRA_HOUSES, EXTRA_HOUSES.map(flipB)];
+  const YARDS2 = [YARDS, YARDS.map(([x0, y0, x1, y1]) => [flipX(x1), y0, flipX(x0), y1])], BEDS2 = [BEDS, BEDS.filter(([x, y]) => x !== -7 || y !== -3).map(([x, y, w, h, what]) => [flipX(x, w), y, w, h, what])];   /* 뒤집으면 우물에 닿는 화단 하나는 뺀다 */
+  const APPLES = [[[14, 10], [-15, 11], [11, -10], [-6, -2]], [[-15, 10], [14, 11], [-12, -10]]];
+  const forgeGap = (town) => (layOf(town) & 1 ? 2 : 3);   /* 대장간 동쪽 틈: 북쪽 길이 드나드는 칸 (engine.js roadLineOf와 같다) */
+  const extraHouses = (town) => EXTRAS[layOf(town) & 1];
 
   function h2(x, y, s) {
     let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 982451653)) | 0;
@@ -73,6 +83,7 @@
     hall: { w: 6, h: 2, parts: [["rl_tall", -5, -2], ["rl_half", -2, -2], ["rl_tall", 1, -2], ["rl_stump", 4, -2], ["rl_stump", -5, 1], ["rl_fallen", -3, 2, 2], ["rl_half", 5, 1]], slabs: [[-1, 0], [2, 0]] },
   };
   function buildMap(defs, mods = {}) {
+    LAY = mods["#lay"] || {};
     for (const k of Object.keys(TOWN_POS)) delete TOWN_POS[k];
     for (const t of defs) TOWN_POS[t.id] = t.pos;
     const tile = new Uint8Array(MW * MH), obj = new Uint8Array(MW * MH), solid = new Int16Array(MW * MH).fill(-1);
@@ -173,7 +184,7 @@
     const inTown = (x, y) => Object.values(TOWN_POS).some(([cx, cy]) => x >= cx + TOWN_BOX.x0 - 1 && x <= cx + TOWN_BOX.x1 + 1 && y >= cy + TOWN_BOX.y0 - 1 && y <= cy + TOWN_BOX.y1 + 1);
     const extraOf = (mods["#houses"] || {}), clear = new Uint8Array(MW * MH);
     for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
-      for (const b0 of [...BUILD_DEF, ...EXTRA_HOUSES.filter((b) => (extraOf[town] || []).includes(b.hid))]) {
+      for (const b0 of [...BUILDS[layOf(town)], ...extraHouses(town).filter((b) => (extraOf[town] || []).includes(b.hid))]) {
         const m = b0.kind === "inn" ? mods[town] : b0.kind === "house" ? mods[town + ":" + b0.hid] : null; // 목수가 넓힌 집 (내 집·주민 집)
         const b = m ? { ...b0, x: b0.x + (m.dx || 0), w: b0.w + (m.dw || 0), h: b0.h + (m.dh || 0) } : b0;
         const bx = cx + b.x, by = cy + b.y;
@@ -196,7 +207,7 @@
       obj[I(cx + 1, fy0 - 1)] = O.SIGN;
       places.push({ town, kind: "fields", name: "공동 밭", x: cx, y: fy0 });
       // 마을 안 과일나무와 꽃
-      for (const [ox, oy] of [[14, 10], [-15, 11], [11, -10], [-6, -2]]) obj[I(cx + ox, cy + oy)] = O.APPLE;
+      for (const [ox, oy] of APPLES[layOf(town) & 1]) obj[I(cx + ox, cy + oy)] = O.APPLE;
       for (let k = 0; k < 18; k++) { const x = cx + Math.floor(h2(k, cx, 7) * 32) - 16, y = cy + Math.floor(h2(k, cy, 8) * 26) - 10; if (getT(x, y) === T.GRASS && solid[I(x, y)] < 0 && !obj[I(x, y)]) obj[I(x, y)] = O.FLOWER; }
       // 마을 발전: 공사 표지판은 늘, 단계가 오른 시설은 그 그림, 공사 중이면 공사 터 (docs/TOWN_GROWTH.md 7)
       { const DV = (mods["#dev"] || {})[town] || {}, put = (ox, oy, o) => { const x = cx + ox, y = cy + oy; if (inb(x, y) && solid[I(x, y)] < 0 && [O.NONE, O.FLOWER].includes(obj[I(x, y)])) obj[I(x, y)] = o; };
@@ -356,7 +367,7 @@
     // 공동 우리 (docs/RANCH.md 4): 울타리 · 여물통 · 닭장. 들어갈 자리가 없는 마을은 우리가 없다(닭은 예전처럼 마을을 돌아다닌다)
     const pens = {};
     for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
-      const hold = (x, y) => EXTRA_HOUSES.some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);   /* 아직 안 지은 새 집 터 */
+      const hold = (x, y) => extraHouses(town).some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);   /* 아직 안 지은 새 집 터 */
       const door = (x, y) => buildings.some((o) => o.door[0] === x && o.door[1] === y);
       const site = PEN_SITES.find((s) => { const gx = cx + Math.floor((s.x0 + s.x1) / 2), gy = cy + s.y1; if (Object.entries(TOWN_POS).some(([id, [ox, oy]]) => id !== town && gx >= ox + TOWN_BOX.x0 - 1 && gx <= ox + TOWN_BOX.x1 + 2 && gy >= oy + TOWN_BOX.y0 - 1 && gy <= oy + TOWN_BOX.y1 + 2)) return false;   /* 옆 마을 땅에 걸치는 자리는 안 된다 (가까이 선 새 마을) */
         for (let y = cy + s.y0 - 1; y <= cy + s.y1; y++) for (let x = cx + s.x0; x <= cx + s.x1; x++) {
@@ -374,7 +385,7 @@
     /* 빌리는 밭 자리: 빌렸든 안 빌렸든 지도 모양으로만 정한다(언제나 같은 곳). 빌린 자리(mods["#plots"])만 울타리와 밭을 그린다 */
     const plots = {}, PL = mods["#plots"] || {}, taken = new Uint8Array(MW * MH);
     for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
-      const hold = (x, y) => EXTRA_HOUSES.some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);
+      const hold = (x, y) => extraHouses(town).some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);
       const door = (x, y) => buildings.some((o) => o.door[0] === x && o.door[1] === y);
       const other = (x, y) => Object.entries(TOWN_POS).some(([id, [ox, oy]]) => id !== town && x >= ox + TOWN_BOX.x0 - 3 && x <= ox + TOWN_BOX.x1 + 4 && y >= oy + TOWN_BOX.y0 - 3 && y <= oy + TOWN_BOX.y1 + 4);   /* 옆 마을 땅(과 그 둘레 두 칸)에 걸치지 않는다 */
       const ok = (s) => { const gx = cx + Math.floor((s.x0 + s.x1) / 2);
@@ -444,8 +455,8 @@
       const N = MW * MH, no = new Uint8Array(N), crk = new Uint8Array(N), fast = new Uint8Array(N);   /* no: 2 절대 못 지나는 칸 · 1 되도록 비우는 칸 */
       const box = (x0, y0, x1, y1, v) => { for (let y = Math.max(0, y0); y <= Math.min(MH - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(MW - 1, x1); x++) no[I(x, y)] = Math.max(no[I(x, y)], v); };
       box(0, 0, MW - 1, 3, 2); box(0, MH - 4, MW - 1, MH - 1, 2); box(0, 0, 3, MH - 1, 2); box(MW - 4, 0, MW - 1, MH - 1, 2);
-      for (const [cx, cy] of Object.values(TOWN_POS)) { box(cx + TOWN_BOX.x0 - 1, cy + TOWN_BOX.y0 - 1, cx + TOWN_BOX.x1 + 1, cy + TOWN_BOX.y1 + 1, 1);
-        for (const e of EXTRA_HOUSES) if (e.wide) box(cx + e.x, cy + e.y - 1, cx + e.x + e.w - 1, cy + e.y + e.h - (e.y < 0 ? 1 : 0), 1); }
+      for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) { box(cx + TOWN_BOX.x0 - 1, cy + TOWN_BOX.y0 - 1, cx + TOWN_BOX.x1 + 1, cy + TOWN_BOX.y1 + 1, 1);
+        for (const e of extraHouses(town)) if (e.wide) box(cx + e.x, cy + e.y - 1, cx + e.x + e.w - 1, cy + e.y + e.h - (e.y < 0 ? 1 : 0), 1); }
       for (const b of buildings) { box(b.x, b.y, b.x + b.w - 1, b.y + b.h - 1, 2); if (b.kind === "tower") box(b.x - 2, b.y - 3, b.x + b.w + 1, b.y + b.h + 2, 1); }
       for (const p of Object.values(pens)) box(p.x0 - 2, p.y0 - 2, p.x1 + 2, p.y1 + 2, 2);
       for (const L of Object.values(plots)) for (const q of L) box(q.x0 - 2, q.y0 - 2, q.x1 + 2, q.y1 + 2, 2);
@@ -527,14 +538,14 @@
       for (const c of Object.values(creeks)) c.ends.forEach((y, k) => { if (y === null) return; const s = k ? 1 : -1, over = [0, 1, 2].some((q) => isRoad(c.X + c.wob(y) + q, y + s) || getT(c.X + c.wob(y) + q, y + s) === T.WATER); if (over) return;
         for (const [r, L] of [[0, [0, 2]], [1, [2]]]) for (const q of L) { const x = c.X + c.wob(y - s * r) + q, yy = y - s * r; if (getT(x, yy) === T.WATER) setT(x, yy, T.GRASS); } });
       for (const [key, P] of Object.entries(found)) { lines[key] = P;
-        key.split("|").forEach((id, k) => { const [cx, cy] = TOWN_POS[id], g = k ? P[P.length - 1] : P[0]; if (g[0] === cx && g[1] < cy) for (let y = g[1]; y <= cy - 4; y++) if (obj[I(cx + 3, y)] === O.DECOR) obj[I(cx + 3, y)] = O.NONE; });   /* 북쪽 길은 대장간 옆 틈으로 드나든다: 그 자리의 살림살이는 치운다 */
+        key.split("|").forEach((id, k) => { const [cx, cy] = TOWN_POS[id], g = k ? P[P.length - 1] : P[0], e = cx + forgeGap(id); if (g[0] === cx && g[1] < cy) for (let y = g[1]; y <= cy - 4; y++) if (obj[I(e, y)] === O.DECOR) obj[I(e, y)] = O.NONE; });   /* 북쪽 길은 대장간 옆 틈으로 드나든다: 그 자리의 살림살이는 치운다 */
         for (const c of Object.values(creeks)) if (!along(P, (x, y) => !(x === c.fx && y === c.y))) c.cart = true; }   /* 마찻길이 지나는 냇물에는 적어도 나무다리가 있다 */
     }
     /* ---------------------------------------------------------------- 돌마당과 화단: 가장 발전한 마을은 건물 둘레까지 돌을 깔고, 남는 풀은 테두리 돌을 두른 화단으로 가꾼다 */
     for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
       if ((RG.t[town] === undefined ? 2 : RG.t[town]) < 3) continue;
-      const green = new Set((mods["#green"] || {})[town] || []), hold = (x, y) => EXTRA_HOUSES.some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);
-      for (const [x0, y0, x1, y1] of YARDS) for (let y = cy + y0; y <= cy + y1; y++) for (let x = cx + x0; x <= cx + x1; x++) { const i = I(x, y);
+      const green = new Set((mods["#green"] || {})[town] || []), hold = (x, y) => extraHouses(town).some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);
+      for (const [x0, y0, x1, y1] of YARDS2[layOf(town) & 1]) for (let y = cy + y0; y <= cy + y1; y++) for (let x = cx + x0; x <= cx + x1; x++) { const i = I(x, y);
         if (!inb(x, y) || block[i] || yard[i] || (hold(x, y) && y < cy - 6)) continue;
         if (solid[i] >= 0) { if (tile[i] === T.GRASS) { tile[i] = T.PAVE; yard[i] = 1; } continue; }   /* 건물 발치도 마당으로 */
         if (tile[i] === T.PAVE) { yard[i] = 1; continue; }   /* 문 앞길도 마당에 묻힌다 */
@@ -542,7 +553,7 @@
         tile[i] = T.PAVE; yard[i] = obj[i] === O.APPLE || green.has(x + "," + y) ? 2 : 1; if (obj[i] === O.FLOWER) obj[i] = O.NONE; }
       const open = (x, y) => inb(x, y) && solid[I(x, y)] < 0 && !BLOCK_OBJ.has(obj[I(x, y)]) && ![T.WATER, T.DEEP, T.CLIFF].includes(getT(x, y));
       const doorway = (x, y) => buildings.some((o) => Math.abs(o.door[0] - x) <= 1 && y >= o.door[1] && y <= o.door[1] + 1);
-      for (const [bx, by, bw, bh, what] of BEDS) { const X = cx + bx, Y = cy + by, cells = [];
+      for (const [bx, by, bw, bh, what] of BEDS2[layOf(town) & 1]) { const X = cx + bx, Y = cy + by, cells = [];
         for (let y = Y; y < Y + bh; y++) for (let x = X; x < X + bw; x++) cells.push([x, y]);
         if (!cells.every(([x, y]) => yard[I(x, y)] === 1 && solid[I(x, y)] < 0 && !obj[I(x, y)] && !doorway(x, y))) continue;   /* 넓힌 집에는 자리를 내준다 */
         /* 둘레 길을 끊지 않는가: 두 칸 안의 디딜 칸들이 화단을 놓은 뒤에도 서로 이어져야 한다 */
@@ -666,7 +677,7 @@
   // ================================================================ 집 공사
   /* ext.home[town] = { done: [공사 id…], dx, dw, dh, roof, wall, floor }, ext.reno = 진행 중인 공사 { id, town, builder, until, paid } */
   function homeMods(w) {
-    const e = w && w.ext && w.ext.home ? w.ext.home : {}, out = {}; if (w) out["#seed"] = w.seed; if (w && w.land && w.land.ruins) out["#ruins"] = w.land.ruins;   // 유적 터는 처음 정한 자리 그대로
+    const e = w && w.ext && w.ext.home ? w.ext.home : {}, out = {}; if (w) out["#seed"] = w.seed; if (w && w.land && w.land.lay) out["#lay"] = Object.fromEntries(Object.keys(w.towns).map((t) => [t, A.townLay(w, t)])); if (w && w.land && w.land.ruins) out["#ruins"] = w.land.ruins;   // 유적 터는 처음 정한 자리 그대로
     for (const [town, h] of Object.entries(e)) if (h.dx || h.dw || h.dh) out[town] = { dx: h.dx || 0, dw: h.dw || 0, dh: h.dh || 0 };
     for (const a of Object.values((w && w.assets) || {})) { const h = a.mods || {}; if (a.kind === "house" && (h.dx || h.dw || h.dh)) out[`${a.town}:${a.hid}`] = { dx: h.dx || 0, dw: h.dw || 0, dh: h.dh || 0 }; }
     const extra = {}; for (const t of Object.values((w && w.towns) || {})) if (t.extra && t.extra.length) extra[t.id] = [...t.extra];
@@ -836,7 +847,7 @@
   function houseSlots(town) {
     const pos = TOWN_POS[town]; if (!pos) return [];
     const [cx, cy] = pos, built = new Set(MAP.buildings.filter((b) => b.town === town && b.kind === "house").map((b) => b.hid));
-    return EXTRA_HOUSES.filter((b) => !built.has(b.hid) && (() => {
+    return extraHouses(town).filter((b) => !built.has(b.hid) && (() => {
       for (let y = cy + b.y - 2; y <= cy + b.y + b.h + 1; y++) for (let x = cx + b.x - 1; x <= cx + b.x + b.w; x++) { // 위로 두 줄: 지붕이 윗집에 붙어 보이지 않게
         if (!MAP.inb(x, y)) return false;
         const t = MAP.getT(x, y), o = MAP.obj[MAP.I(x, y)];
@@ -3007,7 +3018,7 @@
     for (const t of Object.values(w.towns)) {
       const c = TOWN_POS[t.id], p = (devAll(w)[t.id] || {}).proj, L = (MAP.siteList || {})[t.id]; if (!c || t.fallen) continue;
       if (p && p.started && L && L.fac === p.fac && L.list.length) { const i = Math.min(p.built || 0, L.list.length - 1), [x, y, o] = L.list[i]; add({ key: "dev:" + t.id, kind: "dev", town: t.id, fac: p.fac, to: p.to, i, n: L.list.length, at: [x, y], o, side: L.side }, p); if (p.fac === "wall") solid.add(MAP.I(x, y)); }
-      const b = t.build, sl = b && EXTRA_HOUSES.find((q) => q.hid === b.hid); if (sl) add({ key: "house:" + t.id, kind: "house", town: t.id, at: [c[0] + sl.x + 2, c[1] + sl.y + sl.h - 1], lot: { x: c[0] + sl.x, y: c[1] + sl.y, w: sl.w, h: sl.h, hid: sl.hid } }, b);
+      const b = t.build, sl = b && extraHouses(t.id).find((q) => q.hid === b.hid); if (sl) add({ key: "house:" + t.id, kind: "house", town: t.id, at: [c[0] + sl.x + 2, c[1] + sl.y + sl.h - 1], lot: { x: c[0] + sl.x, y: c[1] + sl.y, w: sl.w, h: sl.h, hid: sl.hid } }, b);
     }
     const jobs = [...(w.player ? ext(w).missions || [] : []).filter((m) => m.type === "build" && !m.done && !m.ready && m.started).map((m) => [`job:${m.town}:${m.id}`, m]), ...Object.values(w.towns).flatMap((t) => (t.fixes || []).map((m) => [`fix:${t.id}:${m.hid}`, m]))];
     for (const [key, m] of jobs) { const bd = MAP.buildings.find((q) => q.town === m.town && q.kind === "house" && q.hid === m.hid); if (bd) add({ key, kind: key.split(":")[0], town: m.town, at: [bd.x + Math.floor(bd.w / 2), bd.y + bd.h - 1], lot: { x: bd.x, y: bd.y, w: bd.w, h: bd.h, hid: bd.hid }, door: bd.door }, m); }
@@ -3024,13 +3035,13 @@
   }
   /** 마차가 지나는 칸: 광장을 가로지르는 두 줄과 북쪽 어귀로 돌아 나가는 줄(engine roadLineOf), 마을 사이 곧은 길 */
   function laneAt(town, x, y) {
-    const [cx, cy] = TOWN_POS[town]; if (x === cx || y === cy || (y <= cy - 4 && x === cx + 3) || (y === cy - 4 && x > cx && x < cx + 3)) return true;
+    const [cx, cy] = TOWN_POS[town]; if (x === cx || y === cy || (y <= cy - 4 && x === cx + forgeGap(town)) || (y === cy - 4 && x > cx && x < cx + 3)) return true;
     return Object.values(MAP.lines || {}).some((L) => L.some(([ax, ay], i) => i && x >= Math.min(ax, L[i - 1][0]) - 1 && x <= Math.max(ax, L[i - 1][0]) + 1 && y >= Math.min(ay, L[i - 1][1]) - 1 && y <= Math.max(ay, L[i - 1][1]) + 1));
   }
   /** 자재 더미 자리: 터에서 대여섯 걸음 떨어진 두 칸. 길 · 문 앞 · 다른 터를 피하고, 마을 안쪽이 좋다 */
   function pileFor(w, s, solid) {
     const from = s.stand[0]; if (!from) return null; const [cx, cy] = TOWN_POS[s.town], seen = new Map([[from[0] + "," + from[1], 0]]), q = [from]; let best = null;
-    const clear = (x, y) => standOk(w, x, y, solid) && [O.NONE, O.FLOWER].includes(MAP.obj[MAP.I(x, y)]) && !plotAt(x, y) && !EXTRA_HOUSES.some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);
+    const clear = (x, y) => standOk(w, x, y, solid) && [O.NONE, O.FLOWER].includes(MAP.obj[MAP.I(x, y)]) && !plotAt(x, y) && !extraHouses(s.town).some((b) => x >= cx + b.x - 1 && x <= cx + b.x + b.w && y >= cy + b.y - 1 && y <= cy + b.y + b.h);
     while (q.length) {
       const [x, y] = q.shift(), d = seen.get(x + "," + y);
       if (d >= 5 && !laneAt(s.town, x, y) && !laneAt(s.town, x + 1, y) && clear(x, y) && clear(x + 1, y) && clear(x, y + 1) && clear(x + 1, y + 1) && !MAP.buildings.some((b) => Math.abs(b.door[0] - x) <= 2 && y - b.door[1] >= -1 && y - b.door[1] <= 3)) {

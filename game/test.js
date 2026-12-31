@@ -6079,7 +6079,7 @@
         const hour = A.apptHour(W, act), ap = A.makeAppt(W, n, p, { act, day: W.day, hour, date: act === "star" }); if (!ap) { t.check(false, `${act}: 약속을 못 잡았다`); continue; } ap.flake = null; const m = S.apptMission(W, n, ap);
         A.advance(W, (hour - 6) * 60 + 40 - W.clock); W.weather = { kind: "맑음", day: W.day }; G.updateWalkers(W, 0.1); const k = G.walkers.get(n.id); if (!n.alive || !k || !(n.life && n.life.appt === ap.id)) { t.note(`${act}: ${n.name}이 자리에 없다 (${ap.state} · ${n.life && n.life.act})`); continue; }
         W.player.outside = true; W.ppos = { x: k.x + (k.inside ? 0 : 1), y: k.y }; S.afterTick(W); const r0 = n.rel[p.id], s = S.talk(W, n.id, "talk"); let i = 0; while (!s.over && i++ < 9) s.options[s.options.length <= 2 || i > 6 ? s.options.length - 1 : 0].go();
-        const M = e.meets[n.id]; t.check(ap.state === "kept" && s.over && M && M.act === act && !/undefined|NaN/.test(s.lines.map((l) => l.text).join()), `${A.apptText(ap)}: ${s.lines.filter((l) => l.who === "npc").slice(0, 2).map((l) => l.text).join(" ")}`); t.check(n.rel[p.id] >= r0 - 3 && n.rel[p.id] < r0 + 30, `${act}: 사이 ${r0.toFixed(0)} → ${n.rel[p.id].toFixed(0)}`); n.alive = false;
+        const M = e.meets[n.id]; t.check(ap.state === "kept" && s.over && M && M.act === act && !/undefined|NaN/.test(s.lines.map((l) => l.text).join()), `${A.apptText(ap)}: ${s.lines.filter((l) => l.who === "npc").slice(0, 2).map((l) => l.text).join(" ")}`); t.check(n.rel[p.id] >= r0 - 3 && n.rel[p.id] < r0 + (act === "shop" ? 36 : 30),   /* 장보기에는 고른 물건을 선물하는 갈래가 있다 */ `${act}: 사이 ${r0.toFixed(0)} → ${n.rel[p.id].toFixed(0)}`); n.alive = false;
       }
       W.player.outside = false;
     } },
@@ -6468,6 +6468,17 @@
         const sp = G.placeOf(p.town, "market") || pl, price = (q) => { e.named = q ? [{ id: "axe", by: p.id, q }] : []; e.inv.axe = 1; const buyer = W.towns[p.town]; buyer.treasury = 500; for (const x of W.residents(p.town)) x.gold = Math.max(x.gold, 60); const g0 = p.gold, v = G.buildingMenu(W, sp).find((x) => x.id === "sell:axe"); if (!v || !v.ok) return null; const r = G.doBuilding(W, sp, "sell:axe"); return [p.gold - g0, r.text]; };
         const x = price("rough"), y = price(null); if (x && y) t.check(x[0] < y[0] && /덜 받았다/.test(x[1]), `거친 도끼 ${x[0]}닢, 보통 ${y[0]}닢`); else t.note("시장에 팔 수 없다"); }
       else t.note("대장간이 없는 마을");
+    } },
+    { id: "refund_towns", name: "환불 검수 6: 새 세계는 마을마다 배치가 다르고, 어느 배치든 문까지 걸어가고, 하던 세계의 마을은 그대로다", run(t) {
+      const W = t.w, M = G.MAP, at = (id) => { const [cx, cy] = G.TOWN_POS[id]; return M.buildings.filter((b) => b.town === id && b.kind !== "tower").map((b) => `${b.kind}${b.hid}:${b.x - cx},${b.y - cy}`).sort().join(" "); };
+      const ids = A.CONTENT.towns.map((x) => x.id), kinds = new Set(ids.map((id) => at(id).split(" ").filter((x) => /^(tavern|temple|market|guild)/.test(x)).join(" ")));
+      t.check(kinds.size >= 4, `마을 ${ids.length}곳의 배치 ${kinds.size}가지`);
+      for (const id of ids) { const [cx, cy] = G.TOWN_POS[id], L = M.buildings.filter((b) => b.town === id && b.kind !== "tower");
+        const hit = L.filter((a, i) => L.slice(i + 1).some((b) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h)).map((b) => b.kind + b.hid);
+        const far = L.filter((b) => { const q = G.findPath(W, cx + 0.5, cy + 0.5, b.door[0], b.door[1], 24000); return !q || !q.length; }).map((b) => b.kind + b.hid);
+        t.check(!hit.length && !far.length, `${W.towns[id].name}: 맞닿은 건물 ${hit.join()} · 못 가는 문 ${far.join()}`); }
+      const o = JSON.parse(W.serialize()); if (o.land) delete o.land.lay; const W2 = A.World.deserialize(JSON.stringify(o)); G.setup(W2); const old = new Set(ids.map((id) => at.call(null, id) && G.MAP.buildings.filter((b) => b.town === id && b.kind === "temple").map((b) => `${b.x - G.TOWN_POS[id][0]},${b.y - G.TOWN_POS[id][1]}`).join()));
+      t.check(old.size === 1 && old.has("-12,-10"), `예전 저장의 신전 자리: ${[...old].join(" / ")}`); G.setup(W);
     } },
   ];
 
