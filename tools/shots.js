@@ -18,7 +18,7 @@ const DEVICES = {
 const D = 'shots/';
 async function start(p) {
   await p.goto('http://localhost:8766/index.html'); await p.waitForSelector('.tbtn', { timeout: 20000 }); await p.waitForTimeout(800);
-  await p.click('.tbtn:has-text("새 게임")', { timeout: 5000 }); await p.waitForTimeout(2500);
+  await p.click('.tbtn:has-text("새 게임")', { timeout: 30000 }); await p.waitForTimeout(2500);
   for (let i = 0; i < 14; i++) {   // 마을 고르기·면담: 보이는 대로 첫 칸을 고른다
     if (await p.evaluate(() => !!(window.asteriaWorld && asteriaWorld() && asteriaWorld().player))) break;
     const c = (sel) => p.click(sel, { timeout: 3000 }).catch(() => {});

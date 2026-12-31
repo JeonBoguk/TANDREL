@@ -181,7 +181,9 @@
     for (const good of [true, false]) for (const [a, b] of ROADS) if (gradeOf(a, b) >= 2 === good) { mark = markOf(a, b); const [x0, y0] = TOWN_POS[a], [x1, y1] = TOWN_POS[b]; layId = good ? 1 : 2; road(x0, y0, x1, y1); }   // 처음엔 모두 흙길로. 건물·탑 자리는 이 길로 정한다 (예전 세계와 같은 자리): 탑 자리 등은 이것을 기준으로 정해 길 공사로 건물이 옮겨지지 않는다
     // 건물
     const buildings = [], places = [], siteList = {};   /* siteList: 공사 중인 시설이 서는 칸들 */
-    const inTown = (x, y) => Object.values(TOWN_POS).some(([cx, cy]) => x >= cx + TOWN_BOX.x0 - 1 && x <= cx + TOWN_BOX.x1 + 1 && y >= cy + TOWN_BOX.y0 - 1 && y <= cy + TOWN_BOX.y1 + 1);
+    const townMask = new Uint8Array(MW * MH);   /* 칸마다 마을을 다 훑으면 지도 짓기의 절반이 여기서 간다: 한 번 칠해 두고 본다 */
+    for (const [cx, cy] of Object.values(TOWN_POS)) for (let y = Math.max(0, cy + TOWN_BOX.y0 - 1); y <= Math.min(MH - 1, cy + TOWN_BOX.y1 + 1); y++) townMask.fill(1, I(Math.max(0, cx + TOWN_BOX.x0 - 1), y), I(Math.min(MW - 1, cx + TOWN_BOX.x1 + 1), y) + 1);
+    const inTown = (x, y) => inb(x, y) && !!townMask[I(x, y)];
     const extraOf = (mods["#houses"] || {}), clear = new Uint8Array(MW * MH);
     for (const [town, [cx, cy]] of Object.entries(TOWN_POS)) {
       for (const b0 of [...BUILDS[layOf(town)], ...extraHouses(town).filter((b) => (extraOf[town] || []).includes(b.hid))]) {
