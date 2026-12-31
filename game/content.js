@@ -111,11 +111,11 @@
       /* 목동 (docs/RANCH.md 7): 공동 우리가 있는 마을마다 하나. 가축을 먹이고 거두며, 농부처럼 마을 곳간을 채우되 철을 타지 않는다 */
       { id: "herder", name: "목동", opens: 5, income: [1.2, 3], food: 2, entry_cost: 10, weight: 0, start_text: "목동이 되었다", color: "#7a8a4a", icon: "🐑", workplace: "ranch", own: "plot",   /* 빌리는 일터는 밭: 우리로 고쳐 제 가축을 기른다 (docs/RANCH.md 8) */
         look: { hat: "felt" }, skill: { name: "가축 부르기", hint: "공동 우리의 가축을 돌본다" }, exp: [["care", "beast"], ["nature", "beast"]],
-        likes: "fiber", ask: ["fiber", 6, "여물로 쓸 풀섬유가 모자라요."], says: ["소는 서두르는 사람을 싫어해요. 천천히 걸어 보세요.", "젖 짜는 손은 따뜻해야 해요. 겨울엔 입김부터 불죠."], talk: "누렁이는 아침마다 제 발소리를 먼저 알아요. 문만 잘 닫아 주세요.", teaches: ["husbandry"] },
+        likes: "fiber", ask: ["fiber", 6, "여물로 쓸 풀섬유가 모자라요."], says: ["소는 서두르는 사람을 싫어해요. 천천히 걸어 보세요.", "젖 짜는 손은 따뜻해야 해요. 겨울엔 입김부터 불죠."], talk: "요즘은 가축들이 아침마다 제 발소리를 먼저 알아들어요.", teaches: ["husbandry"] },
       { id: "tailor", name: "재봉사", income: [1.8, 4], entry_cost: 40, weight: 0, start_text: "재봉 가게를 열었다", color: "#9a7ac0", icon: "🧵", workplace: "tailor",
         look: { apron: "#8a6aa8" }, skill: { name: "도안 그리기", hint: "재봉 가게 베틀 앞에서 기본 옷에 무늬를 그린다" },
         likes: "yarn", ask: ["yarn", 2, "털실이 모자라요. 겨울 옷을 지어야 해요."], says: ["옷을 보면 무슨 일을 하는 사람인지 다 보여요.", "소매는 늘 일하는 팔에 맞춰요."], talk: "바늘 끝만 보다 보니 눈이 침침해요. 그래도 새 무늬가 떠오르면 잠이 안 와요.", teaches: ["weaving"] },
-      { id: "cook", name: "요리사", opens: 10, income: [1.8, 4.5], entry_cost: 30, weight: 0.8, start_text: "작은 식당을 차렸다",
+      { id: "cook", name: "요리사", opens: 10, income: [1.8, 4.5], entry_cost: 30, weight: 0.8, start_text: "주점에서 요리를 시작했다",
         color: "#d9534f", icon: "🍳", workplace: "tavern",
         skill: { name: "특선 요리", hint: "음식 재료 2개로 특선 요리를 만든다. 사람에게 쓰면 대접한다",
           use(api) {

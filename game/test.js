@@ -5118,8 +5118,10 @@
         Play.stop(); e.ws = null; e.handDay = null; p.town = id; A.setJob(p, job); p.energy = 100; p.health = 10; p.hunger = 0; W.clock = c; const q = G.placeOf(id, A.JOBS[job].workplace); if (!q) break; p.outside = true; at(q.x + 0.5, q.y + 1.5); G.updateWalkers(W, 0.05); G.updateWalkers(W, 0.05);
         const wk = A.worksOf(job).find((x) => x.id === wid); no = G.workNone(W, q, wk); if (!no) { said = G.startWs(W, q, wk).text; return e.ws.h; } } t.note(`${wid}: ${no}`); return null; };
       Play.onDone = (z) => (said = z.text);
-      /* 한 자리로 가서 누른다. 안에 있는 사람은 곁에 데려다 놓는다 */
-      const go = () => { { const H = e.ws.h; if (H.st === "cut" || H.st === "sew") at(H.at[0] + 1.5, H.at[1] + 0.65); } const q = G.handSpots(W).find((z) => !z.any); if (!q) { const b = G.insideBuilding(W); if (b) at(b.door[0] + 0.5, b.door[1] + 1.5); /* 안에서 할 일이 없으면 나온다 */ return null; } const [x, y] = q.stand || [q.x - 1, q.y]; at(x, y); if (!q.r) { const k = q.npc !== undefined && G.walkers.get(q.npc); if (k) { const b = k.inside && G.MAP.buildings[k.bd]; if (b) { k.x = b.door[0] + 0.5; k.y = b.door[1] + 0.5; } k.inside = false; k.path = []; } return null; } const z = q.run(false); if (z && z.text) said = z.text; return q; };
+      /* 한 자리로 가서 누른다. 안에 있는 사람은 안으로 들어가 만난다 */
+      const go = () => { { const H = e.ws.h; if (H.st === "cut" || H.st === "sew") at(H.at[0] + 1.5, H.at[1] + 0.65); } const find = (f) => G.handSpots(W).find((z) => !z.any && f(z)); let q = find(() => true); if (!q) { const b = G.insideBuilding(W); if (b) at(b.door[0] + 0.5, b.door[1] + 1.5); /* 안에서 할 일이 없으면 나온다 */ return null; } const [x, y] = q.stand || [q.x - 1, q.y]; at(x, y);
+        if (!q.r && q.npc !== undefined) { const id = q.npc, k = G.walkers.get(id); q = find((z) => z.npc === id); if (k && !(q && q.r)) { if (k.bd === undefined) { k.inside = false; k.path = []; } at(k.x, k.y); q = find((z) => z.npc === id); } }   /* 건물 안에 있던 사람은 그 안으로 들어가 곁에 서고, 들어갈 수 없는 집이면 문 앞으로 부른다 */
+        if (!q || !q.r) return null; const z = q.run(false); if (z && z.text) said = z.text; return q; };
       const play = (f, n = 9000) => { for (let i = 0; i < n && e.ws; i++) { p.energy = 100; const P = Play.now; if (!P) { if (i % 6 === 0) go(); } else f(P, e.ws && e.ws.h, (d) => Play.press(W, d)); tick(); } };
       const paid = (who, fee) => { const m = e.missions.find((q) => q.ready && !q.done && q.from === who), g = p.gold, n = W.npcs[who]; if (!m) return { said: "보고할 일이 없다", dp: 0 }; n.gold = 60; const s = S.talk(W, who, "report"); return { said: s.lines.map((l) => l.text).join(" / "), dp: p.gold - g, dn: 60 - n.gold }; };
       const fair = (r, v) => Math.abs(r.dp - v) < 0.01 && Math.abs(r.dn - v) < 0.01;
@@ -6364,6 +6366,43 @@
       if (l4) run(l4, 1); t.check(l4 && l4.mate === pal.id && p.hunger < 0.5 && pal.rel[p.id] > r0, `약속한 저녁: 마주 앉아 먹고 가까워진다 (${r0.toFixed(0)} → ${(pal.rel[p.id] || 0).toFixed(0)})`); W.appts = [];
       // 한 번에 끝내는 길(자동 진행)도 결과가 같다
       p.health = 4; p.gold = 20; G.doBuilding(W, tem, "heal"); t.check(p.health === 10 && p.gold === 16, "한 번에 끝내면 다 낫는다"); Y.stop();
+    } },
+    { id: "firstday", name: "첫날 막히던 곳: 시장에 보이는 것은 다 살 수 있고, 다 팔린 재료는 있는 곳을 알려 주고, 지붕 뒤에서 걸어 나오고, 우리 돌보기 중에는 닫힌 문을 드나들고, 자느라 놓친 약속은 내 탓이다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), S = root.Story, mk = t.placeOf("market"), T = W.towns[p.town], save = W.ppos;
+      if (mk) {
+        for (const [i, id] of ["potato", "fish", "berry", "herb", "wood", "stone", "fiber", "meat"].entries()) T.stock[id] = 3 + i; p.gold = 500;
+        const shown = G.marketGoods(W, p.town).filter((x) => x.stock > 0).map((x) => "buy:" + x.id), can = new Set(G.buildingMenu(W, mk).filter((x) => x.ok).map((x) => x.id)), miss = shown.filter((x) => !can.has(x));
+        t.check(!miss.length, `시장에 보이는 것은 모두 살 수 있다 (${shown.length}가지, 못 사는 것 ${miss.join(",") || "없음"})`);
+        const n0 = e.inv.rod || 0; G.doBuilding(W, mk, "buy:rod"); t.check((e.inv.rod || 0) === n0 + 1, "낚싯대를 산다");
+      }
+      const other = Object.values(W.towns).find((x) => x.id !== p.town && G.placeOf(x.id, "market"));
+      if (mk && other) {
+        for (const x of Object.values(W.towns)) if (x.stock) delete x.stock.berry;
+        other.stock.berry = 5; const q = S.buyGoal(W, "berry"), om = G.placeOf(other.id, "market");
+        t.check(q && Math.hypot(q.x - om.x, q.y - om.y) < 3, `다 팔린 재료는 있는 마을 시장으로 (${q && q.label})`);
+        T.stock.berry = 2; const q2 = S.buyGoal(W, "berry"); t.check(q2 && Math.hypot(q2.x - mk.x, q2.y - mk.y) < 3, "우리 마을에 있으면 우리 시장으로");
+      }
+      let roofs = 0, stuck = 0, still = 0;
+      for (const bd of G.MAP.buildings) {   /* 지붕 뒤 한가운데에 서서 문 앞까지 */
+        const x = bd.x + Math.floor(bd.w / 2), y = bd.y; if (G.MAP.solid[G.MAP.I(x, y)] !== bd.id || !G.walkable(W, x, y - 1) || !G.findPath(W, x + 0.5, y - 0.5, ...bd.door)) continue;
+        W.ppos = { x: x + 0.5, y: y + 0.6, roof: bd.id }; roofs++; const way = G.findPath(W, W.ppos.x, W.ppos.y, ...bd.door); if (!way) { stuck++; continue; }
+        for (let k = 0; k < 40 && W.ppos.roof !== undefined && way.length; k++) { const [qx, qy] = way[0], L = Math.hypot(qx - W.ppos.x, qy - W.ppos.y); if (L < 0.2) { way.shift(); k--; continue; } G.move(W, (qx - W.ppos.x) / L, (qy - W.ppos.y) / L, 0.08); } if (G.insideBuilding(W) || W.ppos.roof !== undefined) still++;
+      }
+      t.check(roofs > 0 && !stuck, `지붕 뒤에서도 길을 찾는다 (${roofs}채 가운데 막힌 곳 ${stuck})`); t.check(!still, `그 길로 걸으면 정말 밖으로 나온다 (못 나온 곳 ${still})`);
+      const pen = (G.MAP.pens || {})[p.town];
+      if (pen) {
+        W.ppos = { x: pen.gx + 0.5, y: pen.gy - 0.5 }; if (G.gateOpen(W, p.town)) G.toggleGate(W, p.town); e.ws = null;
+        t.check(!G.penPass(W, p.town) && !G.standOK(W, pen.gx + 0.5, pen.gy + 0.6), "평소에는 닫힌 문이 막는다");
+        e.ws = { wid: "tend_pen", h: { town: p.town }, steps: [{}], i: 0 }; t.check(G.penPass(W, p.town) && G.standOK(W, pen.gx + 0.5, pen.gy + 0.6) && !G.gateOpen(W, p.town), "우리 돌보기 중에는 문을 열어 두지 않고 드나든다"); e.ws = null;
+        W.ppos = { x: pen.gx + 0.5, y: pen.y0 + 1.5 }; t.check(G.penPass(W, p.town), "우리 안에 있으면 언제든 나올 수 있다");
+      }
+      W.ppos = save; const n = t.npcs((x) => A.isAdult(x) && !x.ill && !x.at_war)[0];
+      if (n) {
+        W.appts = []; W.clock = 8 * 60; const ap = A.makeAppt(W, n, p, { act: "meal", day: W.day, hour: 18 }), m = S.apptMission(W, n, ap); ap.flake = null;
+        G.sleep(W, "home"); S.tickAppts && S.tickAppts(W); G.tick(W, 5);
+        t.check(ap.slept, "약속을 두고 잔 것을 안다"); t.check(ap.state === "broken" ? (n.alive && !n.ill && !(n.jail > 0) && !n.at_war ? m.failed : m.done) : true, `자느라 놓친 약속은 내가 어긴 것이다 (${ap.state}, ${m.failed ? "실패" : m.off ? "취소" : "그대로"})`);
+        ap.day = W.day - 1; t.check(!/-\d/.test(A.apptWhen(W, ap)), `지난 약속의 날짜: ${A.apptWhen(W, ap)}`);
+      }
     } },
   ];
 

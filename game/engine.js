@@ -3391,7 +3391,7 @@
     return { place, size, office, landlord };
   }
   function careerName(w, n) {
-    const J = JOBS[n.job]; if (!J) return w.jobName(n);
+    const J = JOBS[n.job]; if (!J || !isAdult(n)) return w.jobName(n);
     const c = careerOf(w, n);
     if (J.ranks) {
       if (c.size >= 1 && J.ranks.boss) return J.ranks.boss;
@@ -4031,7 +4031,7 @@
     w.appts.push(ap);
     return ap;
   }
-  const apptWhen = (w, ap) => `${ap.day === w.day ? "오늘" : ap.day === w.day + 1 ? "내일" : ap.day === w.day + 2 ? "모레" : `${ap.day - w.day}일 뒤`} ${ap.hour}시`;
+  const apptWhen = (w, ap) => `${ap.day < w.day ? (ap.day === w.day - 1 ? "어제" : `${w.day - ap.day}일 전`) : ap.day === w.day ? "오늘" : ap.day === w.day + 1 ? "내일" : ap.day === w.day + 2 ? "모레" : `${ap.day - w.day}일 뒤`} ${ap.hour}시`;
   const apptText = (ap) => ({ fish: "냇가 낚시", play: "들판 소풍", meal: "주점 저녁 식사", shop: "장터 구경", star: "언덕 별 구경", stroll: "광장 산책" })[ap.act];
   const apptDid = (ap) => ({ fish: "냇가에서 낚시를 했다", play: "들판으로 소풍을 다녀왔다", meal: "주점에서 저녁을 먹었다", shop: "장터를 구경했다", star: "언덕에서 별을 보았다", stroll: "광장을 산책했다" })[ap.act];
   /** 이 사람의 지금 시간 약속 (지킬지 여기서 정해진다) */

@@ -938,7 +938,7 @@
       const isF = (ax, ay) => objAt(w, ax, ay) === O.FENCE, horiz = isF(tx - 1, ty) || isF(tx + 1, ty), vert = isF(tx, ty - 1) || isF(tx, ty + 1);
       return [...(horiz ? [[0, 1, 0.35, 0.95]] : []), ...(vert || !horiz ? [[0.3, 0.7, 0, 1]] : [])];
     }
-    if (o === O.GATE) return [[0, 1, 0.35, 0.95]];   // 닫힌 문은 가로 울타리처럼 가로대만 막는다
+    if (o === O.GATE) return penPass(w, gateTown(tx, ty)) ? [] : [[0, 1, 0.35, 0.95]];   // 닫힌 문은 가로 울타리처럼 가로대만 막는다
     return OBJ_FOOT[o] ? [OBJ_FOOT[o]] : null;
   }
   /** 내 몸(발 둘레의 상자)이 (x, y)에 들어가는가: 상자가 겹치는 칸마다 그 칸의 막는 부분과 겹치지 않아야 한다 */
@@ -1034,7 +1034,9 @@
   const gateTown = (x, y) => { for (const [t, P] of Object.entries(MAP.pens || {})) if (P.gx === x && P.gy === y) return t; return null; };
   const gateOpen = (w, town) => !!(town !== null && (ext(w).penGate || {})[town]);
   /** 문짝이 열려 보이나: 열어 두었거나 주민이 지나는 중 */
-  const gateAjar = (w, x, y) => { if (gateOpen(w, gateTown(x, y))) return true; for (const k of walkers.values()) if (!k.inside && Math.abs(k.x - x - 0.5) < 0.6 && Math.abs(k.y - y - 0.5) < 1) return true; return false; };
+  const gateAjar = (w, x, y) => { if (gateOpen(w, gateTown(x, y))) return true; for (const k of [w.ppos || {}, ...walkers.values()]) if (!k.inside && Math.abs(k.x - x - 0.5) < 0.6 && Math.abs(k.y - y - 0.5) < 1) return true; return false; };
+  /** 닫힌 문도 여닫으며 지나간다: 우리 돌보기를 하는 동안과, 우리 안에서 나올 때 (열어 두지 않으니 가축이 나가지 않는다) */
+  const penPass = (w, town) => { const P = MAP.pens && MAP.pens[town], ws = w.player && ext(w).ws; return !!P && !!w.ppos && ((!!ws && ws.wid === "tend_pen" && !!ws.h && ws.h.town === town) || inPenRect(P, w.ppos.x, w.ppos.y)); };
   function toggleGate(w, town) {
     const e = ext(w); e.penGate = e.penGate || {}; e.penGate[town] = !e.penGate[town];
     const P = MAP.pens[town];
@@ -1228,6 +1230,8 @@
   const placeOf = (town, kind) => MAP.places.find((p) => p.town === town && p.kind === kind);
   /** folk: 주민은 닫힌 우리 문도 여닫고 지나간다 (목동이 우리에 갇히거나 못 들어가던 것) */
   function findPath(w, sx, sy, tx, ty, limit = 9000, folk = false) {
+    const rf = w.ppos && sx === w.ppos.x && sy === w.ppos.y ? roofOf(w) : null, rb = rf !== null && MAP.buildings[rf], RD = rb ? roofDepth(rb) : 0;   /* 지붕 뒤에 선 나: 그 줄을 따라 밖으로 나간다 (예전엔 건물 안으로 여겨 길이 없었다) */
+    const behind = (x, y) => !!rb && MAP.solid[MAP.I(x, y)] === rf && y - rb.y + 1 <= RD;
     sx = Math.floor(sx); sy = Math.floor(sy); tx = Math.floor(tx); ty = Math.floor(ty);
     if (!walkable(w, tx, ty)) {
       let best = null, bd = 1e9;
@@ -1245,7 +1249,9 @@
       const cx = c % MW, cy = (c / MW) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = cx + dx, ny = cy + dy, ni = ny * MW + nx;
-        if (prev.has(ni) || !(walkable(w, nx, ny) || (folk && MAP.obj[ni] === O.GATE)) || !crossOK(cx, cy, nx, ny)) continue;
+        if (prev.has(ni)) continue;
+        if (rb && MAP.inb(nx, ny) && MAP.solid[c] === rf && (c === start || behind(cx, cy))) { if (!(behind(nx, ny) || (MAP.solid[ni] < 0 && walkable(w, nx, ny)))) continue; }
+        else if (!(walkable(w, nx, ny) || (folk && MAP.obj[ni] === O.GATE && (folk === true || folk(nx, ny)))) || !crossOK(cx, cy, nx, ny)) continue;
         prev.set(ni, c); q.push(ni);
       }
     }
@@ -3338,12 +3344,14 @@
     hungerWarn(w);
     if (root.Story) root.Story.afterTick(w);
   }
+  /** 약속을 두고 잤다: 안 나간 것은 나다 (자는 동안은 상대가 왔는지 살피지 않는다) */
+  const sleptOver = (w, mins) => { for (const ap of w.appts || []) if (ap.state === "planned" && ap.day === w.day && (ap.a === w.player.id || ap.b === w.player.id) && w.clock + mins >= (ap.hour - 4) * 60) ap.slept = true; };
   function sleep(w, how) {
     const p = w.player, mins = 1440 - w.clock, hours = mins / 60;
     let q = 1, text = how === "inn" ? "여관에서 하룻밤을 묵었다." : how === "home" ? "집에서 푹 잠들었다." : how === "guest" ? `${arguments[2] || "친구"}의 집에서 하룻밤 신세를 졌다.` : "바닥에 누워 잠들었다.";
     if (how === "inn") A.innStay(w, p.town, p);   // 024: 여관이 부르는 값, 여관 주인(요리사)에게
     if (how === "rough") q = 0.7;
-    p.asleep = true; A.advance(w, mins); p.asleep = false; ext(w).round = null;
+    sleptOver(w, mins); p.asleep = true; A.advance(w, mins); p.asleep = false; ext(w).round = null;
     p.energy = Math.round(Math.min(100, (40 + hours * 8) * q));
     p.health = Math.min(10, p.health + (how === "rough" ? 1 : 3));
     if (how === "rough" && !townAt(w.ppos.x, w.ppos.y) && w.rng.next() < 0.15) { const lost = Math.round(p.gold * 0.2); p.gold -= lost; text += ` 깨어 보니 금화 ${lost}닢이 사라졌다.`; }
@@ -3355,7 +3363,7 @@
   const napTo = (w) => (w.clock < 600 ? 780 : w.clock >= 690 && w.clock < 1200 ? 1320 : null);
   function nap(w) {
     const p = w.player, to = napTo(w), h = (to - w.clock) / 60;
-    p.asleep = true; A.advance(w, to - w.clock); p.asleep = false; ext(w).nap = { day: w.day, h: Math.round(h * 10) / 10 };
+    sleptOver(w, to - w.clock); p.asleep = true; A.advance(w, to - w.clock); p.asleep = false; ext(w).nap = { day: w.day, h: Math.round(h * 10) / 10 };
     p.energy = Math.round(Math.min(100, p.energy + h * 8)); p.health = Math.min(10, p.health + h * 0.3); syncPos(w);
     return to === 780 ? "눈을 뜨니 창밖이 어둑하다." : "아직 어두운 새벽에 눈을 떴다.";
   }
@@ -6266,7 +6274,7 @@
     if (tr && tr.place === pl.kind && pl.town === p.town && !myWorks.some((x) => x.id === tr.id)) {
       const lack = Object.entries(matNeeds(w, tr)).filter(([id, n]) => !has(w, id, n)).map(([id, n]) => `${ITEMS[id].name} ${n - (e.inv[id] || 0)}`), client = tr.client ? A.workClient(w, p, tr) : null;
       const busyR = (e.round && e.round.wid === tr.id) || (e.ws && e.ws.wid === tr.id);
-      add({ id: "wk:" + tr.id, label: busyR ? `${tr.name} (진행 중)` : `${tr.name} 체험 · ${wkTag(tr)}`, min: tr.mins, e: tr.energy, hint: `${JOBS[tr.job].name}의 일${client ? ` · 손님 ${client.name}` : ""}`, ok: !busyR && workReady(tr) && !lack.length && (!tr.client || !!client) && !workNone(w, pl, tr), why: busyR ? `길 안내를 따라 걸어가자` : workNone(w, pl, tr) || (lack.length ? `재료가 부족하다: ${lack.join(", ")}` : "지금은 손님이 없다"), work: tr, client });
+      add({ id: "wk:" + tr.id, label: busyR ? `${tr.name} (진행 중)` : [`${tr.name} 체험`, wkTag(tr)].filter(Boolean).join(" · "), min: tr.mins, e: tr.energy, hint: `${JOBS[tr.job].name}의 일${client ? ` · 손님 ${client.name}` : ""}`, ok: !busyR && workReady(tr) && !lack.length && (!tr.client || !!client) && !workNone(w, pl, tr), why: busyR ? `길 안내를 따라 걸어가자` : workNone(w, pl, tr) || (lack.length ? `재료가 부족하다: ${lack.join(", ")}` : "지금은 손님이 없다"), work: tr, client });
     }
     // 이웃 부탁(type: "work"): 농부가 아니어도 그 마을 공동 밭 등에서 거들기 업무가 열린다
     for (const { wk, m } of (root.Story && root.Story.favorWorks ? root.Story.favorWorks(w, pl) : [])) {
@@ -6330,11 +6338,11 @@
     if (pl.kind === "market") {
       add({ id: "market:open", label: "거래하기", min: 0, e: 0, hint: "물건을 사고판다" });
       const tw = w.towns[pl.town], st = tw.stock || {}; seeSrc(w, tw);
-      for (const id of Object.keys(st).filter((id) => ITEMS[id] && !["hoe", "axe"].includes(id) && st[id] > 0).sort((a, b) => st[b] - st[a]).slice(0, 6)) {
+      for (const id of Object.keys(st).filter((id) => ITEMS[id] && STOCKED(id) && st[id] > 0).sort((a, b) => st[b] - st[a])) {   /* 시장 수첩(marketGoods)에 보이는 것은 모두 살 수 있다 */
         const pr = buyPrice(w, tw, id); add({ id: "buy:" + id, label: `${ITEMS[id].name} 구매 (금화 ${pr})`, min: 0, e: 0, hint: `이 마을 재고 ${st[id]}개${(tw.veins || []).includes(id) ? " · 이 마을의 특산물" : ""}${A.sigOf(w, tw.id, id) ? ` · ${A.sigOf(w, tw.id, id).name}네 것이 유명해졌다` : ""}`, ok: p.gold >= pr, why: "금화가 부족하다" });
       }
       if (!(st.bread > 0)) add({ id: "soldout:bread", label: "빵 (품절)", ok: false, why: "빵집에서 아직 굽지 않았다" });
-      if (!e.inv.rope) add({ id: "buy:rope", label: `밧줄 구매 (금화 ${ITEMS.rope.price})`, min: 0, e: 0, hint: ITEMS.rope.hint, ok: p.gold >= ITEMS.rope.price, why: "금화가 부족하다" });
+      for (const id of ["rope", "rod"]) add({ id: "buy:" + id, label: `${ITEMS[id].name} 구매 (금화 ${ITEMS[id].price})`, min: 0, e: 0, hint: ITEMS[id].hint, ok: p.gold >= ITEMS[id].price, why: "금화가 부족하다" });
       for (const id of seedsOnSale(w)) add({ id: "buy:" + id, label: `${ITEMS[id].name} 구매 (금화 ${ITEMS[id].price})`, min: 0, e: 0, hint: id.startsWith("seed") ? `${CROPS[ITEMS[id].seed].days}일이면 자란다` : "먹으면 기력을 회복한다", ok: p.gold >= ITEMS[id].price, why: "금화가 부족하다" });
       const sell = Object.keys(e.inv).filter((id) => ITEMS[id] && ITEMS[id].sell && (!ITEMS[id].tool || sellCount(w, id) > 0));
       const ms = myShopHere(w, pl.town);   /* 내 노점 · 공방: 내가 값을 부른다 (지시서 027) */
@@ -7007,7 +7015,7 @@
       out.push({ id, price, prev: pv, stock: st[id] || 0, cat: marketCat(id) });
     }
     for (const id of ["rope", "rod", ...seedsOnSale(w)]) if (ITEMS[id]) out.push({ id, price: ITEMS[id].price, prev: null, stock: Infinity, cat: marketCat(id), fixed: true });
-    return out.sort((a, b) => (b.stock > 0) - (a.stock > 0) || Math.min(99, b.stock) - Math.min(99, a.stock));
+    return out.sort((a, b) => (b.stock > 0) - (a.stock > 0));   /* 살 때마다 자리가 바뀌지 않게 재고 수로는 줄 세우지 않는다 */
   }
   /** 내가 팔 수 있는 것: 개수 · 개당 받는 값 */
   function marketSells(w) {
@@ -7037,7 +7045,7 @@
     setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, insideOf, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     beckon, handGiven, rollLoot, findAt, updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, wagePaid, wearOrder, gearBought, startFor, boxAt, tillAt, tillPlaces, takeBox, takeTill, hireDawn, myShopHere, myShopDay,
     buildingMenu, srcKnown, seeSrc, workCond, doBuilding, stayOn, stayEnd, stayAll, faceSpot, seatOf, takeSeat, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateAjar, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, rankDone, lvCheck, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateAjar, penPass, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, rankDone, lvCheck, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;

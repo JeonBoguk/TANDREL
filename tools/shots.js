@@ -71,6 +71,7 @@ const LAYOUT = () => {
       const all = [...lay, ...talkLay, ...errs.map((e) => '오류: ' + e)]; bad += all.length;
       console.log(`${name.padEnd(20)} ${DEVICES[name].viewport.width}x${DEVICES[name].viewport.height}  ${all.length ? '\n  - ' + all.join('\n  - ') : '문제 없음'}`);
     } catch (e) { bad++; console.log(`${name}: 실패 ${e.message.split('\n')[0]}`); }
+    await p.context().close();   // 열어 둔 게임이 쌓이면 뒤 기종이 느려져 누르기가 실패한다
   }
   await b.close(); process.exitCode = bad ? 1 : 0;
 })();
