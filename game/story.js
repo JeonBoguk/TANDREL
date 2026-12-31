@@ -247,7 +247,8 @@
     for (let r = 20; r < 40; r += 2) for (let a = 0; a < 16; a++) { const x = Math.round(cx + Math.cos(a / 16 * Math.PI * 2) * r), y = Math.round(cy + Math.sin(a / 16 * Math.PI * 2) * r * 0.8); if (G.grassy && G.grassy(w, x, y) && G.walkable(w, x, y)) return { x: x + 0.5, y: y + 0.5, label: "마을 밖 풀밭" }; }
     return null;
   }
-  function unmet(w) { const e = EX(w), k = G.walkers; const c = w.residents(w.player.town, true).filter((n) => n.controller !== "player" && A.isAdult(n) && !(e.met || {})[n.id] && k.get(n.id) && !k.get(n.id).inside); if (!c.length) return place(w, w.player.town, "square", "광장에서 사람 만나기"); const n = c.sort((a, b) => Math.hypot(k.get(a.id).x - w.ppos.x, k.get(a.id).y - w.ppos.y) - Math.hypot(k.get(b.id).x - w.ppos.x, k.get(b.id).y - w.ppos.y))[0]; return { x: k.get(n.id).x, y: k.get(n.id).y, label: `${n.name}에게 인사` }; }
+  const unmet = (w) => nearFolk(w, (n) => (EX(w).met || {})[n.id], "에게 인사"), unasked = (w, m) => nearFolk(w, (n) => (m.asked || []).includes(n.id), "에게 묻기");
+  function nearFolk(w, skip, word) { const k = G.walkers; const c = w.residents(w.player.town, true).filter((n) => n.controller !== "player" && A.isAdult(n) && !skip(n) && k.get(n.id) && !k.get(n.id).inside); if (!c.length) return place(w, w.player.town, "square", "광장에서 사람 만나기"); const n = c.sort((a, b) => Math.hypot(k.get(a.id).x - w.ppos.x, k.get(a.id).y - w.ppos.y) - Math.hypot(k.get(b.id).x - w.ppos.x, k.get(b.id).y - w.ppos.y))[0]; return { x: k.get(n.id).x, y: k.get(n.id).y, label: n.name + word }; }
   function nearRuin(w) { const M = G.MAP, lt = EX(w).looted || {}; let best = null, bd = 1e9; const look = (x, y) => { const d = Math.hypot(x - w.ppos.x, y - w.ppos.y); if (lt[M.I(x, y)] === undefined && d < bd) { bd = d; best = [x, y]; } }; for (const s of M.slabs) look(s.x, s.y); for (let y = 2; y < G.MH - 2; y++) for (let x = 2; x < G.MW - 2; x++) if (M.obj[M.I(x, y)] === G.O.MOUND) look(x, y); return best ? { x: best[0] + 0.5, y: best[1] + 0.5, label: "유적이나 흙더미" } : null; }
   const myFarm = (w) => { const e = EX(w); const k = Object.keys(e.farm || {}).find((key) => e.farm[key].crop && e.farm[key].owner === w.player.id); if (!k) return null; const [x, y] = k.split(",").map(Number); return Number.isFinite(x) ? { x: x + 0.5, y: y + 0.5, label: "내 밭" } : null; };
   const workPlace = (w) => { const J = A.JOBS[w.player.job] || {}; return place(w, w.player.town, J.workplace || "guild", `${J.name || ""} 일터`); };
@@ -273,7 +274,7 @@
     ],
     guard: [
       { text: "순찰 돌기 1회", wk: "patrol", done: (w) => wkCount(w, "patrol") >= 1, goal: workPlace, reward: 5, say: "경비는 발로 하는 거야. 거리마다 누가 사는지 눈에 익혀." },
-      { text: "주민 3명에게 수상한 일 없는지 묻기", done: (w, d) => d.met >= 3 || G.knownCrimes(w).length > 0, goal: unmet, reward: 5, say: "얼굴을 익혀 둬야 낯선 놈이 눈에 띄지." },
+      { text: (w, m) => `주민 3명에게 수상한 일 없는지 묻기 (${Math.min(3, (m.asked || []).length)}/3)`, ask: true, done: (w, d, m) => (m.asked || []).length >= 3, goal: unasked, reward: 5, say: "얼굴을 익혀 둬야 낯선 놈이 눈에 띄지." },
       { text: "밤 순찰 1회 (저녁 8시 이후 ‘순찰 돌기’)", done: (w, d) => d.night > 0 && wkCount(w, "patrol") >= 2, goal: workPlace, reward: 8, say: "도둑은 밤에 다녀. 잠은 그다음에 자고." },
       { text: (w) => { const c = G.knownCrimes(w)[0]; return c ? `범인 체포: ${w.npcs[c.e.actor].name} (직업 기술 사용)` : "범인 하나 체포하거나 현상금·의뢰 하나 해결하기"; },
         done: (w, d) => d.arrest > 0 || d.quests > 0,
@@ -285,10 +286,10 @@
       { text: (w) => { const n = sickest(w); return n ? `아픈 이웃 돌보기: ${n.name} (치유의 기도)` : "아픈 이웃 돌보기 (치유의 기도)"; }, done: (w, d) => d.heal > 0,
         goal: (w) => { const n = sickest(w), k = n && G.walkers.get(n.id); return k ? { x: k.x, y: k.y, label: `${n.name} (치유의 기도)` } : unmet(w); }, reward: 6,
         say: "신전에 못 오는 사람도 있어. 찾아가서 기도해 줘." },
-      { text: (w) => { const n = unlettered(w); return n ? `글 모르는 이웃에게 글 가르치기: ${n.name}` : "이웃에게 지식 하나 가르치기"; }, done: (w, d) => d.taught > 0,
+      { text: (w) => { const n = unlettered(w); return n ? `글 모르는 이웃에게 글 가르치기: ${n.name}` : "이웃에게 지식 하나 가르치기"; }, lift: "teach", done: (w, d) => d.taught > 0,
         goal: (w) => { const n = unlettered(w), k = n && G.walkers.get(n.id); return k ? { x: k.x, y: k.y, label: `${n.name} (글 가르치기)` } : unmet(w); }, reward: 8,
         say: "글을 가르치는 것도 사제가 할 일이야. 한 시간이면 돼." },
-      { text: "주민의 부탁이나 길드 의뢰 하나 들어주기", done: (w, d) => d.quests > 0, goal: (w) => { const m = EX(w).missions.find((x) => !x.done && isSide(x) && x.type !== "appt"); return m ? missionGoal(w, m) : place(w, w.player.town, "guild", "길드 게시판"); }, reward: 10, say: "사제는 마을 사람들 곁에 있어야 해." },
+      { text: "주민의 부탁이나 길드 의뢰 하나 들어주기", favor: true, done: (w, d) => d.quests > 0, goal: (w) => { const m = EX(w).missions.find((x) => !x.done && isSide(x) && x.type !== "appt"); return m ? missionGoal(w, m) : place(w, w.player.town, "guild", "길드 게시판"); }, reward: 10, say: "사제는 마을 사람들 곁에 있어야 해." },
     ],
     adventurer: [
       { text: "길드 게시판에서 의뢰 하나 받기", done: (w) => EX(w).missions.some((m) => m.board), goal: (w) => place(w, w.player.town, "guild", "길드 게시판"), reward: 5, say: "맨손으론 토끼도 못 잡아. 내가 쓰던 돌창을 줄게." },
@@ -300,7 +301,7 @@
       { text: "일터에 가서 처음으로 일해 보기", done: (w, d) => d.work > 0, goal: workPlace, reward: 6, say: "일감은 일터에 있어. 가서 하나 골라 봐." },
       { text: "마을 사람 3명과 인사하기", done: (w, d) => d.met >= 3, goal: unmet, reward: 6, say: "손님이 될 사람들이야. 얼굴을 익혀 둬." },
       { text: "일터에서 세 번 더 일하기", done: (w, d) => d.work >= 4, goal: workPlace, reward: 10, say: "실력은 해 본 만큼 늘어. 몇 번 더 해 봐." },
-      { text: "주민의 부탁이나 길드 의뢰 하나 들어주기", done: (w, d) => d.quests > 0, goal: (w) => { const m = EX(w).missions.find((x) => !x.done && isSide(x) && x.type !== "appt"); return m ? missionGoal(w, m) : place(w, w.player.town, "guild", "길드 게시판"); }, reward: 12, say: "이웃 부탁을 들어주다 보면 일거리도 저절로 생겨." },
+      { text: "주민의 부탁이나 길드 의뢰 하나 들어주기", favor: true, done: (w, d) => d.quests > 0, goal: (w) => { const m = EX(w).missions.find((x) => !x.done && isSide(x) && x.type !== "appt"); return m ? missionGoal(w, m) : place(w, w.player.town, "guild", "길드 게시판"); }, reward: 12, say: "이웃 부탁을 들어주다 보면 일거리도 저절로 생겨." },
     ],
   };
   /* 손으로 만드는 직업의 첫 걸음: 선배가 준 재료로 그 직업다운 일 → 재료를 스스로 모으기 → 그 재료로 다시(또는 다음 일) → 만든 것 팔기·부탁.
@@ -325,7 +326,7 @@
       { text: `${w1.name} 1회`, wk: w1.id, done: (ww) => doneN(ww, w1) >= 1, goal: wp, reward: 6, say: w1.route ? `일터에서 ‘${w1.name}’${jo(w1.name, "을/를").slice(w1.name.length)} 맡아 직접 돌아 봐. 처음엔 서툴러도 괜찮아.` : `일터에서 ‘${w1.name}’부터 해 봐. 처음엔 서툴러도 괜찮아.` },
       { text: "마을 사람 3명과 인사하기", done: (ww, d) => d.met >= 3, goal: unmet, reward: 6, say: "손님이 될 사람들이야. 얼굴을 익혀 둬." },
       { text: `${w1.name} 3회 더`, done: (ww) => doneN(ww, w1) >= 4, goal: wp, reward: 10, say: "실력은 해 본 만큼 늘어." },
-      { text: "주민의 부탁이나 길드 의뢰 하나 들어주기", done: (ww, d) => d.quests > 0, goal: (ww) => { const m = EX(ww).missions.find((x) => !x.done && isSide(x) && x.type !== "appt"); return m ? missionGoal(ww, m) : place(ww, ww.player.town, "guild", "길드 게시판"); }, reward: 12, say: "이웃 부탁을 들어주다 보면 일거리도 저절로 생겨." },
+      { text: "주민의 부탁이나 길드 의뢰 하나 들어주기", favor: true, done: (ww, d) => d.quests > 0, goal: (ww) => { const m = EX(ww).missions.find((x) => !x.done && isSide(x) && x.type !== "appt"); return m ? missionGoal(ww, m) : place(ww, ww.player.town, "guild", "길드 게시판"); }, reward: 12, say: "이웃 부탁을 들어주다 보면 일거리도 저절로 생겨." },
     ];
     else {
       const needs2 = Object.entries(w2.needs || {}).filter(([id]) => !(w1.gives && w1.gives[id])); // 앞 일이 만들어 주는 것은 빼고
@@ -334,7 +335,7 @@
         { text: `${w1.name} 1회 (받은 재료로)`, wk: w1.id, kit: w1.needs, done: (ww) => doneN(ww, w1) >= 1, goal: wp, reward: 6, say: `내가 쓰던 재료를 좀 줄게. ${Object.entries(w1.needs).map(([id, k]) => `${iname(id)} ${k}`).join(", ")}. 일터에서 ‘${w1.name}’${jo(w1.name, "을/를").slice(w1.name.length)} 해 봐.` },
         { text: `재료 모으기: ${needs2.map(([id, k]) => `${iname(id)} ${k}`).join(", ") || "없음"}`, done: (ww) => needs2.every(([id, k]) => has(ww, id, k)) || doneN(ww, w2) >= (w1 === w2 ? 2 : 1), goal: (ww) => { const miss = needs2.find(([id, k]) => !has(ww, id, k)); return miss ? gatherGoal(ww, miss[0]) || place(ww, ww.player.town, "market", `${iname(miss[0])} 사기 (시장)`) : wp(ww); }, reward: 8, say: `이제 재료는 직접 구해 와. ${needs2.map(([id]) => iname(id)).join("·")}${jo(needs2.map(([id]) => iname(id)).join("·") || "재료", "이/가").slice((needs2.map(([id]) => iname(id)).join("·") || "재료").length)} 어디서 나는지 알아 두면 평생 써먹어.` },
         { text: `${w2.name} 1회 (직접 모은 재료로)`, done: (ww) => doneN(ww, w2) >= (w1 === w2 ? 2 : 1), goal: wp, reward: 10, say: `좋아. 그 재료로 ‘${w2.name}’까지 해 봐.` },
-        { text: "만든 물건을 팔거나 주민 부탁 하나 들어주기", done: (ww, d) => d.soldMade > 0 || d.quests > 0, goal: (ww) => place(ww, ww.player.town, "market", "시장"), reward: 12, say: "만든 건 시장에 내도 되고, 이웃에게 갖다줘도 돼." },
+        { text: "만든 물건을 팔거나 주민 부탁 하나 들어주기", favor: true, done: (ww, d) => d.soldMade > 0 || d.quests > 0, goal: (ww) => place(ww, ww.player.town, "market", "시장"), reward: 12, say: "만든 건 시장에 내도 되고, 이웃에게 갖다줘도 돼." },
       ];
     }
     if (!dyn) startCache[job] = out;
@@ -343,7 +344,7 @@
   /** 첫 걸음 단계가 시키는 일 (wkCount로 세는 일) */
   const wkOf = (st) => st && st.wk;
   /* 첫 걸음의 갈래 (docs/DIVERSITY.md E5): 몇 단계는 같은 자리에 다른 과제가 올 수 있다. 어느 갈래인지는 시작할 때 정한다(m.alt). 없으면(옛 저장) 본래 과제 */
-  const giveOne = { text: "이웃 한 사람에게 선물하기", done: (w, d) => d.gifted > 0, goal: (w) => unmet(w), reward: 10, say: "아는 얼굴이 하나쯤 있어야 마을 생활이 편해. 작은 거라도 하나 건네 봐." };
+  const giveOne = { lift: "gift", text: "이웃 한 사람에게 선물하기", done: (w, d) => d.gifted > 0, goal: (w) => unmet(w), reward: 10, say: "아는 얼굴이 하나쯤 있어야 마을 생활이 편해. 작은 거라도 하나 건네 봐." };
   const bigGame = { text: "멧돼지나 늑대 한 마리 잡기", done: (w, d) => d.big > 0, goal: (w) => huntGround(w, "boar") || huntGround(w, "wolf"), reward: 12, say: "이제 큰 놈을 상대해 봐. 무기는 꼭 챙기고." };
   const ALT = {
     farmer: { 3: [{ ...giveOne, say: "첫 수확은 파는 것보다 나눠 먹는 게 남는 장사야. 누구한테든 하나 건네 봐." }] },
@@ -399,7 +400,7 @@
         goal: (w) => { const id = lack(w); return (id && wildNear(w, id)) || place(w, w.player.town, wk.place, `${J.name} 일터 (${wk.name} 체험)`); },
         say: `${t.senior === m.mentor ? `${J.name} 일은 마침 내가 하오. 일터에서` : t.sname ? `${J.name} ${t.sname}에게 일러 두었으니` : `${J.name} 일터에 가서`} ‘${wk.name}’${jo(wk.name, "을/를").slice(wk.name.length)} 도와 보시오.${wild.length ? ` 먼저 들에 나가 ${wildWord}을 캐 오시오.${hasKit ? " 나머지 재료는 내가 챙겨 주리다." : ""}` : wk.needs ? " 재료는 내가 좀 챙겨 주리다." : ""} 서툴러도 괜찮소.` };
     });
-    steps.push({ text: "해 본 일 중에서 직업 고르기", done: (w) => w.player.job !== "hand", goal: () => null, reward: 0, pick: true,
+    steps.push({ text: "해 본 일 중에서 직업 고르기", done: (w) => w.player.job !== "hand", goal: (w) => { const n = w.npcs[m.mentor], k = n && n.alive && G.walkers.get(n.id); return k ? { x: k.x, y: k.y, label: `${n.name}에게 말하기` } : null; }, reward: 0, pick: true,
       say: "해 보니 어떻소? 마음 가는 일을 고르시오." });
     trialCache.set(m, steps);
     return steps;
@@ -517,8 +518,8 @@
     if (met) { p.gold += g; if (g > 0) coins(); } else handTo(w, g, { board: p.town, what: "첫걸음 보수" });
     const next = steps[m.step];
     if (next && next.kit) for (const [id, k] of Object.entries(next.kit)) G.give(w, id, k, "받기", who);
-    if (next && next.pick) EX(w).jobPick = true; // 직업 고르는 창을 띄운다 (ui)
-    if (next) { say("npc", next.say); if (met) say("sys", paid ? `${paid}을 받았다.` : "마을 금고가 비어 보수는 없었다."); }
+    if (next && next.pick && !met) EX(w).jobPick = true; // 알릴 사람이 없으면 직업 고르는 창을 바로 띄운다 (ui). 만나서 말하면 pickMenu
+    if (next) { if (met) say("sys", paid ? `${paid}을 받았다.` : "마을 금고가 비어 보수는 없었다."); say("npc", next.say); }   /* 다음 할 일이 마지막 말로 남는다 */
     else {
       m.done = true; p.fame += 2;
       w.record("quest", `${jo(p.name, "이/가")} ${w.towns[p.town].name}에서 ${(A.JOBS[m.job] || {}).name || ""}로서 첫걸음을 뗐다`, { actor: p.id, target: m.mentor, town: p.town, imp: 3, sent: 3, wr: 0.2 });
@@ -2672,14 +2673,16 @@
   /** 이 세계에서 새로 생긴 일을 하는 사람의 말 */
   function newJobSays(n) { const J = JOBS[n.job] || {}, K = J.needKnow ? A.KNOW(J.needKnow).name : J.name; return ["처음엔 다들 그게 일이 되냐고 물었어요.", `${K}, 이거 하나로 먹고살 줄은 저도 몰랐어요.`, "이 일을 하는 사람은 이 근방에 몇 없어요."]; }
   /** 대화 세션을 연다. opener: talk | approach | confess | propose | confront */
-  function talk(w, nid, opener = "talk") {
+  function talk(w, nid, opener = "talk", line) {
     const n = w.npcs[nid];
+    { const L = EX(w).later; if (L && L.id === nid && opener !== "door") { if (w.day * 1440 + w.clock >= L.at) line = pick(w, ["기다렸어요. 무슨 일이에요?", "아까는 미안했어요. 무슨 일이에요?"]); const k = G.walkers.get(nid); if (k) k.come = null; EX(w).later = null; } }   /* 이따 보자던 사람 */
     const s = { nid, lines: [], options: [], over: false, mins: 0, rumors: 0, stack: [] };
     const say = (who, text) => s.lines.push({ who, text: who === "npc" ? voice(n, text) : text }); // 반말하는 사람은 모든 말이 반말
     s.say = say;
     if (isAdult(n) && [n.spouse, n.lover].includes(w.player.id) && !A.asleep(w, n)) { if (n.leave) { partTalk(w, s, n); return s; } if (wishing(w, n)) { moveTalk(w, s, n); return s; } if (n.sulk && w.day - n.sulk.day < 6) { sulkTalk(w, s, n); return s; } }   /* 짝의 다툼과 이별 */
     { const t = isAdult(n) ? threadOf(w, nid) : null; if (t && ["thread", "talk", "approach"].includes(opener) && !A.asleep(w, n)) { threadTalk(w, s, n, t); return s; } }   /* 이어지는 일이 먼저다 */
     { const ap = isAdult(n) ? metAp(w, n) : null; if (ap && ["talk", "approach", "thread"].includes(opener)) { meetTalk(w, s, n, ap); return s; } }   /* 만나기로 한 자리 */
+    if (opener === "door") { say("npc", line); s.over = true; return s; }   /* 문간에서 한마디만 (game.js knock) */
     if (opener === "report" && owed(w, n).length) { reportTalk(w, s, n); return s; }
     if (opener === "confess") { say("npc", `저… ${w.player.name}. 할 말이 있어요. 사실… 당신이 좋아요.`); s.options = [O("마음을 받아준다", "연인이 된다", () => romance(w, s, "accept")), O("정중히 거절한다", "", () => romance(w, s, "gentle")), O("차갑게 거절한다", "상대가 크게 상처받는다", () => romance(w, s, "cold"))]; return s; }
     if (opener === "propose") { say("npc", `${w.player.name}. 이거… 받아 줄래? 나와 결혼해 줘.`); s.options = [O("청혼을 받아들인다", "며칠 뒤 혼례", () => { say("me", "응, 좋아!"); say("sys", engage(w, w.player, n)); toMenu(w, s); }), O("아직은 때가 아니라고 말한다", "", () => { adjust(n, w.player.id, -10); say("me", "조금만 더 기다려 줄래?"); say("npc", "…알았어. 기다릴게."); toMenu(w, s); })]; return s; }
@@ -2713,7 +2716,7 @@
     }
     const heard = first && tier(w, n) === "stranger" && !A.asleep(w, n) ? heardOfMe(w, n) : null; /* 소문으로 먼저 나를 아는 사람 (§10) */
     const bad = heard && (heard.sent || 0) < 0;
-    say("npc", heard ? (bad ? pick(w, ["…당신 얘기는 들었어요.", "아, 그 사람이군요. …무슨 일이에요?"]) : `아, ${titleFor(heard, n)} 분이죠? 얘기 많이 들었어요.`) : greeting(w, n, opener !== "talk"));
+    say("npc", line || (heard ? (bad ? pick(w, ["…당신 얘기는 들었어요.", "아, 그 사람이군요. …무슨 일이에요?"]) : `아, ${titleFor(heard, n)} 분이죠? 얘기 많이 들었어요.`) : greeting(w, n, opener !== "talk")));
     { ex.met = ex.met || {}; /* 처음 만난 사람은 자기소개를 한다 (나쁜 소문을 들었으면 말을 아낀다) */
       if (first && !bad && A.isAdult(n) && !A.asleep(w, n) && tier(w, n) !== "hostile" && !["spouse", "lover", "family"].includes(tier(w, n))) {
         say("npc", introduce(w, n)); adjust(w.player, n.id, 1);
@@ -3122,6 +3125,12 @@
 
   // ---- 선택지 그릇
   const O = (label, hint, go, cls) => ({ label, hint, go, cls });
+  /* 지금 목표가 시키는 말. '다른 대화' 안에 묻히지 않게 처음 네 줄로 올린다 (첫걸음은 step.lift, 마을 정착은 ARC id, 꿈은 dream id) */
+  const LIFT = { gift: /^선물을 건넨다/, teach: /^내가 아는 걸/, room: /^집을 고치고/, shop: /^무언가 가르쳐/, take_hand: /에서 일해 볼래요/, pupil: /^제 밑에서|^오늘 일 좀/, nation: /^저랑 새 나라|^이제 나라/ };
+  function goalWords(w, step) {
+    const m = EX(w).missions, arc = m.find((x) => !x.done && x.type === "arc"), dr = m.some((x) => !x.done && x.type === "dream") && w.player.dream;
+    return [step.lift, arc && (arcNext(w, arc) || {}).id, dr && dr.id].map((k) => LIFT[k]).filter(Boolean);
+  }
   function toMenu(w, s) {
     const p = w.player, n = w.npcs[s.nid], e = EX(w), tr = tier(w, n), adult = isAdult(n), op = opinion(n, p.id);
     const metDay = (e.met || {})[n.id], acq = tr !== "hostile" && (tr !== "stranger" || (metDay !== undefined && metDay < w.day));
@@ -3146,7 +3155,11 @@
       if (m.type === "fetch" && m.from === n.id && G.has(w, m.item, m.n)) quest.push(O(`${G.ITEMS[m.item].name} ${m.n}개를 건넨다`, "미션", () => { G.take(w, m.item, m.n); s.say("me", "부탁한 거 가져왔어요."); s.say("npc", pick(w, ["정말 고마워요!", "와, 이렇게 빨리?", "덕분에 살았어요."])); completeMission(w, m, "", true); if (m.reward > 0) { s.say("npc", `여기 금화 ${m.reward}닢이에요.`); coins(); } toMenu(w, s); }, "quest"));
     }
     const sm = e.missions.find((m) => !m.done && m.type === "story" && m.tell && m.mentor === n.id);
-    if (sm) quest.push(O(sm.tell === "begin" ? "무엇부터 하면 될까요?" : "말씀하신 거 해 봤어요", "", () => { s.say("me", sm.tell === "begin" ? "무엇부터 하면 될까요?" : "말씀하신 거 해 봤어요."); storyReport(w, s.say); toMenu(w, s); }, "quest"));
+    if (sm) quest.push(O(sm.tell === "begin" ? "무엇부터 하면 될까요?" : "말씀하신 거 해 봤어요", "", () => { s.say("me", sm.tell === "begin" ? "무엇부터 하면 될까요?" : "말씀하신 거 해 봤어요."); storyReport(w, s.say); if (stepOf(w, sm).pick) pickMenu(w, s); else toMenu(w, s); }, "quest"));
+    const st0 = e.missions.find((m) => !m.done && m.type === "story" && !m.tell), step = st0 ? stepOf(w, st0) : {};   /* 첫걸음이 시키는 말은 늘 고를 수 있어야 한다 */
+    if (step.pick && st0.mentor === n.id) quest.push(O("직업을 정할게요", "", () => { s.win = "jobpick"; }, "quest"));
+    if (step.ask && adult && !(st0.asked || []).includes(n.id)) quest.push(O("수상한 일 없었어요?", "", () => watchAsk(w, s, st0), "quest"));
+    if (step.favor && adult && canHelp(w, n)) quest.push(O("도울 일 있어요?", "부탁을 들어준다", () => offerJob(w, s), "quest"));
     const vc0 = visitCtx(w, n);
     if (vc0) quest.push(O("집에서 함께 시간 보내기", vc0.isHost ? "차·저녁·집 구경·속 깊은 이야기" : "가족 이야기", () => visitMenu(w, s, vc0), "heart"));
     if (adult && (op >= 10 || e.missions.some((m) => !m.done && m.type === "dreampick" && m.mentor === n.id)) && e.missions.some((m) => (!m.done && m.type === "dreampick") || (m.type === "arc" && m.done)) && !p.dream)
@@ -3227,9 +3240,11 @@
     if (wrong) g.rough.push(O(`${wrong.text.length > 18 ? "그 일" : wrong.text}에 대해 따진다`, "나에게 한 짓을 따진다", () => conflictMenu(w, s, wrong), "harm"));
     g.rough.push(O("언성을 높인다", "위협하거나 모욕한다", () => conflictMenu(w, s, null), "harm"));
     if (adult && !s.picked) g.rough.push(O("(몰래) 소매치기한다", "들키면 수배된다", () => pickpocket(w, s), "harm"));
-    // 처음 보이는 말: 그 사람 말 → 미션·약속 → 직업 말 하나 → 사이 말 하나, 남는 칸은 묻기·주고받기·마음에서
+    // 처음 보이는 말: 미션·약속 → 그 사람 말 → 직업 말 하나 → 사이 말 하나, 남는 칸은 묻기·주고받기·마음에서
     for (const [k, o] of jobL.slice(1)) g[k].push(o);
-    const first = [...lead, ...quest, ...jobL.slice(0, 1).map(([, o]) => o), ...tierL].slice(0, 4);
+    const lift = goalWords(w, step), up = ["ask", "give"].flatMap((k) => { const hit = g[k].filter((o) => lift.some((r) => r.test(o.label))); g[k] = g[k].filter((o) => !hit.includes(o)); return hit; });
+    const all = [...quest, ...up, ...lead, ...jobL.slice(0, 1).map(([, o]) => o), ...tierL], first = all.slice(0, 4);
+    g.ask.unshift(...all.slice(4));   /* 넘친 말도 사라지지 않고 '다른 대화' 안에 남는다 */
     const cap = acq ? 4 : 2;
     for (const k of ["ask", "give", "heart"]) while (first.length < cap && g[k].length) first.push(g[k].shift());
     const bye = O("잘 있어요", "대화를 마친다", () => { s.say("me", pick(w, ["그럼 이만.", "또 봐요.", "잘 있어요!"])); s.say("npc", farewell(w, n)); s.over = true; });
@@ -3246,6 +3261,26 @@
     const ps = s.options.find((x) => x.pass);
     if (ps) { ps.go(); o = s.options.find(f); if (o) return o; }
     return s.options.some((x) => x.more) ? (s.more || []).find(f) || null : null;
+  }
+  /** 직업 고르기까지 왔다: 고르면 대화가 끝나고 바로 직업 창이 열린다 (ui.js endSession) */
+  function pickMenu(w, s) {
+    s.options = [O("직업을 정할게요", "", () => { s.win = "jobpick"; }, "quest"), O("조금 더 생각해 볼게요", "", () => { s.say("me", "조금 더 생각해 볼게요."); s.say("npc", "그러시오. 정하면 다시 찾아오시오."); s.over = true; })];
+  }
+  const stepOf = (w, m) => startsOf(m.job, m, w)[m.step] || {};
+  const CRIME = new Set(["theft", "revenge", "murder", "assault", "duel", "pickpocket", "burglary", "extort"]);
+  /** 경비병의 첫걸음: 수상한 일을 묻는다. 그 사람이 정말 아는 것만 말한다 (아는 범죄 → 마을에 온 외지인 → 없다) */
+  function watchAsk(w, s, m) {
+    const p = w.player, n = w.npcs[s.nid]; tick5(s); (m.asked = m.asked || []).push(n.id);
+    s.say("me", "요즘 수상한 일 없었어요?");
+    const L = n.mem.map((x) => ({ x, e: w.events[x.e] })).filter(({ e }) => e && CRIME.has(e.kind) && w.day - e.day < 30 && e.actor !== p.id).sort((a, b) => b.e.day - a.e.day);
+    const own = L.find(({ e }) => e.actor === n.id || (e.actor !== null && family(n).has(e.actor) && n.traits.kindness < 0.8)), hit = L.find(({ e }) => e.actor !== n.id && !(own && own.e === e));
+    const guest = w.alive().find((x) => x !== p && x.town !== n.town && A.locOf(x) === n.town && w.towns[x.town]);
+    if (tier(w, n) === "hostile") s.say("npc", "내가 왜 알려 줘야 하죠?");
+    else if (hit) { s.say("npc", speak(w, n, hit.e.text, hit.x.f ? "seen" : "heard")); w.remember(p, hit.e, false, n.id); }
+    else if (own) { s.say("npc", "글쎄요. 저는 모르겠는데요."); if (n.traits.bravery < 0.55) s.say("sys", `${jo(n.name, "이/가")} 눈을 피한다.`); }
+    else if (guest) s.say("npc", `수상한 건 아니고, 못 보던 사람이 왔던데요. ${w.towns[guest.town].name}에서 온 ${jo(guest.name, "이래요/래요")}.`);
+    else s.say("npc", { warm: "아뇨, 요즘은 조용해요. 늘 고마워요.", bold: "없어. 있으면 내가 먼저 알려 주지.", greedy: "딱히요. 제 물건은 다 그대로예요.", proud: "제가 아는 한 없습니다.", shy: "어… 없었던 것 같아요.", plain: "아뇨, 별일 없었어요." }[tone(n)]);
+    toMenu(w, s);
   }
   function praiseTalk(w, s) {
     const p = w.player, n = w.npcs[s.nid];
@@ -4644,7 +4679,7 @@
 
   A.handTo = handTo;
   const Story = { probeStart, probeNext, suspects, clueLines, marksOf, probeDawn, handTo, today, owe, owed, aided, afterLife, dreamDawn, DREAM_PATHS, foes, herald, natureOf, mindTold, moodOf, mindDawn, openTopic, onFair, feastWord, metAp, meetTalk, meetEnd, fishMate, onCatch, onBandits, boardIdeas, parley, boutEnd, roadPick, roadTalk, roadGone, rideMeet, comersDawn, ROAD_NAME, later, THREADS, threadDawn, threadTick, giveUp, settle, worldLines, dropSupply, supplyTick, engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionWhere, missionGoal, beginStory, chiefOf, ORIGINS, originFriends, takeOrigin, startsOf, earlyVisits, storyTick, storyReport, checkAppts, apptMission, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
-    onKill, onItem, onWork, onHitNPC, onArrest, onEnterTown, talk, toMenu, findOpt, talksOf, topicsOf, talky, valueOf, repOf, repGroups, endTalk, tone, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
+    onKill, onItem, onWork, onHitNPC, onArrest, onEnterTown, talk, toMenu, findOpt, talksOf, topicsOf, talky, valueOf, repOf, repGroups, endTalk, tone, voice, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
     onEpisode: null, onOpenTalk: null, onMission: null };
   root.Story = Story;
 })(typeof window !== "undefined" ? window : globalThis);

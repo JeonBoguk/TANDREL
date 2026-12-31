@@ -942,6 +942,7 @@
     stir: [["stir0", 0.35], ["stir2", 0.3], ["stir1", 0.35], ["stir2", 0.3]], sweep: [["sweep0", 0.35], ["sweep2", 0.2], ["sweep1", 0.35], ["sweep2", 0.2]],
     raise: [["raise0", 2], ["raise2", 0.35], ["raise1", 1.1], ["raise2", 0.35]], crouch: [[0, 1.1], ["crouch1", 0.14], ["crouch0", 1.3], ["crouch1", 0.14]],   // 줍기: 서기 → 반숙임(crouch1) → 쪼그려 줍기(crouch0) → 반숙임
     pray: [[0, 1.4], ["pray0", 2.6], ["pray1", 2.4], ["pray0", 0.8]], read: [["read0", 3], ["read2", 0.3], ["read1", 0.7], ["read2", 0.3]],
+    knock: [["ham0", 0.1], ["ham1", 0.14], ["ham0", 0.1], ["ham1", 0.14], ["ham0", 0.1], ["ham1", 0.32]],   /* 문 두드리기: 세 번 */
     wave: [["wave0", 1.8], [0, 2.2], ["wave1", 1.1], [0, 2.6]] };
   const WORK_LEN = Object.fromEntries(Object.entries(WORK_SEQ).map(([k, v]) => [k, v.reduce((a, q) => a + q[1], 0)]));
   const workFrame = (m, t) => { const seq = WORK_SEQ[m]; let x = t % WORK_LEN[m]; for (const [f, d] of seq) { if (x < d) return f; x -= d; } return seq[0][0]; };

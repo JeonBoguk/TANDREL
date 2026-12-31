@@ -1088,12 +1088,12 @@
     if (e.breakin && absMin(w) >= e.breakin.until) e.breakin = null;
     if (bd && bd.kind === "house" && !inviteAt(w, bd)) {
       w.ppos = { x: bd.door[0] + 0.5, y: bd.door[1] + 0.6 };
-      log(w, "\"벌써 시간이 이렇게 됐네요.\" 집주인이 문 앞까지 배웅해 주었다.");
+      const host = homeIn(w, bd)[0], k = host && walkers.get(host.id); if (k) { k.inside = false; k.x = bd.x + bd.w / 2; k.y = bd.door[1] + 0.05; k.goal = null; k.path = []; speak(host, "벌써 시간이 이렇게 됐네요. 조심히 가요!"); }
     } else if (bd && bd.kind === "house" && inviteAt(w, bd)) {
       const m = inviteAt(w, bd);
       if (!m.visited) { m.visited = true; const host = w.npcs[m.to]; adjust(host, w.player.id, 4);
         w.record("visit", `${jo(w.player.name, "이/가")} ${host.name}의 집에 초대받아 놀러 갔다`, { actor: w.player.id, target: host.id, town: bd.town, imp: 2, sent: 2, wr: 0.2 });
-        log(w, `${jo(host.name, "이/가")} 반갑게 맞아 주었다. "어서 와요, 들어와요!"`, "good"); }
+        speak(host, "어서 와요, 들어와요!"); }
     }
   }
   const entryOf = (bd) => [bd.door[0], bd.y + bd.h - 1];
@@ -1693,7 +1693,7 @@
     const el = e.spell, D = EL()[el]; if (!el || !D) return "아직 익힌 마법이 없다.";
     if (p.energy < 8) return "마력이 바닥났다. 쉬어야 한다.";
     const out = (t, mins = 10, en = 8) => { spend(w, mins, en); A.addXp(p, "magic_" + el, 1); log(w, t); return t; };
-    const beast = animals.find((a) => dist(a.x, a.y, tx + 0.5, ty + 0.5) < 1.2);
+    const beast = insideBuilding(w) ? null : animals.find((a) => dist(a.x, a.y, tx + 0.5, ty + 0.5) < 1.2);
     if (beast || (npc && el !== "light")) {   // 짐승이나 사람을 겨누면 그 속성의 공격 마법(계층 마법)이 나간다
       const sp = D.tiers[Math.max(1, magicTier(w, el)) - 1] || D.tiers[0], dmg = 2 + magicTier(w, el);
       const t = beast ? hitAnimal(w, beast, dmg, "맞혔다") : attackNPC(w, npc, dmg, "맞혔다", "마법에 맞아");
@@ -3839,13 +3839,15 @@
       const killed = (ext(w).chickenGone || {})[town] || 0;
       if (n + killed < 4) { const x = cx + 6 + (n % 3), y = cy + 10 + Math.floor(n / 3); if (walkable(w, x, y)) animals.push({ id: ++animalSeq, type: "chicken", town, x: x + 0.5, y: y + 0.5, hp: 1, vx: 0, vy: 0, t: 0, state: "idle", hurt: 0, cd: 0 }); }
     }
+    const safe = !!insideBuilding(w) || !!townAt(px, py);   /* 집 안이나 마을에 있으면 들짐승이 더 쫓지 않는다 */
     for (const a of animals) {
       const def = ANIMAL[a.type], d = dist(a.x, a.y, px, py);
       if (a.flock && a.rec) { a.flock(a, dt); continue; }   /* 풀밭 몰이 중 (handwork.js) */
       a.t -= dt; a.cd -= dt; a.hurt = Math.max(0, a.hurt - dt); a.turn = Math.max(0, (a.turn || 0) - dt); a.calm = Math.max(0, (a.calm || 0) - dt);
       const alive = p && p.alive && !p.at_war && p.jail === 0 && w.ppos;
-      if (a.turn > 0) { /* 벽을 돌아가는 중: 정한 길로 */ }
-      else if (def.chase && alive && (a.state === "chase" || (d < def.aggro && (a.type === "wolf" || a.hp < def.hp)))) {
+      if (safe && a.state === "chase") { const s = def.chase / Math.max(0.1, d); a.state = "idle"; a.vx = (a.x - px) * s; a.vy = (a.y - py) * s; a.turn = 1.6; a.t = 1.6; }   /* 놓쳤다: 등을 돌려 물러난다 */
+      else if (a.turn > 0) { /* 벽을 돌아가는 중: 정한 길로 */ }
+      else if (def.chase && alive && !safe && (a.state === "chase" || (d < def.aggro && (a.type === "wolf" || a.hp < def.hp)))) {
         a.state = "chase";
         if (d > 14) a.state = "idle";
         const sp = def.chase;
@@ -3861,7 +3863,7 @@
       const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
       const inPen = (x, y) => x >= a.pen.x0 + 0.2 && x <= a.pen.x1 + 0.8 && y >= a.pen.y0 + 0.35 && y <= a.pen.y1 + 0.9;   /* 가축은 우리 안에서만. 빠져나온 것은 그 마을 땅 안에서 */
       if (a.pen && herdMove(w, a, def, dt, inPen)) continue;
-      const okA = (x, y) => walkable(w, Math.floor(x), Math.floor(y)) && MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] < 0 && (a.pen ? (a.out ? townAt(x, y) === a.pen.town : inPen(x, y)) : (def.town || !townAt(x, y) || a.state === "chase") && (!def.town || townAt(x, y) === a.town)); // 짐승은 건물(마탑 포함) 안으로 들어오지 않는다
+      const okA = (x, y) => walkable(w, Math.floor(x), Math.floor(y)) && MAP.solid[MAP.I(Math.floor(x), Math.floor(y))] < 0 && (a.pen ? (a.out ? townAt(x, y) === a.pen.town : inPen(x, y)) : (def.town || !townAt(x, y) || townAt(a.x, a.y)) && (!def.town || townAt(x, y) === a.town)); // 짐승은 건물(마탑 포함) 안으로 들어오지 않는다
       const bx = !okA(nx, a.y), by = !okA(bx ? a.x : nx, ny);   /* 가로로 간 자리에서 세로를 본다: 모서리에 대각선으로 파고들지 않게 */
       if (!bx) a.x = nx; if (!by) a.y = ny;
       if (bx || by) {   // 막혔다: 되튀어 같은 구석으로 다시 박지 않게, 트인 쪽으로 몸을 돌려 잠깐 그 길로 간다 (쫓기 · 달아나기도 그동안은 벽을 따라 돈다)
@@ -3879,7 +3881,7 @@
     const p = w.player;
     p.energy = Math.max(0, p.energy - 1);
     G.onSwing && G.onSwing();
-    const a = animals.find((x) => !ANIMAL[x.type].herd && dist(x.x, x.y, tx + 0.5, ty + 0.5) < 1.1);
+    const a = !insideBuilding(w) && animals.find((x) => !ANIMAL[x.type].herd && dist(x.x, x.y, tx + 0.5, ty + 0.5) < 1.1);
     if (!a) return null;
     const t = hitAnimal(w, a, PUNCH, "주먹으로 쳤다");
     log(w, t); return t;
@@ -4480,7 +4482,7 @@
     k.dir = faceOf(kz.x - k.x, kz.y - k.y, k.dir); k.gazeT = 2.5; k.gazeAt = z.id; k.gazeEnd = Date.now() + 2500;
     const e = ext(w), G0 = (e.glance = e.glance || {}), g = G0[n.id] && G0[n.id].to === z.id ? G0[n.id] : (G0[n.id] = { to: z.id, c: 0, at: -1e9 });
     const now = w.day * 1440 + (w.clock || 0);
-    if (now - g.at >= 20) { g.c++; g.at = now; if (g.c === 2) { const cs = root.Story.crushSeen(w, n.id); if (!cs || !cs.sure) { root.Story.noteCrush(w, n.id, z.id, "saw", false); log(w, `${jo(n.name, "이/가")} 자꾸 ${z.name} 쪽을 본다.`); } } }
+    if (now - g.at >= 20) { g.c++; g.at = now; if (g.c === 2) { const cs = root.Story.crushSeen(w, n.id); if (!cs || !cs.sure) { root.Story.noteCrush(w, n.id, z.id, "saw", false); log(w, `${jo(n.name, "이/가")} 자꾸 ${z.name} 쪽을 본다.`, "quiet"); } } }
     return true;
   }
   /** 032 고백 몸짓: 둘이 가까이 있으면 마주 보고, 거절이면 받는 쪽이 돌아선다 (새 그림 없이 얼굴 방향만) */
@@ -4494,7 +4496,7 @@
     if (lordDay !== w.day) { lordDay = w.day; ensureTowerLords(w); towerWorldDay(w); ensureTailors(w); ensureHerders(w); }   // 재봉사 · 목동이 다른 일로 떠나면 다음 날 누군가 이어받는다 // 하루에 한 번: 빈 탑이 있으면 탑주를 들이고, 탑 사이·학회
     if (w.player && w.player.trip) rideTick(w, dt);
     const px = w.ppos ? w.ppos.x : 75, py = w.ppos ? w.ppos.y : 60;
-    const seen = new Set();
+    const seen = new Set(); laterTick(w);
     for (const n of w.npcs) {
       if (!n.alive || n.controller === "player") continue;
       const k0 = walkers.get(n.id); if (k0 && k0.come && k0.come.ws !== ext(w).ws) k0.come = null;
@@ -4526,7 +4528,7 @@
       if (w.holdNpc === n.id) continue; // 나와 이야기하는 사람은 그 자리에 선다
       const near = dist(k.x, k.y, px, py) < 45;
       { const q = near ? siteTurn(w, n) : null; const P = q && q.s.pile; if (P && k.site && k.site.haul && !q.haul && dist(k.x, k.y, P[0] + 1, P[1] + 1) < 2.5) k.load = 2; else if (!q || q.haul || (!k.path.length && k.work0)) k.load = 0; k.site = q; k.work0 = wasWork; }   /* 더미에서 돌아서면 자재를 메고 온다 */
-      const goalKey = sx + "," + sy + (ix !== undefined ? ">" + ix + "," + iy + (fl ? "@" + fl : "") : "");
+      const goalKey = sx + "," + sy + (ix !== undefined ? ">" + ix + "," + iy + (fl ? "@" + fl : "") : "") + (k0 && k0.come ? "!" : "");   /* 불려 온 자리가 제 집 문 앞이어도 볼일이 끝나면 들어간다 */
       // 이미 그 건물 안이면 안에서 걸어 자리를 옮긴다 (다른 층이면 계단까지 걸어가 층을 옮긴다)
       if (k.inside && ix !== undefined && k.bd === bid && k.goal !== goalKey) { k.goal = goalKey; k.tix = ix + 0.5; k.tiy = iy + 0.5; k.tf = fl || 0; }
       if (k.inside && k.tix !== undefined && k.bd === bid) {
@@ -4566,7 +4568,7 @@
           stepToward(w, k, px, py, sp * dt);
           if (d < 0.8) {
             if (k.chase) arrest(w, n);
-            else if (k.hitCd <= 0) { k.hitCd = 1.1; p.health -= 1 + (n.traits.bravery > 0.8 ? 0.5 : 0); G.onHurt && G.onHurt(n.name); if (p.health <= 0) { k.fight = false; faint(w, `${n.name}에게 맞아 쓰러졌다.`); } }
+            else if (k.hitCd <= 0 && MAP.solid[MAP.I(Math.floor(k.x), Math.floor(k.y))] === MAP.solid[MAP.I(Math.floor(px), Math.floor(py))]) { k.hitCd = 1.1; p.health -= 1 + (n.traits.bravery > 0.8 ? 0.5 : 0); G.onHurt && G.onHurt(n.name); if (p.health <= 0) { k.fight = false; faint(w, `${n.name}에게 맞아 쓰러졌다.`); } }
           }
         }
         k.inside = false;
@@ -4633,6 +4635,8 @@
     return out;
   }
   function say(id, text, t = 3) { const k = walkers.get(id); if (k) { k.say = text; k.sayT = t; } }
+  /** 그 사람이 제 말투로 한마디 한다 (머리 위 말풍선) */
+  const speak = (n, text) => say(n.id, root.Story ? root.Story.voice(n, text) : text, Math.min(5, 2 + text.length * 0.08));
 
   // ================================================================ 범죄와 수배
   function witnesses(w, x, y, exclude) {
@@ -4714,7 +4718,7 @@
     if (item !== "hand" && !tool.tool && !has(w, item)) return `${jo(tool.name, "이/가")} 없다.`;
     const key = fkey(tx, ty), f = e.farm[key], o = objAt(w, tx, ty), i = MAP.I(tx, ty);
     const npcHere = npcAtTile(w, tx, ty);
-    const animal = animals.find((a) => dist(a.x, a.y, tx + 0.5, ty + 0.5) < 1.1);
+    const animal = insideBuilding(w) ? null : animals.find((a) => dist(a.x, a.y, tx + 0.5, ty + 0.5) < 1.1);   /* 벽 너머는 닿지 않는다 */
     const out = (t, mins, en) => { if (mins || en) spend(w, mins || 0, en || 0); if (t) log(w, t); return t; };
     if (tool.weapon) {   // 맨손으로 짐승을 치는 것은 punch (Space)
       p.energy = Math.max(0, p.energy - 1.5);
@@ -4808,7 +4812,7 @@
     p.energy = Math.max(0, p.energy - 1);
     let hit = null, hd = R;
     for (const a of animals) {
-      if (ANIMAL[a.type].herd) continue;   // 돌멩이는 가축을 노리지 않는다 (docs/RANCH.md 3)
+      if (ANIMAL[a.type].herd || insideBuilding(w)) continue;   // 돌멩이는 가축을 노리지 않는다 (docs/RANCH.md 3)
       const t = (a.x - sx) * ux + (a.y - 0.3 - sy) * uy;
       if (t < 0 || t > R) continue;
       const off = Math.abs((a.x - sx) * uy - (a.y - 0.3 - sy) * ux);
@@ -5074,6 +5078,7 @@
   function jobSkill(w, tx, ty, npc, f, o) {
     const p = w.player, e = ext(w);
     const out = (t, mins, en) => { spend(w, mins, en); log(w, t); return t; };
+    const heard = (n, line, note, mins, en) => { if (note) { spend(w, mins, en); log(w, note, "quiet"); } speak(n, line); return ""; };   /* 상대의 반응은 그 사람이 말한다 */
     if (p.energy < 5) return "기력이 없다.";
     switch (p.job) {
       case "farmer":
@@ -5086,7 +5091,7 @@
         npc.health = Math.min(10, npc.health + 4); adjust(npc, p.id, 8); p.fame += npc.health < 6 ? 1 : 0;
         e.tally = e.tally || {}; e.tally.heal = (e.tally.heal || 0) + 1;
         w.record("bless", `${jo(p.name, "이/가")} ${jo(npc.name, "을/를")} 위해 치유의 기도를 올렸다`, { actor: p.id, target: npc.id, town: p.town, imp: 2, sent: 3, wr: 0.3 });
-        return out(`${npc.name}의 상처를 어루만져 주었다. 고마워한다.`, 20, 8);
+        return heard(npc, npc.health < 10 ? "한결 나아요. 고마워요." : "마음이 편해졌어요. 고마워요.", `${jo(npc.name, "을/를")} 위해 기도했다.`, 20, 8);
       case "alchemist": {
         if (o === O.HERB || o === O.SHROOM) return out(forage(w, tx, ty, o, true), 0, 4);
         return "약초나 버섯에 써야 한다.";
@@ -5094,7 +5099,7 @@
       case "guard": {
         if (!npc) return "체포할 사람에게 써야 한다.";
         const guilty = w.events.slice(-1500).some((ev) => ev && ev.actor === npc.id && ["theft", "caught", "revenge", "murder", "duel", "assault"].includes(ev.kind) && w.day - ev.day < 40);
-        if (!guilty) { adjust(npc, p.id, -10); return out(`${jo(npc.name, "은/는")} 죄가 없다며 화를 냈다.`, 5, 3); }
+        if (!guilty) { adjust(npc, p.id, -10); return heard(npc, "제가 뭘 했다고 이래요!", `죄 없는 ${jo(npc.name, "을/를")} 붙잡으려 했다.`, 5, 3); }
         npc.jail = Math.max(npc.jail, 5); p.fame += 2;
         e.tally = e.tally || {}; e.tally.arrest = (e.tally.arrest || 0) + 1;
         w.record("report", `경비병 ${jo(p.name, "이/가")} ${jo(npc.name, "을/를")} 체포했다`, { actor: p.id, target: npc.id, town: p.town, imp: 4, sent: -8, wr: 0.5 });
@@ -5105,8 +5110,8 @@
       case "adventurer": e.trackUntil = absMin(w) + 180; return out("짐승의 흔적을 추적하기 시작했다. 한동안 지도에 짐승이 표시된다.", 10, 5);
       case "blacksmith":
         if (npc) {
-          if (!((npc.toolWear || 0) >= 1)) return `${jo(npc.name, "은/는")} 도구가 멀쩡하다고 한다.`;
-          const v = Math.round(A.fixAsk(p)), r = A.payOrCredit(w, p, npc, v); if (r === "refuse") return `${jo(npc.name, "은/는")} 낼 돈이 없다고 한다.`;
+          if (!((npc.toolWear || 0) >= 1)) return heard(npc, "제 도구는 아직 멀쩡해요.");
+          const v = Math.round(A.fixAsk(p)), r = A.payOrCredit(w, p, npc, v); if (r === "refuse") return heard(npc, `금화 ${v}닢은 지금 없어요. 다음에 부탁할게요.`);
           npc.toolWear = 0; adjust(npc, p.id, 6); return out(`${npc.name}의 도구를 고쳐 주${r === "paid" ? `고 금화 ${v}닢을 받았다` : r === "credit" ? `었다. 금화 ${v}닢은 외상이다` : "었다. 값은 받지 않았다"}.`, 30, 8);
         }
         e.sharp = true; return out("내 무기를 날카롭게 갈았다.", 30, 6);
@@ -6123,28 +6128,50 @@
   function whoIsHome(w, bd) {
     return residentsOf(w, bd).filter((n) => { const k = walkers.get(n.id); return k && k.inside && Math.hypot(k.x - (bd.door[0] + 0.5), k.y - (bd.door[1] + 0.5)) < 3 && !n.trip && !n.away; });
   }
-  /* 노크: 집에 있는 사람이 나와 본다. 너무 늦은 밤·앓는 중·나를 싫어하면 거절, 친하면 들어오라고 하고, 아니면 문을 열고 나와서 이야기한다.
-   *  미션 상대가 집에 있으면 그 사람이 먼저 나온다. 돌려줌: { text, talk?: 나온 사람 id } */
-  function knock(w, bd) {
-    const p = w.player, e = ext(w), home = whoIsHome(w, bd);
-    if (!home.length) return { text: "똑똑… 아무도 없는 것 같다." };
-    const want = new Set((e.missions || []).filter((m) => !m.done).flatMap((m) => [m.to, m.b, m.target, m.from]));
-    const n = home.find((x) => want.has(x.id)) || [...home].sort((a, b) => A.opinion(b, p.id) - A.opinion(a, p.id))[0];
-    const op = A.opinion(n, p.id), fam = A.family(p).has(n.id) || p.spouse === n.id || p.lover === n.id, h = hour(w), late = A.asleep(w, n);
-    const I = A.illOf(n), errand = want.has(n.id);
+  /** 그 사람이 지금 들어가 있는 건물 */
+  function insideOf(w, id) {
+    const k = walkers.get(id); if (!k || !k.inside) return null;
+    return MAP.buildings[k.bd] || MAP.buildings.find((b) => b.town === k.town && dist(k.x, k.y, b.door[0] + 0.5, b.door[1] + 0.5) < 3) || null;
+  }
+  /* 노크: 안에 있는 사람이 제 말로 대답한다. who: 찾아온 사람 (없으면 볼일이 있는 사람 → 어른 → 친한 사람 차례).
+   * 돌려줌: 아무도 없으면 null, 아니면 { who, say?, talk?: 나와서 이야기를 들어준다 }. 식사 중이거나 손님이 와 있으면 언제 오라고 하고, 그 시각에 문 앞에 나와 기다린다(e.later) */
+  function knock(w, bd, who) {
+    const p = w.player, e = ext(w), home = whoIsHome(w, bd), c = w.npcs[who];
+    if (c && insideOf(w, who) === bd && !home.includes(c)) home.push(c);   /* 놀러 와 있는 사람 */
+    if (!home.length) { spend(w, 2, 0); return null; }
+    const want = new Set([...(e.missions || []).filter((m) => !m.done).flatMap((m) => [m.to, m.b, m.target, m.from, m.mentor]), e.ws && e.ws.h && e.ws.h.who]);
+    const n = home.includes(c) ? c : home.sort((a, b) => want.has(b.id) - want.has(a.id) || A.isAdult(b) - A.isAdult(a) || A.opinion(b, p.id) - A.opinion(a, p.id))[0], errand = want.has(n.id);
+    const op = A.opinion(n, p.id), fam = A.family(p).has(n.id) || p.spouse === n.id || p.lover === n.id, h = hour(w), late = A.asleep(w, n), I = A.illOf(n), kind = n.traits.kindness, L = n.life && n.life.day === w.day ? n.life : null, left = L ? L.until - w.clock : 0;
     spend(w, 2, 0);
-    if (op < -20) { adjust(n, p.id, -1); return { text: `문 너머로 ${n.name}의 목소리가 들렸다. "…볼일 없어요. 가세요."` }; }
-    if (late && !fam && op < 60) { adjust(n, p.id, -2); return { text: `한참 뒤에야 ${n.name}의 잠긴 목소리가 들렸다. "${hour(w) >= 8 && hour(w) < 20 ? "밤새 일하고 이제 누웠어요… 저녁에 와요." : "이 시간에 누구예요…? 내일 와요."}"` }; }
-    if (I && I !== A.ILLS.cold && !fam && !errand) return { text: `${jo(n.name, "이/가")} 문을 빼꼼 열었다. "${I.hurt ? "다쳐서 누워 있어요" : `${jo(I.name, "이/가")} 들어서 누워 있어요`}… 다음에 와 줄래요?"` };
-    if ((fam || op >= 40) && !late) { // 들어오라고 한다: 한 시간 동안 이 집에 들어갈 수 있다
-      const start = Math.floor(h * 2) / 2;
+    const k = walkers.get(n.id), no = (say) => ({ who: n.id, say });
+    const out = () => { if (k) { k.inside = false; k.x = bd.x + bd.w / 2; k.y = bd.door[1] + 0.05; k.path = []; k.goal = null; k.dir = "down"; } };   /* 말을 마치면 goal이 비어 있어 제 발로 돌아간다 */
+    if (op < -20) { adjust(n, p.id, -1); return no("…볼일 없어요. 가세요."); }
+    if (late && !fam && op < 60) { adjust(n, p.id, -2); return no(h >= 8 && h < 20 ? "밤새 일하고 이제 누웠어요… 저녁에 와요." : "이 시간에 누구예요…? 내일 와요."); }
+    if (I && I !== A.ILLS.cold && !fam && !errand) return no(`${I.hurt ? "다쳐서 누워 있어요" : `${jo(I.name, "이/가")} 들어서 누워 있어요`}… 다음에 와 줄래요?`);
+    if (!A.isAdult(n) && !errand && !fam) { out(); return no("지금 집에 어른이 없어요."); }
+    const inv = (e.missions || []).find((m) => !m.done && m.type === "visit" && m.to === n.id && m.day === w.day && h < m.start);
+    if (inv) { out(); return no(`${Math.floor(inv.start)}시에 보기로 했잖아요. 이따 봐요!`); }
+    const mine = n.house === A.houseId(bd.town, bd.hid);
+    if (mine && (fam || op >= 40) && !late) {   /* 들어오라고 한다: 한 시간 반 동안 이 집에 들어갈 수 있다 */
+      const start = Math.floor(h * 2) / 2; out();
       e.missions.push({ id: ++e.msSeq, type: "visit", to: n.id, town: bd.town, hid: bd.hid, day: w.day, start, until: Math.min(start + 1.5, 22), reward: 0, got: 0, done: false, knocked: true });
-      return { text: `${jo(n.name, "이/가")} 문을 활짝 열었다. "${p.name}! 마침 잘 왔어요. 들어와요."` };
+      return no(`${p.name}! 마침 잘 왔어요. 들어와요.`);
     }
-    // 문을 열고 나와서 이야기한다
-    const k = walkers.get(n.id);
-    if (k) { k.inside = false; k.x = bd.door[0] + 0.5; k.y = bd.door[1] + 1.2; k.path = []; k.hold = absMin(w) + 20; }
-    return { text: late ? `${jo(n.name, "이/가")} 눈을 비비며 문을 열고 나왔다.` : `${jo(n.name, "이/가")} 문을 열고 나왔다.`, talk: n.id };
+    const pal = L && L.with !== undefined && w.npcs[L.with] && insideOf(w, L.with) === bd;
+    const busy = left > 10 && !late && (L.act === "meal" ? "식사 중이에요." : L.act === "social" && pal ? (mine ? "손님이 와 있어요." : "놀러 와 있어요.") : "");
+    out();
+    if (!busy) return { who: n.id, talk: true, say: late ? "…무슨 일이에요, 이 시간에?" : undefined };
+    if (kind > 0.6 || (errand && kind > 0.35)) return { who: n.id, talk: true, say: `${busy.replace("이에요.", "이었어요.").replace("있어요.", "있었어요.")} 무슨 일이에요?` };
+    const min = left <= 40 ? 30 : Math.max(1, Math.round(left / 60)) * 60;
+    if (A.asleepAt(A.clockOf(w, n), h + min / 60)) return no(`${busy} 오늘은 늦었으니 내일 봐요.`);
+    e.later = { id: n.id, at: absMin(w) + min, x: bd.door[0], y: bd.door[1] };
+    return no(`${busy} ${min === 30 ? "30분" : `${min / 60}시간`} 뒤에 봐요.`);
+  }
+  /** 이따 보자고 한 사람: 그 시각이 되면 문 앞에 나와 한 시간 기다린다 */
+  function laterTick(w) {
+    const e = ext(w), L = e.later, k = L && walkers.get(L.id), n = L && w.npcs[L.id]; if (!L || absMin(w) < L.at) return;
+    if (!k || !n.alive || n.trip || n.away || n.at_war || n.jail > 0 || absMin(w) >= L.at + 60) { if (k && k.come && k.come.later) k.come = null; e.later = null; return; }
+    if (!k.come) { beckon(w, L.id, L.x, L.y, "down"); k.come.later = true; }
   }
   /** 사람 손으로 기르거나 만드는 물건인가 (작물, 업무·제작의 결과물) */
   /** 모자란 재료가 어디서 나는지 짧게: ' · 원석은 바위에서 찾기' */
@@ -6630,7 +6657,7 @@
     if (id.startsWith("wk:") && isStepWork(def.work)) { if (e.ws) return { text: "하던 일부터 마쳐야 한다." }; return startWs(w, pl, def.work); }
     if (id.startsWith("wk_auto:")) { e.round = null; return finishWork(w, pl, id.slice(8), null); }
     if (id === "jobmake") return { jobmake: true };
-    if (id === "knock") return knock(w, MAP.buildings[pl.b]);
+    if (id === "knock") return { knock: pl.b };
     if (id.startsWith("side:")) { p.side = id.slice(5); return finish(w, `이제 ${JOBS[p.side].name} 일을 부업으로 한다.`, 0, 0); }
     if (id.startsWith("wk:") && def.work.route && arg !== "auto") { const r = startRound(w, pl, def.work); return { text: `${def.work.name} 시작: ${r.spots[0].label}부터 돌아보자 (1/${r.spots.length})`, round: true }; }
     if (id.startsWith("wk:") && def.work.steps) return { sim: def.work }; // 조작 화면을 연다 (ui → Sims.run → finishWork)
@@ -6997,7 +7024,7 @@
     makeJob, makeEnd, makeNow, lordHere, halfOf, take, benchAt, benchDone,
     ruined, wrecked, scorched, burntTown, heldTown, fires, fireGrow, fireAt, mending, burnOf, ruinFx, ruinList, shutWhy, garrison, garrisonCheck, BURN, warPosts, postGuards, armySpot, spotName, MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, startBuildWork, siteOf, siteAt, siteHaul, siteBuild, siteRate, siteKeyOf, siteTurn, siteHour, buildSites, syncSites, siteCrew, startFix, spend, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
-    setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
+    setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, insideOf, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     beckon, handGiven, rollLoot, findAt, updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, wagePaid, wearOrder, gearBought, startFor, boxAt, tillAt, tillPlaces, takeBox, takeTill, hireDawn, myShopHere, myShopDay,
     buildingMenu, srcKnown, seeSrc, workCond, doBuilding, stayOn, stayEnd, stayAll, faceSpot, seatOf, takeSeat, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
     fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, lvCheck, shake: 0, meFlash: 0, popups: [], worldFx: [],

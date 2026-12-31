@@ -446,7 +446,7 @@ function actionAt() {
   const pl = myFurn ? null : nearPlace();
   const plB = pl && !inB && pl.b !== undefined ? G.MAP.buildings[pl.b] : null;   /* 들어갈 수 있는 건물은 문 앞에서 들어가기만: 할 일은 안에서 연다 */
   if (plB && G.canEnter(W, plB)) return { label: "들어가기", run: () => walkTo(plB.door[0], plB.y + plB.h - 1, null, true), at: [tx + 0.5, ty + 0.5, 14] };
-  if (pl) return { label: inB ? "이용하기" : pl.kind === "fields" ? "밭 보기" : `${pl.name || "들어가기"}`, run: () => openMenu(pl), at: [tx + 0.5, ty + 0.5, 14] };
+  if (pl) return { label: inB ? "이용하기" : pl.kind === "fields" ? "밭 보기" : pl.kind === "house" ? "살펴보기" : pl.name || "들어가기", run: () => openMenu(pl), at: [tx + 0.5, ty + 0.5, 14] };
   if (item === "can" && G.canSource(W, tx, ty) && !(G.ext(W).farm || {})[tx + "," + ty]) return { label: "물 채우기", run: () => useTool(tx, ty), at: [tx + 0.5, ty + 0.5, 14] };   /* 물가 · 우물 · 분수 (docs/TOWN_GROWTH.md 13) */
   if (Play.load) { const s = G.buildSites().find((q) => q.key === Play.load.key); if (s) return { label: "내려놓기", run: () => siteGo({ s, what: "work" }) }; }   /* 자재를 들고 있으면 단추 하나로 터까지 간다 */
   return { label: TOOL_WORD[item] || (it.weapon ? "휘두르기" : it.seed ? "심기" : it.food || it.energy ? "먹기" : "쓰기"), run: () => useTool(tx, ty) };
@@ -722,7 +722,7 @@ function clickIntent({ wx, wy, tx, ty, hit }) {
   if (hit && hit.building && !(inB && hit.building.id === inB.id)) {
     const bd = hit.building, pl = G.MAP.places.find((q) => q.b === bd.id), [ex, ey] = G.entryOf(bd), cx = bd.x + bd.w / 2, top = (bd.h || 3) * 16;
     if (G.canEnter(W, bd)) return { label: bd.kind === "inn" && W.player.home === bd.town ? "내 집" : bd.kind === "house" ? "들어가기" : bd.name || "들어가기", at: [ex + 0.5, ey + 0.5, top], run: () => walkTo(ex, ey, () => walkTo(ex, ey - 1), true) };
-    if (bd.kind === "house") return null;
+    if (bd.kind === "house") return { label: "노크", at: [ex + 0.5, ey + 0.5, top], run: () => knockAt(bd) };
     if (pl) return { label: pl.name || bd.name || "보기", at: [cx, pl.y + 0.5, top], run: () => goDo(cx, pl.y + 0.5, 1.4, () => openMenu(pl)) };
     return null;
   }
@@ -813,13 +813,11 @@ function onWorldClick({ wx, wy, tx, ty, hit, right }) {
     if (bd.kind === "house") {
       const hpl = G.MAP.places.find((p) => p.b === bd.id), job = G.ext(W).missions.some((m) => !m.done && !m.ready && m.type === "build" && m.town === bd.town && m.hid === bd.hid);
       if (G.canEnter(W, bd)) { const [ex, ey] = G.entryOf(bd); walkTo(ex, ey, () => walkTo(ex, ey - 1)); return; }
-      const later = G.ext(W).missions.find((m) => !m.done && m.type === "visit" && m.town === bd.town && m.hid === bd.hid);
-      if (later) { toast(`${W.npcs[later.to].name}의 집이다. ${String(Math.floor(later.start)).padStart(2, "0")}시에 약속이 있다.`); return; }
-      if (!job) { toast(W.player.job === "builder" ? "다른 사람의 집이다. 집주인에게 ‘고칠 데 없어요?’라고 물어보자." : "다른 사람의 집이다."); return; }
+      if (!job) return knockAt(bd);
       if (reach(bd.x + bd.w / 2, hpl.y + 0.5) < 1.4) openMenu(hpl); else walkTo(hpl.x, hpl.y, () => openMenu(hpl)); return;
     }
     const pl = G.MAP.places.find((p) => p.b === bd.id);
-    if (pl && G.canEnter(W, bd)) { const [ex, ey] = G.entryOf(bd); walkTo(ex, ey, () => { walkTo(ex, ey - 1); toast(`${bd.kind === "inn" && W.player.home === bd.town ? "내 집" : bd.name}에 들어왔다. ${touchMode ? "‘이용하기’를 누르면" : mouseMode() ? "시설을 우클릭하면" : "E를 누르면"} 이용할 수 있다.`); }); return; }
+    if (pl && G.canEnter(W, bd)) { const [ex, ey] = G.entryOf(bd); walkTo(ex, ey, () => walkTo(ex, ey - 1)); return; }
     if (pl) { if (reach(bd.x + bd.w / 2, pl.y + 0.5) < 1.4) openMenu(pl); else walkTo(pl.x, pl.y, () => openMenu(pl)); }
     return;
   }
@@ -1005,7 +1003,7 @@ function renderHere() {
   const t = playing() && W.ppos ? G.townAt(W.ppos.x, W.ppos.y) : null;
   $("#hereTitle").textContent = t ? `${W.towns[t].name}의 사람들 (${list.length})` : "주변 인물";
   const col = (x) => { const v = A.opinion(p, x.id); return v >= 40 ? "#8fdc8a" : v >= 10 ? "#c9e88a" : v <= -40 ? "#ff6a5a" : v <= -10 ? "#ffb27a" : "#9aa6bd"; };
-  $("#hereBody").replaceChildren(...(list.length ? list.slice(0, 30).map(({ n, k, act }) => h("button", { type: "button", title: `${n.name}에게 가기`, onclick: () => { if (k.inside) { toast(`${jo(n.name, "은/는")} 지금 ${act}이다.`); return; } walkTo(k.x, k.y, () => openTalk(n.id)); } },
+  $("#hereBody").replaceChildren(...(list.length ? list.slice(0, 30).map(({ n, k, act }) => h("button", { type: "button", title: `${n.name}에게 가기`, onclick: () => (k.inside ? visitAt(n.id) : walkTo(k.x, k.y, () => openTalk(n.id))) },
     h("span", { class: "dot", style: `background:${col(n)}` }), h("span", { class: "who" }, following(n.id) ? h("span", { class: "star", "aria-label": "관심 인물" }, "★") : null, h("span", { class: "nm" }, n.name), " ", h("span", { class: "act" }, `${W.jobName(n)}${S.relTag(p, n) ? " · " + S.relTag(p, n) : ""}`)), h("span", { class: "act", title: act }, act)))
     : [h("div", { class: "muted small", style: "padding:6px" }, playing() ? "주변에 아무도 없다." : "캐릭터가 있어야 보인다.")]));
 }
@@ -1037,16 +1035,38 @@ function renderMenubar() {
 function portraitCanvas(n, size) { return window.drawPortrait(n, size, n.controller === "player"); }
 
 // ------------------------------------------------------------ 대화
-function openTalk(id, opener) {
+/** 집 문 앞으로 가서 두드린다. 안에 있는 사람이 나와(또는 문 너머에서) 제 말로 대답한다 (game.js knock) */
+function knockAt(bd, id) {
+  const [, dy] = bd.door, cx = bd.x + bd.w / 2, y = dy + 0.35, x = [cx + 0.95, cx - 0.95].find((q) => G.walkable(W, Math.floor(q), dy)) ?? cx;   /* 문 옆에 비켜서서 두드린다: 나오는 사람과 겹치지 않는다 */
+  const go = () => {
+    if (!playing() || busy() || G.blockedReason(W)) return;
+    path = []; keys.clear(); G.ext(W).facing = x > cx ? "left" : x < cx ? "right" : "up"; view.actMo = "knock"; view.actT = 0.9;
+    [0, 240, 480].forEach((t) => setTimeout(() => Sound.play("knock"), t));
+    setTimeout(() => {
+      if (!playing() || busy() || Math.hypot(W.ppos.x - x, W.ppos.y - y) > 1.2) return;   /* 두드리고 가 버렸다 */
+      const r = G.knock(W, bd, id); renderHud();
+      if (r) openTalk(r.who, r.talk ? undefined : "door", r.say); else think("…");
+    }, 950);
+  };
+  if (Math.hypot(x - W.ppos.x, y - W.ppos.y) < 0.2) go(); else walkTo(Math.floor(x), dy, go, false, { x, y });
+}
+/** 건물 안에 있는 사람을 찾아간다: 집이면 문을 두드리고, 드나드는 건물이면 들어가서 말을 건다 */
+function visitAt(id) {
+  const bd = G.insideOf(W, id); if (!bd || bd === G.insideBuilding(W)) return;
+  if (!G.canEnter(W, bd)) return knockAt(bd, id);
+  const [ex, ey] = G.entryOf(bd);
+  walkTo(ex, ey, () => { const k = G.walkers.get(id); if (G.insideBuilding(W) === bd && k && k.bd === bd.id) goDo(k.x, k.y, 1.7, () => openTalk(id)); }, true);
+}
+function openTalk(id, opener, line) {
   if (!playing() || busy() || G.blockedReason(W)) return;
   const x = W.npcs[id], k = G.walkers.get(id);
   if (!x || !x.alive) return;
-  if (k && k.inside && !G.visibleNPCs(W).some((v) => v.n.id === id)) { toast(`${jo(x.name, "은/는")} 지금 ${G.activity(W, x)}이다.`); return; }
-  if (A.asleep(W, x) && !opener) { toast(`${jo(x.name, "이/가")} 졸린 눈으로 고개를 저었다.`); return; }
+  if (k && k.inside && opener !== "door" && !G.visibleNPCs(W).some((v) => v.n.id === id)) return visitAt(id);
+  if (A.asleep(W, x) && !opener && !line) { G.say(id, S.voice(x, "졸려요… 나중에 이야기해요.")); return; }
   if (k && (k.fight || k.chase)) return;
   path = []; keys.clear();
   if (k && W.ppos) { k.dir = Math.abs(W.ppos.x - k.x) > Math.abs(W.ppos.y - k.y) ? (W.ppos.x > k.x ? "right" : "left") : W.ppos.y > k.y ? "down" : "up"; G.face(W, Math.floor(k.x), Math.floor(k.y)); }
-  session = S.talk(W, id, opener || "talk"); session.live = true;
+  session = S.talk(W, id, opener || "talk", line); session.live = true;
   renderTalk();
 }
 function renderTalk() {
@@ -1064,7 +1084,7 @@ function renderTalk() {
   const pages = talkPages(), pg = Math.min(session.pg || 0, pages.length - 1), more = pg < pages.length - 1, l = pages[pg] || { text: "" };
   const opts = more ? [] : session.over
     ? [h("button", { class: "opt", type: "button", onclick: endSession }, h("b", null, h("span", { class: "k" }, "1"), "대화를 마친다"))]
-    : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", "data-foot": o.more || o.label === "잘 있어요" || o.label === "처음으로" ? "1" : null, "data-grp": o.grp || null, onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && (session.stay || session.make)) return endSession(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
+    : session.options.map((o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", "data-foot": o.more || o.label === "잘 있어요" || o.label === "처음으로" ? "1" : null, "data-grp": o.grp || null, onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && (session.stay || session.make || session.win)) return endSession(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
       h("b", null, o.label === "처음으로" ? "‹ 처음으로" : o.label)));
   talkBox(x.name, `${A.RACES[x.race].name} ${A.careerName ? A.careerName(W, x) : W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts, null, endSession);
 }
@@ -1123,7 +1143,7 @@ function renderDeal() {
     h("small", null, `보통 ${gd.price}닢`)) : null;
   talkBox(x.name, `${W.jobName(x)} · ${gd.name} 주문`, portraitCanvas(x, 96), deal.say, false, opts, row, () => dealEnd(G.gearAnswer(W, "no").text));
 }
-function endSession() { const st = session && session.stay, mk = session && session.make; if (session) { S.endTalk(W, session); session = null; } renderTalk(); renderAll(); refocus(); if (st) stayGo(st); if (mk) makeGo(mk); }
+function endSession() { const st = session && session.stay, mk = session && session.make, wn = session && session.win; if (session) { S.endTalk(W, session); session = null; } renderTalk(); renderAll(); refocus(); if (st) stayGo(st); if (mk) makeGo(mk); if (wn) openWin(wn); }
 // 대화 선택지·단축바·메뉴 버튼을 누른 뒤에도 키보드가 바로 게임에 먹도록 초점을 돌려 둔다
 document.addEventListener("click", (e) => {
   if (!e.target.closest || !e.target.closest(".talk .opt, .slot, .mbtn, .tab")) return;
@@ -1209,7 +1229,7 @@ function renderMenu() {
       if (r.site) { closeMenu(); if (r.text) toast(r.text); renderAll(); siteWalk(r.site); return; }   /* 공사장으로 */
       if (r.round) { closeMenu(); renderAll(); return; }   /* 일 시작: 메뉴를 닫고 화살표를 따라 걷는다. 자세한 것은 미션 창에 */
       if (r.sim) { if (r.text) line(r.text); bmenu.pick = "sim"; bmenu.sim = r.sim; bmenu.result = null; renderMenu(); return; }
-      if (r.talk !== undefined) { const id = r.talk; closeMenu(); toast(r.text); openTalk(id); return; } // 노크: 문을 열고 나온 사람과 이야기
+      if (r.knock !== undefined) { closeMenu(); knockAt(G.MAP.buildings[r.knock]); return; }
       if (r.fight) { closeMenu(); renderAll(); return; } // 지도 위 싸움이 시작됐다 (말로 알리지 않는다)
       bmenu.result = r.text; renderMenu(); renderHotbar(true); renderHud();
     } }, h("b", null, i < 9 ? h("span", { class: "k" }, String(i + 1)) : null, v.label), h("span", { class: "oc" }, v.ok ? `${v.min ? `${v.min >= 60 ? Math.floor(v.min / 60) + "시간" + (v.min % 60 ? ` ${v.min % 60}분` : "") : v.min + "분"}` : ""}` : v.why || "지금은 할 수 없다")));
@@ -2767,13 +2787,14 @@ function winBorn() {
 /* 일손이 제 일을 정하는 창: 거들어 본 일이 먼저 나온다. 마법사는 없다(마탑에서 된다) */
 let jobSel = null;   /* 일 고르기: 카드를 고르면 오른쪽에 그 일 옷을 입은 내 모습과 정보판. 정하기는 정보판 단추로 (한 번 눌러 평생 일이 정해지지 않게) */
 const JOB_EMBLEM = { farmer: "hoe", herder: "milk", baker: "bread", cook: "meal", blacksmith: "axe", builder: "wood", tailor: "wool", jeweler: "gem", alchemist: "salve", merchant: "old_coin", guard: "sword", priest: "potion", doctor: "potion", adventurer: "relic", courier: "letter", mercenary: "sword" };
+const jobEmblem = (id) => { const wk = A.worksOf(id).find((x) => x.gives); return JOB_EMBLEM[id] || (wk && Object.keys(wk.gives)[0]) || "lost_bag"; };   /* 새로 생긴 직업은 만드는 물건, 없으면 짐 꾸러미 */
 const JOB_GROUPS = [["식량", ["farmer", "herder", "baker", "cook"]], ["제작", ["blacksmith", "builder", "tailor", "jeweler", "alchemist"]], ["서비스", ["merchant", "guard", "priest", "doctor", "adventurer", "courier", "mercenary"]]];
 function winJobPick() {
   const jobs = S.firstJobs(W), p = W.player, ex = G.ext(W);
   if (!jobs.some((j) => j.id === jobSel)) jobSel = (jobs.find((j) => j.tried) || jobs[0] || {}).id;
   const sel = jobs.find((j) => j.id === jobSel);
   const card = (j) => h("button", { class: "jpcard" + (j.id === jobSel ? " on" : "") + (j.tried ? " tried" : ""), type: "button", onclick: () => { jobSel = j.id; renderWin(); } },
-    h("span", { class: "jptag" }, j.tried ? "경험 있음" : ""), h("span", { class: "jpemb" }, G.ITEMS[JOB_EMBLEM[j.id]] ? icon(JOB_EMBLEM[j.id], 40) : null), h("b", null, j.name));
+    h("span", { class: "jptag" }, j.tried ? "경험 있음" : ""), h("span", { class: "jpemb" }, icon(jobEmblem(j.id), 40)), h("b", null, j.name));
   const used = new Set(), groups = JOB_GROUPS.map(([name, ids]) => [name, ids.map((id) => jobs.find((j) => j.id === id)).filter(Boolean)]);
   groups.forEach(([, js]) => js.forEach((j) => used.add(j.id)));
   const rest = jobs.filter((j) => !used.has(j.id)); if (rest.length) groups.push(["기타", rest]);
@@ -2787,7 +2808,7 @@ function winJobPick() {
   const side = h("div", { class: "jpside" },
     h("div", { class: "jpstage" }, fig),
     h("div", { class: "jpplate" },
-      h("div", { class: "jpname" }, G.ITEMS[JOB_EMBLEM[sel.id]] ? icon(JOB_EMBLEM[sel.id], 24) : null, h("b", null, sel.name)),
+      h("div", { class: "jpname" }, icon(jobEmblem(sel.id), 24), h("b", null, sel.name)),
       h("div", { class: "jpask" }, JOB_ASK_WORD[sel.id] || ""),
       fact("일터", pl ? pl.name : "마을 밖"),
       fact("예상 수입", `일 ${inc[0]}~${inc[1]}닢`),

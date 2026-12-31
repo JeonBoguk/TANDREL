@@ -687,6 +687,9 @@
         p.energy = 100; G.finishWork(W, pl, tw.id, null); (S.storyTick(W), S.storyReport(W));
       }
       t.check(/직업 고르기/.test(S.missionTitle(W, m)) && e.jobPick, "다 거들면 일 고르기");
+      { const chief = W.npcs[m.mentor]; e.jobPick = false; m.step--; m.tell = "done"; let tk = S.talk(W, chief.id); tk.options.find((o) => o.label === "말씀하신 거 해 봤어요").go();   /* 촌장에게 말하면 고를 말은 둘뿐이고, 정하겠다고 하면 대화가 끝나며 직업 창이 열린다 */
+        const L = tk.options.map((o) => o.label); tk.options[0].go(); t.check(L.length === 2 && tk.win === "jobpick" && !e.jobPick, `보고 뒤 고를 말: ${L.join(" / ")}`); S.endTalk(W, tk);
+        tk = S.talk(W, chief.id); const o = tk.options.find((x) => x.label === "직업을 정할게요"); if (o) o.go(); t.check(o && tk.win === "jobpick", "나중에 촌장에게 다시 말해도 직업 창이 열린다"); S.endTalk(W, tk); }
       const js = S.firstJobs(W);
       t.check(!js.some((j) => j.id === "mage" || j.id === "hand") && js.filter((j) => j.tried).length === 3 && js[0].tried, `고를 일: ${js.map((j) => j.name + (j.tried ? "*" : "")).join(",")}`);
       const guild = G.MAP.places.find((q) => q.town === p.town && q.kind === "guild"), jg = G.buildingMenu(W, guild).find((o) => o.id === "job:guard");
@@ -3656,17 +3659,28 @@
       G.animals.length = 0; G.animals.push({ id: 999, type: "wolf", x: ex + 0.5, y: sy + 0.5, hp: 5, vx: 0, vy: 0, t: 0, state: "chase", hurt: 0, cd: 9 });
       W.player.health = 100;
       for (let i = 0; i < 100; i++) G.updateAnimals(W, 0.05);
+      { const w1 = { id: 997, type: "wolf", x: W.ppos.x + 0.6, y: W.ppos.y, hp: 5, vx: 0, vy: 0, t: 0, state: "chase", hurt: 0, cd: 0 }; G.animals.push(w1); const h0 = W.player.health; G.updateAnimals(W, 0.05); t.check(W.player.health === h0 && w1.state !== "chase", "집 안에 있으면 벽 너머 늑대에게 물리지 않고, 늑대는 쫓기를 그만둔다"); const hp = w1.hp; G.punch(W, Math.floor(w1.x), Math.floor(w1.y)); t.check(w1.hp === hp, "나도 벽 너머 늑대를 치지 못한다"); }
       const wf = G.animals.find((a) => a.id === 999);
       t.check(!wf || G.MAP.solid[G.MAP.I(Math.floor(wf.x), Math.floor(wf.y))] < 0, `쫓던 늑대가 건물 안으로 들어오지 않는다 (${wf ? Math.floor(wf.x) + "," + Math.floor(wf.y) : "없음"})`);
       { /* 모서리: 대각선으로 부딪혀도 벽 속으로 들어가지 않는다 */
         const M = G.MAP, wall = (x, y) => M.solid[M.I(x, y)] >= 0, open = (x, y) => !wall(x, y) && G.walkable(W, x, y); let n2 = 0, inn = 0;
         for (let y = Math.floor(W.ppos.y) - 15; y < W.ppos.y + 15; y++) for (let x = Math.floor(W.ppos.x) - 15; x < W.ppos.x + 15; x++) {
           if (!wall(x, y) || !open(x - 1, y) || !open(x, y - 1) || !open(x - 1, y - 1)) continue;
-          G.animals.length = 0; G.animals.push({ id: 998, type: "wolf", x: x - 0.02, y: y - 0.02, hp: 5, vx: 3, vy: 3, t: 0, state: "chase", hurt: 0, cd: 9, turn: 1 }); G.updateAnimals(W, 0.05);
+          G.animals.length = 0; G.animals.push({ id: 998, type: "wolf", x: x - 0.02, y: y - 0.02, hp: 5, vx: 3, vy: 3, t: 0, state: "idle", hurt: 0, cd: 9, turn: 1 }); G.updateAnimals(W, 0.05);
           const a = G.animals.find((q) => q.id === 998); n2++; if (a && wall(Math.floor(a.x), Math.floor(a.y))) inn++;
         }
         t.check(n2 > 0 && !inn, `건물 모서리 ${n2}곳에서 벽 속으로 들어간 늑대 ${inn}마리`);
       }
+      G.animals.length = 0;
+    } },
+    { id: "wolftown", name: "늑대와 마을: 들에서는 쫓아와 물지만, 마을로 들어서면 따라오지 않고 물러난다", run(t) {
+      const W = t.w, p = t.p(), M = G.MAP, [cx, cy] = G.TOWN_POS[p.town], clear = (x, y) => G.walkable(W, x, y) && M.solid[M.I(x, y)] < 0; let sp = null;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let o = -12; o <= 12 && !sp; o++) for (let r = 10; r < 45 && !sp; r++) { const at = (k) => [cx + dx * (r + k) + (dy ? o : 0), cy + dy * (r + k) + (dx ? o : 0)], T = [-1, 0, 1, 2, 3, 4, 5, 6].map(at); if (T.every(([x, y]) => M.inb(x, y) && clear(x, y)) && T.every(([x, y], i) => !!G.townAt(x + 0.5, y + 0.5) === (i < 2))) sp = T; }
+      if (!sp) { t.note("마을 둘레에 트인 곳이 없다"); return; }
+      const put = (i) => { const [x, y] = sp[i]; return { x: x + 0.5, y: y + 0.5 }; }, wolf = (i) => { G.animals.length = 0; const a = { id: 996, type: "wolf", ...put(i), hp: 5, vx: 0, vy: 0, t: 0, state: "chase", hurt: 0, cd: 0 }; G.animals.push(a); return a; };
+      p.health = 10; W.ppos = { ...put(5), f: 0 }; let a = wolf(7); for (let i = 0; i < 30; i++) G.updateAnimals(W, 0.05); t.check(p.health < 10, `들에서는 물린다 (체력 ${p.health.toFixed(1)})`);
+      p.health = 10; W.ppos = { ...put(1), f: 0 }; a = wolf(6); let inT = 0, far = 0; for (let i = 0; i < 200; i++) { G.updateAnimals(W, 0.05); if (G.townAt(a.x, a.y)) inT++; far = Math.max(far, Math.hypot(a.x - W.ppos.x, a.y - W.ppos.y)); }
+      t.check(!inT && p.health === 10 && a.state !== "chase" && far > 6, `마을에 들어서면 늑대는 마을로 들어오지 않고 물러난다 (${far.toFixed(1)}칸)`);
       G.animals.length = 0;
     } },
     { id: "work", name: "일하는 몸짓: 일하는 시간에 일터 자리에 닿은 주민은 옆을 보고 일하는 중이 된다", run(t) {
@@ -4715,26 +4729,34 @@
       const h1 = p.hunger; G.give(W, "bread", 1); G.eat(W, "bread");
       t.check(h1 >= 0.4 && p.hunger < h1, `여섯 시간 뒤 배고픔 ${h1.toFixed(2)} → 빵을 먹고 ${p.hunger.toFixed(2)}`);
     } },
-    { id: "knock", name: "노크: 늦은 밤·앓는 중이면 거절, 친하면 들어오라고, 아니면 나와서 이야기 · 남의 마을 공동 밭", run(t) {
+    { id: "knock", name: "노크: 안에 있는 사람이 제 말로 대답한다(늦은 밤·앓는 중이면 거절, 식사 중이면 이따 보자고 하고 그 시각에 나와 기다린다, 친하면 들어오라고) · 남의 마을 공동 밭", run(t) {
       const W = t.w, p = t.p(), T = t.town();
-      const bd = G.MAP.buildings.find((b) => b.town === T && b.kind === "house" && G.residentsOf(W, b).some((n) => A.isAdult(n)));
-      const n = G.residentsOf(W, bd).find((x) => A.isAdult(x)); n.ill = null;
+      const bd = G.MAP.buildings.find((b) => b.town === T && b.kind === "house" && G.residentsOf(W, b).some((n) => A.isAdult(n) && !n.towerLord && !n.towerApprentice));
+      const n = G.residentsOf(W, bd).find((x) => A.isAdult(x) && !x.towerLord && !x.towerApprentice); n.ill = null;
       for (const x of G.residentsOf(W, bd)) G.walkers.delete(x.id);
       G.walkers.set(n.id, { x: bd.door[0] + 0.5, y: bd.door[1] + 0.5, inside: true, town: T, path: [] });
-      const at = (h) => { W.clock = (h - 6) * 60; n.life = { act: h >= 22 ? "sleep" : "rest", until: 30, day: W.day }; };
+      const at = (h) => { W.clock = (h - 6) * 60; n.life = { act: h >= 22 ? "sleep" : "rest", until: 30 * 60, day: W.day }; };
       const inHouse = () => { n.trip = null; n.away = null; n.at_war = false; G.walkers.set(n.id, { x: bd.door[0] + 0.5, y: bd.door[1] + 0.5, inside: true, town: T, path: [] }); }; // 두드리는 사이 시간이 흘러 나가 버리지 않게
       n.rel[p.id] = 10; at(23); inHouse();
       const r1 = G.knock(W, bd);
-      t.check(!r1.talk && /내일/.test(r1.text), `밤 11시: ${r1.text}`);
+      t.check(!r1.talk && r1.who === n.id && /내일/.test(r1.say), `밤 11시: ${r1.say}`);
       at(15); A.fallIll(W, n, "fever"); inHouse();
       const r2 = G.knock(W, bd);
-      t.check(!r2.talk && /누워/.test(r2.text), `열병: ${r2.text}`);
+      t.check(!r2.talk && /누워/.test(r2.say), `열병: ${r2.say}`);
       n.ill = null; inHouse();
       const r3 = G.knock(W, bd);
-      t.check(r3.talk === n.id, `오후, 안면만 있는 사이: ${r3.text}`);
+      t.check(r3.talk && r3.who === n.id && !G.walkers.get(n.id).inside, `오후, 안면만 있는 사이: 나와서 이야기한다`);
+      { const kind = n.traits.kindness; n.traits.kindness = 0.3; W.clock = 9 * 60; n.life = { act: "meal", until: 10 * 60, day: W.day, place: "house" }; t.e().missions = t.e().missions.filter((m) => m.done); inHouse();   /* 식사 중 */
+        const r = G.knock(W, bd), L = t.e().later; t.check(!r.talk && /식사 중이에요\. 1시간 뒤에 봐요/.test(r.say) && L && L.id === n.id, `식사 중: ${r.say}`);
+        const tk = S.talk(W, n.id, "door", r.say); t.check(tk.over && tk.lines.length === 1 && tk.lines[0].who === "npc", "그 말만 듣고 대화가 끝난다");
+        W.clock = 10 * 60 + 5; n.life = { act: "rest", until: 12 * 60, day: W.day, place: "house" }; W.ppos = { x: bd.door[0] + 0.5, y: bd.door[1] + 2.5 }; for (let i = 0; i < 80; i++) G.updateWalkers(W, 0.1);
+        const k = G.walkers.get(n.id); t.check(!k.inside && Math.hypot(k.x - bd.door[0] - 0.5, k.y - bd.door[1] - 0.5) < 0.6, "한 시간 뒤 문 앞에 나와 기다린다");
+        const s2 = S.talk(W, n.id); t.check(/무슨 일이/.test(s2.lines[0].text) && !t.e().later, `다시 만나서: ${s2.lines[0].text}`); S.endTalk(W, s2);
+        for (let i = 0; i < 80; i++) G.updateWalkers(W, 0.1); t.check(G.walkers.get(n.id).inside, "말을 마치면 집으로 돌아간다");
+        n.traits.kindness = 0.8; W.clock = 9 * 60; n.life = { act: "meal", until: 10 * 60, day: W.day, place: "house" }; inHouse(); const r5 = G.knock(W, bd); t.check(r5.talk && /식사 중이었어요/.test(r5.say), `다정한 사람: ${r5.say}`); n.traits.kindness = kind; }
       n.rel[p.id] = 60; inHouse();
       const r4 = G.knock(W, bd);
-      t.check(/들어와요/.test(r4.text) && t.e().missions.some((m) => !m.done && m.type === "visit" && m.to === n.id && m.knocked), `친한 사이: ${r4.text}`);
+      t.check(/들어와요/.test(r4.say) && t.e().missions.some((m) => !m.done && m.type === "visit" && m.to === n.id && m.knocked), `친한 사이: ${r4.say}`);
       // 남의 마을 공동 밭은 갈 수 없다
       const other = Object.keys(G.TOWN_POS).find((x) => x !== p.town);
       const [ox, oy] = G.TOWN_POS[other], fx = ox, fy = oy + 12, [hx, hy] = G.TOWN_POS[p.town];
@@ -4876,7 +4898,13 @@
       t.check(/순찰 돌기 1회/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
       e.tally = e.tally || {}; e.tally.wk = e.tally.wk || {}; e.tally.wk.patrol = 1; (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 1 && /수상한 일/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
-      e.met = e.met || {}; for (const n of t.npcs((x) => A.isAdult(x)).slice(0, 3)) e.met[n.id] = W.day; (S.storyTick(W), S.storyReport(W));
+      e.met = e.met || {}; for (const n of t.npcs((x) => A.isAdult(x)).slice(0, 3)) e.met[n.id] = W.day; (S.storyTick(W), S.storyReport(W)); t.check(m.step === 1, "인사만 해서는 물은 것으로 치지 않는다");
+      { const L = t.npcs((x) => A.isAdult(x) && x.town === p.town && !A.asleep(W, x)).slice(0, 4), told = L[1], by = W.alive().find((x) => A.isAdult(x) && x !== p && !L.includes(x) && !A.family(told).has(x.id));
+        W.record("theft", `${by.name}의 짓으로 시장 좌판이 털렸다`, { actor: by.id, town: p.town, imp: 3 }); const ev = W.events[W.events.length - 1]; W.remember(told, ev, true); told.rel[p.id] = 20;
+        let had = 0; for (const n of L.slice(0, 3)) { const tk = S.talk(W, n.id), o = tk.options.find((x) => x.label === "수상한 일 없었어요?"); if (o) { had++; o.go(); if (!tk.options.some((x) => x.label === "수상한 일 없었어요?")) had += 0.1; } S.endTalk(W, tk); }
+        t.check(Math.abs(had - 3.3) < 1e-6, `말을 걸면 첫 줄에 ‘수상한 일 없었어요?’가 있고 한 사람에게 한 번 묻는다 (${had})`);
+        t.check(p.known.has(ev.id) && G.knownCrimes(W).some((c) => c.e === ev), "아는 사람은 본 일을 말해 주고, 그 일로 체포하러 갈 수 있다"); for (const j of W.journal) if (j.e === ev.id) j.r = 1; }
+      (S.storyTick(W), S.storyReport(W));
       t.check(m.step === 2 && /밤 순찰/.test(S.missionTitle(W, m)), S.missionTitle(W, m));
       e.tally.wk.patrol = 2; (S.storyTick(W), S.storyReport(W)); t.check(m.step === 2, "낮 순찰로는 밤 순찰이 끝나지 않는다");
       W.clock = (21 - 6) * 60; p.energy = 100; const gp = G.MAP.places.find((q) => q.town === p.town && G.buildingMenu(W, q).some((o) => o.id === "wk:patrol"));
@@ -4896,7 +4924,9 @@
       e.tally.heal = (e.tally.heal || 0) + 1; (S.storyTick(W), S.storyReport(W));
       const pupil = t.npcs((x) => A.isAdult(x) && !A.knows(x, "letters"))[0];
       t.check(m.step === 2 && (!pupil || /글 가르치기/.test(S.missionTitle(W, m))), S.missionTitle(W, m));
-      if (pupil) { const tk = S.talk(W, pupil.id); const o = S.findOpt(tk, (x) => x.label.startsWith("내가 아는 걸 알려 줄게요")); o && o.go(); const o2 = tk.options.find((x) => /읽고 쓰기/.test(x.label)); o2 && o2.go(); S.endTalk(W, tk); (S.storyTick(W), S.storyReport(W));
+      if (pupil) { const tk = S.talk(W, pupil.id); const o = S.findOpt(tk, (x) => x.label.startsWith("내가 아는 걸 알려 줄게요"));
+        t.check(tk.options.slice(0, 4).some((x) => x.label.startsWith("내가 아는 걸 알려 줄게요")), "미션이 시키는 말은 '다른 대화'에 묻히지 않고 처음 네 줄에 있다");
+        { const k0 = m.step; e.missions.unshift({ type: "arc", goals: ["gift"], doneG: [], mentor: null, base: S.tallyOf ? S.tallyOf(W) : {}, id: 7777, day: W.day, done: false }); G.give(W, "apple", 1); const q = t.npcs((x) => A.isAdult(x) && x !== pupil)[0], t2 = S.talk(W, q.id); S.findOpt(t2, (x) => x.label === "선물을 건넨다"); t.check(t2.options.slice(0, 4).some((x) => x.label === "선물을 건넨다"), `선물하기가 목표면 '선물을 건넨다'도: ${t2.options.map((x) => x.label).join(" / ")}`); S.endTalk(W, t2); e.missions.shift(); G.take(W, "apple", 1); m.step = k0; } o && o.go(); const o2 = tk.options.find((x) => /읽고 쓰기/.test(x.label)); o2 && o2.go(); S.endTalk(W, tk); (S.storyTick(W), S.storyReport(W));
         t.check(A.knows(pupil, "letters") && m.step === 3, `${pupil.name}에게 글을 가르쳤다 → ${S.missionTitle(W, m)}`); }
     } },
     { id: "workev", name: "일터의 작은 일: 구경꾼의 팁, 손님의 주문, 잘 풀리는 날, 연장 말썽, 옆자리 소문 — 같은 것이 연달아 나오지 않는다", run(t) {
