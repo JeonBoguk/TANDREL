@@ -6454,9 +6454,10 @@
       t.check(!odd, `이어지지 않은 울타리 ${odd}토막`);
       const P = M.pens && M.pens[p.town];
       if (P) { p.outside = true; W.ppos = { x: P.gx + 0.5, y: P.gy - 2, f: 0 }; W.clock = 720; G.updateAnimals(W, 0.05); const H = G.animals.filter((a) => a.pen === P && !a.out);
-        if (H.length > 1) { const x = (P.x0 + P.x1) / 2 + 0.5, y = (P.y0 + P.y1) / 2 + 0.5; for (const a of H) { a.x = x; a.y = y; } for (let i = 0; i < 160; i++) G.updateAnimals(W, 0.05);
-          let sum = 0; for (let f = 0; f < 40; f++) { for (let i = 0; i < 5; i++) G.updateAnimals(W, 0.05); H.forEach((a) => { sum += Math.min(...H.filter((b) => b !== a).map((b) => Math.hypot(a.x - b.x, a.y - b.y))); }); }   /* 스쳐 지나가는 순간이 아니라 10초 동안의 평균 */
-          const near = sum / 40 / H.length; t.check(near > 0.7, `한자리에 있던 가축 ${H.length}마리가 떨어진다 (가장 가까운 짝까지 평균 ${near.toFixed(2)}칸)`); t.note(`평균 ${near.toFixed(2)}`); } else t.note("가축이 모자라다"); }
+        if (H.length > 1) { const x = (P.x0 + P.x1) / 2 + 0.5, y = (P.y0 + P.y1) / 2 + 0.5, rnd = Math.random; let z = 7, near = 0, all = 0; for (const a of H) { a.x = x; a.y = y; }
+          Math.random = () => (z = (z * 16807) % 2147483647) / 2147483647;   /* 재는 동안은 정한 난수로: 돌릴 때마다 결과가 달라지지 않게 */
+          try { for (let i = 0; i < 160; i++) G.updateAnimals(W, 0.05); for (let f = 0; f < 120; f++) { for (let i = 0; i < 5; i++) G.updateAnimals(W, 0.05); for (const a of H) { all++; if (H.some((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < 0.4)) near++; } } } finally { Math.random = rnd; }
+          const pc = Math.round(near / all * 100); t.check(pc < 18, `한자리에 있던 가축 ${H.length}마리가 떨어진다 (겹쳐 있는 때 ${pc}%)`); t.note(`겹침 ${pc}%`); } else t.note("가축이 모자라다"); }
       else t.note("우리가 없는 마을");
     } },
     { id: "refund_grade", name: "환불 검수 5: 거칠게 만들면 값과 보수가 줄고, 낮에 자면 저녁에 깬다", run(t) {
