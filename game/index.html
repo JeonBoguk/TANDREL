@@ -1242,6 +1242,7 @@ canvas[data-p2d="1"] { image-rendering: auto !important; }
 .tpanel .opt[disabled]::before { border-left-color: #d6c4a0; }
 .tpanel .opt.quest b { color: #8a5a10; font-weight: 700; }
 .tfoot { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 4px; padding-top: 4px; border-top: 1px dashed transparent; }
+.tgrid + .tfoot { position: sticky; bottom: 0; background: #faf0d6; }   /* 낮은 화면: 목록을 넘겨도 처음으로 · 잘 있어요는 늘 보인다 */
 .tfoot .opt { width: auto; font-weight: 700; color: #8a5a2a; }
 .tcol { gap: 4px; }
 /* 흥정 값 칸: − 값 + (5닢씩), 옆에 보통 값 */
@@ -1256,7 +1257,7 @@ canvas[data-p2d="1"] { image-rendering: auto !important; }
 .tcol > small { margin: 2px 0 2px 10px; font: 12px var(--pix); color: #9a7a52; }
 .touch .tpanel .opt { min-height: 44px; font-size: 15px; font-family: "Galmuri14", var(--pix); }
 .touch .tpanel .opt .k { display: none; }
-@media (max-height: 500px) { .talk.one { width: calc(100% - 16px); } .tpanel { padding: 8px 12px 6px; } .tpanel .tface canvas { width: 56px !important; height: 56px !important; } .tinfo .tsay { font-size: 12px; line-height: 1.45; font-family: var(--pix); } .tlist { margin-top: 6px; max-height: calc((52dvh) / var(--ui-zoom, 1)); } .tgrid { gap: 0 8px; } .touch .tpanel .opt { min-height: 40px; }
+@media (max-height: 500px) { .talk.one { width: calc(100% - 16px); } .tpanel { padding: 8px 12px 6px; } .tpanel .tface canvas { width: 56px !important; height: 56px !important; } .tinfo .tsay { font-size: 12px; line-height: 1.45; font-family: var(--pix); } .tlist { margin-top: 6px; max-height: calc((52dvh) / var(--ui-zoom, 1)); } .tgrid { gap: 0 8px; } .tpanel:has(.tgrid) { max-height: 96dvh; } .tlist:has(.tgrid) { max-height: calc(64dvh / var(--ui-zoom, 1)); } .touch .tpanel .opt { min-height: 40px; }
   .trows:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; } }   /* 고를 것이 넷 넘으면 두 줄로 나란히: 넘기지 않고 다 보인다 */
 .tbox { position: relative; flex: 1 1 auto; min-width: 0; margin-top: 22px; padding: 14px 18px 12px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; color: #3a2416; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.35); }
 .tbox.more { cursor: pointer; }
@@ -1321,6 +1322,8 @@ canvas[data-p2d="1"] { image-rendering: auto !important; }
 .stickzone { position: absolute; left: 0; top: 96px; bottom: 0; width: 35%; padding-left: env(safe-area-inset-left, 0px); pointer-events: auto !important; touch-action: none; }
 .stickzone::after { content: ""; position: absolute; left: calc(88px + env(safe-area-inset-left, 0px)); bottom: 88px; width: 96px; height: 96px; margin: 0 0 -48px -48px; border-radius: 50%; border: 2px solid rgba(255, 250, 235, 0.3); background: rgba(42, 34, 38, 0.12); pointer-events: none; }   /* 막대 자리 표시: 옅은 판 (점선 없이) */
 .stickzone.on::after { display: none; }
+.stickzone.teach:not(.on)::before { content: ""; position: absolute; left: calc(88px + env(safe-area-inset-left, 0px)); bottom: 88px; width: 40px; height: 40px; margin: 0 0 -20px -20px; border-radius: 50%; background: #f6ecd2; border: 3px solid #3a2416; box-sizing: border-box; pointer-events: none; animation: teach 2.4s steps(12) infinite; }   /* 처음 걷기 전: 손잡이가 스스로 움직여 끄는 곳임을 보인다 */
+@keyframes teach { 0%, 40%, 100% { transform: none; } 20% { transform: translateX(26px); } 70% { transform: translateY(-26px); } }
 .touch .stick { position: absolute; display: none; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 3px solid rgba(58, 36, 22, 0.8); background: rgba(255, 250, 235, 0.35); place-items: center; }
 .stickzone.on .stick, .stickzone.fixed .stick { display: grid; }
 .stickzone.fixed::after { display: none; }
@@ -1405,9 +1408,10 @@ html, body, .game { touch-action: manipulation; }
   .quests .q .qt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 
-/* 고르기 줄은 한 줄: 긴 이름은 말줄임, 오른쪽 작은 글자(시간·까닭)도 한 줄 */
+/* 고르기 줄은 한 줄. 오른쪽 작은 글자(시간·까닭)가 넘칠 때만 이름 아래로 내려온다: 잘라 버리지 않는다 */
+.talk .topts .opt { flex-wrap: wrap; row-gap: 0; }
 .talk .topts .opt b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.talk .topts .opt .oc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42%; }
+.talk .topts .opt .oc { max-width: 100%; margin-left: auto; }
 .talk .topts { flex-basis: 320px; }
 .touch .bookpop kbd { display: none; }   /* 휴대폰엔 키가 없다 */
 .tclose { position: absolute; right: 6px; top: -30px; width: 30px; height: 30px; padding: 0; border: 6px solid transparent; border-image: url(ui/plaque.png) 6 fill / 6px stretch; background: none; image-rendering: pixelated; font-family: "Galmuri14", var(--pix); font-size: 15px; line-height: 1; color: #3a2416; }

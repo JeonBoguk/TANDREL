@@ -4748,6 +4748,8 @@
       const z = t.npcs((x) => A.isAdult(x) && !(t.e().met || {})[x.id] && A.opinion(x, p.id) > -20)[0];
       t.tickTo(10);
       const s1 = S.talk(W, z.id), intro = s1.lines.filter((l) => l.who === "npc").map((l) => l.text).join(" "); S.endTalk(W, s1);
+      { const L = (d) => { t.e().met[z.id] = d; const q = S.talk(W, z.id), r = !!S.findOpt(q, (o) => o.label === "언성을 높인다"); S.endTalk(W, q); return r; }, d0 = t.e().met[z.id];
+        t.check(!L(W.day) && L(W.day - 2), "오늘 처음 만난 사람에게는 시비를 권하지 않고, 아는 사이면 고를 수 있다"); t.e().met[z.id] = d0; }
       const s2 = S.talk(W, z.id), again = s2.lines.filter((l) => l.who === "npc").length; S.endTalk(W, s2);
       t.check(intro.includes(z.name) && intro.includes(((A.JOBS[z.job] || {}).name || "?").replace(/ 주인$/, "")) && again < s1.lines.filter((l) => l.who === "npc").length, `처음 만난 ${z.name}: ${intro}`);
       // 빵이 오래 동나고 아는 사람도 없으면, 누군가 익혀서 만들기 시작한다

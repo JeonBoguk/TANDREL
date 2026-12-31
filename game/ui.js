@@ -1428,6 +1428,7 @@ function keycap(t, wide) { return h("span", { class: "kc" + (wide ? " wide" : ""
 function renderCards() {
   const box = $("#cards"); if (!box) return;
   const t = playing() && !titleOpen ? tut() : null, now = performance.now();
+  const zone = $(".stickzone"); if (zone) zone.classList.toggle("teach", !!t && !t.off && !t.cards.walk);
   const list = t && !t.off ? CARDS.filter(([k]) => !t.cards[k] || now - (cardDone.get(k) || 0) < 1200) : [];
   box.classList.toggle("ctl", !touchMode); box.hidden = !list.length;
   box.replaceChildren(...list.map(([k, keyz, verb]) => {
@@ -2646,6 +2647,8 @@ const hexHsl = (hx) => { const r = parseInt(hx.slice(1, 3), 16) / 255, g = parse
   if (!d) return [0, 0, l]; const s2 = d / (1 - Math.abs(2 * l - 1)); let hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh *= 60; return [(hh + 360) % 360, s2, l]; };
 const hslHex = (hh, s2, l) => { const c = (1 - Math.abs(2 * l - 1)) * s2, x = c * (1 - Math.abs(((hh / 60) % 2) - 1)), m = l - c / 2, [r, g, b] = hh < 60 ? [c, x, 0] : hh < 120 ? [x, c, 0] : hh < 180 ? [0, c, x] : hh < 240 ? [0, x, c] : hh < 300 ? [x, 0, c] : [c, 0, x];
   return "#" + [r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join(""); };
+/** 처음 보여 줄 외형: 마주 앉은 촌장과 머리 모양이 같으면 다시 고른다 */
+const firstLook = (chief) => { let L; for (let i = 0; i < 12; i++) { L = A.randomLook({ race: iv.race }); if (!chief.look || L.style !== chief.look.style) break; } return L; };
 function mirPerson(L) {   /* 미리보기용 사람 (세계에는 넣지 않는다) */
   const r = A.RACES[iv.race] || {}, look = { ...L }; look.sig = lookSig(look);
   return { id: 900001, race: iv.race, job: null, grown: true, age_days: (A.adultAge(iv.race) + 3) * 120, lifespan: (r.lifespan || [70])[1] || 70, look, controller: "player" };
@@ -2789,14 +2792,14 @@ function winBorn() {
     const dice = diceBtn("이름 무작위", () => { input.value = iv.name = nickName(); input.focus(); });
     const form = h("form", { class: "reply" }, input, dice, h("button", { class: "wbtn gold", type: "submit" }, "말하기"));   /* 이름 칸은 촌장에게 하는 내 대답 */
     form.addEventListener("submit", (e) => { e.preventDefault(); const nm = input.value.trim().slice(0, 10); if (nm) next({ name: nm, step: "race" }); });
-    setTimeout(() => input.focus(), 30);
+    setTimeout(() => { input.focus(); input.select(); }, 30);   /* 바로 치면 미리 적힌 이름을 갈아 쓴다 */
     return [say(`어서 와요. 저는 ${T.name} ${ch.title} ${jo(c.name, "이에요/예요")}. 오느라 고생했죠? 이름이 뭐예요?`), form, back];
   }
   if (iv.step === "race") return [say(`${iv.name}… 좋은 이름이네요. 어느 종족이에요?`), h("div", { class: "opts" }, races.map((r) => btn(r.name, RACE_WORD(r), () => next({ race: r.id, step: "gender" })))), back];
   if (iv.step === "gender") {
     const same = iv.race === c.race, rn = (A.RACES[iv.race] || {}).name || "";
     const react = same ? `저랑 같은 ${jo(cr.name || "", "이네요/네요")}. 반가워요.` : Object.keys(T.races || {}).includes(iv.race) ? `우리 마을에도 ${jo(rn, "이/가")} 여럿 살아요. 금방 익숙해질 거예요.` : `우리 마을엔 ${jo(rn, "이/가")} 드물어서 다들 신기해할 거예요. 너무 신경 쓰지 마요.`;
-    return [say(`${react} 마을 장부에 적을 건데, 성별은 어떻게 적을까요?`), h("div", { class: "opts" }, [["남자", ""], ["여자", ""], ["말하지 않겠다", "이름만 적어 주세요"]].map(([g, hint]) => btn(g, hint, () => { mirTab = "머리"; next({ gender: g, step: "look", look: iv.look && iv.lookRace === iv.race ? iv.look : (iv.lookRace = iv.race, A.randomLook({ race: iv.race })) }); }))), back];
+    return [say(`${react} 마을 장부에 적을 건데, 성별은 어떻게 적을까요?`), h("div", { class: "opts" }, [["남자", ""], ["여자", ""], ["말하지 않겠다", "이름만 적어 주세요"]].map(([g, hint]) => btn(g, hint, () => { mirTab = "머리"; next({ gender: g, step: "look", look: iv.look && iv.lookRace === iv.race ? iv.look : (iv.lookRace = iv.race, firstLook(c)) }); }))), back];
   }
   if (iv.step === "look") return winMirror(say, back);
   if (iv.step === "origin") return [say("여기 오기 전에는 어떻게 지냈어요?"), h("div", { class: "opts" }, [...(mode === "here" && S.afterLife(W) ? [S.afterLife(W)] : []), ...S.ORIGINS, { id: null, name: "말하지 않겠다", line: "지난 일은 묻지 말아 주세요" }].map((o) => btn(o.name, o.line, () => next({ origin: o.of !== undefined ? o : o.id, step: "done" }), o.of !== undefined))), back];

@@ -3263,8 +3263,9 @@
     // 거친 말
     const wrong = wrongsBy(w, n);
     if (wrong) g.rough.push(O(`${wrong.text.length > 18 ? "그 일" : wrong.text}에 대해 따진다`, "나에게 한 짓을 따진다", () => conflictMenu(w, s, wrong), "harm"));
-    g.rough.push(O("언성을 높인다", "위협하거나 모욕한다", () => conflictMenu(w, s, null), "harm"));
-    if (adult && !s.picked) g.rough.push(O("(몰래) 소매치기한다", "들키면 수배된다", () => pickpocket(w, s), "harm"));
+    const known = wrong || tr === "hostile" || (metDay === undefined ? acq : metDay < w.day);   /* 오늘 처음 만난 사람에게는 시비를 권하지 않는다 */
+    if (known) g.rough.push(O("언성을 높인다", "위협하거나 모욕한다", () => conflictMenu(w, s, null), "harm"));
+    if (known && adult && !s.picked) g.rough.push(O("(몰래) 소매치기한다", "들키면 수배된다", () => pickpocket(w, s), "harm"));
     // 처음 보이는 말: 미션·약속 → 그 사람 말 → 직업 말 하나 → 사이 말 하나, 남는 칸은 묻기·주고받기·마음에서
     for (const [k, o] of jobL.slice(1)) g[k].push(o);
     const lift = goalWords(w, step), up = ["ask", "give"].flatMap((k) => { const hit = g[k].filter((o) => lift.some((r) => r.test(o.label))); g[k] = g[k].filter((o) => !hit.includes(o)); return hit; });
