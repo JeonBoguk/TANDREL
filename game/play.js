@@ -77,10 +77,10 @@
   function aimAt(w, x, y) { const me = w.ppos, L = Math.hypot(x - me.x, y - me.y); if (L > 0.3) { P.ux = (x - me.x) / L; P.uy = (y - me.y) / L; } P.dir = Math.abs(P.ux) > Math.abs(P.uy) * 0.55 ? (P.ux < 0 ? "left" : "right") : P.uy < 0 ? "up" : "down"; G.ext(w).facing = P.dir; }
   /** 누르기 · 떼기. 놀이가 받았으면 true */
   function press(w, down, x, y) {
-    if (P && P.kind === "stay") { if (down && P.t > 0.5) rise(w); return true; }
+    if (P && P.kind === "stay") { if (down && P.t > 0.5 && !P.S.work) rise(w); return true; }   /* 맡긴 일은 글쇠로 끊기지 않는다: 걸어 나가면 그만둔다 */
     if (P && P.X) { if (!down && !P.hold) return false; P.hold = !!down; P.X.press(P, w, !!down); return true; }
     if (P && P.F) return pressFair(w, down); if (P && P.kind === "build") return pressBuild(w, down);
-    if (!down) { if (!P || !P.hold) return false; P.hold = false; if (P.ph === "charge") cast(w); return true; }
+    if (!down) { if (!P || !P.hold) return false; P.hold = false; if (P.ph === "charge") { if (P.t < 0.2) P.pw = 0.5; cast(w); } return true; }   /* 톡 누르면 알맞게 던진다: 발밑에 떨어져 헛일이 되지 않게 */
     if (!P) {
       if (!canFish(w) || x === undefined || bankTo(w, x, y) === null) return false;
       P = { kind: "fish", ph: "charge", t: 0, pw: 0, hold: true, lift: 0.5, ux: 1, uy: 0 }; aimAt(w, x, y); return true;

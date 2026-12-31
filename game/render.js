@@ -1138,10 +1138,11 @@
       const HW = state.showPlayer && w.ppos && G.handNow(w); if (HW && HW.ground) HW.ground(this, b, w, G.ext(w).ws);   /* 손으로 하는 일: 땅 위 표시 (handwork.js) */
       // 깊이순으로 세울 것들
       const items = [], room = state.showPlayer ? G.insideBuilding(w) : null; if (state.showPlayer && w.ppos) for (const q of G.handItems(this, b, w)) items.push(q);
+      const hid = state.showPlayer && w.ppos && !room;   /* 나를 가리는 나무는 비쳐 보인다 */
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const o = G.objAt(w, x, y);
         if (PY && MAP.obj[MAP.I(x, y)] === O.MOUND && PY.dugAt(w, MAP.I(x, y))) items.push({ d: y + 0.3, f: () => PY.drawFind(this, b, w, MAP.I(x, y), false) });   /* 파는 중이거나 파고 난 흙더미 */
-        else if (o && !(o === O.DECOR && room && x >= room.x - 1 && x <= room.x + room.w && y >= room.y - 1 && y <= room.y + room.h)) items.push({ d: y + 0.9, f: () => this.object(b, w, x, y, o, pal) });   /* 방 안에서는 그 건물 곁 살림을 그리지 않는다 (벽에 겹친다) */
+        else if (o && !(o === O.DECOR && room && x >= room.x - 1 && x <= room.x + room.w && y >= room.y - 1 && y <= room.y + room.h)) { const veil = hid && (o === O.OAK || o === O.PINE || o === O.APPLE) && y + 0.9 > w.ppos.y && y - w.ppos.y < 2.2 && Math.abs(x + 0.5 - w.ppos.x) < 1.4; items.push({ d: y + 0.9, f: veil ? () => { b.globalAlpha = 0.4; this.object(b, w, x, y, o, pal); b.globalAlpha = 1; } : () => this.object(b, w, x, y, o, pal) }); }   /* 방 안에서는 그 건물 곁 살림을 그리지 않는다 (벽에 겹친다) */
       }
       for (const s of MAP.sites || []) if (s.x > x0 - 12 && s.x < x1 + 12 && s.y > y0 - 8 && s.y < y1 + 12) for (const q of s.parts) items.push({ d: q.y + 0.9, f: () => this.relic(b, q) });   /* 옛 유적의 기둥 · 담 · 석상 */
       if (PY) for (const s of MAP.slabs || []) if (s.x > x0 - 4 && s.x < x1 + 3 && s.y > y0 - 2 && s.y < y1 + 3) items.push({ d: s.y + 0.3, f: () => PY.drawFind(this, b, w, s.i, true) });

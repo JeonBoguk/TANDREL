@@ -918,7 +918,7 @@
     for (const ap of (w.appts || []).filter((a) => a.state === "planned" && (a.a === p.id || a.b === p.id))) {
       const n = w.npcs[ap.a === p.id ? ap.b : ap.a], m = e.missions.find((x) => !x.done && x.type === "appt" && x.appt === ap.id);
       const late = w.day > ap.day || (w.day === ap.day && h >= ap.hour + 2);
-      if (m && w.day === ap.day && !ap.rung && h >= ap.hour - 0.5 && !late) { const left = Math.round((ap.hour - h) * 12) * 5; ap.rung = true; G.log(w, `${left > 0 ? `${left}분 뒤 ` : ""}${ap.hour}시, ${A.apptText(ap)} 약속 · ${n.name}`, "good", `remind:${m.id}`); }   /* 약속 30분 전 알림 (설정에서 끌 수 있다) */
+      if (m && w.day === ap.day && !ap.rung && h >= ap.hour - 0.5 && !late) { const left = Math.round((ap.hour - h) * 12) * 5; ap.rung = true; G.log(w, `${left > 0 ? "곧 " : ""}${ap.hour}시, ${A.apptText(ap)} 약속 · ${n.name}`, "good", `remind:${m.id}`); }   /* 약속 30분 전 알림 (설정에서 끌 수 있다) */
       const there = w.day === ap.day && h >= ap.hour && n.life && n.life.appt === ap.id; if (there) ap.came = true;
       const k = G.walkers.get(n.id), near = k && there && G.arrived(w, n) && Math.hypot(k.x - w.ppos.x, k.y - w.ppos.y) < 5;   /* 가는 길에 스친 것은 만난 것이 아니다: 자리에 닿아서 만난다 */
       if (near) {
@@ -946,6 +946,9 @@
     if (M && M.act === ap.act && w.rng.next() < 0.6) return ({ fish: M.big ? "오늘은 제가 더 큰 걸 낚을 거예요." : "오늘은 물이 좋네요.", play: "지난번 그 자리예요.", meal: "또 같은 자리로 잡아 뒀어요.", star: "오늘이 더 맑네요.", shop: "저번에 못 본 데부터 가요.", stroll: "오늘은 반대로 돌아 볼까요?" })[ap.act];
     return ap.date ? pick(w, ["…왔네요. 조금 떨려요.", "기다리는 시간이 길게 느껴졌어요."]) : pick(w, ["왔네요! 기다렸어요.", "딱 맞춰 왔네요!"]);
   }
+  /** 만난 자리에서 다시 말을 걸면 */
+  const meetAgain = (w, n, ap) => pick(w, ap.act === "fish" ? (ap.cm ? ["한 마리 더 잡아 볼까요?", "오늘은 물때가 좋네요."] : ["아직 입질이 없네요.", "물이 맑아서 다 보이네요."])
+    : ap.act === "meal" ? ((ap.said || []).includes("eat") ? ["아, 배부르네요.", "오늘 저녁 괜찮았죠?"] : ["이제 먹을까요?", "슬슬 배고프네요."]) : ap.act === "star" ? ["저기 또 하나 떴어요.", "조용하니 좋네요."] : ap.act === "shop" ? ["더 볼 거 있어요?", "저쪽도 가 볼까요?"] : ["바람이 좋네요.", "조금 더 걸을까요?"]);
   const SEASON_WALK = { 봄: ["꽃 이름을 서로 맞혀 본다", "그건 냉이꽃이에요. 하나 배웠죠?"], 여름: ["그늘에 누워 구름을 본다", "저 구름은 꼭 양 같아요."], 가을: ["낙엽을 밟으며 걷는다", "이 소리 때문에 가을이 좋아요."], 겨울: ["언 손을 녹이며 걷는다", "춥긴 해도 하늘은 맑네요."] };
   /* [이름, 고를 말, 귀히 여기는 것, 얼마나 반길지(0~1), 반길 때, 덤덤할 때, 나올 때] */
   const TOPICS = [
@@ -970,6 +973,7 @@
     const p = w.player, e = EX(w), M = meetsOf(w, n), said = (ap.said = ap.said || []), opts = [], back = () => meetTalk(w, s, n, ap), warm = (d) => { adjust(n, p.id, d); adjust(p, n.id, d / 2); };
     const T = w.towns[ap.town], once = (k, f) => () => { said.push(k); f(); back(); };
     if (!said.length) { if (ap.welcome && !ap.told) { ap.told = true; s.say("npc", A.tavernOffer(w, ap.town, p) ? "잘 왔어요. 오늘 저녁은 제가 살게요." : "잘 왔어요. 오늘은 요리하는 사람이 없어서 빵을 싸 왔어요."); const L = folkLines(w, n); if (L.length) { s.say("npc", "먹기 전에, 알아 두면 좋은 사람들을 알려 줄게요."); for (const x of L) s.say("npc", x); } } else s.say("npc", ap.welcome ? "앉아요. 식기 전에 먹어요." : meetHello(w, n, ap)); }
+    else if (!s.lines.length) s.say("npc", meetAgain(w, n, ap));   /* 이야기하다 멈춘 뒤 다시 말을 걸었다: 빈 대화창이 뜨지 않게 */
     if (ap.act === "fish" && ap.cm && !said.includes("size")) opts.push(O("누가 더 큰 걸 낚았는지 재 본다", `나 ${ap.cm}cm`, once("size", () => {
       const hers = 14 + (G.hashN(w.seed, ap.id, n.id) % 48), win = ap.cm > hers; s.mins += 5; warm(win ? 4 : 5); ap.big = Math.max(ap.cm, hers);
       s.say("me", "어디, 나란히 놓아 봐요."); s.say("npc", win ? (n.traits.bravery > 0.6 ? `${hers}cm… 다음엔 안 져요.` : `저는 ${hers}cm예요. 와, 졌네요!`) : `${hers}cm! 제가 이겼네요!`);
@@ -1004,7 +1008,7 @@
         s.mins += 20; warm((v < 0.3 ? 0 : 0.5 + v * 3) * (ap.date ? 1.4 : 1)); s.say("sys", t[1](w, n, M).replace(/다$/, "다.")); s.say("npc", typeof ln === "function" ? ln(w, n) : ln);
       })));
     }
-    opts.push(O(ap.act === "fish" && !ap.cm ? "낚시나 할까요" : "잠깐 이대로 있을까요", "대화를 멈춘다", () => { s.over = true; }));
+    opts.push(O(ap.act === "fish" && !ap.cm ? "낚시나 할까요" : "잠깐 이대로 있을까요", "대화를 멈춘다", () => { const fish = ap.act === "fish" && !ap.cm; s.say("me", fish ? "낚시나 할까요?" : "잠깐 이대로 있을까요?"); s.say("npc", fish ? "좋아요. 저기 그림자 보이죠?" : pick(w, ["좋아요. 조금만 더 있다 가요.", "그래요. 급할 거 없죠."])); s.over = true; }));
     if (said.length) opts.push(O("오늘 즐거웠어요", "헤어진다", () => { meetEnd(w, n, ap); s.say("me", "오늘 즐거웠어요."); s.say("npc", ap.date ? pick(w, ["저도요. …또 만나요.", "벌써 헤어질 시간이네요."]) : pick(w, ["저도요. 또 봐요!", "다음엔 제가 부를게요."])); s.over = true; }));
     s.options = opts;
   }
@@ -4713,7 +4717,7 @@
   }
 
   A.handTo = handTo;
-  const Story = { buyGoal, speak, probeStart, probeNext, suspects, clueLines, marksOf, probeDawn, handTo, today, owe, owed, aided, afterLife, dreamDawn, DREAM_PATHS, foes, herald, natureOf, mindTold, moodOf, mindDawn, openTopic, onFair, feastWord, metAp, meetTalk, meetEnd, fishMate, onCatch, onBandits, boardIdeas, parley, boutEnd, roadPick, roadTalk, roadGone, rideMeet, comersDawn, ROAD_NAME, later, THREADS, threadDawn, threadTick, giveUp, settle, worldLines, dropSupply, supplyTick, engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionLine, missionWhere, missionGoal, beginStory, chiefOf, ORIGINS, originFriends, takeOrigin, startsOf, earlyVisits, storyTick, storyReport, checkAppts, apptMission, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
+  const Story = { guideBack, buyGoal, speak, probeStart, probeNext, suspects, clueLines, marksOf, probeDawn, handTo, today, owe, owed, aided, afterLife, dreamDawn, DREAM_PATHS, foes, herald, natureOf, mindTold, moodOf, mindDawn, openTopic, onFair, feastWord, metAp, meetTalk, meetEnd, fishMate, onCatch, onBandits, boardIdeas, parley, boutEnd, roadPick, roadTalk, roadGone, rideMeet, comersDawn, ROAD_NAME, later, THREADS, threadDawn, threadTick, giveUp, settle, worldLines, dropSupply, supplyTick, engage, giveGift, spousePair, pref, matchThanks, matchedLines, riteWatch, REP_TITLE, crossMenu, cheatOpts, playerCheat, loveTick, lieFound, crushOptions, crushOf, crushSeen, noteCrush, howTopics, crushAsk, matchMenu, matchProbe, matchPraise, matchMeet, matchLetter, matchPlan, matchResolve, matchTick, matchEnd, trialWork, favorWorks, chooseFirstJob, firstJobs, setup, onDawn, welcomePaper, knowsDream, offerBuild, gatherGoal, completeMission, afterTick, sourceText, SRC_LABEL, paperSection, resolve, checkOracle, addMission, missionTitle, missionLine, missionWhere, missionGoal, beginStory, chiefOf, ORIGINS, originFriends, takeOrigin, startsOf, earlyVisits, storyTick, storyReport, checkAppts, apptMission, arcTick, beginArc, ARC, farmChores, choreTick, CHORES, levyTick, onSkirmish, DREAM_PATHS, chooseDream, dreamTick, askDreamLater, dreamMenu, STARTS, takeBoard, deliverToBoard, refreshBoard,
     onKill, onItem, onWork, onHitNPC, onArrest, onEnterTown, talk, toMenu, findOpt, talksOf, topicsOf, talky, valueOf, repOf, repGroups, endTalk, tone, voice, needsOf, speak, tier, attitudeWord, relTag, familyList, relGraph, reasons,
     onEpisode: null, onOpenTalk: null, onMission: null };
   root.Story = Story;

@@ -1273,6 +1273,7 @@ canvas[data-p2d="1"] { image-rendering: auto !important; }
 .topts { flex: 0 0 280px; display: flex; flex-direction: column; gap: 6px; max-height: calc((60dvh) / var(--ui-zoom, 1)); }
 .talk .topts .opts { display: flex; flex-direction: column; gap: 6px; padding: 0; overflow-y: auto; flex: 1 1 auto; min-height: 0; }   /* 목록이 길면 판 안에서 내려 본다 (화면 밖으로 넘치지 않게) */
 .topts { overflow: hidden; }
+.below::after { content: "▾"; position: sticky; bottom: 0; transform: translateY(-10px); display: block; flex: none; grid-column: 1 / -1; height: 0; line-height: 0; text-align: center; font-size: 15px; color: #6b4528; -webkit-text-stroke: 3px #f6ecd2; paint-order: stroke; pointer-events: none; z-index: 2; }
 .talk .topts .opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 4px 12px; border: 6px solid transparent; border-image: url(ui/btn.png) 6 fill / 6px stretch; border-radius: 0; background: none; image-rendering: pixelated; font-family: var(--pix); font-size: 12px; color: #3a2416; }
 .talk .topts .opt:hover:not([disabled]), .talk .topts .opt.kf { border-image-source: url(ui/btn_on.png); box-shadow: none; }
 .talk .topts .opt b { font-weight: 700; display: inline; }
@@ -1411,7 +1412,7 @@ html, body, .game { touch-action: manipulation; }
 }
 
 /* 고르기 줄은 한 줄. 오른쪽 작은 글자(시간·까닭)가 넘칠 때만 이름 아래로 내려온다: 잘라 버리지 않는다 */
-.talk .topts .opt { flex-wrap: wrap; row-gap: 0; }
+.talk .topts .opt { flex-wrap: wrap; row-gap: 0; flex: none; }   /* 목록이 길면 줄이 눌리지 않고 굴러간다 (까닭 글이 잘렸다) */
 .talk .topts .opt b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .talk .topts .opt .oc { max-width: 100%; margin-left: auto; }
 .talk .topts { flex-basis: 320px; }

@@ -6404,6 +6404,30 @@
         ap.day = W.day - 1; t.check(!/-\d/.test(A.apptWhen(W, ap)), `지난 약속의 날짜: ${A.apptWhen(W, ap)}`);
       }
     } },
+    { id: "refund_block", name: "환불 검수 1: 막힘 · 약속 자리에서 빈 대화 없음 · 미워해도 보고 · 냇가 자리 · 가까운 나무 · 맡긴 일은 글쇠로 안 끊긴다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), Play = root.Play;
+      { /* 만난 자리: 인사 뒤 다시 말을 걸어도, 대화를 멈춰도 상대가 말을 한다 */
+        const n = t.npcs((x) => A.isAdult(x))[0]; W.clock = 12 * 60; e.met = { [n.id]: 0 };
+        for (const act of ["stroll", "fish"]) { W.appts = []; const ap = A.makeAppt(W, n, p, { act, day: W.day, hour: 18 }); ap.state = "kept"; ap.said = ["hi"];
+          const s = { nid: n.id, lines: [], mins: 0, options: [], say(who, text) { this.lines.push({ who, text }); } }; S.meetTalk(W, s, n, ap);
+          t.check(s.lines.some((l) => l.who === "npc" && l.text), `${act}: 다시 말을 걸면 상대가 말한다`);
+          const o = s.options.find((x) => /낚시나 할까요|이대로 있을까요/.test(x.label)); const k = s.lines.length; o.go(); t.check(s.over && s.lines.slice(k).some((l) => l.who === "npc"), `${act}: 멈출 때도 대답한다`); } W.appts = [];
+      }
+      { /* 맡긴 사람이 나를 미워해도 문을 연다 */
+        const n = t.npcs((x) => A.isAdult(x) && x.house)[0], bd = G.houseOfNpc(W, n); if (bd) { W.clock = 5 * 60; n.life = null; n.rel[p.id] = -60; const i0 = G.insideOf; e.missions = [];
+          const a = G.whoIsHome(W, bd).includes(n) ? G.knock(W, bd, n.id) : null; if (a) { t.check(/볼일 없어요/.test(a.say || ""), "볼일이 없으면 돌려보낸다"); e.missions.push({ id: 9001, type: "report", ready: true, from: n.id, what: "일", reward: 1, got: 0, done: false, day: W.day }); const b = G.knock(W, bd, n.id); t.check(b && !/볼일 없어요/.test(b.say || ""), `끝낸 일이 있으면 만나 준다 (${b && b.say})`); } e.missions = []; }
+      }
+      { /* 낚시 약속은 물가에서 */
+        let far = 0, all = 0; for (const n of t.npcs((x) => A.isAdult(x)).slice(0, 24)) { n.life = { day: W.day, act: "fish", place: "river", spot: n.id % 7, until: W.clock + 60 }; const q = G.scheduleSpot(W, n); if (!q || q[2]) continue; let near = 0; for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) if (Play.wet(q[0] + x + 0.5, q[1] + y + 0.5)) near++; all++; if (!near) far++; n.life = null; }
+        t.note(`냇가 ${all - far}/${all}`); t.check(!far, `낚시하러 간 사람 곁에 물이 있다 (${far}/${all} 어긋남)`);
+      }
+      { /* 도끼: 앞 칸이 비어도 손닿는 나무를 벤다 */
+        const q = t.findTile((x, y) => G.objAt(W, x, y) === G.O.OAK && G.walkable(W, x + 1, y + 1) && !G.objAt(W, x + 1, y + 1) && ![[2, 1], [1, 2]].some(([a, b]) => [G.O.OAK, G.O.PINE].includes(G.objAt(W, x + a, y + b))));
+        if (q) { t.standAt(q[0] + 1, q[1] + 1); e.inv.axe = 1; e.hot[0] = "axe"; e.sel = 0; p.energy = 100; const w0 = e.inv.wood || 0, r = G.useAt(W, q[0] + 2, q[1] + 1); t.check((e.inv.wood || 0) > w0, `곁의 나무를 벤다 (${r})`); }
+      }
+      t.check(G.CROPS.wheat.seasons.includes("봄"), "공동 밭에 봄에 심는 밀은 봄에도 심긴다");
+      { const S0 = { mins: 10, act: "sit", f: 0, work: true }; t.standAt(Math.floor(W.ppos.x), Math.floor(W.ppos.y)); const r = Play.stay(W, S0); if (!r && Play.now) { Play.now.t = 1; Play.press(W, true); t.check(Play.now && Play.now.kind === "stay", "맡긴 일을 하는 동안 Space로 일어나지 않는다"); Play.stop(); } }
+    } },
   ];
 
   /** 모든 점검을 돌린다. base: 지금 세계를 저장한 JSON. 끝나면 결과 목록을 돌려준다 */

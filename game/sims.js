@@ -1122,7 +1122,7 @@
     /* 때를 맞추는 놀이는 처음 누를 때 시작한다 (화면이 바뀌자마자 바늘이 달아나지 않게) */
     const GATE = ["gauge", "rhythm", "timing"];
     const press = (down) => { if (down && !st.go) { st.go = true; if (GATE.slice(1).includes((steps[st.i] || {}).tool)) return; } if (st.pressCb) st.pressCb(down); };
-    body.addEventListener("pointerdown", (e) => { if (e.target.closest("button") || !st.pressCb) return; e.preventDefault(); press(true); });
+    host.addEventListener("pointerdown", (e) => { if (e.target.closest("button") || !st.pressCb) return; e.preventDefault(); press(true); });   /* 판 어디를 눌러도 된다 (휴대폰은 큰 단추가 있던 자리를 누른다) */
     root.addEventListener("pointerup", st.pu = () => press(false));
     st.keyDown = (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); end(null); return; }   /* Esc = 그만두기 */

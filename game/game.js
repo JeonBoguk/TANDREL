@@ -1106,7 +1106,7 @@
       const host = homeIn(w, bd)[0], k = host && walkers.get(host.id); if (k) { k.inside = false; k.x = bd.x + bd.w / 2; k.y = bd.door[1] + 0.05; k.goal = null; k.path = []; speak(host, "벌써 시간이 이렇게 됐네요. 조심히 가요!"); }
     } else if (bd && bd.kind === "house" && inviteAt(w, bd)) {
       const m = inviteAt(w, bd);
-      if (!m.visited) { m.visited = true; const host = w.npcs[m.to]; adjust(host, w.player.id, 4);
+      if (!m.visited) { m.visited = m.quiet = true; if (root.Story) root.Story.guideBack(w, m); const host = w.npcs[m.to]; adjust(host, w.player.id, 4);
         w.record("visit", `${jo(w.player.name, "이/가")} ${host.name}의 집에 초대받아 놀러 갔다`, { actor: w.player.id, target: host.id, town: bd.town, imp: 2, sent: 2, wr: 0.2 });
         speak(host, "어서 와요, 들어와요!"); }
     }
@@ -1292,7 +1292,7 @@
   const CROPS = {
     turnip: { name: "순무", days: 4, seasons: ["봄", "가을"], item: "turnip", y: [1, 2] },
     potato: { name: "감자", days: 6, seasons: ["봄", "여름"], item: "potato", y: [1, 3] },
-    wheat: { name: "밀", days: 7, seasons: ["여름", "가을"], item: "wheat", y: [2, 3] },
+    wheat: { name: "밀", days: 7, seasons: ["봄", "여름", "가을"], item: "wheat", y: [2, 3] },
     strawberry: { name: "딸기", days: 8, seasons: ["봄", "여름"], item: "strawberry", y: [2, 3], regrow: 3 },
     pumpkin: { name: "호박", days: 10, seasons: ["가을"], item: "pumpkin", y: [1, 1] },
   };
@@ -3909,7 +3909,7 @@
     const p = w.player;
     p.energy = Math.max(0, p.energy - 1);
     G.onSwing && G.onSwing();
-    const a = !insideBuilding(w) && animals.find((x) => !ANIMAL[x.type].herd && dist(x.x, x.y, tx + 0.5, ty + 0.5) < 1.1);
+    const a = !insideBuilding(w) && animals.find((x) => !ANIMAL[x.type].herd && (dist(x.x, x.y, tx + 0.5, ty + 0.5) < 1.1 || dist(x.x, x.y, w.ppos.x, w.ppos.y) < 1.4));   /* 바로 곁이면 비스듬해도 맞는다 */
     if (!a) return null;
     const t = hitAnimal(w, a, PUNCH, "주먹으로 쳤다");
     log(w, t); return t;
@@ -4052,7 +4052,7 @@
           if (L.place === "river") { // 냇가: 마을에서 가장 가까운 물가 근처에 앉는다
             const R0 = 30; let best = null, bd = 1e9;
             for (let y = cy - R0; y <= cy + R0; y += 2) for (let x = cx - R0; x <= cx + R0; x += 2) { const tt = MAP.getT(x, y); if (tt === T.WATER) { const d = dist(x, y, cx, cy) + ((L.spot || 0) % 7); if (d < bd && d > 8) { bd = d; best = [x, y]; } } }
-            if (best) for (let k = 0; k < 24; k++) { const x = best[0] + ((k * 5 + n.id) % 5) - 2, y = best[1] + ((k * 3 + n.id) % 5) - 2; if (walkable(w, x, y)) return [x, y]; }
+            if (best) for (let r = 1; r <= 7; r++) { const ring = []; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (Math.max(Math.abs(x), Math.abs(y)) === r && walkable(w, best[0] + x, best[1] + y)) ring.push([best[0] + x, best[1] + y]); if (ring.length) return ring[n.id % ring.length]; }   /* 그 물에서 가장 가까운 물가: 풀밭으로 새지 않게 */
           }
           if (L.place === "square") return spotNear(w, placeOf(t, "square"), n.id + (L.with || 0), 3);
           if (L.place === "tavern") { const sp = tavernSpot(w, bdOf("tavern"), n, slotL + 77); if (sp) return sp; }
@@ -4653,6 +4653,17 @@
       }
     }
     for (const id of walkers.keys()) if (!seen.has(id)) walkers.delete(id);
+    if (!w.war.storm) sideStep(w, dt);
+  }
+  /** 가만히 선 사람이 나나 다른 사람과 포개지면 옆으로 한 걸음 비킨다 (불려 온 사람 · 앉은 사람은 제자리) */
+  function sideStep(w, dt) {
+    const P = w.ppos; if (!P) return; const now = root.Play && root.Play.now, idle = [];
+    for (const [id, k] of walkers) if (dist(k.x, k.y, P.x, P.y) < 12 && !k.path.length && !k.come && !k.road && !k.fight && !k.chase && !k.seek && !k.exit && !(k.flee > 0) && !(k.inside && k.tix === undefined) && w.holdNpc !== id && !(now && now.mate === id)) idle.push([id, k]);
+    const cell = (x, y) => MAP.solid[MAP.I(Math.floor(x), Math.floor(y))], push = (k, s) => { for (const d of [s, -s]) { const nx = k.x + d * 1.4 * dt, ex = nx + d * 0.3; if (walkable(w, Math.floor(ex), Math.floor(k.y)) && cell(ex, k.y) === cell(k.x, k.y)) { k.x = nx; if (k.inside) k.tix = nx; k.amble = null; return; } } };
+    idle.forEach(([id, k], i) => {
+      if (!now && Math.abs(k.x - P.x) < 0.7 && Math.abs(k.y - P.y) < 0.45 && !(k.inside && !insideBuilding(w)) && !(root.Play && root.Play.posed && root.Play.posed(w, w.npcs[id], k))) return push(k, k.x > P.x || (k.x === P.x && id % 2) ? 1 : -1);
+      if (!k.inside) for (let j = 0; j < i; j++) { const q = idle[j][1]; if (!q.inside && Math.abs(k.x - q.x) < 0.6 && Math.abs(k.y - q.y) < 0.4) return push(k, k.x >= q.x ? 1 : -1); }
+    });
   }
   function stepToward(w, k, tx, ty, sp) {
     const d = dist(k.x, k.y, tx, ty);
@@ -4744,6 +4755,12 @@
   }
 
   // ================================================================ 도구 쓰기
+  /** 앞 칸에 나무가 없으면 손이 닿는 가장 가까운 나무 */
+  function treeNear(w, tx, ty) {
+    const P = w.ppos, tree = (x, y) => [O.OAK, O.PINE].includes(objAt(w, x, y)); if (tree(tx, ty)) return [tx, ty];
+    const out = []; for (let y = Math.floor(P.y) - 2; y <= P.y + 2; y++) for (let x = Math.floor(P.x) - 2; x <= P.x + 2; x++) if (tree(x, y) && dist(x + 0.5, y + 0.5, P.x, P.y) < 2.1) out.push([x, y, dist(x + 0.5, y + 0.5, P.x, P.y)]);
+    return out.sort((a, b) => a[2] - b[2])[0] || null;
+  }
   /** (tx, ty) 타일에 손에 든 것을 쓴다. 결과 문장을 돌려준다. */
   function useAt(w, tx, ty) {
     const p = w.player, e = ext(w);
@@ -4822,11 +4839,13 @@
           return out(`나무를 베어 나무 ${y}개를 얻었다.`, y >= 3 ? 20 : 35, y >= 3 ? 6 : 9);
         }
         if (o === O.APPLE) return "과일나무는 베지 않는 게 좋겠다.";
-        return "벨 것이 없다.";
+        { const t = treeNear(w, tx, ty); if (t) return useAt(w, t[0], t[1]); }
+        return "가까이에 벨 나무가 없다.";
       }
       case "skill": return jobSkill(w, tx, ty, npcHere, f, o);
       default: {
         if (tool.seed) {
+          { const s = wsNow(w); if (s && s.do === "till" && s.armed && s.tiles && s.tiles.some(([x, y]) => x === tx && y === ty)) return s.done.includes(key) ? "노란 칸을 다 갈고 나서 심어야 한다." : "먼저 땅을 갈아야 한다."; }
           if (!f) return "먼저 괭이로 땅을 갈아야 한다.";
           if (f.crop) return "이미 무언가 심겨 있다.";
           const c = CROPS[tool.seed];
@@ -5935,7 +5954,7 @@
     /* 모루 · 작업대 · 제단 곁에 선다. 곁이 막혔으면 아무 빈자리 */
     const fur = bd ? furnitureIn(w, bd, 0) : [], shut = (x, y) => x < 0 || x >= bd.w || fur.some((f) => f.block && f.rx === x && f.ry === y), by = ["anvil", "counter", "altar", "desk"].flatMap((t) => fur.filter((f) => f.type === t)).flatMap((f) => [1, -1].map((d) => [f.rx + d, f.ry, d])).find(([x, y]) => !shut(x, y)), c = bd && !by && workSpot(w, bd, p, 0);
     const me = by ? { x: bd.x + by[0] + 0.5 - by[2] * 0.05, y: bd.y + by[1] + 0.8, dir: by[2] > 0 ? "left" : "right" } : c ? { x: c[3] + 0.5, y: c[4] + 0.75, dir: sideDir(p) } : null;
-    return { mins, b: pl.b, f: 0, me, act: { task: AUTO_ACT[job] || PROP_ACT[((JOBS[job] || {}).look || {}).prop] || ["crouch", null] }, after(f) {
+    return { mins, b: pl.b, f: 0, me, work: true, act: { task: AUTO_ACT[job] || PROP_ACT[((JOBS[job] || {}).look || {}).prop] || ["crouch", null] }, after(f) {
       const k = Math.floor(f * n + 0.001), ran = mins * f; if (wk.ws && !e.ws) return;
       if (wk.ws) { e.ws.ran = (e.ws.ran || 0) + ran; after(k ? wsGameDone(w, null, null, k) : { text: "" }); return; }
       e.ran = ran; after(f >= 1 ? finishWork(w, pl, wk.id, null) : { text: "" });
@@ -6161,7 +6180,7 @@
     spend(w, 2, 0);
     const k = walkers.get(n.id), no = (say) => ({ who: n.id, say });
     const out = () => { if (k) { k.inside = false; k.x = bd.x + bd.w / 2; k.y = bd.door[1] + 0.05; k.path = []; k.goal = null; k.dir = "down"; } };   /* 말을 마치면 goal이 비어 있어 제 발로 돌아간다 */
-    if (op < -20) { adjust(n, p.id, -1); return no("…볼일 없어요. 가세요."); }
+    if (op < -20 && !errand) { adjust(n, p.id, -1); return no("…볼일 없어요. 가세요."); }   /* 맡긴 일이 있으면 미워도 나온다 */
     if (late && !fam && op < 60) { adjust(n, p.id, -2); return no(h >= 8 && h < 20 ? "밤새 일하고 이제 누웠어요… 저녁에 와요." : "이 시간에 누구예요…? 내일 와요."); }
     if (I && I !== A.ILLS.cold && !fam && !errand) return no(`${I.hurt ? "다쳐서 누워 있어요" : `${jo(I.name, "이/가")} 들어서 누워 있어요`}… 다음에 와 줄래요?`);
     if (!A.isAdult(n) && !errand && !fam) { out(); return no("지금 집에 어른이 없어요."); }
