@@ -1584,7 +1584,7 @@
     const r1 = riteOf(n.race, "wedding"), r2 = n.race !== m.race ? riteOf(m.race, "wedding") : null;
     const R = { id: w.riteSeq, kind: "wedding", town: n.town, day: w.day + w.rng.randint(3, 6), hour: 14, a: n.id, b: m.id, place: r1.place, text: r1.text, text2: r2 && r2.text !== r1.text ? r2.text : null, race2: r2 ? m.race : null, state: "planned", far: [] };
     w.rites.push(R); n.engaged = m.engaged = R.id;
-    w.record("engaged", `${jo(n.name, "이/가")} ${m.name}에게 청혼했고, ${jo(m.name, "이/가")} 받아들였다. 혼례는 ${R.day - w.day}일 뒤 ${w.towns[n.town].name}에서 올린다`, { actor: n.id, target: m.id, town: n.town, imp: 3, sent: 4, wr: 0.3, data: { rite: R.id } });
+    w.record("engaged", `${jo(n.name, "이/가")} ${m.name}에게 청혼했고, ${jo(m.name, "이/가")} 받아들였다. 혼례는 ${w.date(R.day).replace(/^\d+년 /, "")}에 ${w.towns[n.town].name}에서 올린다`, { actor: n.id, target: m.id, town: n.town, imp: 3, sent: 4, wr: 0.3, data: { rite: R.id } });
     inviteFar(w, R);
   }
   function planFuneral(w, n) {
@@ -2228,6 +2228,7 @@
     const o = fit.filter((x) => x.price - cheap.price <= extra).reduce((a, b) => (rank(b) > rank(a) ? b : a), cheap);
     if (npc) { const wish = Object.keys(SOURCES).filter((id) => isFresh(id) && !((t.stock || {})[id] > 0) && itemVal(id) > rank(o) && stockPrice(w, t, id) - cheap.price <= extra); if (wish.length) { const id = w.rng.choice(wish); t.missed = t.missed || {}; t.missed[id] = (t.missed[id] || 0) + 1; } }   // 살 마음은 있는데 없는 것 (14-2)
     if (o !== cheap) spent(w, n, o.price - cheap.price);
+    if (!npc) { o.price = Math.min(Math.max(1, Math.round(o.price)), n.gold); n.supper = o.price; }   /* 자는 사이 치른 저녁값: 일어나서 알려 준다 (game.js sleep) */
     n.gold -= o.price;
     if (o.kind === "home") { t.food -= 1 / 3; granPay(t, o.price); }
     else if (o.id) { stockTake(t, o.id); stockSold(t, o.id); paySale(w, t, o.id, o.price, n); if (tasty(n, o.id)) lift(n, 0.08); }

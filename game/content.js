@@ -347,7 +347,7 @@
       { id: "track_beast", job: "adventurer", hand: true, name: "흔적 추적", mins: 90, energy: 10, skill: "wayfind", hint: "발자국을 따라가 짐승을 잡는다" },
       { id: "dig_treasure", job: "adventurer", hand: true, name: "보물찾기", mins: 90, energy: 12, skill: "wayfind", hint: "땅을 짚어 묻힌 곳을 찾는다" },
       { id: "drive_herd", job: "herder", hand: true, name: "풀밭 몰이", mins: 90, energy: 6, skill: "husbandry", hint: "가축을 풀밭까지 몰고 갔다가 데려온다" },
-      { id: "tend_pen", job: "herder", hand: true, name: "우리 돌보기", mins: 40, energy: 6, skill: "husbandry", hint: "여물 · 달걀 · 젖 · 털 가운데 오늘 할 것" },
+      { id: "tend_pen", job: "herder", hand: true, name: "가축 돌보기", mins: 40, energy: 6, skill: "husbandry", hint: "여물 · 달걀 · 젖 · 털 가운데 오늘 할 것" },
     ],
     recipes: [
       { id: "stone_axe", out: "stone_axe", needs: { branch: 3, stone: 2, fiber: 3 }, how: "tap.stone:3 bind:3", mins: 30, energy: 4, hint: "나무를 벨 수 있다" },

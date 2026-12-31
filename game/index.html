@@ -1219,6 +1219,8 @@ button.chip:hover, button.need:hover { border-color: var(--accent); }
 .talk.one { display: block; width: min(680px, calc((100% - 24px) / var(--ui-zoom, 1))); }
 .tpanel { position: relative; padding: 12px 16px 10px; border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; image-rendering: pixelated; color: #3a2416; }
 .tpanel.more { cursor: pointer; }
+.tpanel.tells .tface, .tpanel.tells .tn { display: none; }   /* 해설 글: 상대의 말이 아니다 */
+.tpanel.tells .thead { grid-template-columns: minmax(0, 1fr); }
 .thead { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding-right: 22px; }
 .tpanel .tface { border: 2px solid #a88458; background: #e8d7b0; line-height: 0; }
 .tpanel .tface canvas { width: 56px !important; height: 56px !important; image-rendering: pixelated; }

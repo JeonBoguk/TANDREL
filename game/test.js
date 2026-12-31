@@ -5071,7 +5071,7 @@
       t.check(m.done, "장사로 금화 20닢을 남기면 첫 걸음을 마친다");
       p.town = home;
     } },
-    { id: "handwork", name: "손으로 하는 일: 짐 나르기 · 장작 패기 · 집 수리 · 풀밭 몰이 · 우리 돌보기", run(t) {
+    { id: "handwork", name: "손으로 하는 일: 짐 나르기 · 장작 패기 · 집 수리 · 풀밭 몰이 · 가축 돌보기", run(t) {
       const W = t.w, p = t.p(), e = G.ext(W), home = p.town; for (const n of W.residents(home)) if (n !== p) n.gold = Math.max(n.gold || 0, 60);
       const pl = (kind, town = home) => G.placeOf(town, kind) || G.MAP.places.find((q) => q.town === town), tick = (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) { Play.step(W, dt, null); for (const a of G.animals) if (!a.rec) { a.x = a.y = -200; } G.updateAnimals && G.updateAnimals(W, dt); } };
       const go = (q) => { const [x, y] = q.stand || [q.x, q.y]; W.ppos = { x, y: q.stand ? y : y + 0.4 }; }, pc0 = A.payOrCredit; let took = 0; A.payOrCredit = (w2, a, c, v) => { const b = c.gold, z = pc0(w2, a, c, v); took += b - c.gold; return z; }; const worth = () => took;
@@ -5101,8 +5101,8 @@
       let n = 0; while (e.ws && H.st === "out" && n++ < 5400) { push([H.to[0] + 0.5, H.to[1] + 0.5]); tick(1); } t.check(H.st === "home", `풀밭에서 풀을 뜯었다 (${Math.round(n / 30)}초, ${herd().length}마리) ${e.ws ? "" : JSON.stringify((e.log || []).slice(-3)) + W.day + " " + W.clock + " " + G.blockedReason(W) + p.alive + p.jail + JSON.stringify(p.trip) + JSON.stringify(W.ppos)}`);
       n = 0; while (e.ws && herd().some((a) => a.out) && n++ < 5400) { push([P.gx + 0.5, P.gy + 1.5]); tick(1); } const shut = G.handSpots(W).find((q) => q.label === "문 닫기"); t.check(!!shut && !herd().some((a) => a.out), `모두 우리로 돌아왔다 (${Math.round(n / 30)}초) ${herd().filter((a) => a.out).map((a) => `${a.type} ${a.x.toFixed(1)},${a.y.toFixed(1)}`).join(" ")} 문 ${P.gx},${P.gy} 나 ${W.ppos.x.toFixed(1)},${W.ppos.y.toFixed(1)}`);
       if (shut) { const z = shut.run(); t.check(!e.ws && !G.gateOpen(W, town) && /돌아왔다/.test(z.text) && !herd().some((a) => a.flock), z.text); }
-      // 우리 돌보기
-      r = begin("tend_pen", "herder", town); W.ppos = { x: P.gx + 0.5, y: P.y0 + 1.5 }; tick(2); last = r.text || r.no; for (let k = 0; k < 20 && e.ws; k++) { const q = G.handSpots(W)[0]; go(q); const z = q.run(); if (z && z.text) last = z.text; } t.check(!e.ws && /다 돌봤다/.test(last), `우리 돌보기: ${last}`);
+      // 가축 돌보기
+      r = begin("tend_pen", "herder", town); W.ppos = { x: P.gx + 0.5, y: P.y0 + 1.5 }; tick(2); last = r.text || r.no; for (let k = 0; k < 20 && e.ws; k++) { const q = G.handSpots(W)[0]; go(q); const z = q.run(); if (z && z.text) last = z.text; } t.check(!e.ws && /다 돌봤다/.test(last), `가축 돌보기: ${last}`);
       // 중간에 그만두면
       r = begin("haul_load", "hand"); if (e.ws) { const z = G.wsCancel(W); t.check(!e.ws && /그만두었다/.test(z.text), z.text); }
       r = begin("drive_herd", "herder", town); if (e.ws) { G.handSpots(W)[0].run(); tick(200); const z = G.wsCancel(W); t.check(!e.ws && !G.animals.some((a) => a.flock && a.rec && a.rec.k), z.text); }
@@ -6136,7 +6136,7 @@
       const hi = (n, k) => { const out = new Set(); for (let i = 0; i < k; i++) { const s = S.talk(W, n.id, "talk"); out.add(npc(s)); S.endTalk(W, s); } return out; };
       const a = hi(mk(), 14), d = hi(mk({ race: "dwarf" }), 14); t.check(a.size >= 4 && d.size >= 4, `열네 번 가운데 서로 다른 첫마디 ${a.size} · ${d.size}가지`); t.check(![...a, ...d].some((x) => /undefined|NaN|\{/.test(x)), [...d].slice(0, 2).join(" / "));
       /* 도와준 일을 먼저 꺼낸다 */
-      { const n = mk(), ev = W.record("help", "도왔다", { actor: p.id, target: n.id, town, imp: 3, wr: 0 }); W.remember(n, ev, true); let hit = ""; for (let i = 0; i < 25 && !hit; i++) { const s = S.talk(W, n.id, "talk"); if (/고마웠어요/.test(npc(s))) hit = npc(s); S.endTalk(W, s); } t.check(hit, `도와준 사람의 인사: ${hit}`); let twice = 0; for (let i = 0; i < 25; i++) { const s = S.talk(W, n.id, "talk"); if (/지난번엔 정말 고마웠어요/.test(npc(s))) twice++; S.endTalk(W, s); } t.check(!twice, "같은 인사를 두 번 하지 않는다"); }
+      { const n = mk(), ev = W.record("help", "도왔다", { actor: p.id, target: n.id, town, imp: 3, wr: 0 }); W.remember(n, ev, true); let hit = ""; for (let i = 0; i < 25 && !hit; i++) { (W.ext.hi || {})[n.id] = -1; const s = S.talk(W, n.id, "talk"); if (/고마웠어요/.test(npc(s))) hit = npc(s); S.endTalk(W, s); } t.check(hit, `도와준 사람의 인사: ${hit}`); let twice = 0; for (let i = 0; i < 25; i++) { const s = S.talk(W, n.id, "talk"); if (/지난번엔 정말 고마웠어요/.test(npc(s))) twice++; S.endTalk(W, s); } t.check(!twice, "같은 인사를 두 번 하지 않는다"); }
       /* 입맛을 들으면 적어 두고, 그것을 선물하면 무척 기뻐한다 */
       { const n = mk(); n.taste = "potato"; const T = S.topicsOf(W, n).filter((x) => x.kind === "own"), q = T.find((x) => x.like); t.check(T.length >= 3 && q && /감자/.test(q.line), T.map((x) => x.line).join(" / ")); const s = S.talk(W, n.id, "talk"); S.openTopic(W, s, q); t.check((e.likes || {})[n.id] === "potato" && S.pref(W, n, "potato") === "love", "감자를 좋아한다고 들었고, 감자를 받으면 기뻐한다"); S.endTalk(W, s); }
       { const kid = mk({ ageYears: 9 }); t.check(!S.topicsOf(W, kid).some((x) => x.kind === "own"), "아이는 어른의 신세 이야기를 하지 않는다"); }
@@ -6367,7 +6367,7 @@
       // 한 번에 끝내는 길(자동 진행)도 결과가 같다
       p.health = 4; p.gold = 20; G.doBuilding(W, tem, "heal"); t.check(p.health === 10 && p.gold === 16, "한 번에 끝내면 다 낫는다"); Y.stop();
     } },
-    { id: "firstday", name: "첫날 막히던 곳: 시장에 보이는 것은 다 살 수 있고, 다 팔린 재료는 있는 곳을 알려 주고, 지붕 뒤에서 걸어 나오고, 우리 돌보기 중에는 닫힌 문을 드나들고, 자느라 놓친 약속은 내 탓이다", run(t) {
+    { id: "firstday", name: "첫날 막히던 곳: 시장에 보이는 것은 다 살 수 있고, 다 팔린 재료는 있는 곳을 알려 주고, 지붕 뒤에서 걸어 나오고, 가축 돌보기 중에는 닫힌 문을 드나들고, 자느라 놓친 약속은 내 탓이다", run(t) {
       const W = t.w, p = t.p(), e = t.e(), S = root.Story, mk = t.placeOf("market"), T = W.towns[p.town], save = W.ppos;
       if (mk) {
         for (const [i, id] of ["potato", "fish", "berry", "herb", "wood", "stone", "fiber", "meat"].entries()) T.stock[id] = 3 + i; p.gold = 500;
@@ -6393,7 +6393,7 @@
       if (pen) {
         W.ppos = { x: pen.gx + 0.5, y: pen.gy - 0.5 }; if (G.gateOpen(W, p.town)) G.toggleGate(W, p.town); e.ws = null;
         t.check(!G.penPass(W, p.town) && !G.standOK(W, pen.gx + 0.5, pen.gy + 0.6), "평소에는 닫힌 문이 막는다");
-        e.ws = { wid: "tend_pen", h: { town: p.town }, steps: [{}], i: 0 }; t.check(G.penPass(W, p.town) && G.standOK(W, pen.gx + 0.5, pen.gy + 0.6) && !G.gateOpen(W, p.town), "우리 돌보기 중에는 문을 열어 두지 않고 드나든다"); e.ws = null;
+        e.ws = { wid: "tend_pen", h: { town: p.town }, steps: [{}], i: 0 }; t.check(G.penPass(W, p.town) && G.standOK(W, pen.gx + 0.5, pen.gy + 0.6) && !G.gateOpen(W, p.town), "가축 돌보기 중에는 문을 열어 두지 않고 드나든다"); e.ws = null;
         W.ppos = { x: pen.gx + 0.5, y: pen.y0 + 1.5 }; t.check(G.penPass(W, p.town), "우리 안에 있으면 언제든 나올 수 있다");
       }
       W.ppos = save; const n = t.npcs((x) => A.isAdult(x) && !x.ill && !x.at_war)[0];
@@ -6427,6 +6427,15 @@
       }
       t.check(G.CROPS.wheat.seasons.includes("봄"), "공동 밭에 봄에 심는 밀은 봄에도 심긴다");
       { const S0 = { mins: 10, act: "sit", f: 0, work: true }; t.standAt(Math.floor(W.ppos.x), Math.floor(W.ppos.y)); const r = Play.stay(W, S0); if (!r && Play.now) { Play.now.t = 1; Play.press(W, true); t.check(Play.now && Play.now.kind === "stay", "맡긴 일을 하는 동안 Space로 일어나지 않는다"); Play.stop(); } }
+    } },
+    { id: "refund_words", name: "환불 검수 2: 끝난 부탁을 아직이라 하지 않고, 헤어지자마자 새로 인사하지 않고, 잃은 사람을 위로하고, 날짜 · 값 · 방값을 바로 말한다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), L = t.npcs((x) => A.isAdult(x) && !x.grief && !A.asleep(W, x) && !A.isRuler(W, x)), said = (s) => s.lines.filter((l) => l.who === "npc").map((l) => l.text).join(" "), talk = (n) => { W.clock = 300; e.missions = e.missions.filter((m) => m.type !== "story"); n.life = null; const s = S.talk(W, n.id); S.endTalk(W, s); return s; };
+      { const n = L[0]; n.rel[p.id] = 20; p.rel[n.id] = 20; talk(n); const s = talk(n); t.check(!/처음 보는|잘 지냈어요|좋은 (아침|점심)|환영해요/.test(s.lines[0].text), `같은 날 다시 말을 걸면: ${s.lines[0].text}`); }
+      { const n = L[1]; n.rel[p.id] = 20; e.met = { ...(e.met || {}), [n.id]: W.day - 5 }; e.missions.push({ id: 9002, type: "fetch", item: "herb", n: 1, from: n.id, reward: 1, done: true }); e.talks = e.talks || {}; const s0 = talk(n); void s0; const T = S.talksOf ? S.talksOf(W, n.id) : null; if (T) { T.push({ day: W.day - 1, topic: "job", ref: "ms:9002", open: true }); const s = talk(n); t.check(!s.options.some((o) => /그 일 어떻게 됐어요/.test(o.label)), "끝난 부탁은 다시 묻지 않는다"); } }
+      { const n = L[2], d = L[3]; n.rel[p.id] = 10; e.met = { ...(e.met || {}), [n.id]: W.day - 5 }; n.grief = { of: d.id, until: W.day + 20, len: 20 }; W.clock = 300; const s = S.talk(W, n.id), o = s.options.find((x) => /상심이 커요/.test(x.label)); t.check(!!o, "식구를 잃은 사람에게 위로를 건넬 수 있다"); if (o) { const r0 = n.rel[p.id] || 0; o.go(); t.check((n.rel[p.id] || 0) > r0 && !s.options.some((x) => /상심이 커요/.test(x.label)), "위로하면 가까워지고, 같은 말을 되풀이하지 않는다"); } S.endTalk(W, s); n.grief = null; }
+      { const T = p.town, pl = G.placeOf(T, "inn"), gold0 = (p.gold = 50), home0 = p.home; if (pl) { p.home = Object.keys(W.towns).find((x) => x !== T); const v = A.innAsk(W, T); W.clock = 1000; W.todayLog = []; G.doBuilding(W, pl, "sleep:inn"); const m = /저녁값으로 금화 (\d+)닢/.exec(W.todayLog.map((x) => x.text).join(" ")); t.check(p.gold >= gold0 - v - (m ? +m[1] : 0) - 0.01 && W.todayLog.some((x) => new RegExp(`방값으로 금화 ${v}닢`).test(x.text)), `방값을 알려 준다 (${v}닢)`); p.home = home0; } }
+      t.check(!G.sourcesOf(W, "bread").concat(G.sourcesOf(W, "hoe")).some((x) => /금화/.test(x)), "가방 설명에 시장과 다른 값을 적지 않는다");
+      { const T = p.town; for (const n of W.residents(T, true)) if (n.job === "guard") n.job = "farmer"; t.standAt(Math.floor(G.TOWN_POS[T][0]), Math.floor(G.TOWN_POS[T][1])); W.todayLog = []; G.crime(W, "theft", L.find((n) => n.town === T), 1, "시험"); t.check(!W.todayLog.some((x) => /쫓아온다/.test(x.text)) && W.todayLog.some((x) => /경비병이 없다/.test(x.text)), "경비병이 없는 마을에서는 쫓아온다고 하지 않는다"); e.wanted = { town: null, level: 0, lastSeen: 0 }; }
     } },
   ];
 

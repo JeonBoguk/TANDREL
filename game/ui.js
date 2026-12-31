@@ -655,7 +655,7 @@ function walkNear(tx, ty, f) {
     .map(([x, y]) => [x, y, G.findPath(W, W.ppos.x, W.ppos.y, x, y, 20000)]).filter((q) => q[2]).sort((a, b) => a[2].length - b[2].length);
   if (spots.length) walkTo(spots[0][0], spots[0][1], f, true); else toast("갈 수 없는 곳이다.");
 }
-/** 우리 문을 누르면: 여기서 할 일을 맡아 왔으면 그 일부터, 우리 돌보기를 하는 중이면 드나들고(문은 저절로 닫힌다), 아니면 여닫는다 */
+/** 우리 문을 누르면: 여기서 할 일을 맡아 왔으면 그 일부터, 가축 돌보기를 하는 중이면 드나들고(문은 저절로 닫힌다), 아니면 여닫는다 */
 function gateIntent(tx, ty, gt, toggle) {
   const rp = G.placeOf(gt, "ranch"), g = navGoal(), at = [tx + 0.5, ty + 0.5, 20], ws = G.ext(W).ws, inside = W.ppos.y > ty + 0.5;
   if (rp && g && !ws && Math.hypot(g.x - rp.x - 0.5, g.y - rp.y - 0.5) < 1) return { label: rp.name, at, run: () => menuAt(rp) };
@@ -1117,9 +1117,10 @@ function renderTalk() {
     (o, i) => h("button", { class: "opt" + (o.cls ? " " + o.cls : ""), type: "button", title: o.hint || "", "data-foot": o.more || o.label === "잘 있어요" || o.label === "처음으로" ? "1" : null, "data-grp": o.grp || null, onclick: () => { session.mark = session.lines.length; session.pg = 0; o.go(); if (session && (session.stay || session.make || session.win)) return endSession(); if (session && session.slept) { session = null; renderTalk(); onNewDay(); renderAll(); return; } renderTalk(); renderHud(); renderHotbar(true); renderQuests(); } },
       h("b", null, o.label === "처음으로" ? "‹ 처음으로" : o.label)));
   talkBox(x.name, `${A.RACES[x.race].name} ${A.careerName ? A.careerName(W, x) : W.jobName(x)}${tag ? " · " + tag : ""}`, portraitCanvas(x, 96), l.who === "sys" ? h("i", null, l.text) : l.text, more, opts, null, endSession);
+  if (l.who === "sys") box.firstChild.classList.add("tells");   /* 해설: 얼굴과 이름을 거둔다 */
 }
 /** 지금 보여 줄 말들: 마지막으로 고른 뒤에 나온 말(내 말 되풀이는 뺀다). 한 쪽에 한 마디 */
-function talkPages() { const L = session.lines.slice(session.mark || 0).filter((l) => l.who !== "me"); return (L.length ? L : session.lines.filter((l) => l.who !== "me").slice(-1)).flatMap((l) => sayChunks(l.text).map((t) => ({ ...l, text: t }))); }
+function talkPages() { const L = session.lines.slice(session.mark || 0).filter((l) => l.who !== "me"); const cut = (l) => sayChunks(l.text).map((t) => ({ ...l, text: t })); return L.length ? L.flatMap(cut) : session.lines.filter((l) => l.who !== "me").slice(-1).flatMap((l) => cut(l).slice(-1)); }   /* 새 말이 없으면 마지막 말의 끝 토막만 남긴다 */
 /** 긴 말은 한 쪽에 두 문장(60자)까지 나눠 넘긴다: 한 번에 글이 너무 많이 나오지 않게 */
 function sayChunks(t) {
   if (typeof t !== "string" || t.length <= 60) return [t];
@@ -1255,6 +1256,7 @@ function renderMenu() {
     const verbs = G.buildingMenu(W, pl).filter((v) => !(pl.kind === "market" && /^(buy|sell|soldout):/.test(v.id)));   /* 시장 사고팔기는 '물건 보기' 수첩에서 (9-5) */
     opts = verbs.map((v, i) => h("button", { class: "opt", type: "button", title: v.hint || "", disabled: !v.ok, onclick: () => {
       if (/^(job|pioneer):/.test(v.id) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `직업을 바꾼다: ${v.label}. 한 번 더 누르면 바뀐다.`; renderMenu(); return; }   /* 결과 글을 넘기려고 1을 누르다 직업이 바뀌던 것 */
+      if (v.id === "debt:borrow" && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `${v.label}. 이자가 붙고, 네 계절 뒤에 갚는다. 한 번 더 누르면 빌린다.`; renderMenu(); return; }
       if (/^side:/.test(v.id) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `${v.label}. 한 번 더 누르면 정해진다.`; renderMenu(); return; }
       if (/^sleep:/.test(v.id) && (W.clock < 720 || apptToday()) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `${apptToday() || "아직 낮이다."} 한 번 더 누르면 내일 아침까지 잔다.`; renderMenu(); return; }
       bmenu.confirm = null;
@@ -1425,10 +1427,10 @@ function greetTick() {   /* 곁을 지나는 주민이 하루 한 번 인사한�
   if (!playing() || busy() || !W.ppos || (G.fight && !G.fight.done) || (Play.now && Play.now.X) || --greetCd > 0) return;   /* 손을 쓰는 동안에는 말풍선이 게이지를 가린다 */
   const p = W.player, hr = 6 + W.clock / 60, wet = /비|눈|폭풍/.test((W.weather || {}).kind || "");
   for (const [id, k] of G.walkers) {
-    const n = W.npcs[id]; if (!n || !n.alive || n === p || k.inside || A.asleep(W, n) || k.chase || k.come || k.fight || k.exit || k.flee > 0 || W.war.storm || k.sayT > 0 || greeted.get(id) === W.day) continue;
+    const n = W.npcs[id]; if (!n || !n.alive || n === p || k.inside || A.asleep(W, n) || k.chase || k.come || k.fight || k.exit || k.flee > 0 || W.war.storm || k.sayT > 0 || greeted.get(id) === W.day || (G.ext(W).hi || {})[id] === W.day) continue;
     if (Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y) > 2.2 || Math.random() > 0.35) continue;
     const t = A.opinion(n, p.id); greeted.set(id, W.day); if (t <= -20) continue;
-    const pool = (W.towns[k.town] || {}).ruin ? ["무사했군요", "다시 지어야죠", t >= 20 ? "살아 있어서 다행이에요" : "다들 고생이 많아요"] : t >= 20 ? ["또 만났네요!", `${p.name} 씨, 안녕하세요!`] : [hr >= 28 ? "일찍 나왔네요" : hr >= 22 ? "밤길 조심해요" : hr < 11 ? "좋은 아침이에요" : hr < 17 ? "안녕하세요" : "좋은 저녁이에요", hr >= 22 ? "늦게까지 다니네요" : wet ? "날이 궂네요" : "날이 좋네요"];
+    const pool = (W.towns[k.town] || {}).ruin ? ["무사했군요", "다시 지어야죠", t >= 20 ? "살아 있어서 다행이에요" : "다들 고생이 많아요"] : t >= 20 ? ["오늘도 나왔네요!", `${p.name} 씨, 안녕하세요!`] : [hr >= 28 ? "일찍 나왔네요" : hr >= 22 ? "밤길 조심해요" : hr < 11 ? "좋은 아침이에요" : hr < 17 ? "안녕하세요" : "좋은 저녁이에요", hr >= 22 ? "늦게까지 다니네요" : wet ? "날이 궂네요" : "날이 좋네요"];
     k.say = pool[Math.floor(Math.random() * pool.length)]; k.sayT = 2.5; greetCd = 4; return;
   }
 }
@@ -1804,7 +1806,7 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
         h("div", { class: "bioline" }, `${A.RACES[p.race].name} · ${A.age(p)}세 · ${p.home ? `${W.towns[p.home].name} 거주` : "집 없음"}`),
         p.origin ? h("div", { class: "bioline" }, ((p.origin === "after" ? p.after : S.ORIGINS.find((x) => x.id === p.origin)) || {}).name) : null,
         h("div", { class: "idnums" }, h("span", null, icI("coin"), `${Math.floor(p.gold)}닢`)),
-        (() => { const L = A.leaseOf && A.leaseOf(W, p); return L ? h("div", { class: "bioline" }, L.lessor === null ? `소유 ${A.LEASE_NAME[L.kind]}` : `임차 ${A.LEASE_NAME[L.kind]} · 임대료 ${L.rent}닢 · 다음 납부 ${L.due}일`) : null; })(),
+        (() => { const L = A.leaseOf && A.leaseOf(W, p); return L ? h("div", { class: "bioline" }, L.lessor === null ? `소유 ${A.LEASE_NAME[L.kind]}` : `임차 ${A.LEASE_NAME[L.kind]} · 임대료 ${L.rent}닢 · 다음 납부 ${W.date(L.due)}`) : null; })(),
         (() => { const R = A.landsOf ? A.landsOf(W, p).filter((a) => typeof a.lessor === "number") : []; return R.length ? h("div", { class: "bioline" }, `임대 중인 ${A.LEASE_NAME[R[0].kind]} · 계절마다 ${R.reduce((t, a) => t + a.rent, 0)}닢`) : null; })(),
         (() => { const H = A.hireOfHand && A.hireOfHand(W, p.id), M = A.hiresOf ? A.hiresOf(W, p.id) : [];   /* 고용 (지시서 016) */
           if (H) { const b = W.npcs[H.boss], a = W.assets[H.asset]; return h("div", { class: "bioline" }, `${b ? b.name : "주인"}네 ${a ? A.LEASE_NAME[a.kind] : "일터"} 일꾼 · 일당 ${H.wage}닢`); }
@@ -1824,8 +1826,8 @@ function winInfo() {   /* 왼쪽 쪽: 신분증(얼굴·이름·칭호·겨레·
     ...(() => { const Ds = A.debtsOf ? A.debtsOf(W, p) : [], Ls = A.lentBy ? A.lentBy(W, p) : [];   /* 빚과 빌려준 돈은 개요가 아니라 여기에 한 곳씩 (여러 곳일 수 있다) */
       if (!Ds.length && !Ls.length) return [];
       return [h("h3", null, "빚"),
-        ...Ds.map((d) => h("div", { class: "bioline" }, `${A.fromName(W, d)} ${d.left}닢 · 상환일 ${d.due}일${d.late ? ` · ${d.late}계절 연체` : ""}`)),
-        ...Ls.map((d) => h("div", { class: "bioline faint" }, `${(W.npcs[d.to] || {}).name || "누군가"}에게 빌려준 돈 ${d.left}닢 · ${d.due}일`))]; })(),
+        ...Ds.map((d) => h("div", { class: "bioline" }, `${A.fromName(W, d)} ${d.left}닢 · 상환일 ${W.date(d.due)}${d.late ? ` · ${d.late}계절 연체` : ""}`)),
+        ...Ls.map((d) => h("div", { class: "bioline faint" }, `${(W.npcs[d.to] || {}).name || "누군가"}에게 빌려준 돈 ${d.left}닢 · ${W.date(d.due)}`))]; })(),
     p.goal ? [h("h3", null, "목표"), h("p", { class: "bioline", style: "color:var(--red)" }, `${W.npcs[p.goal.target].name}에게 복수하기`)] : null];
   const seg = (v, col) => { const n = Math.round(Math.max(0, Math.min(1, (v + 1) / 2)) * 10); return h("span", { class: "segs" }, [...Array(10)].map((_, i) => h("i", { style: i < n ? `background:${col}` : "" }))); };
   const mm = G.myMagic(W), EL = window.MAGIC_EL || {};
@@ -2051,7 +2053,8 @@ function winMarket() {
   const right = [pghead("　"), h("div", { class: "mdetail" }, ...bigItem(g.id, it.name, ""),
     h("div", { class: "mdescs" }, ...G.itemDesc(W, g.id).map((x) => h("p", { class: "mdesc" }, x))),
     h("p", { class: "mprice" }, h("b", null, coin(g.price)), " ", trend, sell ? `  보유 ${g.n}개` : Number.isFinite(g.stock) ? `  재고 ${g.stock}` : ""),
-    h("p", { class: "faint mwho" }, `판매자: ${G.sellersOf(W, g.id).join(" · ") || "-"}`),
+    sell ? null : h("p", { class: "faint mwho" }, `판매자: ${G.sellersOf(W, g.id).join(" · ") || "-"}`),
+    !sell && g.stock > 0 && p.gold < g.price ? h("p", { class: "faint" }, `금화가 ${Math.ceil(g.price - p.gold)}닢 모자란다.`) : null,
     h("div", { class: "mqty" }, h("button", { class: "wbtn", type: "button", "aria-label": "1개 줄이기", onclick: () => setQ(mkQty - 1) }, "−"), inp, h("button", { class: "wbtn", type: "button", "aria-label": "1개 늘리기", onclick: () => setQ(mkQty + 1) }, "+"), go))];
   return [spread(left, right, "marketwin")];
 }
@@ -2153,10 +2156,10 @@ function winNews() {   /* 대기 중인 요청: 왼쪽 쪽 목록, 오른쪽 쪽
   const eps = W.episodes.filter((e) => !e.block);
   if (!eps.some((x) => x.id === epSel)) epSel = eps[0] ? eps[0].id : null;
   const left = [pghead("대기 중인 요청"), eps.length ? h("div", { class: "plist" }, eps.map((ep) => pickRow(epSel === ep.id, () => { epSel = ep.id; renderWin(); }, [h("span", { class: "mark new" }, "!"), h("span", { class: "pnm" }, h("b", null, ep.title), h("span", { class: "faint" }, `${W.date(ep.day)} ${ep.t}`))])))
-    : h("p", { class: "faint" }, "대기 중인 요청이 없다."), h("p", { class: "faint" }, "3일 안에 답하지 않으면 만료된다.")];
-  const ep = eps.find((x) => x.id === epSel);
+    : h("p", { class: "faint" }, "대기 중인 요청이 없다."), ];
+  const ep = eps.find((x) => x.id === epSel), rest = ep ? ep.expires - W.day : 0;
   if (!ep) return [spread(left, [pghead("　")])];
-  const right = [pghead(ep.title), h("p", { class: "story" }, ep.text),
+  const right = [pghead(ep.title), h("p", { class: "story" }, ep.text), h("p", { class: "faint" }, rest > 0 ? `${W.date(ep.expires)}까지 답할 수 있다.` : "오늘까지 답할 수 있다."),
     h("div", { class: "choices" }, ep.choices.map((c) => h("button", { class: "wbtn", type: "button", title: c.hint || "", onclick: () => { const r = S.resolve(W, ep.id, c.id); if (r) toast(r); renderWin(); } }, c.label)))];
   return [spread(left, right)];
 }
@@ -2189,8 +2192,8 @@ function winPaper() {   /* 신문: 왼쪽 쪽 날짜별 목록(새 것 점), 오
   for (const e of items.slice(1)) (bySec[S.paperSection(e.kind)] = bySec[S.paperSection(e.kind)] || []).push(e);
   const tn = (e) => (e.town && W.towns[e.town] ? `[${W.towns[e.town].name}] ` : "");
   const right = [h("article", { class: "paper" },
-    h("div", { class: "mast" }, h("h2", null, "탄드렐 조간"), pp.special ? h("div", { class: "special" }, pp.special) : null, h("div", null, h("span", null, W.date(pp.day)), h("span", null, `${pp.season}호`), h("span", null, pp.active ? `${pp.lord}의 군대와 대치 · 전선 ${pp.front}` : "평화"))),
-    top ? [h("div", { class: "sec" }, S.paperSection(top.kind)), h("h4", null, tn(top) + top.text)] : h("p", null, "간밤에 탄드렐은 조용했다."),
+    h("div", { class: "mast" }, h("h2", null, "탄드렐 조간"), pp.special ? h("div", { class: "special" }, pp.special) : null, h("div", null, h("span", null, W.date(pp.day)), h("span", null, `${pp.season}호`), pp.active ? h("span", null, `${pp.lord}의 군대와 대치 · 전선 ${pp.front}`) : null)),
+    top ? [h("div", { class: "sec" }, S.paperSection(top.kind)), h("h4", null, tn(top) + top.text)] : (pp.local || []).length ? null : h("p", null, "간밤에 탄드렐은 조용했다."),
     Object.entries(bySec).map(([sec, es]) => [h("div", { class: "sec" }, sec), h("ul", null, es.map((e) => h("li", null, tn(e) + e.text)))]),
     (pp.local || []).length ? [h("div", { class: "sec" }, "우리 동네 단신"), h("ul", null, pp.local.map((id) => W.events[id]).filter(Boolean).map((e) => h("li", null, tn(e) + e.text)))] : null,
     (pp.follow || []).length || (pp.diary || []).length ? [h("div", { class: "sec" }, "관심 인물 소식"), h("ul", null, (pp.follow || []).map((id) => W.events[id]).filter(Boolean).map((e) => h("li", null, h("b", null, e.text))), (pp.diary || []).map((d) => h("li", null, d.text)))] : null)];
@@ -2353,7 +2356,7 @@ function winPeople() {   /* 왼쪽 쪽: 보기 탭 + 찾기 + 얼굴·이름·�
 }
 /** 곳간을 말 세 단계로: 한 사람당 비축이 겨울 날 만큼(40일치)이면 가득, 15일치면 보통, 그보다 적으면 부족 (engine.js FOOD.winter·keep) */
 const storeWord = (t, pop) => { const d = (t.store || 0) / Math.max(1, pop); return d >= 40 ? ["가득", "good"] : d >= 15 ? ["보통", "mid"] : ["부족", "bad"]; };
-const MOOD = (t, price) => (t.fallen ? ["함락", "bad"] : price >= 4 ? ["기근", "bad"] : t.worry ? ["식량 불안", "mid"] : price >= 2 ? ["식량 부족", "mid"] : ["풍족", "good"]);
+const MOOD = (t, price) => (t.fallen ? ["함락", "bad"] : price >= 4 ? ["기근", "bad"] : t.worry ? ["식량 불안", "mid"] : price >= 2 ? ["식량 부족", "mid"] : Object.entries(t.stock || {}).reduce((a, [id, k]) => a + (G.ITEMS[id] && G.ITEMS[id].food && !G.ITEMS[id].raw ? k : 0), 0) < 5 ? ["음식 부족", "mid"] : ["풍족", "good"]);
 const TRAIT_WORDS = [["kindness", 0.68, "다정함"], ["kindness", -0.25, "냉정함"], ["greed", 0.68, "계산적"], ["bravery", 0.72, "용감함"], ["bravery", -0.3, "소심함"], ["ambition", 0.72, "야심가"], ["ambition", -0.2, "소박함"]];
 function traitWords(n) { return TRAIT_WORDS.filter(([k, v]) => (v > 0 ? n.traits[k] >= v : n.traits[k] <= -v)).map(([, , l]) => l); }
 function meter(v, col) { return h("span", { class: "meter" }, h("span", { style: `width:${Math.round(v * 100)}%;background:${col || "var(--gold)"}` })); }
@@ -2671,7 +2674,7 @@ const RACE_WORD = (r) => [r.lifespan ? `수명 ${r.lifespan[0]}~${r.lifespan[1]}
 let mirTab = "머리";
 const nickName = () => {   /* 꾸밈말 + 이름말 + 두 자리 수, 이 세계에 없는 이름 */
   const N = A.CONTENT.nick, used = new Set((W ? W.npcs : []).map((n) => n.name));
-  for (let i = 0; i < 30; i++) { const nm = pick1(N.a) + pick1(N.b) + String(Math.floor(Math.random() * 100)).padStart(2, "0"); if (nm.length <= 10 && !used.has(nm)) return nm; }
+  for (let i = 0; i < 30; i++) { const nm = pick1(N.a) + pick1(N.b); if (nm.length <= 10 && !used.has(nm)) return nm; }
   return pick1(N.b) + String(Math.floor(Math.random() * 100));
 };
 const lookSig = (L) => { const t = JSON.stringify(L, (k, v) => (k === "sig" ? undefined : v)); let x = 7; for (let i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return "m" + (x >>> 0).toString(36); };
