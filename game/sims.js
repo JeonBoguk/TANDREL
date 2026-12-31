@@ -115,7 +115,7 @@
     const key = name + (re ? JSON.stringify(re) : "");
     if (bcache[key]) return bcache[key];
     const rows = BIT[name], c = document.createElement("canvas"); c.width = Math.max(...rows.map((r) => r.length)); c.height = rows.length;
-    const x = c.getContext("2d"); rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== " ") { x.fillStyle = (re && re[ch]) || COL[ch] || WHITE; x.fillRect(i, j, 1, 1); } }));
+    const x = c.getContext("2d"), full = (i, j) => rows[j] && rows[j][i] && rows[j][i] !== " "; rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== " ") { x.fillStyle = (re && re[ch]) || (ch === "#" ? (!full(i, j - 1) || !full(i - 1, j) ? "#d8c49c" : !full(i, j + 1) || !full(i + 1, j) ? "#6e563c" : "#a88c66") : COL[ch]) || WHITE; x.fillRect(i, j, 1, 1); } }));   /* 일자리도 게임 그림처럼 세 톤: 빛은 왼쪽 위 */
     return (bcache[key] = c);
   }
   const bw = (n) => bsprite(n).width, bh = (n) => BIT[n].length;

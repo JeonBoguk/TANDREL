@@ -3615,6 +3615,7 @@
   /** 화면에서는 대화를 마치고 그 자리에서 마주 서서 보내고, 시험 · 자동 진행은 한 번에 지난다. T = { mins, act, mateAct, on(a, b), end(f), after(f) } */
   function together(w, s, T) {
     const n = s.nid, S = { e: Math.round(T.mins / 15), f: 0, ...T, ...(s.live ? G.faceSpot(w, n, (T.act || {}).task ? 1.5 : 1.1) : {}), mate: n, on(a, b) { if (opinion(w.player, n) > -20) A.lift(w.player, 0.1 * T.mins / 60 * (b - a)); if (T.on) T.on(a, b); } };
+    if (w.ppos && G.MAP.getT(Math.floor(w.ppos.x), Math.floor(w.ppos.y)) === G.T.PAVE) for (const q of ["act", "mateAct"]) if (S[q] && S[q].task && S[q].task[0] === "till") S[q] = "talk";   /* 돌바닥에서 괭이질하지 않는다 */
     if (s.live) { s.stay = S; s.over = true; return; }
     if (T.pay) T.pay(); if (T.on) T.on(0, 1); s.mins += T.mins; const t = T.end && T.end(1); if (t) s.say("sys", t); if (T.after) T.after(1); toMenu(w, s);
   }
@@ -3622,7 +3623,7 @@
   const chat = (s, text) => { if (s.live) G.say(s.nid, text, 4); else s.say("npc", text); };
   /** 기술마다 손에 드는 것과 몸짓 */
   const SKILL_ACT = { nature: ["till", "hoe"], craft: ["ham", "hammer"], heat: ["stir", "ladle"], knowledge: ["read", "book"], language: ["read", "book"] };
-  const skillAct = (k) => { const m = (A.KNOW(k).domain || []).map((d) => SKILL_ACT[d]).find(Boolean); return m ? { task: m } : "talk"; };
+  const skillAct = (k) => { if (k === "baking" || k === "cooking") return { task: SKILL_ACT.heat };   /* 반죽과 냄비지 망치가 아니다 */ const m = (A.KNOW(k).domain || []).map((d) => SKILL_ACT[d]).find(Boolean); return m ? { task: m } : "talk"; };
   /** 배우다 만 몫(0~1): 다음에 이어서 배운다 */
   const studied = (w) => { const e = EX(w); return (e.study = e.study || {}); };
   function learnMenu(w, s, list) {

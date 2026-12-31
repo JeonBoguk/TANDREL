@@ -1142,7 +1142,7 @@
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const o = G.objAt(w, x, y);
         if (PY && MAP.obj[MAP.I(x, y)] === O.MOUND && PY.dugAt(w, MAP.I(x, y))) items.push({ d: y + 0.3, f: () => PY.drawFind(this, b, w, MAP.I(x, y), false) });   /* 파는 중이거나 파고 난 흙더미 */
-        else if (o && !(o === O.DECOR && room && x >= room.x - 1 && x <= room.x + room.w && y >= room.y - 1 && y <= room.y + room.h)) { const veil = hid && (o === O.OAK || o === O.PINE || o === O.APPLE) && y + 0.9 > w.ppos.y && y - w.ppos.y < 2.2 && Math.abs(x + 0.5 - w.ppos.x) < 1.4; items.push({ d: y + 0.9, f: veil ? () => { b.globalAlpha = 0.4; this.object(b, w, x, y, o, pal); b.globalAlpha = 1; } : () => this.object(b, w, x, y, o, pal) }); }   /* 방 안에서는 그 건물 곁 살림을 그리지 않는다 (벽에 겹친다) */
+        else if (o && !(room && o !== O.FENCE && x >= room.x - 1 && x <= room.x + room.w && y >= room.y - 1 && y <= room.y + room.h - 1)) { const veil = (room && o !== O.FENCE && x >= room.x - 1 && x <= room.x + room.w && y >= room.y + room.h && y <= room.y + room.h + 2) || hid && (o === O.OAK || o === O.PINE || o === O.APPLE) && y + 0.9 > w.ppos.y && y - w.ppos.y < 2.2 && Math.abs(x + 0.5 - w.ppos.x) < 1.4; items.push({ d: y + 0.9, f: veil ? () => { b.globalAlpha = 0.4; this.object(b, w, x, y, o, pal); b.globalAlpha = 1; } : () => this.object(b, w, x, y, o, pal) }); }   /* 방 안에서는 그 건물 곁 살림을 그리지 않는다 (벽에 겹친다) */
       }
       for (const s of MAP.sites || []) if (s.x > x0 - 12 && s.x < x1 + 12 && s.y > y0 - 8 && s.y < y1 + 12) for (const q of s.parts) items.push({ d: q.y + 0.9, f: () => this.relic(b, q) });   /* 옛 유적의 기둥 · 담 · 석상 */
       if (PY) for (const s of MAP.slabs || []) if (s.x > x0 - 4 && s.x < x1 + 3 && s.y > y0 - 2 && s.y < y1 + 3) items.push({ d: s.y + 0.3, f: () => PY.drawFind(this, b, w, s.i, true) });
@@ -1410,7 +1410,7 @@
       // 건물 안에 있으면 바깥을 어둡게
       if (inBd) {
         const [sx, sy] = this.toBuf(inBd.x, inBd.y), Wd = inBd.w * TS, Hd = inBd.h * TS, top = sy - 10;
-        b.fillStyle = "rgba(8,10,24,0.58)";
+        b.fillStyle = `rgba(8,10,24,${(0.58 - Math.min(0.4, (this.dk || 0) * 0.7)).toFixed(2)})`;   /* 밤에는 밤 어둠이 따로 덮는다 */
         b.fillRect(0, 0, W, Math.max(0, top)); b.fillRect(0, sy + Hd + 2, W, H); b.fillRect(0, top, Math.max(0, sx - 2), Hd + 12); b.fillRect(sx + Wd + 2, top, W, Hd + 12);
       }
       // 목표 타일 표시
@@ -1433,7 +1433,7 @@
       const DBG = root.FXDEBUG || null;
       if (DBG && DBG.grab === true) DBG.grab = w;   // 콘솔 전용: FXDEBUG = { grab: true } 로 지금 세계를 받아 본다   // 콘솔에서 window.FXDEBUG = { h: 21, wk: "비" } 로 그림만 시간·날씨를 바꿔 본다 (저장·진행엔 영향 없음)
       const h = DBG && DBG.h !== undefined ? DBG.h : 6 + w.clock / 60, FX = root.PFX, RW = W * RES, RH = H * RES, ox = this.cam.x * TS * RES, oy = this.cam.y * TS * RES;
-      const dark = h < 18 ? 0 : h < 20 ? (h - 18) * 0.16 : h < 24 ? 0.32 + (h - 20) * 0.07 : h < 28 ? 0.6 : h < 30 ? 0.6 - (h - 28) * 0.25 : 0.1;
+      const dark = h < 18 ? 0 : h < 20 ? (h - 18) * 0.16 : h < 24 ? 0.32 + (h - 20) * 0.07 : h < 28 ? 0.6 : h < 30 ? 0.6 - (h - 28) * 0.25 : 0.1; this.dk = dark;
       const wk = DBG && DBG.wk ? DBG.wk : (w.weather || {}).kind, indoors = state.showPlayer && G.insideBuilding(w), out = !indoors;
       b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
       // 노을·새벽 빛깔
@@ -2620,6 +2620,7 @@
     const pal = SEASON[season];
     return { [T.GRASS]: pal.g[0], [T.FLOOR]: "#3f7f3c", [T.DIRT]: "#c9a067", [T.GRAVEL]: "#b8a684", [T.SAND]: "#e8d49a", [T.WATER]: "#3f8fd2", [T.DEEP]: "#2a6cb0", [T.CLIFF]: "#8a7150", [T.PAVE]: "#cfc6b4", [T.FIELD]: "#8a5f36", [T.WASTE]: "#8a6b5c", [T.BRIDGE]: "#a87a4c" }[t];
   };
+  const MAPGRASS = { 봄: "#8fae62", 여름: "#7fa057" };   /* 지도의 풀밭: 화면의 풀빛은 넓게 칠하면 형광으로 보인다 */
   const baseCache = {};
   function baseMap(w) {
     const key = w.season + (MAP.ver || 0);
@@ -2627,7 +2628,7 @@
     const c = document.createElement("canvas"); c.width = MW; c.height = MH;
     const x = c.getContext("2d"), img = x.createImageData(MW, MH);
     for (let i = 0; i < MW * MH; i++) {
-      let col = TILE_COL(MAP.tile[i], w.season);
+      let col = (MAP.tile[i] === T.GRASS && MAPGRASS[w.season]) || TILE_COL(MAP.tile[i], w.season);
       const o = MAP.obj[i];
       if (MAP.block && MAP.block[i] && MAP.tile[i] === T.PAVE) col = "#ded6c6"; else if (MAP.yard && MAP.yard[i]) col = MAP.yard[i] > 1 ? "#6f9a48" : "#b9ae9b";   /* 블록 길 · 화단 · 돌마당 */
       if (o === O.OAK || o === O.PINE || o === O.APPLE) col = "#2f6b34";
@@ -2639,7 +2640,7 @@
     return (baseCache[key] = c);
   }
   /** 지도를 그린다. full이면 전체, 아니면 플레이어 주변을 확대. marks = [{x,y,color,label}] */
-  function drawMap(canvas, w, { full, marks = [], scale = 2 } = {}) {
+  function drawMap(canvas, w, { full, marks = [], scale = 2, zoom = 1, at = null } = {}) {
     const ctx = canvas.getContext("2d"), dpr = window.devicePixelRatio || 1;
     const r = canvas.getBoundingClientRect();
     canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
@@ -2647,15 +2648,16 @@
     ctx.imageSmoothingEnabled = false;
     const base = baseMap(w);
     let ox, oy, s;
-    if (full) { s = Math.min(r.width / MW, r.height / MH); ox = (r.width - MW * s) / 2; oy = (r.height - MH * s) / 2; }
+    if (full) { s = Math.min(r.width / MW, r.height / MH) * zoom; const c = at || w.ppos || { x: MW / 2, y: MH / 2 }, fit = (v, len, all) => (all <= len ? (len - all) / 2 : Math.max(len - all, Math.min(0, len / 2 - v * s))); ox = fit(c.x, r.width, MW * s); oy = fit(c.y, r.height, MH * s); }
     else { s = scale; const c = w.ppos || { x: 76, y: 62 }; ox = r.width / 2 - c.x * s; oy = r.height / 2 - c.y * s; }
-    ctx.fillStyle = "#2a6cb0"; ctx.fillRect(0, 0, r.width, r.height);
+    ctx.fillStyle = full ? "#e0d0a8" : "#2a6cb0"; ctx.fillRect(0, 0, r.width, r.height);
     ctx.drawImage(base, ox, oy, MW * s, MH * s);
     const pt = (x, y) => [ox + x * s, oy + y * s];
     if (G.REALM && G.REALM.y1 > 0) {   /* 마계: 가 본 곳만 (2칸 덩어리) */
       for (let y = 0; y <= G.REALM.y1 + 1; y += 2) for (let x = Math.floor((G.REALM.gx - 48) / 2) * 2; x <= G.REALM.gx + 48; x += 2) {
         if (!G.inRealm(x + 1, y + 1) || G.realmSeen(w, x + 1, y + 1)) continue; const [a, c] = pt(x, y); ctx.fillStyle = "#2b2329"; ctx.fillRect(a, c, 2 * s + 0.5, 2 * s + 0.5);
       }
+      if (full) { const [q, z] = pt(G.REALM.gx, Math.max(6, G.REALM.y1 * 0.35)); ctx.font = "700 12px Galmuri11, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(10,6,12,0.9)"; ctx.strokeText("마계", q, z); ctx.fillStyle = "#d8b8e0"; ctx.fillText("마계", q, z); }
       const ch = w.war && w.war.active && G.ensureChain && G.ensureChain(w);
       if (ch) for (const nd of [...ch.nodes, { ...ch.castle, kind: "castle", name: "마왕성" }]) { if (!G.realmSeen(w, nd.x, nd.y - 1)) continue; if (full && nd.name) { const [q, z] = pt(nd.x, nd.y - 1); ctx.font = "700 12px Galmuri11, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.8)"; ctx.strokeText(nd.name, q, z - 9); ctx.fillStyle = "#e8d0f0"; ctx.fillText(nd.name, q, z - 9); } const [a, c] = pt(nd.x, nd.y - 1), r = full ? 5 : 3; ctx.fillStyle = "#2a2226"; ctx.fillRect(a - r - 1, c - r - 1, r * 2 + 2, r * 2 + 2); ctx.fillStyle = nd.taken ? "#526a80" : "#8a6a94"; ctx.fillRect(a - r, c - r, r * 2, r * 2); }
     }
@@ -2677,6 +2679,8 @@
       const [sx, sy] = pt(x, y - (full ? 13 : 12));
       ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.8)"; ctx.strokeText(w.towns[id].name, sx, sy); ctx.fillStyle = w.towns[id].fallen ? "#ff9b8a" : "#fff4d6"; ctx.fillText(w.towns[id].name, sx, sy);
     }
+    const seen = []; if (full) for (const [id, [x, y]] of Object.entries(G.TOWN_POS)) { const [a, c] = pt(x, y - 13), wd = ctx.measureText(w.towns[id].name).width; seen.push([a - wd / 2, c - 12, a + wd / 2, c + 2]); }
+    const roomy = (t, x, y) => { const wd = ctx.measureText(t).width, q = [x - wd / 2, y - 12, x + wd / 2, y + 2]; if (seen.some((o) => q[0] < o[2] && q[2] > o[0] && q[1] < o[3] && q[3] > o[1])) return false; seen.push(q); return true; };
     for (const m of marks) {
       const [sx, sy] = pt(m.x, m.y);
       if (m.shape === "home") { // 내 집: 작은 집 모양 (지붕 + 벽)
@@ -2688,7 +2692,7 @@
       } else if (m.shape === "ruin") {   /* 싸운 자리: 엇갈린 칼자국 */
         for (const [col, lw] of [["#f4eedd", 4], ["#8a2f22", 2]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(sx - 4, sy - 4); ctx.lineTo(sx + 4, sy + 4); ctx.moveTo(sx + 4, sy - 4); ctx.lineTo(sx - 4, sy + 4); ctx.stroke(); }
       } else { ctx.fillStyle = m.color; ctx.beginPath(); ctx.arc(sx, sy, m.r || (full ? 4 : 2.5), 0, Math.PI * 2); ctx.fill(); }
-      if (m.label && full) { ctx.font = "700 12px Galmuri11, sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.8)"; const ly = sy - (m.shape === "post" ? 21 : 7); ctx.strokeText(m.label, sx, ly); ctx.fillStyle = "#fff"; ctx.fillText(m.label, sx, ly); }
+      if (m.label && full) { ctx.font = "700 12px Galmuri11, sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,10,0.8)"; const ly = sy - (m.shape === "post" ? 21 : 7); if (!roomy(m.label, sx, ly)) continue; ctx.strokeText(m.label, sx, ly); ctx.fillStyle = "#fff"; ctx.fillText(m.label, sx, ly); }
     }
     if (w.ppos) {
       const [sx, sy] = pt(w.ppos.x, w.ppos.y);

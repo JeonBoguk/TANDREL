@@ -872,6 +872,7 @@
     if (MAP.sig === sig) return false;
     const was = MAP.buildings; Object.assign(MAP, buildMap(defs, mods));
     MAP.sig = sig;
+    for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) { const i = MAP.I(x, y); if (MAP.obj[i] === O.FENCE && ![i - 1, i + 1, i - MW, i + MW].some((j) => MAP.obj[j] === O.FENCE || MAP.obj[j] === O.GATE)) MAP.obj[i] = O.NONE; }   /* 이어지지 않은 말뚝 한 토막은 울타리가 아니다 */
     MAP.ver = (MAP.ver || 0) + 1;
     const same = (i) => { const a = was[i]; return a && MAP.buildings.find((b) => b.kind === a.kind && b.town === a.town && b.x === a.x && b.y === a.y && b.w === a.w && b.h === a.h); };   /* 바뀌지 않은 건물 안의 사람은 있던 자리에 그대로 있다 (번호만 새로) */
     for (const [id, k] of walkers) if (k.inside && k.bd !== undefined && same(k.bd)) { k.bd = same(k.bd).id; k.goal = null; } else if (k.inside || !walkable(w, Math.floor(k.x), Math.floor(k.y))) walkers.delete(id); else { k.goal = null; k.path = []; }   /* 밖에 있던 사람은 그 자리에서 가던 길을 다시 찾는다 */
@@ -3903,6 +3904,12 @@
         }
       }
     }
+    for (let i = 0; i < animals.length; i++) for (let j = i + 1; j < animals.length; j++) {   /* 가축끼리 한 덩어리로 뭉치지 않게: 서로 천천히 비켜난다 */
+      const a = animals[i], b = animals[j]; if (!a.pen || a.pen !== b.pen || a.out || b.out || a.lead || b.lead || a.carry || b.carry || a.flock || b.flock) continue;
+      const d = dist(a.x, a.y, b.x, b.y), far = a.type === "cow" || b.type === "cow" ? 1.5 : a.type === "chicken" && b.type === "chicken" ? 0.7 : 1.1; if (d >= far) continue;
+      const g = d > 0.01 ? [(a.x - b.x) / d, (a.y - b.y) / d] : [1, 0], s = Math.min(0.5, far - d) * dt;
+      for (const [q, k] of [[a, s], [b, -s]]) { const x = q.x + g[0] * k, y = q.y + g[1] * k, P = q.pen; if (x >= P.x0 + 0.2 && x <= P.x1 + 0.8 && y >= P.y0 + 0.35 && y <= P.y1 + 0.9 && walkable(w, Math.floor(x), Math.floor(y))) { q.x = x; q.y = y; } }
+    }
   }
   /** 맨손 주먹질 (Space): 앞 칸의 야생 짐승을 약하게 친다. 마을 닭·사람은 치지 않는다(일부러 치려면 F). 짐승이 없으면 허공에 휘두를 뿐 */
   const PUNCH = 0.7;   // 토끼(2)는 세 번, 늑대(5)는 여덟 번: 맨손 사냥은 되지만 사나운 짐승은 무기가 낫다
@@ -5428,13 +5435,14 @@
   }
   /* 플레이어가 남의 일손일 때 (지시서 016): 그 일터 마을에서 그 직업 일을 하면 playerWage 대신 품삯을 받는다.
    *  품삯은 하루 한 번, 일을 마쳤다고 주인에게 말하면 주인 금화에서 받는다(wagePaid). 주인이 사흘 못 주면 끝난다. 일손이 아니거나 다른 곳 · 다른 일이면 null */
-  function handPay(w, town) {
+  function handPay(w, town, g) {
     const p = w.player, h = A.hireOfHand(w, p.id); if (!h) return null;
     const a = w.assets[h.asset], boss = w.npcs[h.boss];
     if (!a || !boss || !town || a.town !== town.id || p.job !== boss.job) return null;
     const where = `${boss.name}네 ${A.LEASE_NAME[a.kind]}`;
     if (h.paid === w.day) return { boss, text: `${where}에서 일했다.` };
-    h.paid = w.day; root.Story.owe(w, { from: boss.id, what: "오늘 일", reward: h.wage, wage: true, me: "오늘 일 끝냈어요.", see: "수고했어요." });
+    const pay = Math.max(1, Math.round(h.wage * (g ? { rough: 0.7, plain: 1, good: 1.1, master: 1.2 }[g.id] : 1)));   /* 만드는 일은 솜씨만큼 */
+    h.paid = w.day; root.Story.owe(w, { from: boss.id, what: "오늘 일", reward: pay, wage: true, me: "오늘 일 끝냈어요.", see: g && !g.at ? "수고했어요. 다음엔 조금 더 꼼꼼히 부탁해요." : pay > h.wage ? "솜씨가 좋네요. 조금 더 넣었어요." : "수고했어요." });
     return { boss, text: `${where}에서 일했다. 보수는 ${boss.name}에게 받는다.` };
   }
   /** 일을 마쳤다는 말을 듣고 주인이 하루 보수를 준다 */
@@ -6018,10 +6026,10 @@
     const mp = mixPick(wk, (added || []).map(addOf).filter((a) => !(a.id in nd) && has(w, a.id, 1))), mo = mp && mp.out;   /* 솥에 더 넣은 것 */
     if (mp) { for (const id of mp.ids) take(w, id, 1); (e.mixed = e.mixed || {})[`${wk.id}:${mp.key}`] = mo; }
     const got = [], gave = [];
-    for (const [id, n] of Object.entries(mo ? { [mo]: Object.values(wk.gives || {})[0] || 1 } : wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); gave.push([id, k]); got.push(`${g.at >= 0.7 && ITEMS[id].tool ? g.name + " " : ""}${mt ? jo(mt.word, "으로/로") + " 만든 " : ""}${ITEMS[id].name} ${k}개`);
+    for (const [id, n] of Object.entries(mo ? { [mo]: Object.values(wk.gives || {})[0] || 1 } : wk.gives || {})) { const k = Math.max(1, Math.round(n * g.mult)); give(w, id, k, wk.name, town.name); made(w, id, k); gave.push([id, k]); got.push(`${(g.at >= 0.7 || !g.at) && ITEMS[id].tool ? g.name + " " : ""}${mt ? jo(mt.word, "으로/로") + " 만든 " : ""}${ITEMS[id].name} ${k}개`);
       { const sg = A.dishDone(w, p, id, g.id, mat); if (sg) log(w, `내 ${jo(sg.dish, "이/가")} 유명해졌다. 사람들이 찾아온다.`); }   // 대표 음식
-      if ((g.at >= 0.7 || mt) && ITEMS[id].tool) for (let i = 0; i < k; i++) (e.named = e.named || []).push(mt ? { id, by: p.id, q: g.id, mat } : { id, by: p.id, q: g.id }); }   // 좋은 · 걸작 연장, 품종 재료로 만든 연장에는 내 이름이 적힌다   // 좋은 · 걸작 연장에는 내 이름이 적힌다 (3단계)
-    const nursed = !!(wk.effects && wk.effects.nurse), hp = nursed ? null : handPay(w, town);
+      if ((g.at >= 0.7 || !g.at || mt) && ITEMS[id].tool) for (let i = 0; i < k; i++) (e.named = e.named || []).push(mt ? { id, by: p.id, q: g.id, mat } : { id, by: p.id, q: g.id }); }   // 좋은 · 걸작 연장, 품종 재료로 만든 연장에는 내 이름이 적힌다 (3단계). 거친 연장도 적어 두었다가 제값을 못 받는다
+    const nursed = !!(wk.effects && wk.effects.nurse), hp = nursed ? null : handPay(w, town, A.ranked(wk) ? g : null);
     const hold = client && !nursed ? {} : null;   /* 손님 돈은 만나서 받는다 (Story.owe). 다른 마을 손님은 우리 마을 길드로 부치고, 남의 일손이면 주인 몫이다 */
     const fx0 = wk.effects ? A.applyEffects(w, p, wk, q, client, hold) : [];
     if (hold && hold.fee > 0) {
@@ -6747,11 +6755,11 @@
       const mine = Math.min(n, (e.made || {})[it] || 0); if (mine > 0) { e.tally.soldMade = (e.tally.soldMade || 0) + 1; e.made[it] -= mine; } // 받은 빵이 아니라 내가 기르거나 만든 것
       e.tally.sellGold = (e.tally.sellGold || 0) + v; if (pl.town !== p.home) e.tally.soldAway = (e.tally.soldAway || 0) + 1;
       const nm = (e.named || []).filter((x) => x.id === it).slice(0, n), extra = nm.reduce((s2, x) => s2 + Math.round(pr1 * A.nameBonus(w, x)), 0);   /* 이름 적힌 연장은 이름값만큼 더 (살 사람이 낼 수 있으면) */
-      const bonus = extra > 0 && (fromT ? town.treasury : payer ? payer.gold : O.gold) >= extra ? extra : 0;
+      const bonus = extra < 0 ? Math.max(extra, 1 - v) : extra > 0 && (fromT ? town.treasury : payer ? payer.gold : O.gold) >= extra ? extra : 0;
       if (bonus) { if (fromT) town.treasury -= bonus; else if (payer) payer.gold -= bonus; else O.gold -= bonus; }
       e.named = (e.named || []).filter((x) => !nm.includes(x));
       take(w, it, n); p.gold += v + bonus; A.stockAdd(town, it, n); (town.named = town.named || []).push(...nm);
-      text = `${ITEMS[it].name} ${n}개를 팔아 금화 ${v + bonus}닢을 받았다.${bonus ? ` 좋은 물건 ${nm.length}개는 이름값으로 ${bonus}닢을 더 받았다.` : ""}`;
+      text = `${ITEMS[it].name} ${n}개를 팔아 금화 ${v + bonus}닢을 받았다.${bonus < 0 ? ` 거칠게 만든 물건이라 ${-bonus}닢을 덜 받았다.` : bonus ? ` 좋은 물건 ${nm.length}개는 이름값으로 ${bonus}닢을 더 받았다.` : ""}`;
       return finish(w, text, 0, 0);
     } else if (/^gear:(make|deliver):/.test(id)) {
       const J = makeJob(w, id); if (!halfOf(w, J.key)) for (const [k, n] of Object.entries(J.needs)) take(w, k, n);
@@ -7062,7 +7070,7 @@
     makeJob, makeEnd, makeNow, lordHere, halfOf, take, benchAt, benchDone,
     ruined, wrecked, scorched, burntTown, heldTown, fires, fireGrow, fireAt, mending, burnOf, ruinFx, ruinList, shutWhy, garrison, garrisonCheck, BURN, warPosts, postGuards, armySpot, spotName, MAP, T, O, MW, MH, TOWN_POS, FRONT, REALM, rebuildMap, plotAt, styleOf, crossOK, unstick, inviteAt, seeOut, breakinAt, residentsOf, canExpand, houseExpandOptions, applyHouseWork, houseOfNpc, practice, startBuildWork, siteOf, siteAt, siteHaul, siteBuild, siteRate, siteKeyOf, siteTurn, siteHour, buildSites, syncSites, siteCrew, startFix, spend, renoOptions, orderReno, renoDawn, renoName, stationPlaces, findSite, insideBuilding, furnitureIn, entryOf, canEnter, readScroll, ITEMS, berryReady, projectiles, updateProjectiles, throwAt, recipes, craft, stationReady, nearHome, grassy, CROPS, SKILL, ANIMAL, animals, walkers,
     walkable, standOK, bodyFits, footRects, FLOORS, floorsOf, floorOf, floorName, stairsOn, stepOnStairs, ensureTowerLords, lordOfTower, towerOf, towerWorldDay, towerTiesDay, towerTie, towerTieBase, tieBandName, towerFriends, towerEls, MT, CUP, cupRound, cupOpp, cupAdvance, battleMages, PUPIL, pupilReady, sampleSpot, takeSample, pupilAct, fieldOut, lordSpot, apprenticeSpot, apprenticesOf, towerApprentices, lordLandOf, fieldTiles, townAt, placeOf, findPath, objAt, ext, has, give, take, absMin, clockText, hour, isNight,
-    setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, insideOf, whoIsHome, spend, sleep, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
+    setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, insideOf, whoIsHome, spend, sleep, nap, napTo, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     beckon, handGiven, rollLoot, findAt, updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, wagePaid, wearOrder, gearBought, startFor, boxAt, tillAt, tillPlaces, takeBox, takeTill, hireDawn, myShopHere, myShopDay,
     buildingMenu, srcKnown, seeSrc, workCond, doBuilding, stayOn, stayEnd, stayAll, faceSpot, seatOf, takeSeat, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
     fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateAjar, penPass, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, rankDone, lvCheck, shake: 0, meFlash: 0, popups: [], worldFx: [],

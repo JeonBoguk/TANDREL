@@ -1012,7 +1012,7 @@
     tick(w, ws, dt) {
       const h = ws.h, me = w.ppos, k = who(h.who), n = w.npcs[h.who]; if (!me || !k || !n.alive || n.jail > 0) { over(w, 0.3); return; } const d = dist(k.x, k.y, me.x, me.y);
       if (h.st === "trail") {
-        h.pts.forEach(([x, y], i) => { if (i >= h.got && i < h.got + 6 && dist(x, y, me.x, me.y) < 3) h.got = i + 1; }); G.beckon(w, h.who, ...h.den, "down");
+        h.pts.forEach(([x, y], i) => { if (i >= h.got && i < h.got + 6 && dist(x, y, me.x, me.y) < 3) h.got = i + 1; }); G.beckon(w, h.who, ...h.den, "down", 5.2);   /* 뒤쫓는 사람보다 먼저 숨을 데에 닿는다 */
         if (d < 3.7 && !k.inside && !G.insideBuilding(w)) { h.st = "run"; h.t = 0; snd("leap"); cry(w, h.who, ["앗!", "경비병이다!", "이런!"][hash(w, h.who, 1) % 3], 1.6); } return;
       }
       h.t += dt; if (!h.to || dist(k.x, k.y, h.to[0] + 0.5, h.to[1] + 0.5) < 1.3 || (h.still = Math.hypot(k.x - (h.lx ?? 0), k.y - (h.ly ?? 0)) < dt ? (h.still || 0) + dt : 0) > 0.4) { h.to = bolt(w, k); h.still = 0; } h.lx = k.x; h.ly = k.y;

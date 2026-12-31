@@ -1074,6 +1074,21 @@ function walkRows(id, pt) {
 /* 뒷모습 옷은 거의 한 색(3)으로 찍혀 있다: 왼쪽 위 어깨만 밝게 두고 등판은 제 색, 어깨뼈 아래와 허리에 주름을 넣는다. 자리는 마네킹 x 11~28, 27줄부터 */
 const BACK_FOLD = ["..23333332222221..", "..33333332222221..", ".2333333222222211.", ".2333332212222211.", "233233322122212211", "232233222122212211", "232223322222112211", "232212332221122211", "232221233211222211", "222222122112222111", "222112211122112111", "222111111111111111"];
 /* 정면 · 뒷모습 옷 그림에 남은 바지 사이 · 자락 밑의 티끌 (판 칸) */
+/* 조각에 구워진 살색을 이 사람의 피부색으로 바꾸고(어두운 피부에 밝은 점이 남던 것), 머리 조각에서 떨어져 나온 부스러기(콧등 · 목의 점)를 걷는다 */
+const HAIR_PT = new Set(["short", "bob", "long", "spiky", "curly", "bun", "pony", "braid"]), SKINNED = new WeakMap();
+const isFlesh = (r, g, b) => r >= 184 && g - b <= 58 && b * 2.4 >= r && r - g >= 40 && r - g <= 88;
+function unCrumb(rows) {
+  const seen = new Set(), parts = [], at = (x, y) => rows[y] && rows[y][x] && rows[y][x] !== ".";
+  rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { if (!at(x, y) || seen.has(y * 99 + x)) continue; const st = [[x, y]], c = []; seen.add(y * 99 + x);
+    while (st.length) { const [a, b] = st.pop(); c.push(b * 99 + a); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (at(a + i, b + j) && !seen.has((b + j) * 99 + a + i)) { seen.add((b + j) * 99 + a + i); st.push([a + i, b + j]); } }
+    parts.push(c); } });
+  const bad = new Set(parts.filter((c) => c.length <= 14).flat()); return bad.size && parts.length > 1 ? rows.map((r, y) => [...r].map((ch, x) => (bad.has(y * 99 + x) ? "." : ch)).join("")) : rows;
+}
+function skinned(pt, id, skin) {
+  let by = SKINNED.get(pt); if (!by) SKINNED.set(pt, (by = new Map())); const key = skin.join(); if (by.has(key)) return by.get(key);
+  const tone = [darken(skin[0], 0.25), skin[0], skin[1], skin[2]], pal = (pt.pal || []).map((h) => { const n = parseInt(h.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, l = r * 0.3 + g * 0.6 + b * 0.1; return isFlesh(r, g, b) ? tone[l > 205 ? 3 : l > 170 ? 2 : l > 140 ? 1 : 0] : h; });
+  const q = { ...pt, pal, rows: HAIR_PT.has(id) ? unCrumb(pt.rows) : pt.rows }; by.set(key, q); return q;
+}
 const junk = (id, view, x, y) => (view === "up" ? x > 13 && x < 28 && ((id === "shirt" && y > 38 && x < 27) || (id === "tunic" && y > 48)) : view === "down" && ((id === "tunic" && y > 48) || (id === "apron" && y > 47 && x < 16)));
 const TUNIC_SKIRT = "3332333221222122";   // 튜닉 뒷자락의 세로 주름 (마네킹 x 12~27)
 /* 밀짚모자 옆모습 그림에는 빨간 머리카락이 함께 찍혀 있다: 머리 자리는 비워 제 머리카락이 보이게 하고, 챙 밑은 짚 그늘로 */
@@ -1165,7 +1180,7 @@ function personFrameMQ(L, dir, frame, MQ, PT) {
     }
   };
   // 조각: 옆모습 걸음 프레임은 걸음 자세에 맞춰 다시 생성한 옷(right1·right3)이 있으면 그것으로
-  const pk = (id) => { const p = PT && id && PT[id]; if (!p) return null; return (fk && p.views[view + fk]) || p.views[view] || null; };   // 그 방향 그 컷에 맞춰 다시 입힌 옷(right1·downrA…)이 있으면 그것
+  const pk = (id) => { const p = PT && id && PT[id]; if (!p) return null; const q = (fk && p.views[view + fk]) || p.views[view] || null; return q && skinned(q, id, L.skin); };   // 그 방향 그 컷에 맞춰 다시 입힌 옷(right1·downrA…)이 있으면 그것
   const lay = (pt, ramp, fromY = 0, D = null, id = null) => {
     if (!pt) return;
     if (pt.erase) pt.erase.forEach((r, y) => { for (let x = 1; x <= 40 && x < r.length; x++) if (r[x] === "x") B.px[(y + PY + HOY) * BW + x - 1 + PX + HOX] = 0; });

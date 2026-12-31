@@ -5187,7 +5187,7 @@
       no = begin("patrol", "guard", 600, town); t.check(!no && G.wsNow(W).do === "visit", `순찰을 시작한다 ${no}`);
       if (!no) { for (const s of G.wsNow(W).spots.slice()) { at(s.x, s.y); G.stepWs(W); } const s = G.wsNow(W), h = e.ws && e.ws.h, k = G.walkers.get(th.id);
         if (!s || !s.play) t.note(`숨을 데가 없다: ${said}`); else { t.check(s.play === "step:chase" && h.who === th.id && h.pts.length > 8 && !G.wsTakeGame(W), `세 곳을 돌면 발자국이 이어진다 (${h.pts.length}칸, ${th.name})`); t.check(!!G.wsGoal(W), "화살표가 첫 발자국을 가리킨다");
-          walk(h.den[0] + 0.5, h.den[1] + 0.5, 4.2, () => h.st === "run"); t.check(h.st === "run" && h.got > 0, `다가가면 달아난다 (발자국 ${h.got}/${h.pts.length})`); const j0 = p.fame; let q = null, n = 0;
+          walk(h.den[0] + 0.5, h.den[1] + 0.5, 4.2, () => h.st === "run"); for (let i = 0; i < 90 && h.st !== "run"; i++) tick(1); t.check(h.st === "run" && h.got > 0, `다가가면 달아난다 (발자국 ${h.got}/${h.pts.length})`); const j0 = p.fame; let q = null, n = 0;
           for (; n < 1000 && e.ws; n++) { if (k && G.insideBuilding(W)) at(k.x, k.y); /* 봇이 벽을 질러 들어갔으면 도로 나온다 */ q = spot(); if (q && Math.hypot(q.x - W.ppos.x, q.y - W.ppos.y) < q.r) { q.run(); break; } if (k) walk(k.x, k.y, 6, () => Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y) < 1.2 || !e.ws, 0.4); }
           t.check(!e.ws && th.jail > 0 && p.fame >= j0 + 2, `뒤쫓아 붙잡으면 제 발로 감옥에 간다 (${h.t.toFixed(1)}초, ${th.name} ${th.jail}일)`); } }
       // 놓치면 순찰만 끝난다
@@ -6339,7 +6339,7 @@
       const say = () => W.todayLog[W.todayLog.length - 1].text, sum = (...L) => p.gold + (T.treasury || 0) + L.reduce((a, n) => a + (n.gold || 0), 0);
       // 주점: 앉아서 마시고, 낸 돈은 요리사에게 간다
       const grown = t.npcs((n) => A.isAdult(n)), cook = grown.find((n) => n.job === "cook") || grown[0], L = grown.filter((n) => n !== cook && n.job !== "priest").slice(0, 3), tav = at("tavern"); cook.job = "cook"; p.gold = 60; p.energy = 80;
-      put(cook, "tavern", "work"); L.forEach((n, i) => { put(n, "tavern", i ? "meal" : "social"); n.gold = Math.min(n.gold, 30); }); T.food = 90; G.updateWalkers(W, 0.01);
+      put(cook, "tavern", "work"); cook.today = { ate: [false, false, false, false], ...(cook.today || {}), day: W.day, worked: 1 }; L.forEach((n, i) => { put(n, "tavern", i ? "meal" : "social"); n.gold = Math.min(n.gold, 30); }); T.food = 90; G.updateWalkers(W, 0.01);
       const c0 = W.clock, S = G.doBuilding(W, tav, "drink", "stay").stay;
       t.check(S && S.me && S.me.seat !== undefined && S.mate != null, "걸상에 앉고 마주 앉을 사람이 있다");
       for (const [id, v] of [["drink", 2], ["prices", 2], ["treat", 15]]) { const all = W.alive().filter((n) => n !== p), a = p.gold, b = sum(...all); G.doBuilding(W, tav, id, "stay").stay.pay(); t.check(p.gold === a - v && Math.abs(sum(...all) - b) < 1e-6, `${id}: 낸 ${v}닢이 마을 사람에게 간다`); }
@@ -6447,6 +6447,27 @@
       { const pl = G.placeOf(T, "temple"); if (pl) { const heal = () => G.buildingMenu(W, pl).find((x) => /치료/.test(x.label)); W.clock = 300; p.gold = 50; p.health = 10; const a = heal(); p.health = 5; p.gold = 0; const b = heal();
         if (a && b) t.check(!a.ok && a.why === "다친 데가 없다" && !b.ok && b.why === "금화가 모자란다", `치료를 못 받는 까닭: ${a.why} / ${b.why}`); else t.note("신전이 닫혀 있다"); } }
       { const n = L[1]; delete (e.met || {})[n.id]; n.rel[p.id] = 40; p.rel[n.id] = 40; const no = S.relGraph(W).nodes.some((x) => x.id === n.id); (e.met = e.met || {})[n.id] = W.day - 5; t.check(!no && S.relGraph(W).nodes.some((x) => x.id === n.id), "만난 적 없는 사람은 관계도에 없다"); }
+    } },
+    { id: "refund_look", name: "환불 검수 4: 토막 울타리가 없고, 가축은 한 덩어리로 뭉치지 않는다", run(t) {
+      const W = t.w, p = t.p(), M = G.MAP, F = G.O.FENCE, mw = M.I(0, 1); let odd = 0;
+      for (let i = mw; i < M.obj.length - mw; i++) if (M.obj[i] === F && ![i - 1, i + 1, i - mw, i + mw].some((j) => M.obj[j] === F || M.obj[j] === G.O.GATE)) odd++;
+      t.check(!odd, `이어지지 않은 울타리 ${odd}토막`);
+      const P = M.pens && M.pens[p.town];
+      if (P) { p.outside = true; W.ppos = { x: P.gx + 0.5, y: P.gy - 2, f: 0 }; W.clock = 720; G.updateAnimals(W, 0.05); const H = G.animals.filter((a) => a.pen === P && !a.out);
+        if (H.length > 1) { const x = (P.x0 + P.x1) / 2 + 0.5, y = (P.y0 + P.y1) / 2 + 0.5; for (const a of H) { a.x = x; a.y = y; } for (let i = 0; i < 160; i++) G.updateAnimals(W, 0.05);
+          let sum = 0; for (let f = 0; f < 40; f++) { for (let i = 0; i < 5; i++) G.updateAnimals(W, 0.05); H.forEach((a) => { sum += Math.min(...H.filter((b) => b !== a).map((b) => Math.hypot(a.x - b.x, a.y - b.y))); }); }   /* 스쳐 지나가는 순간이 아니라 10초 동안의 평균 */
+          const near = sum / 40 / H.length; t.check(near > 0.7, `한자리에 있던 가축 ${H.length}마리가 떨어진다 (가장 가까운 짝까지 평균 ${near.toFixed(2)}칸)`); t.note(`평균 ${near.toFixed(2)}`); } else t.note("가축이 모자라다"); }
+      else t.note("우리가 없는 마을");
+    } },
+    { id: "refund_grade", name: "환불 검수 5: 거칠게 만들면 값과 보수가 줄고, 낮에 자면 저녁에 깬다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), T = W.towns[p.town], wk = A.CONTENT.works.find((x) => x.id === "forge_axe"), pl = G.placeOf(p.town, "forge");
+      { W.clock = 120; const d = W.day; G.nap(W); t.check(W.day === d && W.clock === 780, `낮잠: ${W.day - d}일 뒤 ${W.clock}분`); }
+      { const nb = (q) => A.nameBonus(W, { id: "axe", by: null, q }); t.check(nb("rough") < 0 && nb("good") > 0 && nb("plain") === 0, "이름값: 거친 < 보통 < 좋은"); }
+      if (wk && pl) { p.job = "blacksmith"; p.fame = 0; const run = (gr) => { e.named = []; e.inv.axe = 0; for (const [id, n] of Object.entries(wk.needs)) G.give(W, id, n * 3, "시험"); W.clock = 240; p.energy = 100; const r = G.finishWork(W, pl, wk, null, gr); return [r.text, (e.named[0] || {}).q]; }, a = run("rough"), b = run("plain"), c = run("master");
+        t.check(a[1] === "rough" && /거친 /.test(a[0]) && !b[1] && c[1] === "master", `도끼: ${a[1]} · ${b[1]} · ${c[1]} (${a[0]})`);
+        const sp = G.placeOf(p.town, "market") || pl, price = (q) => { e.named = q ? [{ id: "axe", by: p.id, q }] : []; e.inv.axe = 1; const buyer = W.towns[p.town]; buyer.treasury = 500; for (const x of W.residents(p.town)) x.gold = Math.max(x.gold, 60); const g0 = p.gold, v = G.buildingMenu(W, sp).find((x) => x.id === "sell:axe"); if (!v || !v.ok) return null; const r = G.doBuilding(W, sp, "sell:axe"); return [p.gold - g0, r.text]; };
+        const x = price("rough"), y = price(null); if (x && y) t.check(x[0] < y[0] && /덜 받았다/.test(x[1]), `거친 도끼 ${x[0]}닢, 보통 ${y[0]}닢`); else t.note("시장에 팔 수 없다"); }
+      else t.note("대장간이 없는 마을");
     } },
   ];
 

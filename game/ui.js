@@ -35,7 +35,8 @@ const AUTO_KEY = "asteria.autosave.v3";
 
 const playing = () => !!(W && W.player && W.player.controller === "player" && W.player.alive);
 const blockingEp = () => W.episodes.find((e) => e.block);
-const busy = () => !!(session || bmenu || win || epView || deal || blockingEp() || lifeOn || letterOn);
+let dreaming = false;   /* 잠드는 장면 중 (lightsOut) */
+const busy = () => !!(dreaming || session || bmenu || win || epView || deal || blockingEp() || lifeOn || letterOn);
 let titleOpen = false;
 const portraitPhone = () => touchMode && matchMedia("(orientation: portrait)").matches;   /* 휴대폰은 가로만 (U6) */
 const paused = () => !playing() || speed === 0 || busy() || document.hidden || titleOpen || portraitPhone();
@@ -248,6 +249,12 @@ function aimTile() {
   const [wx, wy] = view.toWorld(...view.mouse);
   const tx = Math.floor(wx), ty = Math.floor(wy);
   return Math.hypot(tx + 0.5 - W.ppos.x, ty + 0.5 - W.ppos.y) < 2 ? [tx, ty] : null;
+}
+/** 잠드는 장면: 화면이 어두워진 사이에 시간이 흐르고, 다시 밝아진다 */
+function lightsOut(fn) {
+  if (dreaming) return; dreaming = true; path = []; keys.clear();
+  const d = h("div", { class: "lightsout" }); $("#game").append(d); d.getBoundingClientRect(); d.classList.add("on");
+  setTimeout(() => { dreaming = false; try { fn(); } finally { setTimeout(() => { d.classList.remove("on"); setTimeout(() => d.remove(), 700); }, 350); } }, 650);
 }
 function onNewDay() {
   if (playing()) { const e = G.ext(W), cur = e.hot[e.sel]; e.hot = e.hot.filter((id) => id === "hand" || id === "skill" || id === "spell" || (e.inv[id] || 0) > 0); e.sel = Math.max(0, e.hot.indexOf(e.hot.includes(cur) ? cur : "hand")); hotSig = ""; }   /* 다 쓴 물건 칸을 비운다 */
@@ -1056,7 +1063,7 @@ function renderMenubar() {
     btn("map", "지도", "M"),
     btn("codex", "도감", "B"),
     h("span", { class: "msep", "aria-hidden": "true" }),
-    playing() ? h("button", { class: "mbtn", type: "button", onclick: (ev) => { if (G.blockedReason(W) || busy()) return; const b = ev.currentTarget, B = G.insideBuilding(W), home = B && B.kind === "inn" && B.town === W.player.home; if (!b.dataset.ask) { b.dataset.ask = 1; b.textContent = home ? "집에서 자기" : "바닥에서 자기"; b.classList.add("primary"); if (apptToday()) toast(apptToday(), "warn"); ev.stopPropagation(); return; }   /* 한 번 더 눌러야 잔다: 메뉴는 펴 둔다 */ G.sleep(W, home ? "home" : "rough"); onNewDay(); renderAll(); } }, "여기서 자기") : h("button", { class: "mbtn primary", type: "button", onclick: () => openWin("born") }, W.player ? "다시 시작" : "태어나기"),
+    playing() ? h("button", { class: "mbtn", type: "button", onclick: (ev) => { if (G.blockedReason(W) || busy()) return; const b = ev.currentTarget, B = G.insideBuilding(W), home = B && B.kind === "inn" && B.town === W.player.home; const day = G.napTo(W) === 780; if (!b.dataset.ask) { b.dataset.ask = 1; b.textContent = day ? "저녁까지 눈 붙이기" : home ? "집에서 자기" : "바닥에서 자기"; b.classList.add("primary"); if (apptToday()) toast(apptToday(), "warn"); ev.stopPropagation(); return; }   /* 한 번 더 눌러야 잔다: 메뉴는 펴 둔다 */ lightsOut(() => { if (day) toast(G.nap(W)); else { G.sleep(W, home ? "home" : "rough"); onNewDay(); } renderAll(); }); } }, "여기서 자기") : h("button", { class: "mbtn primary", type: "button", onclick: () => openWin("born") }, W.player ? "다시 시작" : "태어나기"),
     btn("help", "안내", "H"), btn("test", "테스트"),
     h("button", { class: "mbtn", type: "button", onclick: () => openTitle() }, "메뉴"));
 }
@@ -1264,11 +1271,11 @@ function renderMenu() {
       if (v.id === "t_learn" && /금화/.test(v.label) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `${v.label}. 세 시간 걸린다. 한 번 더 누르면 시작한다.`; renderMenu(); return; }
       if (/^sleep:/.test(v.id) && (W.clock < 720 || apptToday()) && bmenu.confirm !== v.id) { bmenu.confirm = v.id; bmenu.result = `${apptToday() || "아직 낮이다."} 한 번 더 누르면 내일 아침까지 잔다.`; renderMenu(); return; }
       bmenu.confirm = null;
+      if (v.id === "nap" || /^sleep:/.test(v.id)) { closeMenu(); lightsOut(() => { const r = G.doBuilding(W, pl, v.id, "stay"); if (r.slept) onNewDay(); else if (r.text) toast(r.text); renderAll(); }); return; }
       const r = G.doBuilding(W, pl, v.id, "stay");
       if (r.stay) { closeMenu(); renderAll(); stayGo(r.stay); return; }   /* 그 자리에 앉아 함께 보낸다 */
       if (r.make) { closeMenu(); renderAll(); makeGo(r.make); return; }   /* 손으로 만든다 */
       if (!bmenu) { renderAll(); return; }   /* 일하다 쓰러져 메뉴가 닫혔다 */
-      if (r.slept) { bmenu = null; renderTalk(); onNewDay(); renderAll(); return; }
       if (r.board) { bmenu.pick = "board"; renderMenu(); return; }
       if (r.craft) { bmenu = null; renderTalk(); openWin("craft"); return; }
       if (r.win) { if (r.text) toast(r.text, "good"); if (r.win === "order") ord.town = pl.town; if (r.win === "design") edS = null; closeMenu(); openWin(r.win, r.arg); return; }   /* 재봉 가게 의뢰서 · 옷장 */
@@ -1355,7 +1362,7 @@ function flyIcon(id) {   /* 얻은 물건: 아이콘이 내 머리 위에서 단
     .onfinish = () => { el.remove(); to.classList.remove("ping"); void to.offsetWidth; to.classList.add("ping"); };
 }
 function placeBand(name) {   /* 마을에 들어서면 위쪽에 이름이 잠깐 (글자가 떠오르지 않고 제자리에서 나타났다 사라진다) */
-  const b = $("#placeband"); b.textContent = name; b.classList.remove("on"); void b.offsetWidth; b.classList.add("on");
+  const b = $("#placeband"); b.textContent = name; b.classList.remove("on"); void b.offsetWidth; b.classList.add("on"); b.onanimationend = () => b.classList.remove("on");   /* 창을 여닫을 때 다시 나오지 않게 */
 }
 /* 봉투: G.ext(W).mail에 남는다(저장된다). seal = red 답할 일·위험 / gold 미션·보상 / blue 도감·배움·공사 / green 반가운 일 */
 function mailbox() { const e = G.ext(W); return e.mail || (e.mail = []); }
@@ -2094,6 +2101,12 @@ function winCraft() {   /* 왼쪽 쪽: 아는 만드는 법 격자(만들 수 �
       h("button", { class: "wbtn gold", type: "button", disabled: !c.ok, onclick: () => { closeWin(); makeGo("craft:" + r.id); } }, c.half ? "이어서 제작" : r.build ? "설치" : "제작"))];
   return [spread(left, right)];
 }
+let mapZ = 1, mapAt = null, mapV = null;   /* 지도 확대와 가운데 자리 */
+function mapZoomBy(d) { mapZ = Math.max(1, Math.min(6, d > 0 ? mapZ * 1.5 : mapZ / 1.5)); if (mapZ < 1.05) { mapZ = 1; mapAt = null; } drawFullMap(); }
+function mapDrag(ev) {
+  if (mapZ <= 1 || !mapV) return; ev.preventDefault(); const cv = ev.currentTarget, r = cv.getBoundingClientRect(), x0 = ev.clientX, y0 = ev.clientY, s = mapV.s, c = { x: (r.width / 2 - mapV.ox) / s, y: (r.height / 2 - mapV.oy) / s };
+  cv.setPointerCapture(ev.pointerId); cv.onpointermove = (q) => { mapAt = { x: c.x - (q.clientX - x0) / s, y: c.y - (q.clientY - y0) / s }; drawFullMap(); }; cv.onpointerup = cv.onpointercancel = () => { cv.onpointermove = null; };
+}
 function drawFullMap() {
   const cv = $("#fullmap"); if (!cv) return;
   const e = G.ext(W), marks = [];
@@ -2106,7 +2119,8 @@ function drawFullMap() {
   for (const t of G.MAP.places.filter((q) => q.kind === "tower")) marks.push({ x: t.x, y: t.y, color: ((window.MAGIC_EL || {})[t.el] || {}).color || "#c8b8f0", label: t.name });
   const hb = playing() && G.homeBuilding ? G.homeBuilding(W) : null;
   if (hb) marks.push({ x: hb.x + hb.w / 2, y: hb.y + hb.h / 2, color: "#7CB7E8", shape: "home", label: "내 집" });
-  window.drawMap(cv, W, { full: true, marks });
+  if (!mapV && touchMode) { const r = cv.getBoundingClientRect(), a = r.width / G.MW, b = r.height / G.MH; mapZ = Math.max(1, Math.max(a, b) / Math.min(a, b)); }   /* 휴대폰: 옆이 비지 않게 꽉 채워 연다 */
+  mapV = window.drawMap(cv, W, { full: true, marks, zoom: mapZ, at: mapAt });
 }
 /* 도감: 내가 얻어 본 것, 내가 아는 것만 있다. 전체가 몇 개인지는 알려 주지 않는다 */
 function winMap() {   /* 두 쪽에 걸친 큰 지도. 왼쪽 가장자리에 주민 얼굴 세로줄(누르면 지도에서 그 사람), 아래 범례 한 줄 */
@@ -2116,7 +2130,8 @@ function winMap() {   /* 두 쪽에 걸친 큰 지도. 왼쪽 가장자리에 �
   const key = (c, t) => h("span", { class: "mkey" }, h("i", { style: `background:${c}` }), t);
   return [h("div", { class: "spread full" },
     h("div", { class: "mapfaces" }, h("div", { class: "faint" }, "마을 밖 인물"), faces.length ? faces.map((n) => h("button", { class: "facebtn" + (mapFocus === n.id ? " on" : ""), type: "button", title: `${n.name} · ${W.jobName(n)}`, onclick: () => { mapFocus = mapFocus === n.id ? null : n.id; renderWin(); } }, h("span", { class: "pface" }, portraitCanvas(n, 32)), h("span", { class: "fl" }, (following(n.id) ? "★" : "") + n.name))) : h("p", { class: "faint" }, "없음")),
-    h("div", { class: "mapbox" }, h("canvas", { id: "fullmap", "aria-label": "전체 지도" }),
+    h("div", { class: "mapbox" }, h("canvas", { id: "fullmap", "aria-label": "전체 지도", onwheel: (ev) => { ev.preventDefault(); mapZoomBy(ev.deltaY < 0 ? 1 : -1); }, onpointerdown: mapDrag }),
+      h("div", { class: "mapzoom" }, h("button", { type: "button", class: "wbtn", "aria-label": "확대", onclick: () => mapZoomBy(1) }, "+"), h("button", { type: "button", class: "wbtn", "aria-label": "축소", onclick: () => mapZoomBy(-1) }, "−")),
       h("div", { class: "mkeys" }, key("#ffd75a", "나·미션"), key("#7CB7E8", "내 집"), key("#ff9ac8", "가족"), key("#e8e0d0", "주민"), key("#ff6a5a", "전선"), W.natWar ? [W.natWar.a, W.natWar.b].map((id) => key(A.crestIn(W, id).field, A.nationName(W, id))) : null)))];
 }
 function winRel() {   /* 왼쪽 쪽: 관계도(가족 포함), 오른쪽 쪽: 고른 사람 · 사이 말 한마디 · 관계에 영향을 준 사건 */

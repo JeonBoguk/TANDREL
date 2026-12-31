@@ -4253,9 +4253,9 @@
    *  시장(t.named) · 플레이어 가방(ext.named)에 있고, 개수(stock · inv)를 넘지 않는다. 이름값만큼 더 비싸다 */
   const isNamed = (id) => !!(itemOf(id) || {}).tool;
   function trimNamed(list, id, have) { if (!list) return; let k = list.filter((x) => x.id === id).length; for (let i = list.length - 1; i >= 0 && k > have; i--) if (list[i].id === id) { list.splice(i, 1); k--; } }
-  /** 이름값: 솜씨(좋은 +25% · 걸작 +50%)에 만든 사람의 명성(+2%씩, 25%까지) */
-  const nameBonus = (w, x) => (x.q === "master" ? 0.5 : x.q === "good" ? 0.25 : 0) + (x.mat ? 0.2 : 0) + Math.min(0.25, (((w.npcs[x.by] || {}).fame) || 0) * 0.02);   // 품종 재료면 +20%
-  const namedText = (w, x) => `${jo((w.npcs[x.by] || {}).name || "누군가", "이/가")} ${x.mat && MATS[x.mat] ? jo(MATS[x.mat].word, "으로/로") + " " : ""}만든 ${x.q === "master" ? "걸작 " : x.q === "good" ? "좋은 " : ""}${(itemOf(x.id) || {}).name || x.id}`;
+  /** 이름값: 솜씨(좋은 +25% · 걸작 +50% · 거친 -40%)에 만든 사람의 명성(+2%씩, 25%까지) */
+  const nameBonus = (w, x) => (x.q === "master" ? 0.5 : x.q === "good" ? 0.25 : x.q === "rough" ? -0.4 : 0) + (x.mat ? 0.2 : 0) + Math.min(0.25, (((w.npcs[x.by] || {}).fame) || 0) * 0.02);   // 품종 재료면 +20%
+  const namedText = (w, x) => `${jo((w.npcs[x.by] || {}).name || "누군가", "이/가")} ${x.mat && MATS[x.mat] ? jo(MATS[x.mat].word, "으로/로") + " " : ""}만든 ${x.q === "master" ? "걸작 " : x.q === "good" ? "좋은 " : x.q === "rough" ? "거친 " : ""}${(itemOf(x.id) || {}).name || x.id}`;
   /* 값은 파는 사람이 부른다 (docs/ECONOMY.md 4-2, 지시서 021). 마을마다 물건마다 부르는 값 t.ask[물건].
    * 처음 값은 재고로 셈한 값(firstAsk). 하루 끝(priceDay)에 다 팔렸거나 사러 왔다 못 산 사람이 있으면 오르고, 어른 수만큼 쌓여 안 팔렸으면 내린다.
    * 만드는 데 드는 값(priceFloor) 아래로는 내리지 않는다. 사는 사람은 저마다 낼 마음(n.willPay)이 있어 그 이하일 때만 산다. 플레이어도 같은 값. */
