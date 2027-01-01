@@ -3475,6 +3475,8 @@
         const walkTo = (x, y) => { for (let k = 0; k < 200; k++) { const d = Math.hypot(x - W.ppos.x, y - W.ppos.y); if (d < 0.1) break; const s = Math.min(0.12, d); W.ppos = { x: W.ppos.x + (x - W.ppos.x) / d * s, y: W.ppos.y + (y - W.ppos.y) / d * s }; G.updateAnimals(W, 0.05); } };
         G.toggleGate(W, town); walkTo(pen.gx + 0.5, pen.gy - 1.5); walkTo(pen.gx + 0.5, pen.gy + 0.5); walkTo(pen.gx + 0.5, pen.y1 + 0.5); for (let k = 0; k < 30; k++) G.updateAnimals(W, 0.05);
         t.check(!big.lead && !big.out && !G.strays(W).includes(big.stray), "목줄을 끌고 우리에 들어가면 들어온다");
+        big.out = big.lead = true; big.x = pen.gx - 1.18; big.y = pen.gy + 0.98; big.rec.out = { x: big.x, y: big.y, day: W.day }; for (let k = 0; k < 60; k++) G.updateAnimals(W, 0.05);
+        t.check(!big.lead && !big.out, "울타리와 여물통 사이에 끼어도 끌려 들어온다");
         G.toggleGate(W, town); if (G.gateOpen(W, town)) G.toggleGate(W, town);
       }
       const hen2 = G.animals.find((a) => a.out && a.type === "chicken") || G.animals.find((a) => a.type === "chicken" && a.town === town);

@@ -3653,7 +3653,7 @@
       if (a.carry) { a.x = me.x + 0.15; a.y = me.y + 0.05; a.vx = a.vy = 0; if (R.out) { R.out.x = a.x; R.out.y = a.y; } return true; }   // 품에 안긴 닭
       const d = dist(a.x, a.y, me.x, me.y);   // 목줄: 한 칸 남짓 뒤를 따라온다 (막히면 사람 쪽으로 끌려온다)
       if (d > 1.1) { const sp = Math.min(4.2, d * 2.4); a.vx = (me.x - a.x) / d * sp; a.vy = (me.y - a.y) / d * sp; const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt, ok = (x, y) => walkable(w, Math.floor(x), Math.floor(y));
-        if (ok(nx, ny) || d > 3) { a.x = nx; a.y = ny; } else if (ok(nx, a.y)) a.x = nx; else if (ok(a.x, ny)) a.y = ny; }   // 막히면 울타리를 따라 미끄러진다
+        if (ok(nx, ny) || d > 3 || !ok(a.x, a.y)) { a.x = nx; a.y = ny; } else if (ok(nx, a.y)) a.x = nx; else if (ok(a.x, ny)) a.y = ny; }   // 막히면 울타리를 따라 미끄러진다. 끌려 넘다 울타리 칸에 선 것은 마저 넘는다
       else a.vx = a.vy = 0;
       if (R.out) { R.out.x = a.x; R.out.y = a.y; }
       return true;
