@@ -1343,6 +1343,11 @@ canvas[data-p2d="1"] { image-rendering: auto !important; }
 .touch .padacts .padbtn { position: absolute; width: 58px; height: 58px; pointer-events: auto; border-radius: 50%; border: 3px solid #3a2416; background: #f6ecd2; color: #3a2416; font-family: var(--pix); font-size: 12px; font-weight: 700; box-shadow: 0 3px 0 rgba(58, 36, 22, 0.45); padding: 0; display: grid; place-items: center; touch-action: none; }
 .touch .padacts .padbtn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(58, 36, 22, 0.45); }
 .touch .padacts .padbtn.big { left: 148px; top: 148px; width: 84px; height: 84px; background: #a8322a; color: #fff4dc; font-size: 12px; line-height: 1.2; text-align: center; padding: 6px; font-family: var(--pix); }
+.touch .padacts .padbtn.atk, .touch .padacts .padbtn.run { display: none; }
+.touch .pad.calm .padbtn.atk, .touch .pad.calm .padbtn.run { display: grid; }
+.touch .padacts .padbtn.atk { left: 80px; top: 170px; }
+.touch .padacts .padbtn.run { left: 170px; top: 80px; }
+.touch .padacts .padbtn.run.on { background: #3a2416; color: #ffe9a8; border-color: #e0b04a; }
 .touch .padacts .padbtn.sp { background: #3a2a20; border-color: #b08440; overflow: hidden; }
 .touch .padacts .padbtn.sp.cool { opacity: 0.45; }
 .touch .padacts .padbtn.sp0 { left: 61px; top: 161px; }

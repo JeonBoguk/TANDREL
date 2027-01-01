@@ -3443,7 +3443,7 @@
       t.check(G.punch(W, tx, ty) === null && cow.hp === G.ANIMAL.cow.hp, "주먹질은 가축을 치지 않는다");
       const crimes0 = W.events.length;
       cow.hp = 0.1; const r = G.hitAnimal(W, cow, 1);
-      t.check(/잡았다/.test(r) && G.herdGone(W, town, "cow") === 1 && W.events.slice(crimes0).some((e) => /소 \S+ 잡아 버렸다/.test(e.text || e[2] || "")), "소를 잡으면 도둑질로 남는다");
+      t.check(/잡았다/.test(r) && G.herdGone(W, town, "cow") === 1 && W.events.slice(crimes0).some((e) => /소 \S+ (잡아 버렸다|죽이고 달아났다)/.test(e.text || e[2] || "")), "소를 잡으면 도둑질(못 봤으면 소문)로 남는다");
       G.animals.length = 0; G.updateAnimals(W, 0.1);
       t.check(!G.animals.some((a) => a.town === town && a.type === "cow") && G.animals.some((a) => a.town === town && a.type === "sheep"), "잡힌 소는 다시 나지 않는다");
       G.animals.length = 0; W.ppos = save;
@@ -3926,6 +3926,27 @@
       const n = t.npcs((x) => A.isAdult(x))[0]; t.standAt(G.TOWN_POS[t.town()][0], G.TOWN_POS[t.town()][1]);
       G.crime(t.w, "assault", n, 2, `${t.p().name}이(가) ${n.name}을(를) 때렸다`);
       t.check(t.e().wanted.level >= 1, `수배 ★${t.e().wanted.level}`);
+    } },
+    { id: "freehands", name: "일부러 치기: 맨손으로도 주민과 가축을 치고, 들키면 경비병이나 촌장이 쫓아와 벌금 · 감옥 · 뿌리치기를 말로 정한다. 본 사람이 없으면 소문만 돈다", run(t) {
+      const W = t.w, p = t.p(), e = t.e(), T = t.town(), [cx, cy] = G.TOWN_POS[T], tr = (x) => W.towns[x].treasury || 0; p.home = T;
+      const L = t.npcs((x) => A.isAdult(x) && x.town === T && !A.isRuler(W, x) && x.spouse !== p.id && !x.trip && !x.away && !(x.jail > 0) && x.id !== W.towns[T].chief).slice(0, 3), [vic, saw] = L;
+      const put = (n, dx, dy) => { const k = { x: cx + 0.5 + dx, y: cy + 0.5 + dy, town: T, war: false, path: [], goal: null, inside: false, flee: 0, chase: false, fight: false, say: null, sayT: 0, dir: "down", hitCd: 0 }; G.walkers.set(n.id, k); return k; };
+      for (const n of W.residents(T, true)) if (A.JOBS[n.job].guard) n.job = "farmer";
+      const scene = (...who) => { G.walkers.clear(); e.wanted = { town: null, level: 0, lastSeen: 0 }; p.jail = 0; p.health = 10; p.energy = 100; W.clock = 300; t.standAt(Math.floor(cx), Math.floor(cy)); e.hot[e.sel] = "hand"; return who.map(([n, x, y]) => put(n, x, y)); };
+      { vic.traits.bravery = 0.2; saw.traits.bravery = 0.9; vic.health = 10; const [kv, ks] = scene([vic, 0.8, 0], [saw, 4, 0]); G.hitSoft(W, { n: vic });
+        t.check(vic.health < 10 && e.wanted.level === 2 && e.wanted.town === T && ks.chase && kv.flee > 0, `맨손으로 쳐도 폭행이다 (★${e.wanted.level}), 경비병이 없으면 용감한 사람이 나선다`);
+        for (let i = 0; i < 30; i++) G.hitSoft(W, { n: vic }); t.check(vic.alive && vic.health >= 1, "주먹으로는 죽지 않는다");
+        const old = S.onOpenTalk; let op = null; S.onOpenTalk = (id, o) => { op = [id, o]; }; ks.chase = true; ks.fight = false; ks.x = W.ppos.x + 0.4; ks.y = W.ppos.y; G.walkers.delete(vic.id); for (let i = 0; i < 5 && !op; i++) G.updateWalkers(W, 0.05); S.onOpenTalk = old;
+        t.check(op && op[0] === saw.id && op[1] === "caught" && !p.jail, "붙잡히면 바로 갇히지 않고 말을 건다");
+        p.gold = 100; const f = G.fineOf(W), g0 = tr(T), s = S.talk(W, saw.id, "caught"); const o = s.options.find((x) => /벌금/.test(x.label)); t.check(s.options.length === 3 && !!o, `고를 것: ${s.options.map((x) => x.label).join(" / ")}`);
+        o && o.go(); t.check(p.gold === 100 - f && tr(T) === g0 + f && e.wanted.level === 0 && s.over, `벌금 ${f}닢은 마을 금고로 간다`); S.endTalk(W, s); }
+      { scene([saw, 3, 0]); G.crime(W, "theft", null, 1, "시험"); const s = S.talk(W, saw.id, "caught"); s.options.find((x) => /뿌리치/.test(x.label)).go(); S.endTalk(W, s); t.check(e.wanted.level === 2 && ![...G.walkers.values()].some((k) => k.chase), "뿌리치면 죄가 무거워지고 몇 걸음 앞선다");
+        p.gold = 0; const s2 = S.talk(W, saw.id, "caught"); t.check(!s2.options.some((x) => /벌금/.test(x.label)), "돈이 없으면 벌금을 고를 수 없다"); s2.options.find((x) => /감옥/.test(x.label)).go(); S.endTalk(W, s2); t.check(p.jail === 4 && e.wanted.level === 0, `감옥 ${p.jail}일`); }
+      { const pen = (G.MAP.pens || {})[T]; const a = pen && (scene(), W.ppos = { x: pen.gx + 0.5, y: pen.gy - 1 }, G.animals.length = 0, G.updateAnimals(W, 0.1), G.animals.find((x) => x.rec && x.rec.town === T));
+        if (a) { const kill = (q) => { for (let i = 0; i < 20 && G.animals.includes(q); i++) G.hitSoft(W, { an: q }); }, last = () => W.events[W.events.length - 1]; kill(a);
+          t.check(!G.animals.includes(a) && e.wanted.level === 0 && last().kind === "theft_unknown" && last().secret === p.id && !last().text.includes(p.name), `아무도 못 보면 소문만: ${last().text}`);
+          const far = Object.keys(W.towns).find((x) => W.towns[x].nation !== W.towns[T].nation && !W.towns[x].fallen), b = G.animals.find((x) => x.rec && x.rec.town === T); if (far && b) { p.home = far; const N = [W.towns[far].nation, W.towns[T].nation], v0 = A.tieOf(W, ...N), r0 = (saw.rel[p.id] = 0), k = put(saw, 0, 0); k.x = W.ppos.x + 2; k.y = W.ppos.y; kill(b); t.check(e.wanted.level === 1 && A.tieOf(W, ...N) < v0 && (saw.rel[p.id] || 0) < r0, `남의 나라 가축을 죽이다 들키면 수배되고 두 나라 사이도 나빠진다 (★${e.wanted.level}, 사이 ${Math.round(v0)} → ${Math.round(A.tieOf(W, ...N))}, 본 사람 ${Math.round(r0)} → ${Math.round(saw.rel[p.id] || 0)})`); p.home = T; } } else t.note("우리 없음"); }
+      e.wanted = { town: null, level: 0, lastSeen: 0 }; p.jail = 0;
     } },
     { id: "rebirth", name: "죽고 다시 시작하면 새로운 세계에서 처음부터", run(t) {
       t.e().wanted = { town: t.town(), level: 3, lastSeen: 0 }; G.give(t.w, "sword", 1);
@@ -6466,7 +6487,7 @@
       { const n = L[2], d = L[3]; n.rel[p.id] = 10; e.met = { ...(e.met || {}), [n.id]: W.day - 5 }; n.grief = { of: d.id, until: W.day + 20, len: 20 }; W.clock = 300; const s = S.talk(W, n.id), o = s.options.find((x) => /상심이 커요/.test(x.label)); t.check(!!o, "식구를 잃은 사람에게 위로를 건넬 수 있다"); if (o) { const r0 = n.rel[p.id] || 0; o.go(); t.check((n.rel[p.id] || 0) > r0 && !s.options.some((x) => /상심이 커요/.test(x.label)), "위로하면 가까워지고, 같은 말을 되풀이하지 않는다"); } S.endTalk(W, s); n.grief = null; }
       { const T = p.town, pl = G.placeOf(T, "inn"), gold0 = (p.gold = 50), home0 = p.home; if (pl) { p.home = Object.keys(W.towns).find((x) => x !== T); const v = A.innAsk(W, T); W.clock = 1000; W.todayLog = []; G.doBuilding(W, pl, "sleep:inn"); const m = /저녁값으로 금화 (\d+)닢/.exec(W.todayLog.map((x) => x.text).join(" ")); t.check(p.gold >= gold0 - v - (m ? +m[1] : 0) - 0.01 && W.todayLog.some((x) => new RegExp(`방값으로 금화 ${v}닢`).test(x.text)), `방값을 알려 준다 (${v}닢)`); p.home = home0; } }
       t.check(!G.sourcesOf(W, "bread").concat(G.sourcesOf(W, "hoe")).some((x) => /금화/.test(x)), "가방 설명에 시장과 다른 값을 적지 않는다");
-      { const T = p.town; for (const n of W.residents(T, true)) if (n.job === "guard") n.job = "farmer"; t.standAt(Math.floor(G.TOWN_POS[T][0]), Math.floor(G.TOWN_POS[T][1])); W.todayLog = []; G.crime(W, "theft", L.find((n) => n.town === T), 1, "시험"); t.check(!W.todayLog.some((x) => /쫓아온다/.test(x.text)) && W.todayLog.some((x) => /경비병이 없다/.test(x.text)), "경비병이 없는 마을에서는 쫓아온다고 하지 않는다"); e.wanted = { town: null, level: 0, lastSeen: 0 }; }
+      { const T = p.town; for (const n of W.residents(T, true)) if (n.job === "guard") n.job = "farmer"; t.standAt(Math.floor(G.TOWN_POS[T][0]), Math.floor(G.TOWN_POS[T][1])); W.todayLog = []; G.walkers.clear(); G.crime(W, "theft", L.find((n) => n.town === T), 1, "시험"); t.check(!W.todayLog.some((x) => /쫓아온다/.test(x.text)) && W.todayLog.some((x) => /잡으러 올 사람이 없다/.test(x.text)), "본 사람이 없으면 쫓아온다고 하지 않는다"); e.wanted = { town: null, level: 0, lastSeen: 0 }; }
     } },
     { id: "refund_start", name: "환불 검수 3: 집 안 사람은 문을 가리키고, 딴 마을 부탁은 마을 이름을 대고, 못 하는 까닭을 말하고, 첫 일을 일러 준다", run(t) {
       const W = t.w, p = t.p(), e = t.e(), T = p.town, L = t.npcs((x) => A.isAdult(x) && x.town === T);

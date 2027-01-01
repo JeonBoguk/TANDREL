@@ -3937,8 +3937,17 @@
     const t = hitAnimal(w, a, PUNCH, "주먹으로 쳤다");
     log(w, t); return t;
   }
+  const FIST = 1.2;   // 사람을 주먹으로 (열 번 남짓이면 주저앉는다. 주먹으로는 죽지 않는다)
+  /** 마을 가축이나 주민을 친다 (T: { an } | { n }. 화면이 먼저 한 번 묻는다). 무기를 들었으면 무기로, 아니면 주먹으로 */
+  function hitSoft(w, T) {
+    const p = w.player, e = ext(w), arm = (ITEMS[e.hot[e.sel]] || {}).weapon && has(w, e.hot[e.sel]);
+    p.energy = Math.max(0, p.energy - (arm ? 1.5 : 1)); G.onSwing && G.onSwing();
+    const t = T.n ? attackNPC(w, T.n, arm ? weaponDmg(w) : FIST, arm ? "베었다" : "때렸다", null, !arm) : hitAnimal(w, T.an, arm ? weaponDmg(w) : PUNCH, arm ? "베었다" : "주먹으로 쳤다");
+    log(w, t, "quiet"); return t;
+  }
   function hitAnimal(w, a, dmg, verb = "베었다") {
     const def = ANIMAL[a.type];
+    if (def.herd && w.ppos) { const d = Math.max(0.1, dist(a.x, a.y, w.ppos.x, w.ppos.y)); a.vx = (a.x - w.ppos.x) / d * 2.2; a.vy = (a.y - w.ppos.y) / d * 2.2; a.turn = a.t = 0.8; }   /* 맞은 가축은 달아난다 */
     a.hp -= dmg; a.hurt = 0.3; feel(a.hp <= 0 ? "medium" : "small"); pushFx(G.worldFx, { kind: "hit", x: a.x, y: a.y - 0.3, t: 0.26, max: 0.26, seed: a.id });
     if (def.chase) a.state = "chase";
     if (a.hp > 0) return `${jo(def.name, "을/를")} ${verb}.`;
@@ -3950,8 +3959,9 @@
     if (a.rec && a.rec.town[0] === "@") herdKilled(w, a.rec);   // 내 가축: 도둑질이 아니다
     else if (def.herd && a.town !== undefined && w.towns[a.town]) {   // 마을 가축: 주인이 있다
       if (a.rec) herdKilled(w, a.rec); else { const e = ext(w); e.chickenGone = e.chickenGone || {}; e.chickenGone[a.town] = (e.chickenGone[a.town] || 0) + 1; }   // 우리 없는 마을의 닭
-      crime(w, "livestock", null, 1, `${jo(w.player.name, "이/가")} ${w.towns[a.town].name}의 ${def.name} ${jo(a.rec ? a.rec.name : def.name, "을/를")} 잡아 버렸다`);
-      log(w, `남의 ${jo(def.name, "을/를")} 잡았다. 마을 사람들이 도둑질로 여긴다.`, "warn");
+      const what = `${w.towns[a.town].name}의 ${def.name} ${jo(a.rec ? a.rec.name : def.name, "을/를")}`, wit = witnesses(w, w.ppos.x, w.ppos.y, -1);
+      if (wit.length) { crime(w, "livestock", null, 1, `${jo(w.player.name, "이/가")} ${what} 잡아 버렸다`); for (const n of wit) adjust(n, w.player.id, -8); }
+      else w.record("theft_unknown", `누군가 ${what} 죽이고 달아났다`, { town: a.town, imp: 3, wr: 0.5, secret: w.player.id });   /* 본 사람이 없으면 소문만 돈다 */
     }
     return `${jo(def.name, "을/를")} 잡았다! (${got.join(", ")})`;
   }
@@ -4619,11 +4629,12 @@
         const p = w.player;
         if (!p || !p.alive || blockedReason(w) || d > 25 || (k.chase && ext(w).wanted.level <= 0)) { k.chase = false; k.fight = false; }
         else {
-          const sp = k.chase ? 4.0 : 3.6;
-          stepToward(w, k, px, py, sp * dt);
+          const sp = k.chase ? 4.0 : 3.6, way = k.way && k.way[0];
+          if (way && dist(px, py, ...k.way[k.way.length - 1]) < 3) { stepToward(w, k, way[0], way[1], sp * dt); if (dist(k.x, k.y, way[0], way[1]) < 0.1) k.way.shift(); }
+          else { stepToward(w, k, px, py, sp * dt); k.way = null; if (d > 1.2 && d - dist(k.x, k.y, px, py) < sp * dt * 0.3 && k.wayAt !== absMin(w)) { k.wayAt = absMin(w); k.way = findPath(w, k.x, k.y, px, py, 4000); } }   /* 집이나 울타리에 막히면 돌아서 온다 */
           if (d < 0.8) {
-            if (k.chase) arrest(w, n);
-            else if (k.hitCd <= 0 && MAP.solid[MAP.I(Math.floor(k.x), Math.floor(k.y))] === MAP.solid[MAP.I(Math.floor(px), Math.floor(py))]) { k.hitCd = 1.1; p.health -= 1 + (n.traits.bravery > 0.8 ? 0.5 : 0); G.onHurt && G.onHurt(n.name); if (p.health <= 0) { k.fight = false; faint(w, `${n.name}에게 맞아 쓰러졌다.`); } }
+            if (k.chase) { if (!(root.Story && root.Story.onOpenTalk)) arrest(w, n); else if (w.holdNpc === undefined) { if (root.Play && root.Play.now) root.Play.stop(); for (const q of walkers.values()) q.chase = false; root.Story.onOpenTalk(n.id, "caught"); } }   /* 붙잡으면 말로 한다 (story.js caughtTalk) */
+            else if (k.hitCd <= 0 && MAP.solid[MAP.I(Math.floor(k.x), Math.floor(k.y))] === MAP.solid[MAP.I(Math.floor(px), Math.floor(py))]) { k.hitCd = 1.1; p.health -= 1 + (n.traits.bravery > 0.8 ? 0.5 : 0); G.onHurt && G.onHurt(n.name); if (p.health <= 0) { k.fight = false; faint(w, `${n.name}에게 맞아 쓰러졌다.`); const q = ext(w).wanted; if (q.level > 0 && q.town === p.town && p.alive) arrest(w, n); } }   /* 죄를 짓고 덤비다 쓰러지면 감옥에서 깬다 */
           }
         }
         k.inside = false;
@@ -4721,6 +4732,19 @@
     }
     return out;
   }
+  /** 죄인을 잡으러 나설 사람: 그 마을 경비병, 없으면 본 사람 가운데 촌장이나 가장 용감한 어른 하나 */
+  function catchers(w, town, wit) {
+    const p = w.player, on = (n) => n.town === town && walkers.has(n.id) && n !== p && !(n.jail > 0) && !n.trip && A.isAdult(n) && n.spouse !== p.id && n.lover !== p.id;
+    const g = w.residents(town, true).filter((n) => JOBS[n.job].guard && on(n)); if (g.length) return g;
+    const free = wit.filter(on), c = free.find((n) => n.id === w.towns[town].chief) || free.filter((n) => n.traits.bravery > 0.5).sort((a, b) => b.traits.bravery - a.traits.bravery)[0];
+    return c ? [c] : [];
+  }
+  function giveChase(w, list) { for (const n of list) { const k = walkers.get(n.id); k.chase = true; k.way = null; k.flee = 0; k.say = "거기 서!"; k.sayT = 3; } return list.length; }
+  /** 남의 나라 마을에서 죄를 들키면 두 나라 사이가 나빠진다 */
+  function crimeTie(w, town, d) {
+    const my = (w.towns[w.player.home] || {}).nation, o = (w.towns[town] || {}).nation; if (!my || !o || my === o) return;
+    A.adjustTie(w, my, o, -d); log(w, `${A.jo(A.nationName(w, o), "과/와")}의 관계가 나빠졌다.`, "quiet");
+  }
   /** 플레이어가 저지른 범죄. 본 사람이 있으면 수배가 붙는다. */
   function crime(w, kind, victim, sev, text) {
     const p = w.player, town = townAt(w.ppos.x, w.ppos.y);
@@ -4730,9 +4754,11 @@
     for (const n of wit) { if (!JOBS[n.job].guard) { const k = walkers.get(n.id); if (k) { k.flee = 4; k.say = "!"; k.sayT = 2; } } }
     if (seen && town) {
       const e = ext(w);
-      e.wanted = { town, level: Math.min(3, (e.wanted.town === town ? e.wanted.level : 0) + sev), lastSeen: absMin(w) };
-      let near = false; for (const g of w.residents(town, true)) if (JOBS[g.job].guard && g.controller !== "player" && g.jail === 0) { const k = walkers.get(g.id); if (k) { near = k.chase = true; k.say = "거기 서라!"; k.sayT = 3; } }
-      log(w, `수배되었다 (${"★".repeat(e.wanted.level)}). ${near ? "경비병이 쫓아온다!" : "이 마을에는 경비병이 없다."}`, "warn", "life");
+      const same = e.wanted.town === town; e.wanted = { town, level: Math.min(3, (same ? e.wanted.level : 0) + sev), lastSeen: absMin(w), kill: same && e.wanted.kill };
+      e.sinAt = absMin(w); for (const k of walkers.values()) k.seek = null;   /* 반갑게 찾아오던 이웃은 걸음을 돌린다 */
+      const by = catchers(w, town, wit); giveChase(w, by);
+      log(w, `수배되었다 (${"★".repeat(e.wanted.level)}). ${by.length ? `${jo(by[0].name, "이/가")} 쫓아온다!` : "잡으러 올 사람이 없다."}`, "quiet");   /* 글 상자는 띄우지 않는다: 별과 쫓아오는 사람이 말한다 */
+      crimeTie(w, town, 4 * sev);
     }
     return ev;
   }
@@ -4743,6 +4769,9 @@
     const inTown = p && !p.outside && p.town === e.wanted.town;
     const chasers = [...walkers.values()].some((k) => k.chase && w.ppos && dist(k.x, k.y, w.ppos.x, w.ppos.y) < 12);
     if (inTown && chasers) e.wanted.lastSeen = absMin(w);
+    else if (inTown && w.ppos && !(absMin(w) < e.wanted.loose) && !blockedReason(w)) {   /* 수배된 마을에서 다시 눈에 띄면 또 쫓아온다 */
+      const wit = witnesses(w, w.ppos.x, w.ppos.y, -1); if (wit.length) giveChase(w, catchers(w, e.wanted.town, wit).filter((n) => wit.includes(n)));
+    }
     if (absMin(w) - e.wanted.lastSeen > 120) { e.wanted.level -= 1; e.wanted.lastSeen = absMin(w); if (e.wanted.level <= 0) { e.wanted.level = 0; log(w, "수배가 풀렸다.", "good", "mail:green"); for (const k of walkers.values()) k.chase = false; } }
   }
   /** 감옥에서: 하루를 보낸다 (아침까지) */
@@ -4761,20 +4790,24 @@
     const p = w.player, cost = bailOf(w);
     if (!(p.jail > 0)) return "";
     if (p.gold < cost) { const t = `보석금 ${cost}닢이 없다.`; log(w, t, "warn"); return t; }
-    p.gold -= cost; p.jail = 0; releaseJail(w);
+    p.gold -= cost; w.towns[p.town].treasury = (w.towns[p.town].treasury || 0) + cost; p.jail = 0; releaseJail(w);
     const t = `보석금 ${cost}닢을 내고 풀려났다.`; log(w, t); return t;
   }
   function releaseJail(w) { const g = placeOf(w.player.town, "guild"); if (g) w.ppos = { x: g.x + 0.5, y: g.y + 1.5 }; }
+  const fineOf = (w) => 15 * ext(w).wanted.level;
+  /** 수배가 끝난다: 쫓던 사람도 싸우던 사람도 물러선다 */
+  function calmDown(w) { ext(w).wanted = { town: null, level: 0, lastSeen: 0 }; for (const k of walkers.values()) { k.chase = false; k.fight = false; } }
+  /** 벌금은 그 마을 금고로 간다 */
+  function payFine(w) { const f = fineOf(w), t = w.towns[ext(w).wanted.town]; w.player.gold -= f; if (t) t.treasury = (t.treasury || 0) + f; calmDown(w); return f; }
+  /** 붙잡은 사람을 뿌리친다: 죄가 무거워지고, 몇 걸음 앞서 달아난다 */
+  function breakLoose(w, n) { const q = ext(w).wanted; q.level = Math.min(3, q.level + 1); q.loose = absMin(w) + 3; q.lastSeen = absMin(w); for (const k of walkers.values()) k.chase = false; say(n.id, "저놈 잡아라!", 2.5); }
   function arrest(w, guard) {
     const p = w.player, e = ext(w);
-    const lv = Math.max(1, e.wanted.level);
-    const fine = Math.min(Math.floor(p.gold), 15 * lv);
-    p.gold -= fine; p.jail = lv * 2;
-    e.wanted = { town: null, level: 0, lastSeen: 0 };
-    for (const k of walkers.values()) { k.chase = false; k.fight = false; }
+    p.jail = Math.max(1, e.wanted.level) * (e.wanted.kill ? 5 : 2); if (w.towns[e.wanted.town] && !w.towns[e.wanted.town].fallen) p.town = e.wanted.town;
+    calmDown(w);
     w.record("arrest", `${jo(guard.name, "이/가")} 수배 중이던 ${jo(p.name, "을/를")} 붙잡았다`, { actor: guard.id, target: p.id, town: p.town, imp: 4, sent: -4, wr: 0.5 });
     syncPos(w);
-    log(w, `${guard.name}에게 붙잡혔다. 벌금 ${fine}닢을 내고 ${p.jail}일 동안 갇힌다.`, "warn", "life");
+    log(w, `${guard.name}에게 붙잡혔다. ${p.jail}일 동안 갇힌다.`, "warn");
   }
 
   // ================================================================ 도구 쓰기
@@ -4802,7 +4835,7 @@
       p.energy = Math.max(0, p.energy - 1.5);
       G.onSwing && G.onSwing();
       if (animal) return out(hitAnimal(w, animal, weaponDmg(w)));
-      if (npcHere) return out(attackNPC(w, npcHere, weaponDmg(w)));
+      if (npcHere && A.isAdult(npcHere)) return out(attackNPC(w, npcHere, weaponDmg(w)));
       if (o === O.BUSH || o === O.FLOWER) return null;
       return null;
     }
@@ -5140,18 +5173,19 @@
     if (k >= 3) crime(w, "spell_misuse", null, 1, `${jo(w.player.name, "이/가")} ${w.towns[town].name} 안에서 또 공격 마법을 썼다`);
     return ` 마을 안에서 공격 마법을 썼다고 벌금 ${fine}닢을 물었다${k >= 3 ? "." : ` (${k}번째).`}`;
   }
-  function attackNPC(w, x, dmg, verb = "베었다", how = null) {
+  function attackNPC(w, x, dmg, verb = "베었다", how = null, fist = false) {
     const p = w.player, k = walkers.get(x.id);
     const first = !k || !k.fight;
-    x.health -= dmg * 0.7;
+    x.health = fist ? Math.max(1, x.health - dmg * 0.7) : x.health - dmg * 0.7;
     if (k) { k.say = x.health > 0 ? (x.traits.bravery > 0.55 ? "이게 무슨 짓이야!" : "사, 살려줘!") : "…"; k.sayT = 2; }
     if (first) crime(w, "assault", x, 2, `${jo(p.name, "이/가")} ${jo(x.name, "을/를")} 공격했다`);
     if (x.health <= 0) {
       w.die(x, `${p.name}의 ${how || "칼에 맞아"}`, { killer: p.id, imp: 8, kind: "murder" });
-      const e = ext(w); e.wanted.level = 3; e.wanted.lastSeen = absMin(w);
+      const q = ext(w).wanted; if (q.town) { q.level = 3; q.kill = true; q.lastSeen = absMin(w); crimeTie(w, q.town, 15); }
       return `${jo(x.name, "이/가")} 쓰러져 숨을 거뒀다…`;
     }
-    if (k) { if (x.traits.bravery > 0.55 && x.health > 3) k.fight = true; else k.flee = 6; }
+    if (k) { if (x.traits.bravery > 0.55 && x.health > 3) k.fight = true; else { k.fight = k.chase = false; k.flee = 6; } }
+    if (fist && x.health <= 1) { if (k) k.say = "그만, 그만!"; if (root.Story) root.Story.onHitNPC(w, x); return `${jo(x.name, "이/가")} 더는 못 버티고 달아난다.`; }
     if (root.Story) root.Story.onHitNPC(w, x);
     return `${jo(x.name, "을/를")} ${verb}.`;
   }
@@ -5763,7 +5797,7 @@
       if (who !== null && who !== undefined && ev.town === town) seen.add(who);
       if (["caught", "report", "arrest"].includes(ev.kind)) caught.add(ev.kind === "report" ? ev.target : ev.actor);
     }
-    return [...seen].map((id) => w.npcs[id]).find((n) => n && n.alive && n.town === town && !(n.jail > 0) && !caught.has(n.id)) || null;
+    return [...seen].map((id) => w.npcs[id]).find((n) => n && n.alive && n.controller !== "player" && n.town === town && !(n.jail > 0) && !caught.has(n.id)) || null;
   }
   /** 지금 단계의 대상(칸·사람·곳)을 정한다 */
   function armWs(w) {
@@ -6477,7 +6511,7 @@
       }
       const mine = JOBS[p.job] && JOBS[p.job].creator === p.id;
       add({ id: "jobmake", label: mine ? "내 직업에 업무 추가하기" : "새 직업 만들기", min: 0, e: 0, hint: mine ? `${JOBS[p.job].name}의 업무를 하나 더 만든다` : "아는 기술로 이 세계에 없던 일을 만든다", ok: A.knownSkills(p).length > 0, why: "기반이 될 기술을 하나 이상 배워야 한다" });
-      if (e.wanted.level > 0 && e.wanted.town === pl.town) add({ id: "surrender", label: `자수하기 (벌금 ${15 * e.wanted.level})`, min: 30, e: 0, hint: "감옥에 가지 않고 수배를 푼다", ok: p.gold >= 15 * e.wanted.level, why: "벌금 낼 금화가 부족하다" });
+      if (e.wanted.level > 0 && e.wanted.town === pl.town && !e.wanted.kill) add({ id: "surrender", label: `자수하기 (벌금 ${15 * e.wanted.level})`, min: 30, e: 0, hint: "감옥에 가지 않고 수배를 푼다", ok: p.gold >= 15 * e.wanted.level, why: "벌금 낼 금화가 부족하다" });
       if (w.war.active) add({ id: "enlist", label: "전쟁에 참전하기", min: 0, e: 0, hint: A.isRuler(w, p) ? "통치자 자리에서 물러나고 떠난다" : "몇 계절 동안 전선에서 싸운다" });
     }
     if (pl.kind === "tower") {
@@ -6855,7 +6889,7 @@
         text = myD.left <= 0 ? `금화 ${paid}닢을 내고 빚을 다 갚았다.` : `금화 ${paid}닢을 갚았다. 남은 빚 ${myD.left}닢.`;
       }
     }
-    else if (id === "surrender") { const f = 15 * e.wanted.level; p.gold -= f; e.wanted = { town: null, level: 0, lastSeen: 0 }; for (const k of walkers.values()) k.chase = false; text = `벌금 ${f}닢을 내고 수배를 풀었다.`; }
+    else if (id === "surrender") { const f = payFine(w); text = `벌금 ${f}닢을 내고 수배를 풀었다.`; }
     else if (id === "supply:take") {
       const c = w.towns[pl.town].crate, what = A.cargoText(c.goods), m = root.Story.addMission(w, { type: "supply", crate: c, what, town: pl.town, due: w.day + 3, reward: c.fee });
       if (!m) return { text: "맡은 일이 너무 많다." };
@@ -7088,7 +7122,7 @@
     setup, newLife, liveAs, resetLife, extOf, blockedReason, tick, jailDay, bail, bailOf, knock, insideOf, whoIsHome, spend, sleep, nap, napTo, faint, syncPos, placeIn, move, facingTile, face, useAt, eat,
     beckon, handGiven, rollLoot, findAt, updateAnimals, updateWalkers, crushGlance, confessPose, visibleNPCs, say, npcAtTile, forageReady, farmDawn, canTill, homeBuilding, handPay, wagePaid, wearOrder, gearBought, startFor, boxAt, tillAt, tillPlaces, takeBox, takeTill, hireDawn, myShopHere, myShopDay,
     buildingMenu, srcKnown, seeSrc, workCond, doBuilding, stayOn, stayEnd, stayAll, faceSpot, seatOf, takeSeat, marketGoods, marketSells, marketCat, itemDesc, sellersOf, reportCrime, knownCrimes, crime, peopleHere, activity, scheduleSpot, dailyIntentWindow, weaponDmg, log, attackNPC,
-    fHitMe, fDamage, feel, FEEL, punch, PUNCH, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateAjar, penPass, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, rankDone, lvCheck, shake: 0, meFlash: 0, popups: [], worldFx: [],
+    fHitMe, fDamage, feel, FEEL, punch, PUNCH, hitSoft, fineOf, payFine, breakLoose, arrest, isWarm, coldK, woolHat, hitAnimal, herdGone, gateOpen, gateAjar, penPass, gateTown, toggleGate, leadAnimal, strays, herdDays, herdOf, herdChore, townHerder, myPenKey, herdUnlocked, plotAsset, HERD_PRICE, OWN_CAP, ensureHerders, PIG_DAYS, PEN_CAP, GROW_DAYS, BROOD_DAYS, herdBreed, feedTrough, collectEggs, troughOf, penOfObj, herdYield, TROUGH_MAX, FOE, tickFx, popHeal, rankDone, lvCheck, shake: 0, meFlash: 0, popups: [], worldFx: [],
     pendingMins: 0, onLog: null, onPlace: null, onGain: null, onHurt: null, onSwing: null, onTalk: null,
   };
   root.Game = G;

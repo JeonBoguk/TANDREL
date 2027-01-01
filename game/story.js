@@ -177,7 +177,7 @@
   }
   function earlyVisits(w) {
     const p = w.player, e = EX(w), ea = e.early; if (!p || !p.alive || !ea || !w.ppos) return;
-    if (p.asleep || p.trip || p.jail > 0 || p.at_war || G.townAt(w.ppos.x, w.ppos.y) !== p.town) return;
+    if (p.asleep || p.trip || p.jail > 0 || p.at_war || G.townAt(w.ppos.x, w.ppos.y) !== p.town || e.wanted.level > 0 || G.absMin(w) - (e.sinAt ?? -1e9) < 1440) return;   /* 죄를 들킨 사람에게 하루는 마중 오지 않는다 */
     const d = w.day - ea.day, h = G.hour(w);
     if (d > 3) { e.early = null; return; }
     const due = !ea.done.welcome && d <= 1 && h >= 9.5 && h < 18 ? "welcome" : !ea.done.checkin && d >= 1 && h >= 7.5 && h < 12 ? "checkin" : !ea.done.favor && d >= 1 && h >= 13 && h < 18 ? "favor" : null;
@@ -2755,6 +2755,16 @@
     if (t && t.senior === n.id && t.senior !== m.mentor && m.told !== m.step) { m.told = m.step; const wk = A.worksOf(t.job).find((x) => x.id === t.wid), pl = wk && G.placeOf(n.town, wk.place), who = m.mentor !== null && w.npcs[m.mentor]; if (pl) out.push(`${who ? `${who.name}한테 얘기 들었어요. ` : ""}‘${wk.name}’ 도와주러 왔죠? ${pl.name}${FURN_AT[wk.place] ? ` ${FURN_AT[wk.place]}` : ""}에서 하면 돼요.`); }
     return out;
   }
+  /** 수배 중에 붙잡혔다: 벌금 · 감옥 · 뿌리치기 */
+  function caughtTalk(w, s, n) {
+    const p = w.player, q = EX(w).wanted, f = G.fineOf(w), days = q.level * (q.kill ? 5 : 2), t = w.towns[q.town], end = () => { s.options = []; s.over = true; };
+    s.say("npc", q.kill ? "사람을 죽이고 어딜 가요! 죗값은 감옥에서 치러야 해요." : JOBS[n.job].guard ? "거기까지예요. 순순히 따라와요." : `다 봤어요! ${t ? t.name : "우리 마을"}에서 그러고 그냥 갈 줄 알았어요?`);
+    s.options = [
+      !q.kill && p.gold >= f ? O(`벌금을 낼게요 (금화 ${f}닢)`, "수배가 풀린다", () => { s.say("me", "벌금을 낼게요."); G.payFine(w); s.say("npc", "이번만이에요. 다시는 그러지 마요."); end(); }) : null,
+      O(`감옥에 갈게요 (${days}일)`, "", () => { s.say("me", "…따라갈게요."); s.say("npc", "가요."); end(); G.arrest(w, n); }),
+      O("뿌리치고 달아난다", "죄가 무거워진다", () => { s.say("me", "이거 놔요!"); G.breakLoose(w, n); end(); }),
+    ].filter(Boolean);
+  }
   /** 대화 세션을 연다. opener: talk | approach | confess | propose | confront */
   function talk(w, nid, opener = "talk", line) {
     const n = w.npcs[nid];
@@ -2762,6 +2772,7 @@
     const s = { nid, lines: [], options: [], over: false, mins: 0, rumors: 0, stack: [] };
     const say = (who, text) => s.lines.push({ who, text: who === "npc" ? voice(n, text) : text }); // 반말하는 사람은 모든 말이 반말
     s.say = say;
+    if (opener === "caught") { if (EX(w).wanted.level > 0) caughtTalk(w, s, n); else s.over = true; return s; }
     if (isAdult(n) && [n.spouse, n.lover].includes(w.player.id) && !A.asleep(w, n)) { if (n.leave) { partTalk(w, s, n); return s; } if (wishing(w, n)) { moveTalk(w, s, n); return s; } if (n.sulk && w.day - n.sulk.day < 6) { sulkTalk(w, s, n); return s; } }   /* 짝의 다툼과 이별 */
     { const t = isAdult(n) ? threadOf(w, nid) : null; if (t && ["thread", "talk", "approach"].includes(opener) && !A.asleep(w, n)) { threadTalk(w, s, n, t); return s; } }   /* 이어지는 일이 먼저다 */
     { const ap = isAdult(n) ? metAp(w, n) : null; if (ap && ["talk", "approach", "thread"].includes(opener)) { meetTalk(w, s, n, ap); return s; } }   /* 만나기로 한 자리 */

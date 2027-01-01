@@ -35,7 +35,7 @@ async function start(p) {
 const LAYOUT = () => {
   const vw = innerWidth, vh = innerHeight, out = [], boxes = [];
   if (document.scrollingElement.scrollWidth > vw + 1) out.push(`가로 스크롤 ${document.scrollingElement.scrollWidth}>${vw}`);
-  for (const sel of ['.tl', '.tr', '.hotbar', '#pad .padbig, #pad .padbtn.big', '.book', '#talk:not([hidden]) .tpanel', '#win:not([hidden])', '.mail', '.handname']) {
+  for (const sel of ['.tl', '.tr', '.hotbar', '#pad .padbig, #pad .padbtn.big', '.padbtn.atk', '.padbtn.run', '.book', '#talk:not([hidden]) .tpanel', '#win:not([hidden])', '.mail', '.handname']) {
     for (const e of document.querySelectorAll(sel)) {
       const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden') continue;
       if (r.left < -1 || r.top < -1 || r.right > vw + 1 || r.bottom > vh + 1) out.push(`${sel} 화면 밖 (${Math.round(r.left)},${Math.round(r.top)})-(${Math.round(r.right)},${Math.round(r.bottom)}) / ${vw}x${vh}`);

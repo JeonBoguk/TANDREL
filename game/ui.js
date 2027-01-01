@@ -511,8 +511,29 @@ function wsRun(wa) {
   if (r.text && !r.fin) toast(r.text, r.done ? "good" : undefined);   /* 마친 일은 말풍선 없이 소리와 몸짓으로 (G.onRank) */
   renderHotbar(true); renderHud();
 }
+/* 마을 가축과 주민을 일부러 치기: 첫 번에는 묻기만 하고, 같은 상대에게 한 번 더 누르면 친다. 한번 시작하면 잠깐은 다시 묻지 않는다 */
+let softAsk = { id: "", t: -1e9 };
+function softAt(tx, ty) {
+  const near = (x, y) => Math.hypot(x - tx - 0.5, y - ty - 0.5), inside = G.insideBuilding(W), m = mouseMode() && view.hover, mine = (x, y) => Math.hypot(x - W.ppos.x, y - W.ppos.y) < 1.8;
+  if (m && m.k && m.npc !== undefined && A.isAdult(W.npcs[m.npc]) && mine(m.k.x, m.k.y)) return { n: W.npcs[m.npc], x: m.k.x, y: m.k.y };   /* 마우스로 가리킨 쪽이 먼저 */
+  if (m && m.animal && G.ANIMAL[m.animal.type].herd && mine(m.animal.x, m.animal.y)) return { an: m.animal, x: m.animal.x, y: m.animal.y };
+  const list = [...G.visibleNPCs(W).filter(({ n }) => A.isAdult(n)).map(({ n, k }) => ({ n, x: k.x, y: k.y })), ...(inside ? [] : G.animals.filter((a) => G.ANIMAL[a.type].herd).map((an) => ({ an, x: an.x, y: an.y })))];
+  const P = W.ppos, fx = tx + 0.5 - P.x, fy = ty + 0.5 - P.y, fl = Math.hypot(fx, fy) || 1, front = (x, y) => { const dx = x - P.x, dy = y - P.y, d = Math.hypot(dx, dy); return d < 0.7 || (d < 1.9 && (dx * fx + dy * fy) / fl > d * 0.4); };   /* 걸어가는 사람도 맞게 칸이 아니라 앞쪽 부채꼴로 본다 */
+  return list.filter((q) => front(q.x, q.y)).sort((a, b) => near(a.x, a.y) - near(b.x, b.y))[0] || null;
+}
+/** 방금 묻거나 치던 상대가 아직 곁에 있으면 그 사람: 다른 사람이 끼어들어도 엉뚱한 사람을 치지 않는다 */
+function softNow(tx, ty) {
+  if (performance.now() - softAsk.t < 6000) { const id = softAsk.id, v = id[0] === "n" ? G.visibleNPCs(W).find(({ n }) => "n" + n.id === id) : null, an = id[0] === "a" ? G.animals.find((a) => "a" + a.id === id) : null, b = v ? v.k : an; if (b && Math.hypot(b.x - W.ppos.x, b.y - W.ppos.y) < 1.9) return { ...(v ? { n: v.n } : { an }), x: b.x, y: b.y }; }
+  return softAt(tx, ty);
+}
+function hitSoft(q) {
+  const id = q.n ? "n" + q.n.id : "a" + q.an.id, k = q.n && G.walkers.get(q.n.id), now = performance.now(), own = q.an && q.an.rec && q.an.rec.town[0] === "@", w0 = G.ext(W).wanted;
+  if (!(k && (k.fight || k.chase)) && (own || !(w0.level > 0 && w0.town === G.townAt(W.ppos.x, W.ppos.y))) && !(softAsk.id === id && now - softAsk.t < 6000)) { softAsk = { id, t: now }; if (k && !k.inside) k.hold = 1.5;   /* 겨눈 상대는 잠깐 멈칫한다 */ toast(own ? "내 가축이다. 한 번 더 공격하면 잡는다." : `한 번 더 공격하면 ${q.n ? "폭행" : "절도"}으로 수배된다.`.replace("절도으로", "절도로"), "warn"); return; }
+  softAsk = { id, t: now }; if (k && !k.inside) k.hold = 0; thinkT = 0; G.face(W, Math.floor(q.x), Math.floor(q.y)); view.swing = view.swingMax = 0.26;
+  G.hitSoft(W, q); renderHotbar(true); renderHud();
+}
 /** Space: 곁(1.6칸)에 덤비는 짐승이나 나와 싸우는 사람이 있으면 그쪽을 보고 친다. 없으면 앞 칸에 손에 든 도구를 쓴다(맨손이면 주먹질). 사람에게 말 걸기·건물 메뉴·줍기는 E */
-function strikeFront() {
+function strikeFront(fist) {
   didCard("tool");
   const P = W.ppos, near = (x, y) => Math.hypot(x - P.x, y - P.y), e0 = G.ext(W), R = e0.hot[e0.sel] === "spell" ? SPELL_R : 1.6;   /* 마법은 멀리까지 겨눈다 */
   const an = G.animals.filter((a) => !G.ANIMAL[a.type].herd && !a.rec && near(a.x, a.y) < R && (R < 2 || a.state === "chase" || near(a.x, a.y) < 1.6)).sort((a, b) => near(a.x, a.y) - near(b.x, b.y))[0];
@@ -520,13 +541,13 @@ function strikeFront() {
   const t = an || (foe && foe.k);
   if (t) G.face(W, Math.floor(t.x), Math.floor(t.y));
   const [tx, ty] = G.facingTile(W);
-  const e = G.ext(W), held = e.hot[e.sel] || "hand";
+  const e = G.ext(W), held = fist ? "hand" : e.hot[e.sel] || "hand", soft = !t && (held === "hand" || (G.ITEMS[held] || {}).weapon) && softNow(tx, ty);
+  if (soft) return hitSoft(soft);
+  if (foe && (held === "hand" || (G.ITEMS[held] || {}).weapon)) return hitSoft({ n: foe.n, x: foe.k.x, y: foe.k.y });
   if (held === "hand") { view.swing = 0.24; view.swingMax = 0.24; const r = G.punch(W, tx, ty); if (r) toast(r); renderHud(); return; }   // 맨손 Space: 주먹질 (줍기는 E)
   if (held === "spell" && t) return useTool(Math.floor(t.x), Math.floor(t.y));   // 마법은 떨어진 과녁에 바로
-  useTool(tx, ty);
+  useTool(tx, ty, !!an);
 }
-/** F: 일부러 공격 (무기를 들고 있을 때만) */
-let chickWarn = 0;
 /** 지도 위 싸움의 손 */
 /** 장착한 마법 한 칸을 쓴다. 싸움 중이면 그 마법, 싸움 밖이면 그 속성 주문을 손에 쥔다(Space로 부린다) */
 /* 겨누기 (docs/UI_MAGIC_BOOK.md 8): 싸움 중 마법 글쇠·단추를 누르고 있으면 범위와 방향이 보이고, 떼면 나간다.
@@ -604,17 +625,8 @@ function renderFight() {
     h("span", { class: "fh pips", title: "남은 체력" }, ...Array.from({ length: F.maxHit }, (_, i) => h("i", { class: i < hp ? "on" : "" }))),
     h("span", { class: "fh time" }, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`));
 }
-function attackFront() {
-  const e = G.ext(W), it = G.ITEMS[e.hot[e.sel]] || {};
-  if ((e.hot[e.sel] || "hand") === "hand") return strikeFront();   /* 맨손이면 주먹 */
-  if (!it.weapon) { toast("무기나 맨손으로 공격할 수 있다."); return; }
-  const [tx, ty] = G.facingTile(W);
-  const ch = G.animals.find((a) => G.ANIMAL[a.type].herd && Math.hypot(a.x - (tx + 0.5), a.y - (ty + 0.5)) < 1.1);
-  if (ch && performance.now() - chickWarn > 4000) { chickWarn = performance.now(); toast(`마을에서 키우는 ${jo(G.ANIMAL[ch.type].name, "이다/다")}. 잡으면 절도로 수배된다. 계속하려면 한 번 더 공격한다.`, "warn"); return; }
-  const n = G.npcAtTile(W, tx, ty);
-  if (n && performance.now() - chickWarn > 4000) { const k = G.walkers.get(n.id); if (!(k && (k.fight || k.chase))) { chickWarn = performance.now(); toast(`${jo(n.name, "을/를")} 공격하면 폭행으로 수배된다. 계속하려면 한 번 더 공격한다.`, "warn"); return; } }
-  useTool(tx, ty);
-}
+/** 공격 (F · 휴대폰 공격 단추): 무기와 주문은 그대로, 괭이 같은 도구를 들었으면 주먹으로 */
+function attackFront() { const e = G.ext(W), it = G.ITEMS[e.hot[e.sel]] || {}; strikeFront(!it.weapon && it.act !== "spell"); }
 const pick1 = (arr) => arr[Math.floor(Math.random() * arr.length)];
 function nearestNPC(r) { let best = null, bd = r; for (const { n, k } of G.visibleNPCs(W)) { const d = Math.hypot(k.x - W.ppos.x, k.y - W.ppos.y); if (d < bd) { bd = d; best = n; } } return best; }
 function nearPlace() {
@@ -648,6 +660,7 @@ function holdTick(dt) {
 }
 function useTool(tx, ty, now) {
   const e = G.ext(W), it = G.ITEMS[e.hot[e.sel]];
+  if (it && it.weapon && !now) { const q = softAt(tx, ty); if (q) return hitSoft(q); }
   if (!now && (e.hot[e.sel] || "hand") === "hand" && holdable(tx, ty)) { holdJob = { tx, ty, t: 0 }; const ddx = tx + 0.5 - W.ppos.x, ddy = ty + 0.5 - W.ppos.y; view.pickDir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx < 0 ? "left" : "right") : ddy < 0 ? "up" : "down"; return; }
   { const q = (e.hot[e.sel] || "hand") === "hand" || (it && it.act === "till") ? G.findAt(W, tx + 0.5, ty + 0.5, 1.1) : null; if (q) return findGo(q); }
   if (it && it.weapon) { const E = window.MAGIC_EL || {}; view.swing = 0.28; view.swingMax = 0.28; view.slashCol = (G.hasManaRing && G.hasManaRing(W) && e.spell && E[e.spell]) ? E[e.spell].color : null; } else if (it && it.act === "spell") { const E = window.MAGIC_EL || {}; view.castT = 0.45; view.castCol = (E[e.spell] && E[e.spell].color) || "#a87ce8"; Sound.play("magic"); }
@@ -1462,8 +1475,8 @@ function greetTick() {   /* 곁을 지나는 주민이 하루 한 번 인사한�
 /* G.ext(W).tut = { cards: {walk: 날}, tips: {id: 날}, t0: 시작한 날, off: 안내 끄기, last: 마지막 쪽지(게임 분), season } */
 function tut() { const e = G.ext(W); return e.tut || (e.tut = { cards: {}, tips: {}, t0: W.day }); }
 const CARDS = touchMode ? [["walk", "조이스틱", "이동"], ["tool", "단축바", "도구 선택"], ["act", "큰 버튼", "상호작용"], ["book", "수첩 아이콘", "수첩"]]
-  : mouseMode() ? [["walk", "우클릭", "이동"], ["act", "우클릭", "상호작용"], ["run", "Shift", "달리기"], ["book", "Tab", "수첩"]]
-  : [["walk", "", "이동"], ["run", "Shift", "달리기"], ["act", "E", "상호작용"], ["tool", "Space", "도구"], ["book", "Tab", "수첩"]];
+  : mouseMode() ? [["walk", "우클릭", "이동"], ["act", "우클릭", "상호작용"], ["tool", "Space", "공격"], ["run", "Shift", "달리기"], ["book", "Tab", "수첩"]]
+  : [["walk", "", "이동"], ["run", "Shift", "달리기"], ["act", "E", "상호작용"], ["tool", "Space", "공격"], ["book", "Tab", "수첩"]];
 const cardDone = new Map();   /* 방금 해 본 카드: 줄을 긋고 잠깐 보여 준 뒤 지운다 */
 function didCard(k) {
   if (!playing() || titleOpen) return; const t = tut(); if (t.cards[k]) return;
@@ -2616,11 +2629,11 @@ function winHelp() {   /* 수첩 '안내' 장: 왼쪽 쪽 조작(키보드 그�
   const k = (a, b) => [h("span", null, a.split(" ").map((x) => h("kbd", null, x))), h("span", null, b)];
   const kw = mouseMode() ? (playing() && G.myMagic(W).length ? { ...KB_WORD, Q: "마법", W: "마법", E: "마법" } : { ...KB_WORD, W: "", Q: "미션" }) : settings.keys === 1 ? KB_WORD : { ...KB_WORD, W: "", A: "마법", S: "마법", D: "마법" }, lit = new Set([...(settings.keys === 1 ? ["W", "A", "S", "D"] : []), ...Object.keys(kw).filter((x) => kw[x])]);
   const left = [pghead("조작"),
-    touchMode ? h("div", { class: "lines" }, [["조이스틱", "이동"], ["큰 버튼", "상호작용 (버튼에 표시된 행동)"], ["단축바", "도구 선택"], ["수첩 아이콘", "수첩 열기"]].map(([a, b]) => h("div", { class: "line" }, h("span", { class: "d" }, a), h("span", { class: "t" }, b))))
+    touchMode ? h("div", { class: "lines" }, [["조이스틱", "이동"], ["큰 버튼", "상호작용 (버튼에 표시된 행동)"], ["공격", "앞에 있는 상대 공격"], ["달리기", "켜고 끄기 (기력 소모)"], ["단축바", "도구 선택"], ["수첩 아이콘", "수첩 열기"]].map(([a, b]) => h("div", { class: "line" }, h("span", { class: "d" }, a), h("span", { class: "t" }, b))))
       : [h("div", { class: "kbd" }, KB.map((row, r) => h("div", { class: "kbrow", style: `margin-left:${r * 16}px` }, row.map((x) => h("span", { class: "kb" + (lit.has(x) ? " on" : "") + (x.length > 1 ? " wide" : "") }, h("kbd", null, x), kw[x] ? h("small", null, kw[x]) : null)))),
-          h("div", { class: "kbrow" }, h("span", { class: "kb on space" }, h("kbd", null, "Space"), h("small", null, "도구")))),
-        h("p", { class: "faint" }, mouseMode() ? `우클릭: 땅은 이동 · 사람과 물건은 상호작용 · 적은 공격 · ${playing() && G.myMagic(W).length ? "Q W E 마법(누르고 좌클릭) · " : ""}Space 도구 (싸움에선 구르기) · 1 ~ 0 단축바 · 휠 확대` : `${settings.keys === 1 ? "W A S D" : "방향키"} 걷기 · ${magicKeyList().join(" ").toUpperCase()} 마법 · 1 ~ 0 단축바 · 휠 확대`)],
-    h("details", { class: "morekeys" }, h("summary", null, "더 보기"), h("div", { class: "keys" }, k(settings.keys === 1 ? "W A S D" : "← ↑ ↓ →", "걷기"), k(magicKeyList().join(" ").toUpperCase(), "장착한 마법 3개"), k("Shift", "달리기 (기력 소모). 전투 중에는 구르기"), k("E", "상호작용: 사람에게 말 걸기, 건물 들어가기, 들고 있는 도구 사용. Enter로도 된다"), k("Space", "공격·도구 사용: 가까운 짐승을 먼저 공격한다. 주문을 준비했으면 6칸 안의 짐승에게 시전한다. 맨손이면 주먹으로 공격한다 (줍기는 E)"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "마을 사람·닭 공격 (범죄로 처리된다)"), k("1 … 0", "단축바 고르기"),
+          h("div", { class: "kbrow" }, h("span", { class: "kb on space" }, h("kbd", null, "Space"), h("small", null, "공격")))),
+        h("p", { class: "faint" }, mouseMode() ? `우클릭: 땅은 이동 · 사람과 물건은 상호작용 · 적은 공격 · ${playing() && G.myMagic(W).length ? "Q W E 마법(누르고 좌클릭) · " : ""}Space 공격 · 도구 (싸움에선 구르기) · 1 ~ 0 단축바 · 휠 확대` : `${settings.keys === 1 ? "W A S D" : "방향키"} 걷기 · ${magicKeyList().join(" ").toUpperCase()} 마법 · 1 ~ 0 단축바 · 휠 확대`)],
+    h("details", { class: "morekeys" }, h("summary", null, "더 보기"), h("div", { class: "keys" }, k(settings.keys === 1 ? "W A S D" : "← ↑ ↓ →", "걷기"), k(magicKeyList().join(" ").toUpperCase(), "장착한 마법 3개"), k("Shift", "달리기 (기력 소모). 전투 중에는 구르기"), k("E", "상호작용: 사람에게 말 걸기, 건물 들어가기, 들고 있는 도구 사용. Enter로도 된다"), k("Space", "공격·도구 사용: 가까운 짐승을 먼저 공격한다. 주문을 준비했으면 6칸 안의 짐승에게 시전한다. 맨손이면 주먹으로 공격한다 (줍기는 E)"), k("Z X V G", "마법 칸 (마법을 익히면 생긴다. ‘나’ 창에서 특기·속성 바꾸기를 넣는다)"), k("F", "공격: 도구를 들고 있어도 주먹으로 공격한다. 주민과 가축을 공격하면 수배된다"), k("1 … 0", "단축바 고르기"),
       ...(mouseMode() ? [k("우클릭", "땅은 이동 · 사람과 물건은 상호작용 · 적은 공격 (누르고 있으면 계속 이동)"), k("좌클릭", "조준한 마법 시전 · 인물 정보 보기")] : [k("좌클릭", "도구 사용 · 이동 · 말 걸기"), k("우클릭", "이동")]), k("휠", "확대 · 축소"), k("C I K R Q", "나: 정보·가방·제작·관계·미션"), k("N J", "소식: 신문·이야기"), k("P T", "세계: 인물·마을"), k("M B H", "지도 · 도감 · 도움말"), k("Esc", "창 닫기")))];
   const t = playing() ? tut() : { tips: {} }, seen = Object.keys(TIPS).filter((id) => t.tips[id]);
   if (!seen.includes(helpSel)) helpSel = seen[0] || null;
@@ -2952,7 +2965,7 @@ G.onSwing = () => sfx("whoosh");
 G.onFeel = (tier) => sfx(tier);
 G.onTalk = (id) => openTalk(id);
 G.onMapChange = (home) => { if (!home) post({ t: "지도에 새 나라가 추가됐다.", seal: "blue", go: ["map"] }); renderMini(); };
-S.onOpenTalk = (id, opener) => openTalk(id, opener);
+S.onOpenTalk = (id, opener) => { if (opener === "caught") softAsk.t = -1e9; openTalk(id, opener); };   /* 붙잡혔다 풀려나면 처음부터 다시 묻는다 */
 S.onEpisode = () => {   /* 대기 중인 요청: 빨간 봉투. 가족의 부고만 화면을 어둡게 */
   const ep = W.episodes[W.episodes.length - 1]; if (!ep || ep.block) { renderTalk(); return; }
   if (ep.kind === "mourning" && S.familyList(W, W.player).some((f) => f.x.id === ep.who)) lifeCard({ who: ep.who, title: ep.text, sub: ep.title, ep: ep.id });
@@ -2988,9 +3001,10 @@ function setupTouch() {
   const zone = h("div", { class: "stickzone", role: "group", "aria-label": "이동" }, stick);
   const actV = h("b", null, "말 걸기"), actT = h("small"), act = h("button", { class: "padbtn big", type: "button", "aria-label": "하기" }, actV, actT);   /* 큰 단추 하나 (docs/UI_HUD_V2.md 2·3): 할 일의 동사 + 든 도구 이름 */
   const sps = [0, 1, 2].map((i) => h("button", { class: `padbtn sp sp${i}`, type: "button", "aria-label": `마법 ${i + 1}`, hidden: true }));
+  const atk = h("button", { class: "padbtn atk", type: "button" }, "공격"), run = h("button", { class: "padbtn run", type: "button", "aria-pressed": "false" }, "달리기");   /* 싸움 · 놀이가 아닐 때 큰 단추 곁의 둘 */
   const aimKnob = h("span", { class: "knob" }), aimPad = h("div", { class: "aimpad", hidden: true, "aria-hidden": "true" }, aimKnob);   /* 겨누는 동안 단추 위에 뜨는 손잡이와 끌 수 있는 테 */
   const aimShow = (b, dx, dy) => { const R = 52, L = Math.hypot(dx, dy) || 1, k = Math.min(1, R / L); aimPad.hidden = false; aimPad.style.left = `${b.offsetLeft + b.offsetWidth / 2}px`; aimPad.style.top = `${b.offsetTop + b.offsetHeight / 2}px`; aimKnob.style.transform = `translate(${dx * k}px, ${dy * k}px)`; };   /* 장착한 마법 3개: 싸움 중에만 큰 버튼 둘레에 (도구 자리를 쓴다) */
-  $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, act, ...sps, aimPad)));
+  $("#game").append(h("div", { class: "pad", id: "pad" }, zone, h("div", { class: "padacts" }, act, atk, run, ...sps, aimPad)));
   sps.forEach((b, i) => {   /* 마법 단추: 누르고 끌면 그쪽으로 겨누고, 떼면 나간다. 끌지 않고 떼면 가까운 적에게 */
     b.addEventListener("pointerdown", (ev) => { if (!playing() || !G.fight) return; ev.preventDefault(); try { b.setPointerCapture(ev.pointerId); } catch (er) {} if (!aimStart(i, "touch", ev)) aiming = { i, sh: null, src: "touch", ox: ev.clientX, oy: ev.clientY, t0: performance.now() }; else aimShow(b, 0, 0); });
     b.addEventListener("pointermove", (ev) => {
@@ -3009,17 +3023,20 @@ function setupTouch() {
     if (on) sps.forEach((b, i) => b.classList.toggle("cool", ((F.specs || [])[i] || 0) > 0)); }, 250);
   // 버튼 글자는 지금 누르면 일어날 일 (말 걸기·갈기·줍기·들어가기…)
   let shown = null;   /* 단추에 적힌 그 일: 누르는 사이에 짐승이나 사람이 움직여도 바뀌지 않는다 */
-  setInterval(() => { if (!playing() || busy()) return; const a = shown = padAction(); if (actV.textContent !== a.label) { actV.textContent = a.label; if (W.day - tut().t0 < 3 && !tut().off) { act.classList.remove("ping"); void act.offsetWidth; act.classList.add("ping"); } } }, 200);
+  setInterval(() => { $("#pad").classList.toggle("calm", playing() && !Play.now && !(G.fight && !G.fight.done)); if (!playing() || busy()) return; const a = shown = padAction(); if (actV.textContent !== a.label) { actV.textContent = a.label; if (W.day - tut().t0 < 3 && !tut().off) { act.classList.remove("ping"); void act.offsetWidth; act.classList.add("ping"); } } }, 200);
   let toolSig = "";
   setInterval(() => { if (!playing()) return; const e = G.ext(W), id = e.hot[e.sel] || "hand", t = G.fight && !G.fight.done ? "" : id === "skill" ? G.SKILL[W.player.job].name : (G.ITEMS[id] || {}).name || ""; if (toolSig === t) return; toolSig = t; actT.textContent = t; }, 250);   /* 큰 단추 아래 글: 지금 든 것 */
   // 막대: 왼쪽 35% 어디든 누르면 그 자리에 생기고, 떼면 사라진다
   let id = null, ox = 0, oy = 0;
+  let runOn = false;   /* 달리기는 한 번 눌러 켜고 끈다: 엄지 둘로 막대와 공격을 함께 쓰게 */
+  run.addEventListener("pointerdown", (ev) => { ev.preventDefault(); runOn = !runOn; run.classList.toggle("on", runOn); run.setAttribute("aria-pressed", String(runOn)); if (!runOn) keys.delete("run"); else if (dirs.some((k) => keys.has(k))) keys.add("run"); });
   const dirs = ["left", "right", "up", "down"], R = 52, flick = { t: 0, dx: 0, dy: 0, out: false };
   const set = (ev) => {
     let dx = (ev.clientX - ox) / R, dy = (ev.clientY - oy) / R; const d = Math.hypot(dx, dy);
     if (d > 1) { dx /= d; dy /= d; }
     knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
     for (const k of dirs) keys.delete(k);
+    if (runOn && !(G.fight && !G.fight.done)) keys.add("run"); else keys.delete("run");
     /* 막대를 빠르게 두 번 끝까지 밀면 그쪽으로 구른다 (싸움 중) */
     if (d >= 0.85 && !flick.out) { const now = performance.now(); if (G.fight && !G.fight.done && now - flick.t < 320 && dx * flick.dx + dy * flick.dy > 0.6) { if (G.fightRoll(W, dx, dy)) Sound.play("roll"); flick.t = 0; } else flick.t = now; flick.dx = dx; flick.dy = dy; flick.out = true; }
     else if (d < 0.5) flick.out = false;
@@ -3035,11 +3052,12 @@ function setupTouch() {
     path = []; set(ev);
   });
   zone.addEventListener("pointermove", (ev) => { if (ev.pointerId === id) set(ev); });
-  const end = (ev) => { if (ev.pointerId !== id) return; id = null; flick.out = false; knob.style.transform = ""; zone.classList.remove("on"); for (const k of dirs) keys.delete(k); placeStick(); };
+  const end = (ev) => { if (ev.pointerId !== id) return; id = null; flick.out = false; knob.style.transform = ""; zone.classList.remove("on"); for (const k of [...dirs, "run"]) keys.delete(k); placeStick(); };
   const placeStick = () => { zone.classList.toggle("fixed", !!settings.stickFixed); if (settings.stickFixed && !zone.classList.contains("on")) { stick.style.left = `${STICK_AT[0]}px`; stick.style.top = `calc(100% - ${STICK_AT[1]}px)`; } };
   placeStick(); window.addEventListener("resize", placeStick); G.placeStick = placeStick;
   zone.addEventListener("pointerup", end); zone.addEventListener("pointercancel", end);
   const tap = (el, fn) => el.addEventListener("pointerup", (ev) => { ev.preventDefault(); if (!playing() || busy() || win) return; fn(); });   /* click은 아이폰 사파리에서 늦거나 먹힌다 */
+  tap(atk, () => attackFront());
   let heldRun = false;   /* 꾹 누르는 일(줍기 · 거두기)은 누를 때 시작하고, 뗄 때는 다시 하지 않는다 */
   act.addEventListener("pointerdown", (ev) => { padHeld = true; heldRun = false; if (!playing() || busy() || win) return; const a = padAction(); if (a.hold) { ev.preventDefault(); heldRun = true; didCard("act"); a.run(); } });
   act.addEventListener("pointercancel", () => { padHeld = false; }); act.addEventListener("pointerup", () => { padHeld = false; });   /* 놀이의 떼기는 문서 전체 pointerup이 받는다 */

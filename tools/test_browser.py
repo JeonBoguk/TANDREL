@@ -89,6 +89,25 @@ with sync_playwright() as pw:
           const m = (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, L = [...document.querySelectorAll('#hotbar .slot canvas, .tl .portrait canvas')].map((c) => { const a = m(c), b = m(c.parentElement); return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])); });
           if (!had) g.classList.remove('touch'); return [L.length, Math.max(...L)]; }"""); p.set_viewport_size({'width': 1280, 'height': 800})
         check('휴대폰 단축바와 얼굴 그림이 칸 한가운데에 있다', r[0] > 3 and r[1] < 1, str(r))
+        # 일부러 치기: 첫 번은 묻고, 두 번째에 친다. 본 사람이 쫓아와 말로 붙잡고, 벌금을 내면 풀린다 (docs/DESIGN.md)
+        try:
+            scene = """() => { const W = asteriaWorld(), G = Game, A = Asteria, p = W.player, e = G.ext(W), T = Object.values(W.towns).find((t) => t.id === p.town), [cx, cy] = G.TOWN_POS[T.id]; if (G.fight) G.fight.done = 'left';
+              e.missions = []; e.early = null; e.hot[e.sel] = 'hand'; e.wanted = { town: null, level: 0, lastSeen: 0 }; p.outside = false; p.jail = 0; p.gold = 100; p.health = 10; p.energy = 100; W.clock = 300; W.ppos = { x: cx + 0.5, y: cy + 2.5 }; G.updateWalkers(W, 0);
+              const L = W.residents(T.id, true).filter((n) => A.isAdult(n) && n !== p && G.walkers.has(n.id) && n.spouse !== p.id && !(n.jail > 0)); for (const n of L) { Object.assign(G.walkers.get(n.id), { seek: null, flee: 0 }); n.job = n.job === 'guard' ? 'farmer' : n.job; }
+              const [v, c] = L.filter((n) => n.id !== T.chief); v.traits.bravery = 0.1; T.chief = c.id; const at = (n, x) => Object.assign(G.walkers.get(n.id), { x: W.ppos.x + x, y: W.ppos.y, inside: false, tix: undefined, path: [], goal: null, flee: 0 }); at(v, 0.9); at(c, 4); G.face(W, Math.floor(W.ppos.x + 1), Math.floor(W.ppos.y)); }"""
+            want = lambda q: q.evaluate('Game.ext(asteriaWorld()).wanted.level')
+            def strike(q, press):
+                for _ in range(4):
+                    if q.locator('#talk').is_hidden(): break
+                    q.keyboard.press('Escape'); q.wait_for_timeout(200)
+                q.evaluate(scene); press(); q.wait_for_timeout(120); a = want(q); press(); q.wait_for_timeout(120); return a, want(q)
+            r = strike(p, lambda: p.keyboard.press(' ')); check('주민을 치면 먼저 묻고, 한 번 더 누르면 수배된다', r[0] == 0 and r[1] >= 2, str(r))
+            o = p.locator('#talk .opt:has-text("벌금")'); ok = until(lambda: o.count() == 1, 12); check('붙잡으러 와서 말을 건다', ok, p.locator('#talk').inner_text()[:80])
+            if ok: o.click(); check('벌금을 내면 수배가 풀린다', want(p) == 0 and gold(p) == 70, f'{gold(p)}닢')
+            p.keyboard.press('Escape'); p.wait_for_timeout(300)
+            m = b.new_context(viewport={'width': 852, 'height': 393}, has_touch=True, is_mobile=True); q = tab(m, errs); born(q); atk, run = q.locator('.padbtn.atk'), q.locator('.padbtn.run'); q.wait_for_timeout(400)
+            r = strike(q, lambda: atk.tap()); check('휴대폰 공격 단추로도 친다', r[0] == 0 and r[1] >= 2, str(r)); run.tap(); check('휴대폰 달리기 단추는 켜고 끈다', run.get_attribute('aria-pressed') == 'true'); m.close()
+        except Exception as e: check('일부러 치기', False, str(e).split('\n')[0])
         # 삶이 끝나면: 그 화면이 저절로 뜨고, 한 일이 적힌다. 잠든 사람의 묘비도 보인다
         p.evaluate("""() => { const W = asteriaWorld(), A = Asteria, q = W.player, x = W.residents(q.town, true).find((n) => n.id !== q.id && n.race === 'human') || W.alive().find((n) => n.race === 'human' && n.id !== q.id); window.__x = x.name;
           const y = W.alive().find((n) => n !== q && n !== x && A.isAdult(n) && !n.at_war && !n.role); q.children = [y.id]; y.parents = [q.id]; window.__y = y.id; q.gold = 33; W.debts = []; Game.give(W, 'cheese', 2);
