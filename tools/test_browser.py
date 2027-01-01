@@ -32,7 +32,8 @@ def tab(cx, errs):
     p = cx.new_page(); p.on('pageerror', lambda e: errs.append(str(e))); p.goto(URL, wait_until='domcontentloaded'); p.wait_for_selector('.tbtn', timeout=40000); return p
 def cont(p): p.click('.tbtn.gold'); p.wait_for_selector('#title', state='detached', timeout=20000)
 def born(p):
-    p.click('.tbtn:has-text("새 게임")'); p.wait_for_selector('#title', state='detached', timeout=40000)
+    p.evaluate("() => { window.__brew = 0; new MutationObserver(() => { if (document.querySelector('.brewbar')) window.__brew++; }).observe(document.querySelector('#title'), { childList: true, subtree: true }); }")
+    p.click('.tbtn:has-text("새 게임")'); p.wait_for_selector('#title', state='detached', timeout=40000); p.brewed = p.evaluate('__brew')
     for _ in range(60):
         if p.evaluate('!!asteriaWorld().player'): break
         for sel in ('#bName', '#win .wbtn.gold', '#win .ntowns button', '#win .opt'):
@@ -51,10 +52,9 @@ with sync_playwright() as pw:
     try:
         cx = b.new_context(viewport={'width': 1280, 'height': 800}); errs = []
         p = tab(cx, errs)
-        p.evaluate("() => { const f = Asteria.freshWorld; Asteria.freshWorld = (...a) => { const b = document.querySelector('.tbtn:disabled'); window.__btn = b && getComputedStyle(b).borderImageSource; return f(...a); }; }")
         born(p); check('새 게임으로 태어난다', p.evaluate('!!asteriaWorld().player'))
         check('첫 일은 글 상자가 아니라 대화로 듣는다', '첫 일부터' in p.first and p.evaluate("document.querySelector('#tell').hidden && document.querySelector('#talk').hidden"), p.first)
-        check('세계를 빚는 동안 단추 배경이 남는다', '/btn.png' in (p.evaluate('window.__btn') or ''), str(p.evaluate('window.__btn')))   # 밝은 그림을 그때 받으면 화면이 멈춘 동안 배경이 빈다
+        check('처음 온 사람의 새 게임은 첫 화면의 세계를 이어받아 기다리지 않는다', p.brewed == 0, p.brewed)
         a = p.evaluate('[asteriaWorld().ppos.x, asteriaWorld().ppos.y]')
         for x, y in ((520, 400), (640, 520), (640, 280), (760, 400)): p.mouse.click(x, y, button='right'); p.wait_for_timeout(500)
         check('오른쪽 클릭으로 걷는다', p.evaluate(f'Math.hypot(asteriaWorld().ppos.x - {a[0]}, asteriaWorld().ppos.y - {a[1]}) > 0.3'))
@@ -101,6 +101,16 @@ with sync_playwright() as pw:
         check('가족과 남긴 것이 보인다', '유산: 금화 33닢' in txt and '자녀' in txt, txt[:160].replace('\n', ' '))
         p.click('#win .wbtn.gold'); p.wait_for_timeout(800); r = p.evaluate("() => { const W = asteriaWorld(), n = W.player; return [n.id === __y, n.alive, n.gold >= 33, Game.ext(W).inv.cheese >= 2, document.querySelector('#win').hidden]; }")
         check('가족으로 이어 살면 유산이 따라온다', all(r), str(r))
+        # 새 세계 만들기: 화면이 멈추지 않고(막대가 자란다), 그만둘 수 있고, 워커를 못 쓰면 여기서 만든다
+        def brew(q): q.wait_for_timeout(500); q.click('.tbtn:has-text("새 게임")')
+        bar = "document.querySelector('.brewbar > span') ? document.querySelector('.brewbar > span').style.width : null"
+        p.close(); q = tab(cx, errs); brew(q); q.wait_for_selector('.brewbar'); q.click('.mirback'); q.wait_for_timeout(600)
+        check('세계 만들기를 그만두면 메인 화면이다', q.locator('.tbtn.gold').is_visible() and not q.locator('.brewbar').count())
+        brew(q); seen = set()
+        until(lambda: seen.add(q.evaluate(bar)) or not q.locator('#title').count(), 60)
+        check('세계를 만드는 동안 화면이 멈추지 않는다', len(seen) >= 4 and q.evaluate('!asteriaWorld().player && asteriaWorld().day > 100'), str(seen)); q.close()
+        q = cx.new_page(); q.on('pageerror', lambda e: errs.append(str(e))); q.add_init_script('delete window.Worker'); q.goto(URL, wait_until='domcontentloaded'); q.wait_for_selector('.tbtn', timeout=40000)
+        brew(q); q.wait_for_selector('#title', state='detached', timeout=60000); check('워커를 쓸 수 없어도 새 세계가 열린다', q.evaluate('asteriaWorld().day > 100')); q.close()
         check('페이지 오류가 없다', not errs, str(errs[:3]))
     finally: b.close()
 print('실패 ' + ', '.join(bad) if bad else '모두 통과'); sys.exit(1 if bad else 0)

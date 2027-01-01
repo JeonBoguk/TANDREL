@@ -22,7 +22,7 @@ ui.js      ─ (화면 전체) HUD·창·대화·제목 화면·저장 칸·터�
 
 ## 세계와 시간
 
-- `Asteria.newWorld(seed, name)` / `freshWorld` 로 세계를 만들고, `Asteria.advance(w, 분)`으로 흐른다.
+- `Asteria.newWorld(seed, name)` / `freshWorld` 로 세계를 만들고(화면에서는 `ui.js` `freshWorld`가 워커에서 만들어 저장 글로 받는다. 세계를 만드는 데 필요한 스크립트를 더하면 `BREW_JS`에도 적는다), `Asteria.advance(w, 분)`으로 흐른다.
 - 하루는 06:00에 바뀐다(`beginDay` / `finishDay`). 계절은 `w.season`(날짜에서 계산). 날씨는 `w.weather`(`newWeather`).
 - 주민의 하루: 큰 결정(`ACTIONS`)은 하루 한 번, 할 일은 한 시간마다(`lifeUntil` → `liveHour` → `planHour`·`placeFor`). 지금 할 일은 `n.life{act, until, place, with, host}`, 그날의 기록은 `n.today{intent, worked, ate}`, 피로 `n.fatigue`·기분 `n.mood`. 일은 하루 끝 `settleWork`에서 일한 시간만큼 정산. 화면(game.js `scheduleSpot`)은 `n.life`를 따른다.
 - 달력: `holidayOf`(철마다 15일 잔치, 이레마다 쉬는 날), 그날의 것은 `w.holiday`·`w.festivalToday{마을}`(`calendarDay`). 잔치 날 오후엔 `n.life.feast`로 광장에 모인다.

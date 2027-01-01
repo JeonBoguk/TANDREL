@@ -6302,7 +6302,7 @@
     return w;
   }
   /** 새 세계: 만든 뒤 한 해를 미리 흘려, 플레이어가 올 때 이미 사람들이 저마다의 삶을 살고 있게 한다 */
-  function freshWorld(seed, name, days = DPY) { const w = newWorld(seed, name); for (let i = 0; i < days; i++) step(w); return w; }
+  function freshWorld(seed, name, days = DPY, tick) { const w = newWorld(seed, name); for (let i = 0; i < days; i++) { step(w); if (tick) tick((i + 1) / days); } return w; }
 
   /** 플레이어 캐릭터를 세계에 태어나게 한다 (어른으로) */
   function addPlayer(w, { name, race, job, town, from }) {

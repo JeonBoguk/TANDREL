@@ -1385,14 +1385,14 @@ canvas[data-p2d="1"] { image-rendering: auto !important; }
 .titlescreen .tbtn { min-height: 46px; padding: 6px 16px; border: 8px solid transparent; border-image: url(ui/btn.png) 6 fill / 8px stretch; border-radius: 0; background: none; image-rendering: pixelated; font-family: var(--pix); font-size: 24px; font-weight: 700; color: #3a2416; align-items: center; text-align: center; }
 .titlescreen .tbtn:hover, .titlescreen .tbtn:focus-visible { border-image-source: url(ui/btn_on.png); }
 .titlescreen .tbtn.gold { border-image-source: url(ui/btn_on.png); color: #3a2416; }
-.titlescreen .tbtn:disabled { border-image-source: url(ui/btn.png); }   /* 세계를 빚는 동안 화면이 멈춘다: 이미 떠 있는 그림을 쓴다 (밝은 그림을 그때 받으면 배경이 빈다) */
+.titlescreen .tbtn:disabled { border-image-source: url(ui/btn.png); }   /* 이미 떠 있는 그림을 쓴다 (밝은 그림을 그때 받으면 배경이 빈다) */
 .titlescreen::after { content: url(ui/btn_on.png) url(ui/slot_sel.png); position: absolute; visibility: hidden; pointer-events: none; }   /* 누를 때 바뀌는 그림을 미리 받는다 */
 .titlescreen .tbtn small, .titlescreen .tbtn.gold small { font-size: 12px; font-weight: 400; color: #6b4528; font-family: var(--pix); }
 .titlescreen .tpanel { border: 8px solid transparent; border-image: url(ui/letter.png) 8 fill / 8px stretch; border-radius: 0; background: none; image-rendering: pixelated; color: #3a2416; max-height: none; overflow: visible; padding: 14px 18px; }
 .titlescreen .tpanel h3 { font-family: var(--pix); font-size: 24px; }
 @media (max-height: 500px) {
   .ttbox { width: min(720px, 100%); flex-direction: row; align-items: center; gap: 36px; }
-  .tlogo { flex: 1; }
+  .ttbox .tlogo { flex: 1; }
   .tl1 { font-size: 45px; font-family: "Galmuri14", var(--pix); }
   .ttbox > :last-child { flex: 0 0 280px; }
   .ttbox.sub > :last-child { flex: 0 0 360px; max-height: calc(100dvh - 32px); overflow-y: auto; }
@@ -1492,6 +1492,8 @@ html, body, .game { touch-action: manipulation; }
 .chapter .cseason:first-child { margin-top: 2px; }
 /* 불러오는 화면: 스크립트 4MB가 다 받아질 때까지 빈 HUD 대신 이름과 진행 막대 (boot()에서 걷는다) */
 #boot { position: fixed; inset: 0; z-index: 9998; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: var(--bg); }
+.brewbar { width: min(240px, 60vw); height: 12px; margin: 4px 0 8px; padding: 2px; background: #3a2416; border: 2px solid #7a5230; }
+.brewbar > span { display: block; height: 100%; background: #f4e6c4; }
 #boot .bootbar { width: min(240px, 60vw); height: 12px; padding: 2px; background: #3a2416; border: 2px solid #f4e6c4; }
 #boot .bootbar > span { display: block; width: 0; height: 100%; background: #f4e6c4; transition: width 0.2s steps(4); }
 #boot .bootmsg { font-family: var(--pix); font-size: 12px; color: #d9ccb0; }

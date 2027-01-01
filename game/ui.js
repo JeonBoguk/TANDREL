@@ -123,7 +123,20 @@ function applySettings() { const tab = touchMode && Math.min(innerWidth, innerHe
   document.documentElement.style.setProperty("--ui-zoom", String(settings.uiScale * tab)); G.shakeScale = settings.shake; G.flashOn = settings.flash !== 0; Sound.set(settings.music, settings.sfx); G.magicKeys = magicKeyList().map((k) => k.toUpperCase()).join("·"); if (G.placeStick) G.placeStick(); }
 window.addEventListener("resize", () => applySettings());
 applySettings();
-function freshWorld(seed, name) { return A.freshWorld(seed, name); }
+/* 새 세계는 한 해(120일)를 미리 흘려 만든다. 화면이 멈추지 않게 워커에서 만들어 저장 글로 받고, 워커를 쓸 수 없으면 여기서 만든다. onPart(0~1) 만든 만큼 */
+const BREW_JS = ["engine", "content", "pack-jeweler", "pack-magic", "game", "sound", "sims", "story", "play", "handwork", "making"];
+let spare = null;   /* 처음 온 사람의 첫 화면 뒤에 보인 세계 { seed, save }: 새 게임이 기다리지 않고 이어받는다 */
+async function freshWorld(seed, onPart) {
+  let wk = null;
+  try {
+    const urls = BREW_JS.map((f) => [...document.scripts].map((s) => s.src).find((u) => new RegExp(`/${f}\\.js(\\?|$)`).test(u)));
+    const src = `onmessage = (e) => { self.window = self; importScripts(...e.data.urls); postMessage({ save: Asteria.freshWorld(e.data.seed, "탄드렐", undefined, (p) => postMessage({ p })).serialize() }); };`, at = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+    wk = new Worker(at);
+    const save = await new Promise((ok, no) => { wk.onerror = (e) => { e.preventDefault(); no(new Error(e.message)); }; wk.onmessage = (e) => { if (e.data.save) ok(e.data.save); else if (onPart && onPart(e.data.p) === false) ok(null); }; wk.postMessage({ urls, seed }); });
+    URL.revokeObjectURL(at); return save;
+  } catch (e) { console.warn("워커 없이 세계를 만든다", e); await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); return A.freshWorld(seed, "탄드렐").serialize(); }
+  finally { if (wk) wk.terminate(); }
+}
 function setWorld(w) {
   W = w; sandbox = null; taken = false; waitKid = null; G.setup(W);   /* 시험 싸움 중에 다른 세계를 열면 시험은 버린다 (남겨 두면 시험 전 세계가 새로 연 칸을 덮는다) */
   session = null; bmenu = null; epView = null; path = []; win = null; $("#win").hidden = true;
@@ -2825,16 +2838,16 @@ function winBorn() {
         if (iv.busy) return;
         if (mode !== "new") { next({ town: t.id, step: "name" }); return; }
         if (slotsList().length >= MAX_SLOTS) { toast(`저장 칸이 가득 찼다 (${MAX_SLOTS}개). 불러오기에서 하나를 삭제해야 한다.`, "warn"); return; }   /* 지금 세계를 덮어쓰지 않는다 */
-        iv.busy = true; renderWin();
-        setTimeout(() => {
+        iv.busy = true; renderWin(); const me = iv, seed = iv.seed || randSeed();
+        freshWorld(seed, () => iv === me).then((save) => {
+          if (!save || iv !== me) return;   /* 기다리다 창을 닫았다 */
           if (W.player && W.player.alive) autosave(); // 떠나는 세계는 제 칸에 남는다
-          const seed = iv.seed || randSeed();
           slotId = newSlotId();
-          setWorld(freshWorld(seed, "탄드렐"));
+          setWorld(A.World.deserialize(save));
           bornMode = null; iv = { mode: W.player ? "new" : "here", step: "name", town: t.id };
           if (!W.player) iv.mode = "here";
           renderWin();
-        }, 20);
+        });
       }),
       iv.busy ? h("p", { class: "small muted" }, "새로운 세계를 생성하는 중…") : null,
       h("p", { class: "small muted" }, "창을 닫으면 캐릭터 없이 세계를 관전한다.")];
@@ -3187,9 +3200,17 @@ function autoStep() {
 }
 
 // ------------------------------------------------------------ 메인 화면
-let titlePanel = "main", barMode = null, selSlot = null, dupSlot = null, shareMsgT = "";
+let titlePanel = "main", brewing = null, barMode = null, selSlot = null, dupSlot = null, shareMsgT = "";
 const randSeed = () => 1 + Math.floor(Math.random() * 999998);
-function newSeedWorld(seed, btn) { if (btn) { btn.disabled = true; btn.textContent = "세계를 생성하는 중…"; } requestAnimationFrame(() => setTimeout(() => { barMode = null; startWorld(freshWorld(seed, "탄드렐"), true); })); }   /* 빚는 동안 화면이 멈춘다: 바뀐 단추가 그려진 다음에 빚는다 */
+async function newSeedWorld(seed) {   /* seed가 없으면 아무 세계나 */
+  let save = spare && (!seed || seed === spare.seed) ? spare.save : null; spare = null; barMode = null;
+  if (!save) {
+    const me = brewing = { p: 0 }; titlePanel = "brew"; renderTitle();
+    save = await freshWorld(seed || randSeed(), (p) => { me.p = p; const b = $("#title .brewbar > span"); if (b) b.style.width = `${Math.round(p * 100)}%`; return brewing === me; });
+    if (!save || brewing !== me) return;   /* 그만두었다 */
+  }
+  brewing = null; startWorld(A.World.deserialize(save), true);
+}
 function openTitle(first) {
   if (!first) autosave(true);   /* 막 열었을 때는 저장하지 않는다: 하던 것이 없고, 다른 탭에서 하는 세계를 건드린다 */
   if (auto.on) toggleAuto();
@@ -3207,7 +3228,7 @@ function renderTitle() {
     if (W && view && !playing()) { const t = Object.values(W.towns).filter((x) => !x.fallen && G.TOWN_POS[x.id]).sort((a, b) => W.residents(b.id, true).length - W.residents(a.id, true).length)[0];   /* 첫 화면 뒤로는 가장 붐비는 마을이 흐른다 */
       if (t) { const [x, y] = G.TOWN_POS[t.id]; view.cam = { x: x - 6, y }; } } }
   const slots = slotsList(), when = (t) => new Date(t).toLocaleString("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  const back = h("button", { class: "mirback", type: "button", title: "처음으로", "aria-label": "처음으로", onclick: () => { titlePanel = "main"; renderTitle(); } }, "<");
+  const back = h("button", { class: "mirback", type: "button", title: "처음으로", "aria-label": "처음으로", onclick: () => { titlePanel = "main"; brewing = null; renderTitle(); } }, "<");
   let body;
   const go = async (sl, steal) => {
     if (!(await claim(sl.id, steal))) { dupSlot = sl; titlePanel = "dup"; renderTitle(); return; }   /* 다른 탭에 열려 있다: 한 번 묻는다 */
@@ -3215,11 +3236,12 @@ function renderTitle() {
   }, last = slots[0], cur = slotOf(slotId);
   if (titlePanel === "main") body = h("div", { class: "tmenu" },
     last ? h("button", { class: "tbtn gold", type: "button", onclick: () => go(last) }, "이어하기", h("small", null, `${last.name} · ${last.date}${last.player ? " · " + last.player : ""}`)) : null,
-    h("button", { class: "tbtn", type: "button", onclick: (ev) => { if (slots.length >= MAX_SLOTS) { titlePanel = "new"; renderTitle(); } else newSeedWorld(randSeed(), ev.currentTarget); } }, "새 게임 시작하기"),   /* 이름·시드는 묻지 않는다. 시드는 설정에서 복사 */
+    h("button", { class: "tbtn", type: "button", onclick: () => { if (slots.length >= MAX_SLOTS) { titlePanel = "new"; renderTitle(); } else newSeedWorld(); } }, "새 게임 시작하기"),   /* 이름·시드는 묻지 않는다. 시드는 설정에서 복사 */
     h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "load"; renderTitle(); } }, "불러오기", h("small", null, `저장 칸 ${slots.length}/${MAX_SLOTS}`)),
     h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "settings"; renderTitle(); } }, "설정"),
     W && playing() && !taken ? h("button", { class: "tbtn", type: "button", onclick: () => { if (cur && held !== slotId) go(cur); else closeTitle(); } }, "게임으로 돌아가기") : null,
     h("button", { class: "tbtn", type: "button", onclick: () => { titlePanel = "quit"; renderTitle(); } }, "저장하고 마치기"));
+  else if (titlePanel === "brew") body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "새 게임"), h("p", null, "세계를 생성하는 중…"), h("div", { class: "brewbar" }, h("span", { style: `width:${Math.round(brewing.p * 100)}%` })));
   else if (titlePanel === "dup") body = h("div", { class: "tpanel" }, h("h3", { class: "thead" }, back, "이어하기"),
     h("p", null, "이 세계는 다른 탭에 열려 있다."),
     h("div", { class: "tbar" }, h("span", { class: "tbarq" }, "여기서 이어할까요?"),
@@ -3233,7 +3255,7 @@ function renderTitle() {
     const ico = (name, label, go, off) => h("button", { class: "ticon", type: "button", title: label, "aria-label": label, disabled: !!off, onclick: go }, h("img", { src: `ui/ic_${name}.png`, alt: "" }), h("small", null, label.replace(/ .*/, "")));
     const share = async () => { const seed = sel.seed || ((await loadSlotLocal(sel.id)) || {}).seed; if (!seed) return; const done = () => { shareMsgT = `시드 ${seed} 복사 완료`; renderTitle(); }; if (navigator.clipboard) navigator.clipboard.writeText(String(seed)).then(done, done); else done(); };
     const bar = barMode === "seed" ? [h("input", { class: "field num", id: "seedIn", type: "number", min: 1, max: 999999, placeholder: "시드 입력", "aria-label": "시드 입력" }),
-        h("button", { class: "wbtn gold", type: "button", disabled: full, onclick: (ev) => { const v = parseInt($("#seedIn").value, 10); if (v >= 1 && v <= 999999) newSeedWorld(v, ev.currentTarget); } }, "시작하기"),
+        h("button", { class: "wbtn gold", type: "button", disabled: full, onclick: () => { const v = parseInt($("#seedIn").value, 10); if (v >= 1 && v <= 999999) newSeedWorld(v); } }, "시작하기"),
         h("button", { class: "link small", type: "button", onclick: () => { barMode = null; renderTitle(); } }, "취소")]
       : barMode === "del" && sel ? [h("span", { class: "tbarq" }, "이 세계를 삭제할까요?"),
         h("button", { class: "wbtn danger", type: "button", onclick: () => { barMode = null; store.del(SLOT_PREFIX + sel.id); writeSlots(slotsList().filter((x) => x.id !== sel.id)); if (slotId === sel.id) slotId = null; selSlot = null; renderTitle(); } }, "삭제"),
@@ -3280,11 +3302,12 @@ async function boot(data) {
   if (!w) w = loadAuto();
   if (!w) { const sl = slotsList()[0]; if (sl) w = await openSlot(sl.id); } // 배경으로 보여 줄 최근 세계
   let fresh = !w;
-  if (!w) w = freshWorld(1, "탄드렐");
+  if (!w) { const seed = randSeed(), bar = $("#boot .bootbar > span"), msg = $("#boot .bootmsg"); if (msg) msg.textContent = "세계를 생성하는 중";
+    const save = await freshWorld(seed, (p) => { if (bar) bar.style.width = `${Math.round(p * 100)}%`; }); spare = { seed, save }; w = A.World.deserialize(save); }   /* 처음 온 사람: 이 세계를 새 게임이 이어받는다 */
   view = new WorldView($("#world"), { onClick: onWorldClick, hasPlayer: playing, fast: () => mouseMode() && playing() && !titleOpen });
   const show = (x) => { W = x; G.setup(W); if (W.ppos) view.cam = { x: W.ppos.x, y: W.ppos.y }; renderAll(); };
   try { show(w); } catch (e) {   /* 남은 저장을 지금 코드로 못 세우면 메인 화면까지 멈췄다(2026-12-08): 배경만 새 세계로 바꾸고 오류를 띄운다. 저장은 지우지 않는다 */
-    if (fresh) throw e; bootErr(e); fresh = true; show(freshWorld(1, "탄드렐"));
+    if (fresh) throw e; bootErr(e); fresh = true; show(A.freshWorld(1, "탄드렐"));
   }
   speed = settings.speed;
   if (data && data.save) { if (!playing()) openWin("born"); } else openTitle(true); // 처음엔 메인 화면

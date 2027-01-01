@@ -82,6 +82,7 @@
     shrine: { w: 3, h: 2, parts: [["rl_statue", 0, -1], ["rl_half", -2, -1], ["rl_stump", 2, -1], ["rl_wall", 2, 2, 2]], slabs: [[0, 1]] },
     hall: { w: 6, h: 2, parts: [["rl_tall", -5, -2], ["rl_half", -2, -2], ["rl_tall", 1, -2], ["rl_stump", 4, -2], ["rl_stump", -5, 1], ["rl_fallen", -3, 2, 2], ["rl_half", 5, 1]], slabs: [[-1, 0], [2, 0]] },
   };
+  let BARE = null;   /* 마을이 서기 전의 맨땅: 늘 같으니 한 번만 그린다 */
   function buildMap(defs, mods = {}) {
     LAY = mods["#lay"] || {};
     for (const k of Object.keys(TOWN_POS)) delete TOWN_POS[k];
@@ -94,7 +95,7 @@
     const inb = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH;
     const setT = (x, y, t) => { if (inb(x, y)) tile[I(x, y)] = t; };
     const getT = (x, y) => (inb(x, y) ? tile[I(x, y)] : T.DEEP);
-    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+    if (BARE) tile.set(BARE); else for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
       const n = vnoise(x, y, 9, 1), n3 = vnoise(x, y, 4, 3);
       const coast = 6 + n * 7 + Math.sin(y / 7) * 2;
       let t = T.GRASS;
@@ -110,6 +111,7 @@
       }
       tile[I(x, y)] = t;
     }
+    if (!BARE) BARE = tile.slice();
     // 강과 호수
     const river = [[149, 40], [130, 52], [110, 66], [98, 84], [92, 111]];
     for (let i = 0; i + 1 < river.length; i++) {
@@ -300,7 +302,7 @@
     for (let pass = 0; pass < 3; pass++) {
       const thin = [];
       for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) {
-        if (getT(x, y) !== T.CLIFF || solid[I(x, y)] >= 0) continue;
+        if (tile[y * MW + x] !== T.CLIFF || solid[I(x, y)] >= 0) continue;
         const c = (dx, dy) => getT(x + dx, y + dy) === T.CLIFF;
         if ((!c(-1, 0) && !c(1, 0)) || (!c(0, -1) && !c(0, 1))) thin.push(I(x, y)); // 가로나 세로로 한 칸 폭
       }
@@ -885,7 +887,7 @@
     if (MAP.sig === sig) return false;
     const was = MAP.buildings; Object.assign(MAP, buildMap(defs, mods));
     MAP.sig = sig;
-    for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) { const i = MAP.I(x, y); if (MAP.obj[i] === O.FENCE && ![i - 1, i + 1, i - MW, i + MW].some((j) => MAP.obj[j] === O.FENCE || MAP.obj[j] === O.GATE)) MAP.obj[i] = O.NONE; }   /* 이어지지 않은 말뚝 한 토막은 울타리가 아니다 */
+    { const ob = MAP.obj, fence = O.FENCE; for (let y = 1; y < MH - 1; y++) for (let x = 1, i = y * MW + 1; x < MW - 1; x++, i++) if (ob[i] === fence && ![i - 1, i + 1, i - MW, i + MW].some((j) => ob[j] === fence || ob[j] === O.GATE)) ob[i] = O.NONE; }   /* 이어지지 않은 말뚝 한 토막은 울타리가 아니다 */
     MAP.ver = (MAP.ver || 0) + 1;
     const same = (i) => { const a = was[i]; return a && MAP.buildings.find((b) => b.kind === a.kind && b.town === a.town && b.x === a.x && b.y === a.y && b.w === a.w && b.h === a.h); };   /* 바뀌지 않은 건물 안의 사람은 있던 자리에 그대로 있다 (번호만 새로) */
     for (const [id, k] of walkers) if (k.inside && k.bd !== undefined && same(k.bd)) { k.bd = same(k.bd).id; k.goal = null; } else if (k.inside || !walkable(w, Math.floor(k.x), Math.floor(k.y))) walkers.delete(id); else { k.goal = null; k.path = []; }   /* 밖에 있던 사람은 그 자리에서 가던 길을 다시 찾는다 */
